@@ -1,0 +1,22 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 6,
+   "vorher": "sperre-anlegen",
+   "zustand": {
+    "regeln": "fehlt",
+    "stand": "fehlt"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "exit": 6
+  }
+ ]
+}

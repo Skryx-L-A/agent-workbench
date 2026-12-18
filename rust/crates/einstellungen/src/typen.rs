@@ -1,4 +1,6 @@
 use crate::effort::EffortGrenze;
+use crate::schreiben::{Ort, Schreibregel, Vorbelegung};
+use crate::sortierung::LlmSortierung;
 
 /// The kind of a route. `cloud` sends data to a cloud service; `lokal` keeps it on the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +79,79 @@ impl Leseklasse {
     #[must_use]
     pub fn klasse(&self) -> &str {
         &self.klasse
+    }
+}
+
+/// A role of a person (contract 2, version 3, field `rollen`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Rolle {
+    /// `admin`: changes the company and group levels.
+    Admin,
+    /// `einsicht`: may look into the log.
+    Einsicht,
+}
+
+impl Rolle {
+    /// The word of the file: `admin` or `einsicht`.
+    #[must_use]
+    pub fn kennung(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Einsicht => "einsicht",
+        }
+    }
+
+    /// The role of a word of the file; `None` for every other text, with no case folding.
+    #[must_use]
+    pub fn aus_wert(wert: &str) -> Option<Self> {
+        match wert {
+            "admin" => Some(Self::Admin),
+            "einsicht" => Some(Self::Einsicht),
+            _ => None,
+        }
+    }
+}
+
+/// One entry of `rollen` (contract 2, version 3): a person and the roles she holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rollenzeile {
+    pub(crate) pseudonym: String,
+    pub(crate) rollen: Vec<Rolle>,
+}
+
+impl Rollenzeile {
+    /// The pseudonym of the person, never an account.
+    #[must_use]
+    pub fn pseudonym(&self) -> &str {
+        &self.pseudonym
+    }
+
+    /// The roles of the person, in the order of the file: one or two, without a duplicate.
+    #[must_use]
+    pub fn rollen(&self) -> &[Rolle] {
+        &self.rollen
+    }
+}
+
+/// One entry of `gruppen` (contract 2, version 3): a group and its members.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gruppe {
+    pub(crate) schluessel: String,
+    pub(crate) mitglieder: Vec<String>,
+}
+
+impl Gruppe {
+    /// The key of the group.
+    #[must_use]
+    pub fn schluessel(&self) -> &str {
+        &self.schluessel
+    }
+
+    /// The pseudonyms of the members, in the order of the file.
+    #[must_use]
+    pub fn mitglieder(&self) -> &[String] {
+        &self.mitglieder
     }
 }
 
@@ -470,6 +545,12 @@ pub struct Einstellungen {
     pub(crate) effort: Vec<EffortGrenze>,
     pub(crate) leseklassen: Vec<Leseklasse>,
     pub(crate) herabstufen: bool,
+    pub(crate) rollen: Vec<Rollenzeile>,
+    pub(crate) gruppen: Vec<Gruppe>,
+    pub(crate) llm_sortierung: Option<LlmSortierung>,
+    pub(crate) vorbelegung_mensch: Vorbelegung,
+    pub(crate) schreibregeln: Vec<Schreibregel>,
+    pub(crate) orte: Vec<Ort>,
 }
 
 impl Einstellungen {
@@ -493,11 +574,94 @@ impl Einstellungen {
         &self.leseklassen
     }
 
+    /// The option "LLM-Sortierung" of the field `llm_sortierung` (contract 2, version 3, addendum 18.12.2026). `None` when the
+    /// field is absent and in versions 1 and 2: the search keeps the order of the mix. A field with `an: false` is off as well.
+    #[must_use]
+    pub fn llm_sortierung(&self) -> Option<&LlmSortierung> {
+        self.llm_sortierung.as_ref()
+    }
+
+    /// `vorbelegung_mensch` of the block `schreiben` (contract 2, version 3, addendum 17.12.2026). [`Vorbelegung::Auto`] when
+    /// the block or the field is absent and in versions 1 and 2, as the write gate takes a missing block.
+    #[must_use]
+    pub fn vorbelegung_mensch(&self) -> Vorbelegung {
+        self.vorbelegung_mensch
+    }
+
+    /// The rules of the admins of the block `schreiben` (contract 2, version 3, addendum 17.12.2026), in the order of the file.
+    /// Empty when the block or the list is absent and in versions 1 and 2: no rule raises a class.
+    #[must_use]
+    pub fn schreibregeln(&self) -> &[Schreibregel] {
+        &self.schreibregeln
+    }
+
+    /// The entries of `orte` (contract 2, version 3, addendum 17.12.2026), in the order of the file. Empty when the list is
+    /// absent and in versions 1 and 2: no place has a class.
+    #[must_use]
+    pub fn orte(&self) -> &[Ort] {
+        &self.orte
+    }
+
+    /// The class of the place of `pfad` in `raum`: the highest class of all entries of `orte` that hold the path, or `None`.
+    #[must_use]
+    pub fn ortsklasse(&self, raum: &str, pfad: &str) -> Option<&str> {
+        crate::schreiben::ortsklasse(&self.orte, raum, pfad).map(Ort::klasse)
+    }
+
     /// The switch "Herabstufen" of the field `herabstufen` (contract 2, version 3): `true` only when the file says `an: true`.
     /// `false` when the field is absent and in versions 1 and 2.
     #[must_use]
     pub fn herabstufen_an(&self) -> bool {
         self.herabstufen
+    }
+
+    /// The entries of `rollen` (contract 2, version 3), in the order of the file. Empty when the field is absent or the file has
+    /// version 1 or 2: nobody has a role (fail closed).
+    #[must_use]
+    pub fn rollen(&self) -> &[Rollenzeile] {
+        &self.rollen
+    }
+
+    /// True if the person holds the role. A pseudonym that the file does not name holds none.
+    #[must_use]
+    pub fn hat_rolle(&self, pseudonym: &str, rolle: Rolle) -> bool {
+        self.rollen
+            .iter()
+            .any(|z| z.pseudonym == pseudonym && z.rollen.contains(&rolle))
+    }
+
+    /// True if the person holds the role `admin`.
+    #[must_use]
+    pub fn ist_admin(&self, pseudonym: &str) -> bool {
+        self.hat_rolle(pseudonym, Rolle::Admin)
+    }
+
+    /// The pseudonyms with the role `admin`, in the order of the file. Empty without the field `rollen`.
+    #[must_use]
+    pub fn admins(&self) -> Vec<&str> {
+        self.rollen
+            .iter()
+            .filter(|z| z.rollen.contains(&Rolle::Admin))
+            .map(|z| z.pseudonym.as_str())
+            .collect()
+    }
+
+    /// The entries of `gruppen` (contract 2, version 3), in the order of the file. Empty when the field is absent or the file
+    /// has version 1 or 2: there is no group (fail closed).
+    #[must_use]
+    pub fn gruppen(&self) -> &[Gruppe] {
+        &self.gruppen
+    }
+
+    /// The keys of the groups that name the pseudonym as a member, in the order of the file. At most one, because a person
+    /// stands in at most one group (stage 45). Empty for a pseudonym that no group names.
+    #[must_use]
+    pub fn gruppen_von(&self, pseudonym: &str) -> Vec<&str> {
+        self.gruppen
+            .iter()
+            .filter(|g| g.mitglieder.iter().any(|m| m == pseudonym))
+            .map(|g| g.schluessel.as_str())
+            .collect()
     }
 
     /// The version of the file: 1, 2 or 3.

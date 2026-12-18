@@ -111,11 +111,13 @@ impl Entscheid {
 
 /// Stage 5: the blocked branches and the approval. `Ok(None)`: the branch is free; `Ok(Some(kennung))`: a valid approval was used.
 /// A ref that is no branch (a tag, `refs/for/main`, or no name at all) is blocked whenever the list is not empty (contract 9.1,
-/// Z1): a comparison of names cannot tell which branch such a ref writes.
+/// Z1): a comparison of names cannot tell which branch such a ref writes. With `agentenref` the push needs an approval whatever
+/// the list says, and without one the code is `et.agentenref` (contract 13.3, Z78).
 fn zweigsperre(
     eingabe: &Eingabe,
     optionen: &Optionen,
     verbraucht: &[String],
+    agentenref: bool,
 ) -> Result<Option<String>, Code> {
     let zweig = eingabe.ziel.zweig.as_deref();
     let hauptzweig = eingabe.ziel.hauptzweig.as_deref();
@@ -134,11 +136,15 @@ fn zweigsperre(
         }
         _ => !optionen.gesperrte_zweige.is_empty(),
     };
-    if !gesperrt {
+    if !gesperrt && !agentenref {
         return Ok(None);
     }
     let Some(freigabe) = &eingabe.freigabe else {
-        return Err(Code::ZweigGesperrt);
+        return Err(if agentenref {
+            Code::AgentenRef
+        } else {
+            Code::ZweigGesperrt
+        });
     };
     let kopf = eingabe.commits.last().map(|c| c.hash.as_str());
     let ziel_passt = normalform(&eingabe.ziel.url).is_some_and(|n| n.gleich(&freigabe.ziel));
@@ -225,6 +231,18 @@ pub fn entscheide_mit(
     pflichten: impl FnOnce() -> Option<Vec<u8>>,
     verbraucht: &[String],
 ) -> Entscheid {
+    entscheide_ref(eingabe, optionen, pflichten, verbraucht, false)
+}
+
+/// Like [`entscheide_mit`]; `agentenref` says that the local ref of the push lies below `refs/agenten/`. Only the hook knows
+/// the local ref; the input has no field for it (contract 6.2 and 13.3).
+pub(crate) fn entscheide_ref(
+    eingabe: &Eingabe,
+    optionen: &Optionen,
+    pflichten: impl FnOnce() -> Option<Vec<u8>>,
+    verbraucht: &[String],
+    agentenref: bool,
+) -> Entscheid {
     let push = eingabe.seite == Seite::Push;
     // Stage 4: a push without a project while target repositories are listed.
     if push && eingabe.projekt.is_none() && !optionen.zielrepos.is_empty() {
@@ -234,7 +252,7 @@ pub fn entscheide_mit(
     let loeschen = eingabe.ist_loeschen();
     let mut freigabe = None;
     if push {
-        match zweigsperre(eingabe, optionen, verbraucht) {
+        match zweigsperre(eingabe, optionen, verbraucht, agentenref) {
             Ok(f) => freigabe = f,
             Err(code) => return Entscheid::abgelehnt(code, Vec::new()),
         }
@@ -491,6 +509,42 @@ mod tests {
             zweig: "main".to_owned(),
         });
         e
+    }
+
+    /// A push from `refs/agenten/` needs an approval for any branch, also with an empty list of blocked branches; the approval
+    /// must fit exactly and counts once (contract 13.3, M134).
+    #[test]
+    fn stufe_5_agentenref_braucht_eine_freigabe() {
+        let ref_lauf = |e: &Eingabe, o: &Optionen, verbraucht: &[String]| {
+            entscheide_ref(e, o, || None, verbraucht, true)
+        };
+        for o in [
+            an(),
+            opt(&json!({})),
+            opt(&json!({"push_tor": {"gesperrte_zweige": []}})),
+        ] {
+            for zweig in ["feature/x", "main", "refs/tags/v1"] {
+                let r = ref_lauf(&push(zweig, vec![]), &o, &[]);
+                assert_eq!(
+                    (r.ergebnis, r.code),
+                    (Ergebnis::Abgelehnt, Some(Code::AgentenRef)),
+                    "{zweig}"
+                );
+            }
+        }
+        let frei = opt(&json!({}));
+        let mut e = mit_freigabe(push("feature/x", vec![]));
+        assert_eq!(ref_lauf(&e, &frei, &[]).code, Some(Code::FreigabeUngueltig));
+        e.freigabe.as_mut().expect("approval").zweig = "feature/x".to_owned();
+        let r = ref_lauf(&e, &frei, &[]);
+        assert_eq!((r.code, r.freigabe.as_deref()), (None, Some("fg-1")));
+        assert_eq!(
+            ref_lauf(&e, &frei, &["fg-1".to_owned()]).code,
+            Some(Code::FreigabeVerbraucht)
+        );
+        // Any other ref: the same approval is not used, because nothing needs one.
+        let r = entscheide_ref(&e, &frei, || None, &[], false);
+        assert_eq!((r.code, r.freigabe), (None, None));
     }
 
     #[test]

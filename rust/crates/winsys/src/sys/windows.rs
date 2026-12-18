@@ -10,7 +10,8 @@ use std::net::{SocketAddr, TcpListener};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{
-    AsRawHandle, AsRawSocket, FromRawHandle, FromRawSocket, OwnedHandle, OwnedSocket, RawHandle,
+    AsHandle, AsRawHandle, AsRawSocket, BorrowedHandle, FromRawHandle, FromRawSocket, OwnedHandle,
+    OwnedSocket, RawHandle,
 };
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -57,8 +58,8 @@ use windows_sys::Win32::Security::{
     GetSecurityDescriptorLength, GetTokenInformation, IsValidSid, LookupAccountNameW,
     LookupAccountSidW, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
     PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SID_NAME_USE, SetKernelObjectSecurity,
-    SetUserObjectSecurity, SidTypeUser, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation, TokenUser,
-    UNPROTECTED_DACL_SECURITY_INFORMATION,
+    SetUserObjectSecurity, SidTypeUser, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+    TokenIsAppContainer, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE, FILE_ATTRIBUTE_NORMAL,
@@ -88,8 +89,8 @@ use windows_sys::Win32::System::LibraryLoader::{
 };
 use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, RRF_RT_ANY, RegCloseKey,
-    RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, RRF_RT_ANY, RRF_RT_REG_DWORD,
+    RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::StationsAndDesktops::{
@@ -108,26 +109,41 @@ use windows_sys::Wdk::Storage::FileSystem::{
     FILE_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT, NtOpenFile, NtOpenSymbolicLinkObject,
     NtQuerySymbolicLinkObject,
 };
+use windows_sys::Win32::Foundation::{
+    DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE_FLAG_INHERIT, SetHandleInformation,
+};
 use windows_sys::Win32::Foundation::{OBJ_CASE_INSENSITIVE, UNICODE_STRING};
 use windows_sys::Win32::Security::TOKEN_IMPERSONATE;
 use windows_sys::Win32::Storage::FileSystem::QueryDosDeviceW;
 use windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID;
+use windows_sys::Win32::System::Console::{
+    GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+};
 use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 use windows_sys::Win32::System::Registry::{
     REG_EXPAND_SZ, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+use windows_sys::Win32::System::Threading::{
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
+    EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute,
+};
 use windows_sys::Win32::UI::Shell::{
     FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFiles, KF_FLAG_DEFAULT,
     KF_FLAG_DONT_UNEXPAND, SHGetKnownFolderPath,
 };
 use windows_sys::core::{GUID, PWSTR};
 
+use crate::befehl;
 use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
-use crate::{fremd, job, leser, name, pfad, sperre, verwaltet, zeile, zeit, zertspeicher};
+use crate::{
+    fremd, job, leser, name, pfad, schreibrecht, sperre, verwaltet, zeile, zeit, zertspeicher,
+};
 
 // ---- Handles, errors, text ----------------------------------------------------------------------------------------------
 
@@ -153,6 +169,14 @@ const _: () = {
     assert!(win32::ERROR_FILE_EXISTS == ERROR_FILE_EXISTS);
     assert!(win32::ERROR_ALREADY_EXISTS == ERROR_ALREADY_EXISTS);
     assert!(win32::ERROR_UNTRUSTED_MOUNT_POINT == ERROR_UNTRUSTED_MOUNT_POINT);
+};
+
+// The two states of a service that `crate::dienste` names are those of the system.
+const _: () = {
+    use crate::dienste;
+    use windows_sys::Win32::System::Services::{SERVICE_RUNNING, SERVICE_STOPPED};
+    assert!(dienste::SERVICE_STOPPED == SERVICE_STOPPED);
+    assert!(dienste::SERVICE_RUNNING == SERVICE_RUNNING);
 };
 
 /// An error of `std` as an error of this crate.
@@ -247,6 +271,29 @@ pub(crate) fn erhoeht() -> Result<bool, Fehler> {
         return Err(letzter());
     }
     Ok(info.TokenIsElevated != 0)
+}
+
+/// Whether the token of this process is the token of an app container (`TokenIsAppContainer`, a lowbox token).
+fn im_container() -> Result<bool, Fehler> {
+    let token = eigenes_token()?;
+    let mut info = 0_u32;
+    let mut laenge = 0_u32;
+    // SAFETY: valid token with TOKEN_QUERY; `TokenIsAppContainer` fills one DWORD ("a DWORD value that is nonzero if the token
+    // is an app container token"), `info` is that DWORD, its size is passed, and it lives for the call, as does `laenge`. The
+    // result is checked before `info` is read.
+    let ok = unsafe {
+        GetTokenInformation(
+            token.as_raw_handle().cast(),
+            TokenIsAppContainer,
+            (&raw mut info).cast(),
+            u32::try_from(size_of::<u32>()).unwrap_or(0),
+            &raw mut laenge,
+        )
+    } != 0;
+    if !ok {
+        return Err(letzter());
+    }
+    Ok(info != 0)
 }
 
 fn sid_lesen() -> Result<Sid, Fehler> {
@@ -560,6 +607,212 @@ pub(crate) fn verwaltet_anlegen_mit_leser(
         return Err(e);
     }
     Ok(datei)
+}
+
+/// The level above the folder of `pfad` and the folder itself, checked and held: the level with [`eltern_oeffnen`], the folder with
+/// the judgement of [`liste::verwaltet_pruefen_leser`]. The handle of the folder shares reading and writing, never deletion: the
+/// rename inside it opens the folder to add a name, which a handle that shares only reading would refuse.
+fn halter_ordner(pfad: &Path, leser: &[Sid]) -> Result<(File, File), Fehler> {
+    pfad::form(pfad)?;
+    let oben = pfad.parent().ok_or(Fehler::Form)?;
+    let ebene = eltern_oeffnen(oben.parent().ok_or(Fehler::Form)?)?;
+    let ordner = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | haltend(Art::Ordner))
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(oben)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&ordner)?;
+    liste::art_pruefen(attribute, platte, Art::Ordner)?;
+    auf_windows_volume(&ordner)?;
+    nicht_umgelenkt(oben, &ordner)?;
+    liste::verwaltet_pruefen_leser(
+        &sicherheit(roh(&ordner), SE_FILE_OBJECT)?,
+        leser,
+        Art::Ordner,
+    )?;
+    Ok((ebene, ordner))
+}
+
+/// The bytes of the file `pfad` with exactly the list of [`verwaltet::datei_eintraege`], at most `hoechstens`; its handle is closed
+/// at the return, so that the file can be replaced afterwards.
+fn genau_lesen(pfad: &Path, leser: &[Sid], hoechstens: u64) -> Result<Vec<u8>, Fehler> {
+    use std::io::Read;
+    let datei = verwaltet_mit(pfad, Art::Datei, |s| verwaltet::datei_genau(s, leser))?;
+    let mut bytes = Vec::new();
+    datei
+        .take(hoechstens.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| io(&e))?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > hoechstens {
+        return Err(Fehler::ZuLang);
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn verwaltet_lesen_genau(
+    pfad: &Path,
+    leser: &[Sid],
+    hoechstens: u64,
+) -> Result<Vec<u8>, Fehler> {
+    let _gehalten = halter_ordner(pfad, leser)?;
+    genau_lesen(pfad, leser, hoechstens)
+}
+
+pub(crate) fn verwaltet_ersetzen(
+    pfad: &Path,
+    leser: &[Sid],
+    alt: &[u8],
+    neu: &[u8],
+) -> Result<bool, Fehler> {
+    let (_ebene, ordner) = halter_ordner(pfad, leser)?;
+    let neben = pfad.with_file_name(format!("{}.neu", dateiname(pfad)?));
+    let beschreibung = verwaltet::datei_beschreibung(leser);
+    let datei = match neu_mit_beschreibung(&neben, Art::Datei, &beschreibung) {
+        Err(Fehler::Besteht) => {
+            rest_entfernen(&neben)?;
+            neu_mit_beschreibung(&neben, Art::Datei, &beschreibung)
+        }
+        sonst => sonst,
+    }?;
+    let ergebnis = ersetzen_mit(&ordner, &datei, &neben, pfad, leser, alt, neu);
+    if ergebnis != Ok(true) {
+        loeschen(&datei);
+    }
+    ergebnis
+}
+
+/// The last segment of `pfad` as text.
+fn dateiname(pfad: &Path) -> Result<&str, Fehler> {
+    pfad.file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .ok_or(Fehler::Form)
+}
+
+/// The steps of [`verwaltet_ersetzen`] after the creation of `datei` at `neben`: the list read back, the bytes written to the disk,
+/// the old file compared, the rename over it at the open handle.
+fn ersetzen_mit(
+    ordner: &File,
+    datei: &File,
+    neben: &Path,
+    pfad: &Path,
+    leser: &[Sid],
+    alt: &[u8],
+    neu: &[u8],
+) -> Result<bool, Fehler> {
+    use std::io::Write;
+    let name = dateiname(pfad)?;
+    let (attribute, platte) = art_lesen(datei)?;
+    liste::art_pruefen(attribute, platte, Art::Datei)?;
+    auf_windows_volume(datei)?;
+    nicht_umgelenkt(neben, datei)?;
+    verwaltet::datei_genau(&sicherheit(roh(datei), SE_FILE_OBJECT)?, leser).map_err(
+        |f| match f {
+            Fehler::Offen => Fehler::Zurueckgelesen,
+            f => f,
+        },
+    )?;
+    let mut schreiber = datei;
+    schreiber
+        .write_all(neu)
+        .and_then(|()| datei.sync_all())
+        .map_err(|e| io(&e))?;
+    let grenze = u64::try_from(alt.len()).unwrap_or(u64::MAX);
+    match genau_lesen(pfad, leser, grenze) {
+        Ok(heute) if heute == alt => {}
+        Ok(_) | Err(Fehler::ZuLang) => return Ok(false),
+        Err(f) => return Err(f),
+    }
+    umbenennen_griff(
+        ordner,
+        datei,
+        name,
+        RENAME_POSIX | windows_sys::Wdk::Storage::FileSystem::FILE_RENAME_REPLACE_IF_EXISTS,
+    )?;
+    Ok(true)
+}
+
+/// Removes the file that an ended call of [`verwaltet_ersetzen`] left at `pfad`. While that call still runs, its handle shares no
+/// deletion, and the open ends with the sharing error of the system.
+fn rest_entfernen(pfad: &Path) -> Result<(), Fehler> {
+    let datei = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | DELETE)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&datei)?;
+    liste::art_pruefen(attribute, platte, Art::Datei)?;
+    entfernen(&datei)
+}
+
+// ---- The services of the holder (package contract, section "Halter einrichten") ------------------------------------------------
+
+/// A handle of the service control manager or of a service, closed with `CloseServiceHandle`.
+struct Dienstgriff(windows_sys::Win32::System::Services::SC_HANDLE);
+
+impl Drop for Dienstgriff {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from `OpenSCManagerW` or `OpenServiceW`, is not null and is closed once, here.
+        unsafe { windows_sys::Win32::System::Services::CloseServiceHandle(self.0) };
+    }
+}
+
+/// The service `name` of this machine, opened with `zugriff`. The handle of the manager is closed at the return; the one of the
+/// service stays valid without it.
+fn dienst_oeffnen(name: &str, zugriff: u32) -> Result<Dienstgriff, Fehler> {
+    use windows_sys::Win32::System::Services::{OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT};
+    let name = breit(name)?;
+    // SAFETY: the local machine and its active database (two null values); the handle goes into a `Dienstgriff` at once.
+    let verwaltung = unsafe { OpenSCManagerW(ptr::null(), ptr::null(), SC_MANAGER_CONNECT) };
+    if verwaltung.is_null() {
+        return Err(letzter());
+    }
+    let verwaltung = Dienstgriff(verwaltung);
+    // SAFETY: an open handle of the manager; `name` ends with NUL and lives for the call; the handle goes into a `Dienstgriff`.
+    let dienst = unsafe { OpenServiceW(verwaltung.0, name.as_ptr(), zugriff) };
+    if dienst.is_null() {
+        return Err(letzter());
+    }
+    Ok(Dienstgriff(dienst))
+}
+
+pub(crate) fn dienst_zustand(name: &str) -> Result<crate::Dienstzustand, Fehler> {
+    use windows_sys::Win32::System::Services::{
+        QueryServiceStatus, SERVICE_QUERY_STATUS, SERVICE_STATUS,
+    };
+    let dienst = dienst_oeffnen(name, SERVICE_QUERY_STATUS)?;
+    let mut status = SERVICE_STATUS::default();
+    // SAFETY: a service handle with `SERVICE_QUERY_STATUS`; `status` is a SERVICE_STATUS and lives for the call.
+    if unsafe { QueryServiceStatus(dienst.0, &raw mut status) } == 0 {
+        return Err(letzter());
+    }
+    Ok(crate::dienste::zustand(status.dwCurrentState))
+}
+
+pub(crate) fn dienst_anhalten(name: &str) -> Result<(), Fehler> {
+    use windows_sys::Win32::System::Services::{
+        ControlService, SERVICE_CONTROL_STOP, SERVICE_STATUS, SERVICE_STOP,
+    };
+    let dienst = dienst_oeffnen(name, SERVICE_STOP)?;
+    let mut status = SERVICE_STATUS::default();
+    // SAFETY: a service handle with `SERVICE_STOP`; `status` is a SERVICE_STATUS and lives for the call.
+    if unsafe { ControlService(dienst.0, SERVICE_CONTROL_STOP, &raw mut status) } == 0 {
+        return Err(letzter());
+    }
+    Ok(())
+}
+
+pub(crate) fn dienst_starten(name: &str) -> Result<(), Fehler> {
+    use windows_sys::Win32::System::Services::{SERVICE_START, StartServiceW};
+    let dienst = dienst_oeffnen(name, SERVICE_START)?;
+    // SAFETY: a service handle with `SERVICE_START`; no arguments (count 0 and a null list).
+    if unsafe { StartServiceW(dienst.0, 0, ptr::null()) } == 0 {
+        return Err(letzter());
+    }
+    Ok(())
 }
 
 // ---- The log folder of a person (package contract, step 5b) -------------------------------------------------------------------
@@ -879,7 +1132,7 @@ const REGISTRY_MAX: u32 = 32_768 * 2;
 /// # Errors
 /// [`Fehler::Form`] for a value longer than [`REGISTRY_MAX`] or a text that is no UTF-16; [`Fehler::Os`] for every other failure,
 /// also `ERROR_MORE_DATA` when the value grew between both calls.
-fn registry_roh(schluessel: &str, name: &str) -> Result<Option<(u32, String)>, Fehler> {
+pub(crate) fn registry_roh(schluessel: &str, name: &str) -> Result<Option<(u32, String)>, Fehler> {
     let schluessel = breit(schluessel)?;
     let name = breit(name)?;
     let mut typ: u32 = 0;
@@ -940,6 +1193,21 @@ fn registry_roh(schluessel: &str, name: &str) -> Result<Option<(u32, String)>, F
     let ende = text.iter().position(|&z| z == 0).unwrap_or(text.len());
     let text = String::from_utf16(&text[..ende]).map_err(|_| Fehler::Form)?;
     Ok(Some((typ, text)))
+}
+
+/// Owner and access list of the key `schluessel` below `HKEY_LOCAL_MACHINE`, as values for a caller that judges them itself. The key
+/// is opened with `KEY_READ`, which holds `READ_CONTROL`, and never made; the descriptor is read as for a folder
+/// ([`sicherheit`], `SE_REGISTRY_KEY`) and taken apart by the one reader of the crate. No `unsafe` of its own: it joins
+/// [`schluessel_oeffnen`] and [`sicherheit`].
+///
+/// # Errors
+/// [`Fehler::Fehlt`] for a missing key; [`Fehler::Os`] for another failure (also 5 without the right to read the key);
+/// [`Fehler::Fremd`] for a descriptor without owner; [`Fehler::Offen`] for a missing or null list, an entry of another type than
+/// allowing or denying, and every length that does not fit.
+pub(crate) fn registry_deskriptor(schluessel: &str) -> Result<crate::Deskriptor, Fehler> {
+    let name = breit(schluessel)?;
+    let k = schluessel_oeffnen(HKEY_LOCAL_MACHINE, &name, KEY_READ)?;
+    crate::deskriptor::zerlegen(&sicherheit(k.0, SE_REGISTRY_KEY)?)
 }
 
 /// The seam of [`crate::profil`] on this system.
@@ -2056,6 +2324,17 @@ fn eine_freigabe(griff: &File, sid: &Sid, f: Freigabe, setzen: bool) -> Result<(
     )
 }
 
+/// One grant on the folder `pfad` alone ([`crate::gitordner`]): opened as a folder that is not redirected, then [`eine_freigabe`].
+pub(crate) fn ordner_freigabe(
+    pfad: &Path,
+    sid: &Sid,
+    f: Freigabe,
+    setzen: bool,
+) -> Result<(), Fehler> {
+    let griff = kanonisch_oeffnen(pfad, Art::Ordner, READ_CONTROL | WRITE_DAC)?;
+    eine_freigabe(&griff, sid, f, setzen)
+}
+
 /// The SID of the capability `name` (`DeriveCapabilitySidsFromName`): exactly one capability SID of the form of
 /// [`Sid::ist_faehigkeit`]. Every SID the call returns is freed here, also the group SIDs.
 pub(crate) fn faehigkeit_sid(name: &str) -> Result<Sid, Fehler> {
@@ -2230,7 +2509,8 @@ fn paketordner() -> Result<PathBuf, Fehler> {
 ///    of the capability, both written here.
 /// 2. Every folder whose list must change is opened again with `WRITE_DAC`. A folder the person may not change (such as `C:\`
 ///    for a standard account) stops the call here, before any change; a folder whose entry stands already is never opened for
-///    writing ("nur wenn er fehlt").
+///    writing ("nur wenn er fehlt"). A parent of the capability outside the profiles that lacks its entry and that the person may
+///    not open so ends with [`Fehler::ElternOhneEintrag`] ([`eltern_schreibfehler`]), every other refusal with its error.
 /// 3. Each list is read again on the handle with `WRITE_DAC`, changed, written and read back.
 fn plan_ausfuehren(
     sid: &Sid,
@@ -2265,14 +2545,16 @@ fn plan_ausfuehren(
             .liste
             .ok_or(Fehler::Offen)?;
         if freigabe::schritt_liste(&liste, s, sid, faehigkeit, setzen)?.is_some() {
-            zu_aendern.push(s);
+            let fehlt = freigabe::ohne_eintrag::ohne_eintrag(&liste, s, faehigkeit, setzen);
+            zu_aendern.push((s, fehlt));
         }
     }
     let griffe = zu_aendern
         .iter()
-        .map(|s| {
+        .map(|&(s, fehlt)| {
             kanonisch_oeffnen(Path::new(&s.pfad), Art::Ordner, READ_CONTROL | WRITE_DAC)
-                .map(|g| (g, *s))
+                .map(|g| (g, s))
+                .map_err(|f| eltern_schreibfehler(f, s, fehlt))
         })
         .collect::<Result<Vec<_>, _>>()?;
     for (g, s) in &griffe {
@@ -2284,6 +2566,17 @@ fn plan_ausfuehren(
         )?;
     }
     Ok(())
+}
+
+/// The error of round 2 of [`plan_ausfuehren`] for the folder of step `s`: a parent of the capability outside the profiles whose
+/// entry is missing (`fehlt`) and that the person may not open with `WRITE_DAC` is [`Fehler::ElternOhneEintrag`]
+/// ([`freigabe::ohne_eintrag::schreibfehler`]); every other error stays. The folder of the profiles is read only then.
+fn eltern_schreibfehler(f: Fehler, s: &freigabe::Schritt, fehlt: bool) -> Fehler {
+    freigabe::ohne_eintrag::schreibfehler(f, s, fehlt, || {
+        profile_wurzel()
+            .ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+    })
 }
 
 // ---- The certificate stores of the person (step 6d) -----------------------------------------------------------------------
@@ -2461,22 +2754,36 @@ impl Drop for Kontext {
 /// container (`NtCreateLowBoxToken`) needs a call outside the documented interface. `AuthZ` is documented for app containers
 /// since Windows 8 and judges the descriptor as `AccessCheck` does.
 ///
+/// [`Pruefer::ohne_container`] is the same check without the app container: the token of this process alone, the person
+/// itself (contract export-tor, 13.4: the hook folder must not be writable for the person either). One check, one way: both
+/// contexts come from the same token and the same calls (decision of the owner of that contract, 14.12.2026).
+///
 /// The fields drop in their order: the context before its resource manager; the SIDs live as long as the context that
 /// points to them.
 struct Pruefer {
     kontext: Kontext,
     _verwalter: Verwalter,
-    _sids: (Vec<u32>, Vec<u32>),
+    _sids: Option<(Vec<u32>, Vec<u32>)>,
     token: OwnedHandle,
     /// The app container SID and the capability, for the denials that step 6d reads itself
-    /// ([`freigabe::verbot_fuer_container`]).
-    container: Sid,
-    faehigkeit: Sid,
+    /// ([`freigabe::verbot_fuer_container`]); `None` for [`Pruefer::ohne_container`].
+    container: Option<(Sid, Sid)>,
 }
 
 impl Pruefer {
     fn neu(sid: &Sid, faehigkeit: &Sid) -> Result<Self, Fehler> {
-        if !sid.ist_appcontainer() || !faehigkeit.ist_faehigkeit() {
+        Self::bauen(Some((sid, faehigkeit)))
+    }
+
+    /// The check for the token of this process without an app container on top.
+    fn ohne_container() -> Result<Self, Fehler> {
+        Self::bauen(None)
+    }
+
+    fn bauen(container: Option<(&Sid, &Sid)>) -> Result<Self, Fehler> {
+        if container.is_some_and(|(sid, faehigkeit)| {
+            !sid.ist_appcontainer() || !faehigkeit.ist_faehigkeit()
+        }) {
             return Err(Fehler::Form);
         }
         let token = eigenes_token()?;
@@ -2519,6 +2826,15 @@ impl Pruefer {
             return Err(letzter());
         }
         let kontext = Kontext(ctx);
+        let Some((sid, faehigkeit)) = container else {
+            return Ok(Self {
+                kontext,
+                _verwalter: verwalter,
+                _sids: None,
+                token,
+                container: None,
+            });
+        };
         let mut c = ausgerichtet(sid.bytes());
         let mut k = ausgerichtet(faehigkeit.bytes());
         let faehigkeiten = [SID_AND_ATTRIBUTES {
@@ -2537,16 +2853,23 @@ impl Pruefer {
         Ok(Self {
             kontext,
             _verwalter: verwalter,
-            _sids: (c, k),
+            _sids: Some((c, k)),
             token,
-            container: sid.clone(),
-            faehigkeit: faehigkeit.clone(),
+            container: Some((sid.clone(), faehigkeit.clone())),
         })
     }
 
     /// The rights of `maske` that the container gets on the descriptor `sd` (self-relative, aligned); 0 when the system denies
     /// any of them.
     fn gewaehrt(&self, sd: &[u32], maske: u32) -> Result<u32, Fehler> {
+        let (recht, fehler) = self.antwort(sd, maske)?;
+        Ok(if fehler == 0 { recht } else { 0 })
+    }
+
+    /// The reply of the access check for `maske` on the descriptor `sd` (self-relative, aligned): the granted rights and the
+    /// error code of the reply, both as the system gives them ([`crate::schreibbar`] judges them with
+    /// [`schreibrecht::urteil`]).
+    fn antwort(&self, sd: &[u32], maske: u32) -> Result<(u32, u32), Fehler> {
         let anfrage = AUTHZ_ACCESS_REQUEST {
             DesiredAccess: maske,
             PrincipalSelfSid: ptr::null_mut(),
@@ -2582,7 +2905,7 @@ impl Pruefer {
         if !ok {
             return Err(letzter());
         }
-        Ok(if fehler == 0 { recht } else { 0 })
+        Ok((recht, fehler))
     }
 
     /// The descriptor that a new folder (`ordner`) or file would get in the folder of `eltern` (self-relative, aligned), as the
@@ -2677,8 +3000,12 @@ fn beschreibung_darf(
     s: &freigabe::Schritt,
 ) -> Result<bool, Fehler> {
     let bytes: Vec<u8> = sd.iter().flat_map(|w| w.to_ne_bytes()).collect();
+    // without a container (never so for step 6d) every list counts as a denial: refused (fail closed)
     let verbot = liste::beschreibung_lesen(&bytes)?.liste.is_some_and(|l| {
-        freigabe::verbot_fuer_container(&l, &pruefer.container, &pruefer.faehigkeit)
+        pruefer
+            .container
+            .as_ref()
+            .is_none_or(|(c, f)| freigabe::verbot_fuer_container(&l, c, f))
     });
     if verbot {
         return Ok(false);
@@ -2696,6 +3023,95 @@ fn beschreibung_darf(
     }
     Ok(true)
 }
+
+/// [`crate::schreibbar`]: whether the entry `pfad` is writable for the person `konto` or for the person in its app container
+/// `container` (contract export-tor, 13.4, build note for Windows). Outside a container both contexts of [`Pruefer`] are asked,
+/// in a container only the own token; each with `MAXIMUM_ALLOWED`, then cut to [`schreibrecht::maske`]. In a container a folder
+/// whose list the token may not read is judged by [`proben`]. A denial for the package
+/// part in the list ([`freigabe::verbot_fuer_container`]) counts as writable: the system does not enforce it beside a grant.
+pub(crate) fn schreibbar(
+    pfad: &Path,
+    konto: &Sid,
+    container: Option<&Sid>,
+    oben: bool,
+) -> Result<bool, Fehler> {
+    if eigene_sid()? != *konto {
+        return Ok(true);
+    }
+    let Some(container) = container else {
+        return Ok(true);
+    };
+    let art = if std::fs::metadata(pfad).map_err(|e| io(&e))?.is_dir() {
+        Art::Ordner
+    } else {
+        Art::Datei
+    };
+    let griff = match folgend_oeffnen(pfad, art, READ_CONTROL) {
+        Ok(g) => g,
+        // a folder above the hook folder, which an app container may not read (the capability holds only `(RA,S)` there)
+        Err(Fehler::Os(5)) if art == Art::Ordner && im_container()? => {
+            return proben(pfad, oben);
+        }
+        Err(e) => return Err(e),
+    };
+    let sd = beschreibung_ganz(&griff)?;
+    let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
+    let bytes: Vec<u8> = sd.iter().flat_map(|w| w.to_ne_bytes()).collect();
+    // no list (a null list) grants everyone everything
+    if liste::beschreibung_lesen(&bytes)?
+        .liste
+        .is_none_or(|l| freigabe::verbot_fuer_container(&l, container, &faehigkeit))
+    {
+        return Ok(true);
+    }
+    let pruefer = if im_container()? {
+        vec![Pruefer::ohne_container()?]
+    } else {
+        vec![
+            Pruefer::ohne_container()?,
+            Pruefer::neu(container, &faehigkeit)?,
+        ]
+    };
+    for p in &pruefer {
+        let (recht, fehler) = p.antwort(&sd, schreibrecht::HOECHSTES)?;
+        // every code of the reply but 0 and ERROR_ACCESS_DENIED is an error: writable for the caller (fail closed)
+        if schreibrecht::urteil(recht, fehler, oben).map_err(os)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// [`schreibbar`] in an app container for a folder whose list it may not read: the system judges the token of this process
+/// itself (contract export-tor, 13.4, build note for Windows, "Im Hook"). First one open of `pfad` with
+/// [`schreibrecht::ZUSATZ`] alone, the addition `CreateFileW` asks for with every open; then one open per right of
+/// [`schreibrecht::einzelrechte`], each with exactly that one right and the addition. A refusal of a probe speaks of its right
+/// only where the addition alone is granted; a refused first open is writable ([`schreibrecht::urteil_proben`]). Each open
+/// shares reading, writing and deleting with everyone, follows links, never deletes on close, reads and writes nothing, and
+/// its handle closes at once. A right on its own changes nothing: even an open with `DELETE` only marks the right, and with
+/// full sharing it keeps no other opener out that shares as well. An error code but `ERROR_ACCESS_DENIED` is an error, writable
+/// for the caller.
+fn proben(pfad: &Path, oben: bool) -> Result<bool, Fehler> {
+    let oeffnen = |recht: u32| {
+        OpenOptions::new()
+            .access_mode(recht | schreibrecht::ZUSATZ)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .security_qos_flags(SECURITY_IDENTIFICATION)
+            .open(pfad)
+            .map(drop)
+            .map_err(|e| e.raw_os_error().map_or(0, i32::cast_unsigned))
+    };
+    let grund = oeffnen(0);
+    let ergebnisse: Vec<Result<(), u32>> = schreibrecht::einzelrechte(oben)
+        .into_iter()
+        .map(oeffnen)
+        .collect();
+    schreibrecht::urteil_proben(grund, &ergebnisse).map_err(os)
+}
+
+// The addition of a probe is what `CreateFileW` adds to every open.
+const _: () = assert!(schreibrecht::ZUSATZ == SYNCHRONIZE | FILE_READ_ATTRIBUTES);
 
 pub(crate) fn installer_freigaben(setzen: bool) -> Result<(), Fehler> {
     let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
@@ -3019,8 +3435,8 @@ fn einziger_faden(pid: u32) -> Result<OwnedHandle, Fehler> {
     besitzen(unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, id) }).ok_or_else(letzter)
 }
 
-/// Makes the job, checks its limits, puts the suspended process `kind` into it and lets its thread go on.
-fn einrichten(kind: &Child) -> Result<OwnedHandle, Fehler> {
+/// Makes the job, checks its limits, puts the suspended process `prozess` with the id `pid` into it and lets its thread go on.
+fn einrichten(prozess: BorrowedHandle<'_>, pid: u32) -> Result<OwnedHandle, Fehler> {
     // SAFETY: no security attributes (the handle is not inherited) and no name; the handle goes into an OwnedHandle at once.
     let job =
         besitzen(unsafe { CreateJobObjectW(ptr::null(), ptr::null()) }).ok_or_else(letzter)?;
@@ -3059,8 +3475,8 @@ fn einrichten(kind: &Child) -> Result<OwnedHandle, Fehler> {
     if !job::grenzen_gut(zurueck.BasicLimitInformation.LimitFlags) {
         return Err(Fehler::Job);
     }
-    let p: HANDLE = kind.as_raw_handle().cast();
-    // SAFETY: valid job and process handle (the process handle of `Child` has PROCESS_ALL_ACCESS).
+    let p: HANDLE = prozess.as_raw_handle().cast();
+    // SAFETY: valid job and process handle (that of `Child` and that of `CreateProcessW` have PROCESS_ALL_ACCESS).
     if unsafe { AssignProcessToJobObject(j, p) } == 0 {
         return Err(letzter());
     }
@@ -3072,7 +3488,7 @@ fn einrichten(kind: &Child) -> Result<OwnedHandle, Fehler> {
     if drin == 0 {
         return Err(Fehler::Job);
     }
-    let faden = einziger_faden(kind.id())?;
+    let faden = einziger_faden(pid)?;
     // SAFETY: valid thread handle with THREAD_SUSPEND_RESUME.
     let vorher = unsafe { ResumeThread(faden.as_raw_handle().cast()) };
     if !job::fortgesetzt(vorher) {
@@ -3084,12 +3500,238 @@ fn einrichten(kind: &Child) -> Result<OwnedHandle, Fehler> {
 pub(crate) fn im_job_starten(befehl: &mut Command) -> Result<HilfsJob, Fehler> {
     befehl.creation_flags(CREATE_SUSPENDED);
     let mut kind = befehl.spawn().map_err(|e| io(&e))?;
-    match einrichten(&kind) {
+    match einrichten(kind.as_handle(), kind.id()) {
         Ok(job) => Ok(HilfsJob { kind, _job: job }),
         Err(e) => {
             // the process never ran: it is ended before its thread goes on
             let _ = kind.kill();
             let _ = kind.wait();
+            Err(e)
+        }
+    }
+}
+
+/// A process with a channel in a job of its own ([`crate::im_job_starten_mit_kanal`]); dropping it ends every process of the job.
+#[derive(Debug)]
+pub struct KanalJob {
+    prozess: OwnedHandle,
+    pid: u32,
+    _job: OwnedHandle,
+}
+
+impl KanalJob {
+    /// The id of the process.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.pid
+    }
+
+    /// Waits without a limit for the end of the process and gives its exit code; `None` when the system gives none.
+    pub fn warten(&mut self) -> Option<i32> {
+        prozess_warten(&self.prozess, INFINITE)
+    }
+
+    /// Ends the process (best effort).
+    pub fn beenden(&mut self) {
+        prozess_beenden(&self.prozess);
+    }
+}
+
+/// Waits at most `ms` milliseconds for the end of `prozess` and gives its exit code.
+fn prozess_warten(prozess: &OwnedHandle, ms: u32) -> Option<i32> {
+    let p: HANDLE = prozess.as_raw_handle().cast();
+    // SAFETY: valid process handle with SYNCHRONIZE (that of `CreateProcessW`).
+    if unsafe { WaitForSingleObject(p, ms) } != WAIT_OBJECT_0 {
+        return None;
+    }
+    let mut code: u32 = 0;
+    // SAFETY: valid process handle; `code` lives for the call.
+    (unsafe { GetExitCodeProcess(p, &raw mut code) } != 0).then(|| code.cast_signed())
+}
+
+/// Ends `prozess` with the exit code 1 (best effort); a process that ended already stays as it is.
+fn prozess_beenden(prozess: &OwnedHandle) {
+    // SAFETY: valid process handle with PROCESS_TERMINATE (that of `CreateProcessW`).
+    unsafe { TerminateProcess(prozess.as_raw_handle().cast(), 1) };
+}
+
+/// The standard handle `nummer` of this process as a new handle that a child may inherit, as `std` does it for an inherited standard
+/// handle; `None` when this process has none. The handle of this process itself stays as it is.
+fn standardgriff(nummer: STD_HANDLE) -> Result<Option<OwnedHandle>, Fehler> {
+    // SAFETY: the call reads the parameters of this process and takes a fixed constant.
+    let h = unsafe { GetStdHandle(nummer) };
+    if h.is_null() || h == INVALID_HANDLE_VALUE {
+        return Ok(None);
+    }
+    let mut neu: HANDLE = ptr::null_mut();
+    // SAFETY: the pseudo handle of this process needs no closing; `h` is a standard handle of this process (a stale value makes the call
+    // fail, it touches nothing); `neu` lives for the call and goes into an OwnedHandle at once.
+    let ok = unsafe {
+        DuplicateHandle(
+            GetCurrentProcess(),
+            h,
+            GetCurrentProcess(),
+            &raw mut neu,
+            0,
+            1,
+            DUPLICATE_SAME_ACCESS,
+        )
+    } != 0;
+    if !ok {
+        return Err(letzter());
+    }
+    besitzen(neu).map(Some).ok_or(Fehler::Os(0))
+}
+
+/// Lets a child inherit the own handle `g`.
+fn vererbbar(g: &OwnedHandle) -> Result<(), Fehler> {
+    // SAFETY: an own open handle; only its flag of inheritance changes.
+    let ok = unsafe {
+        SetHandleInformation(
+            g.as_raw_handle().cast(),
+            HANDLE_FLAG_INHERIT,
+            HANDLE_FLAG_INHERIT,
+        )
+    } != 0;
+    if ok { Ok(()) } else { Err(letzter()) }
+}
+
+/// The value of the handle `g`.
+fn griffwert(g: &OwnedHandle) -> usize {
+    g.as_raw_handle().expose_provenance()
+}
+
+/// A list of attributes for `CreateProcessW` with the one entry `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. It holds the array of the handles
+/// itself, because the system keeps only its address.
+struct Griffliste {
+    liste: Vec<u64>,
+    griffe: Vec<HANDLE>,
+}
+
+impl Griffliste {
+    fn neu(griffe: &[usize]) -> Result<Self, Fehler> {
+        let griffe: Vec<HANDLE> = griffe
+            .iter()
+            .map(|g| ptr::with_exposed_provenance_mut(*g))
+            .collect();
+        let mut groesse: usize = 0;
+        // SAFETY: the first call with a null list only asks for the size (it fails with `ERROR_INSUFFICIENT_BUFFER`).
+        unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &raw mut groesse) };
+        let mut liste = vec![0_u64; groesse.div_ceil(8).max(1)];
+        // SAFETY: `liste` has at least `groesse` bytes, aligned to 8; it moves into the value below, its memory stays where it is.
+        if unsafe {
+            InitializeProcThreadAttributeList(liste.as_mut_ptr().cast(), 1, 0, &raw mut groesse)
+        } == 0
+        {
+            return Err(letzter());
+        }
+        // from here on the drop deletes the list
+        let mut selbst = Self { liste, griffe };
+        // SAFETY: the list is initialised for one attribute, this is it; `griffe` is an array of `HANDLE` of exactly the given size
+        // whose memory lives as long as the list.
+        let gesetzt = unsafe {
+            UpdateProcThreadAttribute(
+                selbst.liste.as_mut_ptr().cast(),
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                selbst.griffe.as_ptr().cast(),
+                size_of_val(selbst.griffe.as_slice()),
+                ptr::null_mut(),
+                ptr::null(),
+            )
+        };
+        if gesetzt == 0 {
+            return Err(letzter());
+        }
+        Ok(selbst)
+    }
+}
+
+impl Drop for Griffliste {
+    fn drop(&mut self) {
+        // SAFETY: the list was initialised in `neu` and is deleted once.
+        unsafe { DeleteProcThreadAttributeList(self.liste.as_mut_ptr().cast()) };
+    }
+}
+
+pub(crate) fn im_job_starten_mit_kanal(
+    argv: &[String],
+    ordner: &Path,
+    umgebung: &[(String, String)],
+    variable: &str,
+    wert: &[u8],
+) -> Result<KanalJob, Fehler> {
+    use std::io::Write;
+    let mut zeile = befehl::befehlszeile(argv)?;
+    let programm = breit(argv.first().ok_or(Fehler::Form)?)?;
+    let ordner = breit_pfad(ordner)?;
+    // both ends come without inheritance (`CreatePipe` without security attributes); the write end never leaves this function
+    let (lesen, mut schreiben) = std::io::pipe().map_err(|e| io(&e))?;
+    schreiben.write_all(wert).map_err(|e| io(&e))?;
+    drop(schreiben);
+    let lesen = OwnedHandle::from(lesen);
+    let mut umgebung = umgebung.to_vec();
+    umgebung.push((variable.to_owned(), griffwert(&lesen).to_string()));
+    let block = befehl::umgebungsblock(&umgebung)?;
+    let standard = [
+        standardgriff(STD_INPUT_HANDLE)?,
+        standardgriff(STD_OUTPUT_HANDLE)?,
+        standardgriff(STD_ERROR_HANDLE)?,
+    ];
+    let werte = standard.each_ref().map(|g| g.as_ref().map(griffwert));
+    let mut liste = Griffliste::neu(&befehl::griffliste(griffwert(&lesen), werte))?;
+    // SAFETY: STARTUPINFOEXW is plain data; all zero is valid (null pointers, no flags); `cb` and the rest follow.
+    let mut start: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
+    start.StartupInfo.cb = u32::try_from(size_of::<STARTUPINFOEXW>()).unwrap_or(0);
+    start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    let [ein, aus, fehler] = werte.map(|w| ptr::with_exposed_provenance_mut(w.unwrap_or(0)));
+    start.StartupInfo.hStdInput = ein;
+    start.StartupInfo.hStdOutput = aus;
+    start.StartupInfo.hStdError = fehler;
+    start.lpAttributeList = liste.liste.as_mut_ptr().cast();
+    // SAFETY: PROCESS_INFORMATION is plain data that the call fills.
+    let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+    // the read end may be inherited from here to the end of this function, and only a process with a list that names it, or one
+    // another thread starts right now without a list, gets it; this program starts no process at the same time
+    vererbbar(&lesen)?;
+    // SAFETY: `programm`, `ordner` and `zeile` end with NUL and `zeile` is writable; `block` is a Unicode environment block with its two
+    // closing NUL; `start` is a STARTUPINFOEXW with its size, and its list, the handles of the list and the standard handles live
+    // until after the call; the child inherits only the handles of the list; `info` lives for the call.
+    let ok = unsafe {
+        CreateProcessW(
+            programm.as_ptr(),
+            zeile.as_mut_ptr(),
+            ptr::null(),
+            ptr::null(),
+            1,
+            CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+            block.as_ptr().cast(),
+            ordner.as_ptr(),
+            (&raw const start).cast::<STARTUPINFOW>(),
+            &raw mut info,
+        )
+    } != 0;
+    let grund = letzter();
+    // the own copies close at once, whether or not the process came to be
+    drop(lesen);
+    drop(liste);
+    drop(standard);
+    if !ok {
+        return Err(grund);
+    }
+    let faden = besitzen(info.hThread);
+    let prozess = besitzen(info.hProcess).ok_or(Fehler::Os(0))?;
+    drop(faden);
+    match einrichten(prozess.as_handle(), info.dwProcessId) {
+        Ok(job) => Ok(KanalJob {
+            prozess,
+            pid: info.dwProcessId,
+            _job: job,
+        }),
+        Err(e) => {
+            // the process never ran: it is ended before its thread goes on
+            prozess_beenden(&prozess);
+            let _ = prozess_warten(&prozess, 5000);
             Err(e)
         }
     }
@@ -3173,6 +3815,32 @@ pub(crate) fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
     }
     let n = usize::try_from(laenge).unwrap_or(0).min(daten.len());
     Ok((typ, daten[..n].to_vec()))
+}
+
+/// The value `TextScaleFactor` of `HKCU\Software\Microsoft\Accessibility` ([`crate::textgroesse`]): the setting "Make text
+/// bigger" of the person, read with `RegGetValueW` as a `REG_DWORD` only. Nothing is written.
+pub(crate) fn textgroesse() -> Result<u32, Fehler> {
+    let unter = breit("Software\\Microsoft\\Accessibility")?;
+    let wert = breit("TextScaleFactor")?;
+    let mut zahl: u32 = 0;
+    let mut laenge = u32::try_from(size_of::<u32>()).unwrap_or(0);
+    // SAFETY: the predefined key `HKEY_CURRENT_USER`; both texts end with NUL and live for the call; `RRF_RT_REG_DWORD` lets
+    // only a value of 4 bytes through, `zahl` holds `laenge` (4) bytes, and the out values live for the call.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            unter.as_ptr(),
+            wert.as_ptr(),
+            RRF_RT_REG_DWORD,
+            ptr::null_mut(),
+            (&raw mut zahl).cast(),
+            &raw mut laenge,
+        )
+    };
+    if rc != 0 {
+        return Err(Fehler::aus_win32(rc));
+    }
+    Ok(zahl)
 }
 
 // The type of the pure decision is the type of the system.
@@ -3479,6 +4147,15 @@ fn eintraege(ordner: &File) -> Result<Vec<(String, u32)>, Fehler> {
 /// [`Fehler::Form`] for an empty name, one with `\`, `/` or `:`, or one longer than a `UNICODE_STRING` holds; [`Fehler::Os`] with
 /// the `NTSTATUS` of a refusal.
 fn kind_loeschbar_oeffnen(ordner: &File, name: &str) -> Result<File, Fehler> {
+    kind_oeffnen(
+        ordner,
+        name,
+        DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE,
+    )
+}
+
+/// [`kind_loeschbar_oeffnen`] with the access `zugriff`, which holds `SYNCHRONIZE`.
+fn kind_oeffnen(ordner: &File, name: &str, zugriff: u32) -> Result<File, Fehler> {
     use windows_sys::Wdk::Storage::FileSystem::FILE_OPEN_REPARSE_POINT;
     if name.is_empty() || name.contains(['\\', '/', ':']) {
         return Err(Fehler::Form);
@@ -3506,7 +4183,7 @@ fn kind_loeschbar_oeffnen(ordner: &File, name: &str) -> Result<File, Fehler> {
     let rc = unsafe {
         NtOpenFile(
             &raw mut griff,
-            DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE,
+            zugriff,
             &raw const attribute,
             &raw mut status,
             FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -3676,14 +4353,7 @@ pub(crate) fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(
 /// [`Fehler::Form`] for a name the buffer cannot carry; [`Fehler::Besteht`] when the new name exists
 /// (`STATUS_OBJECT_NAME_COLLISION`); [`Fehler::Os`] with the `NTSTATUS` of any other refusal.
 fn umbenennen_mit(ordner: &File, alt: &Path, neu: &str, flags: u32) -> Result<(), Fehler> {
-    let quelle = OpenOptions::new()
-        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | DELETE)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
-        .security_qos_flags(SECURITY_IDENTIFICATION)
-        .open(alt)
-        .map_err(|e| io(&e))?;
-    eigen_pruefen(&quelle, Art::Ordner)?;
+    let quelle = eigen_ordner_oeffnen_zum_umbenennen(alt)?;
     // the folder renamed lies directly in the held folder, which is the root of the new name
     let oben = kanonisch(ordner)?;
     let unten = kanonisch(&quelle)?;
@@ -3692,6 +4362,126 @@ fn umbenennen_mit(ordner: &File, alt: &Path, neu: &str, flags: u32) -> Result<()
         _ => return Err(Fehler::Umgelenkt),
     }
     umbenennen_griff(ordner, &quelle, neu, flags)
+}
+
+/// Opens the own folder `pfad` with `DELETE`, without following a reparse point, and checks it on the handle ([`eigen_pruefen`]).
+fn eigen_ordner_oeffnen_zum_umbenennen(pfad: &Path) -> Result<File, Fehler> {
+    let griff = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | DELETE)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))?;
+    eigen_pruefen(&griff, Art::Ordner)?;
+    Ok(griff)
+}
+
+pub(crate) fn eigen_verschieben(quelle: &Path, ziel: &Path) -> Result<(), Fehler> {
+    let (eltern, name) = ziel
+        .to_str()
+        .and_then(|z| z.rsplit_once('\\'))
+        .ok_or(Fehler::Form)?;
+    let eltern = Path::new(eltern);
+    let ordner = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | haltend(Art::Ordner))
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(eltern)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&ordner)?;
+    liste::art_pruefen(attribute, platte, Art::Ordner)?;
+    liste::besessen_pruefen(&sicherheit(roh(&ordner), SE_FILE_OBJECT)?, &eigene_sid()?)?;
+    nicht_umgelenkt(eltern, &ordner)?;
+    let griff = eigen_ordner_oeffnen_zum_umbenennen(quelle)?;
+    nicht_umgelenkt(quelle, &griff)?;
+    umbenennen_griff(&ordner, &griff, name, RENAME_POSIX)
+}
+
+/// What [`eigen_baum_freigeben`] opens every entry with: read its attributes, its descriptor and, for a folder, its names, and write
+/// its list.
+const LISTE_AENDERN: u32 =
+    READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE;
+
+pub(crate) fn eigen_baum_freigeben(pfad: &Path, schreiber: Option<&Sid>) -> Result<(), Fehler> {
+    let eigen = eigene_sid()?;
+    let griff = OpenOptions::new()
+        .access_mode(LISTE_AENDERN)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&griff)?;
+    liste::art_pruefen(attribute, platte, Art::Ordner)?;
+    liste::besessen_pruefen(&sicherheit(roh(&griff), SE_FILE_OBJECT)?, &eigen)?;
+    nicht_umgelenkt(pfad, &griff)?;
+    // the whole tree is checked before the first list is written
+    baum_listen(pfad, &griff, &eigen, Gang::Pruefen)?;
+    baum_listen(pfad, &griff, &eigen, Gang::Schreiben(schreiber))?;
+    let oben = leser::eintraege_baum(&eigen, schreiber, leser::Stelle::Oben);
+    baum_liste_schreiben(&griff, &oben)?;
+    // the top keeps the protection it had (checked above): without a writer it is an own folder again, with one it has the form of
+    // `eigen_anlegen_mit_schreiber`
+    let s = sicherheit(roh(&griff), SE_FILE_OBJECT)?;
+    match schreiber {
+        None => liste::genau_eigen(&s, &eigen, Art::Ordner),
+        Some(w) => leser::genau_mit_schreiber(&s, &eigen, w),
+    }
+}
+
+/// What [`baum_listen`] does with each entry after its check.
+#[derive(Clone, Copy)]
+enum Gang<'a> {
+    /// Nothing.
+    Pruefen,
+    /// Writes its list, with the container as writer or for the own user alone.
+    Schreiben(Option<&'a Sid>),
+}
+
+/// Walks every entry below the held folder `ordner` at `pfad`, each opened relative to the handle of its folder without following a
+/// reparse point ([`kind_oeffnen`]). Each must be a folder or a file of the own user, no reparse point, a file with one name
+/// only. With [`Gang::Schreiben`] the list of each entry is written on its handle ([`leser::eintraege_baum`]), never handed down by the
+/// system, so nothing outside the tree is reached.
+fn baum_listen(pfad: &Path, ordner: &File, eigen: &Sid, gang: Gang<'_>) -> Result<(), Fehler> {
+    for (name, _) in eintraege(ordner)? {
+        let kind = pfad.join(&name);
+        pfad::form(&kind)?;
+        let griff = kind_oeffnen(ordner, &name, LISTE_AENDERN)?;
+        let (attribute, _) = art_lesen(&griff)?;
+        if attribute & liste::ATTR_UMLENKUNG != 0 {
+            return Err(Fehler::Umgelenkt);
+        }
+        let stelle = if attribute & liste::ATTR_ORDNER != 0 {
+            baum_listen(&kind, &griff, eigen, gang)?;
+            leser::Stelle::Ordner
+        } else {
+            // a second name of the file may lie outside the tree, and its list would change there too
+            if link_zahl(&griff)? != 1 {
+                return Err(Fehler::Offen);
+            }
+            leser::Stelle::Datei
+        };
+        if sicherheit(roh(&griff), SE_FILE_OBJECT)?.besitzer.as_ref() != Some(eigen) {
+            return Err(Fehler::Fremd);
+        }
+        if let Gang::Schreiben(schreiber) = gang {
+            baum_liste_schreiben(&griff, &leser::eintraege_baum(eigen, schreiber, stelle))?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes the list of the entries `neu` on the one entry `griff`, protected and never handed down, and reads it back.
+fn baum_liste_schreiben(griff: &File, neu: &[Vec<u8>]) -> Result<(), Fehler> {
+    let acl = liste::liste_bauen(liste::ACL_REVISION, neu.iter().map(Vec::as_slice))
+        .ok_or(Fehler::Offen)?;
+    liste_schreiben(griff, &acl, liste::SE_DACL_PROTECTED, false)?;
+    match sicherheit(roh(griff), SE_FILE_OBJECT)?.liste {
+        Some(l) if freigabe::wie_geschrieben(&acl, &l) => Ok(()),
+        _ => Err(Fehler::Zurueckgelesen),
+    }
 }
 
 /// The call of [`umbenennen_mit`] on the open handle `quelle` (opened with `DELETE`), with no check of its own: `quelle` gets the
@@ -4235,28 +5025,136 @@ mod tests {
         std::fs::remove_dir(&o).expect("remove folder");
     }
 
-    /// `konto_person` takes the own account and refuses `SYSTEM`, the domain `BUILTIN` and a group (the names of the groups in
-    /// English or German, whichever the machine knows); `konto_sid` still takes each of them.
+    /// `halter.json` read and replaced (elevated only): the bytes change in one step, the list stays exactly the one of the setup,
+    /// nothing is left next to the file, and a `.neu` that an ended call left is removed. Counter probes: other old bytes change
+    /// nothing; a file with the former list (one reader) is `Offen` and stays; a larger file is `ZuLang`; a missing one `Fehlt`; a
+    /// `.neu` held by another call ends with `Os(32)`.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn halter_datei_lesen_und_ersetzen() {
+        use std::io::Write;
+        static N: AtomicU32 = AtomicU32::new(0);
+        let hoch = erhoeht().expect("token");
+        eprintln!("winsys: GEMESSEN erhoeht={hoch}");
+        if !hoch {
+            eprintln!("winsys: GEMESSEN ohne Erhoehung: Fall nicht gelaufen");
+            return;
+        }
+        let leser = ["wb-halter", crate::MODELLWEG_DIENST].map(crate::dienst_sid);
+        let ebene = programmdaten().expect("ProgramData").join(format!(
+            "winsys-halter-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        drop(verwaltet_anlegen_mit_leser(&ebene, Art::Ordner, &leser[0]).expect("level"));
+        let o = ebene.join("halter");
+        drop(verwaltet_anlegen_mit_leser(&o, Art::Ordner, &leser[0]).expect("folder"));
+        let d = o.join("halter.json");
+        let neben = o.join("halter.json.neu");
+        let anlegen = |pfad: &Path, leser: &[Sid]| {
+            let b = verwaltet::datei_beschreibung(leser);
+            let mut f = neu_mit_beschreibung(pfad, Art::Datei, &b).expect("file");
+            f.write_all(b"alt").expect("write");
+            f
+        };
+        assert_eq!(verwaltet_lesen_genau(&d, &leser, 16), Err(Fehler::Fehlt));
+        drop(anlegen(&d, &leser));
+        assert_eq!(verwaltet_lesen_genau(&d, &leser, 3), Ok(b"alt".to_vec()));
+        assert_eq!(verwaltet_lesen_genau(&d, &leser, 2), Err(Fehler::ZuLang));
+
+        for falsch in [&b"al"[..], b"alx", b"altes"] {
+            assert_eq!(verwaltet_ersetzen(&d, &leser, falsch, b"neu"), Ok(false));
+            assert!(!neben.exists());
+        }
+        let rest = anlegen(&neben, &leser);
+        assert_eq!(
+            verwaltet_ersetzen(&d, &leser, b"alt", b"neu"),
+            Err(Fehler::Os(32))
+        );
+        drop(rest);
+        assert_eq!(verwaltet_lesen_genau(&d, &leser, 16), Ok(b"alt".to_vec()));
+        // the rest of an ended call is in the way no longer
+        assert!(neben.exists());
+        assert_eq!(verwaltet_ersetzen(&d, &leser, b"alt", b"neu"), Ok(true));
+        assert!(!neben.exists());
+        assert_eq!(verwaltet_lesen_genau(&d, &leser, 16), Ok(b"neu".to_vec()));
+
+        std::fs::remove_file(&d).expect("remove file");
+        drop(anlegen(&d, &leser[..1]));
+        assert_eq!(verwaltet_lesen_genau(&d, &leser, 16), Err(Fehler::Offen));
+        assert_eq!(
+            verwaltet_ersetzen(&d, &leser, b"alt", b"neu"),
+            Err(Fehler::Offen)
+        );
+        assert_eq!(std::fs::read(&d).expect("read"), b"alt");
+        assert!(!neben.exists());
+        std::fs::remove_dir_all(&ebene).expect("remove folders");
+    }
+
+    /// A service that is not installed has no state (1060), and the service of the event log runs on every machine.
+    #[test]
+    fn dienst_zustand_nennt_laufend_und_fehlend() {
+        assert_eq!(dienst_zustand("eventlog"), Ok(crate::Dienstzustand::Laeuft));
+        assert_eq!(
+            dienst_zustand("winsys-gibt-es-nicht"),
+            Err(Fehler::Os(1060))
+        );
+        assert_eq!(dienst_zustand("a\0b"), Err(Fehler::Form));
+    }
+
+    /// The name and the domain the system gives for `sid` (`LookupAccountSidW`, the reverse of [`konto_nachschlagen`]). A SID
+    /// the system cannot resolve is a panic of the test: the test is red, never skipped.
+    fn sid_namen(sid: &Sid) -> (String, String) {
+        let mut roh_sid = ausgerichtet(sid.bytes());
+        let mut name = vec![0_u16; 512];
+        let mut name_laenge = u32::try_from(name.len()).expect("length");
+        let mut domaene = vec![0_u16; 512];
+        let mut domaene_laenge = u32::try_from(domaene.len()).expect("length");
+        let mut art: SID_NAME_USE = 0;
+        // SAFETY: `roh_sid` holds the bytes of a SID of this crate, aligned to 4, and lives for the call; `name` and `domaene` are as
+        // long as their lengths say and live for the call, as do the out values.
+        let ok = unsafe {
+            LookupAccountSidW(
+                ptr::null(),
+                roh_sid.as_mut_ptr().cast(),
+                name.as_mut_ptr(),
+                &raw mut name_laenge,
+                domaene.as_mut_ptr(),
+                &raw mut domaene_laenge,
+                &raw mut art,
+            )
+        } != 0;
+        assert!(ok, "the system cannot resolve {sid:?}: {:?}", letzter());
+        // On success both lengths count the characters without the terminating NUL.
+        let name = String::from_utf16(&name[..name_laenge as usize]).expect("name");
+        let domaene = String::from_utf16(&domaene[..domaene_laenge as usize]).expect("domain");
+        (name, domaene)
+    }
+
+    /// `konto_person` takes the own account and refuses `SYSTEM`, the domain of the built-in groups and two built-in groups;
+    /// `konto_sid` still takes each of them. The names come from fixed SIDs on this machine (`S-1-5-18`, `S-1-5-32-544`,
+    /// `S-1-5-32-545`, and the domain of `S-1-5-32-544`, which is `BUILTIN` in English and another word on other systems), never
+    /// from a list of languages. The number is fixed: a SID that does not resolve makes the test red.
     #[test]
     fn konto_person_nur_fuer_nutzer() {
         let name = std::env::var("USERNAME").expect("USERNAME");
         assert_eq!(konto_person(&name), eigene_sid());
         assert_eq!(konto_person(""), Err(Fehler::Form));
-        let mut abgelehnt = 0;
-        for k in [
-            "SYSTEM",
-            "BUILTIN",
-            "Administrators",
-            "Administratoren",
-            "Users",
-            "Benutzer",
-        ] {
-            if konto_sid(k).is_ok() {
-                assert_eq!(konto_person(k), Err(Fehler::Form), "{k}");
-                abgelehnt += 1;
-            }
+        let administratoren = Sid::aus_text("S-1-5-32-544").expect("SID");
+        let benutzer = Sid::aus_text("S-1-5-32-545").expect("SID");
+        let (system_name, _) = sid_namen(&Sid::aus_text("S-1-5-18").expect("SID"));
+        let (administratoren_name, builtin) = sid_namen(&administratoren);
+        let (benutzer_name, _) = sid_namen(&benutzer);
+        let namen = [system_name, builtin, administratoren_name, benutzer_name];
+        assert_eq!(namen.len(), 4, "SYSTEM, the built-in domain and two groups");
+        for k in &namen {
+            assert!(!k.is_empty(), "a resolved name is never empty");
+            assert!(konto_sid(k).is_ok(), "konto_sid takes {k:?}");
+            assert_eq!(konto_person(k), Err(Fehler::Form), "{k:?}");
         }
-        assert!(abgelehnt >= 4, "SYSTEM, BUILTIN and two groups");
+        // The two groups resolve to their own SID by their name.
+        assert_eq!(konto_sid(&namen[2]), Ok(administratoren));
+        assert_eq!(konto_sid(&namen[3]), Ok(benutzer));
     }
 
     /// `sid_person` takes the own SID and refuses `SYSTEM` and the administrators (`S-1-5-32-544`, an alias); a SID of a domain
@@ -4520,12 +5418,14 @@ mod tests {
     /// violation, not a missing right). Counter-check: with only `SYNCHRONIZE` for
     /// `BUILTIN\Users` the open fails with 5, so the way asks for `FILE_TRAVERSE` indeed. An elevated
     /// token holds full access through the administrators; then the counter-check opens, and the test says on stderr that the
-    /// narrow case was not measured.
+    /// narrow case was not measured. The token itself says whether it is elevated ([`erhoeht`]), not the owner of a new file: an
+    /// administrator with the full token whose new files get the own SID as owner (the hosted runner of the CI) holds that access
+    /// as well.
     #[test]
     #[allow(clippy::print_stderr)]
     fn nur_durchqueren_reicht_zum_halten() {
         let basis = ordner();
-        let erhoeht = erhoeht_gemessen(&basis);
+        let erhoeht = erhoeht().expect("token");
         let o = basis.join("lauf");
         drop(eigen_anlegen(&o, Art::Ordner).expect("own folder"));
         let eigen = format!("*{}", eigene_sid().expect("own SID").text());
@@ -4895,10 +5795,12 @@ mod tests {
         drop(h);
         // a folder of another owner (made by std below the temporary folder, so its list is inherited, too) and one of the
         // system
+        // the variable `TEMP` may name the folder in a short 8.3 form (as on the hosted runners of the CI): the folder is opened
+        // following that form, and its long final path is the one the probe uses
         let fremd = std::env::temp_dir().join(format!("winsys-fremd-{}", std::process::id()));
         std::fs::create_dir(&fremd).expect("folder");
         let fremd = PathBuf::from(
-            kanonisch(&nicht_umgelenkt_oeffnen(&fremd, Art::Ordner).expect("open"))
+            kanonisch(&ordner_oeffnen(&fremd).expect("open"))
                 .expect("canonical")
                 .strip_prefix(r"\\?\")
                 .expect("prefix")
@@ -5027,9 +5929,12 @@ mod tests {
         assert_eq!(dienstkonto.unter().len(), 6);
     }
 
-    /// The account of the platform service (H4, outer test of the review). It exists only where the service is installed; a
-    /// missing account makes this test red with that message, it is never skipped.
+    /// The account of the platform service (H4, outer test of the review). It exists only where the service is installed, so
+    /// the test is not part of the general run: the VM block runs it by name after the installation of the service, with
+    /// `cargo test -p winsys --lib -- --ignored --exact sys::windows::tests::konto_der_plattform`. When it runs, a missing
+    /// account makes it red with that message, it is never skipped.
     #[test]
+    #[ignore = "VM only, after the installation of the platform service: cargo test -p winsys --lib -- --ignored --exact sys::windows::tests::konto_der_plattform"]
     fn konto_der_plattform() {
         let sid = match konto_sid(crate::PLATTFORM_KONTO) {
             Ok(s) => s,
@@ -6028,6 +6933,168 @@ mod tests {
         assert_eq!(im_job_starten(&mut fehlt).err(), Some(Fehler::Fehlt));
     }
 
+    /// The case of a git call of the host whose helper starts a child that outlives the time limit (contract start, OPEN 83;
+    /// contract windows-einschluss, case `win-g-enkel-frist`). The helper starts its child at once, before it does anything else;
+    /// as the process starts suspended and goes on only in the job, the child is in the job too. Two ends of the call: the helper
+    /// is still running at the limit, or it ended within the limit and left its child running. In both, after the drop of the job
+    /// no process of the call is alive in the list of processes. The counter-probe without a job is in `hilfsjob_mit_gegenprobe`.
+    #[test]
+    fn ein_enkel_ueber_die_frist_endet_mit_dem_job() {
+        for (befehl, helfer_endet) in [
+            (
+                "start /b ping -n 60 127.0.0.1 > nul & ping -n 60 127.0.0.1 > nul",
+                false,
+            ),
+            ("start /b ping -n 60 127.0.0.1 > nul", true),
+        ] {
+            let mut c = Command::new("cmd");
+            c.args(["/c", befehl]);
+            let mut job = im_job_starten(&mut c).expect("in a job");
+            let pid = job.kind().id();
+            let mut enkel = Vec::new();
+            for _ in 0..50 {
+                enkel = kinder_von(pid);
+                if !enkel.is_empty() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            assert!(!enkel.is_empty(), "the helper started its child: {befehl}");
+            // the time limit of the call: one second
+            std::thread::sleep(Duration::from_secs(1));
+            let lebt = job.kind().try_wait().expect("state").is_none();
+            assert_eq!(lebt, !helfer_endet, "{befehl}");
+            for e in &enkel {
+                assert!(!endet(*e, 0), "the child outlives the limit: {befehl}");
+            }
+            drop(job);
+            assert!(endet(pid, 5000), "the helper ends with the job: {befehl}");
+            for e in enkel {
+                assert!(endet(e, 5000), "its child ends with the job: {befehl}");
+            }
+        }
+    }
+
+    /// The variables of [`kanal_kind`]: the one of the channel, and the value of a second inheritable handle the list does not name.
+    const KANAL_VARIABLE: &str = "WB_WINSYS_TEST_KANAL";
+    const KOEDER_VARIABLE: &str = "WB_WINSYS_TEST_KOEDER";
+    /// The exit code of [`kanal_kind`] when everything holds; no Win32 error that a failed start could give by chance.
+    const KANAL_GUT: i32 = 42;
+
+    /// The child of [`kanal_mit_gegenprobe`], not a test of its own: with the variable set it reads the channel up to its end and ends
+    /// with [`KANAL_GUT`] for 32 times `a`, no own write end (the read ends) and without the second handle; 43 and 44 name what
+    /// differs. This process lies in no app container, so the question for a handle that is not open only gives an error.
+    #[test]
+    #[ignore = "the child of kanal_mit_gegenprobe; that case starts it"]
+    fn kanal_kind() {
+        use std::io::Read;
+        use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+        let zahl = |n: &str| {
+            std::env::var(n)
+                .ok()
+                .and_then(|w| w.parse::<usize>().ok())
+                .map(ptr::with_exposed_provenance_mut::<std::ffi::c_void>)
+        };
+        let (Some(kanal), Some(koeder)) = (zahl(KANAL_VARIABLE), zahl(KOEDER_VARIABLE)) else {
+            return;
+        };
+        // an own handle of this process may carry the same number: only the content of the second pipe counts
+        let mut inhalt = [0_u8; 8];
+        // SAFETY: `inhalt` lives for the call and is given with its size; a number that names no open handle or no pipe only gives an
+        // error here, outside the app container.
+        let geerbt = unsafe {
+            PeekNamedPipe(
+                koeder,
+                inhalt.as_mut_ptr().cast(),
+                8,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        } != 0
+            && inhalt == [b'b'; 8];
+        // SAFETY: the parent handed this process exactly this handle; nothing else here owns it.
+        let mut lesen = unsafe { File::from_raw_handle(kanal.cast()) };
+        let mut text = Vec::new();
+        let gelesen = lesen.read_to_end(&mut text).is_ok() && text == [b'a'; 32];
+        std::process::exit(if !gelesen {
+            43
+        } else if geerbt {
+            44
+        } else {
+            KANAL_GUT
+        });
+    }
+
+    /// The start with a channel (addendum "Kanal der Marke", section 5 point 1): the child reads the value up to the end of the pipe,
+    /// does not get another inheritable handle of this process, and ends with its code; the read end is closed here afterwards.
+    /// Counter probe: a start of `std` with the same second handle inherits it. A missing program is refused, and a process with a
+    /// channel ends with its job.
+    #[test]
+    fn kanal_mit_gegenprobe() {
+        let programm = std::env::current_exe().expect("own program");
+        let argv: Vec<String> = [
+            programm.to_str().expect("text"),
+            "--ignored",
+            "--exact",
+            "sys::windows::tests::kanal_kind",
+            "--test-threads=1",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        // the second handle: an inheritable copy of the read end of another pipe
+        let (koeder, mut koeder_schreiben) = std::io::pipe().expect("pipe");
+        std::io::Write::write_all(&mut koeder_schreiben, &[b'b'; 8]).expect("write");
+        let koeder = OwnedHandle::from(koeder);
+        vererbbar(&koeder).expect("inheritable");
+        let system = std::env::var("SystemRoot").expect("SystemRoot");
+        let umgebung = [
+            ("SystemRoot".to_owned(), system.clone()),
+            (KOEDER_VARIABLE.to_owned(), griffwert(&koeder).to_string()),
+        ];
+        let ordner = std::env::temp_dir();
+        let starten = |argv: &[String], umgebung: &[(String, String)]| {
+            crate::im_job_starten_mit_kanal(argv, &ordner, umgebung, KANAL_VARIABLE, &[b'a'; 32])
+        };
+        let mut job = starten(&argv, &umgebung).expect("with a channel");
+        assert!(job.id() != 0);
+        assert_eq!(job.warten(), Some(KANAL_GUT));
+        // counter probe: `std` hands every inheritable handle on, so the child sees the second one (44)
+        let (lesen, mut schreiben) = std::io::pipe().expect("pipe");
+        std::io::Write::write_all(&mut schreiben, &[b'a'; 32]).expect("write");
+        drop(schreiben);
+        let lesen = OwnedHandle::from(lesen);
+        vererbbar(&lesen).expect("inheritable");
+        let code = Command::new(&argv[0])
+            .args(&argv[1..])
+            .env(KOEDER_VARIABLE, griffwert(&koeder).to_string())
+            .env(KANAL_VARIABLE, griffwert(&lesen).to_string())
+            .status()
+            .expect("spawn")
+            .code();
+        assert_eq!(code, Some(44));
+        // the variable of the channel must not stand in the environment already; a missing program is refused
+        let doppelt = [(KANAL_VARIABLE.to_owned(), "4".to_owned())];
+        assert_eq!(starten(&argv, &doppelt).err(), Some(Fehler::Form));
+        let fehlt = [r"C:\winsys-gibt-es-nicht\x.exe".to_owned()];
+        assert_eq!(starten(&fehlt, &umgebung).err(), Some(Fehler::Fehlt));
+        // it ends with its job, and `beenden` ends it too
+        let ping = [
+            format!(r"{system}\System32\PING.EXE"),
+            "-n".to_owned(),
+            "30".to_owned(),
+            "127.0.0.1".to_owned(),
+        ];
+        let job = starten(&ping, &umgebung).expect("ping");
+        let pid = job.id();
+        assert!(!endet(pid, 1000), "it runs");
+        drop(job);
+        assert!(endet(pid, 5000), "it ends with its job");
+        let mut job = starten(&ping, &umgebung).expect("ping");
+        job.beenden();
+        assert_eq!(job.warten(), Some(1));
+    }
+
     // ---- Time limit of the caller, exclusive TCP listener, window station and desktop -----------------------------------------
 
     /// The time limit of the caller holds for connecting, writing and reading together (review H5), and a cancelled read ends
@@ -6745,6 +7812,155 @@ mod tests_leser {
             eigen_anlegen_mit_schreiber(&basis.join("cache-eigen"), &eigen).err(),
             Some(Fehler::Form)
         );
+    }
+
+    /// What the app container `sid` gets on `pfad` of the rights `maske` (the access check of the system, nothing is started), each
+    /// right asked alone: [`Pruefer::gewaehrt`] answers a mask with all or nothing.
+    fn container_bekommt(sid: &Sid, pfad: &Path, maske: u32) -> u32 {
+        let p = Pruefer::neu(sid, &crate::faehigkeit_sid().expect("capability")).expect("check");
+        let griff = OpenOptions::new()
+            .access_mode(READ_CONTROL)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(pfad)
+            .expect("open to read the list");
+        let sd = beschreibung_ganz(&griff).expect("descriptor");
+        (0..32)
+            .map(|i| maske & (1 << i))
+            .filter(|bit| *bit != 0)
+            .map(|bit| p.gewaehrt(&sd, bit).expect("access check") & bit)
+            .sum()
+    }
+
+    /// The rights of "Modify" without `READ_CONTROL`, which an owner may get whatever the list says.
+    const INHALT: u32 = leser::AENDERN & !READ_CONTROL;
+
+    /// The whole way of a conversation on real folders: made as an own folder, moved into a folder that carries an entry of the
+    /// container, opened for that container, and closed and moved back. Open, the container of the session gets "Modify" on the
+    /// entries; another container gets nothing. At rest the container of the session gets nothing either, on
+    /// the folder and on every entry, also one made while it was open. Counter probes: an existing target is `Besteht` and
+    /// keeps both, and while the tree is open the move refuses it.
+    #[test]
+    #[ignore = "VM only: rights of an app container on real folders"]
+    #[allow(clippy::print_stderr)]
+    fn vm_gespraech_rechte_hin_und_zurueck() {
+        let basis = ordner();
+        let eigene = crate::appcontainer_sid(&format!("wb.{}", "a1".repeat(16))).expect("SID");
+        let fremde = crate::appcontainer_sid(&format!("wb.{}", "b2".repeat(16))).expect("SID");
+        let ruhe = basis.join("zustand");
+        drop(eigen_anlegen(&ruhe, Art::Ordner).expect("conversation"));
+        std::fs::create_dir(ruhe.join("alt")).expect("folder");
+        std::fs::write(ruhe.join(r"alt\events.jsonl"), b"alt").expect("file");
+        let heim = basis.join("heim");
+        drop(eigen_anlegen_mit_schreiber(&heim, &eigene).expect("home"));
+        let ort = heim.join("session-state");
+        let teile = ["", "alt", r"alt\events.jsonl"];
+
+        eigen_verschieben(&ruhe, &ort).expect("move in");
+        assert!(!ruhe.exists());
+        for t in teile {
+            assert_eq!(container_bekommt(&eigene, &ort.join(t), INHALT), 0, "{t}");
+        }
+        eigen_baum_freigeben(&ort, Some(&eigene)).expect("open");
+        for t in &teile[1..] {
+            let p = ort.join(t);
+            let r = container_bekommt(&eigene, &p, u32::MAX >> 4);
+            eprintln!("winsys: GEMESSEN offen {t} {r:#x}");
+            assert_eq!(r & INHALT, INHALT, "{t}");
+            assert_eq!(container_bekommt(&fremde, &p, INHALT), 0, "{t}");
+        }
+        // the top: add entries, never delete, rename or replace it
+        let oben = container_bekommt(&eigene, &ort, INHALT | 0x40);
+        assert_eq!(oben & 0x0001_0046, 0x0006, "{oben:#x}");
+        // an entry made while open takes the entry of the container from its folder
+        std::fs::write(ort.join(r"alt\neu.txt"), b"neu").expect("file");
+        assert_eq!(
+            container_bekommt(&eigene, &ort.join(r"alt\neu.txt"), INHALT),
+            INHALT
+        );
+        assert_eq!(eigen_verschieben(&ort, &ruhe), Err(Fehler::Offen));
+
+        eigen_baum_freigeben(&ort, None).expect("close");
+        eigen_baum_freigeben(&ort, None).expect("closing twice gives the same end");
+        drop(eigen_anlegen(&ruhe, Art::Ordner).expect("taken target"));
+        assert_eq!(eigen_verschieben(&ort, &ruhe), Err(Fehler::Besteht));
+        assert!(ort.is_dir());
+        std::fs::remove_dir(&ruhe).expect("target free again");
+        eigen_verschieben(&ort, &ruhe).expect("move back");
+        assert!(!ort.exists());
+        for t in teile.into_iter().chain([r"alt\neu.txt"]) {
+            let r = container_bekommt(&eigene, &ruhe.join(t), INHALT);
+            eprintln!("winsys: GEMESSEN Ruhe {t} {r:#x}");
+            assert_eq!(r, 0, "{t}");
+        }
+        assert!(eigen_oeffnen(&ruhe, Art::Ordner, true).is_ok());
+        assert_eq!(
+            std::fs::read(ruhe.join(r"alt\events.jsonl")).expect("read"),
+            b"alt"
+        );
+        let _ = std::fs::remove_dir_all(&basis);
+    }
+
+    /// A junction, a second name of a file and a redirected folder in the way stop the call before any list is written; the
+    /// target of the junction keeps its list. Counter probe: without them the same tree opens.
+    #[test]
+    #[ignore = "VM only: junctions and hard links on real folders"]
+    fn vm_gespraech_verweis_haelt_alles_an() {
+        let basis = ordner();
+        let sid = crate::appcontainer_sid(&format!("wb.{}", "a1".repeat(16))).expect("SID");
+        let aussen = basis.join("aussen");
+        std::fs::create_dir(&aussen).expect("folder outside");
+        std::fs::write(aussen.join("geheim.txt"), b"x").expect("file outside");
+        let ort = basis.join("ort");
+        drop(eigen_anlegen(&ort, Art::Ordner).expect("conversation"));
+        std::fs::write(ort.join("a.txt"), b"a").expect("file");
+        let junction = |link: &Path, ziel: &Path| {
+            let st = Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(link)
+                .arg(ziel)
+                .status()
+                .expect("mklink");
+            assert!(st.success(), "mklink /J");
+        };
+        let unberuehrt = || {
+            assert_eq!(container_bekommt(&sid, &ort.join("a.txt"), INHALT), 0);
+            assert_eq!(
+                container_bekommt(&sid, &aussen.join("geheim.txt"), INHALT),
+                0
+            );
+        };
+        junction(&ort.join("z"), &aussen);
+        assert_eq!(
+            eigen_baum_freigeben(&ort, Some(&sid)),
+            Err(Fehler::Umgelenkt)
+        );
+        unberuehrt();
+        std::fs::remove_dir(ort.join("z")).expect("junction away");
+        std::fs::hard_link(aussen.join("geheim.txt"), ort.join("z.txt")).expect("second name");
+        assert_eq!(eigen_baum_freigeben(&ort, Some(&sid)), Err(Fehler::Offen));
+        unberuehrt();
+        std::fs::remove_file(ort.join("z.txt")).expect("second name away");
+        // the folder itself as a junction, as source and as the folder of the target
+        let link = basis.join("link");
+        junction(&link, &ort);
+        assert_eq!(
+            eigen_baum_freigeben(&link, Some(&sid)),
+            Err(Fehler::Umgelenkt)
+        );
+        assert_eq!(
+            eigen_verschieben(&link, &basis.join("neu")),
+            Err(Fehler::Umgelenkt)
+        );
+        let quelle = basis.join("quelle");
+        drop(eigen_anlegen(&quelle, Art::Ordner).expect("source"));
+        assert_eq!(
+            eigen_verschieben(&quelle, &link.join("neu")),
+            Err(Fehler::Umgelenkt)
+        );
+        assert!(quelle.is_dir());
+        eigen_baum_freigeben(&ort, Some(&sid)).expect("counter probe");
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&basis);
     }
 
     /// A folder made with a reader that makes folders carries exactly its list, read back at the handle. A folder made in it
@@ -8478,4 +9694,272 @@ mod tests_umbenennen {
         }
         let _ = std::fs::remove_dir_all(&basis);
     }
+
+    /// The key `SOFTWARE\Microsoft` below `HKEY_LOCAL_MACHINE` has an owner and a list that [`registry_deskriptor`] reads for a
+    /// person who is no administrator; a key that does not exist is [`Fehler::Fehlt`], and a value of it is `Ok(None)`, never a
+    /// descriptor of something else.
+    #[test]
+    fn registry_deskriptor_mit_gegenprobe() {
+        let d = registry_deskriptor(r"SOFTWARE\Microsoft").expect("descriptor");
+        assert!(!d.eintraege.is_empty(), "{d:?}");
+        assert_eq!(
+            registry_deskriptor(r"SOFTWARE\wb-test-gibt-es-nicht"),
+            Err(Fehler::Fehlt)
+        );
+        assert_eq!(
+            registry_roh(r"SOFTWARE\wb-test-gibt-es-nicht", "Version"),
+            Ok(None)
+        );
+    }
 }
+
+// ---- The account of the token of this process (contract export-tor, 13.3) -------------------------------------------------
+
+mod token {
+    //! The account of the token of this process and the rights of an entry for it (contract export-tor, 13.3 „Welches git der
+    //! Hook ruft“). A submodule of `sys::windows`: it takes the token, the access check of step 6d ([`super::Pruefer`]) and the
+    //! rights check of the hook ([`super::schreibbar`]) from there, and adds the one reading of `TokenAppContainerSid`. The rules
+    //! stand in `crate::token`.
+
+    use std::os::windows::io::AsRawHandle;
+    use std::path::Path;
+
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenAppContainerSid};
+
+    use super::{
+        Pruefer, READ_CONTROL, beschreibung_ganz, eigene_sid, eigenes_token, folgend_oeffnen,
+        im_container, io, letzter, os,
+    };
+    use crate::liste::{self, Art};
+    use crate::token as regel;
+    use crate::{Fehler, Sid, schreibrecht};
+
+    /// The person (`TokenUser`) of the token of this process and, when the token is the token of an app container
+    /// (`TokenIsAppContainer`), its SID (`TokenAppContainerSid`). Any error of the token is an error.
+    pub(crate) fn prozess_konto() -> Result<(Sid, Option<Sid>), Fehler> {
+        let person = eigene_sid()?;
+        let container = regel::container_waehlen(im_container()?, container_lesen)?;
+        Ok((person, container))
+    }
+
+    /// The app container SID of the token of this process (`TokenAppContainerSid`).
+    fn container_lesen() -> Result<Sid, Fehler> {
+        let token = eigenes_token()?;
+        // 1024 bytes, aligned to 8: room for TOKEN_APPCONTAINER_INFORMATION (a pointer) and the largest SID (68 bytes).
+        let mut puffer = vec![0_u64; 128];
+        let groesse = u32::try_from(puffer.len() * 8).unwrap_or(0);
+        let mut laenge = 0_u32;
+        // SAFETY: valid token with TOKEN_QUERY; `puffer` is as long as `groesse` says and lives for the call, as does `laenge`.
+        // `TokenAppContainerSid` writes a TOKEN_APPCONTAINER_INFORMATION, whose pointer names the SID in the same buffer ("The
+        // buffer receives a TOKEN_APPCONTAINER_INFORMATION structure", GetTokenInformation, learn.microsoft.com). The result is
+        // checked before the buffer is read, and only a copy of its bytes is read.
+        let ok = unsafe {
+            GetTokenInformation(
+                token.as_raw_handle().cast(),
+                TokenAppContainerSid,
+                puffer.as_mut_ptr().cast(),
+                groesse,
+                &raw mut laenge,
+            )
+        } != 0;
+        if !ok {
+            return Err(letzter());
+        }
+        let anfang = puffer.as_ptr() as usize;
+        let bytes: Vec<u8> = puffer.iter().flat_map(|w| w.to_ne_bytes()).collect();
+        let bytes = bytes
+            .get(..usize::try_from(laenge).unwrap_or(0))
+            .ok_or(Fehler::Form)?;
+        regel::sid_hinter_zeiger(bytes, anfang).ok_or(Fehler::Form)
+    }
+
+    /// [`crate::schreibbar_fuer_prozess`]: whether the entry `pfad` is writable for the token of this process, the person `person`
+    /// and, in an app container, its SID `container`. Writable: the owner is one of them ([`regel::eigener_besitz`]), the list is a
+    /// null list, or the access check grants a right of [`schreibrecht::maske`]. Outside an app container the access check of step
+    /// 6d for the token itself answers ([`urteil_ohne_container`]); in an app container [`super::schreibbar`] for the person and
+    /// the container, the rule of the hook folder. In an app container a folder whose list the token may not read has no owner to
+    /// read: there the probes of [`super::schreibbar`] judge, and an owner holds `WRITE_DAC` among them.
+    pub(crate) fn schreibbar_fuer_prozess(
+        pfad: &Path,
+        person: &Sid,
+        container: Option<&Sid>,
+        oben: bool,
+    ) -> Result<bool, Fehler> {
+        let art = if std::fs::metadata(pfad).map_err(|e| io(&e))?.is_dir() {
+            Art::Ordner
+        } else {
+            Art::Datei
+        };
+        let sd = match folgend_oeffnen(pfad, art, READ_CONTROL) {
+            Ok(g) => Some(beschreibung_ganz(&g)?),
+            Err(Fehler::Os(5)) if art == Art::Ordner && container.is_some() => None,
+            Err(e) => return Err(e),
+        };
+        match (container, sd) {
+            (None, Some(sd)) => urteil_ohne_container(&sd, person, oben),
+            (Some(c), sd) => {
+                if let Some(sd) = sd
+                    && besitz_oder_null(&sd, person, Some(c))?
+                {
+                    return Ok(true);
+                }
+                super::schreibbar(pfad, person, Some(c), oben)
+            }
+            // not reached: without a container a refused open returned above
+            (None, None) => Ok(true),
+        }
+    }
+
+    /// Whether the descriptor `sd` (self-relative, aligned) names the person or the container as its owner, or holds a null list
+    /// (which grants everyone everything).
+    fn besitz_oder_null(sd: &[u32], person: &Sid, container: Option<&Sid>) -> Result<bool, Fehler> {
+        let bytes: Vec<u8> = sd.iter().flat_map(|w| w.to_ne_bytes()).collect();
+        let sicherheit = liste::beschreibung_lesen(&bytes)?;
+        Ok(sicherheit.liste.is_none()
+            || regel::eigener_besitz(sicherheit.besitzer.as_ref(), person, container))
+    }
+
+    /// The verdict on the descriptor `sd` (self-relative, aligned) for the token of this process outside an app container: the
+    /// owner and the null list of [`besitz_oder_null`], then the access check of step 6d for the token itself
+    /// ([`Pruefer::ohne_container`]: its groups, such as `Everyone` and `Users`, and every denial as the system orders them).
+    fn urteil_ohne_container(sd: &[u32], person: &Sid, oben: bool) -> Result<bool, Fehler> {
+        if besitz_oder_null(sd, person, None)? {
+            return Ok(true);
+        }
+        let (recht, fehler) = Pruefer::ohne_container()?.antwort(sd, schreibrecht::HOECHSTES)?;
+        // every code of the reply but 0 and ERROR_ACCESS_DENIED is an error: writable for the caller (fail closed)
+        schreibrecht::urteil(recht, fehler, oben).map_err(os)
+    }
+
+    /// The rule for the token of this process on descriptors as SDDL, judged by the system: the lists of a git of the system, of
+    /// the users, of a denial and of an owner. They need the real token and run only under Windows (in the Windows VM); this
+    /// whole file is built only there.
+    #[cfg(test)]
+    mod tests {
+        use std::ptr;
+
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows_sys::Win32::Security::PSECURITY_DESCRIPTOR;
+
+        use super::*;
+
+        /// `TrustedInstaller`, the owner of `C:\Program Files` and of the files of Windows.
+        const TI: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+
+        /// A descriptor from its SDDL text, as the system reads it, aligned.
+        fn sddl(text: &str) -> Vec<u32> {
+            let mut w: Vec<u16> = text.encode_utf16().collect();
+            w.push(0);
+            let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
+            let mut n = 0_u32;
+            // SAFETY: `w` ends with NUL and lives for the call; `sd` and `n` live for it. The result is checked before `sd` is read;
+            // the system wrote a self-relative descriptor of `n` bytes, which is copied and then freed once with LocalFree, as the
+            // documentation asks.
+            let kopie = unsafe {
+                let ok = ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    w.as_ptr(),
+                    SDDL_REVISION_1,
+                    &raw mut sd,
+                    &raw mut n,
+                ) != 0;
+                assert!(ok && !sd.is_null(), "SDDL {text}");
+                let kopie = std::slice::from_raw_parts(sd.cast::<u8>(), n as usize).to_vec();
+                LocalFree(sd);
+                kopie
+            };
+            super::super::ausgerichtet(&kopie)
+        }
+
+        fn person() -> Sid {
+            eigene_sid().expect("own SID")
+        }
+
+        /// An elevated token holds the administrators, who write the folders of the system: there the git of the system is
+        /// writable for the person, as it should be.
+        fn erhoeht() -> bool {
+            super::super::erhoeht().expect("elevation")
+        }
+
+        fn urteil(text: &str, oben: bool) -> bool {
+            urteil_ohne_container(&sddl(text), &person(), oben).expect("verdict")
+        }
+
+        /// The list of a git of the system (as `C:\Program Files\Git`: `TrustedInstaller`, `SYSTEM` and the administrators
+        /// write, the users read): not writable, also as a folder above; writable only for an elevated token.
+        #[test]
+        fn git_des_systems() {
+            let liste = format!(
+                "O:{TI}G:{TI}D:PAI(A;;0x1301bf;;;SY)(A;;0x1301bf;;;BA)(A;;0x1200a9;;;BU)(A;;FA;;;{TI})"
+            );
+            for oben in [false, true] {
+                assert_eq!(urteil(&liste, oben), erhoeht(), "{oben}");
+            }
+            let verwaltung =
+                "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;BU)(A;;0x1200a9;;;WD)";
+            assert_eq!(urteil(verwaltung, false), erhoeht());
+        }
+
+        /// A right to write for the users, for everyone, for the authenticated users or for the person itself: writable.
+        #[test]
+        fn gruppen_und_person_schreiben() {
+            let p = person().text();
+            for wer in ["BU", "WD", "AU", p.as_str()] {
+                let liste =
+                    format!("O:{TI}G:{TI}D:PAI(A;;FA;;;SY)(A;;0x1200a9;;;BU)(A;;0x1301bf;;;{wer})");
+                assert!(urteil(&liste, false), "{wer}");
+                assert!(urteil(&liste, true), "{wer}");
+            }
+        }
+
+        /// The owner is the person: writable, also where the list gives the owner only reading (`OWNER RIGHTS`).
+        #[test]
+        fn besitz_der_person() {
+            let p = person().text();
+            let liste = format!("O:{p}G:{p}D:PAI(A;;FA;;;SY)(A;;0x1200a9;;;OW)(A;;0x1200a9;;;BU)");
+            assert!(urteil(&liste, false));
+            assert!(urteil(&liste, true));
+        }
+
+        /// A denial in front of an allowing entry counts as the system orders it: a denial for the person or for the users in
+        /// front of a right to write takes it away.
+        #[test]
+        fn verbote() {
+            let p = person().text();
+            let person_verboten = format!("O:{TI}G:{TI}D:PAI(D;;0x1301bf;;;{p})(A;;0x1301bf;;;BU)");
+            assert!(!urteil(&person_verboten, false));
+            let gruppe_verboten = format!("O:{TI}G:{TI}D:PAI(D;;0x000d0156;;;BU)(A;;FA;;;{p})");
+            assert!(!urteil(&gruppe_verboten, false));
+        }
+
+        /// Only adding to a folder above (the counterpart of the sticky bit): not writable as a folder above, writable as the
+        /// folder of the file.
+        #[test]
+        fn oben_nur_anlegen() {
+            let liste = format!("O:{TI}G:{TI}D:PAI(A;;FA;;;SY)(A;;0x1200af;;;BU)");
+            assert!(!urteil(&liste, true));
+            assert!(urteil(&liste, false));
+        }
+
+        /// A right to write only for app containers counts not for a token outside one; a null list counts as writable.
+        #[test]
+        fn container_und_nullliste() {
+            let liste =
+                format!("O:{TI}G:{TI}D:PAI(A;;FA;;;SY)(A;;0x1200a9;;;BU)(A;;0x1301bf;;;AC)");
+            assert!(!urteil(&liste, false));
+            assert!(urteil(&format!("O:{TI}G:{TI}D:NO_ACCESS_CONTROL"), false));
+        }
+
+        /// The token of this test process: the person of `TokenUser`, outside an app container no container.
+        #[test]
+        fn konto_des_prozesses() {
+            let (p, c) = prozess_konto().expect("token");
+            assert_eq!(p, person());
+            assert_eq!(c, None);
+        }
+    }
+}
+
+pub(crate) use token::{prozess_konto, schreibbar_fuer_prozess};

@@ -14,8 +14,8 @@ use peerkanal::{Annahme, Erlaubnis, Kennung, Server, ServerVorgabe, SocketModus,
 use serde_json::{Map, Value, json};
 
 use super::{
-    KANAELE, Nachricht, RAHMEN_FRIST, Stelle, jetzt_ms, personen, schleife, verbindung_bedienen,
-    vorgabe,
+    KANAELE, KANAL_BRAIN_MENSCH, Nachricht, RAHMEN_FRIST, Stelle, jetzt_ms, personen,
+    pflegen_beim_start, schleife, verbindung_bedienen, vorgabe,
 };
 use crate::modellklassen::Unlesbar;
 use crate::{Aufrufer, Code, PrueferH1, form, laden};
@@ -27,10 +27,24 @@ pub struct Konfig {
     pub ordner: PathBuf,
     /// The permissions per kind, in the order of [`KANAELE`].
     pub erlaubt: [Vec<Erlaubnis>; 3],
+    /// The permissions of `brain_mensch` (the uid of the own service account of `braind`), or `None` without the key: then
+    /// there is no channel of this kind ([`KANAL_BRAIN_MENSCH`]).
+    pub brain_mensch: Option<Vec<Erlaubnis>>,
+    /// The own folder of the channel of `brain_mensch` and the group of the service account of `braind` (section 14.1,
+    /// point 3a, addenda 17.12.2026 and 18.12.2026): the folder belongs to the account of the point and has this group, in
+    /// the form of the system that `peerkanal` checks (`ordner_gruppe`): mode 2710 under Linux, 0750 under macOS (no setgid
+    /// bit there); the socket is 0660. Under macOS the group is never one every account is in (12, 20, 61); `peerkanal`
+    /// refuses it at the start. `None` without the key: the channel lies in `ordner` like the three others (0700,
+    /// reachable only by the account of the point).
+    pub brain_mensch_ort: Option<(PathBuf, u32)>,
     /// The settings file of contract 2.
     pub einstellungen: PathBuf,
-    /// The key file of the checker `h1` (32 bytes, 0600).
+    /// The key file of the checker `h1` (32 bytes, 0600) for every operation of `mensch`.
     pub schluessel_h1: PathBuf,
+    /// The own key file of `brain_mensch` for the challenge `mcp.handeln` (32 bytes, 0600; addendum 17.12.2026 of section 14.1,
+    /// point 3b). `braind` holds a copy of this key, never of `schluessel_h1`. `None` without the key: every `mcp.anfragen` of
+    /// `brain_mensch` is refused.
+    pub schluessel_h1_bm: Option<PathBuf>,
     /// The folder of the chain.
     pub protokoll: PathBuf,
     /// The folder of the store of contract 9.
@@ -60,8 +74,31 @@ fn erlaubnisse(wert: &Value) -> Option<Vec<Erlaubnis>> {
         .collect()
 }
 
-/// Reads the configuration strictly: exactly these keys, and `firmenvorgabe` as the one optional key, absolute paths, 1 to 64
-/// permissions `{"uid": n}` per kind.
+/// The uid of a permission of Unix.
+fn uid_von(e: &Erlaubnis) -> Option<u32> {
+    if let Erlaubnis::Unix { uid, .. } = e {
+        Some(*uid)
+    } else {
+        None
+    }
+}
+
+/// The key `brain_mensch_ort`: `{"ordner": "/abs", "gruppe": <gid>}`, exactly these two fields, a gid of `peerkanal` other
+/// than 0 (1 to 4294967294; the group holds only the account of `braind`); the folder differs from `ordner`.
+fn brain_mensch_ort(wert: &Value, ordner: &Path) -> Option<(PathBuf, u32)> {
+    let o = wert.as_object().filter(|o| o.len() == 2)?;
+    let pfad = pfad(o, "ordner").filter(|p| p != ordner)?;
+    let gruppe = u32::try_from(o.get("gruppe")?.as_u64()?)
+        .ok()
+        .filter(|g| *g != 0 && *g < u32::MAX)?;
+    Some((pfad, gruppe))
+}
+
+/// Reads the configuration strictly: exactly these keys, and `firmenvorgabe`, `brain_mensch_ort` and `schluessel_h1_bm` as the
+/// optional keys, absolute paths, 1 to 64 permissions `{"uid": n}` per kind. In `erlaubt` the key `brain_mensch` is optional;
+/// its uid must differ from every uid of `kern`, `hub` and `mensch`, else one account would reach both ways and pass by the
+/// separation through `bm-`. `brain_mensch_ort` and `schluessel_h1_bm` are allowed only together with `erlaubt.brain_mensch`;
+/// `schluessel_h1_bm` is another path than `schluessel_h1`.
 ///
 /// # Errors
 /// `konfig_ungueltig` for any other form.
@@ -82,7 +119,13 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
         "schluessel_h1",
         "vorgabe",
     ];
-    if o.len() != schluessel.len() + usize::from(firmenvorgabe.is_some())
+    let ort = o.get("brain_mensch_ort");
+    let bm = o.get("schluessel_h1_bm");
+    if o.len()
+        != schluessel.len()
+            + usize::from(firmenvorgabe.is_some())
+            + usize::from(ort.is_some())
+            + usize::from(bm.is_some())
         || !schluessel.iter().all(|k| o.contains_key(*k))
         || o["fassung"] != json!(1)
     {
@@ -90,14 +133,47 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
     }
     let e = o["erlaubt"]
         .as_object()
-        .filter(|e| e.len() == 3)
+        .filter(|e| (3..=4).contains(&e.len()))
         .ok_or(FEHLER)?;
     let je = |k: &str| e.get(k).and_then(erlaubnisse).ok_or(FEHLER);
+    let erlaubt = [je("kern")?, je("hub")?, je("mensch")?];
+    let brain_mensch = if e.len() == 4 {
+        Some(je("brain_mensch")?)
+    } else {
+        None
+    };
+    let andere: Vec<Option<u32>> = erlaubt.iter().flatten().map(uid_von).collect();
+    if brain_mensch
+        .iter()
+        .flatten()
+        .any(|b| andere.contains(&uid_von(b)))
+    {
+        return Err(FEHLER);
+    }
+    let ordner = pfad(&o, "ordner").ok_or(FEHLER)?;
+    let brain_mensch_ort = match ort {
+        None => None,
+        Some(_) if brain_mensch.is_none() => return Err(FEHLER),
+        Some(w) => Some(brain_mensch_ort(w, &ordner).ok_or(FEHLER)?),
+    };
+    let schluessel_h1 = pfad(&o, "schluessel_h1").ok_or(FEHLER)?;
+    let schluessel_h1_bm = match bm {
+        None => None,
+        Some(_) if brain_mensch.is_none() => return Err(FEHLER),
+        Some(_) => Some(
+            pfad(&o, "schluessel_h1_bm")
+                .filter(|p| *p != schluessel_h1)
+                .ok_or(FEHLER)?,
+        ),
+    };
     Ok(Konfig {
-        ordner: pfad(&o, "ordner").ok_or(FEHLER)?,
-        erlaubt: [je("kern")?, je("hub")?, je("mensch")?],
+        ordner,
+        erlaubt,
+        brain_mensch,
+        brain_mensch_ort,
         einstellungen: pfad(&o, "einstellungen").ok_or(FEHLER)?,
-        schluessel_h1: pfad(&o, "schluessel_h1").ok_or(FEHLER)?,
+        schluessel_h1,
+        schluessel_h1_bm,
         protokoll: pfad(&o, "protokoll").ok_or(FEHLER)?,
         personenbezug: pfad(&o, "personenbezug").ok_or(FEHLER)?,
         vorgabe: pfad(&o, "vorgabe").ok_or(FEHLER)?,
@@ -218,37 +294,99 @@ pub fn laden_aus(
     let schluessel: [u8; 32] = eigene_datei(&k.schluessel_h1, 32)?
         .try_into()
         .map_err(|_| "schluessel_ungueltig")?;
+    // the own key of `brain_mensch` (section 14.1, point 3b): read like the first one, and never the same key
+    let schluessel_bm: Option<[u8; 32]> = match &k.schluessel_h1_bm {
+        None => None,
+        Some(p) => Some(
+            eigene_datei(p, 32)?
+                .try_into()
+                .ok()
+                .filter(|b| *b != schluessel)
+                .ok_or("schluessel_ungueltig")?,
+        ),
+    };
     let speicher = personen::Speicher::oeffnen(&k.personenbezug, zufall, jetzt)?;
     let regeln = vorgabe::lesen(&k.vorgabe, zweiter).and_then(|b| crate::worker_regeln_lesen(&b));
-    let z = laden(&einstellungen, jetzt, Box::new(PrueferH1::neu(schluessel)))
-        .map_err(Code::code)?
-        .mit_personen(Arc::new(speicher))
-        .mit_worker_regeln(regeln);
+    let mut z =
+        laden(&einstellungen, jetzt, Box::new(PrueferH1::neu(schluessel))).map_err(Code::code)?;
+    if let Some(b) = schluessel_bm {
+        z = z.mit_pruefer_bm(Box::new(PrueferH1::neu(b)));
+    }
+    let z = z.mit_personen(Arc::new(speicher)).mit_worker_regeln(regeln);
     let eintraege = modellklassen_laden(
         k,
         konfig_geschuetzt,
         z.einstellungen().datei.klassen(),
         zweiter,
     );
-    Stelle::neu(z.mit_modellklassen(eintraege), &k.protokoll)
+    // the retention of the chain (contract 5, section 5.8): pruned before the check, then once a day by the clock
+    let tage = aufbewahrung_laden(k, konfig_geschuetzt, zweiter);
+    let heute = pflegen_beim_start(&k.protokoll, tage, jetzt);
+    Ok(Stelle::neu(z.mit_modellklassen(eintraege), &k.protokoll)?.mit_aufbewahrung(tage, heute))
 }
 
-/// Sets up the three channels (section 14.1, point 3). Any failure stops the start.
+/// The retention of the chain in days (`protokoll.aufbewahrung_tage`, contract `regelebenen` 15.1.3) from the company default
+/// that the configuration names, read like [`modellklassen_laden`]:
+/// - without the key `firmenvorgabe` the default 365;
+/// - with the key from a weaker configuration, or with a company default that cannot be read, 0: nothing is deleted (a deletion
+///   only on a value of the admins; the chain stays, it does not get lost);
+/// - the value of the level `firma` in `werte`, or 365 when it has none; a value outside 0 to 36500 is 0.
+#[must_use]
+pub fn aufbewahrung_laden(k: &Konfig, konfig_geschuetzt: bool, zweiter: Option<u32>) -> i64 {
+    use regelebenen::katalog::{AUFBEWAHRUNG_VORGABE, PROTOKOLL_AUFBEWAHRUNG};
+    let Some(pfad) = &k.firmenvorgabe else {
+        return AUFBEWAHRUNG_VORGABE;
+    };
+    if !konfig_geschuetzt {
+        return 0;
+    }
+    let Some(text) = pfad.to_str() else {
+        return 0;
+    };
+    let eigner = zweiter.map_or_else(
+        vorgabe_leser::Eigner::helfer,
+        vorgabe_leser::Eigner::pruefmodus,
+    );
+    let Ok(geladen) = vorgabe_leser::pruefen(text, eigner) else {
+        return 0;
+    };
+    super::aufbewahrung_wert(geladen.werte.get(PROTOKOLL_AUFBEWAHRUNG))
+}
+
+/// Sets up the three channels and, with the key `brain_mensch`, the fourth (section 14.1, points 1a and 3). Any failure
+/// stops the start.
 ///
 /// # Errors
 /// The code of `peerkanal` (`pk.ordner_rechte`, `pk.name_belegt`, …).
 pub fn kanaele_anlegen(k: &Konfig) -> Result<Vec<(Aufrufer, Server)>, &'static str> {
+    // the folder, its group (`None`: 0700 of the point) and the mode of the socket per channel
+    type Ort<'a> = (&'a Path, Option<u32>, SocketModus);
     let mut server = Vec::new();
-    for ((art, name), erlaubt) in KANAELE.iter().zip(k.erlaubt.iter()) {
+    let gemeinsam: Ort<'_> = (&k.ordner, None, SocketModus::M0600);
+    let mut kanaele: Vec<(Aufrufer, &'static str, &Vec<Erlaubnis>, Ort<'_>)> = KANAELE
+        .iter()
+        .zip(k.erlaubt.iter())
+        .map(|((art, name), erlaubt)| (*art, *name, erlaubt, gemeinsam))
+        .collect();
+    if let Some(erlaubt) = &k.brain_mensch {
+        // section 14.1, point 3a: the own folder with the group of `braind` (2710 under Linux, 0750 under macOS), the socket 0660
+        let ort = match &k.brain_mensch_ort {
+            Some((ordner, gruppe)) => (ordner.as_path(), Some(*gruppe), SocketModus::M0660),
+            None => gemeinsam,
+        };
+        kanaele.push((KANAL_BRAIN_MENSCH.0, KANAL_BRAIN_MENSCH.1, erlaubt, ort));
+    }
+    for (art, name, erlaubt, (ordner, gruppe, modus)) in kanaele {
         let kanal = Kennung::neu(name).map_err(|f| f.code.als_str())?;
         let mut v = ServerVorgabe::neu(kanal, erlaubt.clone(), 8);
         v.prozess_pflicht = true;
         v.unix = Some(UnixOrt {
-            ordner: k.ordner.clone(),
-            modus: SocketModus::M0600,
+            ordner: ordner.to_path_buf(),
+            modus,
         });
+        v.ordner_gruppe = gruppe;
         let mut s = Server::anlegen(v).map_err(|f| f.code.als_str())?;
-        let kanalname = *name;
+        let kanalname = name;
         // the event without identity: kind of the channel, code and reason of `peerkanal` (section 14.1, point 4)
         s.bei_abweisung(move |e| {
             #[allow(
@@ -263,7 +401,7 @@ pub fn kanaele_anlegen(k: &Konfig) -> Result<Vec<(Aufrufer, Server)>, &'static s
                 );
             }
         });
-        server.push((*art, s));
+        server.push((art, s));
     }
     Ok(server)
 }

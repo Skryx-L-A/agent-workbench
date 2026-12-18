@@ -107,6 +107,9 @@ pub enum Typ {
     Kennzeichnung,
     /// The maintained fields of the inventory (15.19, A94): a list of entries, see [`pflege_gut`].
     Pflege,
+    /// The model stages of the company (15.22, A29, A87): at most 16 stages of at most 16 pairs of a route and a model, see
+    /// [`stufen_gut`].
+    Stufen,
 }
 
 /// The default of a key, as a value without a heap.
@@ -229,6 +232,14 @@ pub const EINHEIT_MAX: i64 = 9;
 pub const MODELLKLASSEN: &str = "modellklassen";
 /// Most entries of `modellklassen` on one level (15.20).
 pub const MODELLKLASSEN_MAX: usize = 256;
+/// The key of the model stages of the company (15.22, A29, A87).
+pub const MODELLWAHL_STUFEN: &str = "modellwahl.stufen";
+/// The key of the switch "Modellwahl nach Preis" (15.22, A87); default off.
+pub const MODELLWAHL_NACH_PREIS: &str = "modellwahl.nach_preis";
+/// Most stages of `modellwahl.stufen` (15.22).
+pub const STUFEN_MAX: usize = 16;
+/// Most pairs of one stage of `modellwahl.stufen` (15.22).
+pub const STUFENEINTRAEGE_MAX: usize = 16;
 /// The key of the switch of the cost evaluation (15.18, A86).
 pub const KOSTEN_AUSWERTUNG: &str = "kosten.auswertung";
 /// The key of the budgets per project or customer (15.18, A86).
@@ -252,6 +263,12 @@ pub const INVENTAR_PFLEGE: &str = "inventar.pflege";
 /// The lock of the export gate for a draft that no person has accepted (15.19, A78; decision of the orchestrator on the export gate);
 /// default on, the safe default. Only the company switches it off.
 pub const ENTWURF_SPERRT: &str = "export_tor.entwurf_sperrt";
+/// The retention of the audit chain in days (15.1.3, A103): `0` keeps everything; only the company sets it.
+pub const PROTOKOLL_AUFBEWAHRUNG: &str = "protokoll.aufbewahrung_tage";
+/// Largest retention in days (15.1.3, as `protokoll.aufbewahrung_tage` of version 1, section 3.1).
+pub const AUFBEWAHRUNG_MAX: i64 = 36_500;
+/// The default retention in days (15.1.3, A103; version 1, section 3.1).
+pub const AUFBEWAHRUNG_VORGABE: i64 = 365;
 /// Most customers in [`KI_KENNZEICHNUNG`] (15.19).
 pub const KENNZEICHNUNG_KUNDEN_MAX: usize = 256;
 /// Most bytes of a mandatory text of [`KI_KENNZEICHNUNG`] (15.19).
@@ -291,7 +308,7 @@ const fn e(
 }
 
 /// The catalogue of the pilot, in the order of the table of 15.1.
-pub const KATALOG: [Eintrag; 32] = [
+pub const KATALOG: [Eintrag; 35] = [
     e(
         "aussehen.thema",
         Bereich::Nutzer,
@@ -546,6 +563,31 @@ pub const KATALOG: [Eintrag; 32] = [
         NUR_FIRMA,
         Typ::Schalter,
         Vorgabe::An,
+        Richtung::NurFirma,
+    ), // the model stages and the choice by price (15.22, A29, A87): only the company
+    e(
+        MODELLWAHL_STUFEN,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Stufen,
+        Vorgabe::Liste,
+        Richtung::NurFirma,
+    ),
+    e(
+        MODELLWAHL_NACH_PREIS,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Schalter,
+        Vorgabe::Aus,
+        Richtung::NurFirma,
+    ),
+    // the retention of the audit chain (15.1.3, A103): only the company; every change counts as a loosening (15.12.7)
+    e(
+        PROTOKOLL_AUFBEWAHRUNG,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Ganzzahl(0, AUFBEWAHRUNG_MAX),
+        Vorgabe::Zahl(AUFBEWAHRUNG_VORGABE),
         Richtung::NurFirma,
     ),
 ];
@@ -1093,6 +1135,61 @@ pub fn pflege_gut(wert: &Value) -> bool {
     liste.len() <= PFLEGE_MAX
 }
 
+/// The form of `modellwahl.stufen` (15.22): a list of at most 16 stages in order of rank (the first is the highest), each exactly
+/// `name` (after [`ist_kennung`]) and `eintraege`, 1 to 16 objects exactly `route` (after [`ist_kennung`]) and `modell` (after
+/// [`ist_modell`]). No name twice, and no pair of route and model twice, neither in one stage nor in two.
+#[must_use]
+pub fn stufen_gut(wert: &Value) -> bool {
+    let Some(liste) = wert.as_array() else {
+        return false;
+    };
+    if liste.len() > STUFEN_MAX {
+        return false;
+    }
+    let mut namen: Vec<&str> = Vec::with_capacity(liste.len());
+    let mut paare: Vec<(&str, &str)> = Vec::new();
+    for stufe in liste {
+        let Some(o) = stufe.as_object() else {
+            return false;
+        };
+        let (Some(name), Some(eintraege)) = (
+            o.get("name").and_then(Value::as_str),
+            o.get("eintraege").and_then(Value::as_array),
+        ) else {
+            return false;
+        };
+        // both keys are present, so two keys in all means no further key
+        if o.len() != 2
+            || !ist_kennung(name)
+            || namen.contains(&name)
+            || !(1..=STUFENEINTRAEGE_MAX).contains(&eintraege.len())
+        {
+            return false;
+        }
+        namen.push(name);
+        for x in eintraege {
+            let Some(x) = x.as_object() else {
+                return false;
+            };
+            let (Some(route), Some(modell)) = (
+                x.get("route").and_then(Value::as_str),
+                x.get("modell").and_then(Value::as_str),
+            ) else {
+                return false;
+            };
+            if x.len() != 2
+                || !ist_kennung(route)
+                || !ist_modell(modell)
+                || paare.contains(&(route, modell))
+            {
+                return false;
+            }
+            paare.push((route, modell));
+        }
+    }
+    true
+}
+
 /// `true` if `wert` (not `null`) has type, values and limits of the line `e` (stage 7 of 15.4).
 #[must_use]
 pub fn wert_gueltig(
@@ -1117,7 +1214,222 @@ pub fn wert_gueltig(
         Typ::Kundenzuordnung => kunden_gut(wert),
         Typ::Kennzeichnung => kennzeichnung_gut(wert),
         Typ::Pflege => pflege_gut(wert),
+        Typ::Stufen => stufen_gut(wert),
     }
+}
+
+/// The class names that `wert` of the line `e` names, once each, in the order they first occur: the keys of a list per class, the
+/// `klasse` of the limits of the effort and the classes of the entries of `modellklassen`. Empty for every other type and for a
+/// value without that form. The write helper knows no settings file (15.12.3, stage H10); it checks a value against exactly these
+/// classes.
+#[must_use]
+pub fn klassen_im_wert(e: &Eintrag, wert: &Value) -> Vec<String> {
+    let mut aus: Vec<String> = Vec::new();
+    let mut dazu = |k: &str| {
+        if !aus.iter().any(|x| x == k) {
+            aus.push(k.to_owned());
+        }
+    };
+    match e.typ {
+        Typ::Klassenliste(_) => {
+            for k in wert.as_object().into_iter().flat_map(Map::keys) {
+                dazu(k.as_str());
+            }
+        }
+        Typ::Grenzen => {
+            for g in wert.as_array().into_iter().flatten() {
+                if let Some(k) = g.get("klasse").and_then(Value::as_str) {
+                    dazu(k);
+                }
+            }
+        }
+        Typ::Modellklassen => {
+            for x in wert.as_array().into_iter().flatten() {
+                let liste = x.get("klassen").and_then(Value::as_array);
+                for k in liste.into_iter().flatten().filter_map(Value::as_str) {
+                    dazu(k);
+                }
+            }
+        }
+        _ => {}
+    }
+    aus
+}
+
+/// Type, values and limits of `wert` after the line `e` without the settings file (15.12.3, stage H10 of the write helper): as
+/// [`wert_gueltig`] with the classes that the value names itself ([`klassen_im_wert`]) and no group; `null` is never valid. Whether
+/// a class is one of the settings file the helper cannot know. The service checks that before (stage 2), the loader at every load
+/// (15.12.6).
+#[must_use]
+pub fn wert_der_form(e: &Eintrag, wert: &Value) -> bool {
+    !wert.is_null() && wert_gueltig(e, wert, &klassen_im_wert(e, wert), &[])
+}
+
+/// The switches whose value `true` is the stricter one (15.1): turning one off loosens (15.12.7).
+pub const STRENGER_AN: [&str; 4] = [
+    KOSTEN_MITSCHREIBEN,
+    ENTWURFSMARKIERUNG,
+    INVENTAR,
+    ENTWURF_SPERRT,
+];
+
+/// The switches whose value `true` loosens (15.1, column „an“): turning one on loosens (15.12.7).
+pub const LOCKER_AN: [&str; 4] = [
+    "optionen.copilot_ohne_rueckfrage",
+    "optionen.herabstufen",
+    "optionen.lokale_ca",
+    "optionen.copilot_telemetrie",
+];
+
+/// The integers whose higher value loosens: the deadlines of a release (15.1.2, 15.12.7).
+pub const LOCKER_HOEHER: [&str; 2] = ["aufsicht.freigabefrist_ms", "aufsicht.einloesefrist_ms"];
+
+/// `true` if a change of the level `firma` from `alt` to `neu` loosens the key of line `e` (G4, contract 15.12.7). `None` and `null`
+/// stand for no value at that place; then the default of the catalogue counts. The rule goes by the kind of field. Where it cannot
+/// decide, every change counts as a loosening (fail closed). The same value is never a loosening.
+///
+/// - A switch of [`STRENGER_AN`] loosens when it is no longer `true`, one of [`LOCKER_AN`] when it is no longer `false`; any other
+///   switch loosens with every change.
+/// - A deadline of [`LOCKER_HOEHER`] loosens when it grows.
+/// - A list per class (direction `schnitt`): a class without a list is open, so a class that loses its list or a list that gains an
+///   element loosens. A new class with a list narrows.
+/// - `gate.sperrliste` loosens when an entry goes, `gate.mcp` when an entry comes.
+/// - `modellklassen`: a new pair with a class, a new class of a pair, or a model entry that goes (its model falls back to the entry
+///   of its provider) loosens.
+/// - `kosten.budgets`: a budget that goes or a higher limit loosens.
+/// - `leseklassen` (G4 for the classes of reading, Nachtrag 16.12.2026): see [`leseklassen_lockert`].
+/// - Every other type (the limits of the effort, prices, customers, labelling, inventory) loosens with every change.
+#[must_use]
+pub fn lockert_firma(e: &Eintrag, alt: Option<&Value>, neu: Option<&Value>) -> bool {
+    let vorgabe = e.vorgabe.wert();
+    let alt = alt.filter(|v| !v.is_null()).unwrap_or(&vorgabe);
+    let neu = neu.filter(|v| !v.is_null()).unwrap_or(&vorgabe);
+    if alt == neu {
+        return false;
+    }
+    match e.typ {
+        Typ::Schalter if STRENGER_AN.contains(&e.schluessel) => *neu != Value::Bool(true),
+        Typ::Schalter if LOCKER_AN.contains(&e.schluessel) => *neu != Value::Bool(false),
+        Typ::Ganzzahl(..) if LOCKER_HOEHER.contains(&e.schluessel) => {
+            !matches!((alt.as_i64(), neu.as_i64()), (Some(a), Some(n)) if n <= a)
+        }
+        Typ::Klassenliste(_) => klassenliste_lockert(alt, neu),
+        Typ::Sperrliste => {
+            !matches!((alt.as_array(), neu.as_array()), (Some(a), Some(n)) if a.iter().all(|x| n.contains(x)))
+        }
+        Typ::Serverliste => {
+            !matches!((alt.as_array(), neu.as_array()), (Some(a), Some(n)) if n.iter().all(|x| a.contains(x)))
+        }
+        Typ::Modellklassen => modellklassen_lockert(alt, neu),
+        Typ::Budgets => budgets_lockert(alt, neu),
+        Typ::Leseklassen => leseklassen_lockert(alt, neu),
+        _ => true,
+    }
+}
+
+/// `ebene`, `wer` and `klasse` of every entry of a value of `leseklassen`, `None` if one has not that form or the value is no list.
+fn leseeintraege(w: &Value) -> Option<Vec<(&str, &str, &str)>> {
+    w.as_array()?
+        .iter()
+        .map(|x| {
+            Some((
+                x.get("ebene")?.as_str()?,
+                x.get("wer")?.as_str()?,
+                x.get("klasse")?.as_str()?,
+            ))
+        })
+        .collect()
+}
+
+/// `leseklassen` at the level `firma` (15.12.7), from the two lists alone: the order of the classes and the members of a group stand
+/// in the company file, which the write helper does not know, so the rule does without them (the rule of a list per class, one
+/// element per reader). It loosens when
+/// - `neu` holds an entry that `alt` does not hold exactly: a new reader, or a reader with another class (higher or lower cannot be
+///   told without the order, so every other class counts as higher);
+/// - an entry with `ebene` `nutzer` of `alt` has no entry for the same `wer` in `neu` while `neu` holds an entry of a group: the person
+///   then reads after the highest class of their groups, which may be higher than their own (15.11, F2).
+///
+/// An entry of a group that goes narrows (the highest class of the rest is never higher), as does an entry of a person that goes
+/// while no group reads. A value that is no list of entries loosens.
+#[must_use]
+pub fn leseklassen_lockert(alt: &Value, neu: &Value) -> bool {
+    let (Some(alt), Some(neu)) = (leseeintraege(alt), leseeintraege(neu)) else {
+        return true;
+    };
+    let mehr = neu.iter().any(|x| !alt.contains(x));
+    let gruppe_liest = neu.iter().any(|(ebene, _, _)| *ebene != "nutzer");
+    let nutzer_weg = alt.iter().any(|(ebene, wer, _)| {
+        *ebene == "nutzer" && !neu.iter().any(|(e, w, _)| e == ebene && w == wer)
+    });
+    mehr || (gruppe_liest && nutzer_weg)
+}
+
+/// A list per class at the level `firma` (15.12.7): a class of `alt` without a list in `neu`, or an element of `neu` that the list
+/// of `alt` for that class does not hold. A value that is no object loosens.
+fn klassenliste_lockert(alt: &Value, neu: &Value) -> bool {
+    let (Some(a), Some(n)) = (alt.as_object(), neu.as_object()) else {
+        return true;
+    };
+    a.iter().any(|(k, liste_alt)| {
+        let oben = liste_alt.as_array().map_or(&[][..], Vec::as_slice);
+        n.get(k).is_none_or(|l| {
+            l.as_array()
+                .is_none_or(|l| l.iter().any(|x| !oben.contains(x)))
+        })
+    })
+}
+
+/// The parts of an entry of `modellklassen`: provider, model (if named) and classes.
+type Modellteil<'a> = (&'a str, Option<&'a str>, &'a [Value]);
+
+/// Provider, model and classes of one entry of `modellklassen`, `None` without that form.
+fn modellteile(x: &Value) -> Option<Modellteil<'_>> {
+    Some((
+        x.get("anbieter")?.as_str()?,
+        x.get("modell").and_then(Value::as_str),
+        x.get("klassen")?.as_array()?.as_slice(),
+    ))
+}
+
+/// Every entry of a value of `modellklassen` after [`modellteile`], `None` if one has not that form or the value is no list.
+fn modellliste(w: &Value) -> Option<Vec<Modellteil<'_>>> {
+    w.as_array()?.iter().map(modellteile).collect()
+}
+
+/// `modellklassen` at the level `firma` (15.12.7). A value that is no list of entries loosens.
+fn modellklassen_lockert(alt: &Value, neu: &Value) -> bool {
+    let (Some(alt), Some(neu)) = (modellliste(alt), modellliste(neu)) else {
+        return true;
+    };
+    let mehr = neu.iter().any(|(anbieter, modell, klassen)| {
+        match alt.iter().find(|(a, m, _)| a == anbieter && m == modell) {
+            None => !klassen.is_empty(),
+            Some((_, _, oben)) => klassen.iter().any(|k| !oben.contains(k)),
+        }
+    });
+    let weg = alt.iter().any(|(anbieter, modell, _)| {
+        modell.is_some() && !neu.iter().any(|(a, m, _)| a == anbieter && m == modell)
+    });
+    mehr || weg
+}
+
+/// `kosten.budgets` at the level `firma` (15.12.7): a budget of `alt` that `neu` lacks or whose limit grows. A value that is no list
+/// of budgets loosens.
+fn budgets_lockert(alt: &Value, neu: &Value) -> bool {
+    let lesen = |w: &Value| -> Option<Vec<(Budgetart, String, i64)>> {
+        w.as_array()?
+            .iter()
+            .map(|x| budget(x).map(|(art, k, g)| (art, k.to_owned(), g)))
+            .collect()
+    };
+    let (Some(alt), Some(neu)) = (lesen(alt), lesen(neu)) else {
+        return true;
+    };
+    alt.iter().any(|(art, k, g)| {
+        neu.iter()
+            .find(|(art_n, k_n, _)| art_n == art && k_n == k)
+            .is_none_or(|(_, _, g_n)| g_n > g)
+    })
 }
 
 #[cfg(test)]
@@ -1142,7 +1454,7 @@ mod tests {
     #[test]
     fn katalog_wie_15_1() {
         let namen: Vec<&str> = KATALOG.iter().map(|e| e.schluessel).collect();
-        assert_eq!(namen.len(), 32);
+        assert_eq!(namen.len(), 35);
         assert!(eintrag("admins").is_none());
         assert_eq!(Bereich::Nutzer.text(), "nutzer");
         assert_eq!(Bereich::Admin.text(), "admin");
@@ -1507,6 +1819,148 @@ mod tests {
         let s = |w: Value| gueltig(KOSTEN_MITSCHREIBEN, &w);
         assert!(s(json!(true)) && s(json!(false)));
         assert!(!s(json!(null)) && !s(json!("an")) && !s(json!(1)));
+    }
+
+    #[test]
+    fn modellwahl_zeilen() {
+        let st = eintrag(MODELLWAHL_STUFEN).expect("key");
+        assert_eq!(
+            (st.bereich, st.richtung, st.typ, st.vorgabe.wert()),
+            (Bereich::Admin, Richtung::NurFirma, Typ::Stufen, json!([]))
+        );
+        let np = eintrag(MODELLWAHL_NACH_PREIS).expect("key");
+        // A87: the default is off
+        assert_eq!(
+            (np.bereich, np.richtung, np.typ, np.vorgabe.wert()),
+            (
+                Bereich::Admin,
+                Richtung::NurFirma,
+                Typ::Schalter,
+                json!(false)
+            )
+        );
+        for e in [st, np] {
+            assert!(e.erlaubt_auf(Platz::Firma));
+            assert!(!e.erlaubt_auf(Platz::Gruppe) && !e.erlaubt_auf(Platz::Nutzer));
+        }
+        let s = |w: Value| gueltig(MODELLWAHL_NACH_PREIS, &w);
+        assert!(s(json!(true)) && s(json!(false)));
+        assert!(!s(json!(null)) && !s(json!("an")) && !s(json!(1)));
+        // a switch of this kind loosens with every change (no entry of STRENGER_AN or LOCKER_AN)
+        assert!(lockert_firma(np, None, Some(&json!(true))));
+        assert!(lockert_firma(np, Some(&json!(true)), None));
+        assert!(!lockert_firma(np, None, Some(&json!(false))));
+    }
+
+    fn stufe_json(name: &str, paare: &[(&str, &str)]) -> Value {
+        let e: Vec<Value> = paare
+            .iter()
+            .map(|(r, m)| json!({"route": r, "modell": m}))
+            .collect();
+        json!({"name": name, "eintraege": e})
+    }
+
+    #[test]
+    fn stufen_formen() {
+        let g = |w: Value| gueltig(MODELLWAHL_STUFEN, &w);
+        let lang128 = "x".repeat(128);
+        let lang129 = "x".repeat(129);
+        let eins = stufe_json("alpha", &[("r1", "m1"), ("r1", "m2")]);
+        let zwei = stufe_json("beta", &[("r2", "m3")]);
+        // the default, one stage, two stages, the same model on two routes, the limits of each name
+        assert!(g(json!([])));
+        assert!(g(json!([eins.clone()])));
+        assert!(g(json!([eins.clone(), zwei.clone()])));
+        assert!(g(json!([stufe_json("s", &[("r1", "m"), ("r2", "m")])])));
+        assert!(g(json!([stufe_json(
+            "0.a_b-c",
+            &[("r", lang128.as_str())]
+        )])));
+        assert!(g(json!([stufe_json(
+            &format!("a{}", "b".repeat(63)),
+            &[("r", "m")]
+        )])));
+        let sechzehn: Vec<Value> = (0..STUFEN_MAX)
+            .map(|i| stufe_json(&format!("s{i}"), &[("r", format!("m{i}").as_str())]))
+            .collect();
+        assert!(g(json!(sechzehn)));
+        let paare: Vec<(String, String)> = (0..STUFENEINTRAEGE_MAX)
+            .map(|i| ("r".to_owned(), format!("m{i}")))
+            .collect();
+        let ref_paare: Vec<(&str, &str)> = paare
+            .iter()
+            .map(|(r, m)| (r.as_str(), m.as_str()))
+            .collect();
+        assert!(g(json!([stufe_json("s", &ref_paare)])));
+        // each field broken alone
+        let mut siebzehn = sechzehn.clone();
+        siebzehn.push(stufe_json("s16", &[("r", "m16")]));
+        let mut zu_viele = ref_paare.clone();
+        zu_viele.push(("r", "m16"));
+        for w in [
+            json!(null),
+            json!({}),
+            json!("alpha"),
+            json!([null]),
+            json!(["alpha"]),
+            json!(siebzehn),
+            // the name
+            json!([stufe_json("", &[("r", "m")])]),
+            json!([stufe_json("Alpha", &[("r", "m")])]),
+            json!([stufe_json("-a", &[("r", "m")])]),
+            json!([stufe_json("a b", &[("r", "m")])]),
+            json!([stufe_json(&format!("a{}", "b".repeat(64)), &[("r", "m")])]),
+            json!([{"name": 1, "eintraege": [{"route": "r", "modell": "m"}]}]),
+            // the entries
+            json!([stufe_json("s", &[])]),
+            json!([stufe_json("s", &zu_viele)]),
+            json!([{"name": "s", "eintraege": {"route": "r", "modell": "m"}}]),
+            json!([{"name": "s", "eintraege": [null]}]),
+            json!([{"name": "s", "eintraege": ["r"]}]),
+            json!([stufe_json("s", &[("R", "m")])]),
+            json!([stufe_json("s", &[("", "m")])]),
+            json!([stufe_json("s", &[("r", "")])]),
+            json!([stufe_json("s", &[("r", "m m")])]),
+            json!([stufe_json("s", &[("r", lang129.as_str())])]),
+            json!([{"name": "s", "eintraege": [{"route": "r"}]}]),
+            json!([{"name": "s", "eintraege": [{"modell": "m"}]}]),
+            json!([{"name": "s", "eintraege": [{"route": "r", "modell": 1}]}]),
+            json!([{"name": "s", "eintraege": [{"route": 1, "modell": "m"}]}]),
+            // a key too many or too few
+            json!([{"name": "s", "eintraege": [{"route": "r", "modell": "m", "x": 1}]}]),
+            json!([{"name": "s", "eintraege": [{"route": "r", "modell": "m"}], "x": 1}]),
+            json!([{"name": "s"}]),
+            json!([{"eintraege": [{"route": "r", "modell": "m"}]}]),
+            // a name twice, a pair twice in one stage, a pair in two stages
+            json!([
+                stufe_json("s", &[("r", "m")]),
+                stufe_json("s", &[("r", "n")])
+            ]),
+            json!([stufe_json("s", &[("r", "m"), ("r", "m")])]),
+            json!([
+                stufe_json("s", &[("r", "m")]),
+                stufe_json("t", &[("r", "m")])
+            ]),
+        ] {
+            assert!(!g(w.clone()), "{w}");
+        }
+    }
+
+    #[test]
+    fn stufen_firmenwert_und_form_ohne_klassen() {
+        // the company default and the write helper take the key like any key of the area `admin` on the level `firma`
+        assert!(wert_der_form(
+            eintrag(MODELLWAHL_STUFEN).expect("key"),
+            &json!([stufe_json("alpha", &[("r1", "m1")])])
+        ));
+        assert!(!wert_der_form(
+            eintrag(MODELLWAHL_STUFEN).expect("key"),
+            &json!(null)
+        ));
+        assert_eq!(
+            klassen_im_wert(eintrag(MODELLWAHL_STUFEN).expect("key"), &json!([])),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -1951,5 +2405,36 @@ mod tests {
             eintrag(ENTWURF_SPERRT).expect("key").vorgabe.wert(),
             json!(true)
         );
+    }
+
+    #[test]
+    fn aufbewahrung_wie_15_1_3() {
+        let e = eintrag(PROTOKOLL_AUFBEWAHRUNG).expect("key");
+        assert_eq!(e.bereich, Bereich::Admin);
+        assert_eq!(e.ebenen, [Platz::Firma]);
+        assert_eq!(e.richtung, Richtung::NurFirma);
+        assert_eq!(e.vorgabe.wert(), json!(365));
+        assert_eq!(AUFBEWAHRUNG_VORGABE, 365);
+        for gut in [json!(0), json!(1), json!(365), json!(36_500)] {
+            assert!(gueltig(PROTOKOLL_AUFBEWAHRUNG, &gut), "{gut}");
+        }
+        for schlecht in [
+            json!(-1),
+            json!(36_501),
+            json!(1.5),
+            json!("365"),
+            json!(true),
+        ] {
+            assert!(!gueltig(PROTOKOLL_AUFBEWAHRUNG, &schlecht), "{schlecht}");
+        }
+        // every change at the level `firma` needs a second admin: shorter drops evidence, longer keeps personal data
+        for (alt, neu) in [(365, 30), (30, 365), (365, 0), (0, 365)] {
+            assert!(
+                lockert_firma(e, Some(&json!(alt)), Some(&json!(neu))),
+                "{alt} -> {neu}"
+            );
+        }
+        assert!(!lockert_firma(e, None, Some(&json!(365))));
+        assert!(!lockert_firma(e, Some(&json!(30)), Some(&json!(30))));
     }
 }

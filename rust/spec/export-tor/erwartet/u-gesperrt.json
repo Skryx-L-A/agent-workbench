@@ -1,0 +1,112 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "include",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"include\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: include.* oder includeIf.* ist nicht erlaubt; Werte in die Datei uebernehmen\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "includeif",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"include\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: include.* oder includeIf.* ist nicht erlaubt; Werte in die Datei uebernehmen\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "config-verweis",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"art\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: keine gewoehnliche Datei; durch eine Datei ersetzen\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "hookpfad-config-worktree",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"hookpfad_worktree\",\"pfad\":\"{git}/config.worktree\"}\n",
+   "stderr": "wb-export-tor: {git}/config.worktree: core.hooksPath ist hier nicht erlaubt; er gehoert in die gemeinsame config\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "hookpfad-worktree",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"hookpfad_worktree\",\"pfad\":\"{git}/worktrees/zweig/config.worktree\"}\n",
+   "stderr": "wb-export-tor: {git}/worktrees/zweig/config.worktree: core.hooksPath ist hier nicht erlaubt; er gehoert in die gemeinsame config\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "alternates",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"alternates\",\"pfad\":\"{git}/objects/info/alternates\"}\n",
+   "stderr": "wb-export-tor: {git}/objects/info/alternates: leiht sich Objekte aus einem anderen Repo (etwa git clone --reference); das wird nicht unterstuetzt\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "http-alternates",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"alternates\",\"pfad\":\"{git}/objects/info/http-alternates\"}\n",
+   "stderr": "wb-export-tor: {git}/objects/info/http-alternates: leiht sich Objekte aus einem anderen Repo (etwa git clone --reference); das wird nicht unterstuetzt\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "untermodul",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"untermodul\",\"pfad\":\"{repo}/.gitmodules\"}\n",
+   "stderr": "wb-export-tor: {repo}/.gitmodules: Untermodule werden nicht unterstuetzt\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "gitlink",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"untermodul\",\"pfad\":\"{repo}/sub\"}\n",
+   "stderr": "wb-export-tor: {repo}/sub: Untermodule werden nicht unterstuetzt\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "include-ohne-schalter",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"include\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: include.* oder includeIf.* ist nicht erlaubt; Werte in die Datei uebernehmen\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "alternates-leer",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "sparse",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "frei",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "Kein abgelehnter Schritt entfernt den Eintrag, den er nennt"
+ ]
+}

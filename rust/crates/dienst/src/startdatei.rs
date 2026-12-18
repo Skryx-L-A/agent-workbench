@@ -126,6 +126,10 @@ pub struct Lauf {
     /// A test aid only (test mode only, absolute path, Nachtrag "Gespräche unter Windows"): the file `lauf.json` that the service reads
     /// under Windows for the check of `gespraeche` instead of the one of the package; outside the test mode exit code 2.
     pub laufkonfig: Option<String>,
+    /// The folder of the agents (optional, absolute path, Nachtrag 15.12.2026 "Feld `git` der Startdatei einer Sitzung", point 8): below it
+    /// the service makes `<agenten>/<name>`, the empty working folder of an agent in a repository of the person (Unix). Without it a start
+    /// that needs such a folder is refused (`git_agentenordner`).
+    pub agenten: Option<String>,
 }
 
 /// What the start file says, checked.
@@ -556,6 +560,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "start_kennungen_max",
                 "start_kennungen_frist_ms",
                 "laufkonfig",
+                "agenten",
                 "gate_kanal",
             ]
             .contains(&k.as_str())
@@ -578,6 +583,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let marker_ordner = lauf_pfad_wahl(karte, "marker_ordner")?;
     let bestand = lauf_pfad_wahl(karte, "bestand")?;
     let gespraeche = lauf_pfad_wahl(karte, "gespraeche")?;
+    let agenten = lauf_pfad_wahl(karte, "agenten")?;
     let laufkonfig = lauf_pfad_wahl(karte, "laufkonfig")?;
     if laufkonfig.is_some() && !pruefmodus {
         return ungueltig("lauf.laufkonfig nur im Pruefmodus");
@@ -674,6 +680,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         start_kennungen_max,
         start_kennungen_frist_ms,
         laufkonfig,
+        agenten,
     })
 }
 
@@ -750,9 +757,31 @@ fn socket_lesen(wert: &Value) -> Result<(String, String), StartFehler> {
 }
 
 /// The key `lokal` (DI-L11 point 1): exactly `{"kanal": <name>}`, the name in the form of a channel of `peerkanal`
-/// (`^[a-z0-9][a-z0-9._-]{0,63}$`). The path `ordner/<kanal>.sock` has at most [`SOCKET_PFAD_MAX`] bytes and is not the path of
-/// `socket.name`. The rule holds on every system, so that one start file means the same everywhere.
+/// (`^[a-z0-9][a-z0-9._-]{0,63}$`). `<kanal>.sock` is not the name of the socket of the bridge, on every system. Unix: the path
+/// `ordner/<kanal>.sock` has at most [`SOCKET_PFAD_MAX`] bytes. Windows (decision of the owner of `dienst`, 16.12.2026): the local
+/// way is the named pipe `\\.\pipe\<kanal>`, no path in the folder; its name has at most [`PIPE_NAME_MAX`] characters instead.
+/// alt: "The rule holds on every system, so that one start file means the same everywhere."
 fn lokal_lesen(wert: &Value, ordner: &str, name: &str) -> Result<String, StartFehler> {
+    // the system as `peerkanal` names it, so that both forms are checked on every system
+    lokal_lesen_fuer(
+        wert,
+        ordner,
+        name,
+        peerkanal::System::aktuell().ist_windows(),
+    )
+}
+
+/// The longest name of a named pipe with its prefix `\\.\pipe\`: 256 characters, the bound of `lpName` of `CreateNamedPipeW`
+/// ("The entire pipe name string can be up to 256 characters long", Win32 documentation of `CreateNamedPipeW`).
+pub const PIPE_NAME_MAX: usize = 256;
+
+/// [`lokal_lesen`] for the system `windows` or Unix.
+fn lokal_lesen_fuer(
+    wert: &Value,
+    ordner: &str,
+    name: &str,
+    windows: bool,
+) -> Result<String, StartFehler> {
     let Some(karte) = wert.as_object() else {
         return ungueltig("lokal");
     };
@@ -767,7 +796,14 @@ fn lokal_lesen(wert: &Value, ordner: &str, name: &str) -> Result<String, StartFe
     if datei == name {
         return ungueltig("lokal.kanal ist der Name des Sockets");
     }
-    if format!("{}/{datei}", ordner.trim_end_matches('/')).len() > SOCKET_PFAD_MAX {
+    if windows {
+        // a channel of at most 64 characters never passes the bound; the check stays as the rule of the system
+        if format!(r"\\.\pipe\{kanal}").chars().count() > PIPE_NAME_MAX {
+            return ungueltig(&format!(
+                "Name der Pipe von lokal ist laenger als {PIPE_NAME_MAX} Zeichen"
+            ));
+        }
+    } else if format!("{}/{datei}", ordner.trim_end_matches('/')).len() > SOCKET_PFAD_MAX {
         return ungueltig(&format!(
             "Pfad von lokal ist laenger als {SOCKET_PFAD_MAX} Byte"
         ));
@@ -1064,9 +1100,13 @@ mod tests {
                 o.insert("lokal".into(), json!({"kanal": kanal}));
             })
         };
-        // 37 + 1 + 57 + 5 = 100 bytes
+        // 37 + 1 + 57 + 5 = 100 bytes; one more counts under Unix only (under Windows the local way is a named pipe, no path)
         assert!(mit_ordner(&"k".repeat(57)).is_ok());
-        rot(&mit_ordner(&"k".repeat(58)));
+        if peerkanal::System::aktuell().ist_windows() {
+            assert!(mit_ordner(&"k".repeat(58)).is_ok());
+        } else {
+            rot(&mit_ordner(&"k".repeat(58)));
+        }
         // a slash at the end of the folder does not count twice
         let mit_strich = mit(|o| {
             o.insert(
@@ -1076,6 +1116,108 @@ mod tests {
             o.insert("lokal".into(), json!({"kanal": "k".repeat(57)}));
         });
         assert!(mit_strich.is_ok());
+    }
+
+    /// DI-L11 point 1 for both systems on every system (decision of the owner of `dienst`, 16.12.2026): under Windows a socket
+    /// folder with which `<ordner>/<kanal>.sock` would pass 100 bytes is taken, because the local way is the pipe `\\.\pipe\<kanal>`;
+    /// under Unix the same value is refused. The name of the socket of the bridge counts on both.
+    #[test]
+    fn lokal_unter_windows_ohne_pfadgrenze() {
+        let ordner = format!("/{}", "o".repeat(200));
+        let k = json!({"kanal": "fenster"});
+        assert_eq!(
+            lokal_lesen_fuer(&k, &ordner, "dienst.sock", true).ok(),
+            Some("fenster".to_owned())
+        );
+        let unix = lokal_lesen_fuer(&k, &ordner, "dienst.sock", false).expect_err("over 100 bytes");
+        assert_eq!(unix.code, 2);
+        assert!(unix.text.contains("Pfad von lokal"), "{}", unix.text);
+        // the longest channel under Windows, and the bound of the pipe name
+        let lang = json!({"kanal": "k".repeat(64)});
+        assert!(lokal_lesen_fuer(&lang, &ordner, "dienst.sock", true).is_ok());
+        assert!(format!(r"\\.\pipe\{}", "k".repeat(64)).chars().count() <= PIPE_NAME_MAX);
+        assert_eq!(PIPE_NAME_MAX, 256);
+        // `lokal.kanal` is the name of the socket: refused on both systems
+        for windows in [true, false] {
+            assert!(
+                lokal_lesen_fuer(&json!({"kanal": "a"}), "/tmp/x", "a.sock", windows).is_err(),
+                "{windows}"
+            );
+            assert!(lokal_lesen_fuer(&json!({"kanal": "A"}), "/tmp/x", "d.sock", windows).is_err());
+        }
+    }
+
+    /// The case of a profile name of 40 characters (decision of the owner of `dienst`, 16.12.2026): `socket.ordner` is
+    /// `/Users/<40>/AppData/Local/agent-workbench/dienst` (84 bytes). Under Windows the local way is taken; under Unix the same
+    /// channel is refused, because `<ordner>/<kanal>.sock` passes 100 bytes. The socket of the service (96 bytes) still fits.
+    #[test]
+    fn ein_profilname_mit_40_zeichen_bekommt_unter_windows_den_lokalen_weg() {
+        let ordner = format!(
+            "/Users/{}/AppData/Local/agent-workbench/dienst",
+            "p".repeat(40)
+        );
+        assert_eq!(ordner.len(), 84);
+        assert!(format!("{ordner}/dienst.sock").len() <= SOCKET_PFAD_MAX);
+        // 84 + 1 + 16 + 5 = 106 bytes
+        let k = json!({"kanal": "fenster-der-anna"});
+        assert_eq!(
+            lokal_lesen_fuer(&k, &ordner, "dienst.sock", true).ok(),
+            Some("fenster-der-anna".to_owned())
+        );
+        assert!(lokal_lesen_fuer(&k, &ordner, "dienst.sock", false).is_err());
+    }
+
+    /// The counter case: with the same folder `<ordner>/s-<n>/meldung.sock` passes 100 bytes from `s-1` on (101 bytes; with
+    /// `s-255`, [`NUMMER_MAX`], 103 bytes). The bound of the socket of the report stays on every system (section 18; under Windows
+    /// `sys::windows::meldung_binden`, a socket `AF_UNIX`, no pipe): `Meldeweg::binden` refuses before anything is made, and
+    /// `lauf_starten` in `dienst.rs` answers the start with the code `meldung_kanal` ("Meldekanal der Sitzung nicht anlegbar"), not
+    /// with `start_ordner`, and removes the folder of the session again. This case holds the answer of today; the bound at the start
+    /// is not changed here.
+    /// The parts of the bound for profile names under Windows, pinned. The program `wb` computes the same bound,
+    /// `len(socket.ordner) + 1 + (2 + d) + 1 + 12 <= 100` (`d`: the digits of the highest identifier `s-<n>`), from these places:
+    /// [`SOCKET_PFAD_MAX`] (`startdatei.rs`), the identifier `format!("s-{n}")` (`dienst.rs`, `starten`), [`NUMMER_MAX`]
+    /// (`startdatei.rs`), `meldung.sock` (`meldung.rs`, `SOCKET_NAME`) and `gate.sock` (`gatekanal.rs`, `SOCKET_NAME`). Whoever
+    /// changes one of them here changes the computation in `wb` with it.
+    #[test]
+    fn die_teile_der_grenze_fuer_profilnamen_unter_windows() {
+        assert_eq!(SOCKET_PFAD_MAX, 100);
+        assert_eq!(NUMMER_MAX, 255);
+        assert_eq!(crate::meldung::SOCKET_NAME, "meldung.sock");
+        assert_eq!(crate::gatekanal::SOCKET_NAME, "gate.sock");
+        assert!(
+            include_str!("dienst.rs").contains(r#"let kennung = format!("s-{n}");"#),
+            "the identifier of a session"
+        );
+        // the 12 of the formula is the longer of both names in the folder of a session
+        let laengster = crate::meldung::SOCKET_NAME
+            .len()
+            .max(crate::gatekanal::SOCKET_NAME.len());
+        assert_eq!(laengster, 12);
+        // the formula, at its edge, with `d` the digits of `NUMMER_MAX`
+        let d = NUMMER_MAX.to_string().len();
+        let ordner_max = SOCKET_PFAD_MAX - (1 + (2 + d) + 1 + laengster);
+        assert_eq!(ordner_max, 81);
+        let ordner = format!("/{}", "o".repeat(ordner_max - 1));
+        let pfad = |o: &str| format!("{o}/s-{NUMMER_MAX}/{}", crate::meldung::SOCKET_NAME);
+        assert_eq!(pfad(&ordner).len(), SOCKET_PFAD_MAX);
+        assert_eq!(pfad(&format!("{ordner}o")).len(), SOCKET_PFAD_MAX + 1);
+    }
+
+    #[test]
+    fn mit_diesem_ordner_ist_der_meldesocket_zu_lang() {
+        let ordner = format!(
+            "/Users/{}/AppData/Local/agent-workbench/dienst",
+            "p".repeat(40)
+        );
+        for (n, laenge) in [(1, 101), (NUMMER_MAX, 103)] {
+            let pfad = Path::new(&ordner)
+                .join(format!("s-{n}"))
+                .join(crate::meldung::SOCKET_NAME);
+            assert_eq!(pfad.as_os_str().len(), laenge, "s-{n}");
+            assert!(pfad.as_os_str().len() > SOCKET_PFAD_MAX);
+            // refused on the length alone, before a socket is made
+            assert!(crate::meldung::Meldeweg::binden(&pfad).is_err(), "s-{n}");
+        }
     }
 
     #[test]

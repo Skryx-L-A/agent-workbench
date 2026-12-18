@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "Zuordnung länger als 500 ms",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": true,
+  "kennung": 0,
+  "gegen": 1,
+  "dauer_ms": 501
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "Bearer wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

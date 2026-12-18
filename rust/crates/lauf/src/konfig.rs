@@ -28,8 +28,8 @@
 //!                              test build also `opencode_sha256` (str), the sha256 of its own programs of opencode
 //!                              (the delivered build refuses the key; it compares with `gate::OPENCODE_SHA256`)
 //!   "ausfuhrtor": {"hookordner": str}
-//!                              optional: the hook folder of the export gate; with it step 6g sets up and checks the git
-//!                              folder of a linked worktree ([`crate::git_ordner`], Unix); only in the test build also
+//!                              optional: the hook folder of the export gate; with it step 6g sets up and checks the
+//!                              repository of the agent ([`crate::git_ordner`], Unix); only in the test build also
 //!                              `konto` (int), the account of `einrichtung-pruefen` in place of the own user id
 //! ```
 //!
@@ -101,5 +101,5 @@ pub fn lesen_datei(pfad: &Path) -> Result<Konfig, Fehler> {
     lesen_text(&text).ok_or(Fehler::KonfigKaputt)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "voll"))]
 mod tests;

@@ -126,8 +126,56 @@ fn stelle(ordner: &Path, n: usize) -> Arc<AtomicUsize> {
     gefragt
 }
 
-/// The stand-in of the write helper: each connection reads the whole request and gets the next answer of `antworten`.
-fn helfer(pfad: &Path, antworten: Vec<Vec<u8>>) -> Gesehen {
+/// One answer of the stand-in of the write helper.
+enum Antwort {
+    /// Writes `inhalt` of the request into the Firmenvorgabe of the test as the helper writes it (sorted keys, indent 1, one line
+    /// end; contract `regelebenen` 15.12.2) and answers without a code with the sha256 of the written bytes. It checks nothing.
+    Ersetzt,
+    /// Answers with these bytes and writes nothing.
+    Roh(Vec<u8>),
+}
+
+/// The bytes the helper writes for `inhalt`: sorted keys, indent 1, one line end (contract `regelebenen` 15.12.2).
+fn bytes_der(inhalt: &Value) -> Vec<u8> {
+    fn schreiben(v: &Value, tiefe: usize, aus: &mut String) {
+        let einzug = |t: usize| format!("\n{}", " ".repeat(t));
+        match v {
+            Value::Array(a) if !a.is_empty() => {
+                aus.push('[');
+                for (i, x) in a.iter().enumerate() {
+                    aus.push_str(if i == 0 { "" } else { "," });
+                    aus.push_str(&einzug(tiefe + 1));
+                    schreiben(x, tiefe + 1, aus);
+                }
+                aus.push_str(&einzug(tiefe));
+                aus.push(']');
+            }
+            Value::Object(o) if !o.is_empty() => {
+                aus.push('{');
+                let mut k: Vec<&String> = o.keys().collect();
+                k.sort();
+                for (i, name) in k.into_iter().enumerate() {
+                    aus.push_str(if i == 0 { "" } else { "," });
+                    aus.push_str(&einzug(tiefe + 1));
+                    aus.push_str(&Value::String(name.clone()).to_string());
+                    aus.push_str(": ");
+                    schreiben(&o[name], tiefe + 1, aus);
+                }
+                aus.push_str(&einzug(tiefe));
+                aus.push('}');
+            }
+            x => aus.push_str(&x.to_string()),
+        }
+    }
+    let mut aus = String::new();
+    schreiben(inhalt, 0, &mut aus);
+    aus.push('\n');
+    aus.into_bytes()
+}
+
+/// The stand-in of the write helper: each connection reads the whole request and gets the next answer of `antworten`; an answer
+/// [`Antwort::Ersetzt`] writes the file `datei` first.
+fn helfer(pfad: &Path, datei: std::path::PathBuf, antworten: Vec<Antwort>) -> Gesehen {
     let l = UnixListener::bind(pfad).expect("bind");
     let gesehen = Arc::new(Mutex::new(Vec::new()));
     let g = Arc::clone(&gesehen);
@@ -136,13 +184,29 @@ fn helfer(pfad: &Path, antworten: Vec<Vec<u8>>) -> Gesehen {
             let Ok((mut s, _)) = l.accept() else { return };
             let mut roh = Vec::new();
             let _ = s.read_to_end(&mut roh);
-            g.lock()
-                .expect("lock")
-                .push(serde_json::from_slice(&roh).unwrap_or(Value::Null));
-            let _ = s.write_all(&antwort);
+            let anfrage: Value = serde_json::from_slice(&roh).unwrap_or(Value::Null);
+            let zurueck = match antwort {
+                Antwort::Ersetzt => {
+                    let bytes = bytes_der(&anfrage["inhalt"]);
+                    std::fs::write(&datei, &bytes).expect("the file of the stand-in");
+                    format!(
+                        "{{\"code\": null, \"sha256\": \"{}\"}}\n",
+                        formate::kette::sha256_hex(&bytes)
+                    )
+                    .into_bytes()
+                }
+                Antwort::Roh(b) => b,
+            };
+            g.lock().expect("lock").push(anfrage);
+            let _ = s.write_all(&zurueck);
         }
     });
     gesehen
+}
+
+/// The sha256 of the bytes of the Firmenvorgabe of the test as they are now.
+fn sha_der_datei(datei: &Path) -> String {
+    formate::kette::sha256_hex(&std::fs::read(datei).expect("the file"))
 }
 
 /// A viewer of the local way: the hello of `peerkanal`, then the frames of the protocol.
@@ -377,8 +441,9 @@ fn verbindungssatz(c2: &mut Probe) {
     );
 }
 
-/// A change of a viewer without a pseudonym and one of the wrong form change nothing; the admin shortens the deadline of a release.
-fn frist_kuerzen(c1: &mut Lokal, c2: &mut Probe, gesehen: &Gesehen) {
+/// A change of a viewer without a pseudonym and one of the wrong form change nothing; the admin shortens the deadline of a release,
+/// the helper writes it into the file, and the service shows what it read again from the file (DI-E1, DI-E2 point 3).
+fn frist_kuerzen(c1: &mut Lokal, c2: &mut Probe, gesehen: &Gesehen, datei: &Path) {
     // a well-formed change of a viewer without a pseudonym changes nothing
     let zahl = c2.ablehnungen.len();
     c2.ereignis(&setzen(FREIGABE, &json!(30000)));
@@ -391,7 +456,8 @@ fn frist_kuerzen(c1: &mut Lokal, c2: &mut Probe, gesehen: &Gesehen) {
     assert!(c1.warte(Duration::from_secs(10), |l| !l.ablehnungen.is_empty()));
     assert_eq!(c1.ablehnungen, vec!["ereignis_ungueltig".to_owned()]);
 
-    // the admin shortens the deadline of a release: a new Einstellungen and a new Fristen to every viewer, no question to the helper
+    // the admin shortens the deadline of a release: one request to the helper, then a new Einstellungen and a new Fristen to every
+    // viewer (alt: "no question to the helper"; the value lived in the service only)
     let (e1, e2) = (c1.nachrichten.len(), c2.nachrichten.len());
     c1.ereignis(&setzen(FREIGABE, &json!(30000)));
     assert!(
@@ -426,10 +492,27 @@ fn frist_kuerzen(c1: &mut Lokal, c2: &mut Probe, gesehen: &Gesehen) {
             ]
         );
     }
-    assert!(
-        gesehen.lock().expect("lock").is_empty(),
-        "a value of the level firma that is no leseklassen stays in the service"
+    {
+        let g = gesehen.lock().expect("lock");
+        assert_eq!(g.len(), 1, "a value of werte goes to the helper");
+        assert_eq!(g[0]["art"], "Ersetzen");
+        assert_eq!(
+            g[0]["inhalt"]["werte"],
+            json!({"aufsicht.freigabefrist_ms": 30000})
+        );
+        assert_eq!(g[0]["inhalt"]["admins"], json!([ich()]), "admins stay");
+        assert_eq!(g[0]["inhalt"]["leseklassen"], eigene_leseklasse());
+    }
+    // the value comes from the file: the file carries it, and the basis of the service is the sha256 of the file read again
+    let gelesen: Value =
+        serde_json::from_slice(&std::fs::read(datei).expect("file")).expect("json");
+    assert_eq!(gelesen["werte"][FREIGABE], json!(30000));
+    let z = c1.zustand();
+    assert_eq!(
+        z["dienst"]["firmenvorgabe"]["sha256"],
+        json!(sha_der_datei(datei))
     );
+    assert_eq!(z["dienst"]["firmenvorgabe"]["gesperrt"], json!(false));
 
     // a value of the admin's own user level changes only its view: the other viewer gets neither Einstellungen nor Fristen
     let (e1, e2) = (c1.nachrichten.len(), c2.nachrichten.len());
@@ -463,32 +546,53 @@ fn frist_kuerzen(c1: &mut Lokal, c2: &mut Probe, gesehen: &Gesehen) {
     );
 }
 
-/// `leseklassen` goes to the helper with the account; an answer of another form locks the writing way.
-fn leseklassen_und_sperre(c1: &mut Lokal, gesehen: &Gesehen, sha: &str, gefragt: &AtomicUsize) {
+/// The entry of the own account in `leseklassen` that the file of the test of the admin carries from the start.
+fn eigene_leseklasse() -> Value {
+    json!([{"ebene": "nutzer", "wer": ich(), "klasse": "intern"}])
+}
+
+/// `leseklassen` goes to the helper with the account; an answer of another form locks the writing way. Since stage 2a holds for
+/// `leseklassen` (Nachtrag 16.12.2026) a new reader is a loosening; so the file carries the entry from the start, the first change
+/// writes the same list (no loosening, the account still goes through stage 0) and the second the empty list (a narrowing). The first
+/// change goes to the helper and the file is read again, but no view changes, so nobody gets a new `Einstellungen` (DI-E1 point 5:
+/// only a viewer whose `sicht` changes gets one). alt: the file started with `[]`, the first change added the entry, and the test
+/// waited for a new `Einstellungen` of the admin.
+fn leseklassen_und_sperre(c1: &mut Lokal, gesehen: &Gesehen, datei: &Path, gefragt: &AtomicUsize) {
     // leseklassen goes to the helper with the account; its answer makes it the new state
     let e1 = c1.nachrichten.len();
-    let le = json!([{"ebene": "nutzer", "wer": ich(), "klasse": "intern"}]);
+    let le = eigene_leseklasse();
     c1.ereignis(&setzen("leseklassen", &le));
+    // the state follows the file: once the service reports the sha256 of the file as it is now, it has handled the answer and every
+    // message it owed has been sent before that report
+    let ende = Instant::now() + Duration::from_secs(10);
+    let z = loop {
+        let z = c1.zustand();
+        if z["dienst"]["firmenvorgabe"]["sha256"] == json!(sha_der_datei(datei))
+            && gesehen.lock().expect("lock").len() == 2
+        {
+            break z;
+        }
+        assert!(Instant::now() < ende, "the helper's answer: {z}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
     assert!(
-        c1.warte(Duration::from_secs(10), |l| !arten(
-            &l.nachrichten[e1..],
-            "Einstellungen"
-        )
-        .is_empty()),
-        "a new view after the helper: {:?} {:?}",
-        &c1.nachrichten[e1..],
-        c1.ablehnungen
+        arten(&c1.nachrichten[e1..], "Einstellungen").is_empty(),
+        "the list is the same, so the view of the admin is the same: {:?}",
+        &c1.nachrichten[e1..]
     );
     assert_eq!(c1.ablehnungen.len(), 1, "{:?}", c1.ablehnungen);
     {
         let g = gesehen.lock().expect("lock");
-        assert_eq!(g.len(), 1);
-        assert_eq!(g[0]["art"], "Ersetzen");
-        assert_eq!(g[0]["inhalt"]["leseklassen"], le);
-        assert_eq!(g[0]["inhalt"]["admins"], json!([ich()]));
+        assert_eq!(g.len(), 2);
+        assert_eq!(g[1]["art"], "Ersetzen");
+        assert_eq!(g[1]["inhalt"]["leseklassen"], le);
+        assert_eq!(g[1]["inhalt"]["admins"], json!([ich()]));
+        assert_eq!(
+            g[1]["inhalt"]["werte"],
+            json!({"aufsicht.freigabefrist_ms": 30000}),
+            "the value of before stays in the file"
+        );
     }
-    let z = c1.zustand();
-    assert_eq!(z["dienst"]["firmenvorgabe"]["sha256"], json!(sha));
     assert_eq!(z["dienst"]["firmenvorgabe"]["gesperrt"], json!(false));
 
     // an answer of another form locks the writing way; the next change does not reach the helper
@@ -506,7 +610,7 @@ fn leseklassen_und_sperre(c1: &mut Lokal, gesehen: &Gesehen, sha: &str, gefragt:
         "no mapping after the lock"
     );
     assert_eq!(c1.ablehnungen[2], "firmenvorgabe.zustand_unklar");
-    assert_eq!(gesehen.lock().expect("lock").len(), 2);
+    assert_eq!(gesehen.lock().expect("lock").len(), 3);
     assert_eq!(
         c1.zustand()["dienst"]["firmenvorgabe"]["gesperrt"],
         json!(true)
@@ -518,12 +622,20 @@ fn ein_admin_aendert_eine_frist_und_leseklassen_jeder_betrachter_sieht_es() {
     let ort = Wegwerf::neu("aufsicht-admin");
     let start_wert = start(&ort, true);
     let gefragt = stelle(&ort.0.join("st"), 3);
-    let sha = "e".repeat(64);
+    let datei = ort.0.join("fv").join("firmenvorgabe.json");
+    // the own account reads from the start (see `leseklassen_und_sperre`); one account in the file, so still one question at the start
+    std::fs::write(
+        &datei,
+        json!({"admins": [ich()], "leseklassen": eigene_leseklasse()}).to_string(),
+    )
+    .expect("file");
     let gesehen = helfer(
         &ort.0.join("helfer.sock"),
+        datei.clone(),
         vec![
-            format!("{{\"code\": null, \"sha256\": \"{sha}\"}}\n").into_bytes(),
-            b"kein json\n".to_vec(),
+            Antwort::Ersetzt,
+            Antwort::Ersetzt,
+            Antwort::Roh(b"kein json\n".to_vec()),
         ],
     );
     let dienst = Prozess::starten(&ort, &start_wert);
@@ -548,8 +660,8 @@ fn ein_admin_aendert_eine_frist_und_leseklassen_jeder_betrachter_sieht_es() {
         "the admin at the start and the viewer"
     );
 
-    frist_kuerzen(&mut c1, &mut c2, &gesehen);
-    leseklassen_und_sperre(&mut c1, &gesehen, &sha, &gefragt);
+    frist_kuerzen(&mut c1, &mut c2, &gesehen, &datei);
+    leseklassen_und_sperre(&mut c1, &gesehen, &datei, &gefragt);
     assert!(
         dienst
             .stderr_zeilen()

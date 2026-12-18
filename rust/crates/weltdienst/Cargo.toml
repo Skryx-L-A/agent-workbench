@@ -1,0 +1,25 @@
+[package]
+name = "weltdienst"
+version = "0.1.0"
+description = "Service of the agent carrier: holds the core welt and stores the world in checked files below a fixed root (folder 0700, files 0600, opened with openat and O_NOFOLLOW and checked on the open descriptor, atomic writes, append-only history). Library only, no unsafe."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# welt (path, crate of the workspace without dependencies): the core; every rule of the world stays there.
+# serde_json (default features, as zustandskern; in Cargo.lock already): the values of the files and of the history.
+[dependencies]
+serde_json = "1"
+welt = { path = "../welt" }
+
+# rustix 1.1.6 (feature `fs`, the version in Cargo.lock, as vorgabe-leser): open and openat with O_NOFOLLOW and O_NONBLOCK,
+# fstat, statat, mkdirat, renameat, unlinkat, fchmod, fsync and the listing of a folder, each relative to the descriptor of
+# the level above, without `unsafe`. It adds no package to the graph.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["fs"] }
+
+[lints]
+workspace = true

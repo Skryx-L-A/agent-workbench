@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "erwartet": "der Client spricht mit dem Vorbeleger; der Test wird rot",
+ "messwerte": [
+  "Byte beim Vorbeleger"
+ ]
+}

@@ -44,12 +44,20 @@ import subprocess
 import sys
 
 PLATTFORM = "ubuntu-26.04-x64"
-FEST = ("python3", "bubblewrap", "apparmor", "ca-certificates", "systemd", "libssl3t64", "debconf")
+# `git (>= 1:2.45)` (contract paket, "Hookordner des Ausfuhrtors"): "Lauf starten" and the hook call /usr/bin/git; without it every start
+# in a repository ends with 69 `lauf.git_fassung`. The Debian package git carries the epoch 1. The rule "not 2.54" cannot stand in Depends;
+# it stays in lauf.
+GIT_ABHAENGIGKEIT = "git (>= 1:2.45)"
+FEST = ("python3", "bubblewrap", "apparmor", "ca-certificates", "systemd", "libssl3t64", "debconf", GIT_ABHAENGIGKEIT)
 # `debconf` is no part of the six dependencies of the contract (referenz.STEUER_ABHAENGIGKEITEN): the package asks one question (templates, config) and its
 # scripts source the confmodule of debconf. The build adds it to the control file; test_bau.py checks that.
 # `Pre-Depends: adduser` (contract part A2, "Konto und Gruppen"; OPEN 30 d): preinst calls adduser and addgroup before dpkg unpacks the files
 # (the account werkbank-vorgabe of part A3 in every step, wb-halter and the role groups in step II), so adduser must be configured before.
 VORAB = "adduser"
+# Symbolic links of the deb (contract paket, "Hookordner des Ausfuhrtors"): <link in the tree> -> <absolute target>. The
+# message `lauf.git_einrichtung` names `wb-export-tor` without a path, so the person needs it in PATH; the hook calls only the fixed path.
+# A link is made only when its target is a staged file; it is no file of the manifest and has no mode of its own.
+VERWEISE = (("usr/bin/wb-export-tor", "/usr/lib/werkbank/wb-export-tor"),)
 # The line of preinst and postinst that names the step of the package; `stufen --schritt 2` writes SCHRITT=2 into the staged copy.
 SCHRITT_ZEILE = "\nSCHRITT=1\n"
 GERUEST_ENDUNG = "~geruest"
@@ -148,6 +156,8 @@ def modi_setzen(stufe, arten, setgid=()):
             os.chmod(os.path.join(wurzel, name), 0o755)
         for name in dateien:
             pfad = os.path.join(wurzel, name)
+            if os.path.islink(pfad):
+                continue  # a link of VERWEISE: chmod would follow it to a file of the build host
             rel = os.path.relpath(pfad, stufe)
             programm = arten.get(rel) in ("programm", "dienst") or rel in ("DEBIAN/preinst", "DEBIAN/postinst", "DEBIAN/prerm", "DEBIAN/postrm", "DEBIAN/config")
             os.chmod(pfad, 0o2755 if rel in setgid else 0o755 if programm else 0o644)
@@ -162,6 +172,8 @@ def modi_pruefen(ref, stufe, schritt=1):
         for name in ordner + dateien:
             pfad = os.path.join(wurzel, name)
             rel = os.path.relpath(pfad, stufe)
+            if os.path.islink(pfad) and verweis_erlaubt(rel, os.readlink(pfad)):
+                continue  # a link has no mode of its own (Linux shows 0777); only the links of VERWEISE pass, every other stays red
             modi[rel + "/" if os.path.isdir(pfad) and not os.path.islink(pfad) else rel] = format(os.lstat(pfad).st_mode & 0o7777, "04o")
     if ref.modus_code(modi):
         fehler("paket.modus_schreibbar", "Eintrag ist fuer Gruppe oder Welt schreibbar",
@@ -169,6 +181,36 @@ def modi_pruefen(ref, stufe, schritt=1):
     if schritt == 2 and ref.setgid_code(modi, {p: g for p, g in ref.SETGID_LISTE.items() if p in modi}):
         fehler("paket.modus_setgid", "setgid ausserhalb der Liste",
                [f"{pfad} {modus}" for pfad, modus in sorted(modi.items()) if int(modus, 8) & 0o7000 or pfad in ref.SETGID_LISTE])
+
+
+def verweis_erlaubt(rel, ziel):
+    """True when `rel -> ziel` is exactly one link of VERWEISE."""
+    return (rel.replace(os.sep, "/"), ziel) in VERWEISE
+
+
+def verweise_setzen(stufe, baum):
+    """Makes the links of VERWEISE whose target is a staged file of `baum`; returns them as `<link> -> <target>`. A link whose target is
+    not staged (a skeleton build without the program) is left out: a link into nothing would only give `command not found` later.
+    An entry already at the place of a link stops the build (`paket.verweis_belegt`): the link never replaces a file of the list."""
+    gesetzt = []
+    for rel, ziel in VERWEISE:
+        if ziel.lstrip("/") not in baum:
+            continue
+        pfad = os.path.join(stufe, rel)
+        if os.path.lexists(pfad):
+            fehler("paket.verweis_belegt", "the place of a link of the package holds an entry", [rel])
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        os.symlink(ziel, pfad)
+        gesetzt.append(f"{rel} -> {ziel}")
+    return gesetzt
+
+
+def git_abhaengigkeit_da(depends):
+    """True when the field Depends names the package git exactly once, and that entry is GIT_ABHAENGIGKEIT (no alternative, no other
+    version). False for a missing git, a lower bound, a git without version or a second entry."""
+    eintraege = [d.strip() for d in depends.split(",")]
+    git = [d for d in eintraege if re.split(r"[\s(|]", d, maxsplit=1)[0] == "git"]
+    return git == [GIT_ABHAENGIGKEIT]
 
 
 def quellen_vorhanden(rust, positiv, bindir, bindir_statisch=None, ref=None):
@@ -448,6 +490,8 @@ def befehl_stufen(a):
     code = ref.steuer_code({"text": control, "manifest_version": a.version, "geruest": a.geruest})
     if code:
         fehler(f"paket.{code}", "Steuerdatei verletzt den Vertrag", control.split("\n")[:3])
+    if not git_abhaengigkeit_da(abhaengig):
+        fehler("paket.steuer_abhaengigkeit", "Depends nennt git nicht genau einmal als " + GIT_ABHAENGIGKEIT, [f"Depends: {abhaengig}"])
     with open(os.path.join(debian, "control"), "w", encoding="ascii") as f:
         f.write(control)
     for skript in ("preinst", "postinst", "prerm", "postrm", "config"):
@@ -466,6 +510,8 @@ def befehl_stufen(a):
     shutil.copyfile(os.path.join(ordner, "templates"), os.path.join(debian, "templates"))
     os.chmod(os.path.join(debian, "templates"), 0o644)
 
+    # The links of VERWEISE come after the manifest (they are no files of it) and before stage 9.
+    verweise = verweise_setzen(a.stufe, baum)
     # Stage 9: the modes of the tree are fixed here, whatever the umask of the builder was; then they are checked.
     modi_setzen(a.stufe, arten, ref.SETGID_LISTE if a.schritt == 2 else ())
     modi_pruefen(ref, a.stufe, a.schritt)
@@ -475,7 +521,7 @@ def befehl_stufen(a):
         f.write(tsv)
     bericht = {
         "version": a.version, "deb_version": deb_ver, "geruest": a.geruest, "merkmale": merkmale, "dateien": len(baum), "bibliotheken": len(zeilen),
-        "enthalten": [ziel for _, ziel, _ in behalten],
+        "enthalten": [ziel for _, ziel, _ in behalten], "verweise": verweise,
         "fehlend": [{"ziel": ziel, "quelle": q, "grund": "source not in the tree"} for _, ziel, q in fehlend]
                    + [{"ziel": ziel, "quelle": q, "grund": "program of the unit is missing"} for _, ziel, q in einheiten_weg],
         "manifest_code": ref.manifest_code(roh) or "gueltig",
@@ -1237,14 +1283,15 @@ EIGEN_ZIELE = {
         "lib/brain/pi/wb-recall.js",
         "lib/gate/opencode/wb-gate.js",
         "lib/gate/pi/wb-gate.js",
+        # the preloader of pi: the bunfig.toml of the start names it in preload (crate lauf, ablauf_win/uebergabe.rs)
+        "lib/gate/pi/wb-gate-vorlader.cjs",
     }),
     "ubuntu-26.04-x64": frozenset({
         "usr/lib/werkbank/brain/opencode/wb-recall.js",
         "usr/lib/werkbank/brain/pi/wb-recall.js",
         "usr/lib/werkbank/gate/opencode/wb-gate.js",
         "usr/lib/werkbank/gate/pi/wb-gate.js",
-        # the preloader of the pre-run of pi (`--require <path>`, crate einschluss, profil.rs); Ubuntu only: the Windows package does not
-        # ship it yet
+        # the preloader of the pre-run of pi (`--require <path>`, crate einschluss, profil.rs)
         "usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs",
     }),
 }
@@ -1599,8 +1646,145 @@ def laufvorlage_pruefen(rust, plattform, positiv):
     return probleme
 
 
+# The list of the foreign runtimes of the package (contract paket, "Fremdlaufzeiten (A193)"): rust/paket/laufzeiten.txt, one line
+# `L | name | platform | kind | version | sha256 | licence | origin | update way` per runtime and platform.
+LAUFZEITEN_PLATTFORMEN = ("windows-x64", "ubuntu-26.04-x64")
+LAUFZEITEN_ARTEN = ("geliefert", "vorausgesetzt")
+# the word of a field that the package does not fix; allowed only for these names and only for the kind `vorausgesetzt` (decision of
+# the orchestrator, 15.12.2026, variant a: a fixed sum would let every update of the company, of the vendor or of the distribution block
+# the start, against PG-2 and PG-3). The version of `node` is never free: it is the minimum version of its line.
+LAUFZEITEN_FREI = ("node", "node-copilot", "python3")
+LAUFZEITEN_FREIES_WORT = "nicht-festgelegt"
+LAUFZEITEN_FASSUNG_FREI = ("node-copilot", "python3")
+# a name that stands in the positive list as `programm ... fremd:<name>:` and needs no line of the list (ripgrep is a search program, no
+# runtime; its licences and sum are kept by `bau.py fremd`)
+LAUFZEITEN_AUSNAHME = ("ripgrep",)
+# the runtimes that must have a line: (name, platform); `node` needs one line per line of node-mindest.txt, checked as laufzeit_node
+LAUFZEITEN_PFLICHT = (("bun", "windows-x64"), ("node-copilot", "windows-x64"), ("node-copilot", "ubuntu-26.04-x64"),
+                      ("opencode", "windows-x64"), ("opencode", "ubuntu-26.04-x64"), ("python3", "ubuntu-26.04-x64"))
+LAUFZEITEN_ART_JE_NAME = {"bun": "geliefert"}
+LAUFZEITEN_HEX = re.compile(r"[0-9a-f]{64}")
+LAUFZEITEN_NODE_FASSUNG = re.compile(r"(\d+)\.\d+\.\d+")
+OPENCODE_KONSTANTEN = {"ubuntu-26.04-x64": "OPENCODE_SHA256", "windows-x64": "OPENCODE_WINDOWS_SHA256"}
+
+
+def laufzeiten_lesen(text, roh_falsch=False):
+    """The text of laufzeiten.txt -> ([(name, platform, kind, version, sha256, licence, origin, way)], problems). Problems are
+    (code, reason, detail) with the code `laufzeit_form`. `roh_falsch`: the bytes of the file hold a CR or a byte outside ASCII."""
+    zeilen, probleme, gesehen = [], [], set()
+    if roh_falsch:
+        probleme.append(("laufzeit_form", "Datei hat ein CR oder ein Zeichen ausserhalb von ASCII", ""))
+    for z in text.split("\n"):
+        if not z.strip() or z.lstrip().startswith("#"):
+            continue
+        felder = [f.strip() for f in z.split("|")]
+        if len(felder) != 9 or felder[0] != "L" or "" in felder:
+            probleme.append(("laufzeit_form", "Zeile hat nicht neun Felder mit L vorn oder ein Feld ist leer", z))
+            continue
+        _, name, plattform, art, fassung, sha, lizenz, herkunft, weg = felder
+        if plattform not in LAUFZEITEN_PLATTFORMEN:
+            probleme.append(("laufzeit_form", "unbekannte Plattform", z))
+            continue
+        if art not in LAUFZEITEN_ARTEN or LAUFZEITEN_ART_JE_NAME.get(name, art) != art:
+            probleme.append(("laufzeit_form", "unbekannte Art oder Art passt nicht zum Namen", z))
+            continue
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            probleme.append(("laufzeit_form", "Name hat falsche Form", z))
+            continue
+        if sha == LAUFZEITEN_FREIES_WORT:
+            if name not in LAUFZEITEN_FREI or art != "vorausgesetzt":
+                probleme.append(("laufzeit_form", f"das Wort {LAUFZEITEN_FREIES_WORT} steht nur bei node, node-copilot und python3 mit der Art vorausgesetzt", z))
+                continue
+        elif not LAUFZEITEN_HEX.fullmatch(sha):
+            probleme.append(("laufzeit_form", "sha256 hat nicht 64 kleine Hexziffern", z))
+            continue
+        if fassung == LAUFZEITEN_FREIES_WORT and name not in LAUFZEITEN_FASSUNG_FREI:
+            probleme.append(("laufzeit_form", f"das Wort {LAUFZEITEN_FREIES_WORT} steht als Fassung nur bei node-copilot und python3", z))
+            continue
+        schluessel = (name, plattform, fassung if name == "node" else "")
+        if schluessel in gesehen:
+            probleme.append(("laufzeit_form", "Zeile doppelt (Name und Plattform, bei node auch die Fassung)", z))
+            continue
+        gesehen.add(schluessel)
+        zeilen.append((name, plattform, art, fassung, sha, lizenz, herkunft, weg))
+    return zeilen, probleme
+
+
+def laufzeiten_pruefen(rust):
+    """The list of the foreign runtimes against the places that name the same facts. Empty: green.
+    Codes: laufzeit_fehlt (file or mandatory line missing), laufzeit_form (form of a line), laufzeit_bun (version or sha256 of bun differ
+    from the line `fremd:bun:` of the positive list of the Windows package), laufzeit_opencode (sha256 differs from the constant in
+    crates/lauf/src/gate.rs, or a constant is not there exactly once), laufzeit_node (the lines and versions differ from
+    node-mindest.txt), laufzeit_unbekannt (a `programm` line with a `fremd:` source has no runtime line and is no exception)."""
+    pfad = os.path.join(rust, "paket", "laufzeiten.txt")
+    if not os.path.isfile(pfad):
+        return [("laufzeit_fehlt", "Liste der Fremdlaufzeiten fehlt", "paket/laufzeiten.txt")]
+    # as bytes: reading as text would turn a CR into a line end and hide it
+    with open(pfad, "rb") as f:
+        roh = f.read()
+    zeilen, probleme = laufzeiten_lesen(roh.decode("utf-8", errors="replace"), b"\r" in roh or not roh.isascii())
+    je_name = {(z[0], z[1]): z for z in zeilen if z[0] != "node"}
+    for name, plattform in LAUFZEITEN_PFLICHT:
+        if (name, plattform) not in je_name:
+            probleme.append(("laufzeit_fehlt", "Pflichtzeile fehlt", f"{name} {plattform}"))
+    # bun: the line `fremd:bun:<version>:<sha256>` of the positive list of the Windows package
+    bun = je_name.get(("bun", "windows-x64"))
+    liste = fremd_lesen_datei(os.path.join(rust, "paket", "windows-x64", "lieferumfang.txt"))
+    quellen = [q.split(":") for art, _, q in positiv_zeilen(liste or "") if art == "programm" and q.startswith("fremd:bun:")]
+    if bun is not None:
+        if len(quellen) != 1 or len(quellen[0]) != 4:
+            probleme.append(("laufzeit_bun", "die Positivliste hat nicht genau eine Zeile programm mit fremd:bun:<fassung>:<sha256>", ""))
+        elif (quellen[0][2], quellen[0][3]) != (bun[3], bun[4]):
+            probleme.append(("laufzeit_bun", "Fassung oder sha256 weicht von der Zeile fremd:bun der Positivliste ab",
+                             f"Liste {quellen[0][2]} {quellen[0][3]}, laufzeiten.txt {bun[3]} {bun[4]}"))
+    # opencode: the constants of lauf
+    gate = fremd_lesen_datei(os.path.join(rust, "crates", "lauf", "src", "gate.rs"))
+    for plattform, konstante in OPENCODE_KONSTANTEN.items():
+        zeile = je_name.get(("opencode", plattform))
+        if zeile is None:
+            continue
+        if gate is None:
+            probleme.append(("laufzeit_opencode", "crates/lauf/src/gate.rs fehlt", konstante))
+            continue
+        kopf = re.findall(r"pub const " + konstante + r"\b", gate)
+        werte = re.findall(r"pub const " + konstante + r': &str =\s*"([0-9a-f]{64})";', gate)
+        if len(kopf) != 1 or len(werte) != 1:
+            probleme.append(("laufzeit_opencode", "die Konstante steht nicht genau einmal mit einer sha256 in gate.rs", konstante))
+        elif werte[0] != zeile[4]:
+            probleme.append(("laufzeit_opencode", "sha256 weicht von der Konstante in gate.rs ab", f"{konstante} {werte[0]}, laufzeiten.txt {zeile[4]}"))
+    # node: one line per line of node-mindest.txt, the version is the minimum version of the line
+    mindest = fremd_lesen_datei(os.path.join(rust, "paket", "ubuntu-26.04-x64", "node-mindest.txt"))
+    erwartet = {}
+    for z in (mindest or "").split("\n"):
+        teile = z.split()
+        if teile and not z.lstrip().startswith("#"):
+            m = LAUFZEITEN_NODE_FASSUNG.fullmatch(teile[1]) if len(teile) == 2 else None
+            if not m or m.group(1) != teile[0] or teile[0] in erwartet:
+                probleme.append(("laufzeit_node", "Zeile von node-mindest.txt hat falsche Form oder doppelte Linie", z))
+            else:
+                erwartet[teile[0]] = teile[1]
+    if mindest is None or not erwartet:
+        probleme.append(("laufzeit_node", "node-mindest.txt fehlt oder hat keine Linie", "paket/ubuntu-26.04-x64/node-mindest.txt"))
+    else:
+        node = {z[3] for z in zeilen if z[0] == "node" and z[1] == "ubuntu-26.04-x64"}
+        if node != set(erwartet.values()) or len([z for z in zeilen if z[0] == "node"]) != len(erwartet):
+            probleme.append(("laufzeit_node", "die Zeilen von node weichen von node-mindest.txt ab",
+                             f"node-mindest.txt {sorted(erwartet.values())}, laufzeiten.txt {sorted(node)}"))
+    # a program with a foreign source needs a line or is an exception
+    bekannt = {(z[0], z[1]) for z in zeilen}
+    paket = os.path.join(rust, "paket")
+    for plattform in sorted(os.listdir(paket)) if os.path.isdir(paket) else []:
+        text = fremd_lesen_datei(os.path.join(paket, plattform, "lieferumfang.txt"))
+        for art, ziel, quelle in positiv_zeilen(text or ""):
+            teile = quelle.split(":")
+            if art == "programm" and teile[0] == "fremd" and len(teile) > 1 and teile[1] not in LAUFZEITEN_AUSNAHME \
+                    and (teile[1], plattform) not in bekannt:
+                probleme.append(("laufzeit_unbekannt", "Programm mit fremder Quelle hat keine Zeile in laufzeiten.txt", f"{plattform} {ziel} ({quelle})"))
+    return probleme
+
+
 def befehl_lieferliste(a):
-    probleme = lieferliste_pruefen(a.rust, a.plattform)
+    probleme = lieferliste_pruefen(a.rust, a.plattform) + laufzeiten_pruefen(a.rust)
     if probleme:
         sys.stderr.write(f"paket.{probleme[0][0]}: {probleme[0][1]}\n")
         for code, grund, detail in probleme[:40]:
@@ -2143,6 +2327,28 @@ def registry_id(pfad, name):
     """The identifier of a value of the table Registry: from its key, and for EventMessageFile, the second value below the key of an
     event source, from key and name (the identifiers of TypesSupported and DumpCount stay those of their key)."""
     return msi_id("registry", pfad.lower() + ("|" + name.lower() if name == "EventMessageFile" else ""))
+# The start of the core service of each person at the logon (contract dienst, DI-L11; Entscheid des Orchestrators, 16.12.2026): one value
+# below HKLM\...\Run through the table Registry, without an own action. It calls bin\wb-dienst.exe of the product folder with the one fixed
+# argument; the service reads lauf\<own SID>\kern.json itself. Below HKLM only administrators and SYSTEM write (hergeleitet), so the person
+# changes neither the value nor the program. `[#<file>]` is the installed path of the file (formatted text of the Windows Installer).
+ANMELDUNG_ZIEL = "bin/wb-dienst.exe"
+ANMELDUNG_SCHLUESSEL = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run"
+ANMELDUNG_NAME = "agent-workbench-dienst"
+ANMELDUNG_ARGUMENT = "--startdatei-der-person"
+
+
+def anmeldung_wert():
+    """The value of the start at the logon: the quoted path of bin\\wb-dienst.exe in the product folder and the fixed argument."""
+    return f"\"[#{msi_id('datei', ANMELDUNG_ZIEL)}]\" {ANMELDUNG_ARGUMENT}"
+
+
+# The version of the installed package (Entscheid des Orchestrators, 16.12.2026): one fixed REG_SZ through the table Registry, without an
+# own action; it goes with the product at the uninstall. `wb pruefen` reads it (Paketstand). The key gets the list it inherits below
+# HKLM\SOFTWARE: users read, only administrators and SYSTEM write (hergeleitet from the default rights, not measured); the package
+# sets no own list.
+VERSION_SCHLUESSEL = "SOFTWARE\\agent-workbench"
+VERSION_NAME = "Version"
+VERSION_WERT = "[ProductVersion]"
 LOCALDUMPS_SCHLUESSEL = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
 REGISTRY_HKLM = "2"
 KOMPONENTE_64BIT = 256
@@ -2515,6 +2721,9 @@ def wxs_text(version, dateien, localdumps, *, manifest_sha256, ersatzweg=ERSATZW
                "          <CreateFolder>",
                f"            <PermissionEx Sddl={quoteattr(ORDNER_RECHTE)} />",
                "          </CreateFolder>",
+               # the empty product folder goes at the uninstall (Entscheid des Orchestrators, 16.12.2026): one row of RemoveFile
+               # (FileName empty, DirProperty INSTALLFOLDER, InstallMode 2), no own action; alt: the empty folder stayed (measured)
+               f"          <RemoveFolder Id=\"{msi_id('entfernen', ORDNER_RECHTE_SCHLUESSEL)}\" On=\"uninstall\" />",
                "        </Component>"]
     ordner(baum, "", "        ")
     komponente("manifest.json", "        ", disk=2)
@@ -2526,6 +2735,9 @@ def wxs_text(version, dateien, localdumps, *, manifest_sha256, ersatzweg=ERSATZW
         # WiX writes `#%` before an expandable value; the table holds ereignis_meldungsdatei()
         quellen.append((EREIGNIS_SCHLUESSEL + q, "EventMessageFile", "expandable", EREIGNIS_MELDUNGSDATEI))
     registry_komponente("ereignisquellen", quellen, "        ")
+    registry_komponente("version", [(VERSION_SCHLUESSEL, VERSION_NAME, "string", VERSION_WERT)], "        ")
+    if any(ziel == ANMELDUNG_ZIEL for ziel, _ in dateien):
+        registry_komponente("anmeldung", [(ANMELDUNG_SCHLUESSEL, ANMELDUNG_NAME, "string", anmeldung_wert())], "        ")
     zeilen.append("        <Merge Id=\"VCRedist\" SourceFile=\"$(var.MergeModul)\" DiskId=\"1\" Language=\"0\" />")
     zeilen.append("      </Directory>")
     zeilen.append("    </StandardDirectory>")
@@ -3029,17 +3241,35 @@ def dienste_pruefen(tab, ziele, gefunden, endung, manifest_sha256):
     return probleme
 
 
-def registry_pruefen(tab, localdumps, komponenten, endung):
+def ordner_entfernen_pruefen(tab):
+    """The table RemoveFile: exactly one own row, the empty product folder at the uninstall
+    (FileName NULL, DirProperty INSTALLFOLDER, InstallMode 2, the component of the list of the product folder); every other own row is
+    red. A text without the table (missing, also as `#fehlt<TAB>RemoveFile`) is red: the empty product folder would stay after the
+    uninstall. alt: "Without the table no check (msi-tabellen.ps1 does not list it yet)." Problems (code, detail)."""
+    if "RemoveFile" not in tab:
+        return [("msi_ordner_entfernen", "Tabelle RemoveFile fehlt")]
+    soll = (msi_id("komponente", ORDNER_RECHTE_SCHLUESSEL), "", "INSTALLFOLDER", "2")
+    ist = [(r.get("Component_"), r.get("FileName"), r.get("DirProperty"), r.get("InstallMode")) for r in tab["RemoveFile"]]
+    return [("msi_ordner_entfernen", f"RemoveFile: {z}") for z in ist if z != soll] + (
+        [] if ist.count(soll) == 1 else [("msi_ordner_entfernen", f"leerer Produktordner: {ist.count(soll)} Zeilen")])
+
+
+def registry_pruefen(tab, localdumps, komponenten, endung, ziele=()):
     """Positive list of the table Registry (part B3): exactly one value DumpCount 0 per key of localdumps.txt and one value
     TypesSupported 7 and one value EventMessageFile with exactly ereignis_meldungsdatei() per event source (OPEN 41), each below HKLM
     in a 64-bit component; every other own row is red, an EventMessageFile with another value too (a program of the package, another
-    path, REG_SZ). Problems (code, detail)."""
+    path, REG_SZ). With bin/wb-dienst.exe among `ziele` also exactly one value of the start at the logon below HKLM\\...\\Run
+    (`msi_anmeldung`; DI-L11, Entscheid des Orchestrators, 16.12.2026), and always exactly one value Version [ProductVersion] below
+    HKLM\\SOFTWARE\\agent-workbench (`msi_version`, Entscheid des Orchestrators, 16.12.2026). Problems (code, detail)."""
     probleme = []
     soll = {(REGISTRY_HKLM, LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "#0"): "msi_localdumps" for s in localdumps}
     soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "TypesSupported", "#" + EREIGNIS_TYPEN): "msi_ereignisquelle"
                  for q in EREIGNISQUELLEN})
     soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "EventMessageFile", ereignis_meldungsdatei()): "msi_ereignisquelle"
                  for q in EREIGNISQUELLEN})
+    soll[(REGISTRY_HKLM, VERSION_SCHLUESSEL, VERSION_NAME, VERSION_WERT)] = "msi_version"
+    if ANMELDUNG_ZIEL in ziele:
+        soll[(REGISTRY_HKLM, ANMELDUNG_SCHLUESSEL, ANMELDUNG_NAME, anmeldung_wert())] = "msi_anmeldung"
     ist = []
     for r in tab["Registry"]:
         if endung and r.get("Component_", "").lower().endswith(endung):
@@ -3190,7 +3420,8 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps, m
                                               f"InstallFinalize {ende_seq or '-'}"))
     # part B3: services, the custom action --einrichten and its place in the sequence, the values of LocalDumps and the event sources
     probleme += dienste_pruefen(tab, ziele, gefunden, endung, manifest_sha256)
-    probleme += registry_pruefen(tab, localdumps, komponenten, endung)
+    probleme += registry_pruefen(tab, localdumps, komponenten, endung, ziele)
+    probleme += ordner_entfernen_pruefen(tab)
     for f in eigene:
         k = komponenten.get(f["Component_"])
         if k and ordnerpfad(k["Directory_"]).startswith("CommonAppDataFolder/"):

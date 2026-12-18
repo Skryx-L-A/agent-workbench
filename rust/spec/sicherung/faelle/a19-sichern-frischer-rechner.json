@@ -1,0 +1,165 @@
+{
+ "fall": "a19-sichern-frischer-rechner",
+ "anforderung": [
+  "A19"
+ ],
+ "ebene": "aussentest",
+ "beschreibung": "Sichern, den Rechner durch eine frische VM ersetzen, wiederherstellen, anmelden.",
+ "ausgangslage": {
+  "system": "linux",
+  "schluessel": "wb-sicherung-schluessel-1 cfb6a973026c8ee7e21bd50a3fab86d36677f2b33d7dc40aeef0ab306e4c341d\n",
+  "jetzt_ms": 1797000000000,
+  "firmenvorgabe": {
+   "sicherung.ziel": null,
+   "sicherung.aufbewahrung": null
+  },
+  "betrieb": [
+   {
+    "wurzel": "system.firmenvorgabe",
+    "person": null,
+    "pfad": "firmenvorgabe.json",
+    "text": "{\"fassung\":1,\"admins\":[\"anna-test\"],\"leseklassen\":[]}\n"
+   },
+   {
+    "wurzel": "system.halter_geheim",
+    "person": null,
+    "pfad": "test-geheimnis",
+    "text": "G-erfunden-d706a8e1f898fb816a87aea55ec9d624"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "einstellungen.json",
+    "text": "{\"fassung\":2,\"klassen\":[\"intern\"],\"vorgabestufe\":\"intern\"}\n"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "protokoll/vorgabe-2026-12.jsonl",
+    "kette": {
+     "quelle": "vorgabe",
+     "zeilen": 5
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/notiz.md",
+    "text": "# Wartungsfenster\n\nErfundene Notiz fuer den Test.\n"
+   },
+   {
+    "wurzel": "test.datenbank",
+    "person": null,
+    "pfad": "index.sqlite",
+    "sqlite": {
+     "tabelle": "notizen",
+     "zeilen": 250
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/gespraech.json",
+    "text": "{\"fassung\":1,\"nachrichten\":[]}\n"
+   }
+  ],
+  "ausserhalb": [
+   {
+    "ort": "agenten",
+    "person": "anna-test",
+    "pfad": "a-01/notiz.txt",
+    "text": "Arbeitsordner, nie in der Sicherung"
+   },
+   {
+    "ort": "person.daten",
+    "person": "anna-test",
+    "pfad": "sitzungen/s-0001.zielliste.json",
+    "text": "{}"
+   }
+  ],
+  "konto": "anna-test",
+  "hinweis": "Prüfsummen von Wissen und Einstellungen vorher festhalten"
+ },
+ "schritte": [
+  {
+   "befehl": [
+    "wb",
+    "sichern",
+    "@ziel/lokal"
+   ],
+   "nonce": "67f35c6ffbdc49faafdbd210ff085cd0ceaa4d535b681b59",
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "stdout": "@neue_datei"
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sicherung",
+    "schluessel",
+    "ausgeben",
+    "@medium/schluessel"
+   ],
+   "erwartet": {
+    "rc": 0,
+    "code": null
+   }
+  },
+  {
+   "handlung": "rechner_ersetzen",
+   "beschreibung": "frische VM, nur das Paket installiert, Schlüssel fehlt; im Test des Crates: Betrieb und Schlüssel gelöscht"
+  },
+  {
+   "befehl": [
+    "wb",
+    "wiederherstellen",
+    "@letzte",
+    "--schluessel",
+    "@medium/schluessel"
+   ],
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "pruefziel_danach": "fehlt"
+   }
+  },
+  {
+   "handlung": "pruefen",
+   "befehl": [
+    "wb",
+    "pruefen"
+   ],
+   "erwartet": {
+    "rc_aus": [
+     0,
+     20
+    ]
+   }
+  },
+  {
+   "handlung": "kette_pruefen",
+   "erwartet": {
+    "gruen": true
+   }
+  },
+  {
+   "handlung": "anmelden",
+   "konto": "anna-test",
+   "erwartet": {
+    "gelingt": true
+   }
+  }
+ ],
+ "gemessen": [
+  "Rückgabecodes",
+  "sha256 von Wissen und Einstellungen vorher und nachher gleich",
+  "Ergebnis der Kettenprüfung",
+  "Ergebnis der Anmeldung"
+ ],
+ "gegenprobe": {
+  "beschreibung": "Eine Sicherung mit einem geänderten Byte wird abgelehnt (Fall a140-k1-byte-geaendert).",
+  "fall": "a140-k1-byte-geaendert"
+ }
+}

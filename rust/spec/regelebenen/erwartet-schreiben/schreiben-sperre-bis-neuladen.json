@@ -11,7 +11,7 @@
     "ebene": "firma",
     "ergebnis": "abgelehnt",
     "handelnd": "ps_00000000000000000000000000000b01",
-    "neu": "e1ea28850a789aafdc733b06588cf933ddfd66ece9658835042fa0104268a968",
+    "neu": "70c7725a36eec758a3bf71d9e71811d116654b1b4cbe868af63eeeadb765ebf9",
     "pflicht": null,
     "ziel": null,
     "zweiter": null
@@ -19,7 +19,7 @@
    "datei": {
     "eigentuemer": "werkbank-vorgabe",
     "modus": "0644",
-    "sha256": "2b8b8ef7c81f5f2245c361576f3cf9e945a7fd714a757b9830471f390c5290bf",
+    "sha256": "9e8b5d2ee7e72145b2dd3fef9ca9c3920a03f962d4be7db2d1e6e74a43649b02",
     "inhalt": {
      "admins": [
       "konto-admin",
@@ -27,18 +27,8 @@
      ],
      "leseklassen": [
       {
-       "ebene": "gruppe",
-       "wer": "g-eins",
-       "klasse": "intern"
-      },
-      {
        "ebene": "nutzer",
        "wer": "konto-nutzer",
-       "klasse": "kundendaten"
-      },
-      {
-       "ebene": "nutzer",
-       "wer": "konto-nutzer-zwei",
        "klasse": "oeffentlich"
       }
      ]
@@ -66,7 +56,7 @@
    "datei": {
     "eigentuemer": "werkbank-vorgabe",
     "modus": "0644",
-    "sha256": "2b8b8ef7c81f5f2245c361576f3cf9e945a7fd714a757b9830471f390c5290bf",
+    "sha256": "9e8b5d2ee7e72145b2dd3fef9ca9c3920a03f962d4be7db2d1e6e74a43649b02",
     "inhalt": {
      "admins": [
       "konto-admin",
@@ -74,18 +64,8 @@
      ],
      "leseklassen": [
       {
-       "ebene": "gruppe",
-       "wer": "g-eins",
-       "klasse": "intern"
-      },
-      {
        "ebene": "nutzer",
        "wer": "konto-nutzer",
-       "klasse": "kundendaten"
-      },
-      {
-       "ebene": "nutzer",
-       "wer": "konto-nutzer-zwei",
        "klasse": "oeffentlich"
       }
      ]
@@ -95,7 +75,7 @@
    "temp_bleibt": false
   },
   {
-   "geladen": "2b8b8ef7c81f5f2245c361576f3cf9e945a7fd714a757b9830471f390c5290bf",
+   "geladen": "9e8b5d2ee7e72145b2dd3fef9ca9c3920a03f962d4be7db2d1e6e74a43649b02",
    "gesperrt": false
   },
   {
@@ -103,13 +83,13 @@
    "code": null,
    "zeile": {
     "aktionsname": "regel.geaendert",
-    "alt": "e1ea28850a789aafdc733b06588cf933ddfd66ece9658835042fa0104268a968",
+    "alt": "70c7725a36eec758a3bf71d9e71811d116654b1b4cbe868af63eeeadb765ebf9",
     "antrag": null,
     "code": null,
     "ebene": "firma",
     "ergebnis": "geaendert",
     "handelnd": "ps_00000000000000000000000000000b02",
-    "neu": "e479d0013c7c3fba8450c54998fcee876d891d00f1a2b3a28061c8617de081ad",
+    "neu": "bfd5e95a771314b2de1fedfd90cf42380cbe583b8211fd62289bc56d6b211710",
     "pflicht": null,
     "ziel": null,
     "zweiter": null
@@ -117,24 +97,13 @@
    "datei": {
     "eigentuemer": "werkbank-vorgabe",
     "modus": "0644",
-    "sha256": "febe7816e121c7930dde5e62967de0d1ad41755111df8f0942676879020a3ab2",
+    "sha256": "5ee9d455a223a9367da980f901b8e3bb16c9de01e33c0f95074f494b2f1cd0b9",
     "inhalt": {
      "admins": [
       "konto-admin",
       "konto-admin-zwei"
      ],
-     "leseklassen": [
-      {
-       "ebene": "gruppe",
-       "wer": "g-eins",
-       "klasse": "intern"
-      },
-      {
-       "ebene": "nutzer",
-       "wer": "konto-nutzer",
-       "klasse": "oeffentlich"
-      }
-     ]
+     "leseklassen": []
     }
    },
    "unveraendert": false,

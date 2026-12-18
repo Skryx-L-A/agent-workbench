@@ -135,6 +135,14 @@ def main():
             if erw["dateien"] is not None and referenz.dienstkonfig_socket_laenge(fall["uid"]) > referenz.SOCKET_PFAD_MAX:
                 fehler.append(f"{name}: Socket-Pfad zu lang")
             if erw["dateien"] is not None:
+                lk = erw["dateien"]["kern"].get("lokal")
+                kanal = lk.get("kanal") if isinstance(lk, dict) and set(lk) == {"kanal"} else None
+                if (not isinstance(kanal, str) or not referenz.LOKAL_KANAL_FORM.match(kanal)
+                        or kanal + ".sock" == erw["dateien"]["kern"]["socket"]["name"]):
+                    fehler.append(f"{name}: kern.json lokal ist nicht genau ein gueltiger Kanal neben dem Socket des Dienstes")
+                if referenz.dienstkonfig_lokal_laenge(fall["uid"]) > referenz.SOCKET_PFAD_MAX:
+                    fehler.append(f"{name}: Pfad des lokalen Wegs zu lang")
+            if erw["dateien"] is not None:
                 lauf = erw["dateien"]["kern"]["lauf"].get("sitzungen")
                 if lauf is None or lauf != referenz.laufkonfig({"nutzer": fall["nutzer"], "uid": fall["uid"], "heim": "/srv/beispiel/heim", "harness": {}})["sitzungen"]:
                     fehler.append(f"{name}: kern.json lauf.sitzungen fehlt oder ist nicht der Wert von sitzungen in lauf.json")
@@ -149,6 +157,9 @@ def main():
                 gp = erw["dateien"]["kern"]["lauf"].get("gespraeche")
                 if gp is None or gp != referenz.laufkonfig({"nutzer": fall["nutzer"], "uid": fall["uid"], "heim": "/srv/beispiel/heim", "harness": {}})["gespraeche"]:
                     fehler.append(f"{name}: kern.json lauf.gespraeche fehlt oder ist nicht gespraeche von lauf.json")
+                ag = erw["dateien"]["kern"]["lauf"].get("agenten")
+                if ag != f"{referenz.LAUF_AGENTEN}/{fall['nutzer']}" or (ag + "/").startswith(referenz.LAUF_DATEN + "/"):
+                    fehler.append(f"{name}: kern.json lauf.agenten fehlt, folgt nicht dem Nutzernamen oder liegt unter /var/lib/werkbank")
                 run = f"/run/user/{fall['uid']}"
                 kl = erw["dateien"]["kern"]["lauf"]
                 if kl.get("marker_datei") != f"{run}/werkbank-probelauf/marker.json" or not kl.get("marker_datei", "").startswith(run + "/"):

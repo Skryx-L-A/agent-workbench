@@ -1,0 +1,4 @@
+# Exclusions of the mutation gate for the crate braind (gates.sh, gate mutants, reads every mutants/*.liste).
+# Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
+
+# No entry: the LLM sort of the search (crates/braind/src/suche/sortierung.rs) has no equivalent mutant on record.

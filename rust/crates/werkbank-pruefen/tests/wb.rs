@@ -17,6 +17,47 @@ fn ausserhalb_von_windows_nicht_verfuegbar() {
     }
 }
 
+/// Outside Windows `wb vorgabe …` runs (contract paket, part "wb vorgabe"): a wrong call ends with 64, `pruefen` reads the list of
+/// Linux and is red while two readers are missing, whatever the machine holds.
+#[cfg(not(windows))]
+#[test]
+fn ausserhalb_von_windows_laeuft_vorgabe() {
+    for a in [
+        &["vorgabe"][..],
+        &["vorgabe", "x"],
+        &["vorgabe", "pruefen", "konto"],
+        &["vorgabe", "setzen", "harness", "pi", "C:\\pi\\pi.exe"],
+    ] {
+        let aus = Command::new(BIN).args(a).output().expect("program starts");
+        assert_eq!(aus.status.code(), Some(64), "{a:?}");
+        assert_eq!(aus.stdout, b"");
+        assert_eq!(
+            aus.stderr,
+            b"wb.aufruf: Das Programm kennt diesen Aufruf nicht.\n"
+        );
+    }
+    let aus = Command::new(BIN)
+        .args(["vorgabe", "pruefen"])
+        .output()
+        .expect("program starts");
+    assert_eq!(aus.status.code(), Some(1));
+    assert_eq!(aus.stderr, b"");
+    let text = String::from_utf8(aus.stdout).expect("utf-8");
+    let zeilen: Vec<&str> = text.lines().collect();
+    assert_eq!(zeilen.len(), 6, "{text}");
+    assert!(
+        zeilen.iter().all(|z| z.starts_with("wb.vorgabe_")),
+        "{text}"
+    );
+    assert!(zeilen[5].starts_with("wb.vorgabe_rot: "), "{text}");
+    let aus = Command::new(BIN)
+        .args(["vorgabe", "zeigen"])
+        .output()
+        .expect("program starts");
+    assert_eq!(aus.status.code(), Some(1));
+    assert!(aus.stdout.is_ascii());
+}
+
 #[cfg(windows)]
 fn rufe(a: &[&str]) -> (Option<i32>, String, String) {
     let aus = Command::new(BIN).args(a).output().expect("program starts");

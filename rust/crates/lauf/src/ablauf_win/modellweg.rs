@@ -55,6 +55,12 @@ pub struct Modellweg<'a> {
     pub schluessel: Option<&'a Path>,
     /// The ticket of the run ([`schein_ziehen`]), for `WB_MODELLWEG_SCHEIN` of the check part; never in argv.
     pub schein: &'a str,
+    /// The state of the company default (level `firma`) of step 4b, if it was loaded: the price of the route and the model for
+    /// the cost options ([`crate::kostenoptionen::optionen_der_firma`], contract `modellweg`, section 8a). `None` without a
+    /// loaded company default; the run then writes no price.
+    pub firma: Option<&'a regelebenen::Stand>,
+    /// The project of the start file (`projekt`), for `--projekt`; `None` without one.
+    pub projekt: Option<&'a str>,
 }
 
 /// The ticket of the run (contract `modellweg`, 17a.3, "Herkunft des Scheins"): drawn once per run from 32 bytes of
@@ -71,8 +77,9 @@ pub fn schein_ziehen<S: HilfeSystem>(sys: &S) -> Result<String, Fehler> {
 }
 
 /// The arguments of the model path in mode `openai-lokal` under Windows (contract `modellweg`, section 4, and 17a.3): the Unix
-/// form without `--socket` and `--socket-rechte`. `None` without target, model or key file (the same check as step 4a), and
-/// for every route that is not local.
+/// form without `--socket` and `--socket-rechte`, with the same cost options as under Unix, from the same function
+/// ([`crate::kostenoptionen::optionen_der_firma`], section 8a) and in the same place, after `--schluessel-datei`. `None` without
+/// target, model or key file (the same check as step 4a), and for every route that is not local.
 #[must_use]
 pub fn modellweg_argumente(m: &Modellweg<'_>) -> Option<Vec<String>> {
     if m.route.art() != Routenart::Lokal {
@@ -81,7 +88,7 @@ pub fn modellweg_argumente(m: &Modellweg<'_>) -> Option<Vec<String>> {
     let (ziel, modell) = crate::route_pruefung::lokal_teile(m.route, m.start_modell).ok()?;
     let schluessel = m.schluessel?;
     let text = |p: &Path| p.to_string_lossy().into_owned();
-    Some(vec![
+    let mut args = vec![
         "--betriebsart".to_owned(),
         "openai-lokal".to_owned(),
         "--sitzung".to_owned(),
@@ -96,7 +103,14 @@ pub fn modellweg_argumente(m: &Modellweg<'_>) -> Option<Vec<String>> {
         modell.to_owned(),
         "--schluessel-datei".to_owned(),
         text(schluessel),
-    ])
+    ];
+    args.extend(crate::kostenoptionen::optionen_der_firma(
+        m.firma,
+        m.route_name,
+        modell,
+        m.projekt,
+    ));
+    Some(args)
 }
 
 /// Step 7b: the model path in its job with the ticket of the run in `WB_MODELLWEG_SCHEIN`, ready with its session port within
@@ -173,6 +187,22 @@ pub trait AusgangSystem {
     /// The names of the entries of the folder `pfad`, without `.` and `..` and without names that are not Unicode. `None` when
     /// the folder cannot be read.
     fn eintraege(&self, pfad: &Path) -> Option<Vec<String>>;
+
+    /// What stands at `pfad` ([`Bestand`]), judged without following a reparse point: [`Bestand::Keiner`] when nothing stands
+    /// there, [`Bestand::EigeneDatei`] only for a regular file whose owner is the own user and that is no reparse point, and
+    /// [`Bestand::Anderes`] for everything else, also for an entry that cannot be judged.
+    fn bestand(&self, pfad: &Path) -> Bestand;
+}
+
+/// What stands at a path ([`AusgangSystem::bestand`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bestand {
+    /// Nothing.
+    Keiner,
+    /// A regular file of the own user, no reparse point.
+    EigeneDatei,
+    /// Anything else: a folder, a reparse point, an entry of another owner, an entry that cannot be judged.
+    Anderes,
 }
 
 /// The mark of a running session in its folder: made new right after the folder and held open by `lauf` up to the end of the
@@ -230,7 +260,9 @@ pub fn sitzung_raeumen<S: AusgangSystem>(sys: &S, reste: Sitzungsreste<S::Marke>
 /// session folder of a harness; such a folder counts only with its mark, and only a mark that can be removed belongs to an
 /// ended session, since a living session holds its mark open. A folder without a mark (another kind of entry, or a session
 /// between its folder and its mark) stays. Every error leaves the entry as it is; the start goes on. The copy of
-/// the CA for the harness of such a session stays in the folder of its container; it carries no key.
+/// the CA for the harness of such a session stays in the folder of its container, since the project of the ended session is not
+/// known here; it carries no key. The next start of the same session number in the same project replaces it
+/// ([`ca_kopie_anlegen`]).
 pub fn verwaiste_raeumen<S: AusgangSystem>(sys: &S, sitzungen: &Path) {
     let Some(namen) = sys.eintraege(sitzungen) else {
         return;
@@ -468,11 +500,30 @@ pub fn ca_kopie_pfad(container: &str, sitzung: &str) -> String {
     format!(r"{container}\wb-ca-{sitzung}.pem")
 }
 
+/// Whether `sitzung` can be the middle of the name `wb-ca-<sitzung>.pem` of a single file: not empty, only the characters of a
+/// session name (`a-z`, `0-9`, `.`, `_`, `-`), so no separator, no `:` of a stream and no `+` of a folder of an exit.
+fn kopie_name_ok(sitzung: &str) -> bool {
+    !sitzung.is_empty()
+        && sitzung.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+        })
+}
+
 /// Step 8 of a cloud route: the copy of the CA certificate for `NODE_EXTRA_CA_CERTS` (contract `modellweg`, 17a.10, point 10),
 /// a new file owned by the own user that the app container `paket_sid` only reads. Returns its path.
 ///
+/// A copy of the same session number that a session left behind (a hard end of `lauf`, which [`verwaiste_raeumen`] does not
+/// reach, or a number given again after a restart of the service) is replaced, never written into: the folder of the container
+/// is writable for the agent, so the old file is removed and the new one is made with the same call as every new copy
+/// ([`AusgangSystem::datei_anlegen`], never over an existing entry) and the list of the product. It is replaced only when
+/// the name is exactly `wb-ca-<sitzung>.pem` and [`AusgangSystem::bestand`] says [`Bestand::EigeneDatei`]; a folder, a reparse
+/// point and an entry of another owner stay and give 69, as does a file that appears between the removal and the new file. A
+/// living session of the same number cannot stand here: step 7b holds the mark of its folder of the exit, and without that
+/// mark the start has already ended.
+///
 /// # Errors
-/// `lauf.einschluss_fehlt` (69) when the file cannot be made new, also when an entry stands there.
+/// `lauf.einschluss_fehlt` (69) when the file cannot be made new: an entry that is not replaceable stands there, the old
+/// file cannot be removed, or a file appears again before the new one.
 pub fn ca_kopie_anlegen<S: AusgangSystem>(
     sys: &S,
     container: &str,
@@ -480,12 +531,21 @@ pub fn ca_kopie_anlegen<S: AusgangSystem>(
     paket_sid: &str,
     zertifikat: &[u8],
 ) -> Result<String, Fehler> {
+    let fehler = || Fehler::EinschlussFehlt.im_schritt(Schritt::CaKopie);
     let pfad = ca_kopie_pfad(container, sitzung);
-    if sys.datei_anlegen(Path::new(&pfad), zertifikat, Some(paket_sid)) {
-        Ok(pfad)
-    } else {
-        Err(Fehler::EinschlussFehlt.im_schritt(Schritt::CaKopie))
+    let datei = Path::new(&pfad);
+    if sys.datei_anlegen(datei, zertifikat, Some(paket_sid)) {
+        return Ok(pfad);
     }
+    // an entry stands there, or the file cannot be made for another reason: only the file of the own user is replaced
+    if !kopie_name_ok(sitzung)
+        || sys.bestand(datei) != Bestand::EigeneDatei
+        || !sys.datei_loeschen(datei)
+        || !sys.datei_anlegen(datei, zertifikat, Some(paket_sid))
+    {
+        return Err(fehler());
+    }
+    Ok(pfad)
 }
 
 #[cfg(test)]

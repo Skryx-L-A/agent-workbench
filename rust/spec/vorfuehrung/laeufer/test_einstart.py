@@ -455,11 +455,11 @@ class NurCloudLauf(unittest.TestCase):
         self.assertEqual(probelauf.pruefe_form(self.d), [])
 
     def test_lokale_schritte_nur_cloud_cloud_schritte_nur_attrappe(self):
-        for s in ("S5", "E4-lokal", "E5", "E6"):
+        for s in ("S5", "E4-lokal", "E5", "E6", "E7"):
             self.assertEqual(self.codes[s], s.lower() + ".nur_cloud")
         for s in ("S2", "S3", "S4", "E1", "E2", "E3"):
             self.assertEqual(self.codes[s], s.lower() + ".nur_attrappe")
-        self.assertEqual(len(self.codes), 12, "keiner fehlt")
+        self.assertEqual(len(self.codes), 13, "keiner fehlt")
         for s in self.d["schritte"]:
             if s["schritt"] != "S1":
                 self.assertFalse(s["bestanden"], s["schritt"] + " ist nie gruen")

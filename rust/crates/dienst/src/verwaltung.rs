@@ -63,6 +63,9 @@ pub(crate) struct Angaben {
     pub(crate) wecken: Option<u64>,
     /// `lauf` sent the line `laeuft` (kept at the end of the child, when the report path goes).
     pub(crate) lief: bool,
+    /// The identifier of the stand of a loss that the last refused `Loeschen` offered (decision of the orchestrator, 15.12.2026); only a
+    /// `Loeschen` that names it in `verlust` accepts the loss. Kept in memory only: after a restart of the service the offer is gone.
+    pub(crate) verlust: Option<String>,
 }
 
 /// `true` for a text in the form of an identifier of contract 2: `^[a-z0-9][a-z0-9._-]{0,63}$`.
@@ -292,11 +295,20 @@ impl Dienst {
     /// `Loeschen` (DI-L3 points 4 and 5): only an ended session of `Starten`, with its identifier as the confirmation, never one that
     /// leads a running worker. It takes the entry out of the list and the Bestand with the ended workers of the session, the core and
     /// the carrier, and every subscription; the raster number is free. No file goes: the folder of the session went at its end (DI12
-    /// point 12), and nothing outside the folder of the service is touched. The identifier is never handed out again.
+    /// point 12), and nothing outside the folder of the service is touched. The identifier is never handed out again. The optional
+    /// field `verlust` accepts the loss that a refused `Loeschen` offered before (decision of the orchestrator, 15.12.2026).
     pub(crate) fn loeschen(&mut self, nr: u64, ereignis: &Map<String, Value>) {
+        self.loeschen_mit(nr, ereignis, false);
+    }
+
+    /// [`Self::loeschen`]. `stumm`: the call comes from the end of a call `holen --buendel` that waited for this `Loeschen`; it gives no
+    /// interim answer again.
+    fn loeschen_mit(&mut self, nr: u64, ereignis: &Map<String, Value>, stumm: bool) {
+        // `verlust` (decision of the orchestrator, 15.12.2026): the second, own confirmation of a loss, a text
         let form = ereignis
             .keys()
-            .all(|k| matches!(k.as_str(), "art" | "sitzung" | "bestaetigung"));
+            .all(|k| matches!(k.as_str(), "art" | "sitzung" | "bestaetigung" | "verlust"))
+            && ereignis.get("verlust").is_none_or(Value::is_string);
         let Some(sid) = ereignis
             .get("sitzung")
             .and_then(Value::as_str)
@@ -337,6 +349,28 @@ impl Dienst {
             })
             .filter_map(|w| w.sid.clone())
             .collect();
+        // OPEN 62 (Nachtrag 15.12.2026, point 6): before anything goes, the work that only the folder of an agent holds must reach the
+        // repository of the person. The call `holen --buendel` runs in a thread of its own; this `Loeschen` answers at once with the interim
+        // answer `agent_wird_geholt` and is handled again when the call ended with 0 (a failure ends it with `agent_nicht_geholt`).
+        let agenten = self.agenten_am_ende(&weg);
+        // the loss the person may accept (decision of the orchestrator, 15.12.2026): only with the identifier of the stand that the
+        // service offered last for this session, and only while that stand still holds. An accepted agent is not fetched.
+        let verlust = match self.verlust_pruefen(k, sid, ereignis, &agenten) {
+            Ok(v) => v,
+            Err(grund) => return self.ablehnen(nr, &json!({"grund": grund})),
+        };
+        match self.holen_pruefen(nr, ereignis, &verlust.zu_holen(&agenten)) {
+            HolenStand::Weiter => {}
+            HolenStand::Wartet => {
+                if !stumm {
+                    self.ablehnen(nr, &json!({"grund": crate::git_feld::WIRD_GEHOLT}));
+                }
+                return;
+            }
+            HolenStand::Gescheitert => {
+                return self.verlust_ablehnen(nr, sid, crate::git_feld::NICHT_GEHOLT, &verlust);
+            }
+        }
         // DI-E4 points 3 to 5 (Nachtrag 27.11.2026): first the conversations, then the entries; a session with `fortgesetzt_als` has no
         // conversation of its own any more. An error leaves list, Bestand, cores and subscriptions as they are.
         if let Some(wurzel) = self.cfg.lauf.as_ref().and_then(|l| l.gespraeche.clone()) {
@@ -356,10 +390,39 @@ impl Dienst {
                 return self.ablehnen(nr, &json!({"grund": "gespraech_nicht_geloescht"}));
             }
         }
+        // OPEN 62 (Nachtrag 15.12.2026, point 9): the end of the life of an agent. For every chosen folder of the sessions that go and that
+        // no other session keeps: the anchor in the repository of the person, the folder of the agent and its record. An error leaves list,
+        // Bestand, cores and subscriptions as they are, and it is reported with its own code; the branches `zweige/*` stay.
+        if let Err(grund) = self.agenten_entfernen(sid, &agenten, &verlust) {
+            return self.verlust_ablehnen(nr, sid, grund, &verlust);
+        }
         for w in &weg {
             self.sitzung_wegnehmen(w);
         }
         self.liste_und_agenten();
+    }
+
+    /// The chosen folders (with the version of their start structure) of the sessions in `weg` that no session outside `weg` still has.
+    fn agenten_am_ende(&self, weg: &[String]) -> Vec<(String, u8)> {
+        let mut aus: Vec<(String, u8)> = Vec::new();
+        for s in self
+            .sitzungen
+            .iter()
+            .filter(|s| s.sid.as_ref().is_some_and(|k| weg.contains(k)))
+        {
+            let Some(start) = s.angaben.start.as_ref() else {
+                continue;
+            };
+            let fassung = crate::git_feld::fassung_von(start);
+            let ordner = &s.angaben.ordner;
+            let behalten = self.sitzungen.iter().any(|a| {
+                a.sid.as_ref().is_some_and(|k| !weg.contains(k)) && &a.angaben.ordner == ordner
+            });
+            if !behalten && !aus.iter().any(|(o, _)| o == ordner) {
+                aus.push((ordner.clone(), fassung));
+            }
+        }
+        aus
     }
 
     /// Takes one ended session out of the service (DI-L3 point 5): every subscription on it ends, every connection forgets its raster
@@ -383,6 +446,220 @@ impl Dienst {
         self.entfernt.remove(sid);
         // `Kind::drop`: the child has ended and was collected; the carrier was given back at `Kindende`
         self.sitzungen.remove(k);
+    }
+}
+
+/// What the check of the work of the agents before the end of their life found (`Dienst::holen_pruefen`).
+enum HolenStand {
+    /// Nothing to fetch (any more): the deletion goes on.
+    Weiter,
+    /// A call `holen --buendel` runs and holds the `Loeschen`.
+    Wartet,
+    /// The work cannot be fetched: `agent_nicht_geholt`.
+    Gescheitert,
+}
+
+impl Dienst {
+    /// The work that only the folder of an agent holds must reach the repository of the person before anything goes. For every agent of
+    /// `agenten` whose bundle lies there, a call `holen --buendel` runs in a thread of its own (one per agent) and holds this `Loeschen`
+    /// (`ereignis` of the viewer `nr`) until it ended; the end handles it again (`holen_da`).
+    fn holen_pruefen(
+        &mut self,
+        nr: u64,
+        ereignis: &Map<String, Value>,
+        agenten: &[(String, u8)],
+    ) -> HolenStand {
+        let mut wartet = false;
+        for (ordner, fassung) in agenten {
+            match crate::git_feld::nachholen_vorbereiten(&self.cfg, *fassung, ordner, true) {
+                Err(()) => return HolenStand::Gescheitert,
+                Ok(None) => {}
+                Ok(Some(h)) => {
+                    let agent = h.agent().to_owned();
+                    if self.holen_erledigt.contains(&agent) {
+                        continue;
+                    }
+                    wartet = true;
+                    if !self.holen.contains_key(&agent)
+                        && !holen_faden(&self.wecker, &self.holen_kinder, h)
+                    {
+                        return HolenStand::Gescheitert;
+                    }
+                    let job = self.holen.entry(agent).or_default();
+                    if !job.loeschen.iter().any(|(n, _)| *n == nr) {
+                        job.loeschen.push((nr, ereignis.clone()));
+                    }
+                }
+            }
+        }
+        if wartet {
+            HolenStand::Wartet
+        } else {
+            HolenStand::Weiter
+        }
+    }
+}
+
+/// The losses of a `Loeschen` (decision of the orchestrator, 15.12.2026): what would go lost for which agent, the identifier of that
+/// stand, and whether this `Loeschen` accepts it.
+struct VerlustStand {
+    verluste: Vec<crate::git_feld::Verlust>,
+    kennung: String,
+    angenommen: bool,
+}
+
+impl VerlustStand {
+    /// The accepted loss of the agent of the chosen folder `ordner`; `None` when this `Loeschen` accepts none for it.
+    fn angenommen(&self, ordner: &str) -> Option<&crate::git_feld::Verlust> {
+        self.verluste
+            .iter()
+            .find(|v| self.angenommen && v.gewaehlt == ordner)
+    }
+
+    /// The agents of `agenten` whose work is fetched before the end of their life: all but those with an accepted loss.
+    fn zu_holen(&self, agenten: &[(String, u8)]) -> Vec<(String, u8)> {
+        agenten
+            .iter()
+            .filter(|(o, _)| self.angenommen(o).is_none())
+            .cloned()
+            .collect()
+    }
+}
+
+impl Dienst {
+    /// The end of the life of the agents `agenten` of the session `sid` (OPEN 62, Nachtrag 15.12.2026, point 9), in their order. An
+    /// agent with an accepted loss goes without its anchor when the repository is gone, and the log gets its line.
+    ///
+    /// # Errors
+    /// The reason of the first agent that does not go; the agents before it are gone.
+    fn agenten_entfernen(
+        &self,
+        sid: &str,
+        agenten: &[(String, u8)],
+        verlust: &VerlustStand,
+    ) -> Result<(), &'static str> {
+        for (ordner, fassung) in agenten {
+            let angenommen = verlust.angenommen(ordner);
+            let ergebnis = if angenommen.is_some() {
+                crate::git_feld::agent_entfernen_mit_verlust(&self.cfg, *fassung, ordner)
+            } else {
+                crate::git_feld::agent_entfernen(&self.cfg, *fassung, ordner)
+            };
+            if let Err(grund) = ergebnis {
+                use std::io::Write;
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "wb-dienst: agent nicht entfernt: {grund}"
+                );
+                return Err(grund);
+            }
+            if let Some(v) = angenommen {
+                crate::git_feld::log_verlust(sid, v);
+            }
+        }
+        Ok(())
+    }
+
+    /// The losses of the agents `agenten` of the session `sid` (index `k`) and whether the field `verlust` of `ereignis` accepts them.
+    /// Without the field nothing is accepted.
+    ///
+    /// # Errors
+    /// `verlust_ohne_angebot`: the field stands, but the service offered no stand for this session (the field is never the first step);
+    /// `verlust_stand_falsch`: the field names another identifier than the last offer, or the stand is another one now (or there is no
+    /// loss any more). Nothing is removed then.
+    fn verlust_pruefen(
+        &self,
+        k: usize,
+        sid: &str,
+        ereignis: &Map<String, Value>,
+        agenten: &[(String, u8)],
+    ) -> Result<VerlustStand, &'static str> {
+        let verluste: Vec<crate::git_feld::Verlust> = agenten
+            .iter()
+            .filter_map(|(o, f)| crate::git_feld::verlust_bestimmen(&self.cfg, *f, o))
+            .collect();
+        let kennung = crate::git_feld::verlust_kennung(sid, &verluste);
+        let angenommen = match ereignis.get("verlust").and_then(Value::as_str) {
+            None => false,
+            Some(feld) => match self.sitzungen[k].angaben.verlust.as_deref() {
+                None => return Err(crate::git_feld::VERLUST_OHNE_ANGEBOT),
+                Some(angebot) if angebot == feld && feld == kennung && !verluste.is_empty() => true,
+                Some(_) => return Err(crate::git_feld::VERLUST_STAND_FALSCH),
+            },
+        };
+        Ok(VerlustStand {
+            verluste,
+            kennung,
+            angenommen,
+        })
+    }
+
+    /// The refusal `grund` of a `Loeschen` of the session `sid`. When a loss of that reason can be accepted, the answer names what goes
+    /// lost and the identifier of the stand in the field `verlust`, and the session keeps that identifier as the offer; the person
+    /// accepts it only with a second, own `Loeschen` that names it.
+    fn verlust_ablehnen(&mut self, nr: u64, sid: &str, grund: &str, stand: &VerlustStand) {
+        let mut antwort = json!({"grund": grund});
+        if !stand.angenommen && stand.verluste.iter().any(|v| v.grund == grund) {
+            if let Some(k) = self.finde(sid) {
+                self.sitzungen[k].angaben.verlust = Some(stand.kennung.clone());
+            }
+            antwort["verlust"] = crate::git_feld::verlust_feld(&stand.kennung, &stand.verluste);
+        }
+        self.ablehnen(nr, &antwort);
+    }
+}
+
+/// Starts the call of `holen` in a thread; its end comes back to the loop as [`Botschaft::Holen`] (the folder of the agent and whether
+/// the call ended with 0). `false` when the thread cannot be made.
+pub(crate) fn holen_faden(
+    wecker: &crate::weck::Wecker,
+    kinder: &std::sync::Arc<std::sync::Mutex<Vec<u32>>>,
+    holen: crate::git_feld::Holen,
+) -> bool {
+    let wecker = wecker.clone();
+    let kinder = std::sync::Arc::clone(kinder);
+    let agent = holen.agent().to_owned();
+    std::thread::Builder::new()
+        .name("holen".to_owned())
+        .spawn(move || {
+            let gut = holen.ausfuehren(&kinder).is_ok();
+            // the loop is gone (the end of the service): the result goes nowhere
+            let _ = wecker.senden(crate::weck::Botschaft::Holen(agent, gut));
+        })
+        .is_ok()
+}
+
+impl Dienst {
+    /// The end of a call `holen --buendel` (a message of its thread): a hard end that waited for it gets its reason when the call failed,
+    /// and every `Loeschen` that waited for it goes on (with 0) or ends with `agent_nicht_geholt`.
+    pub(crate) fn holen_da(&mut self, agent: &str, gut: bool) {
+        let Some(job) = self.holen.remove(agent) else {
+            return;
+        };
+        let mut liste = false;
+        if let Some(sid) = job.ende.as_deref().filter(|_| !gut)
+            && let Some(k) = self.finde(sid)
+        {
+            let s = &mut self.sitzungen[k];
+            if s.grund.is_none() {
+                s.grund = Some(crate::git_feld::BUENDEL.to_owned());
+                liste = true;
+            }
+        }
+        if gut {
+            self.holen_erledigt.insert(agent.to_owned());
+        }
+        for (nr, ereignis) in job.loeschen {
+            if gut {
+                self.loeschen_mit(nr, &ereignis, true);
+            } else {
+                self.ablehnen(nr, &json!({"grund": crate::git_feld::NICHT_GEHOLT}));
+            }
+        }
+        self.holen_erledigt.remove(agent);
+        if liste {
+            self.liste_und_agenten();
+        }
     }
 }
 

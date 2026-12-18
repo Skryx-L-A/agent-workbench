@@ -28,6 +28,8 @@ $spaltenJeTabelle = [ordered]@{
     'MsiServiceConfig'     = @('MsiServiceConfig', 'Name', 'Event', 'ConfigType', 'Argument', 'Component_')
     'MsiServiceConfigFailureActions' = @('MsiServiceConfigFailureActions', 'Name', 'Event', 'ResetPeriod', 'RebootMessage', 'Command', 'Actions', 'DelayActions', 'Component_')
     'Registry'             = @('Registry', 'Root', 'Key', 'Name', 'Value', 'Component_')
+    # the empty product folder at the uninstall (RemoveFolder of WiX): columns of the schema of the Windows Installer
+    'RemoveFile'           = @('FileKey', 'Component_', 'FileName', 'DirProperty', 'InstallMode')
     'InstallExecuteSequence' = @('Action', 'Condition', 'Sequence')
     'AppSearch'            = @('Property', 'Signature_')
     'DrLocator'            = @('Signature_', 'Parent', 'Path', 'Depth')

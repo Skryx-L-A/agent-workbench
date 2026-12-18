@@ -21,7 +21,7 @@ const KOPF_SD: usize = 20;
 /// The size of the head of an `ACL`.
 const KOPF_ACL: usize = 8;
 /// `ACL_REVISION`.
-const ACL_REVISION: u8 = 2;
+pub(crate) const ACL_REVISION: u8 = 2;
 /// `ACL_REVISION_DS`, the other revision the system writes.
 const ACL_REVISION_DS: u8 = 4;
 

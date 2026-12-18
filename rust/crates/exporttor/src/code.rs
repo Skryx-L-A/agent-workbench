@@ -4,7 +4,7 @@
 /// One code of the gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Code {
-    /// The call is not one of the four forms.
+    /// The call is not one of the six forms.
     Aufruf,
     /// The input is not a valid input (section 6.2).
     Eingabe,
@@ -52,8 +52,25 @@ pub enum Code {
     HookordnerSchreibbar,
     /// `core.hooksPath` does not point to the hook folder (start check).
     HookpfadFalsch,
+    /// A name `pre-push` or `pre-commit` without extension next to the programs of the hook folder (Windows, contract 13.4).
+    HookOhneEndung,
+    /// `core.hooksPath` of the git calls of the gate cannot name a place without hooks: under Windows the program git is no file
+    /// or something stands below it (contract 13.3, „Kein Hookordner unter Windows“).
+    Hookleer,
+    /// The program git of the git calls of the gate has a version below 2.45 or a version of a form the gate does not know
+    /// (contract 13.3, „Festes Netz jedes git-Aufrufs“).
+    GitFassung,
+    /// The program git of the git calls of the gate is a 2.54: it runs hooks of the configuration and has no switch that turns
+    /// them off for an event (contract 13.3, „Festes Netz jedes git-Aufrufs“).
+    GitFassungHooks,
+    /// Under Windows the empty file of the hook folder that `GIT_CONFIG_GLOBAL` of the git calls of the gate names is not read,
+    /// is no plain file or is not empty (contract 13.3, „Festes Netz jedes git-Aufrufs“).
+    GitKonfig,
     /// The hook: the target is no target repository, and hook.json does not allow foreign targets.
     ZielNichtEingetragen,
+    /// The hook and the command `push`: the pushed ref lies below `refs/agenten/`, the work of an agent as the host fetched it,
+    /// and no approval is given.
+    AgentenRef,
     /// The acceptance of a draft by an agent or an unmeasured caller.
     AbnahmeAgent,
     /// An internal error, also a panic.
@@ -62,10 +79,18 @@ pub enum Code {
     MenschFehlt,
     /// The command `push`: fetching from the target or the push itself failed (contract 13.6).
     PushGescheitert,
+    /// The command `einrichtung-umstellen`: no work tree of a repository (contract 13.7).
+    UmstellungLage,
+    /// The command `einrichtung-umstellen`: a setting or a submodule locks the repository; nothing changed.
+    UmstellungGesperrt,
+    /// The command `einrichtung-umstellen`: writing the `config` or a right failed; a second call completes it.
+    UmstellungGescheitert,
+    /// The command `einrichtung-umstellen`: `core.sharedRepository` gives a group its rights; nothing changed.
+    UmstellungGeteilt,
 }
 
 /// Every code, in the order of the table of the contract (section 6.4).
-pub const ALLE_CODES: [Code; 29] = [
+pub const ALLE_CODES: [Code; 39] = [
     Code::Aufruf,
     Code::Eingabe,
     Code::EingabeGross,
@@ -90,11 +115,21 @@ pub const ALLE_CODES: [Code; 29] = [
     Code::HookFehlt,
     Code::HookordnerSchreibbar,
     Code::HookpfadFalsch,
+    Code::HookOhneEndung,
+    Code::Hookleer,
+    Code::GitFassung,
+    Code::GitFassungHooks,
+    Code::GitKonfig,
     Code::ZielNichtEingetragen,
+    Code::AgentenRef,
     Code::AbnahmeAgent,
     Code::Intern,
     Code::MenschFehlt,
     Code::PushGescheitert,
+    Code::UmstellungLage,
+    Code::UmstellungGesperrt,
+    Code::UmstellungGescheitert,
+    Code::UmstellungGeteilt,
 ];
 
 impl Code {
@@ -126,11 +161,21 @@ impl Code {
             Self::HookFehlt => "et.hook_fehlt",
             Self::HookordnerSchreibbar => "et.hookordner_schreibbar",
             Self::HookpfadFalsch => "et.hookpfad_falsch",
+            Self::HookOhneEndung => "et.hook_ohne_endung",
+            Self::Hookleer => "et.hookleer",
+            Self::GitFassung => "et.git_fassung",
+            Self::GitFassungHooks => "et.git_fassung_hooks",
+            Self::GitKonfig => "et.git_konfig",
             Self::ZielNichtEingetragen => "et.ziel_nicht_eingetragen",
+            Self::AgentenRef => "et.agentenref",
             Self::AbnahmeAgent => "et.abnahme_agent",
             Self::Intern => "et.intern",
             Self::MenschFehlt => "et.mensch_fehlt",
             Self::PushGescheitert => "et.push_gescheitert",
+            Self::UmstellungLage => "et.umstellung_lage",
+            Self::UmstellungGesperrt => "et.umstellung_gesperrt",
+            Self::UmstellungGescheitert => "et.umstellung_gescheitert",
+            Self::UmstellungGeteilt => "et.umstellung_geteilt",
         }
     }
 
@@ -162,11 +207,25 @@ impl Code {
             Self::HookFehlt => "Hook fehlt",
             Self::HookordnerSchreibbar => "Hookordner schreibbar",
             Self::HookpfadFalsch => "core.hooksPath falsch",
+            Self::HookOhneEndung => {
+                "pre-push oder pre-commit ohne Endung im Hookordner, entfernen oder einrichtung-umstellen neu ausfuehren"
+            }
+            Self::Hookleer => "Kein Hookpfad ohne Hooks fuer git",
+            Self::GitFassung => "git des Hosts zu alt oder unlesbar",
+            Self::GitFassungHooks => "git 2.54 sperrt keine Hooks aus der Konfiguration",
+            Self::GitKonfig => "Leere Konfigurationsdatei fuer git fehlt oder ist nicht leer",
             Self::ZielNichtEingetragen => "Ziel nicht eingetragen",
+            Self::AgentenRef => {
+                "Arbeit eines Agenten, erst in einen eigenen Zweig uebernehmen oder Freigabe noetig"
+            }
             Self::AbnahmeAgent => "Abnahme nur durch einen Menschen",
             Self::Intern => "Interner Fehler",
             Self::MenschFehlt => "Kein Mensch am Befehl",
             Self::PushGescheitert => "Push gescheitert",
+            Self::UmstellungLage => "Repo nicht umstellbar",
+            Self::UmstellungGesperrt => "Einstellung oder Untermodul im Repo gesperrt",
+            Self::UmstellungGescheitert => "Umstellung gescheitert",
+            Self::UmstellungGeteilt => "Repo fuer eine Gruppe geteilt",
         }
     }
 
@@ -177,6 +236,7 @@ impl Code {
             Self::Aufruf => 64,
             Self::Eingabe | Self::EingabeGross => 65,
             Self::VorgabeUngueltig | Self::PflichtenUngueltig => 66,
+            Self::UmstellungGesperrt => 69,
             Self::Intern => 70,
             _ => 1,
         }
@@ -187,7 +247,7 @@ impl Code {
 mod tests {
     use super::*;
 
-    const ALLE: [(Code, &str, &str, u8); 29] = [
+    const ALLE: [(Code, &str, &str, u8); 39] = [
         (Code::Aufruf, "et.aufruf", "", 64),
         (Code::Eingabe, "et.eingabe", "Eingabe ungueltig", 65),
         (
@@ -303,9 +363,45 @@ mod tests {
             1,
         ),
         (
+            Code::HookOhneEndung,
+            "et.hook_ohne_endung",
+            "pre-push oder pre-commit ohne Endung im Hookordner, entfernen oder einrichtung-umstellen neu ausfuehren",
+            1,
+        ),
+        (
+            Code::Hookleer,
+            "et.hookleer",
+            "Kein Hookpfad ohne Hooks fuer git",
+            1,
+        ),
+        (
+            Code::GitFassung,
+            "et.git_fassung",
+            "git des Hosts zu alt oder unlesbar",
+            1,
+        ),
+        (
+            Code::GitFassungHooks,
+            "et.git_fassung_hooks",
+            "git 2.54 sperrt keine Hooks aus der Konfiguration",
+            1,
+        ),
+        (
+            Code::GitKonfig,
+            "et.git_konfig",
+            "Leere Konfigurationsdatei fuer git fehlt oder ist nicht leer",
+            1,
+        ),
+        (
             Code::ZielNichtEingetragen,
             "et.ziel_nicht_eingetragen",
             "Ziel nicht eingetragen",
+            1,
+        ),
+        (
+            Code::AgentenRef,
+            "et.agentenref",
+            "Arbeit eines Agenten, erst in einen eigenen Zweig uebernehmen oder Freigabe noetig",
             1,
         ),
         (
@@ -325,6 +421,30 @@ mod tests {
             Code::PushGescheitert,
             "et.push_gescheitert",
             "Push gescheitert",
+            1,
+        ),
+        (
+            Code::UmstellungLage,
+            "et.umstellung_lage",
+            "Repo nicht umstellbar",
+            1,
+        ),
+        (
+            Code::UmstellungGesperrt,
+            "et.umstellung_gesperrt",
+            "Einstellung oder Untermodul im Repo gesperrt",
+            69,
+        ),
+        (
+            Code::UmstellungGescheitert,
+            "et.umstellung_gescheitert",
+            "Umstellung gescheitert",
+            1,
+        ),
+        (
+            Code::UmstellungGeteilt,
+            "et.umstellung_geteilt",
+            "Repo fuer eine Gruppe geteilt",
             1,
         ),
     ];

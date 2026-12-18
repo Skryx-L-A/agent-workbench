@@ -1,0 +1,84 @@
+{
+ "beschreibung": "Ein eigener Hookpfad wird nie ueberschrieben, auch nicht mit dem Schalter; dann aendert der Befehl nichts",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "umstellung",
+ "stufe": "et.hookpfad_falsch",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.hookpfad_falsch"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [
+  "Hookordner mit pre-push, pre-commit und hook.json; hook.json nennt ein anderes Konto als der Laeufer (ausser mit konto_selbst)",
+  "Inhalt von lauf.json mit ausfuhrtor.hookordner auf den Hookordner; der Laeufer gibt ihn der Bibliothek, nicht dem Programm",
+  "Repo {wurzel}/repo mit einem Commit auf main und .git/config mit Modus 0644 und .git mit 0755, veraendert nach dem Feld lage",
+  "Nach jedem Schritt: keine Datei ausser .git/config geaendert, kein Wegwerf-Ordner uebrig",
+  "Ohne den Schalter und nach jeder Ablehnung: .git/config mit Bytes und Modus und der Modus von .git unveraendert",
+  "Nach rc 0 mit dem Schalter: nur die zwei Schluessel neu, config mit Modus 0644, .git mit 0755, einrichtung-pruefen endet mit 0"
+ ],
+ "schritte": [
+  {
+   "name": "eigener-wert",
+   "konfiguration": [
+    [
+     "core.hooksPath",
+     "{wurzel}/eigene-hooks"
+    ]
+   ]
+  },
+  {
+   "name": "eigener-wert-ohne-schalter",
+   "konfiguration": [
+    [
+     "core.hooksPath",
+     "{wurzel}/eigene-hooks"
+    ]
+   ],
+   "aufruf": [
+    "einrichtung-umstellen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}"
+   ]
+  },
+  {
+   "name": "relativ",
+   "konfiguration": [
+    [
+     "core.hooksPath",
+     "../hooks"
+    ]
+   ],
+   "aufbau_schritt": [
+    "Der relative Pfad fuehrt von {repo} zum Hookordner"
+   ]
+  },
+  {
+   "name": "falsch-vor-richtig",
+   "lage": "hookpfad-zweimal",
+   "aufbau_schritt": [
+    "Die config traegt core.hooksPath zweimal: /eigene, dann den Hookordner"
+   ]
+  },
+  {
+   "name": "schon-richtig",
+   "konfiguration": [
+    [
+     "core.hooksPath",
+     "{hookordner}"
+    ]
+   ]
+  }
+ ]
+}

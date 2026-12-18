@@ -1,0 +1,167 @@
+{
+ "name": "modellwahl-ebene-gesperrt",
+ "anforderungen": [
+  "A29",
+  "A87",
+  "A27"
+ ],
+ "beschreibung": "modellwahl.stufen und modellwahl.nach_preis stehen nur auf der Ebene firma: auf einer Gruppe und auf der Ebene einer Person ebenen.ebene_gesperrt, auch für einen Admin und auch mit null; ein Nutzer ohne Admin-Recht auf der Firma: ebenen.nicht_befugt",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "alpha",
+      "eintraege": [
+       {
+        "route": "r-eins",
+        "modell": "m1"
+       },
+       {
+        "route": "r-eins",
+        "modell": "m2"
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "eintraege": [
+       {
+        "route": "r-eins",
+        "modell": "m3"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "modellwahl.nach_preis",
+    "wert": true
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "alpha",
+      "eintraege": [
+       {
+        "route": "r-eins",
+        "modell": "m1"
+       },
+       {
+        "route": "r-eins",
+        "modell": "m2"
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "eintraege": [
+       {
+        "route": "r-eins",
+        "modell": "m3"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellwahl.nach_preis",
+    "wert": true
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellwahl.stufen",
+    "wert": null
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "alpha",
+      "eintraege": [
+       {
+        "route": "r-eins",
+        "modell": "m1"
+       },
+       {
+        "route": "r-eins",
+        "modell": "m2"
+       }
+      ]
+     },
+     {
+      "name": "beta",
+      "eintraege": [
+       {
+        "route": "r-eins",
+        "modell": "m3"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.nach_preis",
+    "wert": true
+   }
+  }
+ ]
+}

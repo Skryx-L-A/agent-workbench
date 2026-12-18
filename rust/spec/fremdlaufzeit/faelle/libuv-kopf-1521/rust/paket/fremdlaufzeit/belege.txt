@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-kopf-1521
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | ff6ba41b26b6a76a774dd5ec9f3617e8c1c154640adb26a1909fecf866f723d9 | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026

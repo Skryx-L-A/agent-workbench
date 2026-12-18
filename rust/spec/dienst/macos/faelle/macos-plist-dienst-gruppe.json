@@ -1,0 +1,13 @@
+{
+ "beschreibung": "Dienst mit GroupName",
+ "form": "plist",
+ "gid": 0,
+ "inhalt": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>ExitTimeOut</key>\n\t<integer>15</integer>\n\t<key>GroupName</key>\n\t<string>staff</string>\n\t<key>KeepAlive</key>\n\t<true/>\n\t<key>Label</key>\n\t<string>werkbank.dienst.501</string>\n\t<key>ProcessType</key>\n\t<string>Interactive</string>\n\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/Library/Werkbank/lib/wb-dienst</string>\n\t\t<string>/Library/Werkbank/etc/dienst-501.json</string>\n\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>ThrottleInterval</key>\n\t<integer>5</integer>\n\t<key>Umask</key>\n\t<integer>63</integer>\n\t<key>UserName</key>\n\t<string>p1</string>\n</dict>\n</plist>\n",
+ "konten": {
+  "p1": 501
+ },
+ "modus": "0644",
+ "pfad": "/Library/LaunchDaemons/werkbank.dienst.501.plist",
+ "typ": "datei",
+ "uid": 0
+}

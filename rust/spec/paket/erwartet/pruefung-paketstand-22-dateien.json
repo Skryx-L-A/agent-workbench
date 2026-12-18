@@ -23,6 +23,7 @@
   "pruef.paketstand_datei_fehlt: Die Datei daten/d18.bin fehlt.",
   "pruef.paketstand_datei_fehlt: Die Datei daten/d19.bin fehlt.",
   "pruef.paketstand_weitere: 2 weitere Dateien weichen ab.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 21 Befunde."
  ]
 }

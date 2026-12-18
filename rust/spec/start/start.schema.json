@@ -134,6 +134,29 @@
       "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
      }
     ]
+   },
+   "git": {
+    "description": "Angaben zum Repo der Person (nur Datei, nur Fassung 2, optional; Abschnitt „Feld git“). Nur der Kern-Dienst setzt sie. null gibt es nicht: ohne Angaben fehlt der Schlüssel.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "repo",
+     "name",
+     "grundzweig"
+    ],
+    "properties": {
+     "repo": {
+      "$ref": "#/$defs/felder/arbeitsordner"
+     },
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+     },
+     "grundzweig": {
+      "type": "string",
+      "pattern": "^(?!HEAD$|[-./])(?!.*(\\.\\.|@\\{|//|/\\.|\\.lock/))(?!.*([./]|\\.lock)$)[^\\u0000-\\u0020\\u007f-\\u009f~^:?*\\[\\\\]+$"
+     }
+    }
    }
   },
   "anfrage": {
@@ -277,6 +300,9 @@
     },
     "berater": {
      "$ref": "#/$defs/felder/berater"
+    },
+    "git": {
+     "$ref": "#/$defs/felder/git"
     }
    },
    "if": {
@@ -301,7 +327,8 @@
      "effort": false,
      "name": false,
      "fortsetzung_von": false,
-     "berater": false
+     "berater": false,
+     "git": false
     }
    },
    "allOf": [

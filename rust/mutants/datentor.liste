@@ -1,0 +1,9 @@
+# Exclusions of the mutation gate for the crate datentor. Format and rules: mutants/README.md.
+
+# zonen.rs, `delete !` in Pruefung::grund at the marker zone_cloud_a50 (the line below the marker): equivalent mutant.
+# A customer gives the unit the highest class (wirksamer_rang in lib.rs). A zone question names no provider, so
+# modell_sieht lets no cloud route see the highest class, and KlasseNichtFuerModell ends grund before this branch.
+# Without a customer, grund ends before this branch as well (Frei or KundeFehlt). So the route at this branch is always
+# local, `eintrag.art == Art::Cloud` is false, and the negation behind it decides nothing. The branch stays in the code
+# as a second guard, for the case that a zone question names a model one day.
+gleichwertig re ^crates/datentor/src/zonen.rs:{zone_cloud_a50}:48: delete ! in Pruefung<'_>::grund$

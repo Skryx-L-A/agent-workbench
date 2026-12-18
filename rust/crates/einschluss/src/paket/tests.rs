@@ -471,6 +471,7 @@ fn sitzung_muster() -> Beschreibung {
         marke_vorlader: None,
         git: None,
         system: System::usr_merge(1000),
+        zelle_verboten: Vec::new(),
     }
 }
 
@@ -610,6 +611,7 @@ fn the_arch_pattern_is_not_the_ubuntu_layout() {
             ("usr/lib64".to_owned(), "/lib64".to_owned()),
         ],
         ro_binds: arch.ro_binds.clone(),
+        zelle_shells: arch.zelle_shells.clone(),
     };
     let mut b = sitzung_muster();
     b.system = ubuntu;
@@ -712,7 +714,7 @@ fn the_four_folders_above_the_package_are_mount_points() {
         ".cache/copilot/pkg",
         ".cache/copilot/pkg/linux-x64",
     ]
-    .map(|glied| heim.join(glied));
+    .map(|glied| gast_pfad(heim, glied));
     assert_eq!(crate::profil::kettenorte(&muster), glieder);
     assert_eq!(
         crate::profil::kette(heim, &paket_ziel(heim, "linux-x64", "0.0.88")),

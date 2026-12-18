@@ -211,6 +211,18 @@
         "herkunft": "firma",
         "wert": []
        },
+       "modellwahl.nach_preis": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "modellwahl.stufen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
        "optionen.copilot_eingeschraenktes_token": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -264,6 +276,12 @@
         "grund": "nur_admin",
         "herkunft": "firma",
         "wert": false
+       },
+       "protokoll.aufbewahrung_tage": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 365
        },
        "sitzung.effort": {
         "aenderbar": true,
@@ -569,6 +587,18 @@
         "herkunft": "firma",
         "wert": []
        },
+       "modellwahl.nach_preis": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "modellwahl.stufen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
        "optionen.copilot_eingeschraenktes_token": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -622,6 +652,12 @@
         "grund": "nur_admin",
         "herkunft": "firma",
         "wert": false
+       },
+       "protokoll.aufbewahrung_tage": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 365
        },
        "sitzung.effort": {
         "aenderbar": true,

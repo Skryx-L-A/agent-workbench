@@ -1,0 +1,122 @@
+{
+ "beschreibung": "Include, Hookpfad je Worktree, geliehene Objekte, Untermodul oder eine config, die keine Datei ist: Abbruch mit 69, Pfad und Hinweis, nichts geaendert",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "umstellung",
+ "stufe": "et.umstellung_gesperrt",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.umstellung_gesperrt"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [
+  "Hookordner mit pre-push, pre-commit und hook.json; hook.json nennt ein anderes Konto als der Laeufer (ausser mit konto_selbst)",
+  "Inhalt von lauf.json mit ausfuhrtor.hookordner auf den Hookordner; der Laeufer gibt ihn der Bibliothek, nicht dem Programm",
+  "Repo {wurzel}/repo mit einem Commit auf main und .git/config mit Modus 0644 und .git mit 0755, veraendert nach dem Feld lage",
+  "Nach jedem Schritt: keine Datei ausser .git/config geaendert, kein Wegwerf-Ordner uebrig",
+  "Ohne den Schalter und nach jeder Ablehnung: .git/config mit Bytes und Modus und der Modus von .git unveraendert",
+  "Nach rc 0 mit dem Schalter: nur die zwei Schluessel neu, config mit Modus 0644, .git mit 0755, einrichtung-pruefen endet mit 0"
+ ],
+ "schritte": [
+  {
+   "name": "include",
+   "lage": "include",
+   "aufbau_schritt": [
+    "Die config hat include.path"
+   ]
+  },
+  {
+   "name": "includeif",
+   "lage": "includeif",
+   "aufbau_schritt": [
+    "Die config hat includeIf.<bedingung>.path"
+   ]
+  },
+  {
+   "name": "config-verweis",
+   "lage": "config-verweis",
+   "aufbau_schritt": [
+    "Die config ist ein Verweis"
+   ]
+  },
+  {
+   "name": "hookpfad-config-worktree",
+   "lage": "hookpfad-config-worktree",
+   "aufbau_schritt": [
+    "config.worktree traegt core.hooksPath"
+   ]
+  },
+  {
+   "name": "hookpfad-worktree",
+   "lage": "hookpfad-worktree",
+   "aufbau_schritt": [
+    "config.worktree des verknuepften Worktrees traegt core.hooksPath"
+   ]
+  },
+  {
+   "name": "alternates",
+   "lage": "alternates",
+   "aufbau_schritt": [
+    "objects/info/alternates nennt ein anderes Repo"
+   ]
+  },
+  {
+   "name": "http-alternates",
+   "lage": "http-alternates",
+   "aufbau_schritt": [
+    "objects/info/http-alternates hat Inhalt"
+   ]
+  },
+  {
+   "name": "untermodul",
+   "lage": "untermodul",
+   "aufbau_schritt": [
+    "Das Repo hat .gitmodules"
+   ]
+  },
+  {
+   "name": "gitlink",
+   "lage": "gitlink",
+   "aufbau_schritt": [
+    "Der Index hat einen Eintrag sub mit Modus 160000"
+   ]
+  },
+  {
+   "name": "include-ohne-schalter",
+   "lage": "include",
+   "aufruf": [
+    "einrichtung-umstellen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}"
+   ]
+  },
+  {
+   "name": "alternates-leer",
+   "lage": "alternates-leer",
+   "aufbau_schritt": [
+    "Beide Dateien sind vorhanden und leer"
+   ]
+  },
+  {
+   "name": "sparse",
+   "lage": "sparse",
+   "aufbau_schritt": [
+    "extensions.worktreeConfig ist an, und config.worktree traegt nur core.sparseCheckout"
+   ]
+  },
+  {
+   "name": "frei"
+  }
+ ]
+}

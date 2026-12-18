@@ -82,6 +82,10 @@ programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette
 programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden
+# The offline evaluation of the cost lines of the chain, for the admin (crate kosten, contract kosten-auswertung, A86). It holds no secret
+# and has no start check of LocalDumps, so no line in localdumps.txt. The option "Kostenauswertung und Budgets" stays "aus" in the default;
+# the command then ends with exit 2 before it reads anything.
+programm bin/werkbank-kosten.exe bin:kosten:werkbank-kosten
 programm bin/wb.exe bin:werkbank-pruefen:wb
 # The window of the pilot (question 5). It draws its bold cut with the Ubuntu font, a file of the crate fenster; the licence of the font
 # requires its notice with every copy, so the NOTICE of the crate stands below lizenzen/ next to `werkbank-fenster --licenses`.
@@ -102,11 +106,16 @@ daten vorlage/copilot-policy-wb-gate.json datei:paket/windows-x64/copilot-policy
 # contract 2, as postinst copies it under Linux (byte equal to spec/einstellungen/erststart.json, test LaufVorlage). `bau.py lieferliste` checks both (laufvorlage_*).
 daten vorlage/lauf/lauf.json datei:paket/windows-x64/lauf-vorlage.json
 daten vorlage/lauf/vorgabe.json datei:paket/windows-x64/vorgabe-vorlage.json
+# `leer.gitconfig` (0 Byte) in the root of the product folder: lauf sets it as GIT_CONFIG_GLOBAL for every git call of the host under
+# Windows and checks owner, list, no reparse point and size 0 (decision of the orchestrator, 16.12.2026; contract paket, "Leere
+# git-Konfiguration unter Windows"). Under Linux /dev/null takes its place.
+daten leer.gitconfig datei:paket/windows-x64/leer.gitconfig
 # The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
 # unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
 # for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
 # pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
-daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989
+daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:9c71a103dc4febb4c830685d54c51ec9f3030ca0a46f0d20d97c4cf7c08dbacf
+daten lib/gate/pi/wb-gate-vorlader.cjs eigen:huellen/pi/wb-gate-vorlader.cjs:2787d5ce6b3a0c61256dcd44119c8b8113562ddf02b9c8f5f0f3448b5a06c183
 daten lib/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 # The recall shells of pi and opencode around `such-mcp hook recall` (contract rust/spec/brain-hooks, section 4.7; contract gate, E2):
 # own files of the project, shipped unchanged, apart from the shells of the gate. They never decide about a tool call.

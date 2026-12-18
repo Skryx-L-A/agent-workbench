@@ -853,8 +853,14 @@ KATALOG = {
     "kosten.auswertung": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": False, "richtung": "nur_firma"},
     "kosten.budgets": {"bereich": "admin", "ebenen": ("firma",), "typ": ("budgets",), "vorgabe": [], "richtung": "nur_firma"},
     "kosten.kunden": {"bereich": "admin", "ebenen": ("firma",), "typ": ("kunden",), "vorgabe": {}, "richtung": "nur_firma"},
+    # Modellstufen und Wahl nach Preis (A29, A87; Entscheid des Orchestrators, 17.12.2026; README Abschnitt 15.22): nur die Firma;
+    # Leser ist der Dienst beim Worker-Start über modellwahl::stufe::waehlen.
+    "modellwahl.stufen": {"bereich": "admin", "ebenen": ("firma",), "typ": ("stufen",), "vorgabe": [], "richtung": "nur_firma"},
+    "modellwahl.nach_preis": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": False,
+                              "richtung": "nur_firma"},
 }
 MK_MAX = 256
+STUFEN_MAX, STUFENEINTRAEGE_MAX = 16, 16
 PREIS_ROUTEN_MAX, PREIS_MODELLE_MAX, PREIS_MAX, EINHEIT_MAX = 64, 16, 1000000, 9
 WAEHRUNG = re.compile(r"[A-Z]{3}")
 BUDGETS_MAX, KUNDEN_MAX, GRENZE_MAX = 256, 256, 10 ** 15
@@ -907,6 +913,33 @@ def preise_gut(wert):
     return True
 def ist_kennung(t):
     return isinstance(t, str) and SCHLUESSEL.fullmatch(t) is not None
+
+
+def stufen_gut(wert):
+    """README 15.22: höchstens 16 Stufen, je genau name (Kennung) und eintraege; 1 bis 16 Einträge, je genau route (Kennung) und
+    modell (wie Vertrag 1); kein Name doppelt, kein Paar aus Route und Modell doppelt, auch nicht in zwei Stufen."""
+    if not isinstance(wert, list) or len(wert) > STUFEN_MAX:
+        return False
+    namen, paare = set(), set()
+    for stufe in wert:
+        if not isinstance(stufe, dict) or set(stufe) != {"name", "eintraege"}:
+            return False
+        name, eintraege = stufe["name"], stufe["eintraege"]
+        if not ist_kennung(name) or name in namen:
+            return False
+        if not isinstance(eintraege, list) or not 1 <= len(eintraege) <= STUFENEINTRAEGE_MAX:
+            return False
+        namen.add(name)
+        for x in eintraege:
+            if not isinstance(x, dict) or set(x) != {"route", "modell"}:
+                return False
+            route, modell = x["route"], x["modell"]
+            if not ist_kennung(route) or not isinstance(modell, str) or MODELL.match(modell) is None:
+                return False
+            if (route, modell) in paare:
+                return False
+            paare.add((route, modell))
+    return True
 
 
 def budget(x):
@@ -1008,6 +1041,8 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
                 and len(set(wert)) == len(wert))
     if art == "preise":
         return preise_gut(wert)
+    if art == "stufen":
+        return stufen_gut(wert)
     if art == "budgets":
         if not isinstance(wert, list) or len(wert) > BUDGETS_MAX:
             return False
@@ -1789,6 +1824,59 @@ fall_s("kosten-nutzer-ohne-adminrecht", ["A85", "A27", "OF9"],
        stand_lauf(),
        [S(U, "admin", "firma", _KP, PREISE), S(U, "admin", "firma", _KM, False), S(U, "nutzer", "firma", _KM, False)],
        [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.nicht_befugt"), (2, code, "ebenen.bereich_falsch")])
+# Modellstufen und Wahl nach Preis (A29, A87; README Abschnitt 15.22). Beide Schlüssel nur auf der Firma.
+_MS, _MP = "modellwahl.stufen", "modellwahl.nach_preis"
+_STUFEN = [{"name": "alpha", "eintraege": [{"route": "r-eins", "modell": "m1"}, {"route": "r-eins", "modell": "m2"}]},
+           {"name": "beta", "eintraege": [{"route": "r-eins", "modell": "m3"}]}]
+fall_s("modellwahl-stufen-admin-angenommen", ["A29", "A87", "A27"],
+       "ein Admin legt zwei Stufen an und schaltet die Wahl nach Preis an; der Nutzer sieht beide mit Herkunft firma und darf sie nicht "
+       "ändern; auf einer frischen Installation sind die Stufen leer und die Wahl nach Preis aus; null nimmt beide zurück",
+       stand_lauf(),
+       [SI(U), S(ADM, "admin", "firma", _MS, _STUFEN), S(ADM, "admin", "firma", _MP, True), SI(U), SI(ADM),
+        S(ADM, "admin", "firma", _MS, None), S(ADM, "admin", "firma", _MP, None), SI(U)],
+       [(0, feld(_MS, "wert"), []), (0, feld(_MP, "wert"), False), (0, feld(_MP, "herkunft"), "firma"),
+        (1, angenommen, True), (2, angenommen, True),
+        (3, feld(_MS, "wert"), _STUFEN), (3, feld(_MS, "herkunft"), "firma"), (3, feld(_MS, "aenderbar"), False),
+        (3, feld(_MS, "grund"), "nur_admin"), (3, feld(_MP, "wert"), True), (3, feld(_MP, "aenderbar"), False),
+        (4, feld(_MS, "aenderbar"), True), (4, feld(_MP, "aenderbar"), True), (5, angenommen, True), (6, angenommen, True),
+        (7, feld(_MS, "wert"), []), (7, feld(_MP, "wert"), False)])
+_E_OK = {"route": "r", "modell": "m"}
+_UNGUELTIG_MS = [
+    {}, "alpha", [{"name": "a"}], [{"eintraege": [_E_OK]}], [{"name": "a", "eintraege": []}],
+    [{"name": "a", "eintraege": [_E_OK], "x": 1}], [{"name": "a", "eintraege": [dict(_E_OK, x=1)]}],
+    [{"name": "A", "eintraege": [_E_OK]}], [{"name": "", "eintraege": [_E_OK]}], [{"name": 1, "eintraege": [_E_OK]}],
+    [{"name": "a" + "b" * 64, "eintraege": [_E_OK]}],
+    [{"name": "a", "eintraege": [{"route": "R", "modell": "m"}]}], [{"name": "a", "eintraege": [{"route": "r", "modell": "m m"}]}],
+    [{"name": "a", "eintraege": [{"route": "r"}]}], [{"name": "a", "eintraege": [{"modell": "m"}]}],
+    [{"name": "a", "eintraege": [{"route": "r", "modell": ""}]}], [{"name": "a", "eintraege": [{"route": "r", "modell": 1}]}],
+    [{"name": "a", "eintraege": [{"route": "r", "modell": "x" * 129}]}], [{"name": "a", "eintraege": _E_OK}],
+    [{"name": "a", "eintraege": [_E_OK, _E_OK]}],
+    [{"name": "a", "eintraege": [_E_OK]}, {"name": "a", "eintraege": [{"route": "r", "modell": "n"}]}],
+    [{"name": "a", "eintraege": [_E_OK]}, {"name": "b", "eintraege": [_E_OK]}],
+    [{"name": "s%02d" % i, "eintraege": [{"route": "r", "modell": "m%02d" % i}]} for i in range(STUFEN_MAX + 1)],
+    [{"name": "a", "eintraege": [{"route": "r", "modell": "m%02d" % i} for i in range(STUFENEINTRAEGE_MAX + 1)]}]]
+fall_s("modellwahl-form-ungueltig", ["A29", "A87", "A27"],
+       "ungültige Formen von modellwahl.stufen je Feld: kein Array, Zusatzfeld oben und im Eintrag, fehlende Felder, leere "
+       "Eintragsliste, Name groß, leer, Zahl oder 65 Zeichen, Route groß, Modell mit Leerzeichen, leer, Zahl oder 129 Zeichen, "
+       "Einträge als Objekt, ein Paar doppelt, ein Name doppelt, ein Paar in zwei Stufen, 17 Stufen, 17 Einträge; "
+       "modellwahl.nach_preis als Text und Zahl; gültig sind [], 16 Stufen und 16 Einträge",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _MS, w) for w in _UNGUELTIG_MS]
+       + [S(ADM, "admin", "firma", _MP, "an"), S(ADM, "admin", "firma", _MP, 1),
+          S(ADM, "admin", "firma", _MS, []),
+          S(ADM, "admin", "firma", _MS, _UNGUELTIG_MS[-2][:STUFEN_MAX]),
+          S(ADM, "admin", "firma", _MS, [{"name": "a", "eintraege": _UNGUELTIG_MS[-1][0]["eintraege"][:STUFENEINTRAEGE_MAX]}])],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(len(_UNGUELTIG_MS) + 2)]
+       + [(len(_UNGUELTIG_MS) + 2 + i, angenommen, True) for i in range(3)])
+fall_s("modellwahl-ebene-gesperrt", ["A29", "A87", "A27"],
+       "modellwahl.stufen und modellwahl.nach_preis stehen nur auf der Ebene firma: auf einer Gruppe und auf der Ebene einer Person "
+       "ebenen.ebene_gesperrt, auch für einen Admin und auch mit null; ein Nutzer ohne Admin-Recht auf der Firma: "
+       "ebenen.nicht_befugt",
+       stand_lauf(),
+       [S(ADM, "admin", "gruppe g-eins", _MS, _STUFEN), S(ADM, "admin", "gruppe g-eins", _MP, True),
+        S(ADM, "admin", "nutzer", _MS, _STUFEN), S(U, "admin", "nutzer", _MP, True), S(U, "admin", "nutzer", _MS, None),
+        S(U, "admin", "firma", _MS, _STUFEN), S(U, "admin", "firma", _MP, True)],
+       [(i, code, "ebenen.ebene_gesperrt") for i in range(5)] + [(5, code, "ebenen.nicht_befugt"), (6, code, "ebenen.nicht_befugt")])
 # Kostenauswertung und Budgets (A86; README Abschnitt 15.18). Alle drei Schlüssel nur auf der
 # Firma; Gruppe und Nutzer sind ebenen.ebene_gesperrt, auch für einen Admin.
 _KA, _KB, _KK = "kosten.auswertung", "kosten.budgets", "kosten.kunden"
@@ -1949,6 +2037,11 @@ CODE_SCHRITT = {"temp": "firmenvorgabe.temp_fehlgeschlagen", "fsync": "firmenvor
                 "rename": "firmenvorgabe.rename_fehlgeschlagen", "ordner_fsync": "firmenvorgabe.ordner_fsync_fehlgeschlagen"}
 KONTO_FORM = re.compile(r"^[a-z_][a-z0-9_-]*$")
 HEX64_W = re.compile(r"^[0-9a-f]{64}$")
+# Bestätigung durch einen zweiten Admin (15.12.7, Entscheid des Orchestrators, 16.12.2026, Weg 2). Die Frist ist die eines Antrags
+# der Stelle (Vertrag 6, Fassung 2, Abschnitt 2, antrag_frist_ms, Vorgabe 600000); der Helfer liest die Stelle nicht, der Wert ist fest.
+FRIST_ANTRAG_MS = 600000
+ANTRAEGE_MAX = 8  # offene Anträge anderer Admins, höchstens; je Admin einer
+KENNUNG_W = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
 def bytes_der(inhalt):
@@ -1990,11 +2083,207 @@ def form_vorgabe(inhalt):
     return True
 
 
-def helfer(zustand, partner, anfrage, fehler):
-    """Der Schreibhelfer: genau eine Anfrage, genau eine Antwort (README 15.12, Stufen H1 bis H12).
+def klassen_im_wert(schluessel, wert):
+    """Die Klassen, die ein Wert selbst nennt (15.12.3, H10): Schlüssel einer Liste je Klasse, klasse der Grenzen, klassen von
+    modellklassen. Der Helfer kennt die Einstellungsdatei nicht und prüft gegen genau diese Klassen."""
+    art, aus = KATALOG[schluessel]["typ"][0], []
+    if art == "klassenliste" and isinstance(wert, dict):
+        aus = list(wert)
+    elif art == "grenzen" and isinstance(wert, list):
+        aus = [g["klasse"] for g in wert if isinstance(g, dict) and isinstance(g.get("klasse"), str)]
+    elif art == "modellklassen" and isinstance(wert, list):
+        aus = [k for x in wert if isinstance(x, dict) and isinstance(x.get("klassen"), list)
+               for k in x["klassen"] if isinstance(k, str)]
+    return list(dict.fromkeys(aus))
 
-    zustand hält datei, ordner, eltern und konten (Konto zu uid, wie getpwnam_r). partner ist die uid aus SO_PEERCRED
-    oder None. Gibt den Code zurück; None heißt: ersetzt. Ändert zustand["datei"] nur beim Ersetzen und bei zustand_unklar.
+
+def wert_der_form(schluessel, wert):
+    """H10 des Helfers: Typ, Werte und Grenzen nach der Zeile des Katalogs, mit den Klassen des Werts selbst und ohne Gruppe."""
+    return wert is not None and wert_gueltig(KATALOG[schluessel], wert, klassen_im_wert(schluessel, wert), {})
+
+
+STRENGER_AN = ("kosten.mitschreiben", "optionen.entwurfsmarkierung", "optionen.inventar", "export_tor.entwurf_sperrt")
+LOCKER_AN = ("optionen.copilot_ohne_rueckfrage", "optionen.herabstufen", "optionen.lokale_ca", "optionen.copilot_telemetrie")
+LOCKER_HOEHER = ("aufsicht.freigabefrist_ms", "aufsicht.einloesefrist_ms")
+
+
+def lockert_firma(schluessel, alt, neu):
+    """README 15.12.7 (G4): lockert eine Änderung der Ebene firma von alt auf neu? None heißt: kein Wert, dann gilt die
+    Vorgabe des Katalogs. Je Feldart; was nicht entscheidbar ist, gilt als Lockerung. Derselbe Wert lockert nie."""
+    e = KATALOG[schluessel]
+    alt = copy.deepcopy(e["vorgabe"]) if alt is None else alt
+    neu = copy.deepcopy(e["vorgabe"]) if neu is None else neu
+    if alt == neu:
+        return False
+    art = e["typ"][0]
+    if art == "schalter" and schluessel in STRENGER_AN:
+        return neu is not True
+    if art == "schalter" and schluessel in LOCKER_AN:
+        return neu is not False
+    if art == "ganzzahl" and schluessel in LOCKER_HOEHER:
+        return not (ist_ganzzahl(alt) and ist_ganzzahl(neu) and neu <= alt)
+    if art == "klassenliste":
+        if not isinstance(alt, dict) or not isinstance(neu, dict):
+            return True
+        return any(k not in neu or not isinstance(neu[k], list)
+                   or any(x not in (l if isinstance(l, list) else []) for x in neu[k]) for k, l in alt.items())
+    if art in ("sperrliste", "serverliste"):
+        if not isinstance(alt, list) or not isinstance(neu, list):
+            return True
+        return any(x not in neu for x in alt) if art == "sperrliste" else any(x not in alt for x in neu)
+    if art == "modellklassen":
+        def teile(w):
+            if not isinstance(w, list):
+                return None
+            aus = []
+            for x in w:
+                if not (isinstance(x, dict) and isinstance(x.get("anbieter"), str) and isinstance(x.get("klassen"), list)):
+                    return None
+                m = x.get("modell")
+                aus.append((x["anbieter"], m if isinstance(m, str) else None, x["klassen"]))
+            return aus
+        a, n = teile(alt), teile(neu)
+        if a is None or n is None:
+            return True
+        oben = {(an, m): k for an, m, k in a}
+        mehr = any(bool(k) if (an, m) not in oben else any(x not in oben[(an, m)] for x in k) for an, m, k in n)
+        weg = any(m is not None and (an, m) not in {(x, y) for x, y, _ in n} for an, m, _ in a)
+        return mehr or weg
+    if art == "budgets":
+        def lesen(w):
+            if not isinstance(w, list):
+                return None
+            b = [budget(x) for x in w]
+            return None if None in b else b
+        a, n = lesen(alt), lesen(neu)
+        if a is None or n is None:
+            return True
+        grenze = {(art_, k): g for art_, k, g in n}
+        return any((art_, k) not in grenze or grenze[(art_, k)] > g for art_, k, g in a)
+    if art == "leseklassen":
+        # Nachtrag 16.12.2026 (OPEN 35 b): nur aus den beiden Listen. Ein neuer Leser oder eine andere Klasse lockert (die Ordnung
+        # der Klassen kennt der Helfer nicht), ebenso ein Eintrag einer Person, der geht, solange eine Gruppe liest (F2).
+        def eintraege(w):
+            if not isinstance(w, list):
+                return None
+            aus = []
+            for x in w:
+                if not (isinstance(x, dict) and all(isinstance(x.get(f), str) for f in ("ebene", "wer", "klasse"))):
+                    return None
+                aus.append((x["ebene"], x["wer"], x["klasse"]))
+            return aus
+        a, n = eintraege(alt), eintraege(neu)
+        if a is None or n is None:
+            return True
+        mehr = any(x not in a for x in n)
+        gruppe_liest = any(e_ != "nutzer" for e_, _, _ in n)
+        nutzer_weg = any(e_ == "nutzer" and not any(y == e_ and w == wer for y, w, _ in n) for e_, wer, _ in a)
+        return mehr or (gruppe_liest and nutzer_weg)
+    return True
+
+
+def lockert_inhalt(alt, neu):
+    """H10a des Helfers: lockert die ganze neue Datei die gültige? Jeder Schlüssel von werte in einer der beiden und leseklassen."""
+    wa, wn = alt.get("werte", {}), neu.get("werte", {})
+    return (any(k not in KATALOG or lockert_firma(k, wa.get(k), wn.get(k)) for k in list(wa) + list(wn))
+            or lockert_firma(_L, alt.get(_L), neu.get(_L)))
+
+
+def form_auftrag(anfrage):
+    """H8: genau die Felder der Art (15.12.2 und 15.12.7), fassung die Ganzzahl 1."""
+    if not isinstance(anfrage, dict) or type(anfrage.get("fassung")) is not int or anfrage["fassung"] != 1:
+        return False
+
+    def hex_(k):
+        return isinstance(anfrage.get(k), str) and HEX64_W.match(anfrage[k]) is not None
+
+    art = anfrage.get("art")
+    if art in ("Ersetzen", "Beantragen"):
+        return set(anfrage) == {"art", "fassung", "basis", "inhalt"} and hex_("basis") and form_vorgabe(anfrage["inhalt"])
+    if art == "Bestaetigen":
+        return (set(anfrage) == {"art", "fassung", "antrag", "basis", "neu"} and isinstance(anfrage["antrag"], str)
+                and KENNUNG_W.fullmatch(anfrage["antrag"]) is not None and hex_("basis") and hex_("neu"))
+    if art == "Offene":
+        return set(anfrage) == {"art", "fassung"}
+    return False
+
+
+def h10(alt, neu):
+    """H10 des Helfers: admins bleibt, nur leseklassen und werte ändern sich, jeder Wert von werte nach dem Katalog."""
+    if neu["admins"] != alt["admins"]:
+        return "firmenvorgabe.admins_geaendert"                               # nie die Kontenliste der Admins
+    if {k: v for k, v in neu.items() if k not in (_L, "werte")} != {k: v for k, v in alt.items() if k not in (_L, "werte")}:
+        return "firmenvorgabe.ausser_leseklassen"                             # nur leseklassen und werte
+    if not all(wert_der_form(k, v) for k, v in neu.get("werte", {}).items()):
+        return "firmenvorgabe.wert_ungueltig"                                 # Typ, Werte und Grenzen nach Katalog
+    return None
+
+
+def h11(zustand, neu, fehler):
+    """H11 bis H12: ersetzt die Datei; ein eingeschleuster Fehler lässt sie byte-gleich, außer beim gescheiterten Rückweg."""
+    datei = zustand["datei"]
+    for schritt in SCHRITTE_SCHREIBEN:
+        if schritt in fehler:
+            if schritt == "ordner_fsync" and "rueckweg" in fehler:
+                datei["inhalt"] = copy.deepcopy(neu)  # der neue Inhalt steht ganz, nie ein Teil
+                return "firmenvorgabe.zustand_unklar"
+            return CODE_SCHRITT[schritt]
+    datei["inhalt"] = copy.deepcopy(neu)
+    return None
+
+
+def eintrag_antrag(x):
+    return {k: copy.deepcopy(x[k]) for k in ("antrag", "antragsteller", "basis", "bis_ms", "inhalt", "neu")}
+
+
+def bestaetigen(zustand, partner, anfrage, admins, jetzt, fehler):
+    """H10c (15.12.7): zwei verschiedene Admins der gültigen Datei, der Antrag genau benannt, in der Frist, einmal."""
+    datei, liste = zustand["datei"], zustand["antraege"]
+    x = next((x for x in liste if x["antrag"] == anfrage["antrag"]), None)
+    if x is None:
+        return "firmenvorgabe.antrag_unbekannt"                               # nie gestellt, verbraucht oder verworfen
+    if jetzt >= x["bis_ms"]:
+        liste.remove(x)
+        return "firmenvorgabe.antrag_abgelaufen"                              # verfällt
+    if x["uid"] == partner:
+        return "firmenvorgabe.eigene_bestaetigung"                            # der Antrag bleibt
+    if (anfrage["basis"], anfrage["neu"]) != (x["basis"], x["neu"]):
+        return "firmenvorgabe.antrag_anders"                                  # der Antrag bleibt
+    liste.remove(x)                                                           # ab hier verbraucht, auch bei einem Fehler danach
+    if x["basis"] != sha(datei["inhalt"]):
+        return "firmenvorgabe.antrag_veraltet"
+    if x["uid"] not in admins:
+        return "firmenvorgabe.antragsteller_nicht_admin"
+    return h10(datei["inhalt"], x["inhalt"]) or h11(zustand, x["inhalt"], fehler)  # H10 erneut, kein H10a
+
+
+def beantragen(zustand, partner, anfrage, jetzt):
+    """H10b (15.12.7): nur eine Lockerung braucht einen Antrag; er liegt nur im Speicher des Helfers, die Datei bleibt."""
+    datei = zustand["datei"]
+    if not lockert_inhalt(datei["inhalt"], anfrage["inhalt"]):
+        return "firmenvorgabe.antrag_ohne_lockerung"
+    zustand["antraege"] = [x for x in zustand["antraege"] if jetzt < x["bis_ms"] and x["basis"] == anfrage["basis"]]
+    if sum(1 for x in zustand["antraege"] if x["uid"] != partner) >= ANTRAEGE_MAX:
+        return "firmenvorgabe.antraege_voll"
+    zustand["antraege"] = [x for x in zustand["antraege"] if x["uid"] != partner]  # je Admin ein Antrag
+    zustand["zaehler"] += 1
+    x = {"antrag": f"an-{zustand['start_ms']}-{zustand['zaehler']}", "uid": partner,
+         "antragsteller": next(k for k, u in zustand["konten"].items() if u == partner),
+         "basis": anfrage["basis"], "neu": sha(anfrage["inhalt"]), "inhalt": copy.deepcopy(anfrage["inhalt"]),
+         "bis_ms": jetzt + FRIST_ANTRAG_MS}
+    zustand["antraege"].append(x)
+    zustand["mehr"] = {"antrag": x["antrag"], "bis_ms": x["bis_ms"], "neu": x["neu"]}
+    return None
+
+
+def helfer(zustand, partner, anfrage, fehler, jetzt=0):
+    """Der Schreibhelfer: genau eine Anfrage, genau eine Antwort (README 15.12, Stufen H1 bis H12, mit H10a bis H10c).
+
+    zustand hält datei, ordner, eltern, konten (Konto zu uid, wie getpwnam_r) und dienst (uid des Kontos des Dienstes oder
+    None; ohne Angabe gilt kein Partner als Dienst), dazu antraege, zaehler und start_ms (15.12.7). partner ist die uid aus
+    SO_PEERCRED oder None, jetzt die Uhr des Helfers in ms. Gibt den Code zurück; None heißt: ausgeführt. Was die Antwort ohne
+    Code außer code und sha256 trägt, steht danach in zustand["mehr"]. Ändert zustand["datei"] nur beim Ersetzen und bei
+    zustand_unklar.
     """
     datei = zustand["datei"]
     if partner is None or partner not in zustand["konten"].values():
@@ -2012,23 +2301,26 @@ def helfer(zustand, partner, anfrage, fehler):
         return "firmenvorgabe.anfrage_zu_gross"                               # H6
     if "frist" in fehler:
         return "firmenvorgabe.anfrage_frist"                                  # H7
-    if not (isinstance(anfrage, dict) and set(anfrage) == {"art", "fassung", "basis", "inhalt"}
-            and anfrage["art"] == "Ersetzen" and anfrage["fassung"] == 1
-            and isinstance(anfrage["basis"], str) and HEX64_W.match(anfrage["basis"]) and form_vorgabe(anfrage["inhalt"])):
-        return "firmenvorgabe.anfrage_ungueltig"                              # H8
+    if not form_auftrag(anfrage):
+        return "firmenvorgabe.anfrage_ungueltig"                              # H8, je Art
+    art = anfrage["art"]
+    if art == "Offene":                                                       # lesend, ohne Zeile in der Datei
+        zustand["mehr"] = {"antraege": [eintrag_antrag(x) for x in zustand["antraege"]
+                                        if jetzt < x["bis_ms"] and x["basis"] == sha(datei["inhalt"])]}
+        return None
+    if art == "Bestaetigen":
+        return bestaetigen(zustand, partner, anfrage, admins, jetzt, fehler)  # H10c, H10, H11 bis H12
     if anfrage["basis"] != sha(datei["inhalt"]):
         return "firmenvorgabe.veraltet"                                       # H9
     neu = anfrage["inhalt"]
-    if {k: v for k, v in neu.items() if k != _L} != {k: v for k, v in datei["inhalt"].items() if k != _L}:
-        return "firmenvorgabe.ausser_leseklassen"                             # H10, auch die Kontenliste der Admins
-    for schritt in SCHRITTE_SCHREIBEN:                                        # H11 bis H12
-        if schritt in fehler:
-            if schritt == "ordner_fsync" and "rueckweg" in fehler:
-                datei["inhalt"] = copy.deepcopy(neu)  # der neue Inhalt steht ganz, nie ein Teil
-                return "firmenvorgabe.zustand_unklar"
-            return CODE_SCHRITT[schritt]
-    datei["inhalt"] = copy.deepcopy(neu)
-    return None
+    code = h10(datei["inhalt"], neu)                                          # H10
+    if code is not None:
+        return code
+    if art == "Beantragen":
+        return beantragen(zustand, partner, anfrage, jetzt)                   # H10b, nichts geschrieben
+    if lockert_inhalt(datei["inhalt"], neu) and partner != 0 and partner != zustand.get("dienst"):
+        return "firmenvorgabe.lockerung_nicht_befugt"                         # H10a, lockern nur root und der Dienst (G4)
+    return h11(zustand, neu, fehler)                                          # H11 bis H12
 
 
 def in_pseudonyme(liste, zuordnung):
@@ -2053,14 +2345,17 @@ def datei_erg(datei, vorher):
 def lauf_schreiben(fall):
     zu = fall["zuordnung"]
     zustand = {"datei": copy.deepcopy(fall["firmenvorgabe"]), "ordner": fall["ordner"], "eltern": fall["eltern"],
-               "konten": fall["konten"]}
+               "konten": fall["konten"], "dienst": fall.get("dienst"),
+               "antraege": [], "zaehler": 0, "start_ms": fall.get("start_ms", 0)}  # Speicher des Helfers (15.12.7)
     datei = zustand["datei"]
     konto_von = {u: k for k, u in fall["konten"].items()}
     geladen = copy.deepcopy(datei["inhalt"])  # was der Dienst zuletzt geladen hat
     gesperrt = False
 
     def stand_aus():
-        werte = {"firma": {_L: in_pseudonyme(geladen[_L], zu)}, "gruppen": {}, "nutzer": {}}
+        # werte der Datei in werte.firma (15.12.6), leseklassen mit Pseudonymen
+        werte = {"firma": dict(copy.deepcopy(geladen.get("werte", {})), **{_L: in_pseudonyme(geladen[_L], zu)}),
+                 "gruppen": {}, "nutzer": {}}
         return {"klassen": fall["firma"]["klassen"], "admins": [zu[k] for k in geladen["admins"]],
                 "gruppen": fall["firma"]["gruppen"], "werte": werte}
 
@@ -2085,28 +2380,48 @@ def lauf_schreiben(fall):
             continue
         vorher = sha(datei["inhalt"])
         if "anfrage" in s:
-            # Ein Prozess spricht den Socket des Helfers direkt an, ohne Dienst.
+            # Ein Prozess spricht den Socket des Helfers direkt an, ohne Dienst. zeit_ms ist die Uhr des Helfers (ohne das Feld
+            # die Zeit seines Starts), konten die Konten des Systems für diesen einen Schritt (etwa ein Konto mit neuer uid).
             a = s["anfrage"]
-            code = helfer(zustand, a["partner"], a["anfrage"], set(a["fehler"]))
-            erg.append(dict({"antwort": {"code": code, "sha256": sha(datei["inhalt"]) if code is None else None}},
-                            **datei_erg(datei, vorher)))
+            zustand["konten"], zustand["mehr"] = a.get("konten", fall["konten"]), None
+            code = helfer(zustand, a["partner"], a["anfrage"], set(a["fehler"]), a.get("zeit_ms", zustand["start_ms"]))
+            zustand["konten"] = fall["konten"]
+            ersetzt = code is None and a["anfrage"]["art"] in ("Ersetzen", "Bestaetigen")
+            antwort_ = {"code": code, "sha256": sha(datei["inhalt"]) if ersetzt else None}
+            if code is None and zustand["mehr"] is not None:
+                antwort_.update(zustand["mehr"])
+            erg.append(dict({"antwort": antwort_}, **datei_erg(datei, vorher)))
             continue
         a = s["schreiben"]
         fehler = set(a["fehler"])
         stand = stand_aus()
+        k = a.get("schluessel", _L)         # leseklassen oder ein Schlüssel von werte (15.12.6, 15.12.7)
         wer = zu[konto_von[a["partner"]]]   # Stufe 0: uid des lokalen Wegs, dann Pseudonym über die Stelle
-        wert_ps = in_pseudonyme(a["wert"], zu)
+        wert_ps = in_pseudonyme(a["wert"], zu) if k == _L else copy.deepcopy(a["wert"])
         if gesperrt:
             code = "firmenvorgabe.zustand_unklar"                         # Sperre bis zum Neuladen
         elif wer not in stand["admins"]:
             code = "ebenen.nicht_befugt"                                  # Stufe 1, vor jedem Kontakt zum Helfer
         else:
-            code = setzen(copy.deepcopy(stand), wer, "admin", "firma", _L, wert_ps)["code"]  # Stufe 2, auf einer Kopie
+            code = setzen(copy.deepcopy(stand), wer, "admin", "firma", k, wert_ps)["code"]  # Stufe 2, auf einer Kopie
+            if code is None and lockert_firma(k, stand["werte"]["firma"].get(k), wert_ps):
+                # Stufe 2a (G4): eine Lockerung braucht einen zweiten Admin; die Bestätigung ist noch nicht gebaut. Seit dem
+                # Nachtrag 16.12.2026 auch für leseklassen (mit Pseudonymen auf beiden Seiten); alt: nur ein Schlüssel von werte
+                code = "ebenen.lockerung_ein_admin" if len(stand["admins"]) < 2 else "ebenen.lockerung_ohne_bestaetigung"
         if code is None and "helfer_weg" in fehler:
             code = "firmenvorgabe.helfer_nicht_erreichbar"                # Stufe 3, nichts gesendet
         if code is None:
             basis = sha(geladen) if "fremd_geaendert" not in fehler else sha({"veraltet": geladen})
-            anfrage = {"art": "Ersetzen", "fassung": 1, "basis": basis, "inhalt": dict(geladen, **{_L: copy.deepcopy(a["wert"])})}
+            if k == _L:
+                inhalt = dict(geladen, **{_L: copy.deepcopy(a["wert"])})
+            else:
+                werte = copy.deepcopy(geladen.get("werte", {}))
+                if a["wert"] is None:
+                    werte.pop(k, None)
+                else:
+                    werte[k] = copy.deepcopy(a["wert"])
+                inhalt = dict(geladen, werte=werte)
+            anfrage = {"art": "Ersetzen", "fassung": 1, "basis": basis, "inhalt": inhalt}
             code = helfer(zustand, a["partner"], anfrage, fehler & FEHLER_HELFER)  # Stufe 4: Code des Helfers unverändert
             if "antwort_fehlt" in fehler:
                 code = "firmenvorgabe.zustand_unklar"                     # gesendet, aber keine Antwort: Ausgang unbekannt
@@ -2114,7 +2429,8 @@ def lauf_schreiben(fall):
                 geladen = copy.deepcopy(datei["inhalt"])
             if code == "firmenvorgabe.zustand_unklar":
                 gesperrt = True
-        zeile = zeile_setzen(wer, "firma", None, _L, (True, stand["werte"]["firma"][_L]), wert_ps, code)
+        firma = stand["werte"]["firma"]
+        zeile = zeile_setzen(wer, "firma", None, k, (k in firma, firma.get(k)), wert_ps, code)
         erg.append(dict({"angenommen": code is None, "code": code, "zeile": zeile}, **datei_erg(datei, vorher)))
     return {"schritte": erg}
 
@@ -2125,7 +2441,13 @@ UID = {KA: 1001, KA2: 1002, KU: 1003, KV: 1004}
 UA, UA2, UU, UV = UID[KA], UID[KA2], UID[KU], UID[KV]
 UID_FREMD = 1999  # eine uid ohne Konto
 ALT_LISTE = [LE("gruppe", "g-eins", "intern"), LE("nutzer", KU, "oeffentlich")]
-NEU_LISTE = [LE("gruppe", "g-eins", "intern"), LE("nutzer", KU, "kundendaten"), LE("nutzer", KV, "oeffentlich")]
+# Eine Verschärfung von ALT_LISTE (Nachtrag 16.12.2026, Stufen 2a und H10a): die Gruppe liest nicht mehr. Jeder Fall, der damit
+# schreibt, prüft eine andere Stufe als die Lockerung und behält Code und Ausgang. alt: [g-eins intern, KU kundendaten,
+# KV oeffentlich], eine höhere Klasse und ein neuer Leser, seit dem Nachtrag eine Lockerung.
+NEU_LISTE = [LE("nutzer", KU, "oeffentlich")]
+# Lockerungen von ALT_LISTE (15.12.7): ein neuer Leser, eine höhere Klasse.
+LISTE_NEUER_LESER = ALT_LISTE + [LE("nutzer", KV, "oeffentlich")]
+LISTE_HOEHER = [LE("gruppe", "g-eins", "intern"), LE("nutzer", KU, "kundendaten")]
 
 
 def inhalt_alt(leseklassen=None, admins=None):
@@ -2136,14 +2458,24 @@ def vorgabe(eigentuemer=HELFER, modus="0644", art="datei", inhalt=None):
     return {"art": art, "eigentuemer": eigentuemer, "modus": modus, "inhalt": inhalt or inhalt_alt()}
 
 
-def SW(partner, wert, *fehler):
-    return {"schreiben": {"partner": partner, "wert": wert, "fehler": list(fehler)}}
+def SW(partner, wert, *fehler, schluessel=None):
+    # Ohne schluessel: leseklassen (der Weg seit 27.11.2026); sonst ein Schlüssel von werte (15.12.6, 15.12.7).
+    a = {"partner": partner, "wert": wert, "fehler": list(fehler)}
+    if schluessel is not None:
+        a["schluessel"] = schluessel
+    return {"schreiben": a}
 
 
-def AN(partner, inhalt, *fehler, basis=None, roh=None):
-    # Eine Anfrage direkt an den Socket des Helfers; roh ersetzt die ganze Anfrage (für Formfehler).
+def AN(partner, inhalt, *fehler, basis=None, roh=None, zeit=None, konten=None):
+    # Eine Anfrage direkt an den Socket des Helfers; roh ersetzt die ganze Anfrage (für Formfehler und die Arten aus 15.12.7).
+    # zeit: die Uhr des Helfers in ms (zeit_ms); konten: die Konten des Systems nur für diesen Schritt.
     anfrage = roh if roh is not None else {"art": "Ersetzen", "fassung": 1, "basis": basis or SHA_ALT, "inhalt": inhalt}
-    return {"anfrage": {"partner": partner, "anfrage": anfrage, "fehler": list(fehler)}}
+    a = {"partner": partner, "anfrage": anfrage, "fehler": list(fehler)}
+    if zeit is not None:
+        a["zeit_ms"] = zeit
+    if konten is not None:
+        a["konten"] = konten
+    return {"anfrage": a}
 
 
 def NA(partner):
@@ -2156,12 +2488,24 @@ ORDNER = {"art": "ordner", "eigentuemer": HELFER, "modus": "0755"}
 ELTERN = {"art": "ordner", "eigentuemer": "root", "modus": "0755"}
 
 
-def fall_w(name, anforderungen, beschreibung, schritte, kern, datei=None, ordner=None, eltern=None):
-    FAELLE_SCHREIBEN.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung,
-                             "firma": {"klassen": ["oeffentlich", "intern", "kundendaten"], "gruppen": {"g-eins": [U], "g-zwei": [V]}},
-                             "konten": UID, "zuordnung": ZU, "firmenvorgabe": datei or vorgabe(),
-                             "ordner": ordner or ORDNER, "eltern": eltern or ELTERN,
-                             "schritte": schritte, "_kern": kern})
+def fall_w(name, anforderungen, beschreibung, schritte, kern, datei=None, ordner=None, eltern=None, konten=None, dienst=None,
+           start_ms=None):
+    # konten: weitere Konten mit uid und Pseudonym (etwa root mit uid 0); dienst: das Konto des Dienstes (H10a). Ohne dienst
+    # trägt der Fall das Feld nicht, und kein Partner gilt als Dienst. start_ms: der Start des Helfers in ms, Teil jeder Kennung
+    # eines Antrags (15.12.7); ohne das Feld 0.
+    uid, zu = dict(UID), dict(ZU)
+    for k, (u, p) in (konten or {}).items():
+        uid[k], zu[k] = u, p
+    f = {"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung,
+         "firma": {"klassen": ["oeffentlich", "intern", "kundendaten"], "gruppen": {"g-eins": [U], "g-zwei": [V]}},
+         "konten": uid, "zuordnung": zu, "firmenvorgabe": datei or vorgabe(),
+         "ordner": ordner or ORDNER, "eltern": eltern or ELTERN,
+         "schritte": schritte, "_kern": kern}
+    if dienst is not None:
+        f["dienst"] = uid[dienst]
+    if start_ms is not None:
+        f["start_ms"] = start_ms
+    FAELLE_SCHREIBEN.append(f)
 
 
 SHA_ALT = sha(inhalt_alt())
@@ -2260,15 +2604,57 @@ fall_w("schreiben-antwort-fehlt", ["A05"],
 fall_w("schreiben-sperre-bis-neuladen", ["A05"],
        "nach zustand_unklar lehnt der Dienst jede weitere Änderung ab, ohne den Helfer anzusprechen; nach dem Neuladen "
        "gelingt die nächste Änderung auf der Basis des geladenen Inhalts",
-       [SW(UA, NEU_LISTE, "ordner_fsync", "rueckweg"), SW(UA2, ALT_LISTE), NL, SW(UA2, ALT_LISTE)],
+       [SW(UA, NEU_LISTE, "ordner_fsync", "rueckweg"), SW(UA2, ALT_LISTE), NL, SW(UA2, [])],
        [(0, code, "firmenvorgabe.zustand_unklar"), (1, code, "firmenvorgabe.zustand_unklar"),
         (1, unveraendert, (True, SHA_NEU)), (2, lambda e: e["gesperrt"], False), (2, lambda e: e["geladen"], SHA_NEU),
-        (3, angenommen, True), (3, lambda e: e["datei"]["sha256"], SHA_ALT)])
+        (3, angenommen, True), (3, lambda e: e["datei"]["sha256"], sha(inhalt_alt([])))])
+# Schritt 3 schreibt seit dem Nachtrag 16.12.2026 die leere Liste, eine Verschärfung des geladenen Inhalts; alt: ALT_LISTE mit
+# sha256 SHA_ALT, nach dem Neuladen eine Lockerung (die Gruppe läse wieder).
 fall_w("schreiben-nach-fehler-erfolgreich", ["A05"],
        "nach einem gescheiterten rename gelingt der nächste Versuch eines anderen Admins; der Stand des ersten Versuchs "
        "wirkt nie",
        [SW(UA, NEU_LISTE, "rename"), SW(UA2, NEU_LISTE)],
        [(0, unveraendert, (True, SHA_ALT)), (1, angenommen, True), (1, lambda e: e["datei"]["sha256"], SHA_NEU)])
+# Weg über die Ansicht für einen Schlüssel von werte (15.12.6, 15.12.7, Entscheid des Orchestrators, 16.12.2026).
+fall_w("schreiben-werte-erfolgreich", ["A05", "A27", "A134"],
+       "ein Admin verkürzt die Frist der Freigabe, ein anderer ergänzt die Sperrliste; beides verschärft, der Dienst reicht "
+       "die ganze Datei mit dem neuen Feld werte an den Helfer, und die Nachricht zeigt den Wert der Firma",
+       [SW(UA, 30000, schluessel="aufsicht.freigabefrist_ms"), SW(UA2, ["rm -rf /"], schluessel="gate.sperrliste"), NA(UA)],
+       [(0, angenommen, True), (0, lambda e: e["datei"]["inhalt"]["werte"], {"aufsicht.freigabefrist_ms": 30000}),
+        (1, angenommen, True),
+        (1, lambda e: e["datei"]["inhalt"]["werte"], {"aufsicht.freigabefrist_ms": 30000, "gate.sperrliste": ["rm -rf /"]}),
+        (1, lambda e: e["datei"]["inhalt"]["admins"], [KA, KA2]),
+        (2, lambda e: e["einstellungen"]["werte"]["aufsicht.freigabefrist_ms"]["wert"], 30000)])
+fall_w("schreiben-werte-ungueltig", ["A05", "A134"],
+       "ein Admin schreibt eine Frist von 0 ms und einen Schalter als Text; setzen lehnt ab, der Helfer wird nicht angesprochen",
+       [SW(UA, 0, schluessel="aufsicht.freigabefrist_ms"), SW(UA, "an", schluessel="optionen.lokale_ca")],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(2)] + [(i, unveraendert, (True, SHA_ALT)) for i in range(2)])
+fall_w("schreiben-lockerung-ein-admin", ["A05", "A09"],
+       "die Datei nennt nur einen Admin; er lässt die lokale CA zu und verlängert die Frist der Freigabe. Beides lockert, "
+       "ohne zweiten Admin lehnt der Dienst ab, ohne den Helfer; die IT lockert mit Systemrechten",
+       [SW(UA, True, schluessel="optionen.lokale_ca"), SW(UA, 600000, schluessel="aufsicht.freigabefrist_ms")],
+       [(i, code, "ebenen.lockerung_ein_admin") for i in range(2)] + [(i, unveraendert, (True, sha(inhalt_alt(admins=[KA]))))
+                                                                   for i in range(2)],
+       datei=vorgabe(inhalt=inhalt_alt(admins=[KA])))
+fall_w("schreiben-lockerung-ohne-bestaetigung", ["A05", "A09"],
+       "zwei Admins; einer lässt die lokale CA zu, der andere ergänzt die MCP-Server. Beides lockert; die Bestätigung durch "
+       "einen zweiten Admin ist noch nicht gebaut, der Dienst lehnt ab, ohne den Helfer",
+       [SW(UA, True, schluessel="optionen.lokale_ca"), SW(UA2, ["s1"], schluessel="gate.mcp")],
+       [(i, code, "ebenen.lockerung_ohne_bestaetigung") for i in range(2)] + [(i, unveraendert, (True, SHA_ALT)) for i in range(2)])
+fall_w("schreiben-lockerung-leseklassen", ["A05", "A09"],
+       "zwei Admins; einer nimmt einen neuen Leser auf, der andere hebt die Klasse einer Person. Beides lockert leseklassen "
+       "(Stufe 2a, Nachtrag 16.12.2026); ohne Bestätigung lehnt der Dienst ab, ohne den Helfer. Die Verschärfung danach geht "
+       "durch",
+       [SW(UA, LISTE_NEUER_LESER), SW(UA2, LISTE_HOEHER), SW(UA, NEU_LISTE)],
+       [(i, code, "ebenen.lockerung_ohne_bestaetigung") for i in range(2)] + [(i, unveraendert, (True, SHA_ALT)) for i in range(2)]
+       + [(2, angenommen, True), (2, lambda e: e["datei"]["sha256"], SHA_NEU)])
+fall_w("schreiben-lockerung-leseklassen-ein-admin", ["A05", "A09"],
+       "die Datei nennt nur einen Admin; er nimmt einen neuen Leser auf. Der Dienst lehnt mit ebenen.lockerung_ein_admin ab, "
+       "ohne den Helfer; die Verschärfung danach geht durch",
+       [SW(UA, LISTE_NEUER_LESER), SW(UA, NEU_LISTE)],
+       [(0, code, "ebenen.lockerung_ein_admin"), (0, unveraendert, (True, sha(inhalt_alt(admins=[KA])))),
+        (1, angenommen, True), (1, lambda e: e["datei"]["sha256"], sha(inhalt_alt(NEU_LISTE, admins=[KA])))],
+       datei=vorgabe(inhalt=inhalt_alt(admins=[KA])))
 # Weg direkt über den Socket des Helfers: ein beliebiger Prozess am Rechner verbindet sich ohne Dienst.
 fall_w("socket-admin-erfolgreich", ["A05"],
        "ein Prozess eines Admins spricht den Helfer direkt an; der Helfer prüft selbst und ersetzt die Datei",
@@ -2291,12 +2677,64 @@ fall_w("socket-admin-nur-in-neuer-datei", ["A05"],
        [(i, antwort, "firmenvorgabe.partner_nicht_admin") for i in range(2)]
        + [(i, unveraendert, (True, SHA_ALT)) for i in range(2)])
 fall_w("socket-admins-geaendert", ["A05"],
-       "ein Admin reicht eine Datei mit geänderter Kontenliste der Admins ein; der Helfer ändert nur leseklassen, die "
-       "Admins ändern sich nur von Hand mit Systemrechten",
+       "ein Admin reicht eine Datei mit geänderter Kontenliste der Admins ein: firmenvorgabe.admins_geaendert; die Admins "
+       "ändern sich nur von Hand mit Systemrechten. Ein weiterer Schlüssel außerhalb von leseklassen und werte bleibt "
+       "firmenvorgabe.ausser_leseklassen",
        [AN(UA, inhalt_alt(admins=[KA, KA2, KU])), AN(UA, inhalt_alt(admins=[KA])),
         AN(UA, dict(inhalt_alt(), weiteres=True))],
-       [(i, antwort, "firmenvorgabe.ausser_leseklassen") for i in range(3)]
+       [(i, antwort, "firmenvorgabe.admins_geaendert") for i in range(2)]
+       + [(2, antwort, "firmenvorgabe.ausser_leseklassen")]
        + [(i, unveraendert, (True, SHA_ALT)) for i in range(3)])
+# Nur Verschärfungen (H10a, Nachtrag 16.12.2026); alt: mit optionen.lokale_ca true und einer Grenze des Efforts, Lockerungen.
+WERTE_GUT = {"aufsicht.freigabefrist_ms": 30000, "gate.sperrliste": ["rm -rf /"], "harnesses": {"kundendaten": ["claude"]}}
+fall_w("socket-werte-erfolgreich", ["A05", "A134"],
+       "ein Prozess eines Admins ersetzt die Datei mit Werten der Ebene firma in werte, die alle verschärfen; der Helfer prüft "
+       "Typ, Werte und Grenzen nach dem Katalog und ersetzt die Datei",
+       [AN(UA, dict(inhalt_alt(), werte=WERTE_GUT))],
+       [(0, antwort, None), (0, lambda e: e["datei"]["inhalt"]["werte"], WERTE_GUT),
+        (0, unveraendert, (False, sha(dict(inhalt_alt(), werte=WERTE_GUT))))])
+fall_w("socket-werte-ungueltig", ["A05", "A134"],
+       "ein Admin reicht werte mit einem Wert außerhalb seiner Zeile des Katalogs ein: eine Frist von 0 ms, ein Schalter als "
+       "Text, ein unbekannter Harness; firmenvorgabe.wert_ungueltig, die Datei bleibt byte-gleich",
+       [AN(UA, dict(inhalt_alt(), werte={"aufsicht.freigabefrist_ms": 0})),
+        AN(UA, dict(inhalt_alt(), werte={"optionen.lokale_ca": "an"})),
+        AN(UA, dict(inhalt_alt(), werte={"harnesses": {"intern": ["kein-harness"]}}))],
+       [(i, antwort, "firmenvorgabe.wert_ungueltig") for i in range(3)]
+       + [(i, unveraendert, (True, SHA_ALT)) for i in range(3)])
+# Lockerung über den Socket (G4, Nachtrag 16.12.2026, H10a): nur root und das Konto des Dienstes lockern.
+KR, KD = "root", "konto-dienst"
+ROOT_KONTO = {KR: (0, "ps_00000000000000000000000000000d01")}
+DIENST_KONTO = {KD: (1005, "ps_00000000000000000000000000000d02")}
+LOCKER_WERTE = {"optionen.lokale_ca": True}
+fall_w("socket-lockerung-admin-abgelehnt", ["A05", "A09"],
+       "ein Prozess eines Admins ohne Root lockert über den Socket: ein neuer Leser, eine höhere Klasse, die lokale CA, und der "
+       "Eintrag einer Person geht, während eine Gruppe liest. Der Helfer lehnt jede Lockerung mit "
+       "firmenvorgabe.lockerung_nicht_befugt ab, die Datei bleibt byte-gleich. Dieselben Schlüssel als Verschärfung gehen durch",
+       [AN(UA, inhalt_alt(LISTE_NEUER_LESER)), AN(UA2, inhalt_alt(LISTE_HOEHER)),
+        AN(UA, dict(inhalt_alt(), werte=LOCKER_WERTE)), AN(UA, inhalt_alt([LE("gruppe", "g-eins", "intern")])),
+        AN(UA, inhalt_alt(NEU_LISTE)),
+        AN(UA2, dict(inhalt_alt(NEU_LISTE), werte={"aufsicht.freigabefrist_ms": 30000}), basis=SHA_NEU)],
+       [(i, antwort, "firmenvorgabe.lockerung_nicht_befugt") for i in range(4)]
+       + [(i, unveraendert, (True, SHA_ALT)) for i in range(4)]
+       + [(4, antwort, None), (4, lambda e: e["datei"]["sha256"], SHA_NEU), (5, antwort, None),
+          (5, lambda e: e["datei"]["inhalt"]["werte"], {"aufsicht.freigabefrist_ms": 30000})])
+fall_w("socket-lockerung-root", ["A05", "A09"],
+       "root (uid 0) steht in der Kontenliste und lockert über den Socket: neuer Leser und lokale CA; der Helfer ersetzt die "
+       "Datei, auch ohne Angabe eines Dienstes",
+       [AN(0, inhalt_alt(LISTE_NEUER_LESER, admins=[KA, KA2, KR]), basis=sha(inhalt_alt(admins=[KA, KA2, KR]))),
+        AN(0, dict(inhalt_alt(LISTE_NEUER_LESER, admins=[KA, KA2, KR]), werte=LOCKER_WERTE),
+           basis=sha(inhalt_alt(LISTE_NEUER_LESER, admins=[KA, KA2, KR])))],
+       [(0, antwort, None), (0, lambda e: e["datei"]["inhalt"]["leseklassen"], LISTE_NEUER_LESER), (1, antwort, None),
+        (1, lambda e: e["datei"]["inhalt"]["werte"], LOCKER_WERTE)],
+       datei=vorgabe(inhalt=inhalt_alt(admins=[KA, KA2, KR])), konten=ROOT_KONTO)
+fall_w("socket-lockerung-dienst", ["A05", "A09"],
+       "der Fall nennt das Konto des Dienstes; dessen Prozess lockert über den Socket und der Helfer ersetzt die Datei. "
+       "Dieselbe Lockerung eines Admins ohne Root vorher bleibt abgelehnt",
+       [AN(UA, inhalt_alt(LISTE_NEUER_LESER, admins=[KA, KA2, KD]), basis=sha(inhalt_alt(admins=[KA, KA2, KD]))),
+        AN(1005, inhalt_alt(LISTE_NEUER_LESER, admins=[KA, KA2, KD]), basis=sha(inhalt_alt(admins=[KA, KA2, KD])))],
+       [(0, antwort, "firmenvorgabe.lockerung_nicht_befugt"), (0, unveraendert, (True, sha(inhalt_alt(admins=[KA, KA2, KD])))),
+        (1, antwort, None), (1, lambda e: e["datei"]["inhalt"]["leseklassen"], LISTE_NEUER_LESER)],
+       datei=vorgabe(inhalt=inhalt_alt(admins=[KA, KA2, KD])), konten=DIENST_KONTO, dienst=KD)
 fall_w("socket-eingeschlossen", ["A05", "A12"],
        "ein Prozess eines Admins in der Einheit eines Laufs (etwa ein Agent) spricht den Helfer an; abgelehnt, bevor der "
        "Helfer die Datei liest",
@@ -2327,6 +2765,116 @@ fall_w("socket-ladefehler", ["A05"],
        [AN(UA, inhalt_alt(NEU_LISTE))],
        [(0, antwort, "firmenvorgabe.ladefehler"), (0, unveraendert, (True, sha({"admins": "konto-admin", "leseklassen": []})))],
        datei=vorgabe(inhalt={"admins": "konto-admin", "leseklassen": []}))
+# Bestätigung durch einen zweiten Admin (15.12.7; Entscheid des Orchestrators, 16.12.2026, zu OPEN 35 g, Weg 2): Admin A stellt
+# einen Antrag (Beantragen), Admin B bestätigt ihn über eine eigene Verbindung (Bestaetigen). Der Helfer misst beide Partner selbst.
+START_MS = 1795179540000
+INHALT_LOCKER = inhalt_alt(LISTE_NEUER_LESER)
+SHA_LOCKER = sha(INHALT_LOCKER)
+
+
+def KENNUNG_AN(n):
+    return f"an-{START_MS}-{n}"
+
+
+def BE(partner, zeit, inhalt=None, basis=None, **mehr):
+    # Beantragen: die ganze neue Datei und ihre Basis, wie Ersetzen.
+    return AN(partner, None, roh={"art": "Beantragen", "fassung": 1, "basis": basis or SHA_ALT,
+                                  "inhalt": copy.deepcopy(INHALT_LOCKER if inhalt is None else inhalt)}, zeit=zeit, **mehr)
+
+
+def BS(partner, n, zeit, basis=None, neu=None, **mehr):
+    # Bestaetigen des n-ten Antrags: Kennung, Basis und sha256 der neuen Bytes.
+    return AN(partner, None, roh={"art": "Bestaetigen", "fassung": 1, "antrag": KENNUNG_AN(n), "basis": basis or SHA_ALT,
+                                  "neu": neu or SHA_LOCKER}, zeit=zeit, **mehr)
+
+
+def OF(partner, zeit):
+    return AN(partner, None, roh={"art": "Offene", "fassung": 1}, zeit=zeit)
+
+
+T0 = START_MS + 1000
+fall_w("socket-bestaetigung-erfolgreich", ["A05", "A09"],
+       "Admin A beantragt eine Lockerung (ein neuer Leser), Admin B sieht den Antrag in der Liste und bestätigt ihn über eine "
+       "eigene Verbindung; erst dann ersetzt der Helfer die Datei. Der Antrag selbst schreibt nichts",
+       [BE(UA, T0), OF(UA2, T0 + 1), BS(UA2, 1, T0 + 2)],
+       [(0, antwort, None), (0, lambda e: e["antwort"]["antrag"], KENNUNG_AN(1)),
+        (0, lambda e: e["antwort"]["bis_ms"], T0 + FRIST_ANTRAG_MS), (0, lambda e: e["antwort"]["neu"], SHA_LOCKER),
+        (0, unveraendert, (True, SHA_ALT)),
+        (1, lambda e: [(x["antrag"], x["antragsteller"], x["neu"]) for x in e["antwort"]["antraege"]],
+         [(KENNUNG_AN(1), KA, SHA_LOCKER)]),
+        (1, unveraendert, (True, SHA_ALT)),
+        (2, antwort, None), (2, lambda e: e["antwort"]["sha256"], SHA_LOCKER),
+        (2, lambda e: e["datei"]["inhalt"]["leseklassen"], LISTE_NEUER_LESER)],
+       start_ms=START_MS)
+fall_w("socket-bestaetigung-eigene", ["A05", "A09"],
+       "Admin A bestätigt seinen eigenen Antrag: firmenvorgabe.eigene_bestaetigung, die Datei bleibt byte-gleich und der Antrag "
+       "offen; Admin B bestätigt ihn danach",
+       [BE(UA, T0), BS(UA, 1, T0 + 1), BS(UA2, 1, T0 + 2)],
+       [(1, antwort, "firmenvorgabe.eigene_bestaetigung"), (1, unveraendert, (True, SHA_ALT)), (2, antwort, None),
+        (2, lambda e: e["datei"]["sha256"], SHA_LOCKER)],
+       start_ms=START_MS)
+fall_w("socket-bestaetigung-zweimal", ["A05", "A09"],
+       "ein Antrag gilt einmal: nach der Bestätigung durch B ergibt dieselbe Bestätigung firmenvorgabe.antrag_unbekannt, auch "
+       "gegen die neue Datei und von A; eine nie vergebene Kennung ebenso",
+       [BE(UA, T0), BS(UA2, 1, T0 + 1), BS(UA2, 1, T0 + 2), BS(UA2, 1, T0 + 3, basis=SHA_LOCKER),
+        BS(UA, 1, T0 + 4, basis=SHA_LOCKER), BS(UA2, 9, T0 + 5, basis=SHA_LOCKER)],
+       [(1, antwort, None)] + [(i, antwort, "firmenvorgabe.antrag_unbekannt") for i in range(2, 6)]
+       + [(i, unveraendert, (True, SHA_LOCKER)) for i in range(2, 6)],
+       start_ms=START_MS)
+fall_w("socket-bestaetigung-abgelaufen", ["A05", "A09"],
+       "zum Ende der Frist ist der Antrag abgelaufen: firmenvorgabe.antrag_abgelaufen, danach ist er verworfen; ein neuer Antrag "
+       "geht 1 ms vor dem Ende seiner Frist durch",
+       [BE(UA, T0), OF(UA2, T0 + FRIST_ANTRAG_MS), BS(UA2, 1, T0 + FRIST_ANTRAG_MS), BS(UA2, 1, T0 + 1),
+        BE(UA, T0 + 10), BS(UA2, 2, T0 + 10 + FRIST_ANTRAG_MS - 1)],
+       [(1, lambda e: e["antwort"]["antraege"], []), (2, antwort, "firmenvorgabe.antrag_abgelaufen"),
+        (2, unveraendert, (True, SHA_ALT)), (3, antwort, "firmenvorgabe.antrag_unbekannt"), (3, unveraendert, (True, SHA_ALT)),
+        (4, lambda e: e["antwort"]["antrag"], KENNUNG_AN(2)), (5, antwort, None), (5, lambda e: e["datei"]["sha256"], SHA_LOCKER)],
+       start_ms=START_MS)
+fall_w("socket-bestaetigung-hash-anders", ["A05", "A09"],
+       "die Bestätigung nennt eine andere sha256 der neuen Bytes oder eine andere Basis: firmenvorgabe.antrag_anders, die Datei "
+       "bleibt byte-gleich und der Antrag offen; mit den genauen Werten geht er durch",
+       [BE(UA, T0), BS(UA2, 1, T0 + 1, neu=SHA_NEU), BS(UA2, 1, T0 + 2, basis=SHA_NEU), BS(UA2, 1, T0 + 3)],
+       [(i, antwort, "firmenvorgabe.antrag_anders") for i in (1, 2)] + [(i, unveraendert, (True, SHA_ALT)) for i in (1, 2)]
+       + [(3, antwort, None), (3, lambda e: e["datei"]["sha256"], SHA_LOCKER)],
+       start_ms=START_MS)
+fall_w("socket-bestaetigung-veraltet", ["A05", "A09"],
+       "nach dem Antrag verschärft B die Datei direkt; die Datei ist nicht mehr die Basis des Antrags: "
+       "firmenvorgabe.antrag_veraltet, die Datei bleibt byte-gleich, der Antrag ist verworfen",
+       [BE(UA, T0), AN(UA2, inhalt_alt(NEU_LISTE)), BS(UA2, 1, T0 + 2), BS(UA2, 1, T0 + 3)],
+       [(1, antwort, None), (2, antwort, "firmenvorgabe.antrag_veraltet"), (2, unveraendert, (True, SHA_NEU)),
+        (3, antwort, "firmenvorgabe.antrag_unbekannt"), (3, unveraendert, (True, SHA_NEU))],
+       start_ms=START_MS)
+fall_w("socket-bestaetigung-nichtadmin", ["A05", "A09"],
+       "ein Nutzer ohne Adminrecht bestätigt: firmenvorgabe.partner_nicht_admin vor dem Lesen. Das Konto von A hat inzwischen "
+       "eine andere uid, A ist kein Admin der gültigen Datei mehr: firmenvorgabe.antragsteller_nicht_admin, der Antrag ist verworfen",
+       [BE(UA, T0), BS(UU, 1, T0 + 1), BS(UA2, 1, T0 + 2, konten=dict(UID, **{KA: 1009})), BS(UA2, 1, T0 + 3)],
+       [(1, antwort, "firmenvorgabe.partner_nicht_admin"), (2, antwort, "firmenvorgabe.antragsteller_nicht_admin"),
+        (3, antwort, "firmenvorgabe.antrag_unbekannt")] + [(i, unveraendert, (True, SHA_ALT)) for i in (1, 2, 3)],
+       start_ms=START_MS)
+fall_w("socket-antrag-ohne-lockerung", ["A05", "A09"],
+       "ein Antrag für eine Verschärfung: firmenvorgabe.antrag_ohne_lockerung; dieselbe Verschärfung geht ohne Antrag als "
+       "Ersetzen eines Admins durch",
+       [BE(UA, T0, inhalt=inhalt_alt(NEU_LISTE)), AN(UA, inhalt_alt(NEU_LISTE))],
+       [(0, antwort, "firmenvorgabe.antrag_ohne_lockerung"), (0, unveraendert, (True, SHA_ALT)), (1, antwort, None),
+        (1, lambda e: e["datei"]["sha256"], SHA_NEU)],
+       start_ms=START_MS)
+VIELE = {f"konto-admin-{i}": (1010 + i, f"ps_{0xe00 + i:032x}") for i in range(3, 11)}
+VIELE_ADMINS = [KA, KA2] + list(VIELE)
+INHALT_VIELE = inhalt_alt(admins=VIELE_ADMINS)
+SHA_VIELE = sha(INHALT_VIELE)
+UID_VIELE = [UA, UA2] + [u for u, _ in VIELE.values()]
+fall_w("socket-antraege-voll", ["A05", "A09"],
+       "zehn Admins; acht Anträge anderer Admins sind offen: firmenvorgabe.antraege_voll für den neunten. Ein Admin mit offenem "
+       "Antrag ersetzt ihn, und abgelaufene Anträge machen Platz",
+       [BE(u, T0, inhalt=inhalt_alt(LISTE_NEUER_LESER, admins=VIELE_ADMINS), basis=SHA_VIELE) for u in UID_VIELE[:8]]
+       + [BE(UID_VIELE[8], T0, inhalt=inhalt_alt(LISTE_NEUER_LESER, admins=VIELE_ADMINS), basis=SHA_VIELE),
+          BE(UA, T0 + 1, inhalt=inhalt_alt(LISTE_NEUER_LESER, admins=VIELE_ADMINS), basis=SHA_VIELE),
+          BE(UID_VIELE[8], T0 + FRIST_ANTRAG_MS, inhalt=inhalt_alt(LISTE_NEUER_LESER, admins=VIELE_ADMINS), basis=SHA_VIELE)],
+       [(i, antwort, None) for i in range(8)] + [(8, antwort, "firmenvorgabe.antraege_voll"), (9, antwort, None),
+                                                 (9, lambda e: e["antwort"]["antrag"], KENNUNG_AN(9)), (10, antwort, None),
+                                                 (10, lambda e: e["antwort"]["antrag"], KENNUNG_AN(10))]
+       + [(i, unveraendert, (True, SHA_VIELE)) for i in range(11)],
+       datei=vorgabe(inhalt=INHALT_VIELE), konten=VIELE, start_ms=START_MS)
 # Konto in der Ansicht der Admins (15.13): ein Fall je Richtung und die Zeile.
 fall_w("konto-admin-sieht", ["A12", "A27", "E3"],
        "ein Admin sieht in der Nachricht Einstellungen das Konto an der Stelle des Pseudonyms; sicht selbst liefert Pseudonyme",
@@ -2670,6 +3218,40 @@ KATALOG_PFLICHTEN = {
 }
 assert not set(KATALOG_PFLICHTEN) & set(KATALOG)
 KATALOG.update(copy.deepcopy(KATALOG_PFLICHTEN))  # Zeilen 24 bis 28 der Tabelle 15.1, in dieser Reihenfolge
+# Aufbewahrung des Protokolls (A103; Entscheid des Orchestrators, 17.12.2026; README Abschnitt 15.1.3): Zeile 33 der Tabelle 15.1,
+# Grenzen und Vorgabe wie der Block protokoll von Fassung 1 (Abschnitt 3.1). Nur die Firma setzt den Wert.
+_AUF = "protokoll.aufbewahrung_tage"
+KATALOG[_AUF] = {"bereich": "admin", "ebenen": ("firma",), "typ": ("ganzzahl", 0, 36500), "vorgabe": 365, "richtung": "nur_firma"}
+fall_s("aufbewahrung-nutzer-abgelehnt", ["A103", "A27", "A135"],
+       "ein Nutzer setzt protokoll.aufbewahrung_tage auf der Firma (nicht befugt), auf seiner Ebene (Ebene gesperrt) und im Bereich "
+       "nutzer (Bereich falsch); die Vorgabe 365 bleibt",
+       stand_lauf(),
+       [S(U, "admin", "firma", _AUF, 0), S(U, "admin", "nutzer", _AUF, 30), S(U, "nutzer", "nutzer", _AUF, 30), SI(U)],
+       [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.ebene_gesperrt"), (2, code, "ebenen.bereich_falsch"),
+        (3, feld(_AUF, "wert"), 365), (3, feld(_AUF, "herkunft"), "firma"),
+        (3, feld(_AUF, "aenderbar"), False), (3, feld(_AUF, "grund"), "nur_admin")])
+fall_s("aufbewahrung-gruppe-gesperrt", ["A103", "A26"],
+       "protokoll.aufbewahrung_tage steht nur auf der Firma: auf einer Gruppe und auf der Ebene einer Person ebenen.ebene_gesperrt, "
+       "auch für einen Admin und auch mit null",
+       stand_lauf(),
+       [S(ADM, "admin", "gruppe g-eins", _AUF, 30), S(ADM, "admin", "nutzer", _AUF, 30), S(ADM, "admin", "gruppe g-eins", _AUF, None)],
+       [(i, code, "ebenen.ebene_gesperrt") for i in range(3)])
+fall_s("aufbewahrung-admin-angenommen", ["A103", "A27", "A30"],
+       "ein Admin setzt die Aufbewahrung auf 30 Tage, dann auf 0 (nichts löschen); der Nutzer sieht den neuen Wert mit Herkunft "
+       "firma; mit null gilt wieder die Vorgabe 365",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _AUF, 30), SI(U), S(ADM, "admin", "firma", _AUF, 0), SI(ADM), S(ADM, "admin", "firma", _AUF, None),
+        SI(U)],
+       [(0, angenommen, True), (1, feld(_AUF, "wert"), 30), (1, feld(_AUF, "herkunft"), "firma"),
+        (1, feld(_AUF, "aenderbar"), False), (2, angenommen, True), (3, feld(_AUF, "wert"), 0),
+        (3, feld(_AUF, "aenderbar"), True), (3, feld(_AUF, "grund"), None), (4, angenommen, True), (5, feld(_AUF, "wert"), 365)])
+fall_s("aufbewahrung-ausser-grenze", ["A103"],
+       "die Aufbewahrung ausserhalb von 0 bis 36500 oder nicht als Ganzzahl: ebenen.wert_ungueltig; der Wert bleibt die Vorgabe",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _AUF, -1), S(ADM, "admin", "firma", _AUF, 36501), S(ADM, "admin", "firma", _AUF, "365"),
+        S(ADM, "admin", "firma", _AUF, 1.5), S(ADM, "admin", "firma", _AUF, 36500), SI(U)],
+       [(0, code, "ebenen.wert_ungueltig"), (1, code, "ebenen.wert_ungueltig"), (2, code, "ebenen.wert_ungueltig"),
+        (3, code, "ebenen.wert_ungueltig"), (4, angenommen, True), (5, feld(_AUF, "wert"), 36500)])
 ORTE = ("doku", "quelltext")
 KENNZ_MAX, PFLEGE_MAX, TEXT_MAX, ZWECK_MAX = 256, 512, 512, 256
 ARTEN_INVENTAR = ("route", "modell", "harness", "mcp")

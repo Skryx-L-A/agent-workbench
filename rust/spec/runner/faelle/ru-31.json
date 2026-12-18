@@ -1,0 +1,34 @@
+{
+ "fall": "RU-31",
+ "titel": "gültig genau 600000 ms",
+ "lage": {
+  "uhr_ms": 1765843201000,
+  "kopplung": {
+   "person": "ps_0123456789abcdef0123456789abcdef",
+   "geraet": "0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b",
+   "server_schluessel": "g6Who/b7n1QjODOgbEf0AyY6DyRS8i5sAUa0+uFH8Zs="
+  },
+  "gesehen": [],
+  "dienst": "verbunden",
+  "dienst_antwort": {
+   "gestartet": "s-1"
+  }
+ },
+ "nachricht": "{\"ablauf_ms\":1765843800000,\"art\":\"vergabe\",\"ausgestellt_ms\":1765843200000,\"fassung\":1,\"geraet\":\"0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b\",\"person\":\"ps_0123456789abcdef0123456789abcdef\",\"signatur\":\"OOoH+01bbQM+S+At5ExsSgCi9044C+5HdVLa493QtGn5Jfo5Jo6L2SZOLykBL+fqPZyCSos0i4V6o6RZe8p+AA==\",\"start\":{\"arbeitsordner\":\"/srv/beispiel/projekt\",\"fassung\":1,\"harness\":\"pi\",\"kunde\":null,\"modell\":\"qwen3:8b\",\"route\":\"lokal-intern\"},\"vergabe\":\"vg-1765843200000-7\"}",
+ "erwartet": {
+  "code": null,
+  "starten": {
+   "fassung": 1,
+   "harness": "pi",
+   "modell": "qwen3:8b",
+   "route": "lokal-intern",
+   "kunde": null,
+   "arbeitsordner": "/srv/beispiel/projekt"
+  },
+  "ausgang": {
+   "ergebnis": "gestartet",
+   "code": null,
+   "sitzung": "s-1"
+  }
+ }
+}

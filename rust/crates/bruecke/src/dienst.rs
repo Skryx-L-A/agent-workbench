@@ -21,8 +21,9 @@ const ART_ABLEHNUNG: u8 = 0x07;
 const ART_FEHLER: u8 = 0x08;
 /// The time for the answer of the service to a start.
 pub(crate) const DIENST_FRIST: Duration = Duration::from_secs(10);
-/// The largest frame the bridge reads from the service when it waits for the answer to a start.
-const MAX_RAHMEN: usize = 1_048_576;
+/// The largest frame the bridge reads from the service when it waits for the answer to a start (the limit of the crate `rahmen`).
+#[cfg(all(test, unix))]
+const MAX_RAHMEN: usize = ::rahmen::MAX_HINEIN;
 
 const DIENST: Abgelehnt = Abgelehnt {
     status: 502,
@@ -34,15 +35,8 @@ const ZEIT: Abgelehnt = Abgelehnt {
     grund: "dienst",
 };
 
-/// A frame: the kind and the payload.
-pub(crate) fn rahmen(art: u8, nutzlast: &[u8]) -> Vec<u8> {
-    let n = u32::try_from(nutzlast.len() + 1).unwrap_or(u32::MAX);
-    let mut aus = Vec::with_capacity(nutzlast.len() + 5);
-    aus.extend_from_slice(&n.to_be_bytes());
-    aus.push(art);
-    aus.extend_from_slice(nutzlast);
-    aus
-}
+/// A frame: the kind and the payload (the codec of the crate `rahmen`, one source with the service and the runner).
+pub(crate) use ::rahmen::rahmen;
 
 /// Connects to the service. No connection: 502.
 pub(crate) fn verbinden(pfad: &str) -> Result<UnixStream, Abgelehnt> {
@@ -52,20 +46,7 @@ pub(crate) fn verbinden(pfad: &str) -> Result<UnixStream, Abgelehnt> {
 /// Takes the next whole frame off the front of `buf`. `Ok(None)`: not complete yet. `Err`: a frame of size 0 or above the
 /// limit.
 fn rahmen_nehmen(buf: &mut Vec<u8>) -> Result<Option<(u8, Vec<u8>)>, ()> {
-    let Some(kopf) = buf.first_chunk::<4>() else {
-        return Ok(None);
-    };
-    let n = usize::try_from(u32::from_be_bytes(*kopf)).map_err(|_| ())?;
-    if n == 0 || n > MAX_RAHMEN {
-        return Err(());
-    }
-    if buf.len() < 4 + n {
-        return Ok(None);
-    }
-    let art = buf[4];
-    let nutzlast = buf[5..4 + n].to_vec();
-    buf.drain(..4 + n);
-    Ok(Some((art, nutzlast)))
+    ::rahmen::naechster(buf).map_err(|_| ())
 }
 
 /// `POST /starten`: sends the event `Starten` with the start structure (and the start identifier, if the page sent one) on a new
@@ -242,6 +223,27 @@ mod tests {
     fn a_frame_counts_the_kind_and_the_payload() {
         assert_eq!(rahmen(1, b"ab"), vec![0, 0, 0, 3, 1, b'a', b'b']);
         assert_eq!(rahmen(7, b""), vec![0, 0, 0, 1, 7]);
+    }
+
+    /// The service, the bridge and the runner build the same bytes: the table is spelled out by hand and the same in the crate
+    /// `rahmen` and in `dienst`.
+    #[test]
+    fn the_frame_bytes_are_the_same_as_those_of_the_service() {
+        let mittel = vec![b'm'; 300];
+        let gross = vec![b'g'; 70_000];
+        let faelle: [(u8, &[u8], [u8; 4]); 5] = [
+            (1, &b""[..], [0, 0, 0, 1]),
+            (6, &b"ab"[..], [0, 0, 0, 3]),
+            (0x11, &b""[..], [0, 0, 0, 1]),
+            (7, &mittel[..], [0, 0, 1, 45]),
+            (8, &gross[..], [0, 1, 0x11, 0x71]),
+        ];
+        for (art, nutzlast, kopf) in faelle {
+            let mut soll = kopf.to_vec();
+            soll.push(art);
+            soll.extend_from_slice(nutzlast);
+            assert_eq!(rahmen(art, nutzlast), soll, "art {art}");
+        }
     }
 
     #[test]

@@ -60,6 +60,78 @@
    ]
   },
   {
+   "name": "amend-ohne-kennzeichnung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/ohne.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "amend-mit-kennzeichnung",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "loeschen",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "umbenennen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/neu.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "verknuepft-ohne-kennzeichnung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/ohne.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "verknuepft-mit-kennzeichnung",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
    "name": "index-zaehlt",
    "rc": 0,
    "entscheidung": "erlaubt",
@@ -100,6 +172,23 @@
    "entscheidung": "abgelehnt",
    "code": "et.pflichten_ungueltig",
    "funde": []
+  },
+  {
+   "name": "sitzungspfad",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/ohne.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
   }
  ],
  "gemessen": [

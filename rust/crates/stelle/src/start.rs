@@ -3,7 +3,9 @@
 //! The crate `start` reads the request and the start file and checks them against the settings. This module
 //! maps the result to the code of the point and builds the values that may stand in a line.
 
-use ::start::{Modellklassen, Pfadform, Startform, lesen_anfrage_nach, lesen_datei_nach};
+use ::start::{
+    Modellklassen, Modellpaare, Pfadform, Startform, lesen_anfrage_nach, lesen_datei_nach,
+};
 use serde_json::{Map, Value};
 
 use crate::einstellungen::Einstellungen;
@@ -93,14 +95,16 @@ pub struct Abgelehnt {
     pub sicht: Box<Sicht>,
 }
 
-/// Checks a read start against the settings: stages 14 to 18 of contract 1, stage 16a with the entries `modellklassen`.
+/// Checks a read start against the settings: stages 14 to 18 of contract 1, stage 15b with the pairs `modellpaare`, stage 16a
+/// with the entries `modellklassen`.
 fn gegen_einstellungen<S: Startform>(
     start: &S,
     sitzung: Option<&str>,
     einstellungen: &Einstellungen,
     modellklassen: Modellklassen<'_>,
+    modellpaare: Modellpaare<'_>,
 ) -> Result<Start, Code> {
-    let route_art = ::start::pruefen_mit(start, &einstellungen.datei, modellklassen)?;
+    let route_art = ::start::pruefen_voll(start, &einstellungen.datei, modellklassen, modellpaare)?;
     Ok(Start {
         sitzung: sitzung.map(str::to_owned),
         harness: start.harness().to_owned(),
@@ -170,14 +174,39 @@ pub fn pruefen_mit_nach(
     modellklassen: Modellklassen<'_>,
     pfadform: Pfadform,
 ) -> Result<Start, Abgelehnt> {
+    pruefen_voll_nach(bytes, art, einstellungen, modellklassen, Ok(&[]), pfadform)
+}
+
+/// Like [`pruefen_mit_nach`], with the effective pairs of the admin for stage 15b (contract 1, stage 15b; `start::pruefen_voll`).
+/// The other forms check without pairs: a start with `berater` then never passes (safe default). This form also reads the
+/// cases of contract 1 that carry `modellpaare`.
+///
+/// # Errors
+/// As [`pruefen_mit_nach`]; a pair that breaks rule 10.3 gives `modellwahl.paar_ungueltig` or `modellwahl.paar_nicht_erlaubt`.
+pub fn pruefen_voll_nach(
+    bytes: &[u8],
+    art: Form,
+    einstellungen: &Einstellungen,
+    modellklassen: Modellklassen<'_>,
+    modellpaare: Modellpaare<'_>,
+    pfadform: Pfadform,
+) -> Result<Start, Abgelehnt> {
     let ergebnis = match art {
         Form::Anfrage => lesen_anfrage_nach(bytes, pfadform)
             .map_err(Code::from)
-            .and_then(|start| gegen_einstellungen(&start, None, einstellungen, modellklassen)),
+            .and_then(|start| {
+                gegen_einstellungen(&start, None, einstellungen, modellklassen, modellpaare)
+            }),
         Form::Datei => lesen_datei_nach(bytes, pfadform)
             .map_err(Code::from)
             .and_then(|start| {
-                gegen_einstellungen(&start, Some(start.sitzung()), einstellungen, modellklassen)
+                gegen_einstellungen(
+                    &start,
+                    Some(start.sitzung()),
+                    einstellungen,
+                    modellklassen,
+                    modellpaare,
+                )
             }),
     };
     ergebnis.map_err(|code| Abgelehnt {

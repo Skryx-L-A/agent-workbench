@@ -35,6 +35,36 @@
    "name": "b07",
    "rc": null,
    "code": "gate.push_no_verify"
+  },
+  {
+   "name": "b08",
+   "rc": null,
+   "code": "gate.push_no_verify"
+  },
+  {
+   "name": "b09",
+   "rc": null,
+   "code": "gate.push_no_verify"
+  },
+  {
+   "name": "b10",
+   "rc": null,
+   "code": "gate.push_no_verify"
+  },
+  {
+   "name": "b11",
+   "rc": null,
+   "code": "gate.push_no_verify"
+  },
+  {
+   "name": "b12",
+   "rc": null,
+   "code": "gate.push_no_verify"
+  },
+  {
+   "name": "b13",
+   "rc": null,
+   "code": "gate.push_no_verify"
   }
  ],
  "gemessen": []

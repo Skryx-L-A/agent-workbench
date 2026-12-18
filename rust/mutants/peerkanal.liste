@@ -30,12 +30,12 @@ gleichwertig re ^crates/peerkanal/src/vorgabe.rs:[0-9]+:[0-9]+: replace JobBezug
 
 # peerkanal, Unix side (27.11.2026): code that the Linux gate never compiles. In `src/lib.rs` the branches behind
 # `cfg(not(unix))` of `Server::anlegen_mit`, `verbinden` and `verbinden_ohne_hallo` (each `!cfg!(windows)`); in `src/unix.rs`
-# the function `messen` for macOS (`LOCAL_PEERCRED`, line 62) and for other Unix systems (line 77). Their 6 mutants are left
+# the function `messen` for macOS (`LOCAL_PEERCRED`, line 70) and for other Unix systems (line 85). Their 6 mutants are left
 # out; the macOS function runs in the tests on the Mac (the case of the own client and the case without a uid). One entry per
 # mutant, by line and column. alt: until 10.12.2026 these patterns stood in `.cargo/mutants.toml`.
 gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: delete ! in Server::anlegen_mit$
 gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: delete ! in verbinden$
 gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: delete ! in verbinden_ohne_hallo$
-gleichwertig re ^crates/peerkanal/src/unix.rs:63:5: replace messen -> Option<Gemessen> with None$
-gleichwertig re ^crates/peerkanal/src/unix.rs:63:5: replace messen -> Option<Gemessen> with Some\(Default::default\(\)\)$
-gleichwertig re ^crates/peerkanal/src/unix.rs:78:5: replace messen -> Option<Gemessen> with Some\(Default::default\(\)\)$
+gleichwertig re ^crates/peerkanal/src/unix.rs:71:5: replace messen -> Option<Gemessen> with None$
+gleichwertig re ^crates/peerkanal/src/unix.rs:71:5: replace messen -> Option<Gemessen> with Some\(Default::default\(\)\)$
+gleichwertig re ^crates/peerkanal/src/unix.rs:86:5: replace messen -> Option<Gemessen> with Some\(Default::default\(\)\)$

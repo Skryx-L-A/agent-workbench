@@ -2,7 +2,7 @@
  "schritte": [
   {
    "antwort": {
-    "code": "firmenvorgabe.ausser_leseklassen",
+    "code": "firmenvorgabe.admins_geaendert",
     "sha256": null
    },
    "datei": {
@@ -33,7 +33,7 @@
   },
   {
    "antwort": {
-    "code": "firmenvorgabe.ausser_leseklassen",
+    "code": "firmenvorgabe.admins_geaendert",
     "sha256": null
    },
    "datei": {

@@ -673,6 +673,310 @@ mod kreuz {
         );
         welt_leer(&w);
     }
+
+    // The receipt of the line of a fault (contract `dienst`, section 18, addendum of 11.12.2026; contract 1, "Zeile bei einem
+    // Scheitern"). Two places wait for it: the program itself when the fault comes before the holding process exists (case A), and
+    // the holding process when it comes after (case B). Both wait at most `QUITTUNG_FRIST` and end with the same code.
+
+    /// The longest the receipt may take when the service gives it: half of the time limit. The line of a fault is answered in the turn
+    /// the service reads it; the measured values are far below.
+    const QUITTUNG_RASCH: Duration = Duration::from_millis(2_500);
+
+    /// A `bwrap` that passes the test run of the profile and then takes away its own execute bit: the `exec` of the trampoline into it
+    /// fails (`69 lauf.harness_fehlt`, written by the trampoline through the holding process, so case B).
+    fn verschwindender_bwrap(w: &Welt) {
+        let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then chmod a-x \"$0\"; exit 0; fi\nexit 42\n";
+        datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
+    }
+
+    /// What a [`Gegenstelle`] saw: the bytes of the connection, the moment the first valid line was complete, and the moment the
+    /// connection ended.
+    struct Messung {
+        daten: Vec<u8>,
+        zeile_um: Instant,
+        ende_um: Instant,
+    }
+
+    impl Messung {
+        /// How long the other side of the connection waited after the line before it closed.
+        fn wartezeit(&self) -> Duration {
+            self.ende_um.saturating_duration_since(self.zeile_um)
+        }
+    }
+
+    /// A service of the test for the control runs: one connection on `m.sock` in the root of the world; it reads the line and, when
+    /// `quittieren` is set, gives the receipt of the contract, otherwise it reads and stays silent. It measures the time from the
+    /// complete line to the end of the connection, which is the time the program or the holding process waited.
+    struct Gegenstelle {
+        faden: std::thread::JoinHandle<Option<Messung>>,
+        pfad: PathBuf,
+    }
+
+    impl Gegenstelle {
+        fn neu(w: &Welt, quittieren: bool) -> Gegenstelle {
+            let pfad = w.wurzel.join("m.sock");
+            let hoerer = std::os::unix::net::UnixListener::bind(&pfad).expect("bind");
+            hoerer.set_nonblocking(true).expect("nonblocking");
+            let faden = std::thread::spawn(move || {
+                let ende = Instant::now() + Duration::from_secs(60);
+                let mut s = loop {
+                    match hoerer.accept() {
+                        Ok((s, _)) => break s,
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            if Instant::now() >= ende {
+                                return None;
+                            }
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => return None,
+                    }
+                };
+                s.set_nonblocking(false).ok()?;
+                s.set_read_timeout(Some(Duration::from_secs(60))).ok()?;
+                let mut daten = Vec::new();
+                let mut puffer = [0_u8; 256];
+                let mut zeile_um = None;
+                loop {
+                    match s.read(&mut puffer) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            daten.extend_from_slice(&puffer[..n]);
+                            if zeile_um.is_none() && lauf::meldezeile::zeile_gut(&daten) {
+                                zeile_um = Some(Instant::now());
+                                if quittieren {
+                                    let _ = s.write_all(lauf::meldezeile::QUITTUNG);
+                                }
+                            }
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(_) => return None,
+                    }
+                }
+                Some(Messung {
+                    daten,
+                    zeile_um: zeile_um?,
+                    ende_um: Instant::now(),
+                })
+            });
+            Gegenstelle { faden, pfad }
+        }
+
+        /// The arguments of the program with this service as the report.
+        fn args(&self, start: &[String]) -> Vec<String> {
+            let mut a = vec![
+                "--meldung".to_owned(),
+                self.pfad.to_string_lossy().into_owned(),
+            ];
+            a.extend_from_slice(start);
+            a
+        }
+
+        fn messung(self) -> Messung {
+            self.faden
+                .join()
+                .expect("thread")
+                .expect("a complete line and the end of the connection")
+        }
+    }
+
+    /// The moments of a case with the real service: the time from `Starten` to the end of the session, and, for case B, how long
+    /// the holding process lived after the session had ended.
+    struct Dienstmessung {
+        bis_beendet: Duration,
+        halter_danach: Duration,
+        eintrag: Value,
+    }
+
+    /// Case A with the real service: the start file loses its mode right before `werkbank-lauf` runs (the wrapper keeps the PID, so the
+    /// service still sees its child on the connection), so step 2 refuses with `66 lauf.datei_modus`; no holding process exists yet and
+    /// the program itself waits for the receipt.
+    fn dienst_fall_a() -> Dienstmessung {
+        let w = Welt::neu();
+        let _ = w.lokal();
+        schlafender_bwrap(&w);
+        let huelle = w.wurzel.join("lauf-ohne-modus");
+        let skript = format!(
+            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nchmod 0644 \"$last\"\nexec {} \"$@\"\n",
+            w.bin.join("werkbank-lauf").display()
+        );
+        datei(&huelle, skript.as_bytes(), 0o755);
+        let d = Dienst::starten(&w, &huelle);
+        let mut b = Betrachter::neu(&d.socket);
+        let anfang = Instant::now();
+        let id = starten(&mut b, &w);
+        let e = beendet(&mut b, &id);
+        let bis_beendet = anfang.elapsed();
+        drop(b);
+        drop(d);
+        welt_leer(&w);
+        Dienstmessung {
+            bis_beendet,
+            halter_danach: Duration::ZERO,
+            eintrag: e,
+        }
+    }
+
+    /// Case B with the real service: the `exec` of the starter fails after the hand-over, so the trampoline writes the line, the holding
+    /// process passes it on and waits for the receipt, and the program itself ends at once with 69.
+    fn dienst_fall_b() -> Dienstmessung {
+        let w = Welt::neu();
+        let _ = w.lokal();
+        verschwindender_bwrap(&w);
+        let d = Dienst::starten(&w, &w.bin.join("werkbank-lauf"));
+        let mut b = Betrachter::neu(&d.socket);
+        let anfang = Instant::now();
+        let id = starten(&mut b, &w);
+        let e = beendet(&mut b, &id);
+        let bis_beendet = anfang.elapsed();
+        // the session has ended: the holding process may still wait for its receipt
+        let danach = Instant::now();
+        let ende = danach + Duration::from_millis(HAENGESPERRE_MS);
+        while prozesse_unter(&w.wurzel)
+            .iter()
+            .any(|p| p.befehl.contains(" --halteprozess "))
+        {
+            assert!(Instant::now() < ende, "the holding process did not end");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let halter_danach = danach.elapsed();
+        drop(b);
+        drop(d);
+        welt_leer(&w);
+        Dienstmessung {
+            bis_beendet,
+            halter_danach,
+            eintrag: e,
+        }
+    }
+
+    /// Case A and B with a service of the test: runs the real `werkbank-lauf` of the world against `stelle` and returns what it did.
+    /// `fall` is `"a"` or `"b"`; the exit code and the line on standard error are checked here.
+    fn gegenstelle_fall(fall: &str, quittieren: bool) -> Messung {
+        let w = Welt::neu();
+        let (code, grund) = if fall == "a" {
+            (66, "lauf.datei_modus")
+        } else {
+            (69, "lauf.harness_fehlt")
+        };
+        let start = w.lokal();
+        if fall == "a" {
+            std::fs::set_permissions(w.startdatei(), std::fs::Permissions::from_mode(0o644))
+                .expect("mode");
+        } else {
+            verschwindender_bwrap(&w);
+        }
+        let stelle = Gegenstelle::neu(&w, quittieren);
+        let ergebnis = w.lauf(&stelle.args(&start), &[]);
+        assert_eq!(ergebnis.exit(), Some(code), "{fall}: the same code");
+        assert!(
+            ergebnis.stderr().starts_with(&format!("{grund}: ")),
+            "{fall}: {}",
+            ergebnis.stderr()
+        );
+        let m = stelle.messung();
+        assert_eq!(
+            String::from_utf8_lossy(&m.daten),
+            format!("{code} {grund}\n"),
+            "{fall}: exactly the line"
+        );
+        welt_leer(&w);
+        m
+    }
+
+    /// Case 6 (a, b): a fault before the holding process. The real service reads the line `66 lauf.datei_modus`, assigns it to the
+    /// start (the entry of the session in the list), and gives the receipt; the program ends with 66 well before the time limit. The time
+    /// is measured from `Starten` to the end of the session, so it is an upper bound of the wait: the start itself is in it.
+    pub fn fall_a_mit_dienst_quittung_vor_der_frist() {
+        let m = dienst_fall_a();
+        println!(
+            "messung A, echter Dienst: Starten bis beendet {:?}",
+            m.bis_beendet
+        );
+        assert_eq!(m.eintrag["code"], json!(66), "{}", m.eintrag);
+        assert_eq!(
+            m.eintrag["grund"],
+            json!("lauf.datei_modus"),
+            "{}",
+            m.eintrag
+        );
+        assert!(
+            m.bis_beendet < lauf::meldezeile::QUITTUNG_FRIST,
+            "with the receipt the program does not wait for the time limit: {:?}",
+            m.bis_beendet
+        );
+    }
+
+    /// Case 7 (a, b): a fault after the hand-over. The real service reads `69 lauf.harness_fehlt`, assigns it to the start, and gives the
+    /// receipt; the session ends before the time limit (the service takes the end of the session from the end of the connection, which
+    /// the holding process closes after the receipt), and the holding process is gone right after it.
+    pub fn fall_b_mit_dienst_quittung_halter_endet_rasch() {
+        let m = dienst_fall_b();
+        println!(
+            "messung B, echter Dienst: Starten bis beendet {:?}, Halter danach {:?}",
+            m.bis_beendet, m.halter_danach
+        );
+        // Measured with a service that gives no receipt: the session ends only when the holding process has closed the connection,
+        // so the end of the session comes after the time limit and `halter_danach` is near zero. The first check is the one that
+        // sees the missing receipt.
+        assert!(
+            m.bis_beendet < lauf::meldezeile::QUITTUNG_FRIST,
+            "with the receipt the session ends before the time limit: {:?}",
+            m.bis_beendet
+        );
+        assert_eq!(m.eintrag["code"], json!(69), "{}", m.eintrag);
+        assert_eq!(
+            m.eintrag["grund"],
+            json!("lauf.harness_fehlt"),
+            "{}",
+            m.eintrag
+        );
+        assert!(
+            m.halter_danach < QUITTUNG_RASCH,
+            "the holding process waited for the time limit: {:?}",
+            m.halter_danach
+        );
+    }
+
+    /// Case 8 (c): the same faults against a service that reads the line and stays silent. The program (A) and the holding process (B)
+    /// wait for the time limit, then end with the same code as with the receipt. Both are measured from the complete line to the end of
+    /// the connection.
+    pub fn gegenprobe_ohne_quittung_wartet_die_frist_ab() {
+        for fall in ["a", "b"] {
+            let m = gegenstelle_fall(fall, false);
+            println!(
+                "messung {fall}, stumme Gegenstelle: Zeile bis Ende der Verbindung {:?}",
+                m.wartezeit()
+            );
+            // the wait starts after the write of the line and the test reads the line a moment later
+            assert!(
+                m.wartezeit() + Duration::from_millis(500) >= lauf::meldezeile::QUITTUNG_FRIST,
+                "{fall}: without a receipt the wait lasts the time limit: {:?}",
+                m.wartezeit()
+            );
+            assert!(
+                m.wartezeit() < lauf::meldezeile::QUITTUNG_FRIST + Duration::from_secs(10),
+                "{fall}: and not much longer: {:?}",
+                m.wartezeit()
+            );
+        }
+    }
+
+    /// Case 9: the control of the control. The same service of the test with the receipt ends the wait at once, so case 8 measures the
+    /// receipt and not the speed of the machine.
+    pub fn kontrolle_gegenstelle_mit_quittung_endet_rasch() {
+        for fall in ["a", "b"] {
+            let m = gegenstelle_fall(fall, true);
+            println!(
+                "messung {fall}, quittierende Gegenstelle: Zeile bis Ende der Verbindung {:?}",
+                m.wartezeit()
+            );
+            assert!(
+                m.wartezeit() < QUITTUNG_RASCH,
+                "{fall}: with the receipt the wait ends at once: {:?}",
+                m.wartezeit()
+            );
+        }
+    }
 }
 
 #[cfg(all(feature = "pruefbau", target_os = "linux"))]
@@ -682,7 +986,23 @@ fn main() {
     if args.first().is_some_and(|a| a == "--exec") {
         std::process::exit(dienst::programm(&args));
     }
-    let faelle: [(&str, fn()); 5] = [
+    let faelle: [(&str, fn()); 9] = [
+        (
+            "fall_a_mit_dienst_quittung_vor_der_frist",
+            kreuz::fall_a_mit_dienst_quittung_vor_der_frist,
+        ),
+        (
+            "fall_b_mit_dienst_quittung_halter_endet_rasch",
+            kreuz::fall_b_mit_dienst_quittung_halter_endet_rasch,
+        ),
+        (
+            "gegenprobe_ohne_quittung_wartet_die_frist_ab",
+            kreuz::gegenprobe_ohne_quittung_wartet_die_frist_ab,
+        ),
+        (
+            "kontrolle_gegenstelle_mit_quittung_endet_rasch",
+            kreuz::kontrolle_gegenstelle_mit_quittung_endet_rasch,
+        ),
         ("der_start_gelingt", kreuz::der_start_gelingt),
         (
             "ein_fehler_vor_dem_starter_kommt_als_code_und_grund_an",

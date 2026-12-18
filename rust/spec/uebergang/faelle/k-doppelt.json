@@ -1,0 +1,26 @@
+{
+ "beschreibung": "Ein doppelter Schlüssel ist unlesbar (Exit 3).",
+ "form": "klassendatei",
+ "regel": [
+  "U1"
+ ],
+ "text": "{\"fassung\": 1, \"fassung\": 1, \"altklassen\": {}, \"ordner\": {}}",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

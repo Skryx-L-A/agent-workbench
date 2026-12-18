@@ -5,7 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::dienst::Dienst;
-use crate::ebenen::{Auftrag, Ebenen, Ergebnis, FELDER, Rueck, Schritt};
+use crate::ebenen::{Auftrag, Ebenen, Ergebnis, FELDER, Quelle, Rueck, Schritt};
 
 impl Dienst {
     /// The message `Einstellungen` of version 2 for viewer `nr` (15.10), with `t` like every message of the service.
@@ -73,8 +73,23 @@ impl Dienst {
         match self.ebenen.setzen(wer.as_deref(), e, wert_ps) {
             Schritt::Fertig(r) => self.ebenen_ergebnis(nr, &r, &vorher),
             Schritt::Helfer(ersetzen) => {
+                // DI-E2 point 3: after an answer without a code the thread reads the file again, with the check of the start
+                let quelle = self
+                    .cfg
+                    .lauf
+                    .as_ref()
+                    .and_then(|l| l.firmenvorgabe.clone())
+                    .map(|pfad| Quelle {
+                        pfad,
+                        eigner: crate::firmenvorgabe::eigner(self.cfg.pruefmodus),
+                        bekannt: self.ebenen.zuordnung.clone(),
+                    });
                 if let Some(f) = &self.vorgabe_faden
-                    && f.auftrag(Auftrag::Ersetzen { nr, ersetzen })
+                    && f.auftrag(Auftrag::Ersetzen {
+                        nr,
+                        ersetzen,
+                        quelle,
+                    })
                 {
                     self.ebenen_im_flug = Some(nr);
                 } else {
@@ -111,10 +126,11 @@ impl Dienst {
                     nr,
                     ersetzen,
                     ausgang,
+                    neu,
                 } => {
-                    // the state follows the file also when the sender is gone
+                    // the state follows the file also when the sender is gone; after a write it is the file read again
                     let vorher = self.sichten();
-                    let r = self.ebenen.helfer_ausgang(*ersetzen, &ausgang);
+                    let r = self.ebenen.nach_dem_helfer(*ersetzen, &ausgang, neu);
                     self.ebenen_ergebnis(nr, &r, &vorher);
                 }
             }
@@ -123,7 +139,7 @@ impl Dienst {
     }
 
     /// The line on stderr (only pseudonyms and checksums, 15.6), the refusal to the sender, or a new `Einstellungen` to every viewer
-    /// whose view changed (15.9).
+    /// whose view changed (15.9). After a reload (DI-E2 point 3) the views are those of the file read again.
     fn ebenen_ergebnis(&mut self, nr: u64, r: &Ergebnis, vorher: &[(u64, Value)]) {
         if let Some(z) = &r.zeile {
             use std::io::Write;

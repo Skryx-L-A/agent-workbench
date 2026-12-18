@@ -639,8 +639,27 @@ fn ende_abwarten(
     }
 }
 
+/// The starter in a job of its own that only this program holds; dropping it ends every process of the job.
+pub enum Starter {
+    /// Without a channel (`winsys::im_job_starten`).
+    Job(winsys::HilfsJob),
+    /// With the channel of the mark of `pi` (`winsys::im_job_starten_mit_kanal`).
+    Kanal(winsys::KanalJob),
+}
+
+impl Starter {
+    /// The id of the process of the starter.
+    #[cfg(test)]
+    fn id(&mut self) -> u32 {
+        match self {
+            Starter::Job(j) => j.kind().id(),
+            Starter::Kanal(j) => j.id(),
+        }
+    }
+}
+
 impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
-    type Starter = winsys::HilfsJob;
+    type Starter = Starter;
 
     /// The starter in a job of its own that only this program holds (`winsys::im_job_starten`): suspended, laid into the job,
     /// checked, then on. Its standard handles stay those of this program.
@@ -649,35 +668,56 @@ impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
         argv: &[String],
         ordner: &Path,
         umgebung: &[(String, String)],
-    ) -> Option<winsys::HilfsJob> {
-        let mut befehl = crate::ablauf_win::uebergabe::starter_befehl(argv, ordner, umgebung)?;
-        winsys::im_job_starten(&mut befehl).ok()
+        marke: Option<&str>,
+    ) -> Option<Starter> {
+        use crate::ablauf_win::uebergabe::{MARKE_VARIABLE, starter_befehl};
+        // only `winsys::im_job_starten_mit_kanal` knows the list of the inherited handles; without a mark the start stays as it was
+        if let Some(wert) = marke {
+            let wert = wert.as_bytes();
+            return winsys::im_job_starten_mit_kanal(argv, ordner, umgebung, MARKE_VARIABLE, wert)
+                .ok()
+                .map(Starter::Kanal);
+        }
+        let mut befehl = starter_befehl(argv, ordner, umgebung)?;
+        winsys::im_job_starten(&mut befehl).ok().map(Starter::Job)
     }
 
     /// Waits for the starter, then drops its job: what is left in it ends.
-    fn starter_warten(&self, mut starter: winsys::HilfsJob) -> Option<i32> {
-        starter.kind().wait().ok()?.code()
+    fn starter_warten(&self, mut starter: Starter) -> Option<i32> {
+        match &mut starter {
+            Starter::Job(j) => j.kind().wait().ok()?.code(),
+            Starter::Kanal(j) => j.warten(),
+        }
     }
 
     fn marke_abwarten(&self, pfad: &Path, wert: &str, frist: std::time::Duration) -> bool {
         marke_abwarten(pfad, wert, frist)
     }
 
-    fn starter_beenden(&self, starter: &mut winsys::HilfsJob) {
-        let _ = starter.kind().kill();
+    fn starter_beenden(&self, starter: &mut Starter) {
+        match starter {
+            Starter::Job(j) => {
+                let _ = j.kind().kill();
+            }
+            Starter::Kanal(j) => j.beenden(),
+        }
     }
 }
 
 // ---- Step 6d, the grants, and the places of step 8 ----------------------------------------------------------------------------
 
 /// The fault of step 6d for an error of the grants (decision of the orchestrator, 11.12.2026): 69 `lauf.programmordner_gesperrt` for
-/// a program folder the container may not use, 69 `lauf.einschluss_fehlt` for every other error; both with the step
-/// `6d.freigabe` and, for `winsys::Fehler::Os`, its number.
+/// a program folder the container may not use, 69 `lauf.eltern_ohne_eintrag` for a parent of a project root outside the
+/// profiles without the entry of the capability that the person may not write (Entscheid des Orchestrators, 15.12.2026), 69
+/// `lauf.einschluss_fehlt` for every other error; each with the step `6d.freigabe` and, for `winsys::Fehler::Os`, its number.
 fn freigabe_fehler_von(f: winsys::Fehler) -> crate::fehler::Fehler {
     use crate::fehler::{Fehler, Schritt};
     match f {
         winsys::Fehler::NichtFreigegeben => {
             Fehler::ProgrammordnerGesperrt.im_schritt(Schritt::Freigabe)
+        }
+        winsys::Fehler::ElternOhneEintrag => {
+            Fehler::ElternOhneEintrag.im_schritt(Schritt::Freigabe)
         }
         winsys::Fehler::Os(n) => {
             Fehler::EinschlussFehlt.mit_ursache(Schritt::Freigabe, Some(n.cast_unsigned()))
@@ -773,6 +813,22 @@ impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
     fn rest_melden(&self, pfad: &Path) {
         let zeile = crate::ablauf_win::sitzung::rest_zeile(pfad);
         let _ = std::io::Write::write_all(&mut std::io::stderr(), zeile.as_bytes());
+    }
+
+    fn gespraech_da(&self, pfad: &Path) -> bool {
+        eintrag_da(pfad)
+    }
+
+    fn gespraech_verschieben(&self, von: &Path, nach: &Path) -> bool {
+        winsys::eigen_verschieben(von, nach).is_ok()
+    }
+
+    fn gespraech_freigeben(&self, pfad: &Path, sid: Option<&str>) -> bool {
+        // a SID out of form never means "without a container"
+        match sid.map(winsys::Sid::aus_text).transpose() {
+            Ok(s) => winsys::eigen_baum_freigeben(pfad, s.as_ref()).is_ok(),
+            Err(_) => false,
+        }
     }
 }
 
@@ -1006,6 +1062,27 @@ impl crate::ablauf_win::modellweg::AusgangSystem for Echt {
     fn eintraege(&self, pfad: &Path) -> Option<Vec<String>> {
         eintraege(pfad)
     }
+
+    fn bestand(&self, pfad: &Path) -> crate::ablauf_win::modellweg::Bestand {
+        bestand(pfad)
+    }
+}
+
+/// What stands at `pfad`, for the replacement of the copy of the CA (`AusgangSystem::bestand`): the entry is opened without
+/// following a reparse point and judged on the open handle (`winsys::ungefolgt_oeffnen` with `Art::Datei`: no reparse point, a file
+/// on a disk, not redirected on its way), and its owner must be the own user. Nothing standing there is `Keiner`; every other
+/// answer, also an entry that cannot be opened or read, is `Anderes`, so the copy then stays and the start ends with 69. The handle
+/// is closed again before the caller removes the file.
+fn bestand(pfad: &Path) -> crate::ablauf_win::modellweg::Bestand {
+    use crate::ablauf_win::modellweg::Bestand;
+    match winsys::ungefolgt_oeffnen(pfad, winsys::Art::Datei) {
+        Ok(griff) => match (winsys::deskriptor(&griff), winsys::eigene_sid()) {
+            (Ok(d), Ok(eigen)) if d.besitzer == eigen => Bestand::EigeneDatei,
+            _ => Bestand::Anderes,
+        },
+        Err(winsys::Fehler::Fehlt) => Bestand::Keiner,
+        Err(_) => Bestand::Anderes,
+    }
 }
 
 /// The names of the entries of the folder `pfad` that are Unicode, without `.` and `..`; `None` when the folder or an entry
@@ -1094,6 +1171,10 @@ mod tests_6d {
             (
                 W::Os(5),
                 "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6d.freigabe, os=5)\n",
+            ),
+            (
+                W::ElternOhneEintrag,
+                "lauf.eltern_ohne_eintrag: Elternordner einer Projektwurzel ohne Eintrag (schritt=6d.freigabe)\nlauf.eltern_hinweis: Admin: wb laufordner anlegen erneut\n",
             ),
             (
                 W::Zurueckgelesen,
@@ -1250,6 +1331,8 @@ mod tests {
         }
     }
 }
+
+pub mod git;
 
 #[cfg(test)]
 mod tests_gespraech;

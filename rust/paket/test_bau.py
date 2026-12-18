@@ -202,6 +202,84 @@ class Bau(unittest.TestCase):
         depends = [z for z in lesen(os.path.join(self.stufe, "DEBIAN", "control")).split("\n") if z.startswith("Depends:")][0]
         self.assertEqual(depends.count("libssl3t64"), 1)
 
+    def test_the_control_file_names_git(self):
+        # contract paket, "Steuerdatei", addendum 16.12.2026: git (>= 1:2.45) exactly once
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        depends = [z for z in lesen(os.path.join(self.stufe, "DEBIAN", "control")).split("\n") if z.startswith("Depends:")][0]
+        eintraege = [d.strip() for d in depends[len("Depends:"):].split(",")]
+        self.assertEqual([d for d in eintraege if d.split(" ")[0] == "git"], ["git (>= 1:2.45)"])
+        # counter-check: the check of the build is red for every other form
+        bau = bau_modul()
+        self.assertTrue(bau.git_abhaengigkeit_da("python3, git (>= 1:2.45), debconf"))
+        for falsch in ("python3, debconf", "python3, git", "git (>= 1:2.44)", "git (>= 1:2.45) | git-neu", "git (>= 1:2.45), git",
+                       "gitk (>= 1:2.45)", "git (>= 2.45)", ""):
+            self.assertFalse(bau.git_abhaengigkeit_da(falsch), falsch)
+        self.assertTrue(bau.git_abhaengigkeit_da("gitk, git (>= 1:2.45)"), "another package whose name starts with git is not git")
+
+    def link_baum(self, extra=""):
+        """The synthetic list with the line of wb-export-tor (and `extra`), the program as a small script and its bill of materials."""
+        with open(os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt"), "w", encoding="utf-8") as f:
+            f.write(LISTE + "programm usr/lib/werkbank/wb-export-tor bin:exporttor:wb-export-tor\n" + extra)
+        with open(os.path.join(self.bindir, "wb-export-tor"), "w", encoding="ascii") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        with open(os.path.join(self.rust, "sbom", "exporttor.cdx.json"), "w", encoding="ascii") as f:
+            json.dump(SBOM, f)
+
+    def test_the_link_of_wb_export_tor(self):
+        # contract paket, "Hookordner des Ausfuhrtors", "Programm im PATH": usr/bin/wb-export-tor -> /usr/lib/werkbank/wb-export-tor
+        self.link_baum()
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        link = os.path.join(self.stufe, "usr", "bin", "wb-export-tor")
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.readlink(link), "/usr/lib/werkbank/wb-export-tor")
+        self.assertTrue(os.path.isfile(os.path.join(self.stufe, "usr", "lib", "werkbank", "wb-export-tor")))
+        manifest = json.loads(lesen(os.path.join(self.stufe, "usr", "share", "werkbank", "manifest.json")))
+        pfade = [d["pfad"] for d in manifest["dateien"]]
+        self.assertIn("usr/lib/werkbank/wb-export-tor", pfade)
+        self.assertNotIn("usr/bin/wb-export-tor", pfade, "a link is no file of the manifest")
+        bericht = json.loads(lesen(os.path.join(self.ausgabe, "werkbank_0.1.0~geruest_amd64.bericht.json")))
+        self.assertEqual(bericht["verweise"], ["usr/bin/wb-export-tor -> /usr/lib/werkbank/wb-export-tor"])
+        # the deb as dpkg-deb --root-owner-group writes it: the link is a symlink entry of root/root, and the gate after dpkg-deb is green
+        deb = os.path.join(self.wurzel, "werkbank.deb")
+        wie_dpkg_deb(self.stufe, deb)
+        bau = bau_modul()
+        with open(deb, "rb") as f:
+            glied = bau.daten_glied(bau.ar_lesen(f.read()))
+        koepfe = {p: m for p, m, _ in bau.tar_koepfe(bau.entpacken(glied[1], glied[2]))}
+        m = koepfe["usr/bin/wb-export-tor"]
+        self.assertEqual((m.issym(), m.linkname, m.uid, m.gid, m.uname, m.gname), (True, "/usr/lib/werkbank/wb-export-tor", 0, 0, "root", "root"))
+        t = subprocess.run([sys.executable, "-I", BAU, "deb-tor", "--rust", RUST, "--deb", deb, "--schritt", "1"],
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(t.returncode, 0, t.stderr)
+        # counter-check: a link entry that does not belong to root is red at the gate
+        wie_dpkg_deb(self.stufe, deb, koepfe={"usr/bin/wb-export-tor": {"uid": 1000, "uname": "n"}})
+        t = subprocess.run([sys.executable, "-I", BAU, "deb-tor", "--rust", RUST, "--deb", deb, "--schritt", "1"],
+                           capture_output=True, text=True, check=False)
+        self.assertEqual((t.returncode, t.stderr.split(":")[0]), (65, "paket.deb_setgid"), t.stderr)
+
+    def test_without_the_program_there_is_no_link(self):
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.lexists(os.path.join(self.stufe, "usr", "bin", "wb-export-tor")))
+        bericht = json.loads(lesen(os.path.join(self.ausgabe, "werkbank_0.1.0~geruest_amd64.bericht.json")))
+        self.assertEqual(bericht["verweise"], [])
+
+    def test_an_entry_at_the_place_of_the_link_stops_the_build(self):
+        self.link_baum("programm usr/bin/wb-export-tor bin:werkbank-pruefen:werkbank-pruefen\n")
+        r = self.stufen("--geruest")
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.verweis_belegt"), r.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.stufe, "usr", "bin", "wb-export-tor")))
+        self.assertFalse(os.path.islink(os.path.join(self.stufe, "usr", "bin", "wb-export-tor")))
+
+    def test_a_foreign_link_in_the_tree_stays_red_at_stage_9(self):
+        # only the links of VERWEISE leave the check of the modes; the mode of any other link counts (Linux: 0777, red)
+        bau = bau_modul()
+        self.assertTrue(bau.verweis_erlaubt("usr/bin/wb-export-tor", "/usr/lib/werkbank/wb-export-tor"))
+        self.assertFalse(bau.verweis_erlaubt("usr/bin/wb-export-tor", "/tmp/wb-export-tor"))
+        self.assertFalse(bau.verweis_erlaubt("usr/bin/git", "/usr/lib/werkbank/wb-export-tor"))
+
     def test_a_foreign_line_without_a_passed_check_stops_the_build_before_anything_is_staged(self):
         liste = os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt")
         for zeile in (f"programm lib/x/x.exe fremd:x:1.0:{SHA_A}\n", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A}\n", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A[:-1]}\n"):
@@ -531,16 +609,26 @@ class Bau(unittest.TestCase):
         self.assertIn(("programm", "usr/lib/werkbank/werkbank-lauf", "bin:lauf:werkbank-lauf"), positiv)
         self.assertEqual(sorted(referenz.STATISCH),
                          ["usr/lib/werkbank/einschluss-weiter", "usr/lib/werkbank/such-mcp", "usr/lib/werkbank/werkbank-einschluss",
-                          "usr/lib/werkbank/werkbank-gate"])
+                          "usr/lib/werkbank/werkbank-gate", "usr/lib/werkbank/werkbank-zelle"])
         self.assertIn(("programm", "usr/lib/werkbank/such-mcp", "bin:such-mcp:such-mcp"), positiv)
         self.assertIn(("programm", "usr/lib/werkbank/werkbank-gate", "bin:gate:wb-gate"), positiv)
+        self.assertIn(("programm", "usr/lib/werkbank/werkbank-zelle", "bin:einschluss:werkbank-zelle"), positiv)
         self.assertIn("etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss", ziele)
         self.assertFalse([z for z in ziele if z.endswith("werkbank-lauf") and z.startswith("etc/")])
         self.assertFalse([z for z in ziele if "test_werkbank_probelauf" in z])
         self.assertIsNone(referenz.profil_code({"text": lesen(PROFIL)}))
         self.assertIn(("programm", "usr/bin/werkbank-ca-zulassung", "datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung"), positiv)
         self.assertIn(("programm", "usr/bin/werkbank-gateway", "bin:lauf:werkbank-gateway"), positiv)
-        for skript in ("preinst", "postinst", "prerm", "postrm", "config", "werkbank-ca-zulassung"):
+        # the program wb (wb vorgabe setzen zielrepo of the admin, decision of the orchestrator, 16.12.2026): exactly one line, at
+        # usr/bin, from the crate werkbank-pruefen; no second place
+        self.assertEqual([z for z in positiv if z[2] == "bin:werkbank-pruefen:wb"], [("programm", "usr/bin/wb", "bin:werkbank-pruefen:wb")])
+        # contract paket, "Hook pre-push und wb-export-tor": the export gate at its fixed path and the hook that calls it
+        self.assertIn(("programm", "usr/lib/werkbank/wb-export-tor", "bin:exporttor:wb-export-tor"), positiv)
+        self.assertIn(("programm", "usr/lib/werkbank/hook/pre-push", "datei:paket/ubuntu-26.04-x64/pre-push"), positiv)
+        # contract paket, "Hookordner des Ausfuhrtors": the template of pre-commit; the link usr/bin/wb-export-tor is no line of the list
+        self.assertIn(("programm", "usr/lib/werkbank/hook/pre-commit", "datei:paket/ubuntu-26.04-x64/pre-commit"), positiv)
+        self.assertNotIn("usr/bin/wb-export-tor", ziele)
+        for skript in ("preinst", "postinst", "prerm", "postrm", "config", "werkbank-ca-zulassung", "pre-push", "pre-commit"):
             r = subprocess.run(["sh", "-n", os.path.join(ordner, skript)], capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
 
@@ -901,7 +989,15 @@ class LaufJson(unittest.TestCase):
             if fall["nutzer"] is None:
                 continue  # postinst never calls the block without a user (step 1)
             with tempfile.TemporaryDirectory() as t:
-                self.assertEqual(self.lauf(t, fall), erw["datei"], n)
+                o = self.lauf(t, fall)
+                # `ausfuhrtor` (contract paket, "Hookordner des Ausfuhrtors") is not in the reference yet (OPEN 64 a): checked on its own,
+                # the other fields against the reference; a case without a file writes no lauf.json at all
+                if erw["datei"] is None:
+                    self.assertIsNone(o, n)
+                else:
+                    self.assertEqual(o.pop("ausfuhrtor"), {"hookordner": f"/var/lib/werkbank/ausfuhrtor/{fall['uid']}"}, n)
+                    self.assertNotIn("ausfuhrtor", erw["datei"], n)
+                    self.assertEqual(o, erw["datei"], n)
                 # a refused program folder never stops postinst: the script goes on (WEITER), the state file and the journal lines are those of the case
                 self.assertIn("WEITER", self.stdout, n)
                 self.assertEqual(self.zustand, erw.get("abgelehnt_datei"), n)
@@ -918,9 +1014,31 @@ class LaufJson(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             o = self.lauf(t, {"nutzer": "n", "uid": 1, "heim": "/srv/h/n", "harness": {"pi": {"programm": "/opt/pi/pi", "node": None}}})
         self.assertEqual(sorted(o), sorted(["fassung", "einstellungen", "vault", "protokoll", "zustand", "laufzeit", "sitzungen", "gespraeche", "heim", "path",
-                                            "programme", "harness", "programmordner", "schluessel", "ca_zulassung"]))
+                                            "programme", "harness", "programmordner", "schluessel", "ca_zulassung", "ausfuhrtor"]))
         self.assertEqual(sorted(o["programme"]), ["kind", "modellweg", "rangkern", "such_mcp", "weiter"])
         self.assertEqual(o["ca_zulassung"], "offen")
+        self.assertEqual(o["ausfuhrtor"], {"hookordner": "/var/lib/werkbank/ausfuhrtor/1"})
+
+    def test_lauf_json_names_the_hook_folder_always(self):
+        """`ausfuhrtor` (contract paket, "Hookordner des Ausfuhrtors") is the last field, by the uid, in every run: also when the folder
+        is missing (the block never looks at it), and also when the old file had no such field or another value."""
+        for uid, vorher in ((1000, None), (4294967294, None), (0, None), (1000, "zugelassen")):
+            with self.subTest(uid=uid, vorher=vorher), tempfile.TemporaryDirectory() as t:
+                lage = {"nutzer": "n", "uid": uid, "heim": "/srv/h/n"}
+                if vorher:
+                    lage["vorher"] = vorher
+                o = self.lauf(t, lage)
+                self.assertEqual(list(o)[-1], "ausfuhrtor")
+                self.assertEqual(o["ausfuhrtor"], {"hookordner": f"/var/lib/werkbank/ausfuhrtor/{uid}"})
+                self.assertFalse(os.path.exists(os.path.join(os.path.realpath(t), "var/lib/werkbank/ausfuhrtor")), "the block makes no folder")
+        # counter-check: an earlier file with another hook folder does not survive
+        with tempfile.TemporaryDirectory() as t:
+            etc = os.path.join(os.path.realpath(t), "etc/werkbank")
+            os.makedirs(etc)
+            with open(os.path.join(etc, "lauf.json"), "w", encoding="utf-8") as d:
+                d.write('{"fassung":1,"ca_zulassung":"offen","ausfuhrtor":{"hookordner":"/tmp/x"}}\n')
+            o = self.lauf(t, {"nutzer": "n", "uid": 7, "heim": "/srv/h/n"})
+            self.assertEqual(o["ausfuhrtor"], {"hookordner": "/var/lib/werkbank/ausfuhrtor/7"})
 
     def test_the_folder_of_the_conversations_lies_in_the_state_folder_by_the_name_of_the_user(self):
         """`gespraeche` of lauf.json is `<zustand>/gespraeche` (by the name like `einstellungen`, not by the uid; contract start, "Ablage des Gesprächs"), for every user."""
@@ -1523,7 +1641,7 @@ class DienstJson(unittest.TestCase):
                         d.write(text)
             journal = os.path.join(t, "journal")
             kopf = (f"logger() {{ printf '%s\\n' \"$*\" >> {shlex.quote(journal)}; }}\n" + LaufJson.log + 'install() { while [ $# -gt 0 ]; do case "$1" in -d) ;; -m) m=$2; shift ;; -o|-g) shift ;; *) l=$1 ;; esac; shift; done; mkdir -p "$l"; chmod "$m" "$l"; }\n'
-                    "chown() { :; }\n" f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\n")
+                    "chown() { :; }\n" f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\nAGENTEN=/var/lib/werkbank-agenten\n")
             werte = f"nutzer={shlex.quote(nutzer)}\nuid={uid}\n"
             r = subprocess.run(["sh", "-c", kopf + self.block + werte + "dk_schreiben kern.json && dk_schreiben bruecke.json"], capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -1574,6 +1692,72 @@ class DienstJson(unittest.TestCase):
         self.assertEqual(os.path.dirname(o["bruecke"]["token_datei"]), o["kern"]["socket"]["ordner"])
         self.assertEqual(os.path.dirname(o["bruecke"]["port_datei"]), o["kern"]["socket"]["ordner"])
 
+    def test_kern_json_carries_the_local_way_of_the_app_window(self):
+        """Local way of the app window, case 1 (contract dienst, DI-L11 point 1; Entscheid des Orchestrators, 16.12.2026): kern.json carries exactly
+        `lokal` = {"kanal": "fenster"} on the top level, for every user; the socket `<kanal>.sock` is not `socket.name`."""
+        for nutzer, uid in (("nutzer1", 1000), ("anna-b", 1234), ("n", 4294967294), ("a" * 32, 1000), ("n", 0)):
+            with self.subTest(nutzer=nutzer, uid=uid):
+                kern = self.schreiben(nutzer, uid)["kern"]
+                self.assertEqual(kern["lokal"], {"kanal": "fenster"})
+                self.assertEqual(kern["lokal"], self.ref.dienstkonfig({"nutzer": nutzer, "uid": uid})["kern"]["lokal"])
+                self.assertRegex(kern["lokal"]["kanal"], self.ref.LOKAL_KANAL_FORM)
+                self.assertNotEqual(kern["lokal"]["kanal"] + ".sock", kern["socket"]["name"])
+                self.assertNotIn("lokal", kern["lauf"], "the key of the model path in lauf.json is another key")
+        # counter checks: a block without the line, or with the name of the socket of the service, differs from the reference
+        zeile = """    printf '"lokal":{"kanal":"fenster"},'\n"""
+        self.assertEqual(self.block.count(zeile), 1)
+        soll = self.ref.dienstkonfig({"nutzer": "nutzer1", "uid": 1000})
+        for falsch in ("", zeile.replace("fenster", "dienst")):
+            with self.subTest(falsch=falsch):
+                self.block = DienstJson.block.replace(zeile, falsch)
+                try:
+                    o = self.schreiben("nutzer1", 1000)
+                finally:
+                    del self.block
+                self.assertNotEqual(o, soll)
+                if falsch:
+                    self.assertEqual(o["kern"]["lokal"]["kanal"] + ".sock", o["kern"]["socket"]["name"], "the counter check reaches the rule of pruefen.py")
+
+    def test_the_socket_of_the_local_way_is_short_for_the_largest_uid(self):
+        """Local way of the app window, case 2: `<socket.ordner>/fenster.sock` has 42 bytes for the uid 4294967294 (limit 100, DI-L11 point 1)."""
+        kern = self.schreiben("n", 4294967294)["kern"]
+        pfad = kern["socket"]["ordner"] + "/" + kern["lokal"]["kanal"] + ".sock"
+        self.assertEqual(pfad, "/run/user/4294967294/werkbank/fenster.sock")
+        self.assertEqual(len(pfad), 42)
+        self.assertEqual(len(pfad), self.ref.dienstkonfig_lokal_laenge(4294967294))
+        self.assertLessEqual(len(pfad), self.ref.SOCKET_PFAD_MAX)
+        # counter check: a folder of 88 bytes before fenster.sock passes the limit
+        self.assertGreater(len("/" + "o" * 87 + "/fenster.sock"), self.ref.SOCKET_PFAD_MAX)
+
+    def test_step_3a_writes_the_local_way_again_through_the_same_text(self):
+        """Local way of the app window, case 3: step 2b and step 3a both write kern.json through `dk_kern_text`, which holds the key once."""
+        anfang = self.block.index("dk_kern_text() {")
+        ende = self.block.index("\n}\n", anfang)
+        self.assertIn('"lokal":{"kanal":"fenster"}', self.block[anfang:ende])
+        self.assertEqual(self.block.count('"lokal":'), 1)
+        self.assertEqual(self.block.count("dk_schreiben kern.json"), 2)
+
+    def test_without_a_user_or_a_number_there_is_no_file_and_no_local_way(self):
+        """Local way of the app window, case 4: `dienst_json` writes nothing for a user without a number (the reference gives None)."""
+        with tempfile.TemporaryDirectory() as t0:
+            etc = os.path.join(os.path.realpath(t0), "etc/werkbank")
+            os.makedirs(etc)
+            kopf = (LaufJson.log + "chown() { :; }\n" f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\n")
+            r = subprocess.run(["sh", "-c", kopf + self.block + "nutzer=wb-kein-konto-l11\ndienst_json"], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(os.listdir(etc), [])
+        self.assertIsNone(self.ref.dienstkonfig({"nutzer": "", "uid": 1000}))
+        self.assertIsNone(self.ref.dienstkonfig({"nutzer": "n", "uid": None}))
+
+    def test_the_local_way_is_no_admin_field(self):
+        """Local way of the app window, case 5: an administrator's own `lokal` in an old kern.json is replaced by the fixed value at the next installation."""
+        for alt in ('{"lokal":{"kanal":"x"}}', '{"lokal":{"kanal":"dienst"},"lauf":{"groesse":[200,50]}}', '{"lokal":null}'):
+            with self.subTest(alt=alt):
+                kern = self.schreiben("n", 1000, alt)["kern"]
+                self.assertEqual(kern["lokal"], {"kanal": "fenster"})
+        self.assertEqual(self.schreiben("n", 1000, '{"lokal":{"kanal":"x"},"lauf":{"groesse":[200,50]}}')["kern"]["lauf"]["groesse"], [200, 50],
+                         "the admin field next to it keeps its value")
+
     def test_the_environment_of_the_sessions_is_term_only_and_holds_no_tls_variable(self):
         env = self.schreiben("nutzer1", 1000)["kern"]["lauf"]["env"]
         self.assertEqual(env, {"TERM": "xterm-256color"})
@@ -1615,7 +1799,7 @@ class DienstJson(unittest.TestCase):
                 self.assertEqual(kern["laufzeit"], gelesen["laufzeit"])
                 self.assertEqual(kern["laufzeit"], f"/var/lib/werkbank/l/{uid}")
                 self.assertNotEqual(kern["ziellisten"], kern["sitzungen"])
-                self.assertEqual(sorted(kern), ["bestand", "einstellungen", "env", "gespraeche", "groesse", "laufzeit", "marker_datei", "marker_ordner", "programm", "sitzungen", "ziellisten"])
+                self.assertEqual(sorted(kern), ["agenten", "bestand", "einstellungen", "env", "gespraeche", "groesse", "laufzeit", "marker_datei", "marker_ordner", "programm", "sitzungen", "ziellisten"])
 
     def test_kern_json_carries_the_file_of_the_session_list_by_the_name_of_the_user(self):
         """`lauf.bestand` of kern.json is $DATEN/<nutzer>/dienst/bestand.json (by the name like `lauf.einstellungen`, not by the uid), for every user, also after an update of an old file."""
@@ -1644,6 +1828,21 @@ class DienstJson(unittest.TestCase):
                 self.assertEqual(self.ref.dienstkonfig({"nutzer": nutzer, "uid": uid})["kern"]["lauf"]["gespraeche"], kern["gespraeche"])
         kern = self.schreiben("n", 1000, '{"lauf":{"groesse":[200,50]}}')["kern"]["lauf"]
         self.assertEqual(kern["gespraeche"], "/var/lib/werkbank/n/gespraeche", "an update replaces an old file that lacks the key")
+
+    def test_kern_json_carries_the_folder_of_the_agents_outside_the_data_area_by_the_name_of_the_user(self):
+        """`lauf.agenten` of kern.json is /var/lib/werkbank-agenten/<nutzer> (by the name, not by the uid): outside $DATEN (the enclosure protects it) and overlapping no other place of kern.json; also after an update of an old file."""
+        for nutzer, uid in (("nutzer1", 1000), ("anna-b", 1234), ("n", 4294967294), ("a" * 32, 1000), ("n", 0)):
+            with self.subTest(nutzer=nutzer, uid=uid):
+                kern = self.schreiben(nutzer, uid)["kern"]["lauf"]
+                self.assertEqual(kern["agenten"], f"/var/lib/werkbank-agenten/{nutzer}")
+                self.assertEqual(self.ref.dienstkonfig({"nutzer": nutzer, "uid": uid})["kern"]["lauf"]["agenten"], kern["agenten"])
+                self.assertFalse((kern["agenten"] + "/").startswith("/var/lib/werkbank/"), "not below the protected data area")
+                self.assertNotIn(str(uid), kern["agenten"].split("/")[3:], "not by the uid")
+                for schluessel in ("einstellungen", "sitzungen", "ziellisten", "laufzeit", "bestand", "gespraeche", "marker_ordner"):
+                    self.assertNotEqual(kern["agenten"], kern[schluessel])
+                    self.assertFalse((kern[schluessel] + "/").startswith(kern["agenten"] + "/") or (kern["agenten"] + "/").startswith(kern[schluessel] + "/"), schluessel)
+        kern = self.schreiben("n", 1000, '{"lauf":{"groesse":[200,50]}}')["kern"]["lauf"]
+        self.assertEqual(kern["agenten"], "/var/lib/werkbank-agenten/n", "an update replaces an old file that lacks the key")
 
     def test_the_units_and_the_list(self):
         kern = lesen(os.path.join(HIER, PLATTFORM, "werkbank-kern.service"))
@@ -2183,6 +2382,220 @@ class Gespraecheordner(unittest.TestCase):
             self.assertNotRegex(lesen(os.path.join(HIER, PLATTFORM, name)), r"\b(exit|fail) 30\b", name)
 
 
+class Agentenordner(unittest.TestCase):
+    """The block `agentenordner` of postinst (end of step 2, third part): $AGENTEN root:root 0755 and $AGENTEN/<nutzer> the user, 0700, fail closed with the fixed code 31.
+    Same set-up as the class Gespraecheordner: `id` is stubbed with the real uid and gid, `so_stat` reads the real owner and mode (for $AGENTEN itself it says `0:0`, because a
+    test is no root), a foreign owner is a different uid in the stub, `install` ignores the owner."""
+
+    UID, GID = os.getuid(), os.getgid()
+
+    @classmethod
+    def setUpClass(cls):
+        text = open(os.path.join(HIER, PLATTFORM, "postinst"), encoding="utf-8").read()
+        cls.so = text[text.index("# --- sitzungsordner begin"):text.index("# --- sitzungsordner end")]
+        cls.block = text[text.index("# --- agentenordner begin"):text.index("# --- agentenordner end")]
+
+    def lauf(self, agenten, uid=None, block=None, nutzer="anna", gid=None, id_stub=None):
+        """Runs the block against `agenten` (the place of $AGENTEN). Returns (rc, stderr)."""
+        u = self.UID if uid is None else uid
+        g = self.GID if gid is None else gid
+        kopf = (
+            'fail() { echo "F $1" >&2; exit "$1"; }\n'
+            f"AGENTEN={shlex.quote(agenten)}\nnutzer={nutzer}\n"
+            + (id_stub or f"id() {{ case \"$1\" in -u) echo {u} ;; -g) echo {g} ;; esac; }}\n"))
+        code = ('import os,sys;s=os.lstat(sys.argv[1]);a=sys.argv[2];'
+                'print("%d:%d:%o"%(0 if sys.argv[1]==a else s.st_uid,0 if sys.argv[1]==a else s.st_gid,s.st_mode&0o7777))')
+        so = f"so_stat() {{ python3 -I -c '{code}' \"$1\" \"$AGENTEN\"; }}\n"
+        stub = ('install() { while [ $# -gt 0 ]; do case "$1" in -d) ;; -m) m=$2; shift ;; -o|-g) shift ;; *) l=$1 ;; esac; shift; done; '
+                '[ -e "$l" ] || { mkdir "$l" && chmod "$m" "$l"; }; }\n')
+        r = subprocess.run(["sh", "-c", kopf + self.so + (block or self.block) + stub + so + "agentenordner"], capture_output=True, text=True, check=False)
+        return r.returncode, r.stderr
+
+    def frisch(self, t):
+        a = os.path.join(os.path.realpath(t), "werkbank-agenten")
+        return a, os.path.join(a, "anna")
+
+    def test_the_folders_are_made_with_the_modes_and_the_user_as_owner_and_nothing_is_put_into_them(self):
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            self.assertEqual(self.lauf(a), (0, ""))
+            self.assertEqual(os.lstat(a).st_mode & 0o7777, 0o755)
+            s = os.lstat(n)
+            self.assertTrue(stat.S_ISDIR(s.st_mode))
+            self.assertEqual((s.st_uid, s.st_gid, s.st_mode & 0o7777), (self.UID, self.GID, 0o700))
+            self.assertEqual(os.listdir(n), [], "postinst makes no agent folder")
+            self.assertEqual(os.listdir(a), ["anna"], "no other folder: not by the uid, not for root")
+            self.assertEqual(self.lauf(a), (0, ""), "a second run changes nothing and passes")
+
+    def test_an_update_leaves_the_agents_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            os.makedirs(n)
+            os.chmod(a, 0o755)
+            os.chmod(n, 0o700)
+            agent = os.path.join(n, "a-0123456789abcdef0123456789abcdef")
+            os.mkdir(agent)
+            os.chmod(agent, 0o700)
+            datei = os.path.join(agent, "arbeit.txt")
+            with open(datei, "wb") as f:
+                f.write(b"work\xff\x00")
+
+            def stand():
+                return sorted((os.path.relpath(os.path.join(w, x), n), os.lstat(os.path.join(w, x)).st_mtime_ns,
+                               open(os.path.join(w, x), "rb").read() if os.path.isfile(os.path.join(w, x)) else None)
+                              for w, ds, fs in os.walk(n) for x in ds + fs)
+            vorher = stand()
+            self.assertEqual(self.lauf(a), (0, ""))
+            self.assertEqual(stand(), vorher, "content, name and time of every entry stay")
+
+    def test_a_foreign_owner_or_group_of_the_user_folder_stops_with_31(self):
+        for kw in ({"uid": self.UID + 1}, {"gid": self.GID + 1}):
+            with self.subTest(kw=kw), tempfile.TemporaryDirectory() as t:
+                a, n = self.frisch(t)
+                os.makedirs(n)
+                os.chmod(a, 0o755)
+                os.chmod(n, 0o700)
+                rc, fehler = self.lauf(a, **kw)
+                self.assertEqual(rc, 31)
+                self.assertIn("F 31", fehler)
+                self.assertEqual(os.listdir(n), [], "nothing is changed")
+                self.assertEqual(self.lauf(a)[0], 0, "the same folder is fine for its owner")
+
+    def test_a_wrong_mode_stops_with_31_whatever_the_mode_is(self):
+        for modus in (0o750, 0o755, 0o770, 0o701, 0o500, 0o2700):
+            with self.subTest(modus=oct(modus)), tempfile.TemporaryDirectory() as t:
+                a, n = self.frisch(t)
+                os.makedirs(n)
+                os.chmod(a, 0o755)
+                os.chmod(n, modus)
+                self.assertEqual(self.lauf(a)[0], 31)
+                self.assertEqual(os.lstat(n).st_mode & 0o7777, modus, "the mode is not corrected: nothing is changed")
+        for modus in (0o700, 0o775, 0o777, 0o1777):
+            with self.subTest(oben=oct(modus)), tempfile.TemporaryDirectory() as t:
+                a, n = self.frisch(t)
+                os.makedirs(a)
+                os.chmod(a, modus)
+                self.assertEqual(self.lauf(a)[0], 31, "$AGENTEN itself must be 0755")
+                self.assertEqual(os.listdir(a), [])
+
+    def test_a_symlink_stops_with_31_and_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            os.makedirs(a)
+            os.chmod(a, 0o755)
+            ziel = os.path.join(os.path.realpath(t), "ziel")
+            os.mkdir(ziel)
+            os.chmod(ziel, 0o700)
+            os.symlink(ziel, n)
+            self.assertEqual(self.lauf(a)[0], 31)
+            self.assertEqual(os.listdir(ziel), [])
+            self.assertTrue(os.path.islink(n))
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            ziel = os.path.join(os.path.realpath(t), "ziel")
+            os.mkdir(ziel)
+            os.chmod(ziel, 0o755)
+            os.symlink(ziel, a)
+            self.assertEqual(self.lauf(a)[0], 31, "a link in place of $AGENTEN")
+            self.assertEqual(os.listdir(ziel), [])
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            os.makedirs(a)
+            os.chmod(a, 0o755)
+            os.symlink(os.path.join(os.path.realpath(t), "gibt-es-nicht"), n)
+            self.assertEqual(self.lauf(a)[0], 31, "a dangling symlink is no free place either")
+
+    def test_a_file_instead_of_a_folder_stops_with_31(self):
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            os.makedirs(a)
+            os.chmod(a, 0o755)
+            with open(n, "w", encoding="utf-8") as f:
+                f.write("x")
+            os.chmod(n, 0o700)
+            self.assertEqual(self.lauf(a)[0], 31)
+            self.assertEqual(open(n, encoding="utf-8").read(), "x")
+
+    def test_an_unreadable_uid_or_gid_stops_with_31(self):
+        for stub in ("id() { return 1; }\n", 'id() { case "$1" in -u) echo 1000 ;; -g) echo x ;; esac; }\n', 'id() { case "$1" in -u) echo "" ;; -g) echo 1000 ;; esac; }\n'):
+            with self.subTest(stub=stub), tempfile.TemporaryDirectory() as t:
+                a, n = self.frisch(t)
+                self.assertEqual(self.lauf(a, id_stub=stub)[0], 31)
+                self.assertFalse(os.path.exists(a), "nothing is made")
+
+    def test_without_the_check_the_deviations_pass(self):
+        """Counter test: the same block without the two calls of `so_sicher` lets every deviation pass and makes nothing, so the tests above fail because of the step and nothing else."""
+        ohne = self.block.replace('so_sicher "$AGENTEN" 0 0 755 31', ":").replace('so_sicher "$AGENTEN/$nutzer" "$ag_uid" "$ag_gid" 700 31', ":")
+        self.assertEqual(ohne.count("so_sicher"), 0)
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            self.assertEqual(self.lauf(a, block=ohne)[0], 0)
+            self.assertFalse(os.path.exists(a), "without the step no folder is made")
+            self.assertEqual(self.lauf(a)[0], 0)
+            self.assertTrue(os.path.isdir(n))
+        with tempfile.TemporaryDirectory() as t:
+            a, n = self.frisch(t)
+            os.makedirs(n)
+            os.chmod(a, 0o755)
+            os.chmod(n, 0o750)
+            self.assertEqual(self.lauf(a, block=ohne)[0], 0)
+            self.assertEqual(self.lauf(a)[0], 31)
+
+    def test_postinst_calls_the_block_after_the_conversations_and_before_the_files_of_step_2a_and_2b(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        aufruf = text.index('if [ -n "$nutzer" ]; then\n    agentenordner\nfi\n')
+        self.assertLess(text.index('if [ -n "$nutzer" ]; then\n    gespraecheordner\nfi\n'), aufruf)
+        self.assertLess(aufruf, text.index("# Step 2a:"))
+        self.assertLess(aufruf, text.index("# --- dienst.json begin"))
+        self.assertEqual([z.strip() for z in text.split("\n")].count("agentenordner"), 1, "one call")
+        self.assertEqual(text.count("agentenordner() {"), 1)
+        self.assertIn("\nAGENTEN=/var/lib/werkbank-agenten\n", text)
+        self.assertFalse("/var/lib/werkbank-agenten".startswith("/var/lib/werkbank/"), "outside the protected data area")
+
+    def test_no_command_of_postinst_makes_or_reads_an_entry_of_the_folder(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        stellen = [z for z in text.split("\n") if "AGENTEN" in z and not z.lstrip().startswith("#")]
+        erlaubt = ('so_sicher "$AGENTEN', '"agenten":"%s/%s"', "AGENTEN=/var/lib/werkbank-agenten", '"$AGENTEN" "$nutzer"')
+        for z in stellen:
+            self.assertTrue(any(e in z for e in erlaubt), z)
+            self.assertNotRegex(z, r"\b(touch|cp|mv|ln|tee|rm|find)\b")
+
+    def test_the_code_31_is_in_the_header_and_free_in_the_other_scripts(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertRegex(text.split("\n\n")[0], r"with 31")
+        self.assertEqual(len(re.findall(r"\bfail 31\b", text)), 4, "the four checks of the block, nowhere else")
+        for name in ("postrm", "prerm"):
+            self.assertNotRegex(lesen(os.path.join(HIER, PLATTFORM, name)), r"\b(exit|fail) 31\b", name)
+
+    def test_purge_removes_the_folder_of_the_agents_and_never_follows_a_link(self):
+        postrm = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
+        block = postrm[postrm.index("# --- agenten begin"):postrm.index("# --- agenten end")]
+        self.assertIn("        agenten_raeumen\n", postrm, "purge calls it")
+        self.assertLess(postrm.index("        daten_raeumen /var/lib/werkbank\n"), postrm.index("        agenten_raeumen\n"))
+
+        def lauf(ort):
+            r = subprocess.run(["sh", "-c", block.replace("/var/lib/werkbank-agenten", ort) + "\nagenten_raeumen"], capture_output=True, text=True, check=False)
+            return r.returncode, r.stdout + r.stderr
+        with tempfile.TemporaryDirectory() as t:
+            ort = os.path.join(os.path.realpath(t), "agenten")
+            os.makedirs(os.path.join(ort, "anna", "a-1"))
+            with open(os.path.join(ort, "anna", "a-1", "x"), "w", encoding="utf-8") as f:
+                f.write("x")
+            self.assertEqual(lauf(ort), (0, ""))
+            self.assertFalse(os.path.exists(ort))
+            self.assertEqual(lauf(ort), (0, ""), "a missing folder is fine")
+        with tempfile.TemporaryDirectory() as t:
+            ziel = os.path.join(os.path.realpath(t), "ziel")
+            os.makedirs(ziel)
+            with open(os.path.join(ziel, "keep"), "w", encoding="utf-8") as f:
+                f.write("keep")
+            ort = os.path.join(os.path.realpath(t), "agenten")
+            os.symlink(ziel, ort)
+            self.assertEqual(lauf(ort), (0, ""))
+            self.assertFalse(os.path.lexists(ort), "the link goes")
+            self.assertEqual(os.listdir(ziel), ["keep"], "the target stays")
+
+
 class CaBefehl(unittest.TestCase):
     """The command `werkbank-ca-zulassung` (contract "Zulassung der CA"): run as a copy of the script in a fake tree. Two lines of the copy differ from
     the file of the package: `ETCW` and the body of `ca_uid` (so a test needs no root); the programs `logger`, `chown` and `debconf-communicate` are
@@ -2508,19 +2921,22 @@ class HalterJson(unittest.TestCase):
     BUSINESS_HOST = "api.business.githubcopilot.com"
     MODELL_HOSTS = (MODELL_HOST, BUSINESS_HOST)
     ZWEI = ["GET /models", "POST /chat/completions"]
+    # Decision of the orchestrator, 15.12.2026: the first start also allows GET /meta at the model hosts (Copilot CLI 1.0.117 asks for it
+    # first). The switch erststart_antwortform stays at ZWEI: the form of the answer to GET /meta is not measured (alt: PFADE = ZWEI).
+    PFADE_ERSTSTART = ZWEI + ["GET /meta"]
     # the targets with a key from the profile: both plans, never telemetry, exp or a subdomain form
     GEBUNDEN = ["api.business.githubcopilot.com", "api.github.com", "api.githubcopilot.com", "api.individual.githubcopilot.com"]
 
     def erststart_fehler(self, wert):
-        """The faults of a halter.json against the first start: at each model host exactly the two paths and the switch for exactly them,
-        no switch at any other target (empty: fine)."""
+        """The faults of a halter.json against the first start: at each model host exactly the paths PFADE_ERSTSTART and the switch for
+        exactly ZWEI, no switch at any other target (empty: fine)."""
         fehler = []
         for host in self.MODELL_HOSTS:
             z = wert["ziele"].get(host)
             if z is None:
                 fehler.append("kein Ziel an " + host)
                 continue
-            if z["pfade"] != self.ZWEI:
+            if z["pfade"] != self.PFADE_ERSTSTART:
                 fehler.append("pfade an %s: %d" % (host, len(z["pfade"])))
             if z.get("erststart_antwortform") != self.ZWEI:
                 fehler.append("Schalter an " + host)
@@ -2572,12 +2988,12 @@ class HalterJson(unittest.TestCase):
         wert = json.loads(self.schreiben(self.vorlage)[0])
         self.assertEqual(self.erststart_fehler(wert), [])
         self.assertEqual(sorted(wert["ziele"]), self.GEBUNDEN)
-        # counter-check: the demo settings as template give the seven paths at both model hosts, so the case is red
+        # counter-check: the demo settings as template give the eight paths at both model hosts (seven measured and GET /meta), so the case is red
         roh, rc = self.schreiben(self.vorfuehrung)
         self.assertEqual(rc, 0)
         gegen = json.loads(roh)
-        self.assertEqual(len(gegen["ziele"][self.MODELL_HOST]["pfade"]), 7)
-        self.assertEqual(self.erststart_fehler(gegen), ["pfade an %s: 7" % h for h in self.MODELL_HOSTS])
+        self.assertEqual(len(gegen["ziele"][self.MODELL_HOST]["pfade"]), 8)
+        self.assertEqual(self.erststart_fehler(gegen), ["pfade an %s: 8" % h for h in self.MODELL_HOSTS])
         self.assertEqual(gegen, self.ref.halter_konfig(self.vorfuehrung, 1000)[0])
 
     def test_step_2c_reads_only_the_first_start_profile(self):
@@ -4171,9 +4587,13 @@ class PaketShSchritt(unittest.TestCase):
         self.log = os.path.join(self.ort, "aufrufe.log")
         werkzeuge = os.path.join(self.ort, "werkzeuge")
         os.makedirs(werkzeuge)
+        # paket.sh puts the cargo/bin of the fixed tool folder before PATH. The test pins that folder to its own copy, so the
+        # stand-in for cargo runs even when the environment names a tool folder with a real cargo.
+        rust_werkzeuge = os.path.join(self.ort, "rust-werkzeuge")
+        os.makedirs(os.path.join(rust_werkzeuge, "cargo", "bin"))
         skripte = {
             os.path.join(self.hier, "gates.sh"): 'echo "gates $*" >> "$WB_TEST_LOG"',
-            os.path.join(werkzeuge, "cargo"): 'echo "cargo $*" >> "$WB_TEST_LOG"',
+            os.path.join(rust_werkzeuge, "cargo", "bin", "cargo"): 'echo "cargo $*" >> "$WB_TEST_LOG"',
             os.path.join(werkzeuge, "dpkg-deb"): 'echo "dpkg-deb $*" >> "$WB_TEST_LOG"; for a; do z="$a"; done; : > "$z"',
             os.path.join(werkzeuge, "dpkg-shlibdeps"): "exit 0",
             os.path.join(werkzeuge, "sha256sum"): 'echo "0  $1"',
@@ -4183,7 +4603,7 @@ class PaketShSchritt(unittest.TestCase):
             with open(pfad, "w", encoding="utf-8") as f:
                 f.write("#!/bin/sh\n" + rumpf + "\n")
             os.chmod(pfad, 0o755)
-        self.env = dict(os.environ, WB_TEST_LOG=self.log, HOME=self.ort,
+        self.env = dict(os.environ, WB_TEST_LOG=self.log, HOME=self.ort, WB_TESTUMGEBUNG="1", WB_RUST_WERKZEUGE_ORT=rust_werkzeuge,
                         PATH=werkzeuge + os.pathsep + os.environ.get("PATH", ""))
 
     def lauf(self, *argumente):
@@ -4213,6 +4633,20 @@ class PaketShSchritt(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.schritt_von(zeilen, "stufen"), "2")
         self.assertEqual(self.schritt_von(zeilen, "deb-tor"), "2")
+
+    def test_the_stand_in_for_cargo_runs_even_with_another_tool_folder(self):
+        # A decoy cargo in the default tool folder under HOME, where paket.sh looks without the pinned folder: it never runs, only
+        # the stand-in of the pinned folder does.
+        ort = os.path.join(self.ort, ".local", "share", "wb-rust-werkzeuge")
+        os.makedirs(os.path.join(ort, "cargo", "bin"))
+        pfad = os.path.join(ort, "cargo", "bin", "cargo")
+        with open(pfad, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\necho "echte-cargo $*" >> "$WB_TEST_LOG"\nexit 1\n')
+        os.chmod(pfad, 0o755)
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(any(z.startswith("echte-cargo") for z in zeilen), zeilen)
+        self.assertTrue(any(z.startswith("cargo build ") for z in zeilen), zeilen)
 
     def test_step_one_is_handed_on(self):
         r, zeilen = self.lauf("--schritt", "1")
@@ -4654,7 +5088,7 @@ class Schutzstand(unittest.TestCase):
                     + 'install() { while [ $# -gt 0 ]; do case "$1" in -d) ;; -m) m=$2; shift ;; -o|-g) shift ;; *) l=$1 ;; esac; shift; done; mkdir -p "$l"; chmod "$m" "$l"; }\n'
                     + "chown() { :; }\n" + f"date() {{ printf '%s\\n' {shlex.quote(datum)}; }}\n"
                     + "setpriv() { shift 3; \"$@\"; }\n" + "id() { echo 1000; }\n"
-                    + f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\nnutzer=nutzer1\n"
+                    + f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\nAGENTEN=/var/lib/werkbank-agenten\nnutzer=nutzer1\n"
                     + f"STARTER={shlex.quote(starter_pfad)}\nSYSCTL={shlex.quote(sysctl)}\nPROFIL=/x\n")
             ablauf = ("SS_HALTER_EINHEIT=" + shlex.quote(einheit) + "\n" + "dienst_json\n"
                       + ("ss_halter\n" if schutz.get("halter_json") else "") + "ss_firmendatei\n"
@@ -4825,7 +5259,7 @@ class KernModellwahl(unittest.TestCase):
                 + f"getent() {{ [ \"$1\" = passwd ] && [ \"$2\" = {q(nutzer)} ] && [ -n {q(pw_zeile)} ] || return 2; printf '%s\\n' {q(pw_zeile)}; }}\n"
                 + f"stat() {{ [ \"$1\" = -c ] && [ \"$2\" = %u ] || return 1; [ -e \"$3\" ] || return 1; echo {int(mw['eigner'])}; }}\n"
                 + f"id() {{ echo {int(uid)}; }}\n"
-                + f"ETCW={q(etc)}\nDATEN=/var/lib/werkbank\nnutzer={q(nutzer)}\n")
+                + f"ETCW={q(etc)}\nDATEN=/var/lib/werkbank\nAGENTEN=/var/lib/werkbank-agenten\nnutzer={q(nutzer)}\n")
         block = (block or self.block).replace('DK_WURZEL=""', f"DK_WURZEL={q(wurzel)}")
         ablauf = (f"dienst_json || exit 41\ncp \"$ETCW/kern.json\" {q(os.path.join(t, 'kern-2b.json'))}\n"
                   + f"DK_EINSCHLUSS={q(schutz.get('einschluss_probelauf', ''))}\nDK_HALTER={q(schutz.get('halter_eingerichtet', ''))}\n"
@@ -6318,7 +6752,20 @@ class Lieferliste(unittest.TestCase):
         self.schreiben("localdumps.txt", "".join(z + "\n" for z in self.localdumps.split("\n") if z and not z.startswith("werkbank-anmelden.exe ")))
         self.assertEqual(self.codes(), [])
 
+    def laufzeiten_dazu(self):
+        """The command `lieferliste` also checks the list of the foreign runtimes (laufzeiten_pruefen): the throwaway tree gets the real
+        runtime files, with the sums of its own bun line."""
+        for d in ("paket/ubuntu-26.04-x64/node-mindest.txt", "crates/lauf/src/gate.rs"):
+            os.makedirs(os.path.dirname(os.path.join(self.rust, d)), exist_ok=True)
+            shutil.copy(os.path.join(RUST, d), os.path.join(self.rust, d))
+        echt = "cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244"
+        text = lesen(os.path.join(HIER, "laufzeiten.txt"))
+        self.assertEqual(text.count(echt), 1)
+        with open(os.path.join(self.rust, "paket", "laufzeiten.txt"), "w", encoding="utf-8", newline="") as f:
+            f.write(text.replace(echt, SHA_A))
+
     def test_the_command_ends_with_65_and_names_the_code(self):
+        self.laufzeiten_dazu()
         self.schreiben("localdumps.txt", self.localdumps.replace("wb-halter.exe lib/", "werkbank-halter.exe lib/"))
         r = subprocess.run([sys.executable, "-I", "-B", BAU, "lieferliste", "--rust", self.rust], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 65)
@@ -7272,6 +7719,13 @@ class PaketTor(unittest.TestCase):
         # gate checks the toolchain of the tool folder against rust-toolchain.toml
         self.schreiben("paket/test_bau.py", self.STELLVERTRETER.format(""))
         shutil.copy(os.path.join(RUST, "rust-toolchain.toml"), self.rust)
+        # The checker `lieferliste` of the real bau.py also reads the list of the foreign runtimes (laufzeiten_pruefen). The stand-in lists of
+        # this tree name the program x and no bun, so no list of runtimes fits them: the copy of bau.py below leaves that call out. The call in
+        # the real command is tested in the classes Laufzeiten and Lieferliste.
+        text = lesen(BAU)
+        self.assertEqual(text.count(" + laufzeiten_pruefen(a.rust)\n"), 1)
+        with open(os.path.join(self.rust, "paket", "bau.py"), "w", encoding="utf-8") as f:
+            f.write(text.replace(" + laufzeiten_pruefen(a.rust)\n", "\n"))
 
     STELLVERTRETER = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {}pass\n\n\nunittest.main()\n"
 
@@ -7502,6 +7956,7 @@ SPALTEN_MSI = {
     "MsiServiceConfigFailureActions": ("MsiServiceConfigFailureActions", "Name", "Event", "ResetPeriod", "RebootMessage", "Command", "Actions",
                                        "DelayActions", "Component_"),
     "Registry": ("Registry", "Root", "Key", "Name", "Value", "Component_"),
+    "RemoveFile": ("FileKey", "Component_", "FileName", "DirProperty", "InstallMode"),
     "InstallExecuteSequence": ("Action", "Condition", "Sequence"),
     "AppSearch": ("Property", "Signature_"),
     "DrLocator": ("Signature_", "Parent", "Path", "Depth"),
@@ -7574,9 +8029,15 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle", "wb-modellweg"):
         quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "TypesSupported", "#7"))
         quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "EventMessageFile", "#%" + MSI_MELDUNGSDATEI))
+    # the start of the core service at the logon (DI-L11, Entscheid des Orchestrators, 16.12.2026): one REG_SZ below HKLM\...\Run with the
+    # quoted installed path of bin\wb-dienst.exe and the fixed argument, written by hand here
+    anmeldung = [("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "agent-workbench-dienst",
+                  "\"[#" + bau.msi_id("datei", "bin/wb-dienst.exe") + "]\" --startdatei-der-person")]
     for schluessel, werte in (("localdumps", [("SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\" + s, "DumpCount", "#0")
                                               for s in localdumps]),
-                              ("ereignisquellen", quellen)):
+                              ("ereignisquellen", quellen),
+                              # the version of the package (Entscheid des Orchestrators, 16.12.2026): REG_SZ [ProductVersion]
+                              ("version", [("SOFTWARE\\agent-workbench", "Version", "[ProductVersion]")])) + ((("anmeldung", anmeldung),) if "bin/wb-dienst.exe" in ziele else ()):
         k = bau.msi_id("komponente", "registry:" + schluessel)
         t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "registry:" + schluessel), "Directory_": "INSTALLFOLDER",
                                "Attributes": "260", "Condition": "", "KeyPath": bau.registry_id(werte[0][0], werte[0][1])})
@@ -7588,6 +8049,9 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "ordnerrechte:installfolder"),
                            "Directory_": "INSTALLFOLDER", "Attributes": "256", "Condition": "", "KeyPath": ""})
     t["CreateFolder"].append({"Directory_": "INSTALLFOLDER", "Component_": k})
+    # the empty product folder goes at the uninstall (Entscheid des Orchestrators, 16.12.2026): the row WiX makes of RemoveFolder
+    t["RemoveFile"].append({"FileKey": bau.msi_id("entfernen", "ordnerrechte:installfolder"), "Component_": k, "FileName": "",
+                            "DirProperty": "INSTALLFOLDER", "InstallMode": "2"})
     t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "pexOrdnerRechte", "LockObject": "INSTALLFOLDER", "Table": "CreateFolder",
                                       "SDDLText": "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)", "Condition": ""})
     t["InstallExecuteSequence"] += [{"Action": a, "Condition": "", "Sequence": s} for a, s in MSI_FOLGE]
@@ -7768,8 +8232,9 @@ class MsiBau(unittest.TestCase):
         text, wurzel = self.wxs()
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
         self.assertEqual([s.get("Id") for s in wurzel.iter(ns + "StandardDirectory")], ["ProgramFiles64Folder"])
-        for name in ("Permission", "RemoveFolder"):
-            self.assertEqual(list(wurzel.iter(ns + name)), [], name)
+        self.assertEqual(list(wurzel.iter(ns + "Permission")), [])
+        # the one RemoveFolder is that of INSTALLFOLDER below ProgramFiles64Folder (the test of the empty product folder pins it)
+        self.assertEqual(len(list(wurzel.iter(ns + "RemoveFolder"))), 1)
         # the one CreateFolder is the list of the product folder (decision of the orchestrator, 05.12.2026)
         self.assertEqual(len(list(wurzel.iter(ns + "CreateFolder"))), 1)
         self.assertEqual(len(list(wurzel.iter(ns + "PermissionEx"))), 1)
@@ -7802,7 +8267,13 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(len(direkt), 1)
         self.assertEqual(direkt[0].get("Guid"), self.bau.msi_guid("komponente", "ordnerrechte:installfolder"))
         self.assertIsNone(direkt[0].get("Condition"))
-        self.assertEqual([c.tag for c in direkt[0]], [ns + "CreateFolder"])
+        # the empty product folder goes at the uninstall (Entscheid des Orchestrators, 16.12.2026): one RemoveFolder of INSTALLFOLDER with
+        # On=uninstall, no own action (alt: only CreateFolder)
+        self.assertEqual([c.tag for c in direkt[0]], [ns + "CreateFolder", ns + "RemoveFolder"])
+        weg = direkt[0].findall(ns + "RemoveFolder")
+        self.assertEqual([(r.get("Id"), r.get("On"), r.get("Directory")) for r in weg],
+                         [(self.bau.msi_id("entfernen", "ordnerrechte:installfolder"), "uninstall", None)])
+        self.assertEqual(len(list(wurzel.iter(ns + "RemoveFolder"))), 1)
         rechte = list(direkt[0].iter(ns + "PermissionEx"))
         self.assertEqual([(r.get("Sddl"), r.get("Condition")) for r in rechte],
                          [("O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)", None)])
@@ -8212,8 +8683,19 @@ class MsiBau(unittest.TestCase):
         soll |= {("HKLM", quelle + q, "EventMessageFile", "expandable", MSI_MELDUNGSDATEI) for q in ("wb-halter", "wb-plattform",
                                                                                                     "wb-helfer", "wb-stelle",
                                                                                                     "wb-modellweg")}
+        # the start of the core service at the logon (DI-L11, Entscheid des Orchestrators, 16.12.2026): REG_SZ below HKLM, the quoted path
+        # of bin\wb-dienst.exe of the product folder and the one argument (alt: no value below Run)
+        run = ("HKLM", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "agent-workbench-dienst", "string",
+               "\"[#" + self.bau.msi_id("datei", "bin/wb-dienst.exe") + "]\" --startdatei-der-person")
+        soll.add(run)
+        # the version of the package (Entscheid des Orchestrators, 16.12.2026): REG_SZ [ProductVersion] below HKLM\SOFTWARE\agent-workbench,
+        # its own key path (alt: no such value)
+        version = ("HKLM", "SOFTWARE\\agent-workbench", "Version", "string", "[ProductVersion]")
+        soll.add(version)
         self.assertEqual(set(werte), soll)
-        self.assertEqual(sorted(v for v in werte.values() if v), ["yes", "yes"])
+        self.assertEqual(werte[version], "yes")
+        self.assertEqual(sorted(v for v in werte.values() if v), ["yes", "yes", "yes", "yes"])
+        self.assertEqual(werte[run], "yes")
         # the key path of the event sources stays TypesSupported of wb-halter; every RegistryValue has its own Id
         self.assertEqual(werte[("HKLM", quelle + "wb-halter", "TypesSupported", "integer", "7")], "yes")
         ids = [r.get("Id") for r in wurzel.iter(ns + "RegistryValue")]
@@ -8224,7 +8706,12 @@ class MsiBau(unittest.TestCase):
         for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle", "wb-modellweg"):
             self.assertIn((quelle + q, "TypesSupported", "7"), namen)
             self.assertIn((quelle + q, "EventMessageFile", MSI_MELDUNGSDATEI), namen)
-        self.assertFalse(any("[#" in (r.get("Value") or "") for r in wurzel.iter(ns + "RegistryValue")))
+        # only the value of the start at the logon names a file of the build, and only bin\wb-dienst.exe (alt: no value names one)
+        self.assertEqual([r.get("Name") for r in wurzel.iter(ns + "RegistryValue") if "[#" in (r.get("Value") or "")],
+                         ["agent-workbench-dienst"])
+        # counter-check: without bin/wb-dienst.exe there is no value below Run
+        _, ohne_dienst = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-dienst.exe"])
+        self.assertFalse(any("CurrentVersion\\Run" in (r.get("Key") or "") for r in ohne_dienst.iter(ns + "RegistryValue")))
         # no extension of WiX: no element of another namespace
         self.assertEqual({e.tag.split("}")[0] for e in wurzel.iter()}, {ns.rstrip("}")})
 
@@ -8602,6 +9089,36 @@ class MsiBau(unittest.TestCase):
                              "msi_registry"),
             "wert doppelt": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X")), "msi_localdumps"),
             "registry fehlt": (lambda t: t.pop("Registry"), "msi_form"),
+            # the empty product folder at the uninstall (Entscheid des Orchestrators, 16.12.2026): missing, at the install, a file
+            # name, another folder, another component or twice is red
+            "ordner entfernen fehlt": (lambda t: t.__setitem__("RemoveFile", []), "msi_ordner_entfernen"),
+            "ordner entfernen bei installation": (lambda t: t["RemoveFile"][0].update(InstallMode="1"), "msi_ordner_entfernen"),
+            "ordner entfernen immer": (lambda t: t["RemoveFile"][0].update(InstallMode="3"), "msi_ordner_entfernen"),
+            "ordner entfernen mit dateien": (lambda t: t["RemoveFile"][0].update(FileName="*.*"), "msi_ordner_entfernen"),
+            "ordner entfernen anderer ordner": (lambda t: t["RemoveFile"][0].update(DirProperty="ProgramFiles64Folder"), "msi_ordner_entfernen"),
+            "ordner entfernen andere komponente": (lambda t: t["RemoveFile"][0].update(Component_=self.bau.msi_id("komponente", "bin/wb.exe")),
+                                                     "msi_ordner_entfernen"),
+            "ordner entfernen doppelt": (lambda t: t["RemoveFile"].append(dict(t["RemoveFile"][0], FileKey="F_X")), "msi_ordner_entfernen"),
+            # the start of the core service at the logon (DI-L11): the value below HKLM, the program of the product folder, the one
+            # argument; HKCU, another program, another argument, missing or twice is red
+            # the version of the package: below HKLM\SOFTWARE\agent-workbench, [ProductVersion]; missing, HKCU, a fixed version, another
+            # key or twice is red
+            "version fehlt": (lambda t: t.__setitem__("Registry", [r for r in t["Registry"] if r["Name"] != "Version"]), "msi_version"),
+            "version hkcu": (registry("SOFTWARE\\agent-workbench", Root="1"), "msi_version"),
+            "version fest": (registry("SOFTWARE\\agent-workbench", Value="0.1.0"), "msi_version"),
+            "version anderer schluessel": (registry("SOFTWARE\\agent-workbench", Key="SOFTWARE\\WOW6432Node\\agent-workbench"), "msi_version"),
+            "version doppelt": (lambda t: t["Registry"].append(dict([r for r in t["Registry"] if r["Name"] == "Version"][0], Registry="R_X")),
+                                "msi_version"),
+            "anmeldung fehlt": (lambda t: t.__setitem__("Registry", [r for r in t["Registry"] if "CurrentVersion\\Run" not in r["Key"]]),
+                                "msi_anmeldung"),
+            "anmeldung hkcu": (registry("CurrentVersion\\Run", Root="1"), "msi_anmeldung"),
+            "anmeldung runonce": (registry("CurrentVersion\\Run", Key="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce"), "msi_anmeldung"),
+            "anmeldung fremdes programm": (registry("CurrentVersion\\Run", Value="\"C:\\Users\\beispiel\\wb-dienst.exe\" --startdatei-der-person"),
+                                           "msi_anmeldung"),
+            "anmeldung ohne argument": (registry("CurrentVersion\\Run", Value="\"[#" + self.bau.msi_id("datei", "bin/wb-dienst.exe") + "]\""),
+                                        "msi_anmeldung"),
+            "anmeldung doppelt": (lambda t: t["Registry"].append(dict([r for r in t["Registry"] if "CurrentVersion\\Run" in r["Key"]][0],
+                                                                       Registry="R_X")), "msi_anmeldung"),
             "folge fehlt": (lambda t: t.pop("InstallExecuteSequence"), "msi_form"),
         }
         for name, (aendern, code) in faelle.items():
@@ -8610,6 +9127,11 @@ class MsiBau(unittest.TestCase):
         # counter-checks: the rows of the build are green, also without the platform service (no custom action then) and with
         # other keys of localdumps.txt in the list and the table alike
         self.assertEqual(self.tor(msi_tabellen(self.bau)), [])
+        # a text without the table RemoveFile (written as `#fehlt<TAB>RemoveFile`) is red: the empty product folder would stay
+        t = msi_tabellen(self.bau)
+        t.pop("RemoveFile")
+        self.assertIn("#fehlt\tRemoveFile", msi_text(t))
+        self.assertIn("msi_ordner_entfernen", self.tor(t))
         ohne = tuple(z for z in MSI_ZIELE if z != "bin/wb-plattform.exe")
         self.assertEqual(self.tor(msi_tabellen(self.bau, ohne), ziele=ohne), [])
         self.assertIn("msi_custom_action", self.tor(msi_tabellen(self.bau), ziele=ohne))
@@ -9614,7 +10136,8 @@ class Huellen(unittest.TestCase):
 
     MARKE = os.path.join(RUST, "huellen", "test", "marke.mjs")
     MARKE_PROBEN = ["gelegt", "einhaengen-scheitert", "ohne-wert", "form-gross", "form-kurz", "form-lang", "form-pfad", "form-zeile",
-                    "besteht-datei", "besteht-ordner"]
+                    "besteht-datei", "besteht-ordner", "nur-umgebung", "anderes-system", "ohne-vorlader", "mit-vorlader",
+                    *(f"ohne-vorlader-form-{i}" for i in range(1, 10))]
 
     def marke(self, huelle):
         node = shutil.which("node")
@@ -9646,6 +10169,43 @@ class Huellen(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         rot = sorted(z["name"] for z in zeilen if z["art"] == "probe" and not z["gut"])
         self.assertEqual(rot, ["einhaengen-scheitert", "gelegt"])
+
+    VORLADER = os.path.join(RUST, "huellen", "test", "vorlader.mjs")
+    VORLADER_PROBEN = ["ein-stueck", "zwei-stuecke", "einzeln", "zu-kurz", "zu-lang", "gross", "leer", "anderer-fehler", "null-bytes",
+                       "schliessen-scheitert", "ohne-ffi", "ohne-kanal", *(f"form-{i}" for i in range(1, 10)), "linux", "linux-kurz"]
+
+    def vorlader(self, datei):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is missing: the preloader of the shell of pi needs the JavaScript runtime of the build")
+        r = subprocess.run([node, self.VORLADER, datei], capture_output=True, text=True, check=False, timeout=120)
+        return r, [json.loads(z) for z in r.stdout.splitlines() if z.startswith("{")]
+
+    def test_the_preloader_of_pi_reads_the_channel_of_both_systems(self):
+        # contract start, marke-kanal.md, section 5: under Windows ReadFile up to the error 109, one CloseHandle, nothing after it
+        r, zeilen = self.vorlader(os.path.join(RUST, "huellen", "pi", "wb-gate-vorlader.cjs"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        proben = {z["name"]: z for z in zeilen if z["art"] == "probe"}
+        self.assertEqual(sorted(proben), sorted(self.VORLADER_PROBEN))
+        self.assertTrue(all(p["gut"] for p in proben.values()), proben)
+
+    def test_a_preloader_that_closes_twice_or_takes_any_error_as_the_end_is_caught(self):
+        # counter-probes on copies: a second CloseHandle ends the process in the app container; an error is no end of the file
+        text = lesen(os.path.join(RUST, "huellen", "pi", "wb-gate-vorlader.cjs"))
+        lesende = ["anderer-fehler", "ein-stueck", "einzeln", "gross", "leer", "null-bytes", "schliessen-scheitert", "zu-kurz",
+                   "zu-lang", "zwei-stuecke"]
+        for alt, neu, soll in [
+            ("    zu = k.CloseHandle(griff) !== 0;\n", "    zu = k.CloseHandle(griff) !== 0;\n    k.CloseHandle(griff);\n", lesende),
+            ("k.GetLastError() === 109", "k.GetLastError() !== 0", ["anderer-fehler"]),
+            ("return dateiende && zu ?", "return dateiende ?", ["schliessen-scheitert"]),
+        ]:
+            self.assertEqual(text.count(alt), 1, alt)
+            with tempfile.TemporaryDirectory(prefix="wb-huellen-vorlader-gegen-") as d:
+                pfad = os.path.join(d, "wb-gate-vorlader.cjs")
+                with open(pfad, "w", encoding="utf-8") as f:
+                    f.write(text.replace(alt, neu))
+                r, zeilen = self.vorlader(pfad)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertEqual(sorted(z["name"] for z in zeilen if z["art"] == "probe" and not z["gut"]), soll, alt)
 
     def test_the_shell_of_pi_keeps_the_line_of_the_pre_run(self):
         # Unix keeps its pre-run: the line wb-gate: geladen with --list-models stays (contract start, "Vorlauf"); since version 5
@@ -9779,6 +10339,39 @@ class HuellenRecall(unittest.TestCase):
 
 
 
+class LeereGitKonfig(unittest.TestCase):
+    """The empty git configuration of the Windows package (contract paket, "Leere git-Konfiguration unter Windows"): exactly one line
+    of kind daten at the root of the product folder, from a source of size 0."""
+
+    def test_one_line_at_the_root_and_an_empty_source(self):
+        text = lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt"))
+        zeilen = [z.split() for z in text.split("\n") if z and not z.startswith("#") and "leer.gitconfig" in z]
+        self.assertEqual(zeilen, [["daten", "leer.gitconfig", "datei:paket/windows-x64/leer.gitconfig"]])
+        self.assertEqual(os.path.getsize(os.path.join(HIER, "windows-x64", "leer.gitconfig")), 0)
+        # lauf looks for it two levels above its program, at the root of the product folder, not in bin or lib
+        self.assertNotIn("bin/leer.gitconfig", text)
+        self.assertNotIn("lib/leer.gitconfig", text)
+
+    def test_the_inherited_list_lets_only_the_administration_write(self):
+        # lauf checks winsys::gitordner::nur_verwaltung_schreibt on the file: owner SYSTEM or the administrators, and only they may
+        # write. The file has no list of its own; it inherits the protected list of the product folder (ORDNER_RECHTE).
+        bau = modul_laden("bau_leere_konfig", BAU)
+        sddl = bau.ORDNER_RECHTE
+        self.assertTrue(sddl.startswith("O:BA"), sddl)
+        self.assertIn("D:P", sddl)
+        eintraege = re.findall(r"\(A;([A-Z]*);([^;]*);;;([^)]*)\)", sddl)
+        self.assertTrue(eintraege)
+        schreiben = 0x2 | 0x4 | 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000
+        for erbe, recht, wer in eintraege:
+            self.assertIn("OI", erbe, wer)
+            if wer in ("SY", "BA"):
+                continue
+            # every other entry reads and executes only (0x1200a9), no bit that writes, deletes or changes the list
+            self.assertEqual(int(recht, 16) & schreiben, 0, (wer, recht))
+        # counter-check: a list that gives the users write access would be red
+        self.assertNotEqual(int("0x1301bf", 16) & schreiben, 0)
+
+
 class LaufVorlage(unittest.TestCase):
     """The templates of the run files of a person under Windows (contract paket, "Laufordner einer Person", step 6; OPEN 40): the real
     list and templates are green; on a synthetic tree every break is red with its code, and every red case returns to green."""
@@ -9894,6 +10487,799 @@ class LaufVorlage(unittest.TestCase):
         self.schreiben("paket/windows-x64/lauf-vorlage.json", "{")
         positiv = self.bau.positiv_zeilen(self.LISTE)
         self.assertIn("laufvorlage_form", [p[0] for p in self.bau.laufvorlage_pruefen(self.rust, "windows-x64", positiv)])
+
+
+class PrePushHook(unittest.TestCase):
+    """The hook pre-push of the deb (contract paket, "Hook pre-push und wb-export-tor"): it calls wb-export-tor only at its fixed path,
+    with PATH set to the system folders, and refuses when the program is missing there (fail closed). The pushes are real pushes of
+    git into a bare repository. The one seam: the fixed path is moved below a throwaway root, and nothing else of the file changes.
+    A false wb-export-tor and a false git sit in a folder of the agent in front of PATH; each writes a mark and ends with 0."""
+
+    QUELLE = os.path.join(HIER, PLATTFORM, "pre-push")
+    FEST = "/usr/lib/werkbank/wb-export-tor"
+    PATH_ZEILE = "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n"
+
+    def setUp(self):
+        self.git = shutil.which("git")
+        self.assertIsNotNone(self.git, "the case needs git")
+        self.wurzel = tempfile.mkdtemp(prefix="wb-prepush-")
+        self.addCleanup(shutil.rmtree, self.wurzel)
+        w = self.wurzel
+        self.marken = os.path.join(w, "marken")
+        self.fremd = os.path.join(w, "fremd")
+        self.hooks = os.path.join(w, "hooks")
+        for o in (self.marken, self.fremd, self.hooks):
+            os.mkdir(o)
+        for name in ("wb-export-tor", "git", "wb-probe"):
+            self.skript(os.path.join(self.fremd, name), f'#!/bin/sh\necho fremd >"{self.marken}/fremd-{name}"\nexit 0\n')
+        self.echt = os.path.join(w, "wurzel") + self.FEST
+        os.makedirs(os.path.dirname(self.echt))
+        m = self.marken
+        # the stand-in at the fixed path: keeps its arguments, stdin, PATH, WB_PUSH_PATH and the git it would start from PATH (as the
+        # real program does), starts wb-probe from PATH, and ends with the code in the file rc
+        self.skript(self.echt, "#!/bin/sh\n"
+                    f'printf "%s\\n" "$@" >"{m}/echt-args"\ncat >"{m}/echt-stdin"\nprintf "%s" "$PATH" >"{m}/echt-path"\n'
+                    f'printf "%s" "${{WB_PUSH_PATH-ungesetzt}}" >"{m}/echt-push-path"\ncommand -v git >"{m}/echt-git"\nwb-probe >/dev/null 2>&1\n'
+                    f'read rc <"{m}/rc"\nexit "$rc"\n')
+        self.rc(0)
+        self.ziel = os.path.join(w, "ziel.git")
+        self.repo = os.path.join(w, "repo")
+        self.run_git(w, "init", "-q", "--bare", self.ziel)
+        self.run_git(w, "init", "-q", self.repo)
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as f:
+            f.write("a\n")
+        self.run_git(self.repo, "add", "a.txt")
+        self.run_git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "a")
+
+    def umgebung(self, path):
+        u = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        u.update(PATH=path, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", LC_ALL="C")
+        return u
+
+    def run_git(self, ordner, *args):
+        r = subprocess.run([self.git, *args], cwd=ordner, env=self.umgebung(os.environ["PATH"]), capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def skript(self, pfad, text):
+        with open(pfad, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(pfad, 0o755)
+
+    def rc(self, wert):
+        with open(os.path.join(self.marken, "rc"), "w", encoding="utf-8") as f:
+            f.write(f"{wert}\n")
+
+    def paket_hook(self):
+        """The text of the packaged pre-push with the fixed path below the throwaway root (the seam)."""
+        text = lesen(self.QUELLE)
+        self.assertEqual(text.count(self.FEST), 1, "the fixed path stands exactly once in pre-push")
+        return text.replace(self.FEST, self.echt)
+
+    def hook(self, text):
+        self.skript(os.path.join(self.hooks, "pre-push"), text)
+
+    def push(self):
+        """`git push` by the agent: git by its absolute path, the folder of the agent in front of PATH (git hands PATH to the hook)."""
+        return subprocess.run([self.git, "-c", f"core.hooksPath={self.hooks}", "push", self.ziel, "HEAD:refs/heads/main"], cwd=self.repo,
+                              env=self.umgebung(self.fremd + os.pathsep + os.environ["PATH"]), capture_output=True, text=True, check=False)
+
+    def marke(self, name):
+        return os.path.exists(os.path.join(self.marken, name))
+
+    def angekommen(self):
+        r = subprocess.run([self.git, "rev-parse", "-q", "--verify", "refs/heads/main"], cwd=self.ziel, env=self.umgebung(os.environ["PATH"]),
+                           capture_output=True, text=True, check=False)
+        return r.returncode == 0
+
+    def test_the_hook_calls_only_the_program_at_the_fixed_path(self):
+        self.hook(self.paket_hook())
+        r = self.push()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.angekommen())
+        self.assertFalse(self.marke("fremd-wb-export-tor"), "the false wb-export-tor in PATH ran")
+        self.assertFalse(self.marke("fremd-git"), "the program found the false git of the agent")
+        self.assertFalse(self.marke("fremd-wb-probe"), "the program found a program of the agent through PATH")
+        self.assertIn(lesen(os.path.join(self.marken, "echt-git")).strip(), ("/usr/sbin/git", "/usr/bin/git", "/sbin/git", "/bin/git"))
+        self.assertEqual(lesen(os.path.join(self.marken, "echt-args")).split("\n")[:-1], ["hook", "pre-push", self.ziel, self.ziel])
+        zeilen = lesen(os.path.join(self.marken, "echt-stdin")).split("\n")
+        self.assertEqual(len(zeilen), 2, zeilen)
+        self.assertTrue(zeilen[0].startswith("refs/heads/main ") or zeilen[0].startswith("HEAD "), zeilen)
+        self.assertIn(" refs/heads/main ", zeilen[0])
+        self.assertEqual(lesen(os.path.join(self.marken, "echt-path")), "/usr/sbin:/usr/bin:/sbin:/bin")
+        # the PATH of the push stays readable for the ssh check of the gate (contract export-tor 13.3, "Host ueber ssh")
+        self.assertIn(self.fremd, lesen(os.path.join(self.marken, "echt-push-path")).split(os.pathsep))
+
+    def test_a_refusal_of_the_program_stops_the_push(self):
+        self.hook(self.paket_hook())
+        self.rc(1)
+        r = self.push()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(self.angekommen())
+        self.assertFalse(self.marke("fremd-wb-export-tor"))
+
+    def test_rc_args_and_stdin_go_through_unchanged(self):
+        self.hook(self.paket_hook())
+        for rc in (0, 1, 65, 70):
+            with self.subTest(rc=rc):
+                self.rc(rc)
+                r = subprocess.run(["/bin/sh", os.path.join(self.hooks, "pre-push"), "origin", "https://h.example/a b.git"],
+                                   input="refs/heads/x 1 refs/heads/x 2\n", env=self.umgebung(self.fremd + os.pathsep + os.environ["PATH"]),
+                                   capture_output=True, text=True, check=False)
+                self.assertEqual(r.returncode, rc, r.stderr)
+                self.assertEqual(lesen(os.path.join(self.marken, "echt-args")), "hook\npre-push\norigin\nhttps://h.example/a b.git\n")
+                self.assertEqual(lesen(os.path.join(self.marken, "echt-stdin")), "refs/heads/x 1 refs/heads/x 2\n")
+                self.assertFalse(self.marke("fremd-wb-export-tor"))
+
+    def test_a_missing_program_refuses_the_push(self):
+        self.hook(self.paket_hook())
+        weg = self.echt + ".weg"
+        for fall in ("fehlt", "nicht-ausfuehrbar", "ordner"):
+            with self.subTest(fall=fall):
+                os.rename(self.echt, weg)
+                if fall == "nicht-ausfuehrbar":
+                    shutil.copy(weg, self.echt)
+                    os.chmod(self.echt, 0o644)
+                elif fall == "ordner":
+                    os.mkdir(self.echt)
+                r = self.push()
+                self.assertNotEqual(r.returncode, 0)
+                self.assertFalse(self.angekommen())
+                self.assertIn("wb-export-tor: et.hook_fehlt", r.stdout + r.stderr)
+                self.assertFalse(self.marke("fremd-wb-export-tor"))
+                d = subprocess.run(["/bin/sh", os.path.join(self.hooks, "pre-push"), "origin", "u"], input="",
+                                   env=self.umgebung(self.fremd + os.pathsep + os.environ["PATH"]), capture_output=True, text=True, check=False)
+                self.assertEqual((d.returncode, d.stdout, d.stderr), (1, "", "wb-export-tor: et.hook_fehlt\n"))
+                if os.path.isdir(self.echt):
+                    os.rmdir(self.echt)
+                elif os.path.exists(self.echt):
+                    os.remove(self.echt)
+                os.rename(weg, self.echt)
+
+    def test_counter_check_a_call_by_name_runs_the_false_program(self):
+        # the form of contract export-tor 13.3 before this addendum: `wb-export-tor hook pre-push "$@"` through PATH
+        self.hook('#!/bin/sh\nexec wb-export-tor hook pre-push "$@"\n')
+        r = self.push()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.marke("fremd-wb-export-tor"), "counter-check: through PATH the false program decides")
+        self.assertTrue(self.angekommen(), "counter-check: the push went through without the gate (fail open)")
+
+    def test_counter_check_without_the_path_line_the_program_runs_programs_of_the_agent(self):
+        # wb-probe stands only in the folder of the agent. Whether a false git wins depends on the exec path that git puts in
+        # front of PATH for its hooks (a folder with its own git wins), so the counter-check names a program outside of it.
+        text = self.paket_hook()
+        self.assertEqual(text.count(self.PATH_ZEILE), 1)
+        self.hook(text.replace(self.PATH_ZEILE, ""))
+        r = self.push()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.marke("fremd-wb-export-tor"))
+        self.assertTrue(self.marke("fremd-wb-probe"), "counter-check: without the PATH line the program starts a program of the agent")
+        self.assertIn(self.fremd, lesen(os.path.join(self.marken, "echt-path")).split(os.pathsep))
+
+
+class Ausfuhrtor(unittest.TestCase):
+    """The block `ausfuhrtor` of postinst (contract paket, "Hookordner des Ausfuhrtors"): the hook folder $DATEN/ausfuhrtor/<uid> with
+    pre-push, pre-commit, hook.json, pflichten.json and optionen.json, all of root. The real block and the real `log` of postinst run below
+    a throwaway root; the stand-ins: `install` (ignores the owner), `chown` (nothing), `id` (the uid 4242), `logger` (a journal file) and
+    `so_stat`, which reads the real mode and answers the owner 0:0, or 4242:4242 for a path in the file `fremd`. The templates are the real
+    files pre-push and pre-commit of the package."""
+
+    UID = FREMD_UID
+    OPTIONEN = b'{"push_tor":{"zielrepos":[]}}'
+    PFLICHTEN = b'{"entwurf_sperrt":true,"entwurfsmarkierung":false,"fassung":1,"ki_kennzeichnung":{}}'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        cls.block = cls.text[cls.text.index("# --- ausfuhrtor begin"):cls.text.index("# --- ausfuhrtor end")]
+        cls.log = cls.text[cls.text.index("log() {"):cls.text.index("fail() {")]
+
+    def setUp(self):
+        self.w = os.path.realpath(tempfile.mkdtemp(prefix="wb-ausfuhrtor-"))
+        self.addCleanup(shutil.rmtree, self.w)
+        self.daten = os.path.join(self.w, "var", "lib", "werkbank")
+        os.makedirs(self.daten)
+        os.chmod(self.daten, 0o755)
+        self.vorlage = os.path.join(self.w, "vorlage")
+        os.mkdir(self.vorlage)
+        for name in ("pre-push", "pre-commit"):
+            shutil.copy(os.path.join(HIER, PLATTFORM, name), os.path.join(self.vorlage, name))
+        self.journal = os.path.join(self.w, "journal")
+        self.fremd = os.path.join(self.w, "fremd")
+        open(self.fremd, "w").close()
+        self.h = os.path.join(self.daten, "ausfuhrtor", str(self.UID))
+
+    def lauf(self):
+        q = shlex.quote
+        block = self.block.replace("AT_VORLAGE=/usr/lib/werkbank/hook", f"AT_VORLAGE={q(self.vorlage)}")
+        self.assertNotEqual(block, self.block, "the seam AT_VORLAGE")
+        code = ("import os,sys;p=sys.argv[1];m=os.lstat(p).st_mode&0o7777;"
+                f"f=open({self.fremd!r}).read().split();o='{self.UID}:{self.UID}' if p in f else '0:0';print(o+':%o'%m)")
+        kopf = (
+            'install() { while [ $# -gt 0 ]; do case "$1" in -d) ;; -m) m=$2; shift ;; -o|-g) shift ;; *) l=$1 ;; esac; shift; done; '
+            '[ -e "$l" ] || { mkdir "$l" && chmod "$m" "$l"; }; }\n'
+            "chown() { :; }\n"
+            f"id() {{ echo {self.UID}; }}\n"
+            f"logger() {{ printf '%s\\n' \"$*\" >> {q(self.journal)}; }}\n"
+            f"so_stat() {{ python3 -I -c {q(code)} \"$1\"; }}\n"
+            f"DATEN={q(self.daten)}\nnutzer=n\n"
+        )
+        r = subprocess.run(["sh", "-c", kopf + self.log + block + "ausfuhrtor_ordner; echo rc=$?"], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout), (0, "rc=0\n"), r.stderr)
+        return r
+
+    def journal_zeilen(self):
+        if not os.path.exists(self.journal):
+            return []
+        return [z.split(" ", 2)[2] for z in lesen(self.journal).splitlines()]
+
+    def roh(self, name):
+        with open(os.path.join(self.h, name), "rb") as f:
+            return f.read()
+
+    def modus(self, pfad):
+        return os.lstat(pfad).st_mode & 0o7777
+
+    def hook_json(self):
+        return ('{"fassung":1,"konto":"%d","optionen":"%s/optionen.json","pflichten":"%s/pflichten.json"}' % (self.UID, self.h, self.h)).encode()
+
+    def test_a_fresh_install_writes_the_five_files(self):
+        self.lauf()
+        self.assertEqual(self.modus(os.path.join(self.daten, "ausfuhrtor")), 0o755)
+        self.assertEqual(self.modus(self.h), 0o755)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.daten, "ausfuhrtor"))), [str(self.UID)])
+        self.assertEqual(sorted(os.listdir(self.h)), ["hook.json", "optionen.json", "pflichten.json", "pre-commit", "pre-push"], "no temporary file")
+        for name in ("pre-push", "pre-commit"):
+            with open(os.path.join(HIER, PLATTFORM, name), "rb") as f:
+                self.assertEqual(self.roh(name), f.read(), name)
+            self.assertEqual(self.modus(os.path.join(self.h, name)), 0o755, name)
+        for name, inhalt in (("hook.json", self.hook_json()), ("pflichten.json", self.PFLICHTEN), ("optionen.json", self.OPTIONEN)):
+            self.assertEqual(self.roh(name), inhalt, name)
+            self.assertEqual(self.modus(os.path.join(self.h, name)), 0o644, name)
+        self.assertEqual(self.journal_zeilen(), [])
+
+    def test_the_files_are_read_by_the_rules_of_the_gate(self):
+        # the readers of rust/crates/exporttor: hook.rs `HookDatei` (four fields, absolute paths, konto a decimal uid), pflichten.rs
+        # (RFC 8785 byte for byte, exactly four fields), optionen.rs (only push_tor and export_tor; zielrepos a list)
+        self.lauf()
+        hook = json.loads(self.roh("hook.json"))
+        self.assertEqual(sorted(hook), ["fassung", "konto", "optionen", "pflichten"])
+        self.assertEqual((hook["fassung"], hook["konto"]), (1, str(self.UID)))
+        for k in ("optionen", "pflichten"):
+            self.assertTrue(os.path.isabs(hook[k]))
+            self.assertEqual(os.path.dirname(hook[k]), self.h)
+            self.assertTrue(os.path.isfile(hook[k]))
+        self.assertNotIn("fremde_ziele", hook, "a push to a target that is no target repository stays refused")
+        pflichten = json.loads(self.roh("pflichten.json"))
+        self.assertEqual(json.dumps(pflichten, sort_keys=True, separators=(",", ":")).encode(), self.roh("pflichten.json"))
+        self.assertEqual(sorted(pflichten), ["entwurf_sperrt", "entwurfsmarkierung", "fassung", "ki_kennzeichnung"])
+        self.assertEqual(json.loads(self.roh("optionen.json")), {"push_tor": {"zielrepos": []}})
+
+    def test_a_second_run_keeps_the_target_repositories(self):
+        self.lauf()
+        eigen = b'{"push_tor":{"zielrepos":["git.example.invalid/team/a"]}}'
+        with open(os.path.join(self.h, "optionen.json"), "wb") as f:
+            f.write(eigen)
+        os.chmod(os.path.join(self.h, "optionen.json"), 0o644)
+        with open(os.path.join(self.h, "hook.json"), "wb") as f:
+            f.write(b'{"fassung":1,"konto":"1","optionen":"/x","pflichten":"/y","fremde_ziele":"erlauben"}')
+        self.lauf()
+        self.assertEqual(self.roh("optionen.json"), eigen, "the list of the admin stays")
+        self.assertEqual(self.roh("hook.json"), self.hook_json(), "hook.json comes from the script each time")
+        # counter-check: a file of another mode, of another owner or a link is no file of the admin; the default replaces it
+        for fall in ("modus", "besitzer", "verweis"):
+            with self.subTest(fall=fall):
+                pfad = os.path.join(self.h, "optionen.json")
+                ziel = os.path.join(self.w, "ziel.json")
+                os.remove(pfad)
+                with open(ziel if fall == "verweis" else pfad, "wb") as f:
+                    f.write(eigen)
+                if fall == "modus":
+                    os.chmod(pfad, 0o666)
+                elif fall == "besitzer":
+                    os.chmod(pfad, 0o644)
+                    with open(self.fremd, "w", encoding="utf-8") as f:
+                        f.write(pfad + "\n")
+                else:
+                    os.symlink(ziel, pfad)
+                self.lauf()
+                open(self.fremd, "w").close()
+                self.assertFalse(os.path.islink(pfad))
+                self.assertEqual((self.roh("optionen.json"), self.modus(pfad)), (self.OPTIONEN, 0o644))
+                if fall == "verweis":
+                    with open(ziel, "rb") as f:
+                        self.assertEqual(f.read(), eigen, "the link was not followed")
+
+    def test_a_link_for_a_folder_is_not_followed(self):
+        for ebene in ("ausfuhrtor", "uid"):
+            with self.subTest(ebene=ebene):
+                ziel = os.path.join(self.w, "ziel-" + ebene)
+                os.mkdir(ziel)
+                os.chmod(ziel, 0o755)
+                at = os.path.join(self.daten, "ausfuhrtor")
+                if ebene == "ausfuhrtor":
+                    os.symlink(ziel, at)
+                else:
+                    os.makedirs(at, exist_ok=True)
+                    os.chmod(at, 0o755)
+                    os.symlink(ziel, self.h)
+                self.lauf()
+                self.assertEqual(os.listdir(ziel), [])
+                self.assertEqual(self.journal_zeilen(), ["werkbank: Hookordner des Ausfuhrtors unsicher, nichts geschrieben"])
+                os.remove(at if ebene == "ausfuhrtor" else self.h)
+                os.remove(self.journal)
+
+    def test_a_wrong_owner_or_mode_of_a_folder_writes_nothing(self):
+        for fall in ("modus-oben", "modus-uid", "besitzer", "datei"):
+            with self.subTest(fall=fall):
+                at = os.path.join(self.daten, "ausfuhrtor")
+                if fall == "datei":
+                    os.makedirs(at)
+                    os.chmod(at, 0o755)
+                    open(self.h, "w").close()
+                else:
+                    os.makedirs(self.h)
+                    os.chmod(at, 0o775 if fall == "modus-oben" else 0o755)
+                    os.chmod(self.h, 0o775 if fall == "modus-uid" else 0o755)
+                    if fall == "besitzer":
+                        with open(self.fremd, "w", encoding="utf-8") as f:
+                            f.write(self.h + "\n")
+                self.lauf()
+                if fall != "datei":
+                    self.assertEqual(os.listdir(self.h), [])
+                self.assertEqual(self.journal_zeilen(), ["werkbank: Hookordner des Ausfuhrtors unsicher, nichts geschrieben"])
+                shutil.rmtree(at)
+                os.remove(self.journal)
+                open(self.fremd, "w").close()
+
+    def test_a_link_for_a_file_is_replaced_not_followed(self):
+        self.lauf()
+        ziel = os.path.join(self.w, "fremde-datei")
+        with open(ziel, "w", encoding="utf-8") as f:
+            f.write("x")
+        ordner = os.path.join(self.w, "fremder-ordner")
+        os.mkdir(ordner)
+        for name in ("hook.json", "pre-push"):
+            os.remove(os.path.join(self.h, name))
+            os.symlink(ziel, os.path.join(self.h, name))
+        # a link to a folder: mv onto it would move the file into the folder
+        os.remove(os.path.join(self.h, "pflichten.json"))
+        os.symlink(ordner, os.path.join(self.h, "pflichten.json"))
+        self.lauf()
+        self.assertEqual(lesen(ziel), "x")
+        self.assertEqual(os.listdir(ordner), [])
+        for name in ("hook.json", "pre-push", "pflichten.json"):
+            self.assertFalse(os.path.islink(os.path.join(self.h, name)), name)
+        self.assertEqual(self.roh("hook.json"), self.hook_json())
+        self.assertEqual(self.roh("pflichten.json"), self.PFLICHTEN)
+        self.assertEqual(self.journal_zeilen(), [])
+
+    def test_a_folder_at_the_place_of_a_file_stays_and_the_step_goes_on(self):
+        os.makedirs(os.path.join(self.h, "hook.json"))
+        for o in (os.path.join(self.daten, "ausfuhrtor"), self.h):
+            os.chmod(o, 0o755)
+        self.lauf()
+        self.assertTrue(os.path.isdir(os.path.join(self.h, "hook.json")))
+        self.assertEqual(os.listdir(os.path.join(self.h, "hook.json")), [], "mv did not move the file into the folder")
+        self.assertEqual(self.roh("pflichten.json"), self.PFLICHTEN)
+        self.assertEqual(self.journal_zeilen(), ["werkbank: Hookordner des Ausfuhrtors unvollstaendig"])
+
+    def test_a_missing_template_leaves_the_hook_out(self):
+        os.remove(os.path.join(self.vorlage, "pre-commit"))
+        self.lauf()
+        self.assertFalse(os.path.lexists(os.path.join(self.h, "pre-commit")))
+        self.assertTrue(os.path.isfile(os.path.join(self.h, "pre-push")))
+        self.assertEqual(self.journal_zeilen(), ["werkbank: Hookordner des Ausfuhrtors unvollstaendig"])
+        # a template that is a link counts as missing
+        os.symlink(os.path.join(HIER, PLATTFORM, "pre-commit"), os.path.join(self.vorlage, "pre-commit"))
+        os.remove(self.journal)
+        self.lauf()
+        self.assertFalse(os.path.lexists(os.path.join(self.h, "pre-commit")))
+        self.assertEqual(self.journal_zeilen(), ["werkbank: Hookordner des Ausfuhrtors unvollstaendig"])
+
+    def test_no_journal_line_names_a_path(self):
+        os.remove(os.path.join(self.vorlage, "pre-push"))
+        self.lauf()
+        os.makedirs(os.path.join(self.daten, "ausfuhrtor-weg"))
+        os.rename(os.path.join(self.daten, "ausfuhrtor"), os.path.join(self.daten, "ausfuhrtor-weg", "a"))
+        os.symlink(os.path.join(self.daten, "ausfuhrtor-weg"), os.path.join(self.daten, "ausfuhrtor"))
+        self.lauf()
+        zeilen = self.journal_zeilen()
+        self.assertEqual(len(zeilen), 2, zeilen)
+        self.assertNotIn("/", "".join(zeilen))
+
+    def test_postinst_calls_the_step_for_the_user_before_lauf_json(self):
+        t = self.text
+        aufruf = t.index('    ausfuhrtor_ordner || log "werkbank: Hookordner des Ausfuhrtors nicht angelegt"\n')
+        self.assertEqual(t.count("ausfuhrtor_ordner ||"), 1)
+        self.assertTrue(t[:aufruf].endswith('# --- ausfuhrtor end\nif [ -n "$nutzer" ]; then\n'))
+        self.assertLess(t.index("# --- sitzungsordner end"), aufruf, "after step 1a: $DATEN is root:root 0755")
+        self.assertLess(aufruf, t.index("# --- lauf.json begin"))
+        self.assertNotRegex(self.block, r"\b(exit|fail) [0-9]", "the step never stops the installation")
+
+    def test_postrm_touches_no_repository_of_the_person(self):
+        rm = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
+        for wort in ("hooksPath", "git config", "werkbank.agentenrefs"):
+            self.assertNotIn(wort, rm)
+        self.assertNotIn("hooksPath", self.block)
+
+
+class PreCommitHook(unittest.TestCase):
+    """The hook pre-commit of the deb (contract paket, "Hookordner des Ausfuhrtors"): the same form as pre-push. Real commits of git; the
+    one seam moves the fixed path below a throwaway root. A false wb-export-tor sits in a folder of the agent in front of PATH."""
+
+    QUELLE = os.path.join(HIER, PLATTFORM, "pre-commit")
+    FEST = "/usr/lib/werkbank/wb-export-tor"
+
+    def setUp(self):
+        self.git = shutil.which("git")
+        self.assertIsNotNone(self.git, "the case needs git")
+        self.w = os.path.realpath(tempfile.mkdtemp(prefix="wb-precommit-"))
+        self.addCleanup(shutil.rmtree, self.w)
+        self.marken, self.fremd, self.hooks = (os.path.join(self.w, n) for n in ("marken", "fremd", "hooks"))
+        for o in (self.marken, self.fremd, self.hooks):
+            os.mkdir(o)
+        self.skript(os.path.join(self.fremd, "wb-export-tor"), f'#!/bin/sh\necho fremd >"{self.marken}/fremd"\nexit 0\n')
+        self.echt = os.path.join(self.w, "wurzel") + self.FEST
+        os.makedirs(os.path.dirname(self.echt))
+        m = self.marken
+        self.skript(self.echt, "#!/bin/sh\n"
+                    f'printf "%s\\n" "$@" >"{m}/echt-args"\ncat >"{m}/echt-stdin"\nprintf "%s" "$PATH" >"{m}/echt-path"\n'
+                    f'read rc <"{m}/rc"\nexit "$rc"\n')
+        self.rc(0)
+        self.repo = os.path.join(self.w, "repo")
+        self.run_git(self.w, "init", "-q", self.repo)
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as f:
+            f.write("a\n")
+        self.run_git(self.repo, "add", "a.txt")
+
+    def umgebung(self, path):
+        u = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        u.update(PATH=path, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", LC_ALL="C")
+        return u
+
+    def run_git(self, ordner, *args):
+        r = subprocess.run([self.git, *args], cwd=ordner, env=self.umgebung(os.environ["PATH"]), capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def skript(self, pfad, text):
+        with open(pfad, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(pfad, 0o755)
+
+    def rc(self, wert):
+        with open(os.path.join(self.marken, "rc"), "w", encoding="utf-8") as f:
+            f.write(f"{wert}\n")
+
+    def hook(self, text=None):
+        if text is None:
+            text = lesen(self.QUELLE)
+            self.assertEqual(text.count(self.FEST), 1, "the fixed path stands exactly once in pre-commit")
+            text = text.replace(self.FEST, self.echt)
+        self.skript(os.path.join(self.hooks, "pre-commit"), text)
+
+    def commit(self):
+        return subprocess.run([self.git, "-c", f"core.hooksPath={self.hooks}", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                               "commit", "-q", "-m", "a"], cwd=self.repo, env=self.umgebung(self.fremd + os.pathsep + os.environ["PATH"]),
+                              capture_output=True, text=True, check=False)
+
+    def committet(self):
+        r = subprocess.run([self.git, "rev-parse", "-q", "--verify", "HEAD"], cwd=self.repo, env=self.umgebung(os.environ["PATH"]),
+                           capture_output=True, text=True, check=False)
+        return r.returncode == 0
+
+    def test_the_hook_calls_only_the_program_at_the_fixed_path(self):
+        self.hook()
+        r = self.commit()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.committet())
+        self.assertFalse(os.path.exists(os.path.join(self.marken, "fremd")))
+        self.assertEqual(lesen(os.path.join(self.marken, "echt-args")), "hook\npre-commit\n")
+        self.assertEqual(lesen(os.path.join(self.marken, "echt-path")), "/usr/sbin:/usr/bin:/sbin:/bin")
+
+    def test_a_refusal_stops_the_commit_and_rc_goes_through(self):
+        self.hook()
+        self.rc(1)
+        r = self.commit()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(self.committet())
+        for rc in (0, 1, 65, 70):
+            with self.subTest(rc=rc):
+                self.rc(rc)
+                d = subprocess.run(["/bin/sh", os.path.join(self.hooks, "pre-commit")], input="stdin des Aufrufers\n",
+                                   env=self.umgebung(self.fremd + os.pathsep + os.environ["PATH"]), capture_output=True, text=True, check=False)
+                self.assertEqual(d.returncode, rc, d.stderr)
+                self.assertEqual(lesen(os.path.join(self.marken, "echt-stdin")), "", "the program reads no stdin")
+
+    def test_a_missing_program_refuses_the_commit(self):
+        self.hook()
+        os.remove(self.echt)
+        r = self.commit()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(self.committet())
+        self.assertIn("wb-export-tor: et.hook_fehlt", r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.marken, "fremd")))
+        d = subprocess.run(["/bin/sh", os.path.join(self.hooks, "pre-commit")], input="",
+                           env=self.umgebung(self.fremd + os.pathsep + os.environ["PATH"]), capture_output=True, text=True, check=False)
+        self.assertEqual((d.returncode, d.stdout, d.stderr), (1, "", "wb-export-tor: et.hook_fehlt\n"))
+
+    def test_counter_check_a_call_by_name_runs_the_false_program(self):
+        self.hook("#!/bin/sh\nexec wb-export-tor hook pre-commit\n")
+        r = self.commit()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(self.marken, "fremd")), "counter-check: through PATH the false program decides")
+
+
+class Laufzeiten(unittest.TestCase):
+    """The list of the foreign runtimes, rust/paket/laufzeiten.txt, and its check `laufzeiten_pruefen` (contract paket, "Fremdlaufzeiten
+    (A193)"). The real files are green; every code has at least one red case in a throwaway tree, and the start state is green again."""
+
+    DATEIEN = ("paket/laufzeiten.txt", "paket/windows-x64/lieferumfang.txt", "paket/ubuntu-26.04-x64/lieferumfang.txt",
+               "paket/ubuntu-26.04-x64/node-mindest.txt", "crates/lauf/src/gate.rs")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_laufzeiten", BAU)
+
+    def setUp(self):
+        self.rust = os.path.join(tempfile.mkdtemp(prefix="wb-laufzeiten-test-"), "rust")
+        self.addCleanup(shutil.rmtree, os.path.dirname(self.rust), ignore_errors=True)
+        for d in self.DATEIEN:
+            os.makedirs(os.path.dirname(os.path.join(self.rust, d)), exist_ok=True)
+            shutil.copy(os.path.join(RUST, d), os.path.join(self.rust, d))
+
+    def pfad(self, d):
+        return os.path.join(self.rust, d)
+
+    def zuruecksetzen(self):
+        for d in self.DATEIEN:
+            shutil.copy(os.path.join(RUST, d), self.pfad(d))
+
+    def aendern(self, d, alt, neu, anzahl=1):
+        text = lesen(self.pfad(d))
+        self.assertEqual(text.count(alt), anzahl, f"{d}: {alt!r}")
+        with open(self.pfad(d), "w", encoding="utf-8", newline="") as f:
+            f.write(text.replace(alt, neu))
+
+    def schreiben(self, d, text):
+        with open(self.pfad(d), "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+
+    def zeile(self, name, plattform, fassung=None):
+        for z in lesen(self.pfad("paket/laufzeiten.txt")).split("\n"):
+            t = [f.strip() for f in z.split("|")]
+            if len(t) == 9 and t[0] == "L" and t[1] == name and t[2] == plattform and (fassung is None or t[4] == fassung):
+                return z
+        self.fail(f"keine Zeile {name} {plattform}")
+
+    def codes(self):
+        return sorted({p[0] for p in self.bau.laufzeiten_pruefen(self.rust)})
+
+    def test_the_real_files_are_green(self):
+        self.assertEqual(self.bau.laufzeiten_pruefen(RUST), [])
+        self.assertEqual(self.codes(), [], "counter-case: the copy is the start state")
+
+    def test_the_command_lieferliste_carries_the_check_and_names_the_code(self):
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "lieferliste", "--rust", RUST], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout), (0, "lieferliste: gruen\n"), r.stderr)
+        os.remove(self.pfad("paket/laufzeiten.txt"))
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "lieferliste", "--rust", self.rust], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertIn("laufzeit_fehlt: Liste der Fremdlaufzeiten fehlt", r.stderr)
+
+    def test_a_missing_file_or_a_missing_mandatory_line_is_red(self):
+        os.remove(self.pfad("paket/laufzeiten.txt"))
+        self.assertEqual(self.codes(), ["laufzeit_fehlt"])
+        for name, plattform in self.bau.LAUFZEITEN_PFLICHT:
+            with self.subTest(name=name, plattform=plattform):
+                shutil.copy(os.path.join(RUST, "paket", "laufzeiten.txt"), self.pfad("paket/laufzeiten.txt"))
+                self.assertEqual(self.codes(), [])
+                self.aendern("paket/laufzeiten.txt", self.zeile(name, plattform) + "\n", "")
+                self.assertIn("laufzeit_fehlt", self.codes())
+
+    def test_a_line_of_wrong_form_is_red(self):
+        bun = self.zeile("bun", "windows-x64")
+        oc = self.zeile("opencode", "ubuntu-26.04-x64")
+        nc = self.zeile("node-copilot", "ubuntu-26.04-x64")
+        sha_oc = oc.split("|")[5].strip()
+        faelle = {
+            "eight fields": (bun, bun.rsplit("|", 1)[0].rstrip()),
+            "ten fields": (bun, bun + " | zusatz"),
+            "empty field": (bun, bun.replace("| MIT,", "|  |", 1)),
+            "no L at the front": (bun, "X" + bun[1:]),
+            "unknown platform": (bun, bun.replace("windows-x64", "macos-arm64", 1)),
+            "unknown kind": (bun, bun.replace("geliefert", "mitgebracht", 1)),
+            "bun is delivered, not presupposed": (bun, bun.replace("geliefert", "vorausgesetzt", 1)),
+            "name of wrong form": (bun, bun.replace("| bun |", "| Bun |", 1)),
+            "sha256 in capitals": (oc, oc.replace(sha_oc, sha_oc.upper())),
+            "sha256 too short": (oc, oc.replace(sha_oc, sha_oc[:-1])),
+            "the free word at opencode": (oc, oc.replace(sha_oc, "nicht-festgelegt")),
+            "the free word at bun": (bun, bun.replace("cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244", "nicht-festgelegt")),
+            "the free word as the version of node": (self.zeile("node", "ubuntu-26.04-x64", "22.24.0"),
+                                                     self.zeile("node", "ubuntu-26.04-x64", "22.24.0").replace("| 22.24.0 |", "| nicht-festgelegt |")),
+            "the free word as the version of opencode": (oc, oc.replace("| 1.19.5 |", "| nicht-festgelegt |", 1)),
+            "a pipe in a field": (nc, nc.replace("MIT (LICENSE", "MIT | (LICENSE", 1)),
+        }
+        for name, (alt, neu) in faelle.items():
+            with self.subTest(fall=name):
+                self.aendern("paket/laufzeiten.txt", alt, neu)
+                self.assertIn("laufzeit_form", self.codes())
+                self.zuruecksetzen()
+                self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+    def test_a_line_twice_a_carriage_return_and_a_character_outside_ascii_are_red(self):
+        text = lesen(self.pfad("paket/laufzeiten.txt"))
+        for name, neu in (("twice", text + self.zeile("python3", "ubuntu-26.04-x64") + "\n"),
+                          ("node twice", text + self.zeile("node", "ubuntu-26.04-x64", "24.24.0") + "\n"),
+                          ("carriage return", text.replace("\n", "\r\n")),
+                          ("non-ASCII", text.replace("Mindestfassung", "Mindestfassung \u00e4"))):
+            with self.subTest(fall=name):
+                self.schreiben("paket/laufzeiten.txt", neu)
+                self.assertIn("laufzeit_form", self.codes())
+        self.schreiben("paket/laufzeiten.txt", text)
+        self.assertEqual(self.codes(), [])
+        with open(self.pfad("paket/laufzeiten.txt"), "wb") as f:
+            f.write(b"L | \xff\xfe\n")
+        self.assertIn("laufzeit_form", self.codes())
+
+    def test_bun_must_equal_the_line_of_the_positive_list(self):
+        liste = "paket/windows-x64/lieferumfang.txt"
+        bun = self.zeile("bun", "windows-x64")
+        for name, d, alt, neu in (
+                ("version in the list", liste, "fremd:bun:1.4.4:", "fremd:bun:1.4.5:"),
+                ("sha256 in the list", liste, "fremd:bun:1.4.4:cb1d", "fremd:bun:1.4.4:cb1e"),
+                ("version in the runtime list", "paket/laufzeiten.txt", bun, bun.replace("| 1.4.4 |", "| 1.4.5 |")),
+                ("sha256 in the runtime list", "paket/laufzeiten.txt", bun, bun.replace("cb1d8e65", "cb1d8e66"))):
+            with self.subTest(fall=name):
+                self.aendern(d, alt, neu)
+                self.assertEqual(self.codes(), ["laufzeit_bun"])
+                self.zuruecksetzen()
+                self.assertEqual(self.codes(), [], "counter-case: the start state")
+        # the program line is gone, or stands twice
+        zeile = [z for z in lesen(self.pfad(liste)).split("\n") if z.startswith("programm lib/bun/bun.exe ")][0]
+        self.aendern(liste, zeile + "\n", "")
+        self.assertEqual(self.codes(), ["laufzeit_bun"])
+        self.zuruecksetzen()
+        self.aendern(liste, "programm lib/rg/rg.exe", zeile.replace("lib/bun/bun.exe", "lib/bun/bun2.exe") + "\nprogramm lib/rg/rg.exe")
+        self.assertIn("laufzeit_bun", self.codes())
+
+    def test_opencode_must_equal_the_constants_of_lauf(self):
+        gate = "crates/lauf/src/gate.rs"
+        for plattform, konstante in self.bau.OPENCODE_KONSTANTEN.items():
+            oc = self.zeile("opencode", plattform)
+            sha = oc.split("|")[5].strip()
+            with self.subTest(fall="sha256 of the list", plattform=plattform):
+                self.aendern("paket/laufzeiten.txt", oc, oc.replace(sha, sha[:-1] + ("0" if sha[-1] != "0" else "1")))
+                self.assertEqual(self.codes(), ["laufzeit_opencode"])
+                shutil.copy(os.path.join(RUST, "paket", "laufzeiten.txt"), self.pfad("paket/laufzeiten.txt"))
+            with self.subTest(fall="sha256 of the constant", plattform=plattform):
+                self.aendern(gate, sha, sha[:-1] + ("0" if sha[-1] != "0" else "1"))
+                self.assertEqual(self.codes(), ["laufzeit_opencode"])
+                shutil.copy(os.path.join(RUST, gate), self.pfad(gate))
+            with self.subTest(fall="constant twice", plattform=plattform):
+                kopf = f"pub const {konstante}: &str ="
+                self.aendern(gate, kopf, f"pub const {konstante}: &str =\n    \"{sha}\";\n{kopf}")
+                self.assertEqual(self.codes(), ["laufzeit_opencode"])
+                shutil.copy(os.path.join(RUST, gate), self.pfad(gate))
+            with self.subTest(fall="constant missing", plattform=plattform):
+                self.aendern(gate, f"pub const {konstante}: &str =", f"pub const {konstante}_ALT: &str =")
+                self.assertEqual(self.codes(), ["laufzeit_opencode"])
+                shutil.copy(os.path.join(RUST, gate), self.pfad(gate))
+            self.assertEqual(self.codes(), [], "counter-case: the start state")
+        os.remove(self.pfad(gate))
+        self.assertEqual(self.codes(), ["laufzeit_opencode"])
+
+    def test_node_must_equal_node_mindest(self):
+        liste = "paket/laufzeiten.txt"
+        mindest = "paket/ubuntu-26.04-x64/node-mindest.txt"
+        n24 = self.zeile("node", "ubuntu-26.04-x64", "24.24.0")
+        for name, d, alt, neu in (
+                ("a line of the runtime list is missing", liste, n24 + "\n", ""),
+                ("a version of the runtime list differs", liste, n24, n24.replace("| 24.24.0 |", "| 24.23.0 |")),
+                ("a version of node-mindest differs", mindest, "24 24.24.0", "24 24.25.0"),
+                ("a new line in node-mindest", mindest, "26 26.15.0", "26 26.15.0\n28 28.1.0"),
+                ("a line of node-mindest is gone", mindest, "22 22.24.0\n", "")):
+            with self.subTest(fall=name):
+                self.aendern(d, alt, neu)
+                self.assertEqual(self.codes(), ["laufzeit_node"])
+                self.zuruecksetzen()
+                self.assertEqual(self.codes(), [], "counter-case: the start state")
+        self.aendern(liste, n24, n24 + "\n" + n24.replace("| 24.24.0 |", "| 24.30.0 |"))
+        self.assertEqual(self.codes(), ["laufzeit_node"], "a line of node that node-mindest.txt does not know")
+        self.zuruecksetzen()
+        self.aendern(mindest, "24 24.24.0", "24 25.24.0")
+        self.assertEqual(self.codes(), ["laufzeit_node"], "the version does not belong to its line")
+        os.remove(self.pfad(mindest))
+        self.assertEqual(self.codes(), ["laufzeit_node"])
+
+    def test_a_program_with_a_foreign_source_needs_a_line_or_is_the_exception(self):
+        for plattform in ("windows-x64", "ubuntu-26.04-x64"):
+            liste = f"paket/{plattform}/lieferumfang.txt"
+            text = lesen(self.pfad(liste))
+            fremd = f"programm lib/neu/neu fremd:neu:1.0:{'a' * 64}\n"
+            with self.subTest(fall="a new foreign program", plattform=plattform):
+                self.schreiben(liste, text + fremd)
+                self.assertEqual(self.codes(), ["laufzeit_unbekannt"])
+            with self.subTest(fall="a foreign file of another kind needs no line", plattform=plattform):
+                self.schreiben(liste, text + fremd.replace("programm", "lizenz", 1))
+                self.assertEqual(self.codes(), [])
+            with self.subTest(fall="ripgrep is the exception", plattform=plattform):
+                self.schreiben(liste, text + fremd.replace("fremd:neu:", "fremd:ripgrep:"))
+                self.assertEqual(self.codes(), [])
+            with self.subTest(fall="a line of the other platform does not count", plattform=plattform):
+                name = "python3" if plattform == "windows-x64" else "bun"
+                self.schreiben(liste, text + fremd.replace("fremd:neu:", f"fremd:{name}:"))
+                self.assertEqual(self.codes(), ["laufzeit_unbekannt"])
+            self.schreiben(liste, text)
+        self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+
+class NodeLibuv(unittest.TestCase):
+    """The script rust/paket/node-libuv.py: the first release per line of Node with libuv 1.53.0 or newer, compared as numbers."""
+
+    SKRIPT = os.path.join(HIER, "node-libuv.py")
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp(prefix="wb-node-libuv-test-")
+        self.addCleanup(shutil.rmtree, self.ordner, ignore_errors=True)
+
+    def lauf(self, inhalt, roh=False):
+        pfad = os.path.join(self.ordner, "index.json")
+        with open(pfad, "wb") as f:
+            f.write(inhalt if roh else json.dumps(inhalt).encode("utf-8"))
+        r = subprocess.run([sys.executable, "-I", "-B", self.SKRIPT, pfad], capture_output=True, text=True, check=False)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_1_52_1_does_not_count_and_1_53_0_and_1_100_0_do(self):
+        self.assertEqual(self.lauf([{"version": "v26.15.0", "uv": "1.52.1"}]), (1, "26: none\n", ""))
+        self.assertEqual(self.lauf([{"version": "v26.16.0", "uv": "1.53.0"}, {"version": "v26.15.0", "uv": "1.52.1"}]),
+                         (0, "26: 26.16.0 (libuv 1.53.0)\n", ""))
+        self.assertEqual(self.lauf([{"version": "v28.0.0", "uv": "1.100.0"}]), (0, "28: 28.0.0 (libuv 1.100.0)\n", ""))
+
+    def test_versions_are_compared_as_numbers_not_as_text(self):
+        # as text "1.9.0" > "1.53.0" and "v26.9.0" > "v26.15.0"; as numbers neither
+        self.assertEqual(self.lauf([{"version": "v26.15.0", "uv": "1.9.0"}])[0], 1)
+        self.assertEqual(self.lauf([{"version": "v26.100.0", "uv": "1.53.0"}, {"version": "v26.9.0", "uv": "1.53.0"}])[1],
+                         "26: 26.9.0 (libuv 1.53.0)\n")
+        self.assertEqual(self.lauf([{"version": "v26.20.0", "uv": "1.60.0"}, {"version": "v26.3.0", "uv": "1.53.0"}])[1],
+                         "26: 26.3.0 (libuv 1.53.0)\n", "the first release is the lowest one, not the first one of the file")
+
+    def test_a_uv_with_two_numbers_and_a_release_without_uv_are_read(self):
+        # the real index has `uv` as "0.10" for old releases and no `uv` for the oldest ones
+        r = self.lauf([{"version": "v0.5.0"}, {"version": "v0.10.1", "uv": "0.10"}, {"version": "v26.16.0", "uv": "1.53"}])
+        self.assertEqual(r, (0, "0: none\n26: 26.16.0 (libuv 1.53)\n", ""))
+
+    def test_a_pre_release_is_skipped(self):
+        self.assertEqual(self.lauf([{"version": "v27.0.0-alpha.0.3.0", "uv": "1.60.0"}, {"version": "v26.15.0", "uv": "1.52.1"}]),
+                         (1, "26: none\n27: none\n", ""))
+
+    def test_one_line_per_line_ascending(self):
+        r = self.lauf([{"version": "v24.24.0", "uv": "1.52.1"}, {"version": "v26.16.0", "uv": "1.53.0"}, {"version": "v22.24.0", "uv": "1.52.1"}])
+        self.assertEqual(r, (0, "22: none\n24: none\n26: 26.16.0 (libuv 1.53.0)\n", ""))
+
+    def test_a_wrong_form_ends_with_65(self):
+        faelle = {"empty list": [], "no list": {"version": "v1.0.0"}, "broken JSON": b"[{", "no JSON object per entry": [1],
+                  "no version": [{"uv": "1.53.0"}], "version of wrong form": [{"version": "26.1.0", "uv": "1.53.0"}],
+                  "uv of wrong form": [{"version": "v26.1.0", "uv": "x"}], "uv is a number": [{"version": "v26.1.0", "uv": 1.53}],
+                  "no entry has a uv": [{"version": "v26.1.0"}], "not UTF-8": b"\xff\xfe"}
+        for name, inhalt in faelle.items():
+            with self.subTest(fall=name):
+                rc, aus, fehler = self.lauf(inhalt, roh=isinstance(inhalt, bytes))
+                self.assertEqual((rc, aus), (65, ""))
+                self.assertTrue(fehler.startswith("node-libuv: wrong form: "), fehler)
+
+    def test_a_wrong_call_ends_with_64_and_a_missing_file_with_65(self):
+        for argv in ([], ["a", "b"], ["--help"]):
+            r = subprocess.run([sys.executable, "-I", "-B", self.SKRIPT] + argv, capture_output=True, text=True, check=False)
+            self.assertEqual((r.returncode, r.stdout), (64, ""))
+        r = subprocess.run([sys.executable, "-I", "-B", self.SKRIPT, os.path.join(self.ordner, "gibt-es-nicht.json")],
+                           capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout), (65, ""))
+
+    def test_the_script_reads_the_real_field_name_of_the_index(self):
+        # the index of nodejs.org names the field `uv` (checked on a real copy of https://nodejs.org/dist/index.json)
+        self.assertIn('"uv"', lesen(self.SKRIPT))
 
 
 if __name__ == "__main__":

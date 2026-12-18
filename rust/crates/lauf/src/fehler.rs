@@ -26,6 +26,7 @@ pub enum Fehler {
     /// Step 3: the settings file breaks contract 2 (`einst.*`).
     Einst(einstellungen::Fehler),
     /// Step 4: the start file breaks contract 1 (`start.*`).
+    #[cfg(feature = "voll")]
     Start(start::Fehler),
     /// Step 4, lock of `auto`: the model of the start carries `auto` as a part of its own (`modellwahl::fuehrt_auto`).
     ModellAuto,
@@ -88,6 +89,11 @@ pub enum Fehler {
     /// Step 6d under Windows: the app container does not get its rights on a program folder or on a parent that only the
     /// chain of a program folder needs (`winsys::Fehler::NichtFreigegeben`); 6d checks those folders and never writes them.
     ProgrammordnerGesperrt,
+    /// Step 6d under Windows: a parent of a project root outside the profiles lacks the entry `(RA,S)` of the capability and the
+    /// person may not write it (`winsys::Fehler::ElternOhneEintrag`); nothing was changed. The second line names the step of the
+    /// administrator ([`Fehler::teil_zeile`]). Entscheid des Orchestrators, 15.12.2026; before, the case was
+    /// `lauf.einschluss_fehlt` with `os=5`.
+    ElternOhneEintrag,
     /// Step 7: the search process cannot be started.
     SucheFehlt,
     /// Step 7: the search process did not report ready in time.
@@ -117,34 +123,51 @@ pub enum Fehler {
         wort: &'static str,
     },
     /// Step 6g (only with the key `ausfuhrtor`): a variable of git that names another repository, work tree, index, object
-    /// folder or configuration is set in the environment of the start (contract 1, section "Git-Ordner eines verknüpften
-    /// Worktrees"). Nothing is removed silently.
+    /// folder or configuration is set in the environment of the start (contract 1, section "Eigener Git-Ordner des
+    /// Agenten"). Nothing is removed silently.
     GitUmgebung,
-    /// Step 6g: the common git folder is not bare: `<git>/config.worktree` lacks `core.bare=true`, `<git>/config` carries
-    /// `core.bare=true` or `core.worktree`, or `.git` of the working folder is a folder. It carries the hook folder for the
-    /// second line, which names the command of the set-up ([`Fehler::teil_zeile`]).
-    GitNichtNackt(std::path::PathBuf),
-    /// Step 6g: the hook folder of the key `ausfuhrtor` is unusable, the working folder is no linked worktree, or the git
-    /// configuration of the session cannot be set up or `einrichtung-pruefen` refuses it.
+    /// Step 6g: the hook folder of the key `ausfuhrtor` is unusable.
     HookpfadFehlt,
-    /// Step 6g: `HEAD` of the admin folder names a branch that another worktree (one of the human) has checked out. It
-    /// carries the branch and the worktree for the lines after the first.
-    GitZweigFremd {
-        /// The branch in `HEAD`.
-        zweig: String,
-        /// The worktree that has it checked out, as `git worktree list` names it.
-        worktree: std::path::PathBuf,
+    /// Step 6g, from the second start on: the anchor of the agent at the person is gone or names another commit than the record
+    /// of the agent.
+    GitAnkerFehlt,
+    /// Step 6g, at the first start of an agent: a ref stands below `refs/agenten/<name>/` at the person already, so another agent
+    /// has the same name in this repository and the fetch of the work of the two would write the same refs. Nothing is written.
+    GitNameBelegt,
+    /// From the second start on, before the harness: the repository of the agent lacks an object or cannot be read (`git fsck` in
+    /// the enclosure).
+    GitAgentKaputt,
+    /// An inner repository or a gitlink in the repository of the agent, with the paths: from the second start on the end of the
+    /// start, after the harness a warning (contract 1, section "Eigener Git-Ordner des Agenten", point 14).
+    GitInneresRepo(Vec<String>),
+    /// The work of the agent did not come to the person (the same section, point 12): after the harness a message, as the answer of
+    /// `holen` the exit.
+    GitBuendel {
+        /// The step that failed.
+        grund: BuendelGrund,
+        /// The working folder of the agent, where the work still lies; for [`BuendelGrund::Pfad`] of `holen` the refused path.
+        pfad: std::path::PathBuf,
     },
-    /// Step 6g: a worktree of the human carries no `core.hooksPath` to the hook folder in its own configuration, or
-    /// `einrichtung-pruefen` refuses it. The human's worktree is never changed silently.
-    MenschHookpfadFehlt {
-        /// The worktree as `git worktree list` names it.
-        worktree: std::path::PathBuf,
+    /// Step 6g: a check at the repository of the person failed (contract 1, section "Eigener Git-Ordner des Agenten", point 6).
+    /// The repository of the person is never changed silently.
+    GitPerson {
+        /// What differs.
+        grund: PersonGrund,
+        /// The folder for `--repo` of the set-up command.
+        repo: std::path::PathBuf,
         /// The hook folder of the key `ausfuhrtor`.
         hookordner: std::path::PathBuf,
     },
+    /// Under Windows, right after step 3 and before every process, profile, right and folder: the own configuration holds the key
+    /// `ausfuhrtor`, and the git folder of the agent is not built under Windows yet (contract windows-einschluss, addendum
+    /// "Eigener Git-Ordner des Agenten"). Nothing starts without the gate.
+    AusfuhrtorWindows,
     /// Step 8: the `exec` failed.
     HarnessFehlt,
+    /// Step 7: a harness program of the configuration has a package form whose root is not measured (Z-W1, fail
+    /// closed). The word names the form (no path): `pnpm`, `shim`, `hochgezogen`, `paket`, `npm-pfad` or `unlesbar`.
+    /// Step 6g: `git-ort`, a harness lies in a place the enclosure binds for git ([`crate::harness::harness_ausser_git`]).
+    HarnessFormUngemessen(&'static str),
     /// Step 8: the log line with the excerpt of the argv of the harness cannot be written (fail closed, like the line of
     /// `werkbank-ordnermarke`): no hand-over without the line.
     Protokoll,
@@ -173,6 +196,7 @@ impl Fehler {
             Fehler::OrtFremd => "lauf.ort_fremd",
             Fehler::EinstUnlesbar => "lauf.einst_unlesbar",
             Fehler::Einst(e) => e.code(),
+            #[cfg(feature = "voll")]
             Fehler::Start(e) => e.code(),
             Fehler::ZielFehlt => "lauf.ziel_fehlt",
             Fehler::VorgabeFehlt => "lauf.vorgabe_fehlt",
@@ -201,6 +225,7 @@ impl Fehler {
             Fehler::SitzungBelegt => "lauf.sitzung_belegt",
             Fehler::EinschlussFehlt => "lauf.einschluss_fehlt",
             Fehler::ProgrammordnerGesperrt => "lauf.programmordner_gesperrt",
+            Fehler::ElternOhneEintrag => "lauf.eltern_ohne_eintrag",
             Fehler::SucheFehlt => "lauf.suche_fehlt",
             Fehler::SucheNichtBereit => "lauf.suche_nicht_bereit",
             Fehler::Zielliste => "lauf.zielliste",
@@ -211,11 +236,16 @@ impl Fehler {
             Fehler::PaketCache(_) => "lauf.paket_cache",
             Fehler::PaketEntpacken { .. } => "lauf.paket_entpacken",
             Fehler::GitUmgebung => "lauf.git_umgebung",
-            Fehler::GitNichtNackt(_) => "lauf.git_nicht_nackt",
             Fehler::HookpfadFehlt => "lauf.hookpfad_fehlt",
-            Fehler::GitZweigFremd { .. } => "lauf.git_zweig_fremd",
-            Fehler::MenschHookpfadFehlt { .. } => "lauf.mensch_hookpfad_fehlt",
+            Fehler::GitAnkerFehlt => "lauf.git_anker_fehlt",
+            Fehler::GitNameBelegt => "lauf.git_name_belegt",
+            Fehler::GitAgentKaputt => "lauf.git_agent_kaputt",
+            Fehler::GitInneresRepo(_) => "lauf.git_inneres_repo",
+            Fehler::GitBuendel { .. } => "lauf.git_buendel",
+            Fehler::GitPerson { grund, .. } => grund.code(),
+            Fehler::AusfuhrtorWindows => "lauf.ausfuhrtor_windows",
             Fehler::HarnessFehlt => "lauf.harness_fehlt",
+            Fehler::HarnessFormUngemessen(_) => "lauf.harness_form_ungemessen",
             Fehler::Protokoll => "lauf.protokoll",
             Fehler::MeldungFehlt => "lauf.meldung_fehlt",
             Fehler::Intern => "lauf.intern",
@@ -238,6 +268,7 @@ impl Fehler {
             }
             Fehler::EinstUnlesbar => "Einstellungsdatei nicht lesbar",
             Fehler::Einst(e) => e.grund(),
+            #[cfg(feature = "voll")]
             Fehler::Start(e) => e.grund(),
             Fehler::ZielFehlt => "Route ohne Ziel",
             Fehler::VorgabeFehlt => "Vorgabe der Firma fehlt",
@@ -274,6 +305,7 @@ impl Fehler {
             Fehler::ProgrammordnerGesperrt => {
                 "Programmordner fuer den Einschluss nicht freigegeben"
             }
+            Fehler::ElternOhneEintrag => "Elternordner einer Projektwurzel ohne Eintrag",
             Fehler::SucheFehlt => "Suche nicht startbar",
             Fehler::SucheNichtBereit => "Suche nicht bereit",
             Fehler::Zielliste => "Zielliste nicht schreibbar",
@@ -284,11 +316,16 @@ impl Fehler {
             Fehler::PaketCache(_) => "Paketordner des Harness unbrauchbar",
             Fehler::PaketEntpacken { .. } => "Paket des Harness nicht entpackt",
             Fehler::GitUmgebung => "Git-Variable in der Umgebung gesetzt",
-            Fehler::GitNichtNackt(_) => "Git-Ordner nicht nackt",
             Fehler::HookpfadFehlt => "Hookpfad der Sitzung nicht einrichtbar",
-            Fehler::GitZweigFremd { .. } => "Zweig im Worktree des Menschen ausgecheckt",
-            Fehler::MenschHookpfadFehlt { .. } => "Worktree des Menschen ohne Hookpfad",
+            Fehler::GitAnkerFehlt => "Anker des Agenten fehlt oder ist bewegt",
+            Fehler::GitNameBelegt => "Name des Agenten im Repo der Person schon vergeben",
+            Fehler::GitAgentKaputt => "Repo des Agenten unvollstaendig",
+            Fehler::GitInneresRepo(_) => "Inneres Repo im Ordner des Agenten",
+            Fehler::GitBuendel { .. } => "Arbeit des Agenten nicht geholt",
+            Fehler::GitPerson { grund, .. } => grund.text(),
+            Fehler::AusfuhrtorWindows => "Ausfuhrtor unter Windows noch nicht gebaut",
             Fehler::HarnessFehlt => "Harness nicht startbar",
+            Fehler::HarnessFormUngemessen(_) => "Paketform des Harness nicht gemessen",
             Fehler::Protokoll => "Protokollzeile nicht schreibbar",
             Fehler::MeldungFehlt => "Meldung an den Dienst nicht moeglich",
             Fehler::Intern => "interner Fehler",
@@ -301,13 +338,13 @@ impl Fehler {
     pub fn exitcode(&self) -> u8 {
         match self {
             Fehler::Aufruf => 64,
-            Fehler::Start(_)
-            | Fehler::OrdnerFehlt
-            | Fehler::FortsetzungKaputt
-            | Fehler::FortsetzungFremd => 65,
+            #[cfg(feature = "voll")]
+            Fehler::Start(_) => 65,
+            Fehler::OrdnerFehlt | Fehler::FortsetzungKaputt | Fehler::FortsetzungFremd => 65,
             Fehler::DateiUnlesbar | Fehler::DateiModus | Fehler::FortsetzungFehlt => 66,
             Fehler::EinschlussFehlt
             | Fehler::ProgrammordnerGesperrt
+            | Fehler::ElternOhneEintrag
             | Fehler::SucheFehlt
             | Fehler::SucheNichtBereit
             | Fehler::ModellwegFehlt
@@ -315,11 +352,16 @@ impl Fehler {
             | Fehler::HalterFehlt
             | Fehler::PaketEntpacken { .. }
             | Fehler::GitUmgebung
-            | Fehler::GitNichtNackt(_)
             | Fehler::HookpfadFehlt
-            | Fehler::GitZweigFremd { .. }
-            | Fehler::MenschHookpfadFehlt { .. }
+            | Fehler::GitAnkerFehlt
+            | Fehler::GitNameBelegt
+            | Fehler::GitAgentKaputt
+            | Fehler::GitInneresRepo(_)
+            | Fehler::GitBuendel { .. }
+            | Fehler::GitPerson { .. }
+            | Fehler::AusfuhrtorWindows
             | Fehler::HarnessFehlt
+            | Fehler::HarnessFormUngemessen(_)
             | Fehler::MeldungFehlt
             | Fehler::FortsetzungUnmoeglich
             | Fehler::ModellwahlNichtGeprueft
@@ -356,41 +398,45 @@ impl Fehler {
         }
     }
 
-    /// The second line of step 6a, without the line end: `lauf.paket_teil: <exit code of the extraction or -> <word>`.
-    /// Fixed words only, never a path and never a byte of the output of the extraction. Step 6g names the set-up instead
-    /// (contract 1, section "Git-Ordner eines verknüpften Worktrees"): `lauf.git_einrichtung: wb-export-tor
-    /// einrichtung-umstellen --hookordner <hookordner>`, for `lauf.mensch_hookpfad_fehlt` after the line `lauf.git_worktree:
-    /// <worktree>` and with `--repo <worktree> --hookpfad-setzen`, so that the human can run it as it stands. These paths come
-    /// from the own configuration and from git, outside the enclosure; a control character in them becomes `?`, and in the
-    /// command each is one word of the shell ([`shell_wort`]).
+    /// The second line of step 6a, without the line end: `lauf.paket_teil: <exit code of the extraction or -> <word>`;
+    /// for `lauf.harness_form_ungemessen` `lauf.harness_form: <word>`.
+    /// Fixed words only, never a path and never a byte of the output of the extraction. A fault of step 6g at the
+    /// repository of the person or of the agent (contract 1, section "Eigener Git-Ordner des Agenten") has the line of its reason
+    /// first ([`PersonGrund::zeile`]), then, when a command or a sentence helps, `lauf.git_einrichtung: wb-export-tor
+    /// einrichtung-umstellen --hookordner <hookordner> --repo <repo> --hookpfad-setzen`, so that the human can run it as it
+    /// stands, or `lauf.git_hinweis: <sentence>`. These paths come from the own configuration and from the start file; a control
+    /// character in them becomes `?`, and in the command each is one word of the shell ([`shell_wort`]).
     #[must_use]
     pub fn teil_zeile(&self) -> Option<String> {
-        let einrichtung = |h: &std::path::Path| {
-            format!(
-                "lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner {}",
-                shell_wort(&pfad_zeile(h))
-            )
-        };
         match self {
+            Fehler::ElternOhneEintrag => Some(ELTERN_HINWEIS.to_owned()),
             Fehler::PaketCache(wort) => Some(format!("lauf.paket_teil: - {wort}")),
+            Fehler::HarnessFormUngemessen(wort) => Some(format!("lauf.harness_form: {wort}")),
             Fehler::PaketEntpacken { rc, wort } => Some(format!(
                 "lauf.paket_teil: {} {wort}",
                 rc.map_or_else(|| "-".to_owned(), |n| n.to_string())
             )),
-            Fehler::GitNichtNackt(h) => Some(einrichtung(h)),
-            Fehler::GitZweigFremd { zweig, worktree } => Some(format!(
-                "lauf.git_zweig: {}\nlauf.git_worktree: {}",
-                text_zeile(zweig),
-                pfad_zeile(worktree)
-            )),
-            Fehler::MenschHookpfadFehlt {
-                worktree,
+            Fehler::GitPerson {
+                grund,
+                repo,
                 hookordner,
-            } => Some(format!(
-                "lauf.git_worktree: {}\n{} --repo {} --hookpfad-setzen",
-                pfad_zeile(worktree),
-                einrichtung(hookordner),
-                shell_wort(&pfad_zeile(worktree))
+            } => {
+                let hinweis = match grund.hinweis() {
+                    Hinweis::Keiner => String::new(),
+                    Hinweis::Umstellen => format!(
+                        "\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner {} --repo {} --hookpfad-setzen",
+                        shell_wort(&pfad_zeile(hookordner)),
+                        shell_wort(&pfad_zeile(repo))
+                    ),
+                    Hinweis::Satz(s) => format!("\nlauf.git_hinweis: {s}"),
+                };
+                Some(format!("{}{hinweis}", grund.zeile()))
+            }
+            Fehler::GitInneresRepo(funde) => Some(pfad_zeilen(funde.iter().map(String::as_str))),
+            Fehler::GitBuendel { grund, pfad } => Some(format!(
+                "lauf.git_buendel grund={}\n{}",
+                grund.wort(),
+                pfad_zeilen([&*pfad.to_string_lossy()])
             )),
             Fehler::MitUrsache(v) => v.fehler.teil_zeile(),
             _ => None,
@@ -399,7 +445,8 @@ impl Fehler {
 
     /// The line on standard error: `<code>: <grund>` and LF; with a cause ([`Fehler::MitUrsache`]) the text of
     /// [`Ursache::text`] stands before the LF, such as `lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6d.freigabe,
-    /// os=5)`. For `lauf.paket_cache` and `lauf.paket_entpacken` the second line of [`Fehler::teil_zeile`] follows.
+    /// os=5)`. For `lauf.paket_cache`, `lauf.paket_entpacken`, `lauf.harness_form_ungemessen` and `lauf.eltern_ohne_eintrag`
+    /// the second line of [`Fehler::teil_zeile`] follows.
     #[must_use]
     pub fn zeile(&self) -> String {
         let mut z = format!("{}: {}", self.code(), self.grund());
@@ -495,39 +542,302 @@ impl PartialEq for Fehler {
     fn eq(&self, other: &Self) -> bool {
         match (self.kern(), other.kern()) {
             (Fehler::Einst(a), Fehler::Einst(b)) => a == b,
+            #[cfg(feature = "voll")]
             (Fehler::Start(a), Fehler::Start(b)) => a == b,
-            (Fehler::PaketCache(a), Fehler::PaketCache(b)) => a == b,
+            (Fehler::PaketCache(a), Fehler::PaketCache(b))
+            | (Fehler::HarnessFormUngemessen(a), Fehler::HarnessFormUngemessen(b)) => a == b,
+            (Fehler::GitInneresRepo(a), Fehler::GitInneresRepo(b)) => a == b,
+            (
+                Fehler::GitBuendel { grund: a, pfad: x },
+                Fehler::GitBuendel { grund: b, pfad: y },
+            ) => a == b && x == y,
             (
                 Fehler::PaketEntpacken { rc: a, wort: x },
                 Fehler::PaketEntpacken { rc: b, wort: y },
             ) => a == b && x == y,
-            (Fehler::GitNichtNackt(a), Fehler::GitNichtNackt(b)) => a == b,
             (
-                Fehler::GitZweigFremd {
-                    zweig: a,
-                    worktree: x,
+                Fehler::GitPerson {
+                    grund: a,
+                    repo: repo_a,
+                    hookordner: ordner_a,
                 },
-                Fehler::GitZweigFremd {
-                    zweig: b,
-                    worktree: y,
+                Fehler::GitPerson {
+                    grund: b,
+                    repo: repo_b,
+                    hookordner: ordner_b,
                 },
-            ) => a == b && x == y,
-            (
-                Fehler::MenschHookpfadFehlt {
-                    worktree: a,
-                    hookordner: x,
-                },
-                Fehler::MenschHookpfadFehlt {
-                    worktree: b,
-                    hookordner: y,
-                },
-            ) => a == b && x == y,
+            ) => a == b && repo_a == repo_b && ordner_a == ordner_b,
             (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
         }
     }
 }
 
 impl Eq for Fehler {}
+
+/// Why the work of the agent did not come to the person (contract 1, section "Eigener Git-Ordner des Agenten", point 12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuendelGrund {
+    /// The short enclosure for the bundle failed or ran out of time.
+    Einschluss,
+    /// A fetch ran out of time.
+    Frist,
+    /// The path is not the one of the bundle of an agent, or the folder for it is not the own one.
+    Pfad,
+    /// The bundle is no plain file.
+    Art,
+    /// The bundle has more than one name.
+    Verweise,
+    /// The bundle is larger than the limit.
+    Groesse,
+    /// The quarantine cannot be made or refuses the bundle.
+    Quarantaene,
+    /// The repository of the person refuses the branches.
+    Holen,
+}
+
+impl BuendelGrund {
+    /// The word of the reason in the line `lauf.git_buendel grund=<word>`.
+    #[must_use]
+    pub fn wort(self) -> &'static str {
+        match self {
+            Self::Einschluss => "einschluss",
+            Self::Frist => "frist",
+            Self::Pfad => "pfad",
+            Self::Art => "art",
+            Self::Verweise => "verweise",
+            Self::Groesse => "groesse",
+            Self::Quarantaene => "quarantaene",
+            Self::Holen => "holen",
+        }
+    }
+}
+
+/// The lines `lauf.git_pfad` of the finds, without the last line end: the agent chose the names, so every control character is `?`.
+fn pfad_zeilen<'a>(funde: impl IntoIterator<Item = &'a str>) -> String {
+    funde
+        .into_iter()
+        .map(|f| format!("lauf.git_pfad: {}", text_zeile(f)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Why a check at the repository of the person ended the start in step 6g. Each reason has its own word in a line of fixed
+/// form ([`PersonGrund::zeile`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonGrund {
+    /// A `config` or a `config.worktree` is no plain file of the account (a link, a folder, missing), or git cannot read it.
+    ConfigDatei,
+    /// Group or others may write the `config` or the git folder.
+    ConfigRechte,
+    /// `core.sharedRepository` gives a group its rights.
+    Geteilt,
+    /// `include.*` or `includeIf.*` in the `config` or a `config.worktree`.
+    Include,
+    /// `core.hooksPath` is missing in the `config`.
+    HookpfadFehlt,
+    /// An entry of `core.hooksPath` in the `config` does not name the hook folder as an absolute path.
+    HookpfadFalsch,
+    /// `core.hooksPath` stands in a `config.worktree`.
+    HookpfadWorktree,
+    /// `werkbank.agentenrefs` is missing.
+    ZustimmungFehlt,
+    /// `werkbank.agentenrefs` has another value than `erlaubt` and `ohne-anker`.
+    ZustimmungFremd,
+    /// `objects` is no folder.
+    Objekte,
+    /// The repository borrows objects from another one.
+    Alternates,
+    /// git cannot list the tree the agent starts from.
+    Grundzweig,
+    /// The working folder lies in a repository, but the start file has no field `git`.
+    Angaben,
+    /// The working folder lies in a work tree, or it and the git folder of the person lie in each other.
+    Ort,
+    /// The record of the agent belongs to another repository, name or branch, or it cannot be read or written.
+    Eintrag,
+    /// Another start holds the lock of the agent.
+    Belegt,
+    /// No record of the agent, but the anchor exists or the working folder is not empty.
+    Teilweise,
+    /// The anchor cannot be read or made.
+    Anker,
+    /// The clone failed or borrows other objects than those of the person.
+    Klon,
+    /// The branch of the person moved between the anchor and the clone.
+    Bewegt,
+    /// Windows: the git of the system is no regular file at its place, it is a reparse point, or something stands below it, where
+    /// `core.hooksPath` of the host points.
+    GitProgramm,
+    /// Windows: the empty configuration of the product for `GIT_CONFIG_GLOBAL` is missing, a reparse point, no regular file or not
+    /// empty.
+    LeereKonfig,
+    /// The tree has a gitlink.
+    Gitlink,
+    /// The tree has a `.gitmodules`.
+    Gitmodules,
+    /// git cannot read the configuration with the settings of the line end.
+    ZeilenendeUnlesbar,
+    /// `core.autocrlf` has a value git does not know.
+    Autocrlf,
+    /// `core.eol` has a value git does not know.
+    Eol,
+    /// `core.safecrlf` has a value git does not know.
+    Safecrlf,
+    /// `einrichtung-pruefen` of the export gate fails without one of the codes below.
+    Einrichtung,
+    /// The gate: `et.hook_fehlt`.
+    TorHookFehlt,
+    /// The gate: `et.hookordner_schreibbar`.
+    TorSchreibbar,
+    /// The gate: `et.hook_ohne_endung`.
+    TorEndung,
+    /// The gate: `et.hookpfad_falsch`, for a reason the checks before do not know.
+    TorHookpfad,
+}
+
+/// What follows the line of a reason.
+enum Hinweis {
+    Keiner,
+    /// The command of the set-up.
+    Umstellen,
+    /// A fixed sentence.
+    Satz(&'static str),
+}
+
+impl PersonGrund {
+    fn code(self) -> &'static str {
+        match self {
+            Self::ConfigDatei
+            | Self::ConfigRechte
+            | Self::Geteilt
+            | Self::Objekte
+            | Self::Alternates
+            | Self::Grundzweig
+            | Self::Angaben
+            | Self::Ort
+            | Self::Eintrag
+            | Self::Belegt
+            | Self::Teilweise
+            | Self::Anker
+            | Self::Klon
+            | Self::Bewegt
+            | Self::GitProgramm
+            | Self::LeereKonfig => "lauf.git_aufbau",
+            Self::Include
+            | Self::Einrichtung
+            | Self::TorHookFehlt
+            | Self::TorSchreibbar
+            | Self::TorEndung
+            | Self::TorHookpfad => "lauf.hookpfad_fehlt",
+            Self::HookpfadFehlt | Self::HookpfadFalsch | Self::HookpfadWorktree => {
+                "lauf.mensch_hookpfad_fehlt"
+            }
+            Self::ZustimmungFehlt | Self::ZustimmungFremd => "lauf.git_zustimmung_fehlt",
+            Self::Gitlink | Self::Gitmodules => "lauf.git_untermodul",
+            Self::ZeilenendeUnlesbar | Self::Autocrlf | Self::Eol | Self::Safecrlf => {
+                "lauf.git_zeilenende"
+            }
+        }
+    }
+
+    /// The reason of the first line, the same for every reason of one code.
+    fn text(self) -> &'static str {
+        match self.code() {
+            "lauf.git_aufbau" => "Repo des Agenten nicht einrichtbar",
+            "lauf.hookpfad_fehlt" => "Hookpfad der Sitzung nicht einrichtbar",
+            "lauf.mensch_hookpfad_fehlt" => "Repo der Person ohne Hookpfad",
+            "lauf.git_zustimmung_fehlt" => "Zustimmung zu refs/agenten fehlt",
+            "lauf.git_untermodul" => "Repo mit Untermodulen",
+            _ => "Einstellung zum Zeilenende unbekannt",
+        }
+    }
+
+    /// The line of the reason in its fixed form `lauf.git_<x> grund=<y>`, without the line end.
+    #[must_use]
+    pub fn zeile(self) -> String {
+        let (wort, grund) = match self {
+            Self::ConfigDatei => ("git_aufbau", "config_datei"),
+            Self::ConfigRechte => ("git_aufbau", "config_rechte"),
+            Self::Geteilt => ("git_aufbau", "geteilt"),
+            Self::Objekte => ("git_aufbau", "objekte"),
+            Self::Alternates => ("git_aufbau", "alternates"),
+            Self::Grundzweig => ("git_aufbau", "grundzweig"),
+            Self::Angaben => ("git_aufbau", "angaben"),
+            Self::Ort => ("git_aufbau", "ort"),
+            Self::Eintrag => ("git_aufbau", "eintrag"),
+            Self::Belegt => ("git_aufbau", "belegt"),
+            Self::Teilweise => ("git_aufbau", "teilweise"),
+            Self::Anker => ("git_aufbau", "anker"),
+            Self::Klon => ("git_aufbau", "klon"),
+            Self::Bewegt => ("git_aufbau", "bewegt"),
+            Self::GitProgramm => ("git_aufbau", "git_programm"),
+            Self::LeereKonfig => ("git_aufbau", "leere_konfig"),
+            Self::Include => ("git_hookpfad", "include"),
+            Self::HookpfadFehlt => ("git_hookpfad", "fehlt"),
+            Self::HookpfadFalsch => ("git_hookpfad", "falsch"),
+            Self::HookpfadWorktree => ("git_hookpfad", "config_worktree"),
+            Self::Einrichtung => ("git_hookpfad", "einrichtung_pruefen"),
+            Self::TorHookFehlt => ("git_hookpfad", "tor_hook_fehlt"),
+            Self::TorSchreibbar => ("git_hookpfad", "tor_hookordner_schreibbar"),
+            Self::TorEndung => ("git_hookpfad", "tor_hook_ohne_endung"),
+            Self::TorHookpfad => ("git_hookpfad", "tor_hookpfad_falsch"),
+            Self::ZustimmungFehlt => ("git_zustimmung", "fehlt"),
+            Self::ZustimmungFremd => ("git_zustimmung", "fremd"),
+            Self::Gitlink => ("git_untermodul", "gitlink"),
+            Self::Gitmodules => ("git_untermodul", "gitmodules"),
+            Self::ZeilenendeUnlesbar => ("git_zeilenende", "unlesbar"),
+            Self::Autocrlf => ("git_zeilenende", "autocrlf"),
+            Self::Eol => ("git_zeilenende", "eol"),
+            Self::Safecrlf => ("git_zeilenende", "safecrlf"),
+        };
+        format!("lauf.{wort} grund={grund}")
+    }
+
+    fn hinweis(self) -> Hinweis {
+        match self {
+            // the command takes the rights away and sets both keys; it never replaces a value of the person
+            Self::ConfigRechte
+            | Self::HookpfadFehlt
+            | Self::HookpfadFalsch
+            | Self::ZustimmungFehlt
+            | Self::ZustimmungFremd
+            | Self::Einrichtung
+            | Self::TorHookpfad => Hinweis::Umstellen,
+            Self::Geteilt => Hinweis::Satz("core.sharedRepository gibt einer Gruppe Schreibrechte"),
+            Self::Include => {
+                Hinweis::Satz("include und includeIf aus der config des Repos entfernen")
+            }
+            Self::HookpfadWorktree => Hinweis::Satz("core.hooksPath aus config.worktree entfernen"),
+            Self::Alternates => {
+                Hinweis::Satz("Repos mit eigenen objects/info/alternates sind nicht moeglich")
+            }
+            Self::Gitlink | Self::Gitmodules => {
+                Hinweis::Satz("Repos mit Untermodulen sind nicht moeglich")
+            }
+            // the hook folder belongs to the installation, not to the person
+            Self::TorHookFehlt
+            | Self::TorSchreibbar
+            | Self::TorEndung
+            | Self::ConfigDatei
+            | Self::Objekte
+            | Self::Grundzweig
+            | Self::Angaben
+            | Self::Ort
+            | Self::Eintrag
+            | Self::Belegt
+            | Self::Teilweise
+            | Self::Anker
+            | Self::Klon
+            | Self::Bewegt
+            | Self::GitProgramm
+            | Self::LeereKonfig
+            | Self::ZeilenendeUnlesbar
+            | Self::Autocrlf
+            | Self::Eol
+            | Self::Safecrlf => Hinweis::Keiner,
+        }
+    }
+}
 
 /// A path for a line on standard error: its text, every control character (and every byte that is no UTF-8) as `?`, so that
 /// one path stays one line.
@@ -700,9 +1010,16 @@ impl Ursache {
     }
 }
 
+/// The second line of `lauf.eltern_ohne_eintrag` ([`Fehler::ElternOhneEintrag`]): the administrator runs the step that writes
+/// the entry of the capability on the parents of the project roots again. Fixed text, no path.
+pub const ELTERN_HINWEIS: &str = "lauf.eltern_hinweis: Admin: wb laufordner anlegen erneut";
+
 #[cfg(test)]
+mod tests_eltern;
+
+#[cfg(all(test, feature = "voll"))]
 mod tests {
-    use super::Fehler;
+    use super::{Fehler, PersonGrund};
 
     #[test]
     #[allow(clippy::too_many_lines)]
@@ -837,9 +1154,9 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn the_codes_of_the_git_folder_end_the_start_with_69_and_name_the_set_up() {
         use std::path::PathBuf;
-        let h = PathBuf::from("/opt/werkbank/hooks");
         assert_eq!(
             (Fehler::GitUmgebung.exitcode(), Fehler::GitUmgebung.zeile()),
             (
@@ -857,75 +1174,250 @@ mod tests {
                 "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar\n".to_owned()
             )
         );
-        let nackt = Fehler::GitNichtNackt(h.clone());
         assert_eq!(
-            (nackt.exitcode(), nackt.zeile()),
+            (
+                Fehler::AusfuhrtorWindows.exitcode(),
+                Fehler::AusfuhrtorWindows.zeile()
+            ),
             (
                 69,
-                "lauf.git_nicht_nackt: Git-Ordner nicht nackt\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen \
-                 --hookordner /opt/werkbank/hooks\n"
+                "lauf.ausfuhrtor_windows: Ausfuhrtor unter Windows noch nicht gebaut\n".to_owned()
+            )
+        );
+        assert_eq!(
+            (
+                Fehler::GitAnkerFehlt.exitcode(),
+                Fehler::GitAnkerFehlt.zeile()
+            ),
+            (
+                69,
+                "lauf.git_anker_fehlt: Anker des Agenten fehlt oder ist bewegt\n".to_owned()
+            )
+        );
+        assert_eq!(
+            (
+                Fehler::GitNameBelegt.exitcode(),
+                Fehler::GitNameBelegt.zeile()
+            ),
+            (
+                69,
+                "lauf.git_name_belegt: Name des Agenten im Repo der Person schon vergeben\n"
                     .to_owned()
             )
         );
-        let mensch = Fehler::MenschHookpfadFehlt {
-            worktree: PathBuf::from("/srv/mensch\nzwei"),
-            hookordner: h.clone(),
+        assert_eq!(Fehler::GitNameBelegt.teil_zeile(), None);
+        let person = |grund, repo: &str, h: &str| Fehler::GitPerson {
+            grund,
+            repo: PathBuf::from(repo),
+            hookordner: PathBuf::from(h),
         };
+        let mensch = person(
+            PersonGrund::HookpfadFehlt,
+            "/srv/mensch\nzwei",
+            "/opt/werkbank/hooks",
+        );
         assert_eq!(
             (mensch.exitcode(), mensch.zeile()),
             (
                 69,
-                "lauf.mensch_hookpfad_fehlt: Worktree des Menschen ohne Hookpfad\nlauf.git_worktree: /srv/mensch?zwei\n\
+                "lauf.mensch_hookpfad_fehlt: Repo der Person ohne Hookpfad\nlauf.git_hookpfad grund=fehlt\n\
                  lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /opt/werkbank/hooks --repo \
                  '/srv/mensch?zwei' --hookpfad-setzen\n"
                     .to_owned()
             )
         );
         // a space and a quote in the paths: each path stays one word of the shell, the line runs as it stands
-        let leer = Fehler::MenschHookpfadFehlt {
-            worktree: PathBuf::from("/srv/Mein Repo/it's"),
-            hookordner: PathBuf::from("/opt/wb hooks"),
-        };
+        let leer = person(
+            PersonGrund::ZustimmungFremd,
+            "/srv/Mein Repo/it's",
+            "/opt/wb hooks",
+        );
         assert_eq!(
             leer.teil_zeile(),
             Some(
-                "lauf.git_worktree: /srv/Mein Repo/it's\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen \
+                "lauf.git_zustimmung grund=fremd\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen \
                  --hookordner '/opt/wb hooks' --repo '/srv/Mein Repo/it'\\''s' --hookpfad-setzen"
                     .to_owned()
             )
         );
-        assert_eq!(
-            Fehler::GitNichtNackt(PathBuf::from("/opt/wb hooks")).teil_zeile(),
-            Some("lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner '/opt/wb hooks'".to_owned())
-        );
-        // a plain path stays as it is, also with `_` (the temporary folders of macOS)
-        assert_eq!(
-            Fehler::GitNichtNackt(PathBuf::from("/var/folders/a_b/T/hooks-1")).teil_zeile(),
-            Some("lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /var/folders/a_b/T/hooks-1".to_owned())
-        );
-        let zweig = Fehler::GitZweigFremd {
-            zweig: "main".to_owned(),
-            worktree: PathBuf::from("/srv/mensch"),
-        };
-        assert_eq!(
-            (zweig.exitcode(), zweig.zeile()),
-            (
-                69,
-                "lauf.git_zweig_fremd: Zweig im Worktree des Menschen ausgecheckt\nlauf.git_zweig: main\n\
-                 lauf.git_worktree: /srv/mensch\n"
-                    .to_owned()
+        assert_ne!(
+            mensch,
+            person(
+                PersonGrund::HookpfadFalsch,
+                "/srv/mensch\nzwei",
+                "/opt/werkbank/hooks"
             )
         );
         assert_ne!(
-            zweig,
-            Fehler::GitZweigFremd {
-                zweig: "agent".to_owned(),
-                worktree: PathBuf::from("/srv/mensch"),
-            }
+            mensch,
+            person(PersonGrund::HookpfadFehlt, "/srv/x", "/opt/werkbank/hooks")
         );
-        // two faults of the same code with other paths are not equal
-        assert_ne!(nackt, Fehler::GitNichtNackt(PathBuf::from("/x")));
-        assert_eq!(nackt, Fehler::GitNichtNackt(h));
+        assert_ne!(
+            mensch,
+            person(PersonGrund::HookpfadFehlt, "/srv/mensch\nzwei", "/x")
+        );
+        assert_eq!(
+            mensch,
+            person(
+                PersonGrund::HookpfadFehlt,
+                "/srv/mensch\nzwei",
+                "/opt/werkbank/hooks"
+            )
+        );
+        // a plain path stays as it is, also with `_` (the temporary folders of macOS)
+        assert_eq!(
+            person(PersonGrund::HookpfadFehlt, "/srv/r", "/var/folders/a_b/T/hooks-1").teil_zeile(),
+            Some(
+                "lauf.git_hookpfad grund=fehlt\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner \
+                 /var/folders/a_b/T/hooks-1 --repo /srv/r --hookpfad-setzen"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Every reason of a check at the repository of the person: 69, the code with its text, the line in the fixed form, and what
+    /// follows it (`U`: the command of the set-up).
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn every_reason_at_the_repository_of_the_person_has_its_own_line() {
+        use PersonGrund as P;
+        let aufbau = "lauf.git_aufbau: Repo des Agenten nicht einrichtbar";
+        let hook = "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar";
+        let mensch = "lauf.mensch_hookpfad_fehlt: Repo der Person ohne Hookpfad";
+        let zustimmung = "lauf.git_zustimmung_fehlt: Zustimmung zu refs/agenten fehlt";
+        let untermodul = "lauf.git_untermodul: Repo mit Untermodulen";
+        let ende = "lauf.git_zeilenende: Einstellung zum Zeilenende unbekannt";
+        let kein_untermodul = "Repos mit Untermodulen sind nicht moeglich";
+        for (grund, erste, zweite, dritte) in [
+            (P::ConfigDatei, aufbau, "git_aufbau grund=config_datei", ""),
+            (
+                P::ConfigRechte,
+                aufbau,
+                "git_aufbau grund=config_rechte",
+                "U",
+            ),
+            (
+                P::Geteilt,
+                aufbau,
+                "git_aufbau grund=geteilt",
+                "core.sharedRepository gibt einer Gruppe Schreibrechte",
+            ),
+            (P::Objekte, aufbau, "git_aufbau grund=objekte", ""),
+            (
+                P::Alternates,
+                aufbau,
+                "git_aufbau grund=alternates",
+                "Repos mit eigenen objects/info/alternates sind nicht moeglich",
+            ),
+            (P::Grundzweig, aufbau, "git_aufbau grund=grundzweig", ""),
+            (P::Angaben, aufbau, "git_aufbau grund=angaben", ""),
+            (P::Ort, aufbau, "git_aufbau grund=ort", ""),
+            (P::Eintrag, aufbau, "git_aufbau grund=eintrag", ""),
+            (P::Belegt, aufbau, "git_aufbau grund=belegt", ""),
+            (P::Teilweise, aufbau, "git_aufbau grund=teilweise", ""),
+            (P::Anker, aufbau, "git_aufbau grund=anker", ""),
+            (P::Klon, aufbau, "git_aufbau grund=klon", ""),
+            (P::Bewegt, aufbau, "git_aufbau grund=bewegt", ""),
+            (P::GitProgramm, aufbau, "git_aufbau grund=git_programm", ""),
+            (P::LeereKonfig, aufbau, "git_aufbau grund=leere_konfig", ""),
+            (
+                P::Include,
+                hook,
+                "git_hookpfad grund=include",
+                "include und includeIf aus der config des Repos entfernen",
+            ),
+            (
+                P::Einrichtung,
+                hook,
+                "git_hookpfad grund=einrichtung_pruefen",
+                "U",
+            ),
+            (
+                P::TorHookFehlt,
+                hook,
+                "git_hookpfad grund=tor_hook_fehlt",
+                "",
+            ),
+            (
+                P::TorSchreibbar,
+                hook,
+                "git_hookpfad grund=tor_hookordner_schreibbar",
+                "",
+            ),
+            (
+                P::TorEndung,
+                hook,
+                "git_hookpfad grund=tor_hook_ohne_endung",
+                "",
+            ),
+            (
+                P::TorHookpfad,
+                hook,
+                "git_hookpfad grund=tor_hookpfad_falsch",
+                "U",
+            ),
+            (P::HookpfadFehlt, mensch, "git_hookpfad grund=fehlt", "U"),
+            (P::HookpfadFalsch, mensch, "git_hookpfad grund=falsch", "U"),
+            (
+                P::HookpfadWorktree,
+                mensch,
+                "git_hookpfad grund=config_worktree",
+                "core.hooksPath aus config.worktree entfernen",
+            ),
+            (
+                P::ZustimmungFehlt,
+                zustimmung,
+                "git_zustimmung grund=fehlt",
+                "U",
+            ),
+            (
+                P::ZustimmungFremd,
+                zustimmung,
+                "git_zustimmung grund=fremd",
+                "U",
+            ),
+            (
+                P::Gitlink,
+                untermodul,
+                "git_untermodul grund=gitlink",
+                kein_untermodul,
+            ),
+            (
+                P::Gitmodules,
+                untermodul,
+                "git_untermodul grund=gitmodules",
+                kein_untermodul,
+            ),
+            (
+                P::ZeilenendeUnlesbar,
+                ende,
+                "git_zeilenende grund=unlesbar",
+                "",
+            ),
+            (P::Autocrlf, ende, "git_zeilenende grund=autocrlf", ""),
+            (P::Eol, ende, "git_zeilenende grund=eol", ""),
+            (P::Safecrlf, ende, "git_zeilenende grund=safecrlf", ""),
+        ] {
+            let f = Fehler::GitPerson {
+                grund,
+                repo: "/srv/repo".into(),
+                hookordner: "/opt/hooks".into(),
+            };
+            let dritte = match dritte {
+                "" => String::new(),
+                "U" => [
+                    "lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /opt/hooks ",
+                    "--repo /srv/repo --hookpfad-setzen\n",
+                ]
+                .concat(),
+                s => format!("lauf.git_hinweis: {s}\n"),
+            };
+            assert_eq!(
+                (f.exitcode(), f.zeile()),
+                (69, format!("{erste}\nlauf.{zweite}\n{dritte}")),
+                "{grund:?}"
+            );
+        }
     }
 
     #[test]
@@ -993,6 +1485,41 @@ mod tests {
         );
         assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
         assert_eq!(f.teil_zeile(), None);
+    }
+
+    /// Two refusals of a harness are the same only with the same word.
+    #[test]
+    fn two_words_of_an_unmeasured_package_form_are_not_equal() {
+        let f = Fehler::HarnessFormUngemessen;
+        assert_eq!(f("pnpm"), f("pnpm"));
+        assert_ne!(f("pnpm"), f("git-ort"));
+        assert_ne!(f("pnpm"), Fehler::PaketCache("pnpm"));
+    }
+
+    /// Z-W1: the reason names the form, never the path of the program.
+    #[test]
+    fn an_unmeasured_package_form_ends_with_69_and_names_only_the_form() {
+        for wort in [
+            "pnpm",
+            "shim",
+            "hochgezogen",
+            "paket",
+            "npm-pfad",
+            "unlesbar",
+            "git-ort",
+        ] {
+            let f = Fehler::HarnessFormUngemessen(wort);
+            assert_eq!(
+                (f.exitcode(), f.zeile()),
+                (
+                    69,
+                    format!(
+                        "lauf.harness_form_ungemessen: Paketform des Harness nicht gemessen\nlauf.harness_form: {wort}\n"
+                    )
+                )
+            );
+            assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
+        }
     }
 
     #[test]

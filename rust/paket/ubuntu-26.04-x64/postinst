@@ -3,7 +3,7 @@
 # Every step can be repeated and asks nothing. Steps 1, 2, 4 and 5 never stop the installation: no `set -e`, every step ends
 # with `|| true` or inside a function that returns 0, and a failed step writes one fixed line to the journal (no path, no
 # content). Three steps are the exception: step 1a (the session folders) ends with the fixed code 17 or 18, step 2 (the folders `dienst` and `gespraeche` of the user) with the
-# fixed code 29 or 30 and step 3 (the enclosure) with the fixed code 11 to 16, because a package without safe session folders, a safe folder for the list of the
+# fixed code 29 or 30, step 2 (the folder of the agents) with 31 and step 3 (the enclosure) with the fixed code 11 to 16, because a package without safe session folders, a safe folder for the list of the
 # sessions, a safe folder for the conversations or a carrying enclosure must not run. A program folder that the enclosure would
 # refuse (step 2a) is the code 19 as a journal line only: that harness is not entered and the installation goes on.
 # The exit code is 0 for every other case.
@@ -26,6 +26,8 @@ fail() {
 [ "$1" = "configure" ] || exit 0
 
 DATEN=/var/lib/werkbank
+# The data area of the agents (step 2, third part): outside $DATEN, because the enclosure protects $DATEN and an agent must work in its own folder.
+AGENTEN=/var/lib/werkbank-agenten
 VORLAGE=/usr/share/werkbank/probelauf
 # The command of the admin for the gateway of the route lokal (step 2d).
 GATEWAY=/usr/bin/werkbank-gateway
@@ -235,6 +237,92 @@ gespraecheordner() {
 # --- gespraecheordner end
 if [ -n "$nutzer" ]; then
     gespraecheordner
+fi
+
+# Step 2 (end, third part): $AGENTEN/<user> (the user, 0700; $AGENTEN itself root:root 0755) is the folder of the agents (`lauf.agenten` of kern.json; contract dienst, "Nachtrag 15.12.2026:
+# Eigener Ordner des Agenten"): the core service makes below it one empty working folder per agent (`<name>`, 0700) for a start in a repository. It lies outside $DATEN (the enclosure protects
+# $DATEN) and outside every repository. The same checks as the folders of step 1a, with the fixed code 31: a folder that exists with a foreign owner, a wrong mode or as a symlink, or that is no
+# folder, stops the installation (nothing is changed, no symlink is followed; else every start in a repository ends with `git_agentenordner`). A missing folder is created and checked again.
+# What lies in it is made only by the core service and werkbank-lauf: postinst never creates, reads or changes an entry (an update leaves it byte for byte as it is); purge removes $AGENTEN.
+# --- agentenordner begin
+agentenordner() {
+    ag_uid=$(id -u "$nutzer" 2>/dev/null) || fail 31 "die uid des Nutzers ist nicht lesbar"
+    case "$ag_uid" in "" | *[!0-9]*) fail 31 "die uid des Nutzers ist nicht lesbar" ;; esac
+    ag_gid=$(id -g "$nutzer" 2>/dev/null) || fail 31 "die gid des Nutzers ist nicht lesbar"
+    case "$ag_gid" in "" | *[!0-9]*) fail 31 "die gid des Nutzers ist nicht lesbar" ;; esac
+    so_sicher "$AGENTEN" 0 0 755 31
+    so_sicher "$AGENTEN/$nutzer" "$ag_uid" "$ag_gid" 700 31
+    return 0
+}
+# --- agentenordner end
+if [ -n "$nutzer" ]; then
+    agentenordner
+fi
+
+# Step 2 (end, fourth part; contract "Hookordner des Ausfuhrtors"): the hook folder of the export gate for the user of step 1,
+# $DATEN/ausfuhrtor/<uid>, root:root 0755 like $DATEN/ausfuhrtor. Under Linux the person, "Lauf starten" and the agent share one
+# account, so only root may own the folder and its files (contract export-tor 13.4). In it: pre-push and pre-commit (copies of the
+# templates in $AT_VORLAGE, 0755), hook.json and pflichten.json (0644, written new each time) and optionen.json (0644, written only when
+# it is missing or not a plain file of root with 0644: the list of target repositories that the elevated command of the admin
+# fills stays through an update). Every file is written atomically (mktemp in the folder, chmod, chown, mv). A folder that is a link,
+# no folder, or not root:root 0755 is not touched: one fixed journal line without a path, and the step ends (fail closed: lauf.json
+# names the folder anyway, so a start in a repository ends with 69). The step never stops the installation and never touches a
+# repository of the person.
+# --- ausfuhrtor begin
+AT_VORLAGE=/usr/lib/werkbank/hook
+AT_OPTIONEN='{"push_tor":{"zielrepos":[]}}'
+AT_PFLICHTEN='{"entwurf_sperrt":true,"entwurfsmarkierung":false,"fassung":1,"ki_kennzeichnung":{}}'
+
+# at_ordner <path>: makes a missing folder root:root 0755 and succeeds when the path is that folder and no link
+at_ordner() {
+    [ -L "$1" ] && return 1
+    if [ ! -e "$1" ]; then
+        install -d -m 0755 -o root -g root "$1" 2>/dev/null || return 1
+    fi
+    [ ! -L "$1" ] && [ -d "$1" ] && [ "$(so_stat "$1")" = "0:0:755" ]
+}
+
+# at_schreiben <folder> <name> <mode>: stdin becomes <folder>/<name>, root:root, atomically; a link at the place is removed first and
+# never followed (mv onto a link to a folder would move the file into that folder); a folder at the place stays
+at_schreiben() {
+    [ -d "$1/$2" ] && [ ! -L "$1/$2" ] && return 1
+    at_tmp=$(mktemp "$1/.$2.XXXXXX" 2>/dev/null) || return 1
+    if cat >"$at_tmp" && chmod "$3" "$at_tmp" && chown root:root "$at_tmp" && { [ ! -L "$1/$2" ] || rm -f "$1/$2"; } \
+        && mv -f "$at_tmp" "$1/$2"; then
+        return 0
+    fi
+    rm -f "$at_tmp"
+    return 1
+}
+
+ausfuhrtor_ordner() {
+    at_uid=$(id -u "$nutzer" 2>/dev/null) || return 1
+    case "$at_uid" in "" | *[!0-9]*) return 1 ;; esac
+    if ! at_ordner "$DATEN/ausfuhrtor" || ! at_ordner "$DATEN/ausfuhrtor/$at_uid"; then
+        log "werkbank: Hookordner des Ausfuhrtors unsicher, nichts geschrieben"
+        return 0
+    fi
+    at_h=$DATEN/ausfuhrtor/$at_uid
+    at_fehler=""
+    for at_name in pre-push pre-commit; do
+        if [ -L "$AT_VORLAGE/$at_name" ] || [ ! -f "$AT_VORLAGE/$at_name" ]; then
+            at_fehler=1
+            continue
+        fi
+        at_schreiben "$at_h" "$at_name" 0755 <"$AT_VORLAGE/$at_name" || at_fehler=1
+    done
+    printf '{"fassung":1,"konto":"%s","optionen":"%s/optionen.json","pflichten":"%s/pflichten.json"}' "$at_uid" "$at_h" "$at_h" \
+        | at_schreiben "$at_h" hook.json 0644 || at_fehler=1
+    printf '%s' "$AT_PFLICHTEN" | at_schreiben "$at_h" pflichten.json 0644 || at_fehler=1
+    if [ -L "$at_h/optionen.json" ] || [ ! -f "$at_h/optionen.json" ] || [ "$(so_stat "$at_h/optionen.json")" != "0:0:644" ]; then
+        printf '%s' "$AT_OPTIONEN" | at_schreiben "$at_h" optionen.json 0644 || at_fehler=1
+    fi
+    [ -z "$at_fehler" ] || log "werkbank: Hookordner des Ausfuhrtors unvollstaendig"
+    return 0
+}
+# --- ausfuhrtor end
+if [ -n "$nutzer" ]; then
+    ausfuhrtor_ordner || log "werkbank: Hookordner des Ausfuhrtors nicht angelegt"
 fi
 
 # Step 2a: /etc/werkbank/lauf.json, the own configuration of werkbank-lauf (contract rust/spec/paket, "lauf.json"; form in
@@ -532,7 +620,9 @@ lk_text() {
     printf '"laufzeit":"%s/l/%s","sitzungen":"%s/s/%s","gespraeche":"%s/gespraeche","heim":"%s","path":"%s",' "$DATEN" "$uid" "$DATEN" "$uid" "$o" "$heim" "$p"
     printf '"programme":{"rangkern":"/usr/lib/werkbank/rangkern","modellweg":"/usr/lib/werkbank/werkbank-modellweg","kind":"/usr/lib/werkbank/werkbank-lauf-kind","such_mcp":"/usr/lib/werkbank/such-mcp","weiter":"/usr/lib/werkbank/einschluss-weiter"},'
     printf '"harness":{%s},"programmordner":[%s],' "$harness" "$liste"
-    printf '"schluessel":{"copilot":"%s/copilot.schluessel","lokal":"%s/modellweg.schluessel"},"ca_zulassung":"%s"}\n' "$o" "$o" "$ca"
+    printf '"schluessel":{"copilot":"%s/copilot.schluessel","lokal":"%s/modellweg.schluessel"},"ca_zulassung":"%s",' "$o" "$o" "$ca"
+    # `ausfuhrtor` always (contract "Hookordner des Ausfuhrtors"): from this script, never from the old file, also when the folder failed
+    printf '"ausfuhrtor":{"hookordner":"%s/ausfuhrtor/%s"}}\n' "$DATEN" "$uid"
 }
 
 lauf_json() {
@@ -777,6 +867,7 @@ fi
 # its folder `dienst` is made and checked in step 2 (code 29), the file only by the core service.
 # `lauf.gespraeche` is $DATEN/<user>/gespraeche (by the name like `lauf.ziellisten`, not by the uid) and exactly the value of `gespraeche` of lauf.json: the core service counts
 # `<gespraeche>/s-<n>` as taken (contract dienst, DI12 point 15); the folder is made and checked in step 2 (code 30), what lies in it only by werkbank-lauf.
+# `lauf.agenten` is $AGENTEN/<user> (/var/lib/werkbank-agenten/<user>, by the name): the folder of the agents, made and checked in step 2 (code 31), outside $DATEN and outside every repository.
 # State of protection (decision of the orchestrator, 27.11.2026): three optional keys that only say what this installation measured, each set only by
 # its own step and absent otherwise. `lauf.halter_eingerichtet` is the date (YYYY-MM-DD, UTC) on which step 2c wrote halter.json while the unit
 # wb-halter.service lies in the package; `lauf.firmendatei` is the fixed path /etc/werkbank/vorgabe.json when that file exists after step 2d;
@@ -785,6 +876,9 @@ fi
 # Admin fields (contract "Welche Felder der Admin setzt"): `lauf.groesse` of kern.json and `port` of bruecke.json keep the value that an administrator set,
 # like `ca_zulassung` of lauf.json: the old file is read as JSON text with POSIX tools (`tr`, `grep`, `sed`): any white space around ":" and inside the pair is fine; the key
 # must stand exactly once and the value must have the valid form, else the default and one fixed journal line (no path, no content). Every other field is made again.
+# Local way of the app window (contract dienst, DI-L11; Entscheid des Orchestrators, 16.12.2026): kern.json carries the fixed key
+# `lokal` = {"kanal":"fenster"}, so the core service also listens on <run>/werkbank/fenster.sock (at most 42 bytes for the largest uid; not
+# dienst.sock). It is no admin field: every installation writes the same value again.
 # --- dienst.json begin
 dk_roh() {
     tr '\n\r\t' '   ' <"$ETCW/$1" 2>/dev/null
@@ -920,8 +1014,9 @@ dk_kern_text() {
     run=/run/user/$uid
     dk_groesse_lesen
     printf '{"socket":{"ordner":"%s/werkbank","name":"dienst.sock"},"betrachter":{"person":"%s","raum":"werkbank","ansicht":"browser"},"deflate":true,' "$run" "$nutzer"
+    printf '"lokal":{"kanal":"fenster"},'
     printf '"lauf":{"programm":"/usr/lib/werkbank/werkbank-lauf","env":{"TERM":"xterm-256color"},"groesse":[%s,%s],"einstellungen":"%s/%s/einstellungen.json","sitzungen":"%s/s/%s",' "$DK_SPALTEN" "$DK_ZEILEN" "$DATEN" "$nutzer" "$DATEN" "$uid"
-    printf '"marker_datei":"%s/werkbank-probelauf/marker.json","marker_ordner":"%s/z/%s","ziellisten":"%s/%s/sitzungen","laufzeit":"%s/l/%s","bestand":"%s/%s/dienst/bestand.json","gespraeche":"%s/%s/gespraeche"' "$run" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$nutzer"
+    printf '"marker_datei":"%s/werkbank-probelauf/marker.json","marker_ordner":"%s/z/%s","ziellisten":"%s/%s/sitzungen","laufzeit":"%s/l/%s","bestand":"%s/%s/dienst/bestand.json","gespraeche":"%s/%s/gespraeche","agenten":"%s/%s"' "$run" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$nutzer" "$AGENTEN" "$nutzer"
     [ -z "$DK_HEIM" ] || printf ',"modellwahl":{"heim":"%s"}' "$DK_HEIM"
     dk_schutz_text
     printf '},'

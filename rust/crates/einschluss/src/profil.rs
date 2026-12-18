@@ -22,7 +22,7 @@
 //! | `--ro-bind <package> <home>/.cache/copilot/pkg/<platform>/<version>` | only for the cloud harness with a package: the folder the CLI extracts itself into otherwise (see [`crate::paket`]); read-only, checked on the host before |
 //! | `--uid 0 --gid 0` | only and always in the profile of `copilot` ([`WURZEL_HARNESS`]): copilot loads its policy only from a file of uid 0. The process is uid 0 of its own user namespace only: `--cap-drop ALL` empties every capability set (without it `bwrap` keeps them for uid 0), `--disable-userns` stops a further namespace, and a file of the host root stays `65534` and read-only (decision of the orchestrator, 04.12.2026; the case `copilot_runs_as_uid_0_without_any_capability`) |
 //! | `--perms 0644 --ro-bind-data <fd> <place>` | only for a data file of [`DATEN_ZIELE`]: the starter reads the file of the installation and hands its content over on descriptor [`DATEN_FD`] and up ([`crate::daten`]); inside it belongs to the user of the enclosure and no one can write it |
-//! | `--ro-bind <working folder>/.git`, `--bind <git>`, `--ro-bind <git>/worktrees`, `--bind <git>/worktrees/<name>`, then `--ro-bind` for `config`, `hooks` and `config.worktree` of `<git>` and for `config.worktree`, `commondir` and `gitdir` of the admin folder | only with a git folder in the description, right after the working folder: the hook path of the session and the places git reads for the main worktree stay as the starter set them (contract 1, "Git-Ordner eines verknüpften Worktrees"; see the module `git`) |
+//! | `--ro-bind <git>/objects` | only with the objects of the person in the description, right after the working folder: the repository of the agent reads them through its `alternates`; nothing else of the repository of the person is visible (contract 1, "Eigener Git-Ordner des Agenten"; see the module `git`) |
 //! | `--remount-ro` for `/dev`, `/run` and `/`, after every other mount | the root, `/dev` and `/run` are read-only: the agent cannot put a file of its own into `/etc` (a second policy, a configuration of the system) or anywhere outside its folders. Writable stay the home, `/tmp`, the working folder and the state folder (decision of the orchestrator, 04.12.2026, for `/`; `/dev` and `/run` derived from the same condition) |
 //! | (`bwrap` itself) | `no_new_privs` and `nosuid` on every mount: a setgid program inside runs with the gid of the person, not with the group of its file, also below a read-only path like `/usr` (measured; the case `l1_no_setgid_acts_in_the_enclosure`, with the counter probe outside) |
 //! | `--die-with-parent` | when the starting process dies after the set-up of `bwrap`, the harness dies with it (measured; the case `elternbindung`, which kills the starter once the program inside runs). It works only after the set-up: `bwrap` 0.12.0 sets the death signal of its inner process late (`do_init`), and a starter killed during the set-up left the harness running (measured under load, 25.11.2026). The anchor closes that window (next row). The kernel ties the signal to the thread that forked `bwrap`, so every starter forks it from a thread that lives until the end of the session (see [`Profil::argumente`]) |
@@ -35,9 +35,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::beschreibung::{
-    Beschreibung, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
+    Beschreibung, CLAUDE_UMGEBUNG, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
     GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER,
-    HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KONFIG_MASKE_MODUS, LOKAL_PORT,
+    HARNESS_CLAUDE, HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KONFIG_MASKE_MODUS, LOKAL_PORT,
     OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_GITIGNORE,
     OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE,
     OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT,
@@ -181,10 +181,11 @@ case $1 in
 esac
 exec /usr/bin/env -u SHLVL -- \"$@\"";
 
-/// The arguments of the anchor in front of the program.
-fn anker() -> [String; 4] {
+/// The arguments of the anchor in front of the program. With the tool cell the anchor runs the real shell below
+/// `/run/wb-zelle` ([`crate::profil_zelle::anker_shell`]), so the harness starts outside the cell.
+fn anker(mit_zelle: bool) -> [String; 4] {
     [
-        "/usr/bin/sh".to_owned(),
+        crate::profil_zelle::anker_shell(mit_zelle).to_owned(),
         "-c".to_owned(),
         ANKER_SKRIPT.to_owned(),
         ANKER_NAME.to_owned(),
@@ -275,11 +276,12 @@ const EINBINDUNGEN: [&str; 7] = [
 ];
 
 /// The variables the profile may set, and no others (the allow list of the environment). The first five are the
-/// fixed base; the next four belong to the cloud harness and are set only with a [`Cloud`]; the next two belong to
+/// fixed base; the next four belong to `copilot` (`HTTPS_PROXY` to `claude` as well) and the three of [`CLAUDE_UMGEBUNG`] to
+/// [`HARNESS_CLAUDE`], set only with a [`Cloud`]; the next two belong to
 /// the harness [`HARNESS_PI`] only, with the fixed values of [`PI_UMGEBUNG`]; the last thirteen belong to the harness
 /// [`HARNESS_OPENCODE`] only, with the fixed values of [`OPENCODE_UMGEBUNG`] and the folders of [`OPENCODE_ORDNER`]
 /// below the home.
-const ERLAUBTE_VARIABLEN: [&str; 24] = [
+const ERLAUBTE_VARIABLEN: [&str; 27] = [
     "HOME",
     "PATH",
     "TERM",
@@ -289,6 +291,9 @@ const ERLAUBTE_VARIABLEN: [&str; 24] = [
     "HTTPS_PROXY",
     "COPILOT_AUTO_UPDATE",
     "COPILOT_MASCOT_BLINK",
+    "ANTHROPIC_AUTH_TOKEN",
+    "DISABLE_AUTOUPDATER",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
     "PI_OFFLINE",
     "PI_TELEMETRY",
     "OPENCODE_DISABLE_AUTOUPDATE",
@@ -306,7 +311,7 @@ const ERLAUBTE_VARIABLEN: [&str; 24] = [
     "XDG_CACHE_HOME",
 ];
 
-/// The value of `HTTPS_PROXY` of the cloud harness: the forwarder on the own loopback.
+/// The value of `HTTPS_PROXY` of a cloud harness: the forwarder on the own loopback.
 fn proxy_wert() -> String {
     format!("http://127.0.0.1:{WEITER_PORT}")
 }
@@ -329,12 +334,12 @@ fn kennung(text: &str) -> bool {
     !b.is_empty() && b.len() <= 64 && b.iter().enumerate().all(|(i, c)| erlaubt(*c, i == 0))
 }
 
-/// The field `cloud`: only for the cloud harness, never with `modell_socket`, and its three paths normal.
+/// The field `cloud`: only for a cloud harness, never with `modell_socket`, and its three paths normal.
 fn cloud_feld_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     let ungueltig = Fehler::BeschreibungUngueltig;
     if let Some(c) = &b.cloud {
-        if b.harness != HARNESS_COPILOT {
-            return Err(ungueltig("cloud (only for the cloud harness)"));
+        if ![HARNESS_COPILOT, HARNESS_CLAUDE].contains(&b.harness.as_str()) {
+            return Err(ungueltig("cloud (only for a cloud harness)"));
         }
         if b.modell_socket.is_some() {
             return Err(ungueltig("cloud and modell_socket together"));
@@ -640,7 +645,8 @@ fn ordner_pruefen<'a>(b: &'a Beschreibung, zustand_ziel: &Path) -> Result<Vec<&'
 
 /// The package of the cloud harness is bound read-only; its folder on the host must lie apart from every folder the
 /// harness can write (working folder, state folder, folder of the conversation), from the program folders and from the protected folders, and its
-/// place inside must meet neither the working folder nor the place of the state folder.
+/// place inside must meet neither the working folder nor the place of the state folder. With the cell it must also lie
+/// apart from `/usr` and from every source of `System::ro_binds`.
 fn paket_lage_pruefen(b: &Beschreibung, quelle: &Path, ziel: &Path) -> Result<(), Fehler> {
     let neben = [b.arbeitsordner.as_path(), b.zustand.host.as_path()]
         .into_iter()
@@ -653,6 +659,15 @@ fn paket_lage_pruefen(b: &Beschreibung, quelle: &Path, ziel: &Path) -> Result<()
                 "the package folder overlaps another folder",
             ));
         }
+    }
+    // with the cell the package is a forbidden place at its place inside; a source below `/usr` or below a source of
+    // the system part would show the same files at a second path, where the cell does not forbid them
+    let system = std::iter::once(Path::new("/usr"))
+        .chain(b.system.ro_binds.iter().map(|(q, _)| Path::new(q.as_str())));
+    if !b.zelle_verboten.is_empty() && system.into_iter().any(|o| ueberlappt(quelle, o)) {
+        return Err(Fehler::Ueberlappt(
+            "the package folder lies in a bound system folder",
+        ));
     }
     let zustand_ziel = gast_pfad(&b.heim, &b.zustand.name);
     // the configuration files have fixed places below `.pi` and `.copilot` (checked above), never below `.cache`
@@ -783,10 +798,10 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     }
     let arbeit = text(&b.arbeitsordner);
     zeichen(&mut k, &["--bind", &arbeit, &arbeit]);
-    // the common git folder of a linked worktree, right after the working folder (contract 1, "Git-Ordner eines
-    // verknüpften Worktrees")
+    // the objects of the person, right after the working folder (contract 1, "Eigener Git-Ordner des Agenten")
     crate::git::binden(&mut k, b);
     nur_lesend_binden(&mut k, b);
+    k.extend(crate::profil_zelle::teil_fuer(b));
     nur_lesend_machen(&mut k);
     umgebung_setzen(&mut k, b);
     zeichen(&mut k, &["--chdir", &arbeit]);
@@ -802,8 +817,9 @@ pub(crate) fn kette(heim: &Path, ziel: &Path) -> Vec<PathBuf> {
     let teile: Vec<_> = rest.components().collect();
     let mut ort = heim.to_path_buf();
     let mut glieder = Vec::new();
+    // places inside the Linux enclosure: joined with `/` on every host ([`gast_pfad`]), not with `Path::push`
     for teil in teile.iter().take(teile.len().saturating_sub(1)) {
-        ort.push(teil);
+        ort = gast_pfad(&ort, &teil.as_os_str().to_string_lossy());
         glieder.push(ort.clone());
     }
     glieder
@@ -1151,7 +1167,8 @@ fn marke_umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> 
     }
 }
 
-/// The `--setenv` part: the five base variables, the two of `pi`, those of `opencode` and the four of the cloud harness.
+/// The `--setenv` part: the five base variables, the two of `pi`, those of `opencode`, with a cloud exit those of its harness,
+/// and the eight of git when the description has a git part.
 fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
     let u = &b.umgebung;
     for (name, wert) in [
@@ -1186,7 +1203,12 @@ fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
             );
         }
     }
-    if b.cloud.is_some() {
+    if b.cloud.is_some() && b.harness == HARNESS_CLAUDE {
+        zeichen(k, &["--setenv", "HTTPS_PROXY", &proxy_wert()]);
+        for (name, wert) in CLAUDE_UMGEBUNG {
+            zeichen(k, &["--setenv", name, wert]);
+        }
+    } else if b.cloud.is_some() {
         let proxy = proxy_wert();
         for (name, wert) in [
             ("COPILOT_GITHUB_TOKEN", COPILOT_PLATZHALTER),
@@ -1199,6 +1221,7 @@ fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
     } else if b.harness == HARNESS_COPILOT {
         copilot_ohne_aktualisierung(k);
     }
+    crate::git::umgebung(k, b);
 }
 
 /// copilot without a cloud exit keeps its automatic update off as well (contract 1, "Konfigurationsorte von copilot"): no
@@ -1210,7 +1233,8 @@ fn copilot_ohne_aktualisierung(k: &mut Vec<String>) {
 /// The environment as text: every `--setenv` names a variable of the allow list, and the cloud variables carry their
 /// fixed values (the placeholder, never a token). The bus, the runtime folder and the certificate paths of the host
 /// are not on the list, so none of them can be set. The variables of `opencode` belong to that harness only; the XDG
-/// folders are the ones below the `HOME` the profile sets, so none of them can point at a folder of the host.
+/// folders are the ones below the `HOME` the profile sets, so none of them can point at a folder of the host. Of git only the
+/// eight variables of the session pass, together and in their fixed form ([`crate::git::umgebung_lesen`]).
 pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
     let proxy = proxy_wert();
     // the run with the shell of the gate: opencode loads the plugin of the configuration of the installation
@@ -1232,11 +1256,21 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
             marke_umgebung_pruefen(kopf, harness)?;
             continue;
         }
+        if crate::git::UMGEBUNG_NAMEN.contains(&name.as_str()) {
+            crate::git::umgebung_lesen(kopf)?;
+            continue;
+        }
         if !ERLAUBTE_VARIABLEN.contains(&name.as_str()) {
             return Err(Fehler::Verboten("variable outside the allow list"));
         }
         let pi = PI_UMGEBUNG.iter().find(|(n, _)| n == name);
         if pi.is_some() && harness != HARNESS_PI {
+            return Err(Fehler::Verboten("variable of another harness"));
+        }
+        let claude = CLAUDE_UMGEBUNG.iter().find(|(n, _)| n == name);
+        if (claude.is_some() && harness != HARNESS_CLAUDE)
+            || (name.starts_with("COPILOT_") && harness != HARNESS_COPILOT)
+        {
             return Err(Fehler::Verboten("variable of another harness"));
         }
         let oc = OPENCODE_UMGEBUNG
@@ -1264,6 +1298,7 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
         let soll = match name.as_str() {
             _ if pi.is_some() => pi.map(|(_, w)| *w),
             _ if oc.is_some() => oc.map(|(_, w)| *w),
+            _ if claude.is_some() => claude.map(|(_, w)| *w),
             "COPILOT_GITHUB_TOKEN" => Some(COPILOT_PLATZHALTER),
             "HTTPS_PROXY" => Some(proxy.as_str()),
             "COPILOT_AUTO_UPDATE" => Some("false"),
@@ -1481,7 +1516,8 @@ fn wurzel_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
 }
 
 /// Each `--ro-bind-data` stands right after `--perms 0644`, reads the next descriptor from [`DATEN_FD`] on, and binds
-/// at a place of [`DATEN_ZIELE`] for the harness.
+/// at a place of [`DATEN_ZIELE`] for the harness; the list of the tool cell reads
+/// [`crate::profil_zelle::ZELLE_FD`] and binds at [`crate::zelle::ZELLE_VERBOTEN`].
 fn daten_text_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
     let mut naechster = DATEN_FD;
     for (i, option) in kopf.iter().enumerate() {
@@ -1494,8 +1530,18 @@ fn daten_text_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
         if i < 2 || kopf[i - 2] != "--perms" || kopf[i - 1] != "0644" {
             return Err(Fehler::Verboten("data file without mode 0644"));
         }
-        if *fd != naechster.to_string() {
+        // the list of the tool cell lies on its own descriptor above the channel of the mark
+        let zelle = ziel == crate::zelle::ZELLE_VERBOTEN;
+        let erwartet = if zelle {
+            crate::profil_zelle::ZELLE_FD
+        } else {
+            naechster
+        };
+        if *fd != erwartet.to_string() {
             return Err(Fehler::Verboten("data file on another descriptor"));
+        }
+        if zelle {
+            continue;
         }
         if !daten_ziel_erlaubt(harness, ziel) {
             return Err(Fehler::Verboten("data file at another place"));
@@ -1629,7 +1675,13 @@ impl Profil {
     pub fn bauen(beschreibung: &Beschreibung) -> Result<Profil, Fehler> {
         felder_pruefen(beschreibung)?;
         verbote_pruefen(beschreibung)?;
+        crate::profil_zelle::beschreibung_pruefen(beschreibung)?;
         let kopf = kopf_bauen(beschreibung);
+        crate::profil_zelle::zelle_text_pruefen(
+            &kopf,
+            crate::profil_zelle::zelle_fd(beschreibung),
+            &beschreibung.system.zelle_shells,
+        )?;
         kopf_pruefen(
             &kopf,
             &beschreibung.heim,
@@ -1641,6 +1693,7 @@ impl Profil {
         umgebung_pruefen(&kopf, &beschreibung.harness)?;
         copilot_pkg_pruefen(&kopf, &beschreibung.heim, &beschreibung.harness)?;
         crate::git::text_pruefen(&kopf, beschreibung)?;
+        crate::git::umgebung_pruefen(&kopf, beschreibung)?;
         Ok(Profil {
             bwrap: PathBuf::from(BWRAP_PFAD),
             kopf,
@@ -1727,7 +1780,10 @@ impl Profil {
     pub fn argumente_gebunden(&self) -> Vec<String> {
         let mut alle = self.argumente();
         let naht = self.kopf.len() + 1;
-        alle.splice(naht..naht, anker());
+        alle.splice(
+            naht..naht,
+            anker(!self.beschreibung.zelle_verboten.is_empty()),
+        );
         alle
     }
 

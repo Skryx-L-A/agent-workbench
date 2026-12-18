@@ -19,7 +19,7 @@ use start::Startanfrage;
 
 use crate::dienst::Dienst;
 use crate::sitzung::Sitzung;
-use crate::starten::{Abgelehnt, meta_von, startdatei_inhalt, text_zu};
+use crate::starten::{Abgelehnt, meta_von, startdatei_inhalt_git, text_zu};
 use crate::startkennung::Ausgang;
 use crate::stelle::{Anforderung, Auftrag, Fehlschlag, Fuer};
 
@@ -48,6 +48,8 @@ pub(crate) struct Wartestart {
     pub(crate) alt: Option<String>,
     /// The note of the fallback of a start by the human (Nachtrag "Modellwahl beim Start", point 3), for the list.
     pub(crate) rueckfall: Option<crate::rueckfall::Hinweis>,
+    /// The field `git` of the start file, only when step 6g of `lauf` runs (OPEN 62; `git_feld.rs`).
+    pub(crate) git: Option<crate::git_feld::GitFeld>,
 }
 
 /// The deadline of the answer to a worker start (Nachtrag "Modellwahl beim Start", point 2; contract 1, "Frist des Dienstes fuer einen
@@ -265,7 +267,7 @@ impl Dienst {
     }
 
     /// What `worker.anfordern` names for the orchestrator `sitzung`: the session itself, its running workers, `route` and `kunde`.
-    fn fuer(&self, sitzung: &str) -> Option<Fuer> {
+    pub(crate) fn fuer(&self, sitzung: &str) -> Option<Fuer> {
         let k = self.finde(sitzung)?;
         let (route, kunde) = route_und_kunde(self.sitzungen[k].angaben.start.as_ref()?)?;
         Some(Fuer {
@@ -292,13 +294,26 @@ impl Dienst {
                 self.meldung_antworten(&sitzung, &abgelehnt_zeile("start_form"));
                 continue;
             };
-            let gesendet = self
-                .stelle
-                .as_ref()
-                .is_some_and(|faden| faden.auftrag(Auftrag::Anfordern { fuer, anforderung }));
-            if !gesendet {
-                self.meldung_antworten(&sitzung, crate::meldung::ANTWORT_STELLE);
+            // `stufe:<name>` stands for a model of that stage (A29, A87; contract `modellwahl`, section 12). It is resolved before the
+            // authority, so the authority checks the concrete route and class (A170); `stufenwahl.rs` goes on from here.
+            if let Some(name) = modellwahl::stufe::stufenname(&anforderung.modell) {
+                let name = name.to_owned();
+                self.stufe_weiter(&name, fuer, anforderung, None);
+            } else {
+                self.anforderung_senden(fuer, anforderung);
             }
+        }
+    }
+
+    /// The request to the thread of the authority; without the thread the answer is `stelle_nicht_erreichbar` (as in stage 1).
+    pub(crate) fn anforderung_senden(&mut self, fuer: Fuer, anforderung: Anforderung) {
+        let sitzung = fuer.sitzung.clone();
+        let gesendet = self
+            .stelle
+            .as_ref()
+            .is_some_and(|faden| faden.auftrag(Auftrag::Anfordern { fuer, anforderung }));
+        if !gesendet {
+            self.meldung_antworten(&sitzung, crate::meldung::ANTWORT_STELLE);
         }
     }
 
@@ -346,11 +361,12 @@ impl Dienst {
     pub(crate) fn stelle_fragen(&mut self, w: Wartestart, zusage: Option<&str>) {
         self.naechste = self.naechste.max(w.n);
         let orchestrator = w.worker.as_ref().map(|(o, _)| o.as_str());
-        let eingabe = startdatei_inhalt(
+        let eingabe = startdatei_inhalt_git(
             &w.anfrage,
             &w.kennung,
             self.marker.as_ref(),
             w.alt.as_deref(),
+            w.git.as_ref(),
         )
         .and_then(|b| crate::stelle::starten_eingabe(&b, orchestrator, zusage));
         let gesendet = eingabe.is_some_and(|eingabe| {

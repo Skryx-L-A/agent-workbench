@@ -1,0 +1,6 @@
+{
+ "fassung": 2,
+ "beschreibung": "Arbeitsordner als /tmp/x in der Startdatei, Wurzel /private/tmp/w (Schritt 6b)",
+ "form": "aufruf",
+ "lage": "macOS; Startdatei 0600 im 0700-Ordner des Dienstes; Einschlussdatei gültig; Arbeitsordner aufgelöst unter einer Projektwurzel; /usr/bin/sandbox-exec vorhanden, root gehört es; Wächter gebaut; Merkmal-Ordner vom Dienst angelegt; Aufruf mit --meldung; Projektwurzel /private/tmp/w; Arbeitsordner /tmp/w/x"
+}

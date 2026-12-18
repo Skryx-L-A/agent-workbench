@@ -1,0 +1,70 @@
+{
+ "befunde": [
+  {
+   "art": "kopf-unlesbar",
+   "rel": "t/kaputt.md"
+  }
+ ],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "oeffentlich",
+    "herkunft": "zuordnung",
+    "klasse": "kundendaten",
+    "kunden": [],
+    "rel": "t/kaputt.md",
+    "sha256": "02ec7b8a45818ed94121b9673625e07c50b2a70f7cd3062b5ce211e51a1c250b"
+   },
+   {
+    "geerbt": "oeffentlich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "t/leer-kopf.md",
+    "sha256": "f0bf61d3c6d9968ed1e7e403b29d1cbde0b1fe7c13c24c8fe683772073c1a475"
+   },
+   {
+    "geerbt": "oeffentlich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "t/ohne-kopf.md",
+    "sha256": "888216238e1053bad0d483edf5a039b989099e51e7fc59861df73aea3784151f"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "8e88011816028db985f4916d8f90c6a4fc61a2089dbe47d6a09f8299283e3b43"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "oeffentlich",
+   "kunden": [],
+   "rel": "t"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "e42a69af313c34c3ac622cc8429d5b065743a420d695fcd0571f68a9e23021a7",
+  "ordner": {
+   "t": {
+    "herkunft": "zuordnung",
+    "klasse": "oeffentlich",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "8e88011816028db985f4916d8f90c6a4fc61a2089dbe47d6a09f8299283e3b43",
+ "stand_sha256": "d244243233553ea6edd5e8d1d3cf33a64b4b94d67ae9d03277f3fffeb17e6ed5"
+}

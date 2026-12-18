@@ -1,0 +1,2 @@
+exit 0
+fremdlaufzeit: node 26.20.0 traegt libuv 1.100.0 (Quelle kopf, sha256 

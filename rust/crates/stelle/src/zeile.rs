@@ -48,8 +48,8 @@ pub struct Schreibaufruf {
     pub person: String,
     /// Server key.
     pub server: String,
-    /// Session identifier.
-    pub sitzung: String,
+    /// Session identifier, `None` for a request of `brain_mensch` outside of every session (version 2, section 4).
+    pub sitzung: Option<String>,
     /// Tool name.
     pub werkzeug: String,
     /// Time of the request in milliseconds.

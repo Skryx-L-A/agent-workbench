@@ -1,0 +1,88 @@
+{
+ "schritte": [
+  {
+   "angenommen": false,
+   "code": "ebenen.wert_ungueltig",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.wert_ungueltig",
+    "ebene": "firma",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "641fdbb86356a81313d184da5aaa4edbd976c02b00e23b265a572729c48766fb",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "febe7816e121c7930dde5e62967de0d1ad41755111df8f0942676879020a3ab2",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.wert_ungueltig",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.wert_ungueltig",
+    "ebene": "firma",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "068d1ae085003b11af0dce88ea8fcf853fc3932bf84db5f1d6924a0b5e7b9983",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "febe7816e121c7930dde5e62967de0d1ad41755111df8f0942676879020a3ab2",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  }
+ ]
+}

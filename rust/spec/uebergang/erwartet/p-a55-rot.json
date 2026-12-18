@@ -1,0 +1,14 @@
+{
+ "exit": 7,
+ "fehlend": [
+  "f2/c.md"
+ ],
+ "geaendert": [],
+ "klasse_abweichend": [
+  "f1/a.md"
+ ],
+ "ok": false,
+ "stand_passt": true,
+ "unter_ist": [],
+ "zusaetzlich": []
+}

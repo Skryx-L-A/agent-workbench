@@ -101,6 +101,8 @@ pub struct Fehler { pub code: Code, pub os_fehler: Option<i32> }
 // Nachtrag 25.11.2026 (Projektentscheid, 25.11.2026), Einzelheiten in den genannten Abschnitten:
 impl Server { pub fn bei_abweisung(&mut self, haken: impl Fn(&Ereignis) + Send + Sync + 'static); }  // Annehmen und Messen
 impl Verbindung { pub fn lesefrist(&mut self, frist: Option<Duration>); }                          // Lesen nach dem Handschlag
+impl Verbindung { pub fn token_pruefen(&mut self) -> Result<(), Fehler>; }                         // macOS: Token seit accept gleich
+#[cfg(unix)] pub fn geerbte_sockets_pruefen() -> Result<(), Fehler>;                                // Startprüfung eines Rollenprogramms
 pub fn verbinden_ohne_hallo(v: &ClientVorgabe) -> Result<Verbindung, Fehler>;                      // Client verbinden
 pub fn eigene_sid() -> Result<Sid, Fehler>;                                                        // Auskunft ohne Verbindung
 impl Sid { pub fn dienst(name: &str) -> Result<Sid, Fehler>; }                                     // Auskunft ohne Verbindung
@@ -114,6 +116,10 @@ impl Sid { pub fn dienst(name: &str) -> Result<Sid, Fehler>; }                  
   `GetSecurityInfo`, `ConvertStringSecurityDescriptorToSecurityDescriptorW`, `GetProcessTimes`, `IsProcessInJob`,
   `PIPE_REJECT_REMOTE_CLIENTS`, `FILE_FLAG_FIRST_PIPE_INSTANCE`). In `libc` 0.2.191 stehen `SO_PEERPIDFD`,
   `LOCAL_PEERPID` und `LOCAL_PEERTOKEN`.
+- Die Ausnahme E1 (`unsafe` nur im Teil `sys` für Windows, `src/sys/windows.rs`) gilt auch für macOS: `unsafe` steht dort nur in
+  `src/sys/macos.rs`, mit `#[allow(unsafe_code)]` nur an diesem Modul, einem SAFETY-Kommentar an jedem `unsafe`, geprüften Längen
+  und Rückgaben (jeder Fehler ist eine Ablehnung) und der Quelle jeder `extern`-Deklaration (Header im SDK mit Fassung)
+  (Entscheid des Orchestrators, 16.12.2026).
 - Die Bibliothek schreibt kein Protokoll und keine Datei außer dem Socket. Sie liest keine Umgebungsvariable. Sie beendet
   den Prozess nie, mit einer Ausnahme: Scheitert `RevertToSelf`, bricht sie ab (`abort`), weil der Thread sonst mit der
   Kennung des Clients weiterliefe.
@@ -205,7 +211,10 @@ geschlossen (`pk.abgewiesen`).
    Windows `QueryFullProcessImageNameW` am Handle; Linux `readlink /proc/<pid>/exe`, danach prüft die Bibliothek an der
    pidfd, dass der Prozess noch lebt; macOS `proc_pidpath` und die Code-Signatur über das Audit-Token
    (`SecCodeCopyGuestWithAttributes` mit `kSecGuestAttributeAudit`, dann Kennung, Team-ID und `SecCodeCheckValidity`)
-   sowie das Sandbox-Kennzeichen (`sandbox_check_by_audit_token`). Was sich nicht messen lässt, ist `null`.
+   sowie das Sandbox-Kennzeichen (`sandbox_check_by_audit_token`). Was sich nicht messen lässt, ist `null`. `null` heißt nie
+   Durchlass: Jede Entscheidung über eine Rolle läuft über `rolle::pruefen` mit `Rollenmessung::aus_peer`, das jeden fehlenden
+   Wert ablehnt; belegt mit `rolle-unmessbar` und dem Test `ein_peer_ohne_messung_kommt_nie_durch` (Entscheid des
+   Orchestrators, 16.12.2026).
 3. **`pk.hallo_ungueltig`:** Binnen `hallo_frist` kommen nicht genau die 4 Byte des Hallos. Unter Windows muss der
    Server vor dem Impersonieren lesen (sonst Fehler 1368, gemessen 18.11.); darum steht das Hallo vor der Messung der
    Kennung. Das Ereignis trägt unter Windows `peer: null`, unter Unix den Peer aus Schritt 2. Die empfangenen Bytes stehen
@@ -289,7 +298,7 @@ alt: „Der Server braucht `SeImpersonatePrivilege`; virtuelle Dienstkonten habe
 | `appcontainer_sid` | Text aus `TokenAppContainerSid`, `null` außerhalb eines Containers | `null` | `null` |
 | `uid`, `gid` | `null` | aus `SO_PEERCRED` | aus `LOCAL_PEERCRED` (gid = erste Gruppe) |
 | `pid` | `GetNamedPipeClientProcessId` | `SO_PEERCRED` | `LOCAL_PEERPID` |
-| `startzeit` | u64, `FILETIME` der Erzeugung, oder `null` | u64, Feld 22 von `/proc/<pid>/stat` (Takte seit Systemstart) | u64, Mikrosekunden seit 1970 aus `proc_pidinfo`, oder `null` |
+| `startzeit` | u64, `FILETIME` der Erzeugung, oder `null` | u64, Feld 22 von `/proc/<pid>/stat` (Takte seit Systemstart) | u64, Mikrosekunden seit 1970 aus `proc_pidinfo`; gibt `PROC_PIDTBSDINFO` keinen Wert (anderes Konto), `p_uniqueid` aus `PROC_PIDUNIQIDENTIFIERINFO` (Entscheid des Orchestrators, 16.12.2026; alt: „oder `null`“); sonst `null` |
 | `im_job` | bool, `IsProcessInJob` gegen `job`; `null` ohne `job` oder ohne Prozess | `null` | `null` |
 | `programm` | Bildpfad aus `QueryFullProcessImageNameW`, oder `null` | `/proc/<pid>/exe`, oder `null` | `proc_pidpath`, oder `null` |
 | `signatur` | `null` | `null` | `{kennung, team_id, gueltig}` aus dem Audit-Token, oder `null` ohne Signatur |
@@ -399,6 +408,9 @@ Aufrufer in eine Liste schreibt oder als Besitzer erwartet, entscheidet er (Grun
   betreibt. Windows: `pk.io` mit `os_fehler`, wenn der Systemaufruf scheitert; `pk.io` ohne `os_fehler`, wenn die SID nicht
   die Form `Sid` hat (etwa `LOCAL SERVICE`, `S-1-5-19`). Linux und macOS: `pk.nicht_unterstuetzt`, ohne `os_fehler` und ohne
   Systemaufruf. Fälle: `k-eigene-sid-windows`, `k-eigene-sid-andere-form-windows`, `k-eigene-sid-unix`.
+- **Eigene uid (Entscheid des Orchestrators, 16.12.2026).** Unter Unix gibt `pub fn eigene_uid() -> Result<u32, Fehler>` die
+  effektive uid des eigenen Prozesses (`geteuid` über `rustix`, derselbe Weg wie die Prüfung des Ordners), als Gegenstück zu
+  `eigene_sid`; unter Windows gibt es die Funktion nicht, und sie erlaubt nichts.
 - **Dienst-SID (Projektentscheid, 25.11.2026).** `Sid::dienst("<name>") -> Result<Sid, Fehler>` gibt die SID des
   virtuellen Dienstkontos `NT SERVICE\<name>`: `S-1-5-80-` und fünf Zahlen. Sie entstehen aus SHA-1 über den Namen in
   Großbuchstaben als UTF-16LE; die 20 Byte gelten als fünf 32-Bit-Zahlen, je vier Byte little-endian. Der Name hat die
@@ -420,7 +432,7 @@ Seite und zu keinem Ereignis; das Schema führt ihn nicht gesondert, weil `erwar
 | S4 | Entfernte Clients werden abgewiesen | `n-remote-windows` |
 | S5 | Das Paar (SID, Package-SID) gilt genau; Container und Job werden gemeldet | `n-container-*`, `n-anderer-container-windows`, `n-job-falsch-windows` |
 | S6 | Fremde Kennung, die das System durchlässt: Ereignis, keine Verbindung | `n-fremd-unix`, `n-gid-falsch-unix`, `n-container-ohne-eintrag-windows` |
-| S7 | Wiederverwendete PID oder toter Client: `pk.prozess_gewechselt` | `n-pid-wiederverwendung-*`, `n-client-tot-mac` |
+| S7 | Wiederverwendete PID oder toter Client: `pk.prozess_gewechselt` | `n-pid-wiederverwendung-*`, `n-client-tot-mac`, `n-exec-vor-hallo-mac`, `n-anderer-sender-mac` |
 | S8 | Socket-Ordner nicht genau 0700 der eigenen Kennung, Link oder fehlend: `pk.ordner_rechte` | `a-ordner-*` |
 | S9 | Socket hat vor `listen` den Modus der Vorgabe | `a-modus-unix` |
 | S10 | Falscher Server: `pk.falscher_server`, 0 Byte gesendet | `c-falscher-server-*`, `c-ordner-fremd-unix` |
@@ -515,6 +527,7 @@ einer anderen SID als `TokenUser` (`k-eigene-sid-windows`); Trennen ohne `FlushF
    Prüfung „uid und Programm“ aus Halter 2.1 hat nur die uid. Das ist mit dem Halter-Vertrag abzugleichen.
 7. `sandbox_check_by_audit_token` steht nicht im öffentlichen SDK von macOS (hergeleitet); ob es dauerhaft verfügbar ist,
    ist zu prüfen. Fällt es weg, ist `sandbox` `null`.
+   Nachtrag 04.12.2026: auf macOS 27.2.1 gemessen verfügbar (Abschnitt „Nachtrag 04.12.2026: macOS-Seite“, Punkt 7).
 8. Startet ein Aufrufer Dienste in Session 0, brauchen Fensterstation und Desktop `READ_CONTROL` für den Client (sonst
    `0xC0000142`, gemessen 18.11.). Das gehört zum Starter, nicht zu dieser Bibliothek.
 9. (erledigt, 25.11.2026) Flush vor dem Trennen ist gebaut. Die Pflicht steht im Abschnitt Windows; die Bibliothek ruft vor
@@ -526,6 +539,15 @@ einer anderen SID als `TokenUser` (`k-eigene-sid-windows`); Trennen ohne `FlushF
     (uid des Servers wie bei `verbinden`). Die Bibliothek baut die Unix-Seite noch nicht; der Entscheid nennt Unix nicht
     ausdrücklich.
     Nachtrag 27.11.2026: Die erste Stufe der Unix-Seite ist gebaut (Abschnitt „Nachtrag 27.11.2026: Unix-Seite“).
+11. **OPEN (Entscheid des Orchestrators, 16.12.2026): Elternordner des Socket-Ordners.** `Server::anlegen` prüft den Ordner
+    des Sockets (Besitzer, Gruppe, Modus), nicht die Ordner darüber. Ist einer davon für ein fremdes Konto schreibbar, kann es
+    den Ordner zwischen Prüfung und `bind` austauschen (hergeleitet, Review vom 16.12.2026, H6). Offen ist, ob `peerkanal`
+    jeden Elternordner wie `rolle::ordner_weg_root` prüft (Besitzer root oder die eigene uid, nicht schreibbar für Gruppe und
+    andere) oder ob das die Einrichtung zusagt.
+12. **OPEN (Entscheid des Orchestrators, 16.12.2026): Weg 3 vor macOS im Team.** Das Token einer Unix-Verbindung nennt nur
+    den letzten Sender (Abschnitt „Stand des Baus: macOS, zweite Stufe (16.12.2026)“, Punkt 7). Bevor macOS im Team läuft, ist zu entscheiden, ob die
+    Rollenwege über XPC laufen oder ob jede Anfrage mit einem Schlüssel gebunden wird, den nur ein Programm mit der erwarteten
+    Codesignatur hält. Beides ist nicht gebaut.
 
 ## Nachtrag 27.11.2026: Unix-Seite (Linux und macOS), erste Stufe
 
@@ -557,8 +579,11 @@ ohne Unix- und ohne Windows-Seite lehnt weiter jeden Aufruf ab (`pk.anlegen_fehl
 5. **Lesefrist** wie im Abschnitt „Lesefrist“: Läuft sie ab, endet das Lesen mit `TimedOut` (das System meldet `EAGAIN`; die
    Bibliothek gibt es als `TimedOut` weiter); jeder andere Fehler beim Lesen und Schreiben ist `pk.io` mit `os_fehler`. Eine Frist
    von 0 ist die kürzeste Frist, die das System nimmt, nie „ohne Frist“.
-6. **Ohne `unsafe`.** Die Aufrufe gehen über `rustix` 1.1.6 und unter macOS über `nix` 0.28 (Merkmal `socket`); beide stehen
-   schon in `Cargo.lock`. Es gibt kein neues Paket.
+6. **Ohne `unsafe`, außer der zweiten Stufe unter macOS.** Die Aufrufe gehen über `rustix` 1.1.6 und unter macOS über `nix` 0.28
+   (Merkmal `socket`); beide stehen schon in `Cargo.lock`. Die Messung der zweiten Stufe unter macOS steht in `src/sys/macos.rs`
+   über `libc` 0.2.191 (schon in `Cargo.lock`), Security und libsandbox (Ausnahme E1 für macOS, Entscheid des Orchestrators,
+   16.12.2026). Es gibt kein neues Paket. alt: „**Ohne `unsafe`.** Die Aufrufe gehen über `rustix` 1.1.6 und unter macOS über
+   `nix` 0.28 (Merkmal `socket`); beide stehen schon in `Cargo.lock`. Es gibt kein neues Paket.“
 7. **Nicht in dieser Stufe (offen):** ein `connect`, der unter Linux bei vollem Rückstau des Servers länger als `frist` wartet; die pidfd (`SO_PEERPIDFD`) und damit `pk.prozess_gewechselt` unter Linux, das
    Audit-Token mit pidversion, die Code-Signatur und das Sandbox-Kennzeichen unter macOS. Bis dahin bindet die Bibliothek unter
    Unix keinen Prozess über die pid hinaus; `Prozessbindung` trägt nur pid und Startzeit. Ein Aufrufer, der die Sitzung über
@@ -570,3 +595,236 @@ ohne Unix- und ohne Windows-Seite lehnt weiter jeden Aufruf ab (`pk.anlegen_fehl
    (`a-vorbeleger-unix`, `a-vorbeleger-datei-unix`), Ordnerrechte, Pfadgrenze (`a-pfad-grenze-linux`), Modus 0600
    (`a-modus-unix`), Hallo, Haken, Lesefrist und die Messung ohne uid. Eine fremde Kennung als echtes zweites Konto ist mit
    einem Konto nicht herstellbar; sie steht in den Tests als Erlaubnis einer anderen uid.
+
+## Nachtrag 04.12.2026: macOS-Seite, zweite Stufe (Vorschlag, nicht gebaut)
+
+Grundlage: Fassung 2 des Einschluss-Vertrags macOS (`rust/spec/macos-einschluss/fassung-2/README.md`, Abschnitte 4 und 5,
+Messlauf 4 vom 04.12.2026 auf macOS 27.2.1 ohne root). Dieser Nachtrag füllt die Felder, die Punkt 3 des Nachtrags vom
+27.11.2026 unter macOS auf `null` setzt, und schließt die macOS-Teile von Punkt 7 dort. Er ändert keinen Fall dieses
+Vertrags. Die Fälle der Rollenprüfung stehen in `rust/spec/macos-einschluss/fassung-2/faelle/` (`rolle-*`, `entscheid-*`).
+Gemessen heißt hier: in Messlauf 4 mit eigenen Sonden in C, nicht mit dieser Bibliothek.
+
+1. **Bindung an das Audit-Token.** Direkt nach `accept` liest die Bibliothek unter macOS zu `LOCAL_PEERCRED` und
+   `LOCAL_PEERPID` auch `LOCAL_PEERTOKEN` (`audit_token_t`). Das Token ist der gehaltene Bezug der `Prozessbindung` unter
+   macOS, wie im Abschnitt „Peer“ schon genannt. Gemessen (U1): Alle drei Werte sind für einen Client der eigenen uid ohne
+   root lesbar, 0,0029 s für die ganze Messung. Endet der Client vor der Messung, liefert `LOCAL_PEERCRED` noch die uid,
+   `LOCAL_PEERPID` und `LOCAL_PEERTOKEN` scheitern (U4). Dann gilt wie bisher `pk.peer_unmessbar` mit
+   `pk.messung_gescheitert`, mit `prozess_pflicht` `pk.prozess_nicht_offen`. Keine Verbindung geht ohne Token weiter, wenn
+   der Aufrufer `prozess_pflicht` setzt.
+2. **pidversion.** Die Bibliothek vergleicht `audit_token_to_pidversion` mit `p_idversion` aus `proc_pidinfo` mit der Flavor
+   `PROC_PIDUNIQIDENTIFIERINFO` (17). Gemessen (U1): Beide Werte sind gleich. Weichen sie ab, gilt `pk.prozess_gewechselt`
+   mit `pk.pidversion_weicht_ab`; besteht die pid nicht mehr, `pk.prozess_beendet`. Beide Gründe stehen schon in der Liste;
+   es kommt kein neuer dazu. Die Flavor steht nicht im öffentlichen SDK (Einschluss-Vertrag macOS, Fassung 2, OPEN F2-6).
+3. **`startzeit`.** Mikrosekunden seit 1970 aus `pbi_start_tvsec` und `pbi_start_tvusec` von `PROC_PIDTBSDINFO` (öffentlich,
+   gemessen lesbar in U1). Die Form des Felds bleibt.
+4. **`programm`.** Aus `proc_pidpath_audittoken` mit dem Token, nicht aus `proc_pidpath` mit der pid. Gemessen (U1): lesbar.
+   Hergeleitet aus der Schnittstelle: Der Aufruf scheitert, wenn die pidversion nicht mehr passt; dann ist `programm` `null`.
+   alt (Abschnitt „Peer“, Spalte macOS): „`proc_pidpath`, oder `null`“.
+5. **`signatur`.** Aus `SecCodeCopyGuestWithAttributes` mit `kSecGuestAttributeAudit` (das Token) und
+   `SecCodeCopySigningInformation` mit `kSecCSDynamicInformation`. `kennung` ist der Identifier, `team_id` die Team-ID oder
+   `null`, `gueltig` ist das Kennzeichen `CS_VALID` (`0x1`) im dynamischen Status. Gemessen (U1, U3): Ein ad-hoc signiertes
+   Programm hat Kennung und cdhash, aber keine Team-ID und kein Zertifikat. Unter arm64 trägt jedes laufende Programm
+   mindestens die Signatur des Linkers (U1: statisch `0x20002`); `signatur` `null` heißt darum „nicht messbar“, nicht
+   „unsigniert“.
+   **Vorschlag für die Form (Annahme, nicht im Schema):** `signatur` bekommt drei Felder dazu, `cdhash` (40 kleine
+   Hex-Zeichen), `runtime` (bool, `CS_RUNTIME` `0x10000`) und `debugbar` (bool, `CS_GET_TASK_ALLOW` `0x4`). Grund: Das Paket
+   bleibt unsigniert (A146). Die Rollenprüfung nach Option A des Einschluss-Vertrags (Fassung 2, Abschnitt 5.3) braucht genau
+   diese Werte; die Team-ID trägt dort nichts. Ohne `runtime` lädt ein Prozess der Person fremden Code in das echte Programm,
+   und cdhash und Status bleiben gleich (gemessen I1); mit `runtime` nicht (I2). alt (Abschnitt „Peer“):
+   „`{kennung, team_id, gueltig}` aus dem Audit-Token, oder `null` ohne Signatur“. Die Änderung von
+   `peerkanal.schema.json` und der Fälle gehört zum Bau dieses Nachtrags (Offen, Punkt 11).
+6. **`sandbox`.** Aus `sandbox_check_by_audit_token` mit dem Token. Das Kennzeichen „läuft unter Seatbelt“ fragt die
+   Bibliothek ohne Operation und ohne Filter. Gemessen ist nur die Form mit Operation `file-write-data` und Pfad (U2, U6, U7:
+   innen `kennung` 0, `gegen` 1; außen beide 0); die Form ohne Operation ist hergeleitet. Das Merkmal eines Laufs (Fassung 2,
+   Abschnitt 4.1) fragt nicht die Bibliothek, sondern der Aufrufer mit dem Token aus `Verbindung::prozess()`. Grund: Pfade
+   von `kennung` und `gegen` kennt nur der Aufrufer (Grundsatz 8).
+7. **Offen, Punkt 7.** Gemessen ist: `sandbox_check_by_audit_token` ist auf macOS 27.2.1 für einen Prozess ohne root
+   verfügbar und trennt innen und außen (U2, U6, U7). Offen bleibt, ob die Funktion dauerhaft verfügbar ist; sie steht weiter
+   nicht im öffentlichen SDK. Fällt sie weg, ist `sandbox` `null`, und die sechste Kanarie des Einschlusses schließt jeden
+   Lauf (Fassung 2, Abschnitt 7).
+8. **TCP unter macOS (zu Offen, Punkt 3).** Für den Eingang des Modellwegs gibt es kein Token. Die Form unter macOS:
+   `proc_listpids` über die Prozesse der eigenen uid, `PROC_PIDLISTFDS` und `PROC_PIDFDSOCKETINFO`, genau ein Treffer mit
+   lokaler und entfernter Adresse der Verbindung; `p_uniqueid` vor und nach der Frage nach dem Merkmal gleich; Ablehnung
+   ohne Antwort binnen 500 ms. Gemessen (T1 bis T4): genau ein Treffer, 0,0026 bis 0,0030 s; endet der Client vorher,
+   0 Treffer. Root braucht das nicht für die eigene uid. Ob diese Zuordnung in `peerkanal` kommt oder im Modellweg bleibt,
+   entscheidet der Bau; der Ablauf steht im Einschluss-Vertrag (Fassung 2, Abschnitt 4.3).
+9. **Client prüft Server.** Wie im Nachtrag vom 27.11.2026, Punkt 4: uid des Servers aus `LOCAL_PEERCRED` gegen
+   `erwartet`. Verlangt der Aufrufer eine Rolle (der Modellweg gegenüber dem Halter), prüft er danach `signatur` und
+   `programm` nach Abschnitt 5.3 des Einschluss-Vertrags. Diese Bibliothek entscheidet das nicht (Grundsatz 8).
+10. **Was dieser Nachtrag nicht ändert.** Fassung 1 der Unix-Seite, die Liste der Codes und Gründe, die Fälle und das Schema.
+    Ein Aufrufer, der die zweite Stufe braucht, wartet auf ihren Bau.
+11. **Offen (neu).** (a) Schema und Fälle für `cdhash`, `runtime` und `debugbar` (Punkt 5). (b) Fälle für
+    `pk.pidversion_weicht_ab` unter macOS; die erzwungene Wiederverwendung einer pid ist ohne root nicht herstellbar (Offen,
+    Punkt 2); herstellbar ist der Fall „Client endet vor der Messung“ (U4). (c) Ob ein Prozess unter einem anderen Konto
+    (`_wbhalter`) `SecCodeCopyGuestWithAttributes` mit dem Token eines Prozesses der Person rufen darf. Messvorschlag in der VM
+    mit einem zweiten Konto (Einschluss-Vertrag macOS, Fassung 2, OPEN F2-11).
+
+## Nachtrag 16.12.2026: macOS, Ordner mit Gruppe und Rolle aus der cdhash-Liste (Vorschlag, nicht gebaut)
+
+Entscheide des Orchestrators, 16.12.2026: E2 (Rolle nach Option A des Einschluss-Vertrags macOS, Fassung 2, Abschnitt 5.3) und E5
+(Gruppe am Socket-Ordner unter macOS über diesen Nachtrag). Er ändert keinen Fall und kein Schema; die Fälle folgen mit dem Bau.
+
+1. **`ordner_gruppe` unter macOS erlaubt.** Fassung 2 (`fassung-2/README.md`) lässt `ordner_gruppe` nur unter Linux zu und erklärt
+   es unter macOS für `pk.vorgabe_ungueltig`. Neu gilt unter macOS:
+   - Stufe 1 Anlegen: `ordner_gruppe` ist gültig. Die Erlaubnis `{uid, gruppe}` bleibt unter macOS `pk.vorgabe_ungueltig` (Fall
+     `a-gruppe-unter-mac` bleibt gültig): Die Gruppe öffnet nur den Weg zum `connect`, sie gibt keine Rolle.
+   - Stufe 2 Anlegen (`pk.ordner_rechte`): Der Ordner hat genau 0750, gehört der effektiven uid und hat die Gruppe `ordner_gruppe`.
+     Ein setgid-Bit (2750) ist unter macOS ein Verstoß, damit es genau eine Form gibt. Nach `bind` und `chmod` ist der Socket genau
+     0660 mit der Gruppe `ordner_gruppe`; sonst löscht die Bibliothek den eigenen neuen Socket über Gerät und Inode und meldet
+     `pk.ordner_rechte`.
+   - Gemessen (Fassung 2, „macOS und die Form 2750“, 04.12.2026, macOS 27.2.1, APFS): Ein neuer Socket bekommt die Gruppe des Ordners
+     mit und ohne setgid-Bit. Für 0750 reicht darum der Ordner allein. Nicht gemessen: ein Volume, das nicht APFS ist.
+   - Nutzer: der Halter unter `_wbhalter` mit der Gruppe `_wbnutzer` (Halter-Teil macOS, Abschnitt 4). Grund: Fassung 2 schloss die
+     Form aus, die der Halter-Teil verlangt; das war ein Widerspruch.
+2. **Rolle aus der cdhash-Liste (E2).** Das Feld `signatur` braucht unter macOS die drei Felder aus dem Nachtrag 04.12.2026, Punkt 5
+   (`cdhash`, `runtime`, `debugbar`). Sie sind damit nicht mehr nur Vorschlag, sondern die Form für den Bau; Schema und Fälle folgen
+   mit ihm (Punkt 11 (a) dort). Die Bibliothek entscheidet die Rolle weiter nicht (Grundsatz 8); der Aufrufer prüft im Haken nach
+   Abschnitt 5.3 des Einschluss-Vertrags.
+3. **Entschieden (Entscheid des Orchestrators, 16.12.2026, Punkt PK der Liste E4).** Der Text dieses Nachtrags gilt als Form für den
+   Bau: `ordner_gruppe` unter macOS mit Ordner genau 0750 und Socket genau 0660, und die Felder `cdhash`, `runtime` und `debugbar` der
+   Signatur. Die Marke OPEN entfällt. alt: „**Offen.** Geltende Fassung (E4) ist der Text dieses Nachtrags. Marke: OPEN, bis Bau und
+   Fälle stehen.“ Weiter gilt: Die Prüfung aus `_wbhalter` am Audit-Token eines Prozesses der Person (Punkt 11 (c) dort) braucht
+   Prüfgerät: einen frischen Klon einer macOS-VM, Gast 26.x, mit root und zwei Konten. Was gebaut ist, steht im Abschnitt „Stand des
+   Baus“.
+
+## Stand des Baus: macOS, zweite Stufe (16.12.2026)
+
+Grundlage: Nachträge 04.12.2026 und 16.12.2026 oben; Rollenprüfung nach Option A (Einschluss-Vertrag macOS, Fassung 2, Abschnitt
+5.3; Entscheid des Orchestrators, 16.12.2026, E2). Kein Lauf dieses Stands ist gemessen; die Befehle stehen am Ende.
+
+1. **Gebaut (`rust/crates/peerkanal`):**
+   - `src/rolle.rs`, öffentlich als `peerkanal::rolle`: der reine Kern der Rollenprüfung (`pruefen`) in der Reihenfolge von
+     Abschnitt 5.3 mit den Gründen `rolle.unmessbar` bis `rolle.cdhash_fremd`. Jeder fehlende Messwert ist eine Ablehnung: ohne
+     Status oder cdhash `rolle.unmessbar`, ohne Sandbox-Kennzeichen `rolle.sandbox`, ohne Programmpfad oder Ordnerprüfung
+     `rolle.ort_fremd`. Ein cdhash, der nicht aus 40 kleinen Hex-Zeichen besteht, gilt als nicht gemessen. Der Programmpfad liegt
+     nur dann unter dem Programmordner, wenn kein Teil leer, `.` oder `..` ist. Dazu `ordner_weg_root` (Unix, ohne `unsafe`):
+     jeder Ordner von `/` bis zum Ordner des Programms ist per `lstat` ein Ordner, gehört root und ist für Gruppe und andere nicht
+     schreibbar. Die Bibliothek ruft den Kern nicht selbst (Grundsatz 8); der Aufrufer ruft ihn im Haken.
+   - `src/unix.rs`: die Ordnung der zweiten Stufe als reiner Kern (`stufe2_bewerten`): nach der uid und vor der Liste; Token
+     gescheitert, pid des Tokens ungleich `LOCAL_PEERPID` oder pidversion des Prozesses nicht lesbar ergibt `pk.messung_gescheitert`
+     (mit `prozess_pflicht` `pk.prozess_nicht_offen`); kein Prozess mit der pid `pk.prozess_beendet`; eine andere pidversion
+     `pk.pidversion_weicht_ab`. Erst danach füllt die Stufe `startzeit`, `programm`, `signatur` und `sandbox` des Peers.
+   - `ordner_gruppe` (Punkt 1 oben) als Feld von `ServerVorgabe` (`src/vorgabe.rs`, in JSON `unix.ordner_gruppe`); nur Unix und nur
+     mit Modus 0660, sonst `pk.vorgabe_ungueltig`; unter macOS sind `everyone` (12) und `staff` (20) ausgeschlossen, weil sie
+     jedes lokale Konto enthalten (Entscheid des Orchestrators, 16.12.2026), ebenfalls `pk.vorgabe_ungueltig`. Ebenso
+     `localaccounts` (61): Die Gruppe enthält jedes Konto der lokalen Verzeichnisdatenbank, auch Systemkonten wie `_www`
+     (gemessen am 17.12.2026 mit `dsmemberutil checkmembership`; Entscheid des Orchestrators, 17.12.2026). `Server::anlegen` prüft den Ordner der eigenen effektiven uid mit der Gruppe:
+     unter macOS genau 0750 (ein setgid-Bit ist ein Verstoß), unter Linux genau 2710 (Fassung 2, Nachtrag 17.12.2026; alt:
+     „unter Linux genau 2750“). Nach `chmod` und vor `listen` ist
+     der Socket genau 0660 mit uid und Gruppe, sonst `pk.ordner_rechte`.
+   - Löschen nur des eigenen Sockets: Direkt nach `bind` liest `lstat` Gerät und Inode des neuen Sockets. Bei jedem späteren
+     Fehler von `Server::anlegen` geht die Datei am Pfad nur, solange Gerät und Inode noch gleich sind; ohne diese Werte wird nichts
+     gelöscht. alt (bis 16.12.2026): Der Fehlerweg nach `bind` löschte den Pfad ohne Prüfung.
+2. **Gebaut: die Messung am Audit-Token (`src/sys/macos.rs`, Entscheid des Orchestrators, 16.12.2026).** `stufe2_messen` liest unter
+   macOS für jede Verbindung `LOCAL_PEERTOKEN`, pid und pidversion des Tokens (`libbsm`), `p_idversion` des Prozesses
+   (`PROC_PIDUNIQIDENTIFIERINFO`), dann `startzeit` (`PROC_PIDTBSDINFO`), `programm` (`proc_pidpath_audittoken`), `signatur`
+   (`SecCodeCopyGuestWithAttributes` mit `kSecGuestAttributeAudit`, `SecCodeCopySigningInformation` mit Signatur- und dynamischer
+   Information: Kennung, Team-ID, `CS_VALID`, cdhash, `CS_RUNTIME`, `CS_GET_TASK_ALLOW`) und `sandbox`
+   (`sandbox_check_by_audit_token` ohne Operation), zuletzt `p_idversion` noch einmal. Ändert sich `p_idversion` dazwischen, ist sie
+   nicht gemessen, und die Ordnung lehnt ab. Ohne Token gilt `pk.messung_gescheitert` (mit `prozess_pflicht`
+   `pk.prozess_nicht_offen`); unter macOS geht keine Verbindung ohne Messung durch. Linux hat keine zweite Stufe; dort gilt die erste
+   unverändert. `programm`, `signatur` und `sandbox` sind `null`, wenn ihr Aufruf scheitert (Punkte 4 bis 6 des Nachtrags 04.12.2026).
+   Die Signatur ist gegen den laufenden Code geprüft (Entscheid des Orchestrators, 16.12.2026): `SecCodeCheckValidity` ohne
+   Requirement vor dem Lesen der Signatur, danach noch einmal mit der Requirement `cdhash H"<cdhash>"` auf den gelesenen cdhash;
+   scheitert eine Prüfung, ist `signatur` `null`. `rolle::ordner_weg_root` prüft dazu die Programmdatei selbst: reguläre Datei,
+   kein Link, Besitzer uid 0, `mode & 022 == 0`. alt: Die Signatur kam ohne `SecCodeCheckValidity` aus
+   `SecCodeCopySigningInformation`, und `ordner_weg_root` prüfte nur die Ordner.
+   Quellen der Deklarationen: SDK `MacOSX27.2.sdk` der Command Line Tools, Fassung 27.2 (`<sys/un.h>`, `<sys/proc_info.h>`,
+   `<libproc.h>`, `<bsm/libbsm.h>`, `<mach/message.h>`, `CoreFoundation` und `Security/SecCode.h`); die Flavor 17 und
+   `sandbox_check_by_audit_token` stehen in keinem Header des SDK. alt: „Nicht gebaut, weil kein sicherer Aufruf da ist. […] Die
+   Messung (`stufe2_messen`) antwortet darum auf jedem System ‚nicht gebaut‘; dann gilt die erste Stufe unverändert […].“
+3. **Form im Rust-Wert.** `Signatur` in `src/fehler.rs` trägt `cdhash`, `runtime` und `debugbar` wie das Schema (Punkt 4).
+   `debugbar` ist wahr bei `CS_GET_TASK_ALLOW` (`0x4`) oder `CS_DEBUGGED` (`0x10000000`), und `rolle::pruefen` lehnt beide mit
+   `rolle.debugbar` ab (Entscheid des Orchestrators, 16.12.2026). alt: nur `CS_GET_TASK_ALLOW`.
+   alt: „`Signatur` in `src/fehler.rs` hat die Felder `cdhash`, `runtime` und `debugbar` noch nicht […].“
+4. **Schema.** `peerkanal.schema.json` und `fassung-2/peerkanal-2.schema.json`: Das Objekt `signatur` verlangt dazu `cdhash` (40 kleine
+   Hex-Zeichen), `runtime` und `debugbar` (bool). Kein Fall trägt ein Objekt `signatur`; alle nennen `=client`, `=server` oder `null`.
+5. **Fälle (Offen, Punkt 11 des Nachtrags 04.12.2026).** Fassung 1 bekommt vier Außentests am Mac: `n-signatur-runtime-mac`,
+   `n-signatur-linker-mac` und `n-signatur-debugbar-mac` (je ein Konto) und `n-pid-wiederverwendung-mac` (braucht Prüfgerät: root
+   für die erzwungene Wiederverwendung einer pid). Herstellbar mit einem Konto bleibt `n-client-tot-mac`. Damit hat Fassung 1
+   86 Fälle (alt: 84, davor 82, davor 78), 68 Außentests (alt: 66, davor 64), davon 42 macOS (alt: 40, davor 38, davor 34);
+   dazu gekommen sind `n-exec-vor-hallo-mac` und `n-anderer-sender-mac` (Punkt 7) und `s-geerbter-socket-unix` und
+   `s-ohne-geerbten-socket-unix` (Punkt 8, Linux und macOS). Fassung 2 bekommt sechs Fälle für `ordner_gruppe` unter macOS:
+   `v2-gueltig-ordner-gruppe-mac`, `a-ordner-gruppe-mac`, `a-ordner-gruppe-setgid-mac`, `a-ordner-gruppe-falsch-mac` (je ein Konto),
+   `a-socket-gruppe-fremd-mac` (braucht Prüfgerät: root ändert die Gruppe zwischen Prüfung und `bind`) und
+   `n-ordner-gruppe-halter-mac` (braucht Prüfgerät: zwei Konten; misst zugleich Punkt 11 (c), OPEN F2-11). „Braucht Prüfgerät“ steht
+   im Feld `aufbau` des Falls. Die Fälle sind von Hand geschrieben, in der Form, die `bau-faelle.py` und `fassung-2/bau-faelle.py`
+   erzeugen; beide Generatoren tragen dieselben Fälle.
+6. **Einheitstests.** `src/rolle.rs` (Kern, fehlende Werte, Pfadgrenze, Ordner von root), `tests/rolle.rs` (die 13 Fälle `rolle-*` aus
+   `rust/spec/macos-einschluss/fassung-2/` gegen den Kern), `src/unix.rs` (Ordnung der zweiten Stufe, Stufe vor der Liste, Formen von
+   Ordner und Socket mit Gruppe; Ordner mit der eigenen Gruppe im Modus des Systems, 0700, Modus des anderen Systems und fremde
+   Gruppe, kein Socket bleibt zurück, Client verbindet; nur der eigene Socket wird gelöscht; nur macOS: echte Verbindungen mit und
+   ohne `prozess_pflicht`, ein beendeter Client wird abgewiesen), `src/sys/macos.rs` (Token des eigenen Prozesses, pidversion,
+   Startzeit, Programm, Signatur, Sandbox; andere pidversion ohne Programm; ohne Verbindung kein Token).
+7. **Token an der Verbindung (Entscheid des Orchestrators, 16.12.2026, M1, S1, S2 des Reviews).** Gemessen vom Orchestrator
+   auf macOS 27.2.1 (Sonde mit fork und exec, ein Konto): `LOCAL_PEERTOKEN` und `LOCAL_PEERPID` folgen dem letzten Sender; ein
+   `exec` behält die pid und ändert die pidversion. Darum gilt: Die Bibliothek misst das Token beim `accept` und hält pid und
+   pidversion fest. Die effektive uid des Tokens (`audit_token_to_euid`) ist gleich der uid aus `LOCAL_PEERCRED`, sonst
+   `pk.messung_gescheitert` (mit `prozess_pflicht` `pk.prozess_nicht_offen`). Nach dem Hallo, vor und nach jedem Lesen und in
+   `Verbindung::token_pruefen` müssen pid und pidversion gleich sein; jeder Wechsel ist `pk.prozess_gewechselt` mit
+   `pk.pidversion_weicht_ab` (beim Hallo ein abgewiesenes Ereignis, danach ein Fehler beim Lesen), und die Verbindung ist danach
+   getrennt; ein Weiterlaufen ohne Rolle gibt es nicht. Ohne Token gilt `pk.messung_gescheitert`. Ein Aufrufer ruft
+   `token_pruefen` direkt vor jeder Anfrage mit Rollenrecht. Fälle: `n-exec-vor-hallo-mac`, `n-anderer-sender-mac`,
+   `n-pid-wiederverwendung-mac` (neu gefasst). Restlücke (hergeleitet): Schreiben zwei Prozesse kurz nacheinander, bevor der
+   Dienst liest, zeigt das Token nur den letzten. Ob es eine Bindung je Rahmen braucht, prüft ein Nachreview; sie ist nicht
+   gebaut. alt (Nachtrag 04.12.2026, Punkte 1 und 2): Der Vergleich von `audit_token_to_pidversion` mit `p_idversion` schützt
+   die Verbindung. Er schützt nur das Fenster zwischen den Aufrufen einer Messung.
+8. **Kein Rollenprogramm erbt einen Socket (Entscheid des Orchestrators, 16.12.2026, M1 Punkt 2).** Pflicht: Jedes
+   Rollenprogramm öffnet seine Verbindung selbst mit `verbinden` und erbt nie einen Socket. `verbinden` nimmt nie einen
+   Deskriptor, den es nicht selbst geöffnet hat; die Bibliothek hat keinen Aufruf, der einen fremden Deskriptor annimmt.
+   Unter Unix ruft ein Rollenprogramm als Erstes `geerbte_sockets_pruefen()`. Die Funktion geht alle offenen Deskriptoren ab
+   3 durch (`/dev/fd` unter macOS, `/proc/self/fd` unter Linux). macOS misst die Art mit `fstat` (`S_IFSOCK`) und die Familie
+   mit `getsockname`; Linux liest `socket:[<inode>]` am Verweis und sucht den Inode in `/proc/self/net/unix`, ohne `unsafe`.
+   Ist ein Socket der Familie `AF_UNIX` offen, gibt sie `pk.geerbter_socket`. Scheitert die Liste oder eine Messung, gibt
+   sie `pk.io`; auf einem anderen Unix `pk.nicht_unterstuetzt`. Bei jedem Fehler benutzt das Programm den Socket nicht,
+   verbindet sich nicht und endet mit dem Code (fail closed). Die Codes gehören zur neuen Seite `start` der Fälle (Schema
+   und `pruefen.py`). Fälle: `s-geerbter-socket-unix`, `s-ohne-geerbten-socket-unix`.
+
+   Die Prüfung ruft jedes Rollenprogramm als erste Anweisung von `main` unter `cfg(target_os = "macos")`, nicht `verbinden`: Bis zum ersten
+   `verbinden` könnte ein geerbter Socket schon benutzt sein (Entscheid des Orchestrators, 16.12.2026). Rollenprogramme sind die
+   Programme, denen die Prüfung nach `rust/spec/macos-einschluss/fassung-2/README.md`, Abschnitt 5.3, eine Rolle gibt. Die
+   Rollennamen stehen in Abschnitt 5.4 dort (Zeilen 396 bis 397); `src/rolle.rs` selbst führt keine Namen, die Liste der cdhashes je
+   Rolle schreibt der Installer. Stand 16.12.2026:
+
+   | Rolle | Programm | `main` | Seite | Aufruf |
+   |---|---|---|---|---|
+   | `modellweg` | `modellweg` | `rust/crates/modellweg/src/start.rs:741`, in `haupt` direkt nach `let erste = os::eltern();` (Zeile 736) | Client des Halters | gebaut: Code `mw.geerbter_socket` (Exit 78) mit zweiter Zeile `mw.geerbter_socket_grund`, Fall `rust/crates/modellweg/tests/geerbt.rs` mit Gegenprobe |
+
+   Abweichung bei `modellweg`, mit Grund: Die Prüfung steht nicht als erste Anweisung von `main`, sondern direkt nach der ersten
+   Ablesung des Elternprozesses. Unter macOS gibt es kein Todessignal; der Vergleich einer zweiten Ablesung mit dieser ersten ist
+   dort der einzige Schutz gegen einen Wechsel des Elternprozesses, und die Prüfung davor verlängerte das Fenster dieser Ablesung
+   (hergeleitet). `main` öffnet bis dahin nichts, es liest nur argv (`main.rs:13`). alt (Zeile der Tabelle): „`rust/crates/modellweg/src/main.rs:7` … baut der
+   Inhaber von `modellweg`“.
+   | `halter` | `werkbank-halter` | `rust/crates/halter/src/main.rs:22` | Server; der Teil für macOS ist noch nicht gebaut (`main.rs:33`) | kommt mit dem Teil für macOS, vom Inhaber des Halters |
+
+   Kein weiteres Programm hat eine Rolle nach 5.3. Dienst und Stelle prüfen einander nach der uid und nach 5.3 nur, wenn der
+   Vertrag ihrer Seite das verlangt (5.4, Zeile 398). Kommt ein solches Programm oder eine neue Rolle dazu, wächst diese Tabelle,
+   und das Programm ruft die Prüfung ebenso. Kein Rollenprogramm nimmt heute einen Socket über Socket-Aktivierung an
+   (`LISTEN_FDS`, `launch_activate_socket`: kein Treffer unter `rust/crates`, gesucht am 16.12.2026); käme eine dazu, widerspräche
+   sie dieser Pflicht.
+
+   Unter Linux ruft vorerst kein Programm die Prüfung (Entscheid des Orchestrators, 16.12.2026). Grund: Die Prüfung der Rolle mit
+   cdhash gilt für macOS; unter Linux läuft `modellweg` im Einschluss, den `werkbank-lauf` startet, und der Team-Test unter Linux
+   darf an einem dort geerbten Deskriptor nicht brechen. Die Funktion selbst bleibt unter `cfg(unix)`. Hergeleitet aus dem Code:
+   `werkbank-lauf` startet `modellweg` mit stdin null, stdout als Rohr und stderr null (`rust/crates/lauf/src/kind.rs:177-179`), die
+   Meldeverbindung trägt beim Start close-on-exec (`rust/crates/lauf/src/meldung.rs:6-7`), die Deskriptoren 3 bis 5 sind Rohre des
+   Starters. OPEN: Welche Deskriptoren `werkbank-lauf` und `bwrap` an `modellweg` übergeben, wird im Lauf gemessen; danach wird
+   entschieden, ob der Aufruf auch unter Linux kommt. alt: „als erste Anweisung von `main` unter `cfg(unix)`“ und „Hergeleitet, im
+   Lauf zu prüfen: Unter Linux läuft `modellweg` im Einschluss … zeigt, ob das geschieht.“
+9. **Fälle von `dienst` und `stelle` mit `prozess_pflicht` (hergeleitet, nicht gemessen).** Unter macOS müssen ihre Clients der
+   eigenen uid die Messung passieren. Das zeigen nach dem Lauf: `rust/crates/dienst/tests/` (`dienst.rs`, `aufsicht.rs`,
+   `beenden.rs`, `beobachtung.rs`, `entwurf.rs`, `anfordern.rs`, `frist.rs`, `stelle.rs`) und `rust/crates/stelle/src/huelle/tests.rs`,
+   dazu `macos_die_zweite_stufe_misst_jede_verbindung` in `src/unix.rs`.
+
+```sh
+cargo fmt --all --check
+cargo clippy -p peerkanal --all-targets -- -D warnings
+cargo clippy -p peerkanal --all-targets --all-features -- -D warnings
+cargo clippy -p peerkanal --all-targets --target aarch64-apple-darwin -- -D warnings   # am Mac
+cargo check -p peerkanal --target x86_64-pc-windows-gnu
+cargo check -p peerkanal --target x86_64-pc-windows-msvc
+cargo test -p peerkanal
+python3 -I -B rust/spec/peerkanal/bau-faelle.py && python3 -I -B rust/spec/peerkanal/fassung-2/bau-faelle.py
+git status --short rust/spec/peerkanal   # erwartet: keine Änderung
+<python mit jsonschema> -I rust/spec/peerkanal/pruefen.py
+```

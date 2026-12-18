@@ -14,6 +14,10 @@ use crate::kennung::{Kanalname, Kennung, PackageSid, Sid};
 /// The largest uid or gid of the schema (`2^32 - 2`; `2^32 - 1` is the invalid id).
 const UNIX_ID_MAX: u32 = u32::MAX - 1;
 
+/// macOS: the groups every local account is in, `everyone` (12), `staff` (20) and `localaccounts` (61, it holds system accounts
+/// such as `_www` too; decision of the orchestrator, 17.12.2026); never an `ordner_gruppe`. alt: `[12, 20]`.
+const GRUPPEN_ALLER_MACOS: [u32; 3] = [12, 20, 61];
+
 /// One allowed identity.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Erlaubnis {
@@ -128,6 +132,13 @@ pub struct ServerVorgabe {
     pub job: Option<JobBezug>,
     /// Mandatory under Unix, forbidden under Windows.
     pub unix: Option<UnixOrt>,
+    /// Unix, optional (contract version 2, "Ordner mit Gruppe", addenda of 16.12.2026, point 1, and of 17.12.2026): the gid of
+    /// the folder of the socket. With it the folder belongs to the own effective uid, has this group and exactly the mode 2710
+    /// under Linux (setgid, the group may only pass through) or exactly 0750 under macOS, and the socket must be exactly 0660
+    /// with this group; `unix.modus` must be [`SocketModus::M0660`]. Under macOS `everyone` (12), `staff` (20) and `localaccounts` (61) are refused;
+    /// under Windows it is refused. In JSON it is the field `ordner_gruppe` of `unix`. `None` (the default) keeps the folder of
+    /// version 1: exactly 0700 of the own effective uid. alt: Linux 2750 (macOS collection) and "Linux only" (form 2710).
+    pub ordner_gruppe: Option<u32>,
 }
 
 impl ServerVorgabe {
@@ -142,6 +153,7 @@ impl ServerVorgabe {
             prozess_pflicht: false,
             job: None,
             unix: None,
+            ordner_gruppe: None,
         }
     }
 
@@ -156,6 +168,7 @@ impl ServerVorgabe {
             hallo_frist: self.hallo_frist,
             job: self.job.is_some(),
             unix: self.unix.as_ref(),
+            ordner_gruppe: self.ordner_gruppe,
             system,
         })
     }
@@ -226,6 +239,7 @@ struct ServerTeile<'a> {
     hallo_frist: Duration,
     job: bool,
     unix: Option<&'a UnixOrt>,
+    ordner_gruppe: Option<u32>,
     system: System,
 }
 
@@ -269,6 +283,17 @@ fn pruefe_server(t: &ServerTeile<'_>) -> Result<(), Fehler> {
             Some(o) if pfad_gueltig(&o.ordner) => {}
             _ => return ungueltig,
         }
+    }
+    // a folder with a group: Unix only, a valid gid, and the socket exactly 0660 (version 2; addendum of 16.12.2026); under
+    // macOS never `everyone`, `staff` or `localaccounts`, which hold every local account (decisions of the orchestrator,
+    // 16.12.2026 and 17.12.2026)
+    if let Some(g) = t.ordner_gruppe
+        && (t.system.ist_windows()
+            || g > UNIX_ID_MAX
+            || (t.system == System::Macos && GRUPPEN_ALLER_MACOS.contains(&g))
+            || t.unix.is_none_or(|o| o.modus != SocketModus::M0660))
+    {
+        return ungueltig;
     }
     Ok(())
 }
@@ -387,10 +412,18 @@ fn server_json(v: &Value, system: System) -> Option<Result<(), Fehler>> {
         Some(Value::Bool(true)) => true,
         Some(_) => return None,
     };
+    let mut ordner_gruppe = None;
     let unix = match o.get("unix") {
         None => None,
         Some(u) => {
-            let u = objekt(u, &["ordner", "modus"], &["ordner", "modus"])?;
+            let u = objekt(
+                u,
+                &["ordner", "modus", "ordner_gruppe"],
+                &["ordner", "modus"],
+            )?;
+            if let Some(g) = u.get("ordner_gruppe") {
+                ordner_gruppe = Some(unix_id(g)?);
+            }
             Some(UnixOrt {
                 ordner: pfad_json(u.get("ordner")?)?,
                 modus: SocketModus::aus_text(u.get("modus")?.as_str()?)?,
@@ -403,6 +436,7 @@ fn server_json(v: &Value, system: System) -> Option<Result<(), Fehler>> {
         hallo_frist,
         job,
         unix: unix.as_ref(),
+        ordner_gruppe,
         system,
     }))
 }
@@ -524,6 +558,49 @@ mod tests {
         }
     }
 
+    /// The form with a group (addenda 16.12.2026 and 17.12.2026): only with socket 0660, a gid of the schema, under Linux and
+    /// macOS, never under Windows; without it the settings of version 1 hold as before (0600 under Linux and macOS).
+    #[test]
+    fn ordner_gruppe_nur_mit_0660() {
+        let mut v = ServerVorgabe::neu(
+            Kennung::neu("stelle-brain-mensch").expect("form"),
+            vec![Erlaubnis::Unix { uid: 7, gid: None }],
+            8,
+        );
+        assert_eq!(v.ordner_gruppe, None, "default");
+        v.unix = Some(UnixOrt {
+            ordner: PathBuf::from("/run/beispiel"),
+            modus: SocketModus::M0600,
+        });
+        assert!(v.pruefen(System::Linux).is_ok());
+        assert!(v.pruefen(System::Macos).is_ok());
+        v.ordner_gruppe = Some(9);
+        assert!(v.pruefen(System::Linux).is_err(), "0600 with a group");
+        v.unix = Some(UnixOrt {
+            ordner: PathBuf::from("/run/beispiel"),
+            modus: SocketModus::M0666,
+        });
+        assert!(v.pruefen(System::Linux).is_err(), "0666 with a group");
+        v.unix = Some(UnixOrt {
+            ordner: PathBuf::from("/run/beispiel"),
+            modus: SocketModus::M0660,
+        });
+        assert!(v.pruefen(System::Linux).is_ok());
+        assert!(v.pruefen(System::Macos).is_ok(), "macOS, folder 0750");
+        assert!(v.pruefen(System::Windows).is_err(), "Windows");
+        // localaccounts (61) holds every local account under macOS, also `_www`
+        v.ordner_gruppe = Some(61);
+        assert!(v.pruefen(System::Macos).is_err(), "macOS localaccounts");
+        assert!(v.pruefen(System::Linux).is_ok(), "61 under Linux");
+        v.ordner_gruppe = Some(u32::MAX);
+        assert!(v.pruefen(System::Linux).is_err(), "gid outside the schema");
+        v.ordner_gruppe = None;
+        assert!(
+            v.pruefen(System::Linux).is_ok(),
+            "0660 without a group as before"
+        );
+    }
+
     #[test]
     fn client_regeln() {
         let mut c = ClientVorgabe {
@@ -625,5 +702,52 @@ mod tests {
                 "{modus}"
             );
         }
+    }
+
+    /// `ordner_gruppe` (version 2 and the addendum of 16.12.2026): Unix only, only with the socket mode 0660, a gid of the
+    /// schema; in JSON a field of `unix`, in Rust a field of the settings.
+    #[test]
+    fn ordner_gruppe_nur_unix_und_nur_mit_0660() {
+        let json = |modus: &str, gruppe: Value| {
+            serde_json::json!({
+                "name": "k", "erlaubt": [{"uid": 7}], "instanzen": 1,
+                "unix": {"ordner": "/srv/beispiel", "modus": modus, "ordner_gruppe": gruppe}
+            })
+        };
+        for system in [System::Linux, System::Macos] {
+            assert!(server_json_pruefen(&json("0660", 9.into()), system).is_ok());
+            assert!(server_json_pruefen(&json("0600", 9.into()), system).is_err());
+            assert!(server_json_pruefen(&json("0666", 9.into()), system).is_err());
+            assert!(
+                server_json_pruefen(&json("0660", u64::from(u32::MAX).into()), system).is_err()
+            );
+            assert!(server_json_pruefen(&json("0660", "9".into()), system).is_err());
+        }
+        let mut v = ServerVorgabe::neu(
+            Kennung::neu("k").expect("form"),
+            vec![Erlaubnis::Unix { uid: 7, gid: None }],
+            1,
+        );
+        v.ordner_gruppe = Some(9);
+        assert!(v.pruefen(System::Macos).is_err(), "ohne Unix-Teil");
+        v.unix = Some(UnixOrt {
+            ordner: PathBuf::from("/srv/beispiel"),
+            modus: SocketModus::M0660,
+        });
+        assert!(v.pruefen(System::Macos).is_ok());
+        assert!(v.pruefen(System::Linux).is_ok());
+        assert!(v.pruefen(System::Windows).is_err());
+        // macOS: everyone (12), staff (20) and localaccounts (61) hold every local account
+        for breit in [12, 20, 61] {
+            v.ordner_gruppe = Some(breit);
+            assert!(v.pruefen(System::Macos).is_err(), "{breit}");
+            assert!(v.pruefen(System::Linux).is_ok(), "{breit}");
+        }
+        v.ordner_gruppe = Some(9);
+        v.unix = Some(UnixOrt {
+            ordner: PathBuf::from("/srv/beispiel"),
+            modus: SocketModus::M0600,
+        });
+        assert!(v.pruefen(System::Macos).is_err(), "0600 mit Gruppe");
     }
 }

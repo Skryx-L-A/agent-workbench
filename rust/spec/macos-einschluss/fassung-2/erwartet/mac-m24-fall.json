@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "alter Port: keine Verbindung (ECONNREFUSED); neuer Port: mw.schein_falsch",
+ "messwerte": [
+  "errno",
+  "Zeile der Kette"
+ ]
+}

@@ -1,0 +1,6 @@
+{
+ "beschreibung": "`lauf.agenten` ist der Ordner der Agenten: /var/lib/werkbank-agenten/<nutzer> (nach dem Namen, nicht nach der uid), ausserhalb von /var/lib/werkbank (der Einschluss schuetzt es) und ueberschneidet sich mit keinem anderen Ort von `lauf`",
+ "form": "dienstkonfig",
+ "nutzer": "anna-b",
+ "uid": 77
+}

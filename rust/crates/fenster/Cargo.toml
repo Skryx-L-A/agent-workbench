@@ -27,6 +27,9 @@ path = "src/main.rs"
 # driver at run time (decision of the orchestrator, 12.12.2026). Elsewhere the crate is empty.
 # winsys (path, crate of the workspace; no new package): the folder `%LOCALAPPDATA%` as the system names it (`SHGetKnownFolderPath`),
 # never from the environment, for the file of the user under Windows (`src/merken.rs`, decision of the orchestrator, 01.12.2026).
+# peerkanal (path, crate of the workspace; no new package): the client of the local path to the service (contract `dienst`, DI-L11,
+# `src/lokal.rs`), which checks the identity of the server before it sends a byte (decision of the orchestrator, 16.12.2026). The channel of the
+# window (`peerkanal::kanal`) comes from the same crate.
 # The bold cut (Ubuntu, Ubuntu-font-1.0) is a file of this crate, `schriften/`, with its notice in `NOTICE`.
 [dependencies]
 ansicht = { path = "../ansicht" }
@@ -34,6 +37,7 @@ dllsuche = { path = "../dllsuche" }
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 egui = "=0.37.0"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+peerkanal = { path = "../peerkanal" }
 rasterauszug = { path = "../rasterauszug" }
 serde_json = "1"
 unicode-width = "=0.2.3"

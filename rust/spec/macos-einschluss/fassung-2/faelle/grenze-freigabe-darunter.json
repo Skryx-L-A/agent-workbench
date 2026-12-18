@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "beschreibung": "Arbeitsordner echt unter der Wurzel",
+ "form": "grenze",
+ "richtung": "freigabe",
+ "oben": "/Users/beispiel/Projekte",
+ "pfad": "/Users/beispiel/Projekte/projekt"
+}

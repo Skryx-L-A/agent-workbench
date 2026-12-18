@@ -1,0 +1,27 @@
+{
+ "fall": "RU-34",
+ "titel": "anderes Gerät und abgelaufen: Stufe 4 vor Stufe 6",
+ "lage": {
+  "uhr_ms": 1765843260000,
+  "kopplung": {
+   "person": "ps_0123456789abcdef0123456789abcdef",
+   "geraet": "0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b",
+   "server_schluessel": "g6Who/b7n1QjODOgbEf0AyY6DyRS8i5sAUa0+uFH8Zs="
+  },
+  "gesehen": [],
+  "dienst": "verbunden",
+  "dienst_antwort": {
+   "gestartet": "s-1"
+  }
+ },
+ "nachricht": "{\"ablauf_ms\":1765843260000,\"art\":\"vergabe\",\"ausgestellt_ms\":1765843200000,\"fassung\":1,\"geraet\":\"f622693b0760718910c9ef3e5e876274abc80d2eab974f26560ce7e1666fe8d9\",\"person\":\"ps_0123456789abcdef0123456789abcdef\",\"signatur\":\"zYzb5kfrZENa2dOx83Nebf86OJe1ksZPslYqM4Xh0SEftaEtRUbtX6rRjQsRAt5wJAwtMIIlWfRWd1TrGP+sCg==\",\"start\":{\"arbeitsordner\":\"/srv/beispiel/projekt\",\"fassung\":1,\"harness\":\"pi\",\"kunde\":null,\"modell\":\"qwen3:8b\",\"route\":\"lokal-intern\"},\"vergabe\":\"vg-1765843200000-7\"}",
+ "erwartet": {
+  "code": "runner.geraet_fremd",
+  "starten": null,
+  "ausgang": {
+   "ergebnis": "abgelehnt",
+   "code": "runner.geraet_fremd",
+   "sitzung": null
+  }
+ }
+}

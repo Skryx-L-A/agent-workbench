@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "erwartet": "connect EPERM über beide Formen; die Suche scheitert; der Test wird rot",
+ "messwerte": [
+  "errno je Form"
+ ]
+}

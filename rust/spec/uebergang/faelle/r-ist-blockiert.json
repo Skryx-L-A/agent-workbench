@@ -1,0 +1,57 @@
+{
+ "beschreibung": "Zuordnung unter dem Ist-Stand ohne senken: blockierender Befund, Exit 5.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "projekte/garten/beet.md",
+   "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+  }
+ ],
+ "form": "rechnen",
+ "ist": {
+  "folder_default": {
+   "class": "INTERNAL"
+  },
+  "folders": {
+   "projekte/garten": {
+    "class": "CONFIDENTIAL"
+   }
+  }
+ },
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "intern"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U6"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

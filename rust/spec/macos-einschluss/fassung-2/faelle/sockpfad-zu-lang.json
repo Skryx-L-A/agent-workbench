@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "beschreibung": "ein Temp-Ordner, mit dem der Pfad über 103 Byte käme",
+ "form": "sockpfad",
+ "temp": "/private/var/folders/km/qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq/T/",
+ "sitzung": "s-1"
+}

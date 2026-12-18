@@ -1825,8 +1825,17 @@ mod tests {
     use super::*;
     use crate::einrichten::{Teil, sddl_gleich, sddl_lesen};
 
+    /// A fresh folder of the test below the folder of temporary files, by its long final path: the variable `TEMP` may name it
+    /// in another form (a short 8.3 name, as on the hosted runners of the CI), and the paths of this module count every other
+    /// form as redirected.
     fn ordner(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!(
+        let tmp = std::env::temp_dir();
+        let griff = winsys::ordner_oeffnen(Path::new(
+            tmp.to_str().expect("UTF-8").trim_end_matches('\\'),
+        ))
+        .expect("temp folder");
+        let lang = winsys::kanonisch(&griff).expect("final path");
+        let p = PathBuf::from(lang.strip_prefix(r"\\?\").expect("prefix")).join(format!(
             "plattform-einrichten-{name}-{}",
             std::process::id()
         ));

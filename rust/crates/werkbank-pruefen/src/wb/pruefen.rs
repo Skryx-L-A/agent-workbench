@@ -4,10 +4,11 @@
 //! `laufzeit` is the load check of the C runtime of the platform service (`plattform::sys::laufzeit_pruefen`; decision of the
 //! orchestrator, 03.12.2026).
 //!
-//! The package state is judged here on the level of the manifest; the lines per file (`testbau`, `version`, `datei_*`) follow
-//! with the reader of the installed package (contract, OPEN of the section "Das Programm wb unter Windows").
+//! The package state is judged on the level of the manifest and, with a valid manifest, by `testbau`, `version` and the lines per file
+//! (`datei_*`); the readers of the machine stand in `sammeln_win` (contract, OPEN of the section "Das Programm wb unter Windows").
 
-use crate::bewerte::{Ergebnis, STELLE, Strom, kuerzen};
+use crate::bewerte::{Ergebnis, MAX_DATEIZEILEN, STELLE, Strom, kuerzen};
+use crate::lage::Abweichung;
 
 /// The number of checks under Windows (6 since the check `laufzeit`, decision of the orchestrator, 03.12.2026; alt: 5).
 pub const PRUEFUNGEN: u32 = 6;
@@ -36,7 +37,7 @@ pub const HALTER_UNKONFIGURIERT: &str = "pruef.halter_unkonfiguriert: Der Dienst
 /// The check `wfp`: the filter service and its filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wfp {
-    /// Service, group and every pair of blocks in place.
+    /// Service and group in place, at least one container found, and every found one with its pair of blocks ([`WFP_GRENZE`]).
     Ok,
     /// The service `wb-plattform` does not run.
     DienstFehlt,
@@ -47,6 +48,11 @@ pub enum Wfp {
     /// Not checkable.
     NichtPruefbar,
 }
+
+/// The note of `wb pruefen` with the check `wfp` `ok` ([`mit_grenze`]): what this check cannot see (contract `rust/spec/paket`,
+/// "Ausgabe und Codes"; decision of the orchestrator, 16.12.2026). No finding; it does not count and changes no exit code.
+pub const WFP_GRENZE: &str =
+    "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.";
 
 /// The check `einstellungen`: the settings file after contract 2.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +95,18 @@ pub enum Paketstand {
     NichtPruefbar,
 }
 
+/// What the check `paketstand` finds besides the manifest (as `lage::Paketstand` under Ubuntu): kind of build, version and the files
+/// that differ. It counts only when the manifest is `ok`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PaketDetail {
+    /// `bau` is `test`.
+    pub testbau: bool,
+    /// The installed version differs from the version of the manifest.
+    pub version_abweichend: bool,
+    /// The files that differ, as `(path, kind)`.
+    pub dateien: Vec<(String, Abweichung)>,
+}
+
 /// The check `laufzeit`: the load check of the C runtime of the process of `wb` (contract `windows-einschluss`, section "Ladeprüfung
 /// der C-Laufzeit", point 8). Every state but `ok` is red, never green.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +145,8 @@ pub struct WinLage {
     pub vault: Vault,
     /// The check `paketstand`.
     pub paketstand: Paketstand,
+    /// Build, version and files of the check `paketstand`; read only with `paketstand` `ok`.
+    pub paket: PaketDetail,
     /// The check `laufzeit`.
     pub laufzeit: Laufzeit,
     /// The number of human local accounts (at least 1).
@@ -145,6 +165,7 @@ impl WinLage {
             einstellungen: Einstellungen::NichtPruefbar,
             vault: Vault::NichtPruefbar,
             paketstand: Paketstand::NichtPruefbar,
+            paket: PaketDetail::default(),
             laufzeit: Laufzeit::NichtPruefbar,
             konten: 1,
             stelle: false,
@@ -178,6 +199,32 @@ pub const LAUFZEIT_FREMD: &str =
 
 const EINST_NICHT_PRUEFBAR: &str =
     "pruef.einstellungen_nicht_pruefbar: Die Einstellungsdatei war nicht pruefbar.";
+
+/// The lines of a valid manifest (contract, "Ausgabe und Codes": first `testbau`, `version`, then the files by path, bytewise, and at the same
+/// path by kind; at most 20 lines of files, then `paketstand_weitere`). The same lines and order as under Ubuntu.
+fn paket_zeilen(p: &PaketDetail) -> Vec<String> {
+    let mut z = Vec::new();
+    if p.testbau {
+        z.push("pruef.paketstand_testbau: Das Paket ist ein Testbau.".to_owned());
+    }
+    if p.version_abweichend {
+        z.push(
+            "pruef.paketstand_version: Die installierte Version weicht vom Manifest ab.".to_owned(),
+        );
+    }
+    let mut dateien: Vec<&(String, Abweichung)> = p.dateien.iter().collect();
+    dateien.sort_by(|x, y| (x.0.as_bytes(), x.1).cmp(&(y.0.as_bytes(), y.1)));
+    for (pfad, art) in dateien.iter().take(MAX_DATEIZEILEN).copied() {
+        z.push(art.satz(pfad));
+    }
+    if dateien.len() > MAX_DATEIZEILEN {
+        z.push(format!(
+            "pruef.paketstand_weitere: {} weitere Dateien weichen ab.",
+            dateien.len() - MAX_DATEIZEILEN
+        ));
+    }
+    z
+}
 
 /// The findings of `lage`, one line each, in the order of the contract.
 #[must_use]
@@ -227,7 +274,7 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
             b.push(EINST_NICHT_PRUEFBAR.to_owned());
         }
     }
-    let rest = [
+    b.extend(
         match lage.vault {
             Vault::Ok => None,
             Vault::Fehlt => Some("pruef.vault_fehlt: Der Vault-Ordner fehlt."),
@@ -236,19 +283,25 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
             Vault::NichtPruefbar => {
                 Some("pruef.vault_nicht_pruefbar: Der Vault-Ordner war nicht pruefbar.")
             }
-        },
-        match lage.paketstand {
-            Paketstand::Ok => None,
-            Paketstand::ManifestFehlt => {
-                Some("pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt.")
-            }
-            Paketstand::ManifestUngueltig => {
-                Some("pruef.paketstand_manifest_ungueltig: Das Manifest des Pakets ist ungueltig.")
-            }
-            Paketstand::NichtPruefbar => {
-                Some("pruef.paketstand_nicht_pruefbar: Der Paketstand war nicht pruefbar.")
-            }
-        },
+        }
+        .map(str::to_owned),
+    );
+    match lage.paketstand {
+        Paketstand::Ok => b.extend(paket_zeilen(&lage.paket)),
+        Paketstand::ManifestFehlt => {
+            b.push("pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt.".to_owned());
+        }
+        Paketstand::ManifestUngueltig => b.push(
+            "pruef.paketstand_manifest_ungueltig: Das Manifest des Pakets ist ungueltig."
+                .to_owned(),
+        ),
+        Paketstand::NichtPruefbar => {
+            b.push(
+                "pruef.paketstand_nicht_pruefbar: Der Paketstand war nicht pruefbar.".to_owned(),
+            );
+        }
+    }
+    b.extend(
         match lage.laufzeit {
             Laufzeit::Ok => None,
             Laufzeit::Fremd => Some(LAUFZEIT_FREMD),
@@ -256,9 +309,9 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
             Laufzeit::NichtPruefbar => Some(
                 "pruef.laufzeit_nicht_pruefbar: Die Ladepruefung der C-Laufzeit war nicht pruefbar.",
             ),
-        },
-    ];
-    b.extend(rest.into_iter().flatten().map(str::to_owned));
+        }
+        .map(str::to_owned),
+    );
     b
 }
 
@@ -285,9 +338,57 @@ pub fn bewerte(lage: &WinLage) -> Ergebnis {
     }
 }
 
+/// The result of [`bewerte`] for `lage` as `wb pruefen` prints it: with the check `wfp` `ok` the note [`WFP_GRENZE`] stands right
+/// before the last line. The findings, their number, the last line and the exit code stay as they are.
+#[must_use]
+pub fn mit_grenze(lage: &WinLage) -> Ergebnis {
+    let mut e = bewerte(lage);
+    if lage.wfp == Wfp::Ok {
+        e.zeilen
+            .insert(e.zeilen.len().saturating_sub(1), WFP_GRENZE.to_owned());
+    }
+    e
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The note stands before the last line with `wfp` `ok` only; the rest of the result is the one of [`bewerte`].
+    #[test]
+    fn the_limit_of_the_filter_check_is_said_only_when_it_is_green() {
+        assert!(WFP_GRENZE.is_ascii() && WFP_GRENZE.len() <= 200);
+        let gut = mit_grenze(&gruen());
+        assert_eq!(gut.rc, 0);
+        assert_eq!(
+            gut.zeilen,
+            vec![
+                WFP_GRENZE.to_owned(),
+                "pruef.ok: Alle 6 Pruefungen bestanden.".to_owned()
+            ]
+        );
+        // another check is red: the note still stands before the last line and is not counted
+        let rot = mit_grenze(&WinLage {
+            vault: Vault::Fehlt,
+            ..gruen()
+        });
+        assert_eq!(rot.rc, 1);
+        assert_eq!(
+            rot.zeilen[1..],
+            [WFP_GRENZE.to_owned(), "pruef.rot: 1 Befunde.".to_owned()]
+        );
+        // every other state of `wfp`: no note
+        for wfp in [
+            Wfp::DienstFehlt,
+            Wfp::FilterFehlt,
+            Wfp::SperreFehlt,
+            Wfp::NichtPruefbar,
+        ] {
+            let l = WinLage { wfp, ..gruen() };
+            assert_eq!(mit_grenze(&l).zeilen, bewerte(&l).zeilen, "{wfp:?}");
+            assert_eq!(mit_grenze(&l).rc, 1, "{wfp:?}");
+        }
+    }
 
     fn gruen() -> WinLage {
         WinLage {
@@ -296,6 +397,7 @@ mod tests {
             einstellungen: Einstellungen::Ok,
             vault: Vault::Ok,
             paketstand: Paketstand::Ok,
+            paket: PaketDetail::default(),
             laufzeit: Laufzeit::Ok,
             konten: 1,
             stelle: true,

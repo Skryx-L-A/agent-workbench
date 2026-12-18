@@ -1,0 +1,12 @@
+{
+ "fassung": 2,
+ "seite": "anlegen",
+ "ergebnis": "ok",
+ "code": null,
+ "ereignisse": [],
+ "peer": null,
+ "gemessen": [
+  "Rückgabe ok; Socket vor listen (lstat): Modus 0660, Eigentümer uid_person, Gruppe gid_person",
+  "der Client verbindet und bekommt das Hallo"
+ ]
+}

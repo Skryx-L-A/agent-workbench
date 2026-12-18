@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.mensch_hookpfad_fehlt: Repo der Person ohne Hookpfad\nlauf.git_hookpfad grund=config_worktree\nlauf.git_hinweis: core.hooksPath aus config.worktree entfernen",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
+}

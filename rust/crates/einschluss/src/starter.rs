@@ -119,11 +119,13 @@ impl Abbruch {
                 Fehler::BeschreibungUngueltig(_)
                 | Fehler::Verboten(_)
                 | Fehler::Ueberlappt(_)
-                | Fehler::QuelleUnbrauchbar(_) => 5,
+                | Fehler::QuelleUnbrauchbar(_)
+                | Fehler::PathSchreibbar(_) => 5,
                 Fehler::NichtVerfuegbar
                 | Fehler::BwrapFehlt
                 | Fehler::BwrapNichtAusfuehrbar
-                | Fehler::TiocstiOffen => 6,
+                | Fehler::TiocstiOffen
+                | Fehler::LandlockFehlt => 6,
                 Fehler::NamensraumGesperrt => 7,
                 Fehler::Probelauf { .. } => 8,
             },
@@ -230,6 +232,19 @@ fn programm_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
         )),
         _ => Ok(()),
     }
+}
+
+/// [`profil_bauen`] with the host part of the tool cell: with forbidden places the folders of `PATH` are checked in the
+/// view of the enclosure, and every `git` found there gets the cell ([`crate::profil_zelle::pfad_lesen`]).
+///
+/// # Errors
+/// As [`profil_bauen`], and [`Fehler::PathSchreibbar`] or [`Fehler::QuelleUnbrauchbar`] from the check of `PATH`.
+pub fn profil_bauen_mit_pfad(bytes: &[u8], system: System) -> Result<Profil, Abbruch> {
+    let mut beschreibung =
+        beschreibung_lesen(bytes, system).ok_or(Abbruch::Eingabe(Eingabe::Ungueltig))?;
+    programm_pruefen(&beschreibung).map_err(Abbruch::Fehler)?;
+    crate::profil_zelle::pfad_lesen(&mut beschreibung).map_err(Abbruch::Fehler)?;
+    Profil::bauen(&beschreibung).map_err(Abbruch::Fehler)
 }
 
 /// From the text form to the checked profile: read, then every pure check of the crate. Nothing is run and no file is
@@ -403,7 +418,7 @@ fn nur_lesend(info: &str) -> bool {
 fn start() -> Result<std::convert::Infallible, Abbruch> {
     let system = System::vom_host().map_err(Abbruch::Fehler)?;
     let bytes = eingabe_holen()?;
-    let profil = profil_bauen(&bytes, system)?;
+    let profil = profil_bauen_mit_pfad(&bytes, system)?;
     if profil.marke_kanal() {
         marke_pruefen()?;
     }

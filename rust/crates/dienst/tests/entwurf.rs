@@ -219,9 +219,13 @@ fn aufbau_mit(w: &Wegwerf, pflichten: Option<String>, zustand_modus: Option<u32>
 
 /// Waits until the session `id` has the state `zustand` in the list (at most 15 s).
 fn warte_zustand(v: &mut Probe, id: &str, zustand: &str) {
-    let ende = Instant::now() + Duration::from_secs(15);
+    // The end of a session marks every new file before the service reads the next event; with 32 MiB in the working folder
+    // that took more than the 10 s of the barrier on the macOS runner of the CI (debug build). The wait is a time of the
+    // test: the service has no time limit for the marking, only the limits of bytes and files.
+    let frist = Duration::from_secs(60);
+    let ende = Instant::now() + frist;
     loop {
-        v.zustand();
+        v.zustand_mit_frist(frist);
         let liste = v
             .nachrichten
             .iter()

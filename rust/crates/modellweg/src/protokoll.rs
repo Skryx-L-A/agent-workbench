@@ -80,7 +80,8 @@ fn pruefe_kosten(m: &Modellweg) -> Result<(), Fehler> {
     };
     feld(m.projekt.as_deref().is_none_or(kennung_ok), "projekt")?;
     feld(
-        !m.startlast || kosten::ist_startlast(true, &m.ergebnis, m.status),
+        // The line does not carry the feature "with tools"; the check is only the form of the line.
+        !m.startlast || kosten::ist_startlast(true, &m.ergebnis, m.status, true),
         "startlast",
     )?;
     if let Some(p) = &m.preis {

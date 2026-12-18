@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "jeder Socketpfad hat höchstens 103 Byte; der Dienst und der Lauf starten",
+ "messwerte": [
+  "Länge je Socketpfad",
+  "Exitcode"
+ ]
+}

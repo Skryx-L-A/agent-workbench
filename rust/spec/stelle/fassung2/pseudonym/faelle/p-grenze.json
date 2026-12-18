@@ -1,0 +1,1234 @@
+{
+ "beschreibung": "64 Antworten mit Pseudonym je Fenster fuer brain_mensch, die 65. Anfrage wird abgelehnt; eine ungueltige zaehlt nicht; kern hat keine Grenze; im naechsten Fenster wieder frei",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {
+   "bm-anna": "00000000000000000000000000000000000000000000000000000000000000a1"
+  }
+ },
+ "schritte": [
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "p00"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000100",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_5ede91223eb7fc0dbe3bef864d47c789"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": "p01"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000101",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_9c02a691848173cce07e9a5cff16d29c"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "p02"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000102",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_54935dae0590326c73deabaea9995054"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "p03"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000103",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_4fb726a9d55834b621e26c57e92d7ae3"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600004,
+   "eingabe": {
+    "kennung": "p04"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000104",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d7822d1fb1f3983fe4828f2cddee86d6"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600005,
+   "eingabe": {
+    "kennung": "p05"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000105",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_0504edd28f79a98faebbd0a7e96c617c"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600006,
+   "eingabe": {
+    "kennung": "p06"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000106",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_f8bd53c86871ea76e187c13d405d4dcd"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600007,
+   "eingabe": {
+    "kennung": "p07"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000107",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_a3afbc97671983373ff37cbed49b3328"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600008,
+   "eingabe": {
+    "kennung": "p08"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000108",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_694ae47536e93ddea797d2554ad72140"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600009,
+   "eingabe": {
+    "kennung": "p09"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000109",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_66a8f5ba76ffee270696990bbb4c6007"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600010,
+   "eingabe": {
+    "kennung": "p10"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000010a",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ed6a0b55ac32dab5522234bc8756e18a"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600011,
+   "eingabe": {
+    "kennung": "p11"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000010b",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_8e11ee8df1a052a226c8b424fbfa800a"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600012,
+   "eingabe": {
+    "kennung": "p12"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000010c",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_bc4792e3e6b4e10dc675133b8b5ca607"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600013,
+   "eingabe": {
+    "kennung": "p13"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000010d",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_288fb8ce03d27f58957fd1f25faa8b41"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600014,
+   "eingabe": {
+    "kennung": "p14"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000010e",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ff7da012263ab75abe00978f08afa4ca"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600015,
+   "eingabe": {
+    "kennung": "p15"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000010f",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ff4822580554ebeeaf4903dd6ceb89d0"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600016,
+   "eingabe": {
+    "kennung": "p16"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000110",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_87d612fa5e9355dcd6d4288594b900ba"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600017,
+   "eingabe": {
+    "kennung": "p17"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000111",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_502e3110bab43f610800a2c00c3024a1"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600018,
+   "eingabe": {
+    "kennung": "p18"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000112",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_b7479ed4c3ca21b9caa9dbd6c0c8f5f3"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600019,
+   "eingabe": {
+    "kennung": "p19"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000113",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_6bc927f563ae8b15973990bdc5ba2684"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600020,
+   "eingabe": {
+    "kennung": "p20"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000114",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_9831f696585b57dbfd11ba3e1d3cce68"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600021,
+   "eingabe": {
+    "kennung": "p21"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000115",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_9d56180c995830b492fbe69140605f90"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600022,
+   "eingabe": {
+    "kennung": "p22"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000116",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_1e1cfcbc864a4c16780aa60706253f30"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600023,
+   "eingabe": {
+    "kennung": "p23"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000117",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_7447d8bbc97bf043b4c2d6ff67fe7c6f"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600024,
+   "eingabe": {
+    "kennung": "p24"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000118",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_328694e765ca336f76871c7a8b7a229a"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600025,
+   "eingabe": {
+    "kennung": "p25"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000119",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_65f42ccb6a88c6f87287b4c5d816be86"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600026,
+   "eingabe": {
+    "kennung": "p26"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000011a",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_2e38d1dfc17920214800a746f249dea9"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600027,
+   "eingabe": {
+    "kennung": "p27"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000011b",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_1e0754cbfd6cec772468ecc484c39c9b"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600028,
+   "eingabe": {
+    "kennung": "p28"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000011c",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_47fd66bf41efbfc9e73b776cd8a2ed49"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600029,
+   "eingabe": {
+    "kennung": "p29"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000011d",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_cd0c22fd80ec5a11525e778fbf66f7b2"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600030,
+   "eingabe": {
+    "kennung": "p30"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000011e",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_e5772cb7c58bcb11c7998f382602049f"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600031,
+   "eingabe": {
+    "kennung": "p31"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000011f",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_b36f8b1611560764ff31adbfd3037de5"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600032,
+   "eingabe": {
+    "kennung": "p32"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000120",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_55d16e7617071dceb357f3a9c239e0bd"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600033,
+   "eingabe": {
+    "kennung": "p33"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000121",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ff96cad349866fdcef90796ba8bbbca1"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600034,
+   "eingabe": {
+    "kennung": "p34"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000122",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_b34c75cd1f6ff7472ab49b32cf450aed"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600035,
+   "eingabe": {
+    "kennung": "p35"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000123",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_eba4cf183a527adfbcbc6ec1c87f81e9"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600036,
+   "eingabe": {
+    "kennung": "p36"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000124",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_e5aea6524b19ed9ce23a35bbb0a38d25"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600037,
+   "eingabe": {
+    "kennung": "p37"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000125",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_040f3294262e4ba3f7833b6a83d7c9c0"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600038,
+   "eingabe": {
+    "kennung": "p38"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000126",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_536d9248260c1597c81de8c3fc3dc7a3"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600039,
+   "eingabe": {
+    "kennung": "p39"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000127",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_a2734ba67af195191947ed653660c77a"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600040,
+   "eingabe": {
+    "kennung": "p40"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000128",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_4a624a0cd079957a72049fbe6f15a36d"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600041,
+   "eingabe": {
+    "kennung": "p41"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000129",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_17a86215d1746ddb3667f28fcd707bd6"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600042,
+   "eingabe": {
+    "kennung": "p42"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000012a",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_90898eeb738733ce93642cf2fa2aab98"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600043,
+   "eingabe": {
+    "kennung": "p43"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000012b",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_37bcda93309a1f8b2c27cbc358a33f0a"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600044,
+   "eingabe": {
+    "kennung": "p44"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000012c",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_42c36d69e34060fef4159d6b8e3e9133"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600045,
+   "eingabe": {
+    "kennung": "p45"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000012d",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_2f729c80207558e6d0bc5b8db61d8c85"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600046,
+   "eingabe": {
+    "kennung": "p46"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000012e",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ba558d9d822a3437794e44d3c8951eb4"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600047,
+   "eingabe": {
+    "kennung": "p47"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000012f",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_0bf597c27dd4dfd4f39773e18038850f"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600048,
+   "eingabe": {
+    "kennung": "p48"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000130",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_cc9396c50b9a7b3f81ac61d386ff2373"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600049,
+   "eingabe": {
+    "kennung": "p49"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000131",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_e1e7d4d6445396b343c6651e37119432"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600050,
+   "eingabe": {
+    "kennung": "p50"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000132",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_7692ec5f802f934103b580160913ca33"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600051,
+   "eingabe": {
+    "kennung": "p51"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000133",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_09d1c235cc215151e43bad647cc94e42"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600052,
+   "eingabe": {
+    "kennung": "p52"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000134",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_a176e8e2e57cfb81269aaf5fabe3e951"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600053,
+   "eingabe": {
+    "kennung": "p53"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000135",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_2d38e9a84211e2d50a3c20de35911bc4"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600054,
+   "eingabe": {
+    "kennung": "p54"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000136",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_77d34f2d1a30a46d8e5d90f3ed1a46ad"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600055,
+   "eingabe": {
+    "kennung": "p55"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000137",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_a2be1d5526f42875a9a5bc2e8a1c5b2e"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600056,
+   "eingabe": {
+    "kennung": "p56"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000138",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_642e571ba8cda99fdfceab2243172fbc"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600057,
+   "eingabe": {
+    "kennung": "p57"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000139",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_735d436eea98d43ca9150f44e93433fa"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600058,
+   "eingabe": {
+    "kennung": "p58"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000013a",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d77d8179ff81d1f4c488b795529ede86"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600059,
+   "eingabe": {
+    "kennung": "p59"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000013b",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_f1f64a443cb006b82a8e61bce832696e"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600060,
+   "eingabe": {
+    "kennung": "p60"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000013c",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ededfa7fa0f80ab52328cc85345f6524"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600061,
+   "eingabe": {
+    "kennung": "p61"
+   },
+   "zufall": "000000000000000000000000000000000000000000000000000000000000013d",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_4c8261d523b5387fb4e396e5d9f046aa"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600100,
+   "eingabe": {
+    "kennung": "Gross"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.100Z\"}",
+      "sha256": "56da852d927d22a8724380f4cba3bd1178a3839d7e7ab248c67b75dd7b445d8f"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600101,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d3ef5a960fbf27ade3680bcc77015373"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600102,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d3ef5a960fbf27ade3680bcc77015373"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600103,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.pseudonym_grenze",
+     "grund": "Zu viele Pseudonymanfragen"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"56da852d927d22a8724380f4cba3bd1178a3839d7e7ab248c67b75dd7b445d8f\",\"zeit\":\"2026-11-20T13:00:00.103Z\"}",
+      "sha256": "298e419a47169c7a5fe74977704b56b1d5033ae446ea46d20ff7485311373faa"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600104,
+   "eingabe": {
+    "kennung": "neu-im-fenster"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000200",
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.pseudonym_grenze",
+     "grund": "Zu viele Pseudonymanfragen"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"298e419a47169c7a5fe74977704b56b1d5033ae446ea46d20ff7485311373faa\",\"zeit\":\"2026-11-20T13:00:00.104Z\"}",
+      "sha256": "7ecbc41e8a41116a3f3c5aa2e570eb962697761de1e1cc92b610b50305c70e35"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "kern",
+   "jetzt_ms": 1795179600105,
+   "eingabe": {
+    "kennung": "uid-1000"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000201",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_5702dfe887d2ee51aed2fbfce3a224ba"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179659999,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.pseudonym_grenze",
+     "grund": "Zu viele Pseudonymanfragen"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"7ecbc41e8a41116a3f3c5aa2e570eb962697761de1e1cc92b610b50305c70e35\",\"zeit\":\"2026-11-20T13:00:59.999Z\"}",
+      "sha256": "76c1cdecd615be7d5f6ac0c52db14fcb740883c0ce7c8a9d2f7cf579679a8b4b"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179660000,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d3ef5a960fbf27ade3680bcc77015373"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179660001,
+   "eingabe": {
+    "kennung": "neu-im-fenster"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000202",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_91d326d9aa15fe0681fb87dec7315254"
+    },
+    "zeilen": []
+   }
+  }
+ ],
+ "ende": {
+  "personen": [
+   "bm-anna",
+   "bm-neu-im-fenster",
+   "bm-p00",
+   "bm-p01",
+   "bm-p02",
+   "bm-p03",
+   "bm-p04",
+   "bm-p05",
+   "bm-p06",
+   "bm-p07",
+   "bm-p08",
+   "bm-p09",
+   "bm-p10",
+   "bm-p11",
+   "bm-p12",
+   "bm-p13",
+   "bm-p14",
+   "bm-p15",
+   "bm-p16",
+   "bm-p17",
+   "bm-p18",
+   "bm-p19",
+   "bm-p20",
+   "bm-p21",
+   "bm-p22",
+   "bm-p23",
+   "bm-p24",
+   "bm-p25",
+   "bm-p26",
+   "bm-p27",
+   "bm-p28",
+   "bm-p29",
+   "bm-p30",
+   "bm-p31",
+   "bm-p32",
+   "bm-p33",
+   "bm-p34",
+   "bm-p35",
+   "bm-p36",
+   "bm-p37",
+   "bm-p38",
+   "bm-p39",
+   "bm-p40",
+   "bm-p41",
+   "bm-p42",
+   "bm-p43",
+   "bm-p44",
+   "bm-p45",
+   "bm-p46",
+   "bm-p47",
+   "bm-p48",
+   "bm-p49",
+   "bm-p50",
+   "bm-p51",
+   "bm-p52",
+   "bm-p53",
+   "bm-p54",
+   "bm-p55",
+   "bm-p56",
+   "bm-p57",
+   "bm-p58",
+   "bm-p59",
+   "bm-p60",
+   "bm-p61",
+   "uid-1000"
+  ],
+  "zeilen": 4,
+  "letzte": "76c1cdecd615be7d5f6ac0c52db14fcb740883c0ce7c8a9d2f7cf579679a8b4b"
+ }
+}

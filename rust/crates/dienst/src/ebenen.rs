@@ -1,11 +1,14 @@
 //! Settings by levels in a run (contract, "L4 und L10 im Dienst", DI-E1 and DI-E2 of the Nachtrag 27.11.2026; contract `regelebenen`,
 //! section 15). The rules are those of the crate `regelebenen`; this module holds what the service owns: the state of one run, the
-//! mapping of accounts to pseudonyms, the stages 0 to 4 of the writing way and the account in `Einstellungen` for an admin (15.13).
+//! mapping of accounts to pseudonyms, the stages 0 to 4 of the writing way with the stage 2a of a loosening (G4, 15.12.7), the reload
+//! after a write (DI-E2 point 3) and the account in `Einstellungen` for an admin (15.13).
 //!
 //! SECURITY: who is admin comes only from `stand.admins`, which the service builds from the list of accounts of the Firmenvorgabe through
 //! the system and the decision point; an account without a pseudonym is no admin (fail closed). A viewer without a pseudonym changes
 //! nothing. No account reaches `setzen`, `sicht`, a line or a message to a viewer who is no admin. The service never writes the
-//! Firmenvorgabe: it hands the whole new content to the writing helper and takes it as its state only after an answer without a code.
+//! Firmenvorgabe: it hands the whole new content to the writing helper and takes it as its state only after an answer without a code,
+//! then from the file read again with the check of the start. It never hands a changed list `admins` to the helper (G3). A loosening
+//! of a value of `werte` from the view needs a second admin; until the confirmation exists the service refuses it (G4).
 
 use regelebenen::katalog::LESEKLASSEN;
 use regelebenen::vorgabe::{self, Firmenvorgabe, Vorgabefehler};
@@ -18,6 +21,11 @@ pub(crate) const ZUSTAND_UNKLAR: &str = "firmenvorgabe.zustand_unklar";
 pub(crate) const HELFER_NICHT_ERREICHBAR: &str = "firmenvorgabe.helfer_nicht_erreichbar";
 /// Stage 1 (and a viewer without a pseudonym).
 pub(crate) const NICHT_BEFUGT: &str = "ebenen.nicht_befugt";
+/// Stage 2a (G4, `regelebenen` 15.12.7): a loosening from the view while the Firmenvorgabe names only one admin; the IT loosens with
+/// system rights.
+pub(crate) const LOCKERUNG_EIN_ADMIN: &str = "ebenen.lockerung_ein_admin";
+/// Stage 2a: a loosening with a second admin; the confirmation by the second admin is not built yet, so the service refuses.
+pub(crate) const LOCKERUNG_OHNE_BESTAETIGUNG: &str = "ebenen.lockerung_ohne_bestaetigung";
 
 /// The fields of `EinstellungSetzen` besides `art` (15.9): exactly these four.
 pub(crate) const FELDER: [&str; 4] = ["schluessel", "wert", "bereich", "ebene"];
@@ -310,17 +318,22 @@ impl Ebenen {
             .unwrap_or_default()
     }
 
-    /// `true` for the writing way of DI-E1 (`ebene` `firma`, `schluessel` `leseklassen`).
+    /// `true` for the writing way of DI-E1: `ebene` `firma` with `schluessel` `leseklassen` or a key of `werte` of the Firmenvorgabe
+    /// (`regelebenen` 15.12.6, `vorgabe::ist_firmenwert`). alt: only `leseklassen`; every other key of `firma` stayed in the process.
     pub(crate) fn schreibweg(e: &Map<String, Value>) -> bool {
         e.get("ebene").and_then(Value::as_str) == Some("firma")
-            && e.get("schluessel").and_then(Value::as_str) == Some(LESEKLASSEN)
+            && e.get("schluessel")
+                .and_then(Value::as_str)
+                .is_some_and(|k| k == LESEKLASSEN || vorgabe::ist_firmenwert(k))
     }
 
     /// `EinstellungSetzen` of the viewer with pseudonym `wer` ("L4 und L10 im Dienst" point 1, DI-E1 point 3). The form (exactly the
     /// four fields of 15.9) is checked before. `wert_ps` is the value with every account mapped (stage 0), only for the writing way.
     ///
     /// - Another key or level: `setzen` on the state; a viewer without a pseudonym gets `ebenen.nicht_befugt` and changes nothing.
-    /// - The writing way: 0a locked, 1 no admin, 2 `setzen` on a copy, then the request to the helper.
+    /// - The writing way: 0a locked, 1 no admin, 2 `setzen` on a copy, 2a a loosening of `leseklassen` or of a key of `werte` (G4),
+    ///   then the request to the helper. Only `leseklassen` carries accounts, so only there `wert_ps` counts; any other key is
+    ///   checked with `wert`.
     pub(crate) fn setzen(
         &mut self,
         wer: Option<&str>,
@@ -361,8 +374,10 @@ impl Ebenen {
                 zeile: None,
             });
         };
+        let leseklassen = schluessel.as_str() == Some(LESEKLASSEN);
+        let wert_setzen = if leseklassen { wert_ps } else { &wert };
         let mut neu = self.stand.clone();
-        let pruefung = regelebenen::setzen(&mut neu, w, &bereich, &ebene, &schluessel, wert_ps);
+        let pruefung = regelebenen::setzen(&mut neu, w, &bereich, &ebene, &schluessel, wert_setzen);
         let abgelehnt = |zeile: Zeile, code: &'static str| {
             Schritt::Fertig(Ergebnis {
                 grund: Some(code.to_owned()),
@@ -381,9 +396,24 @@ impl Ebenen {
                 zeile: Some(pruefung.zeile.als_wert()),
             });
         }
+        // stage 2a (G4): a loosening from the view needs a second admin; with one admin only the way of the IT remains. It holds
+        // for `leseklassen` as well (Nachtrag 16.12.2026), with pseudonyms on both sides; alt: only a key of `werte`. A key without a
+        // line of the catalogue counts as a loosening (fail closed); `setzen` has refused such a key before.
+        let k = schluessel.as_str().unwrap_or_default();
+        let lockert = regelebenen::katalog::eintrag(k).is_none_or(|e| {
+            regelebenen::katalog::lockert_firma(e, self.stand.werte.firma.get(k), Some(wert_setzen))
+        });
+        if lockert {
+            let code = if self.stand.admins.len() < 2 {
+                LOCKERUNG_EIN_ADMIN
+            } else {
+                LOCKERUNG_OHNE_BESTAETIGUNG
+            };
+            return abgelehnt(pruefung.zeile, code);
+        }
         let geladen = self.vorgabe.as_ref().map(|v| &v.geladen);
         let (Some(inhalt), Some(basis)) = (
-            geladen.and_then(|g| vorgabe::inhalt_mit(&g.inhalt, &wert)),
+            geladen.and_then(|g| inhalt_neu(&g.inhalt, &schluessel, &wert)),
             geladen.and_then(|g| g.sha256.clone()),
         ) else {
             // an admin exists only with a loaded file; without one this is stage 1
@@ -437,6 +467,11 @@ impl Ebenen {
                         .and_then(Value::as_array)
                         .cloned()
                         .unwrap_or_default();
+                    v.geladen.werte = inhalt
+                        .get(vorgabe::WERTE)
+                        .and_then(Value::as_object)
+                        .cloned()
+                        .unwrap_or_default();
                     v.geladen.inhalt = inhalt;
                     v.geladen.sha256 = Some(sha);
                 }
@@ -458,6 +493,106 @@ impl Ebenen {
                 Ergebnis {
                     grund: Some(c),
                     zeile: Some(zeile),
+                }
+            }
+        }
+    }
+
+    /// DI-E2 point 3 (Nachtrag 16.12.2026): the state from the file the thread read again after a write, with the check of the start
+    /// ([`Ebenen::laden`] with the same classes and groups). What the file does not carry stays: the levels of the groups and the
+    /// persons, the values of `firma` that the loaded file did not carry, the display names of the groups and the settings file. A
+    /// load error leaves `self` as it was.
+    ///
+    /// # Errors
+    /// The code of the check, for example `firmenvorgabe.datei_unsicher` or `firmenvorgabe.ladefehler`.
+    pub(crate) fn neu_laden(&mut self, n: Neugeladen) -> Result<(), &'static str> {
+        let Neugeladen {
+            geprueft,
+            zuordnung,
+            zuordnen,
+        } = n;
+        let mut neu = Self::laden(
+            Some(geprueft),
+            self.stand.klassen.clone(),
+            self.stand.gruppen.clone(),
+            zuordnen,
+            |k| {
+                zuordnung
+                    .iter()
+                    .find(|(x, _)| x == k)
+                    .map(|(_, p)| p.clone())
+            },
+        );
+        if let Some(code) = neu.startcode() {
+            return Err(code);
+        }
+        // a key the old file carried came from the file; it goes, and the file read again says what stands
+        let aus_der_datei = |k: &str| {
+            self.vorgabe
+                .as_ref()
+                .is_some_and(|v| v.geladen.werte.contains_key(k))
+        };
+        let mut firma: Map<String, Value> = self
+            .stand
+            .werte
+            .firma
+            .iter()
+            .filter(|(k, _)| k.as_str() != LESEKLASSEN && !aus_der_datei(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        firma.extend(std::mem::take(&mut neu.stand.werte.firma));
+        neu.stand.werte.firma = firma;
+        neu.stand.werte.gruppen = std::mem::take(&mut self.stand.werte.gruppen);
+        neu.stand.werte.nutzer = std::mem::take(&mut self.stand.werte.nutzer);
+        neu.stand.gruppennamen = std::mem::take(&mut self.stand.gruppennamen);
+        neu.einstellungsdatei = self.einstellungsdatei.take();
+        *self = neu;
+        Ok(())
+    }
+
+    /// Stage 4 and the reload (DI-E1 point 5, DI-E2 point 3): [`Ebenen::helfer_ausgang`], and after an answer without a code the state
+    /// from the file read again ([`Ebenen::neu_laden`]). A load error of the reload leaves the state of before the change (fail
+    /// closed for the change, not for the service), gives one line `wb-dienst: firmenvorgabe nicht neu geladen: <code>` on stderr and
+    /// a refusal with that code. The file then is no longer the basis of the service: the next change gets `firmenvorgabe.veraltet`
+    /// until a load succeeds. Without `neu` (no file to read) the state of `helfer_ausgang` stays.
+    pub(crate) fn nach_dem_helfer(
+        &mut self,
+        e: Ersetzen,
+        ausgang: &Ausgang,
+        neu: Option<Neugeladen>,
+    ) -> Ergebnis {
+        let vorher = (
+            self.stand.clone(),
+            self.vorgabe.clone(),
+            self.zuordnung.clone(),
+        );
+        let r = self.helfer_ausgang(e, ausgang);
+        let Some(neu) = neu else {
+            return r;
+        };
+        if r.grund.is_some() {
+            return r;
+        }
+        match self.neu_laden(neu) {
+            Ok(()) => r,
+            Err(code) => {
+                (self.stand, self.vorgabe, self.zuordnung) = vorher;
+                {
+                    use std::io::Write;
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "wb-dienst: firmenvorgabe nicht neu geladen: {code}"
+                    );
+                }
+                let zeile = r.zeile.map(|mut z| {
+                    z["aktionsname"] = json!("regel.abgelehnt");
+                    z["ergebnis"] = json!("abgelehnt");
+                    z["code"] = json!(code);
+                    z
+                });
+                Ergebnis {
+                    grund: Some(code.to_owned()),
+                    zeile,
                 }
             }
         }
@@ -492,6 +627,79 @@ impl Ebenen {
                 })
                 .collect(),
         )
+    }
+}
+
+/// The content to the helper (DI-E1 point 4): the loaded content with `neu` at `schluessel`. `leseklassen` has its own field
+/// ([`vorgabe::inhalt_mit`]); any other key goes into the field `werte` (`regelebenen` 15.12.6), which the content then always
+/// carries, and `null` takes the key out. `None` without a loaded object or without a text as the key.
+fn inhalt_neu(geladen: &Value, schluessel: &Value, neu: &Value) -> Option<Value> {
+    let k = schluessel.as_str()?;
+    if k == LESEKLASSEN {
+        return vorgabe::inhalt_mit(geladen, neu);
+    }
+    let mut o: Map<String, Value> = geladen.as_object()?.clone();
+    let mut werte = o
+        .get(vorgabe::WERTE)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if neu.is_null() {
+        werte.remove(k);
+    } else {
+        werte.insert(k.to_owned(), neu.clone());
+    }
+    o.insert(vorgabe::WERTE.to_owned(), Value::Object(werte));
+    Some(Value::Object(o))
+}
+
+/// Where the thread reads the Firmenvorgabe again after a write (DI-E2 point 3): the path of `lauf.firmenvorgabe`, the owner the
+/// check expects (the same as at the start) and the mapping the service holds already.
+#[derive(Debug, Clone)]
+pub(crate) struct Quelle {
+    /// The path of `lauf.firmenvorgabe`.
+    pub(crate) pfad: String,
+    /// The owner of the check (helper user, or the own user in the test mode).
+    pub(crate) eigner: crate::firmenvorgabe::Eigner,
+    /// Account to pseudonym as [`Ebenen::zuordnung`] holds it; only an account without an entry goes to the decision point.
+    pub(crate) bekannt: Vec<(String, String)>,
+}
+
+/// The file as the thread read it again after a write: the check of the start and each account of the file with its pseudonym.
+pub(crate) struct Neugeladen {
+    /// The check of the path, as at the start (`firmenvorgabe::pruefen`).
+    pub(crate) geprueft: Result<Firmenvorgabe, Vorgabefehler>,
+    /// Account to pseudonym over the system and the decision point; empty without a decision point.
+    pub(crate) zuordnung: Vec<(String, String)>,
+    /// `true` with a decision point (`lauf.stelle`), as `zuordnen` of [`Ebenen::laden`].
+    pub(crate) zuordnen: bool,
+}
+
+/// The reading of [`Neugeladen`] in the thread: the check of the path and the mapping of every account of the file, from the known
+/// mapping or else over the system and the decision point. It waits for the decision point, so it never runs in the loop.
+fn neu_lesen(q: &Quelle, stelle: Option<&crate::stelle::Ort>) -> Neugeladen {
+    let geprueft = crate::firmenvorgabe::pruefen(&q.pfad, q.eigner);
+    let mut zuordnung = Vec::new();
+    if let (Ok(fv), Some(ort)) = (&geprueft, stelle) {
+        for k in fv.konten() {
+            let p = q
+                .bekannt
+                .iter()
+                .find(|(x, _)| x == k)
+                .map(|(_, p)| p.clone())
+                .or_else(|| {
+                    crate::firmenvorgabe::kennung_von(k)
+                        .and_then(|kennung| crate::stelle::pseudonym(ort, &kennung))
+                });
+            if let Some(p) = p {
+                zuordnung.push((k.to_owned(), p));
+            }
+        }
+    }
+    Neugeladen {
+        geprueft,
+        zuordnung,
+        zuordnen: stelle.is_some(),
     }
 }
 
@@ -564,8 +772,12 @@ pub(crate) enum Auftrag {
         nr: u64,
         ereignis: Map<String, Value>,
     },
-    /// Stages 3 and 4 for the change of viewer `nr`.
-    Ersetzen { nr: u64, ersetzen: Box<Ersetzen> },
+    /// Stages 3 and 4 for the change of viewer `nr`; with `quelle` the thread reads the file again after an answer without a code.
+    Ersetzen {
+        nr: u64,
+        ersetzen: Box<Ersetzen>,
+        quelle: Option<Quelle>,
+    },
 }
 
 /// What the thread hands back to the loop.
@@ -576,11 +788,12 @@ pub(crate) enum Rueck {
         ereignis: Map<String, Value>,
         wert_ps: Value,
     },
-    /// Stages 3 and 4 done.
+    /// Stages 3 and 4 done; `neu` is the file read again (DI-E2 point 3), only after an answer without a code and with a `quelle`.
     Ersetzt {
         nr: u64,
         ersetzen: Box<Ersetzen>,
         ausgang: Ausgang,
+        neu: Option<Neugeladen>,
     },
 }
 
@@ -614,13 +827,22 @@ impl Faden {
                             wert_ps,
                         }
                     }
-                    Auftrag::Ersetzen { nr, ersetzen } => {
+                    Auftrag::Ersetzen {
+                        nr,
+                        ersetzen,
+                        quelle,
+                    } => {
                         let ausgang =
                             helfer_fragen(helfer.as_deref(), &ersetzen.anfrage, HELFER_FRIST);
+                        let ersetzt = matches!(&ausgang, Ausgang::Antwort(v) if matches!(antwort_lesen(v), Some(Ok(_))));
+                        let neu = quelle
+                            .filter(|_| ersetzt)
+                            .map(|q| neu_lesen(&q, stelle.as_ref()));
                         Rueck::Ersetzt {
                             nr,
                             ersetzen,
                             ausgang,
+                            neu,
                         }
                     }
                 };

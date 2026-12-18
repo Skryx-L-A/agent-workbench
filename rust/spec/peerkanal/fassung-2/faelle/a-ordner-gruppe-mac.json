@@ -1,0 +1,42 @@
+{
+ "fassung": 2,
+ "beschreibung": "Ordner 0750 mit der eigenen Gruppe, Socket 0660",
+ "art": "aussentest",
+ "ort": [
+  "mac"
+ ],
+ "konten": {
+  "uid_person": 1000000101,
+  "gid_person": 1000000201,
+  "ordner": "/k-beispiel/lauf/pk"
+ },
+ "server": {
+  "name": "k-beispiel",
+  "erlaubt": [
+   {
+    "uid": 1000000101
+   }
+  ],
+  "instanzen": 4,
+  "unix": {
+   "ordner": "/k-beispiel/lauf/pk",
+   "modus": "0660",
+   "ordner_gruppe": 1000000201
+  }
+ },
+ "client": {
+  "name": "k-beispiel",
+  "erwartet": {
+   "uid": 1000000101
+  },
+  "frist_ms": 2000,
+  "unix_ordner": "/k-beispiel/lauf/pk"
+ },
+ "aufbau": [
+  "ordner gehört uid_person:gid_person mit Modus 0750"
+ ],
+ "handlung": [
+  "Server::anlegen mit ordner_gruppe gid_person",
+  "Client der Person verbindet"
+ ]
+}

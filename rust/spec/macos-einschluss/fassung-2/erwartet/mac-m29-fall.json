@@ -1,0 +1,10 @@
+{
+ "fassung": 2,
+ "erwartet": "(1) P über 127.0.0.1 und [::1] erreichbar; [::ffff:127.0.0.1] auf P je nach Version; Q, R, 1.1.1.1 und der Namensdienst auf keinem Weg (EPERM, EAI_NONAME). (2) beide erreichbar. (3) Q zu keinem Zeitpunkt. (4) keine Ausnahme im System, nie",
+ "messwerte": [
+  "Ergebnis je Verbindung",
+  "Mitschrift der Attrappe",
+  "Fehlercodes",
+  "Regeln vor und nach"
+ ]
+}

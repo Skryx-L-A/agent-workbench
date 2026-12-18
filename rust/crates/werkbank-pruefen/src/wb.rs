@@ -8,20 +8,31 @@
 //! - `wb laufordner anlegen <konto> --projektwurzel <pfad> … [--ca-zulassung <wert>]`: the folder
 //!   `%ProgramData%\agent-workbench\lauf\<SID>\` of one person and, next to it, the folder
 //!   `%ProgramData%\agent-workbench\protokoll\<SID>\` of the log of the core service, for the administrators ([`laufordner`]), and
-//!   then the three files `lauf.json`, `vorgabe.json` and `einschluss.json` in the run folder from the templates of the installation
+//!   then the four files `lauf.json`, `vorgabe.json`, `einschluss.json` and `kern.json` in the run folder from the templates of the installation
 //!   ([`laufdateien`]; OPEN 40).
+//! - `wb vorgabe pruefen [<konto>]` and `wb vorgabe zeigen [<konto>]`: the files an administrator sets, read only, also outside
+//!   Windows ([`vorgabe`]).
+//! - `wb halter einrichten <konto>`: enters one person into `halter.json` and starts the holder and the service part of mode 2
+//!   again ([`halter`]).
 //!
 //! The decisions are pure and stand here; what reads or changes the machine goes through the trait [`System`]. Its real form
 //! [`Echt`] uses `winsys` only. Every building block that is still missing ends the call with a fixed code (fail closed), never
 //! with a weaker form of the step.
 
+pub mod halter;
 pub mod laufdateien;
 pub mod laufordner;
 pub mod lizenzen;
+pub mod person_form;
 pub mod pruefen;
+pub mod sicherung;
+pub mod vorgabe;
 
 use crate::bewerte::{AUFRUF, Ergebnis, Strom};
 use winsys::Sid;
+
+// The readers of the machine under Windows.
+pub mod sammeln_win;
 
 /// The building blocks that the program needs and that are not there. Each one ends its call with [`Ende::Baustein`] and exit
 /// code 69.
@@ -96,6 +107,10 @@ pub enum Ende {
     ProjektwurzelForm,
     /// The person has no entry in the list of profiles of this machine (never signed in); no file is made (exit 69).
     ProfilFehlt,
+    /// The profile folder of the person is too long for the sockets of the core service: a socket of a session
+    /// `<socket.ordner>/s-<n>/meldung.sock` would pass 100 bytes (contract `dienst`, DI1; `laufdateien::sitzung_socket_laenge`). With
+    /// `C:\Users\<name>` a name of more than 37 bytes (UTF-8); no file is made (exit 69; Entscheid des Orchestrators, 16.12.2026).
+    ProfilLang,
     /// A template of the run files is missing, redirected, or another account than the administrators, `SYSTEM` or
     /// `TrustedInstaller` owns it or may change it; no file is made (exit 69).
     VorlageUnsicher,
@@ -137,6 +152,7 @@ impl Ende {
             | Ende::PaketordnerUnsicher
             | Ende::Protokollordner
             | Ende::ProfilFehlt
+            | Ende::ProfilLang
             | Ende::VorlageUnsicher
             | Ende::VorlageForm
             | Ende::HarnessOrdner
@@ -210,6 +226,10 @@ impl Ende {
             }
             Ende::ProfilFehlt => {
                 "wb.profil_fehlt: Die Person hat noch kein Profil; sie meldet sich einmal an, dann den Befehl wiederholen."
+                    .to_owned()
+            }
+            Ende::ProfilLang => {
+                "wb.profil_lang: Der Profilordner der Person ist fuer die Sockets des Kern-Dienstes zu lang; keine Datei ist angelegt."
                     .to_owned()
             }
             Ende::VorlageUnsicher => {
@@ -381,7 +401,7 @@ pub fn ausfuehren(argumente: &[String], system: &impl System) -> Ergebnis {
             strom: Strom::Stdout,
             zeilen: vec![format!("wb {VERSION}")],
         },
-        ["pruefen"] => pruefen::bewerte(&system.pruef_lage()),
+        ["pruefen"] => pruefen::mit_grenze(&system.pruef_lage()),
         ["pruefen", ..] => Ergebnis {
             rc: 64,
             strom: Strom::Stderr,
@@ -409,6 +429,7 @@ pub fn ausfuehren(argumente: &[String], system: &impl System) -> Ergebnis {
                 Err(e) => e.ergebnis(),
             }
         }
+        ["halter", "einrichten", konto] => halter::aufruf(konto, system, &halter::Echt),
         _ => Ende::Aufruf.ergebnis(),
     }
 }
@@ -741,13 +762,11 @@ impl System for Echt {
     }
 
     fn pruef_lage(&self) -> pruefen::WinLage {
-        // Only the check `laufzeit` is collected: the load check of the C runtime of this process, the function of the platform
-        // service (decision of the orchestrator, 03.12.2026). No collection exists yet for the other five: the services need the
-        // frame of the service (H-W2), the filters, the settings, the vault and the package state their own readers. They are
-        // therefore `nicht_pruefbar` (red, never quietly green). The state `unkonfiguriert` of the holder has no reader either:
-        // `halter.json` is not readable for a person (holder contract 2.2a), and a running service without its pipe needs the
-        // frame of the service.
-        pruefen::gesammelt(&plattform::sys::laufzeit_pruefen())
+        // The load check of the C runtime of this process (decision of the orchestrator, 03.12.2026) and the five readers of
+        // `sammeln_win` (services, filter engine, settings, vault, package state). Whatever a reader cannot read is
+        // `nicht_pruefbar` (red, never quietly green). The state `unkonfiguriert` of the holder is a running service without its
+        // pipe: `halter.json` is not readable for a person (holder contract 2.2a), the listing of the pipe folder is.
+        sammeln_win::sammeln_echt(&plattform::sys::laufzeit_pruefen())
     }
 
     fn profil(&self, person: &Sid) -> Result<String, Ende> {
@@ -1346,6 +1365,7 @@ mod tests {
             (Ende::ProjektwurzelFehlt, 64),
             (Ende::ProjektwurzelForm, 64),
             (Ende::ProfilFehlt, 69),
+            (Ende::ProfilLang, 69),
             (Ende::VorlageUnsicher, 69),
             (Ende::VorlageForm, 69),
             (Ende::HarnessOrdner, 69),
@@ -1760,13 +1780,12 @@ mod tests {
     }
 
     #[test]
-    fn the_real_machine_collects_only_the_runtime_for_pruefen() {
+    fn the_real_machine_collects_the_runtime_for_pruefen() {
+        let ergebnis = plattform::sys::laufzeit_pruefen();
         let lage = Echt.pruef_lage();
-        assert_eq!(
-            lage,
-            pruefen::gesammelt(&plattform::sys::laufzeit_pruefen())
-        );
-        // Outside Windows the load check is not possible: every check is red.
+        assert_eq!(lage.laufzeit, pruefen::laufzeit_aus(&ergebnis));
+        // Under Windows the states of the services, the filters and the package depend on the machine; the readers have their own
+        // tests (`sammeln_win`). Outside Windows nothing can be read: every check is red.
         #[cfg(not(windows))]
         assert_eq!(lage, pruefen::WinLage::nicht_pruefbar());
     }
@@ -1828,11 +1847,11 @@ mod tests {
         assert_eq!(fall(&s, "niemand").rc, 67);
         assert!(s.angelegt.borrow().is_empty());
 
-        // 73 only when both folders (and the three run files) exist; a run folder alone that exists is no end (its counter-check)
+        // 73 only when both folders (and the four run files) exist; a run folder alone that exists is no end (its counter-check)
         let mut s = Probe::gut();
         s.anlegen = Err(Ende::Besteht);
         s.protokoll = Err(Ende::Besteht);
-        s.datei = ["lauf.json", "vorgabe.json", "einschluss.json"]
+        s.datei = ["lauf.json", "vorgabe.json", "einschluss.json", "kern.json"]
             .iter()
             .map(|n| ((*n).to_owned(), Err(Ende::Besteht)))
             .collect();

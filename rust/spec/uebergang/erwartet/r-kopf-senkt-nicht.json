@@ -1,0 +1,66 @@
+{
+ "befunde": [
+  {
+   "art": "kopf-niedriger",
+   "rel": "t/a.md"
+  },
+  {
+   "art": "kopf-niedriger",
+   "rel": "t/b.md"
+  }
+ ],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "t/a.md",
+    "sha256": "0825d7d8ef29a067897c6104955692bfb564a7302fdf337503ada018c82738bf"
+   },
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "t/b.md",
+    "sha256": "843fe6ebeefb081a9400e644f8cfa0ffab235bf52d87f1aec61745b7b39c44b6"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "fa25283cf0890b9affcc412370b12df586411901c6e63e290780772f4aa3d33e"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "vertraulich",
+   "kunden": [],
+   "rel": "t"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "b45c7cc5ad9648caad79584b687f4dc7094dcf8c9f1a5ef5f1467b7f96be7e9c",
+  "ordner": {
+   "t": {
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "fa25283cf0890b9affcc412370b12df586411901c6e63e290780772f4aa3d33e",
+ "stand_sha256": "d6ca808f4e7b198373e8f6b870e0a5f64d6c572f45008f86807538f883159695"
+}

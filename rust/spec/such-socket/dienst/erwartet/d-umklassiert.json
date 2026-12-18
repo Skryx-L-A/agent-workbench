@@ -1,0 +1,56 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md",
+    "betrieb/schichtplan.md"
+   ],
+   "gesperrt": 0,
+   "felder": {
+    "allgemein/aushang.md": {
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "space": "kern"
+    },
+    "betrieb/schichtplan.md": {
+     "klasse": "intern",
+     "kunde": null,
+     "space": "kern"
+    }
+   }
+  },
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md"
+   ],
+   "gesperrt": 1,
+   "felder": {
+    "allgemein/aushang.md": {
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "space": "kern"
+    }
+   }
+  }
+ ],
+ "protokoll": [
+  {
+   "aktionsname": "ausgabe.gesperrt",
+   "ergebnis": "gesperrt",
+   "fassung": 2,
+   "route": "cloud",
+   "sitzung": "s-dienst-1",
+   "klasse": "vertraulich",
+   "kunde": null,
+   "grund": "klasse-ueber-route",
+   "anzahl": 1
+  }
+ ],
+ "ende": {
+  "exit": 0
+ }
+}

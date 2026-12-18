@@ -25,6 +25,9 @@ testnaht = []
 # the graph in this version.
 [dependencies]
 serde_json = "1"
+# formate (path, workspace crate; no new package, no unsafe): `kette::sha256_hex` for the channel name of the app window under Windows
+# (module `kanal`, contract dienst DI-L11; Entscheid des Orchestrators, 16.12.2026).
+formate = { path = "../formate" }
 
 # The Unix side (Linux and macOS), without `unsafe` in this crate: rustix 1.1.6 (already in Cargo.lock, the version of the
 # crate dienst) for `socket_with`, `bind`, `listen`, `chmodat`, `geteuid` and, under Linux, `SO_PEERCRED`; nix 0.28 (macOS
@@ -43,6 +46,10 @@ frist = { path = "../frist", features = ["testhilfe"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["socket"] }
+# libc 0.2.191 (MIT OR Apache-2.0, already in Cargo.lock): the calls of the second stage in `src/sys/macos.rs` (`getsockopt` with
+# `LOCAL_PEERTOKEN`, `proc_pidinfo`), the only place of the crate under Unix with `unsafe` (decision of the orchestrator,
+# 16.12.2026: E1 extended to macOS). No new package.
+libc = "=0.2.191"
 
 # windows-sys 0.61.2 (MIT OR Apache-2.0, already in Cargo.lock): the Win32 calls of the module `sys`. The contract lists every function
 # it needs in this version. Windows only; the module `sys` is the only place with `unsafe` (decision E1 of the Windows build plan).

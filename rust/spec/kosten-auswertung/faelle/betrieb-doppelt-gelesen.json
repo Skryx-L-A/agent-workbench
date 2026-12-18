@@ -1,0 +1,167 @@
+{
+ "name": "betrieb-doppelt-gelesen",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "Budget 10. Zeile 1 (6), dann Zeile 1 noch einmal und Zeile 2 (3): Summe 9, keine Warnung. Zeile 2 noch einmal: Summe 9. Zeile 1 einer zweiten Kette (2): Summe 11, Warnung; der Ort zaehlt je Kette.",
+ "einstellung": {
+  "an": true,
+  "budgets": [
+   {
+    "projekt": "p-eins",
+    "grenze": 10
+   }
+  ],
+  "kunden": {},
+  "waehrung": "EUR",
+  "einheit": 9
+ },
+ "fenster": {
+  "von": "2026-12",
+  "bis": "2026-12"
+ },
+ "schritte": [
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 6,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 6,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 2,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:02.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 3,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 2,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:02.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 3,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 2,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "kette": "b"
+    }
+   ]
+  }
+ ],
+ "erwartet_je_schritt": [
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": [
+    {
+     "code": "ka.budget_ueberschritten",
+     "datei": "gateway-2026-12.jsonl",
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "projekt": "p-eins",
+     "summe": "11",
+     "waehrung": "EUR",
+     "zeile": 1,
+     "zeit": "2026-12-01T00:00:01.000Z"
+    }
+   ]
+  }
+ ]
+}

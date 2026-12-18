@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-index-zweiteilig
+B | 26.20.0 | index | node-index-20261216.json | 3944c668bab63fafabed6860a58bf0c5867e3ed2b3ebbdf1eb65c8f67211bfa5 | https://nodejs.org/dist/index.json | - | 16.12.2026

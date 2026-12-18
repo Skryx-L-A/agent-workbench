@@ -195,7 +195,7 @@ fn harness_schreiben(w: &Welt, gate: &Path, dienst: &Path, meldung: &Path) {
         d = dienst.display(),
         g = gate.display(),
     );
-    datei(&w.bin.join("pi"), skript.as_bytes(), 0o755);
+    w.pi_shell(&skript);
 }
 
 /// A world with the real `bwrap`, the real forwarder and the real gate program in the program folder; returns the world,
@@ -481,7 +481,7 @@ fn harness_mit_warten(w: &Welt, gate: &Path) -> PathBuf {
         a = arbeit.display(),
         g = gate.display(),
     );
-    datei(&w.bin.join("pi"), skript.as_bytes(), 0o755);
+    w.pi_shell(&skript);
     arbeit
 }
 

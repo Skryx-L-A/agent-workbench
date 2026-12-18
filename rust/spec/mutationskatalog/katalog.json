@@ -50,6 +50,16 @@
       "id": "R-KLASSE-FAIL-CLOSED",
       "titel": "Laesst sich die wirksame Klasse einer Einheit nicht bestimmen, ist die Einheit ungueltig; sie faellt nie still in eine niedrigere Klasse.",
       "anforderung": "A23"
+    },
+    {
+      "id": "R-SORTIERUNG-TOR",
+      "titel": "Die LLM-Sortierung der Suche ruft ihre Route nur, wenn die Option an ist, kein Kandidat Kundendaten ist, keine Suche eines Kunden laeuft und die Route jeden gesendeten Kandidaten nach ihrer Klasse und nach R sehen darf.",
+      "anforderung": "A138"
+    },
+    {
+      "id": "R-SORTIERUNG-RUECKFALL",
+      "titel": "Bei Fehler, Fristende oder ungueltiger Antwort der Route bleibt die Reihenfolge der Mischung; die Antwort sagt es im Feld sortierung.",
+      "anforderung": "A138"
     }
   ],
   "eintraege": [
@@ -198,8 +208,8 @@
       "regel": "R-HERKUNFT",
       "anforderung": "A92",
       "datei": "rust/crates/stelle/src/kern.rs",
-      "funktion": "entscheide",
-      "anker": "if ereignis.aufrufer != vorgang.erlaubt() {",
+      "funktion": "entscheide_mit",
+      "anker": "if !vorgang.zugelassen(ereignis.aufrufer) {",
       "mutant": "Der Block wird entfernt: der Hub darf entscheiden, und ein Agent erteilt sich die Freigabe selbst.",
       "roter_test": "stelle: alle_sichtbaren_faelle (Faelle mit Code stelle.aufrufer_nicht_erlaubt)"
     },
@@ -242,6 +252,86 @@
       "anker": "let Ok((i, mut herkunft)) = grundklasse(v, lage, inhalt) else {",
       "mutant": "Der Zweig `else` gibt die niedrigste Klasse statt `Klassenergebnis::ungueltig` zurueck: eine Einheit ohne bestimmbare Grundklasse faellt still nach unten.",
       "roter_test": "datentor: Faelle der Klassen aus spec/datentor/klassen (ungueltige Einheit)"
+    },
+    {
+      "id": "K20",
+      "regel": "R-SORTIERUNG-TOR",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "sortieren",
+      "anker": ".any(|&i| kundendaten(lage, &beurteilt[i].0))",
+      "mutant": "Die Bedingung wird zu `.any(|&i| false && kundendaten(lage, &beurteilt[i].0))`: Kandidaten eines Kunden gehen an die Route.",
+      "roter_test": "braind: case_2_a_project_of_customer_k_makes_no_call_and_sends_no_marker"
+    },
+    {
+      "id": "K21",
+      "regel": "R-SORTIERUNG-TOR",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "kundendaten",
+      "anker": "Some(rang) => rang + 1 >= klassen,",
+      "mutant": "Der Vergleich wird zu `rang + 1 > klassen`: eine Notiz der hoechsten Klasse ohne Kunden gilt nicht als Kundendaten.",
+      "roter_test": "braind: a_note_of_the_highest_class_without_a_customer_makes_no_call"
+    },
+    {
+      "id": "K22",
+      "regel": "R-SORTIERUNG-TOR",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "route_sieht",
+      "anker": ".is_some_and(|rang| rang <= route_rang)",
+      "mutant": "Die Bedingung wird zu `.is_some_and(|_rang| true)`: die Route sieht jede Klasse.",
+      "roter_test": "braind: the_class_of_the_route_holds_even_when_r_lets_a_note_pass"
+    },
+    {
+      "id": "K23",
+      "regel": "R-SORTIERUNG-TOR",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "sortieren",
+      "anker": "&& rechte.pruefe(lage, sitzung, &einheit_von(t), &route_weise)? == Urteil::Frei",
+      "mutant": "Die Bedingung wird zu `(rechte.pruefe(…)? == Urteil::Frei || true)`: eine Notiz, die R fuer die Route sperrt, geht an die Route.",
+      "roter_test": "braind: a_note_that_r_blocks_for_the_route_keeps_its_place"
+    },
+    {
+      "id": "K24",
+      "regel": "R-SORTIERUNG-TOR",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "sortieren",
+      "anker": "if let Weise::Chat { kunde: Some(_), .. } = weise {",
+      "mutant": "Die Bedingung wird zu `if let Weise::Chat { kunde: Some(_), .. } = weise && false {`: die Suche im Chat eines Kunden ruft die Route.",
+      "roter_test": "braind: a_chat_of_a_customer_makes_no_call"
+    },
+    {
+      "id": "K25",
+      "regel": "R-SORTIERUNG-RUECKFALL",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "reihenfolge",
+      "anker": "(aus.len() == n).then_some(aus)",
+      "mutant": "Das Ergebnis wird zu `Some(aus)`: eine Antwort mit fehlenden Kandidaten ordnet die Liste.",
+      "roter_test": "braind: an_invalid_answer_keeps_the_order_of_the_mix"
+    },
+    {
+      "id": "K26",
+      "regel": "R-SORTIERUNG-RUECKFALL",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "rufen",
+      "anker": "match rx.recv_timeout(frist) {",
+      "mutant": "Die Frist wird zu `frist * 100`: die Suche wartet ueber ihre Frist hinaus auf die Route.",
+      "roter_test": "braind: past_the_deadline_the_list_keeps_the_order_of_the_mix"
+    },
+    {
+      "id": "K27",
+      "regel": "R-SORTIERUNG-TOR",
+      "anforderung": "A138",
+      "datei": "rust/crates/braind/src/suche/sortierung.rs",
+      "funktion": "aus_einstellungen",
+      "anker": "let s = e.llm_sortierung().filter(|s| s.an())?;",
+      "mutant": "Die Zeile wird zu `let s = e.llm_sortierung()?;`: `an: false` schaltet die Option ein.",
+      "roter_test": "braind: the_switch_an_false_is_off_and_true_is_on"
     }
   ]
 }

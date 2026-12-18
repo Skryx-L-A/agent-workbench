@@ -452,6 +452,23 @@ fn schreiben(p: &Path, text: &str, modus: u32) {
     std::fs::set_permissions(p, std::fs::Permissions::from_mode(modus)).expect("mode");
 }
 
+/// pi in the npm form of a read version (contract `start`, Z-W1; review 14.12.2026, M3): the program lies in its package
+/// beside a `package.json` with name and version, and `<bin>/pi` links to it.
+fn pi_schreiben(bin: &Path, text: &str) {
+    let rel = "lib/node_modules/@earendil-works/pi-coding-agent";
+    let paket = bin.join(rel);
+    std::fs::create_dir_all(paket.join("dist")).expect("package");
+    std::fs::write(
+        paket.join("package.json"),
+        "{\"name\":\"@earendil-works/pi-coding-agent\",\"version\":\"1.7.0\"}",
+    )
+    .expect("package.json");
+    programm_schreiben(&paket.join("dist/cli.js"), text);
+    // a world laid out again over the same folder already has the link
+    let _ = std::fs::remove_file(bin.join("pi"));
+    std::os::unix::fs::symlink(format!("{rel}/dist/cli.js"), bin.join("pi")).expect("link");
+}
+
 /// Writes a program that a test runs, through a helper process: this process never holds the file open for writing.
 ///
 /// A child that another test of this process forks while the file is open for writing keeps that descriptor until its
@@ -526,16 +543,17 @@ fn welt(w: &Path) -> PathBuf {
     ordner_0700(&w.join("zustand"));
     ordner_0700(&w.join("zustand/sitzungen"));
     programm_schreiben(&w.join("bin/kind"), TRAMPOLIN);
-    for p in ["rangkern", "modellweg", "pi", "copilot", "such-mcp"] {
+    for p in ["rangkern", "modellweg", "copilot", "claude", "such-mcp"] {
         programm_schreiben(&w.join("bin").join(p), KIND);
     }
+    pi_schreiben(&w.join("bin"), KIND);
     schreiben(&w.join("einst/e.json"), EINST, 0o600);
     schreiben(&w.join("k/lokal"), "schluessel\n", 0o600);
     schreiben(&w.join("k/cloud"), "schluessel\n", 0o600);
     gate_schreiben(w);
     let t = |p: &str| w.join(p).display().to_string();
     let konfig = format!(
-        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"{}","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}","pi_recall":"{}"}}}}"#,
+        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"{}","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}","claude":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}","pi_recall":"{}"}}}}"#,
         t("einst/e.json"),
         t("vault"),
         t("protokoll"),
@@ -550,6 +568,7 @@ fn welt(w: &Path) -> PathBuf {
         t("bin/such-mcp"),
         t("bin/pi"),
         t("bin/copilot"),
+        t("bin/claude"),
         t("bin"),
         t("k/lokal"),
         t("k/cloud"),
@@ -1101,7 +1120,7 @@ fn beschreibung_mit_lage(
         pruefen_mit(&args, || Some(konfig.clone()), || Ok(vorgabe_gleich()))
             .unwrap_or_else(|f| panic!("{f:?}"))
     } else {
-        let route = if harness == "copilot" {
+        let route = if mit_cloud_ausgang(harness) {
             "cloud-beispiel"
         } else {
             "lokal-beispiel"
@@ -1119,7 +1138,7 @@ fn beschreibung_mit_lage(
     let teile = CloudTeile {
         bundle: w.join("start/ca-bundle.pem"),
     };
-    let cloud = (harness == "copilot").then_some(&teile);
+    let cloud = mit_cloud_ausgang(harness).then_some(&teile);
     let verteilung = cloud.map(|_| einschluss::Verteilung::Ubuntu);
     let b = beschreibung_bauen(
         &l,
@@ -1250,6 +1269,89 @@ fn the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration() {
     );
 }
 
+/// claude (contract 1, "Konfigurationsorte von claude"): its managed settings with the hook of the gate are its one data
+/// file, its MCP file and its empty settings file are bound read-only, and the argv names them and no adviser.
+#[test]
+fn claude_starts_with_its_hook_its_search_tool_and_its_protection() {
+    let (o, b) = beschreibung_von("claude-einrichtung", "claude", |_| {});
+    let b = b.expect("description");
+    let konfig = o.0.join("sitzungen/s-1/konfig");
+    let such = o.0.join("bin/such-mcp");
+    assert_eq!(
+        b.daten,
+        [einschluss::Daten {
+            quelle: konfig.join("claude-managed-settings.json"),
+            ziel: PathBuf::from("/etc/claude-code/managed-settings.json"),
+        }]
+    );
+    let heim = o.0.join("heim");
+    let inhalte = [
+        (
+            "wb-mcp.json",
+            heim.join(".claude/wb-mcp.json"),
+            harness::claude_mcp(&such),
+        ),
+        (
+            "settings.json",
+            heim.join(".claude/settings.json"),
+            "{}\n".to_owned(),
+        ),
+    ];
+    let soll: Vec<einschluss::Datei> = inhalte
+        .iter()
+        .map(|(name, ziel, _)| einschluss::Datei {
+            quelle: konfig.join(name),
+            ziel: ziel.clone(),
+        })
+        .collect();
+    assert_eq!(b.dateien, soll);
+    for (name, _, inhalt) in &inhalte {
+        let ist = std::fs::read_to_string(konfig.join(name)).expect("file");
+        assert_eq!(&ist, inhalt, "{name}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(&b.daten[0].quelle).expect("file"),
+        harness::claude_verwaltet(&such, &o.0.join("gate/werkbank-gate"))
+    );
+    let mcp = heim.join(".claude/wb-mcp.json").display().to_string();
+    assert_eq!(
+        b.argv[1..],
+        [
+            "--model",
+            "qwen3:8b",
+            "--mcp-config",
+            mcp.as_str(),
+            "--strict-mcp-config",
+            "--setting-sources",
+            "user"
+        ]
+    );
+    assert!(b.cloud.is_some() && b.modell_socket.is_none() && b.paket.is_none());
+}
+
+/// The adviser of a checked start goes to claude as one pair; without one there is no such option (the test above).
+#[test]
+fn claude_gets_the_adviser_of_the_start() {
+    let (_o, b) = beschreibung_mit_lage(
+        "claude-berater",
+        "claude",
+        |l| {
+            l.start = start::lesen_datei_nach(
+                br#"{"fassung":2,"sitzung":"s-1","harness":"claude","modell":"claude-haiku-5-5","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/arbeit","effort":null,"name":null,"fortsetzung_von":null,"berater":"claude-opus-5-5"}"#,
+                start::Pfadform::Posix,
+            )
+            .expect("start file");
+            ordner_0700(&l.konfig.gespraeche);
+        },
+        |_| {},
+    );
+    let argv = b.expect("description").argv;
+    assert_eq!(
+        argv[argv.len() - 4..],
+        ["--advisor", "claude-opus-5-5", "--setting-sources", "user"]
+    );
+}
+
 /// The text form of a description with the path of its world `w` replaced by `W`, so two worlds compare.
 fn text_ohne_welt(b: &einschluss::Beschreibung, w: &Path) -> String {
     einschluss::beschreibung_schreiben(b).replace(&w.display().to_string(), "W")
@@ -1366,7 +1468,17 @@ type Fall = (&'static str, &'static str, fn(&Path));
 #[test]
 fn a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session() {
     use std::os::unix::fs::PermissionsExt;
-    let faelle: [Fall; 10] = [
+    let faelle: [Fall; 12] = [
+        ("claude", "programm fehlt", |w| {
+            std::fs::remove_file(w.join("gate/werkbank-gate")).expect("remove");
+        }),
+        ("claude", "programm fuer andere schreibbar", |w| {
+            std::fs::set_permissions(
+                w.join("gate/werkbank-gate"),
+                std::fs::Permissions::from_mode(0o777),
+            )
+            .expect("mode");
+        }),
         ("copilot", "policy fehlt", |w| {
             std::fs::remove_file(w.join("gate/policy.json")).expect("remove");
         }),
@@ -1428,13 +1540,17 @@ fn a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session() {
             "{harness}: {fall}: no session folder"
         );
     }
-    // claude needs no gate: a world without any file of the gate still describes it
+    // claude needs the gate program, which its managed settings name, and no other file of the gate
     let o = crate::testhilfe::Ordner::neu("gate-claude");
     let w = &o.0;
     let l = lage(w, "pi", "lokal-beispiel", None);
-    std::fs::remove_dir_all(w.join("gate")).expect("remove");
+    for rest in ["gate/pi", "gate/opencode"] {
+        std::fs::remove_dir_all(w.join(rest)).expect("remove");
+    }
     assert!(gate_bereit(&l.konfig.gate, "claude"));
     assert!(!gate_bereit(&l.konfig.gate, "pi"));
+    std::fs::remove_file(w.join("gate/werkbank-gate")).expect("remove");
+    assert!(!gate_bereit(&l.konfig.gate, "claude"));
 }
 
 /// Condition 6 of the channel of the mark: pi starts only with its preloader next to the shell, a regular file of the
@@ -1636,7 +1752,7 @@ fn a_start_without_its_search_tool_ends_as_harness_missing_and_makes_no_session(
             std::fs::create_dir(w.join("bin/such-mcp")).expect("folder");
         }),
     ];
-    for harness in ["pi", "opencode", "copilot"] {
+    for harness in ["pi", "opencode", "copilot", "claude"] {
         let sitzung = if harness == "opencode" {
             "sitzungen/s-4"
         } else {
@@ -1663,10 +1779,10 @@ fn a_start_without_its_search_tool_ends_as_harness_missing_and_makes_no_session(
             assert!(o.0.join(sitzung).is_dir(), "{harness}: the session folder");
         }
     }
-    // no harness of this rule (claude) needs the program; the three do
+    // every harness needs the program; a name outside the table does not reach this step
     let fehlt = Path::new("/werkbank-fehlt/such-mcp");
-    assert!(such_mcp_bereit(fehlt, "claude"));
-    for harness in ["pi", "opencode", "copilot"] {
+    assert!(such_mcp_bereit(fehlt, "codex"));
+    for harness in ["pi", "opencode", "copilot", "claude"] {
         assert!(!such_mcp_bereit(fehlt, harness), "{harness}");
     }
 }
@@ -1805,7 +1921,9 @@ fn the_pre_run_of_the_delivered_build_fails_without_a_starter_that_runs_it() {
     let b = b.expect("description");
     let l = lage(&o.0, "pi", "lokal-beispiel", None);
     let mut platz = Platz::reservieren();
-    let ergebnis = vorlauf_fahren(&l, &mut platz, &b, "0123456789abcdef0123456789abcdef");
+    let wert = "0123456789abcdef0123456789abcdef";
+    let ergebnis = kurz_fahren(&l, &mut platz, &b, Some(wert), crate::gate::VORLAUF_FRIST)
+        .and_then(|ende| vorlauf_ende(ende, wert));
     assert!(
         matches!(
             ergebnis,
@@ -2355,6 +2473,9 @@ fn fall_einschluss() {
         );
     }
     erwartet.push(einschluss::MARKE_FD);
+    if cfg!(feature = "pruefbau") {
+        erwartet.push(einschluss::profil_zelle::ZELLE_FD);
+    }
     assert_eq!(leine, erwartet);
     let sh = Path::new("/bin/sh");
     let lokal = lage(&o.0, "pi", "lokal-beispiel", None);
@@ -2391,16 +2512,19 @@ fn fall_einschluss() {
         einschluss_pruefen(&pi_cloud, c, sh, &platz, &leine),
         Ok(None)
     );
-    // copilot on the cloud route: the distribution of the host
-    let o4 = crate::testhilfe::Ordner::neu("einschluss-4");
-    let copilot_cloud = lage(&o4.0, "copilot", "cloud-beispiel", None);
-    let c = route(&copilot_cloud, "cloud-beispiel");
-    assert_eq!(
-        einschluss_pruefen(&copilot_cloud, c, sh, &platz, &leine),
-        einschluss::Verteilung::vom_host()
-            .map(Some)
-            .map_err(|_| Fehler::EinschlussFehlt)
-    );
+    // copilot and claude on the cloud route: the distribution of the host
+    for harness in ["copilot", "claude"] {
+        let o4 = crate::testhilfe::Ordner::neu(&format!("einschluss-4-{harness}"));
+        let cloud = lage(&o4.0, harness, "cloud-beispiel", None);
+        let c = route(&cloud, "cloud-beispiel");
+        assert_eq!(
+            einschluss_pruefen(&cloud, c, sh, &platz, &leine),
+            einschluss::Verteilung::vom_host()
+                .map(Some)
+                .map_err(|_| Fehler::EinschlussFehlt),
+            "{harness}"
+        );
+    }
     // without the place the delivered build has no enclosure
     if !cfg!(feature = "pruefbau") {
         drop(platz);
@@ -3627,4 +3751,38 @@ fn the_end_of_the_pre_run_of_pi_names_the_fault_of_the_start() {
         Err(Fehler::HarnessFehlt),
         "no end"
     );
+}
+
+/// Step 6g reaches the start: with the key `ausfuhrtor` and without the field `git` a working folder in a repository ends it, the
+/// same folder outside a repository has no git part; without the key nothing is looked at.
+#[test]
+fn the_step_of_the_git_folder_refuses_a_working_folder_in_a_repository() {
+    use crate::fehler::PersonGrund;
+    let o = crate::testhilfe::Ordner::neu("git-schritt");
+    let w = std::fs::canonicalize(&o.0).expect("canonical");
+    let mut l = lage(&w, "pi", "lokal-beispiel", None);
+    let umgebung = Umgebung {
+        namen: Vec::new(),
+        term: None,
+        xdg_cache: None,
+    };
+    let hooks = w.join("hooks");
+    std::fs::create_dir(&hooks).expect("folder");
+    let schritt = |l: &Lage| git_einrichten(l, &umgebung).map(|e| e.is_some());
+    std::fs::create_dir_all(w.join("arbeit/.git")).expect("folder");
+    assert_eq!(schritt(&l), Ok(false));
+    l.konfig.ausfuhrtor = Some(crate::konfig_form::Ausfuhrtor {
+        hookordner: hooks.display().to_string(),
+        konto: Some(rustix::process::getuid().as_raw().wrapping_add(1)),
+    });
+    assert_eq!(
+        schritt(&l),
+        Err(Fehler::GitPerson {
+            grund: PersonGrund::Angaben,
+            repo: l.ordner.clone(),
+            hookordner: hooks,
+        })
+    );
+    std::fs::remove_dir(w.join("arbeit/.git")).expect("remove");
+    assert_eq!(schritt(&l), Ok(false));
 }

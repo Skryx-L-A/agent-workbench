@@ -28,6 +28,8 @@ CODES = {
                  "pk.aufrufer_abgewiesen", "pk.io"],
     "verbinden": ["pk.vorgabe_ungueltig", "pk.nicht_erreichbar", "pk.zugriff_verweigert", "pk.server_unmessbar",
                   "pk.falscher_server", "pk.abgewiesen", "pk.io"],
+    # Startprüfung eines Rollenprogramms unter Unix (Entscheid des Orchestrators, 16.12.2026; README, Startprüfung).
+    "start": ["pk.io", "pk.geerbter_socket", "pk.nicht_unterstuetzt"],
 }
 NUR_UNIX = {"pk.ordner_rechte", "pk.pfad_zu_lang"}
 # Feste Gründe des Ereignisses je Code, in Prüfreihenfolge (README, Abschnitt Annehmen).

@@ -1,0 +1,121 @@
+{
+ "fall": "a140-k2-falscher-schluessel",
+ "anforderung": [
+  "A140"
+ ],
+ "ebene": "fall",
+ "beschreibung": "K2: die Wiederherstellung nimmt einen anderen Schlüssel. Stufe 3 lehnt ab.",
+ "ausgangslage": {
+  "system": "linux",
+  "schluessel": "wb-sicherung-schluessel-1 cfb6a973026c8ee7e21bd50a3fab86d36677f2b33d7dc40aeef0ab306e4c341d\n",
+  "jetzt_ms": 1797000000000,
+  "firmenvorgabe": {
+   "sicherung.ziel": null,
+   "sicherung.aufbewahrung": null
+  },
+  "betrieb": [
+   {
+    "wurzel": "system.firmenvorgabe",
+    "person": null,
+    "pfad": "firmenvorgabe.json",
+    "text": "{\"fassung\":1,\"admins\":[\"anna-test\"],\"leseklassen\":[]}\n"
+   },
+   {
+    "wurzel": "system.halter_geheim",
+    "person": null,
+    "pfad": "test-geheimnis",
+    "text": "G-erfunden-d706a8e1f898fb816a87aea55ec9d624"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "einstellungen.json",
+    "text": "{\"fassung\":2,\"klassen\":[\"intern\"],\"vorgabestufe\":\"intern\"}\n"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "protokoll/vorgabe-2026-12.jsonl",
+    "kette": {
+     "quelle": "vorgabe",
+     "zeilen": 5
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/notiz.md",
+    "text": "# Wartungsfenster\n\nErfundene Notiz fuer den Test.\n"
+   },
+   {
+    "wurzel": "test.datenbank",
+    "person": null,
+    "pfad": "index.sqlite",
+    "sqlite": {
+     "tabelle": "notizen",
+     "zeilen": 250
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/gespraech.json",
+    "text": "{\"fassung\":1,\"nachrichten\":[]}\n"
+   }
+  ],
+  "ausserhalb": [
+   {
+    "ort": "agenten",
+    "person": "anna-test",
+    "pfad": "a-01/notiz.txt",
+    "text": "Arbeitsordner, nie in der Sicherung"
+   },
+   {
+    "ort": "person.daten",
+    "person": "anna-test",
+    "pfad": "sitzungen/s-0001.zielliste.json",
+    "text": "{}"
+   }
+  ]
+ },
+ "schritte": [
+  {
+   "befehl": [
+    "wb",
+    "sichern",
+    "@ziel/lokal"
+   ],
+   "nonce": "67f35c6ffbdc49faafdbd210ff085cd0ceaa4d535b681b59",
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "stdout": "@neue_datei"
+   }
+  },
+  {
+   "handlung": "schluessel_datei_schreiben",
+   "pfad": "@medium/falsch",
+   "inhalt": "wb-sicherung-schluessel-1 41688bd7351564a1d6e50379ab3e6f696cb4ad4a37fe7765670b8150c01a559b\n"
+  },
+  {
+   "befehl": [
+    "wb",
+    "wiederherstellen",
+    "@letzte",
+    "--schluessel",
+    "@medium/falsch"
+   ],
+   "erwartet": {
+    "rc": 65,
+    "code": "sich.entschluesselung",
+    "betrieb": "unveraendert",
+    "pruefziel_danach": "fehlt"
+   }
+  }
+ ],
+ "gemessen": [
+  "rc 65",
+  "Code sich.entschluesselung",
+  "sha256 des Betriebs vor und nach gleich"
+ ]
+}

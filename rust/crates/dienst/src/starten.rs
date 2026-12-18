@@ -77,6 +77,11 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "start_ordner" => "Ordner der Sitzung nicht anlegbar",
         "programm_nicht_startbar" => "Programm nicht startbar",
         "meldung_kanal" => "Meldekanal der Sitzung nicht anlegbar",
+        // OPEN 62 (15.12.2026): the field `git` of the start file (`git_feld.rs`)
+        crate::git_feld::OHNE_ZWEIG => "Repo der Person steht auf keinem Zweig",
+        crate::git_feld::NICHT_LESBAR => "Zweig des Repos der Person nicht lesbar",
+        crate::git_feld::KEIN_AGENTENORDNER => "Ordner des Agenten nicht anlegbar",
+        crate::git_feld::AGENT_LAEUFT => "Fuer diesen Ordner laeuft schon ein Agent",
         // Nachtrag 21g (12.12.2026): under Windows `lauf.env` without the `SystemRoot` of the system
         "dienst.systemroot" => "SystemRoot fehlt oder weicht ab",
         // Nachtrag 29.11.2026 (start identifier, `startkennung.rs`)
@@ -530,19 +535,38 @@ pub(crate) fn nummer_vergebbar(lauf: &Lauf, n: usize) -> Result<bool, ()> {
 }
 
 /// The bytes of `start.json` of the session `kennung`: what `start::schreiben` gives for the structure with the key set, the
-/// markers and the old key of `Fortsetzen` (`None` for a new start, as `mit_sitzung`). The same bytes go to the authority with
+/// markers and the old key of `Fortsetzen` (`None` for a new start, as `mit_sitzung`) and, only when step 6g of `lauf` runs, with the
+/// field `git` (`git_feld.rs`). The same bytes go to the authority with
 /// `sitzung.starten` (stage 2) and into the file.
+pub(crate) fn startdatei_inhalt_git(
+    start: &Startanfrage,
+    kennung: &str,
+    marker: Option<&start::Marker>,
+    fortsetzung_von: Option<&str>,
+    git: Option<&crate::git_feld::GitFeld>,
+) -> Option<Vec<u8>> {
+    let datei = start
+        .clone()
+        .mit_fortsetzung(kennung, marker.cloned(), fortsetzung_von)
+        .ok()?;
+    let bytes = start::schreiben(&datei);
+    // the field `git` (OPEN 62) only with the values the service found; without them the bytes stay as they were
+    match git {
+        None => Some(bytes),
+        Some(g) => crate::git_feld::einsetzen(bytes, g),
+    }
+}
+
+/// [`startdatei_inhalt_git`] without the field: the bytes of a start for which step 6g does not run. Only the tests call it; both
+/// writers build the file through [`startdatei_inhalt_git`].
+#[cfg(test)]
 pub(crate) fn startdatei_inhalt(
     start: &Startanfrage,
     kennung: &str,
     marker: Option<&start::Marker>,
     fortsetzung_von: Option<&str>,
 ) -> Option<Vec<u8>> {
-    let datei = start
-        .clone()
-        .mit_fortsetzung(kennung, marker.cloned(), fortsetzung_von)
-        .ok()?;
-    Some(start::schreiben(&datei))
+    startdatei_inhalt_git(start, kennung, marker, fortsetzung_von, None)
 }
 
 /// The folder `<ordner>/<kennung>` (0700) with `start.json` (0600, exclusive) that holds the start structure with `sitzung`
@@ -559,10 +583,11 @@ pub(crate) fn ordner_anlegen(
     start: &Startanfrage,
     marker: Option<&start::Marker>,
     fortsetzung_von: Option<&str>,
+    git: Option<&crate::git_feld::GitFeld>,
 ) -> Result<(PathBuf, PathBuf), ()> {
     // the file is what `start::schreiben` gives for the structure with the key set (and, for `Fortsetzen` and `Wiederbeleben`, the old
     // key); `Lauf starten` reads it with `start::lesen_datei`
-    let inhalt = startdatei_inhalt(start, kennung, marker, fortsetzung_von).ok_or(())?;
+    let inhalt = startdatei_inhalt_git(start, kennung, marker, fortsetzung_von, git).ok_or(())?;
     let sitzung = ordner.join(kennung);
     DirBuilder::new()
         .mode(0o700)
@@ -1097,6 +1122,7 @@ mod tests {
             &start,
             None,
             None,
+            None,
         )
         .expect("created");
         assert_eq!(dir, o.join("s-3"));
@@ -1118,6 +1144,7 @@ mod tests {
                 std::os::fd::AsFd::as_fd(&offen(&o)),
                 "s-3",
                 &start,
+                None,
                 None,
                 None
             )
@@ -1142,6 +1169,7 @@ mod tests {
             &start,
             Some(&marker),
             None,
+            None,
         )
         .expect("created");
         let gelesen = start::lesen_datei(&std::fs::read(&mit).expect("read")).expect("start file");
@@ -1151,6 +1179,7 @@ mod tests {
             std::os::fd::AsFd::as_fd(&wurzel),
             "s-2",
             &start,
+            None,
             None,
             None,
         )
@@ -1174,6 +1203,7 @@ mod tests {
             &start,
             None,
             None,
+            None,
         )
         .expect("created");
         let gelesen =
@@ -1187,6 +1217,7 @@ mod tests {
             std::os::fd::AsFd::as_fd(&wurzel),
             "s-2",
             &start_form(&gut()).expect("valid"),
+            None,
             None,
             None,
         )
@@ -1288,6 +1319,7 @@ mod tests {
             start_kennungen_max: crate::startkennung::MAX,
             start_kennungen_frist_ms: 300_000,
             laufkonfig: None,
+            agenten: None,
         }
     }
 
@@ -1497,6 +1529,7 @@ mod tests {
                 std::os::fd::AsFd::as_fd(&wurzel),
                 "s-1",
                 &start,
+                None,
                 None,
                 None
             )

@@ -1,0 +1,40 @@
+{
+ "beschreibung": "Pfad 'projekte/90-Secrets/x' liegt in einem gesperrten Ordner.",
+ "form": "klassendatei",
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/90-Secrets/x": {
+    "klasse": "intern"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U1"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

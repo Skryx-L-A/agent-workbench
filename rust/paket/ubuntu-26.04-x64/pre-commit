@@ -1,0 +1,12 @@
+#!/bin/sh
+# The hook pre-commit of the product (contract rust/spec/paket, "Hookordner des Ausfuhrtors"; contract export-tor 13.3, "Hook pre-commit").
+# The same form as pre-push: wb-export-tor only at its fixed path, never through PATH, and PATH set to the system folders before the
+# call. `hook pre-commit` takes no further argument and reads no stdin; the exit code of wb-export-tor is the exit code of the hook.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+p=/usr/lib/werkbank/wb-export-tor
+if [ ! -f "$p" ] || [ ! -x "$p" ]; then
+    echo 'wb-export-tor: et.hook_fehlt' >&2
+    exit 1
+fi
+exec "$p" hook pre-commit </dev/null

@@ -1,0 +1,568 @@
+{
+ "name": "socket-antraege-voll",
+ "anforderungen": [
+  "A05",
+  "A09"
+ ],
+ "beschreibung": "zehn Admins; acht Anträge anderer Admins sind offen: firmenvorgabe.antraege_voll für den neunten. Ein Admin mit offenem Antrag ersetzt ihn, und abgelaufene Anträge machen Platz",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  }
+ },
+ "konten": {
+  "konto-admin": 1001,
+  "konto-admin-zwei": 1002,
+  "konto-nutzer": 1003,
+  "konto-nutzer-zwei": 1004,
+  "konto-admin-3": 1013,
+  "konto-admin-4": 1014,
+  "konto-admin-5": 1015,
+  "konto-admin-6": 1016,
+  "konto-admin-7": 1017,
+  "konto-admin-8": 1018,
+  "konto-admin-9": 1019,
+  "konto-admin-10": 1020
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-admin-zwei": "ps_00000000000000000000000000000b02",
+  "konto-nutzer": "ps_00000000000000000000000000000c01",
+  "konto-nutzer-zwei": "ps_00000000000000000000000000000c02",
+  "konto-admin-3": "ps_00000000000000000000000000000e03",
+  "konto-admin-4": "ps_00000000000000000000000000000e04",
+  "konto-admin-5": "ps_00000000000000000000000000000e05",
+  "konto-admin-6": "ps_00000000000000000000000000000e06",
+  "konto-admin-7": "ps_00000000000000000000000000000e07",
+  "konto-admin-8": "ps_00000000000000000000000000000e08",
+  "konto-admin-9": "ps_00000000000000000000000000000e09",
+  "konto-admin-10": "ps_00000000000000000000000000000e0a"
+ },
+ "firmenvorgabe": {
+  "art": "datei",
+  "eigentuemer": "werkbank-vorgabe",
+  "modus": "0644",
+  "inhalt": {
+   "admins": [
+    "konto-admin",
+    "konto-admin-zwei",
+    "konto-admin-3",
+    "konto-admin-4",
+    "konto-admin-5",
+    "konto-admin-6",
+    "konto-admin-7",
+    "konto-admin-8",
+    "konto-admin-9",
+    "konto-admin-10"
+   ],
+   "leseklassen": [
+    {
+     "ebene": "gruppe",
+     "wer": "g-eins",
+     "klasse": "intern"
+    },
+    {
+     "ebene": "nutzer",
+     "wer": "konto-nutzer",
+     "klasse": "oeffentlich"
+    }
+   ]
+  }
+ },
+ "ordner": {
+  "art": "ordner",
+  "eigentuemer": "werkbank-vorgabe",
+  "modus": "0755"
+ },
+ "eltern": {
+  "art": "ordner",
+  "eigentuemer": "root",
+  "modus": "0755"
+ },
+ "schritte": [
+  {
+   "anfrage": {
+    "partner": 1001,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1002,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1013,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1014,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1015,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1016,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1017,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1018,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1019,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541000
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1001,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795179541001
+   }
+  },
+  {
+   "anfrage": {
+    "partner": 1019,
+    "anfrage": {
+     "art": "Beantragen",
+     "fassung": 1,
+     "basis": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+     "inhalt": {
+      "admins": [
+       "konto-admin",
+       "konto-admin-zwei",
+       "konto-admin-3",
+       "konto-admin-4",
+       "konto-admin-5",
+       "konto-admin-6",
+       "konto-admin-7",
+       "konto-admin-8",
+       "konto-admin-9",
+       "konto-admin-10"
+      ],
+      "leseklassen": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer-zwei",
+        "klasse": "oeffentlich"
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "zeit_ms": 1795180141000
+   }
+  }
+ ],
+ "start_ms": 1795179540000
+}

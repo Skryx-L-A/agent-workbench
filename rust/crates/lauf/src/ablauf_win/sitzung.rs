@@ -131,6 +131,85 @@ pub trait SitzungSystem {
 
     /// Writes one line on standard error that the session folder `pfad` stays (best effort).
     fn rest_melden(&self, pfad: &Path);
+
+    /// Whether anything stands at the place `pfad` of a conversation, read without following a link. `false` only when the system
+    /// says the entry is missing (fail closed).
+    fn gespraech_da(&self, pfad: &Path) -> bool;
+
+    /// Moves the own folder `von` of a conversation to `nach`, never over an existing entry (`winsys::eigen_verschieben`): `von`
+    /// carries only the own user in its list and neither path is redirected. `false` for every error.
+    fn gespraech_verschieben(&self, von: &Path, nach: &Path) -> bool;
+
+    /// Writes the lists of the conversation at `pfad` and of everything below it (`winsys::eigen_baum_freigeben`): with `sid` the
+    /// app container writes in it, without one only the own user stands in every list. `false` for every error, also for a
+    /// reparse point anywhere in it.
+    fn gespraech_freigeben(&self, pfad: &Path, sid: Option<&str>) -> bool;
+}
+
+// ---- The conversation of the session: into the session folder and back -------------------------------------------------------
+
+/// The way of one conversation: its folder at rest, `<gespraeche>\<sitzung>\zustand`, and its place during the run below the
+/// session folder ([`crate::gespraech_win::Ort::gespraech`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gespraechsweg {
+    /// The folder at rest.
+    pub ruhe: String,
+    /// The place during the run.
+    pub ort: String,
+}
+
+impl Gespraechsweg {
+    /// Whether the folder of the session in `gespraeche` is gone while `gespraeche` is there.
+    fn geloescht<S: SitzungSystem>(&self, sys: &S) -> bool {
+        self.ruhe
+            .rsplit_once('\\')
+            .and_then(|(sitzung, _)| Some((sitzung, sitzung.rsplit_once('\\')?.0)))
+            .is_some_and(|(sitzung, gespraeche)| {
+                sys.gespraech_da(Path::new(gespraeche)) && !sys.gespraech_da(Path::new(sitzung))
+            })
+    }
+}
+
+/// The way of the conversation of `sitzung` with the place `ort`. `None` when a folder of the configuration is no text.
+#[must_use]
+pub fn gespraechsweg(
+    gespraeche: &Path,
+    sitzungen: &Path,
+    sitzung: &str,
+    ort: &crate::gespraech_win::Ort,
+) -> Option<Gespraechsweg> {
+    Some(Gespraechsweg {
+        ruhe: format!(
+            r"{}\{sitzung}\{}",
+            gespraeche.to_str()?,
+            crate::gespraech_form::ZUSTAND
+        ),
+        ort: format!(r"{}\{sitzung}\{}", sitzungen.to_str()?, ort.gespraech),
+    })
+}
+
+/// Step 8, after the folder of the conversation stands under the name of this session: moves the conversation to its place in
+/// the session folder and gives the container `sid` its rights on it and on nothing else of `gespraeche`. `false` when either
+/// fails; [`gespraech_zurueckgeben`] then takes back what was done.
+pub fn gespraech_holen<S: SitzungSystem>(sys: &S, w: &Gespraechsweg, sid: &str) -> bool {
+    sys.gespraech_verschieben(Path::new(&w.ruhe), Path::new(&w.ort))
+        && sys.gespraech_freigeben(Path::new(&w.ort), Some(sid))
+}
+
+/// Once no process of the run lives: takes the rights of the container from the conversation and moves it back to its folder at
+/// rest, in this order, so it never lies in `gespraeche` with an entry of the container. `true` also when nothing stands at
+/// the place. `false`: the conversation is still in the session folder, which must stay then.
+///
+/// When the folder of the session in `gespraeche` is gone while `gespraeche` is there, the person deleted the conversation after a
+/// hard end (the service removes only that folder, contract `dienst`); what lies at the place is its rest and goes with the
+/// session folder: `true`. A conversation is renamed only with its `zustand` in it ([`crate::gespraech_win::bereitstellen`]), so the
+/// folder is never missing for another reason.
+pub fn gespraech_zurueckgeben<S: SitzungSystem>(sys: &S, w: &Gespraechsweg) -> bool {
+    let ort = Path::new(&w.ort);
+    !sys.gespraech_da(ort)
+        || w.geloescht(sys)
+        || (sys.gespraech_freigeben(ort, None)
+            && sys.gespraech_verschieben(ort, Path::new(&w.ruhe)))
 }
 
 /// What making the session folder of step 8 gives ([`SitzungSystem::sitzungsordner_anlegen`]).
@@ -206,15 +285,25 @@ pub struct Harnessordner {
     /// The open hold file of the session folder; [`raeumen`] closes it first. `None` once closed, and for a folder of an ended
     /// start ([`verwaiste_raeumen`]).
     pub halter: std::cell::RefCell<Option<Haltegriff>>,
+    /// The ways of the conversation that may stand in the session folder: the one of this start, for a folder of an ended start
+    /// one for each place of [`crate::gespraech_win::ORTE`], empty without a conversation. [`raeumen`] brings it back first.
+    pub gespraech: Vec<Gespraechsweg>,
 }
 
-/// Closes the hold of `h` ([`HALTEDATEI`]), then removes the entries of `h` backwards (files, then [`KONFIG_ORDNER`], then the session folder), then the session folder with
+/// Brings the conversation back first ([`gespraech_zurueckgeben`]); when that fails, the session folder stays with it and is named
+/// on standard error, and the match of a later start tries again ([`verwaiste_raeumen`]). Closes the hold of `h` ([`HALTEDATEI`]), then removes the entries of `h` backwards (files, then [`KONFIG_ORDNER`], then the session folder), then the session folder with
 /// what is left below it ([`SitzungSystem::sitzung_entfernen`]): the folders the container made in a `konfig` with lock folders
 /// keep `konfig` and the session folder otherwise. A fault of a removal changes no code; when the removal of the session folder
 /// fails, its line goes to standard error ([`rest_melden`]). After a fault in step 8 once the session folder exists (no process of
 /// the container ran yet), and after the end of the starter only when no process of the job of the run can live any more
 /// (`uebergabe::uebergeben`).
 pub fn raeumen<S: SitzungSystem>(sys: &S, h: &Harnessordner) {
+    // while the hold is still closed to others, so no match of another start moves the same conversation
+    if !h.gespraech.iter().all(|w| gespraech_zurueckgeben(sys, w)) {
+        drop(h.halter.take());
+        rest_melden(sys, h);
+        return;
+    }
     // the hold closes first: a file held without shared deletion cannot go, and the folder with it
     drop(h.halter.take());
     for t in h.teile.iter().rev() {
@@ -256,7 +345,8 @@ pub fn sitzungsname(name: &str) -> bool {
 /// leaves the folder and names it on standard error (fail closed). A folder that cannot be listed changes nothing. Once the
 /// hold of a start is closed no process of its run lives any more: the starter and the agent lie in the job of that start,
 /// which closes with it ([`super::uebergabe::StarterSystem::starter_starten`]).
-pub fn verwaiste_raeumen<S: SitzungSystem>(sys: &S, sitzungen: &Path) {
+/// A conversation in such a folder goes back to `<gespraeche>\<sitzung>\zustand` before the folder goes, so a hard end loses none.
+pub fn verwaiste_raeumen<S: SitzungSystem>(sys: &S, sitzungen: &Path, gespraeche: &Path) {
     let (Some(namen), Some(wurzel)) = (sys.sitzungsordner_namen(sitzungen), sitzungen.to_str())
     else {
         return;
@@ -270,6 +360,10 @@ pub fn verwaiste_raeumen<S: SitzungSystem>(sys: &S, sitzungen: &Path) {
                     konfig: format!(r"{ordner}\{KONFIG_ORDNER}"),
                     teile: vec![ordner],
                     halter: std::cell::RefCell::new(None),
+                    gespraech: crate::gespraech_win::ORTE
+                        .iter()
+                        .filter_map(|o| gespraechsweg(gespraeche, sitzungen, name, o))
+                        .collect(),
                 },
             ),
             Haltezustand::Belegt => {}
@@ -332,20 +426,66 @@ pub fn opencode_fassung_pruefen<S: SitzungSystem>(
     }
 }
 
+/// Step 8, the fixed version of `copilot` under Windows (decision of the orchestrator, 16.12.2026), built as
+/// [`opencode_fassung_pruefen`]: the program `programm` of the configuration, opened once
+/// ([`SitzungSystem::programm_oeffnen`]), must have the sha256 [`super::uebergabe::COPILOT_WINDOWS_SHA256`] (the pilot version
+/// 1.0.117). The open file comes back and stays open up to the end of the start. Every other harness: no check, `None`. Without
+/// a sum (`None`) copilot does not start under Windows (fail closed), and the program is not even opened.
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` (`schritt=8.harness`, the code that `opencode` gets in the same case; `fehler.rs` has no step of its
+/// own for copilot) when no sum is entered, or the program cannot be opened or read, is no regular file, is larger than the
+/// limit or has another sha256.
+pub fn copilot_fassung_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    programm: &Path,
+) -> Result<Option<Programmgriff>, Fehler> {
+    copilot_fassung_gegen(
+        sys,
+        harness,
+        programm,
+        super::uebergabe::COPILOT_WINDOWS_SHA256,
+    )
+}
+
+/// [`copilot_fassung_pruefen`] against the sum `soll` (`None`: no sum entered, so no start of copilot).
+///
+/// # Errors
+/// The codes of [`copilot_fassung_pruefen`].
+pub fn copilot_fassung_gegen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    programm: &Path,
+    soll: Option<&str>,
+) -> Result<Option<Programmgriff>, Fehler> {
+    if harness != einschluss::HARNESS_COPILOT {
+        return Ok(None);
+    }
+    let Some(soll) = soll else {
+        return Err(Fehler::HarnessFehlt.im_schritt(Schritt::Harness));
+    };
+    match sys.programm_oeffnen(programm) {
+        Some((griff, summe)) if summe == soll => Ok(Some(griff)),
+        _ => Err(Fehler::HarnessFehlt.im_schritt(Schritt::Harness)),
+    }
+}
+
 /// Step 8, the gate of `pi` under Windows (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): the gate program
 /// ([`super::uebergabe::gate_programm`]) and the shell ([`super::uebergabe::pi_huelle`]) of the product folder must be
-/// regular files without a reparse point, and the shell must have the sha256 `crate::gate::PI_HUELLE_SHA256`. The recall shell
+/// regular files without a reparse point, and the shell must have the sha256 `crate::gate::PI_HUELLE_SHA256`. The same holds for
+/// the preloader of the shell ([`super::uebergabe::pi_vorlader`], `crate::gate::PI_VORLADER_SHA256`). The recall shell
 /// is fail-safe: `true` only when it is such a file with the sha256 `crate::gate::PI_RECALL_SHA256`. Every other harness: no
 /// check, `false`.
 ///
 /// # Errors
-/// 69 `lauf.harness_fehlt` when the gate program or the shell fails the check (A165).
+/// 69 `lauf.harness_fehlt` when the gate program, the shell or its preloader fails the check (A165).
 pub fn pi_gate_pruefen<S: SitzungSystem>(
     sys: &S,
     harness: &str,
     kind: &Path,
 ) -> Result<bool, Fehler> {
-    use super::uebergabe::{gate_programm, pi_huelle, pi_recall};
+    use super::uebergabe::{gate_programm, pi_huelle, pi_recall, pi_vorlader};
     if harness != einschluss::HARNESS_PI {
         return Ok(false);
     }
@@ -355,16 +495,106 @@ pub fn pi_gate_pruefen<S: SitzungSystem>(
     };
     let programm = gate_programm(kind).ok_or(Fehler::HarnessFehlt)?;
     let huelle = pi_huelle(kind).ok_or(Fehler::HarnessFehlt)?;
-    if !sys.programm_da(Path::new(&programm)) || !gut(&huelle, crate::gate::PI_HUELLE_SHA256) {
+    // without the preloader nothing reads the channel of the mark (addendum "Kanal der Marke", section 9 point 7)
+    let vorlader = pi_vorlader(kind).ok_or(Fehler::HarnessFehlt)?;
+    if !sys.programm_da(Path::new(&programm))
+        || !gut(&huelle, crate::gate::PI_HUELLE_SHA256)
+        || !gut(&vorlader, crate::gate::PI_VORLADER_SHA256)
+    {
         return Err(Fehler::HarnessFehlt);
     }
     Ok(pi_recall(kind).is_some_and(|r| gut(&r, crate::gate::PI_RECALL_SHA256)))
 }
 
+/// Step 8, the gate of `opencode` under Windows (contract `gate`, section 8, row "opencode, Windows"; decision of the
+/// orchestrator, 16.12.2026), as [`pi_gate_pruefen`]: the gate program ([`super::uebergabe::gate_programm`]) and the shell
+/// ([`super::uebergabe::opencode_huelle`]) of the product folder must be regular files without a reparse point, and the shell,
+/// read on its open handle, must have the sha256 [`super::uebergabe::OPENCODE_HUELLE_SHA256`]. Returns the `file` URL of the
+/// shell ([`super::uebergabe::datei_url`]) for the key `plugin` of the configuration of opencode. Every other harness: no
+/// check, `None`. Stand bis 16.12.2026: opencode started under Windows without its shell, so without the gate.
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` (`schritt=8.harness`) when the gate program or the shell fails the check, or the path of the shell
+/// has no `file` URL (A165; fail closed).
+pub fn opencode_gate_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    kind: &Path,
+) -> Result<Option<String>, Fehler> {
+    use super::uebergabe::{OPENCODE_HUELLE_SHA256, datei_url, gate_programm, opencode_huelle};
+    if harness != einschluss::HARNESS_OPENCODE {
+        return Ok(None);
+    }
+    // the line names its step, as for copilot (finding 6 of the review of 16.12.2026; alt: no step)
+    let fehlt = || Fehler::HarnessFehlt.im_schritt(Schritt::Harness);
+    let programm = gate_programm(kind).ok_or_else(fehlt)?;
+    let huelle = opencode_huelle(kind).ok_or_else(fehlt)?;
+    let p = Path::new(&huelle);
+    if !sys.programm_da(Path::new(&programm))
+        || !sys.programm_da(p)
+        || sys.summe(p).as_deref() != Some(OPENCODE_HUELLE_SHA256)
+    {
+        return Err(fehlt());
+    }
+    datei_url(&huelle).map(Some).ok_or_else(fehlt)
+}
+
+/// The environment `umgebung` of `opencode` with the shell of the gate `url` as plugin in `OPENCODE_CONFIG_CONTENT`
+/// ([`super::uebergabe::opencode_mit_plugin`]). `None` when the variable is not there exactly once or takes no plugin: the start
+/// then ends like an environment without a form (fail closed).
+fn opencode_plugin_setzen(
+    mut umgebung: Vec<(String, String)>,
+    url: &str,
+) -> Option<Vec<(String, String)>> {
+    let name = "OPENCODE_CONFIG_CONTENT";
+    if umgebung.iter().filter(|(n, _)| n == name).count() != 1 {
+        return None;
+    }
+    let stelle = umgebung.iter().position(|(n, _)| n == name)?;
+    let neu = super::uebergabe::opencode_mit_plugin(&umgebung[stelle].1, url)?;
+    umgebung[stelle].1 = neu;
+    Some(umgebung)
+}
+
+/// The configuration of Bun for `pi` ([`super::uebergabe::pi_bunfig`]) with the preloader of the product folder of `kind`.
+fn bunfig(kind: &Path) -> Option<String> {
+    super::uebergabe::pi_bunfig(&super::uebergabe::pi_vorlader(kind)?)
+}
+
+/// Step 8, `pi`, after its files exist: the `bunfig.toml` in `konfig` holds exactly the text of [`bunfig`], read back through
+/// [`SitzungSystem::summe`] (addendum "Kanal der Marke", section 9 point 7). With another content Bun would load no preloader or
+/// another one. Every other harness: no check.
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` when the file cannot be read or holds something else, as without the gate.
+fn pi_bunfig_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    kind: &Path,
+    konfig: Option<&str>,
+) -> Result<(), Fehler> {
+    if harness != einschluss::HARNESS_PI {
+        return Ok(());
+    }
+    let soll = bunfig(kind).map(|t| formate::kette::sha256_hex(t.as_bytes()));
+    let ist = konfig.and_then(|k| {
+        let pfad = format!(r"{k}\{}", super::uebergabe::PI_BUNFIG);
+        sys.summe(Path::new(&pfad))
+    });
+    if soll.is_none() || ist != soll {
+        return Err(Fehler::HarnessFehlt.im_schritt(Schritt::Harness));
+    }
+    Ok(())
+}
+
 /// Step 8, the folder `konfig` of the session for `pi` and `opencode` ([`harnessordner_anlegen`]): for `pi` its provider file
-/// with the session port `port` and its MCP file with the search tool `such`; for both the entries of the protection of their
+/// with the session port `port`, its MCP file with the search tool `such` and the `bunfig.toml` that loads the preloader of its
+/// shell ([`super::uebergabe::pi_bunfig`]); for both the entries of the protection of their
 /// configuration (`crate::harness::konfigschutz`), in a folder of the session outside the folder of the container, read-only
-/// for the container. Every other harness: nothing, `None`.
+/// for the container. `copilot` gets its session folder at every start, with its home [`COPILOT_HEIM`] and its cache
+/// [`COPILOT_CACHE`] (`copilot_heim_anlegen`; finding 3 of the review of 16.12.2026, decision of the orchestrator,
+/// 17.12.2026; alt: "A harness without files (`copilot`) gets a session folder only with a conversation, for its place"). Any
+/// other harness without files gets a session folder only with a conversation, for its place; without one nothing, `None`.
 ///
 /// # Errors
 /// 69 `lauf.harness_fehlt` when a file has no text; the codes of [`harnessordner_anlegen`].
@@ -387,8 +617,15 @@ pub fn harness_dateien<S: SitzungSystem>(
                 PI_MCP_DATEI,
                 super::uebergabe::pi_mcp(such).ok_or(Fehler::HarnessFehlt)?,
             ),
+            (
+                super::uebergabe::PI_BUNFIG,
+                bunfig(&e.konfig.programme.kind).ok_or(Fehler::HarnessFehlt)?,
+            ),
         ],
-        einschluss::HARNESS_OPENCODE => Vec::new(),
+        // `copilot`: no file in `konfig`, but its home and its cache in the session folder at every start
+        einschluss::HARNESS_OPENCODE | einschluss::HARNESS_COPILOT => Vec::new(),
+        // a harness without files of its own, for the place of its conversation
+        _ if e.gespraech.is_some() => Vec::new(),
         _ => return Ok(None),
     };
     harnessordner_anlegen(
@@ -401,6 +638,8 @@ pub fn harness_dateien<S: SitzungSystem>(
             dateien: &dateien,
             arbeitsordner: e.arbeitsordner,
             programmordner: e.programmordner,
+            gespraeche: &e.konfig.gespraeche,
+            gespraech: e.gespraech.map(|g| g.ort),
         },
     )
     .map(Some)
@@ -445,6 +684,161 @@ pub struct HarnessDateien<'a> {
     pub arbeitsordner: &'a str,
     /// The program folders of step 6d.
     pub programmordner: &'a [String],
+    /// `gespraeche` of the own configuration.
+    pub gespraeche: &'a Path,
+    /// The place of the conversation of this start, `None` without one.
+    pub gespraech: Option<&'static crate::gespraech_win::Ort>,
+}
+
+/// Step 8, the place of the conversation in the session folder of `h`: the home of the harness when its place lies in one, and the way
+/// of the conversation that moves there later. The home is new in every session; the container writes in it, and never removes
+/// or replaces the folder of the conversation. Nothing to do without a conversation.
+///
+/// # Errors
+/// `lauf.intern` (70).
+fn gespraechsplatz_anlegen<S: SitzungSystem>(
+    sys: &S,
+    h: &mut Harnessordner,
+    d: &HarnessDateien<'_>,
+) -> Result<(), Fehler> {
+    let Some(o) = d.gespraech else { return Ok(()) };
+    if o.ordner != o.gespraech {
+        let heim = format!(r"{}\{}", h.teile[0], o.ordner);
+        // the home of `copilot` stands already ([`copilot_heim_anlegen`]); it is made once
+        if !h.teile.contains(&heim) {
+            if !sys.schreiber_anlegen(Path::new(&heim), d.sid) {
+                return Err(Fehler::Intern);
+            }
+            h.teile.push(heim);
+        }
+    }
+    h.gespraech
+        .push(gespraechsweg(d.gespraeche, d.sitzungen, d.sitzung, o).ok_or(Fehler::Intern)?);
+    Ok(())
+}
+
+/// The home of `copilot` under Windows below the session folder, named by `COPILOT_HOME` (finding 3 of the review of
+/// 16.12.2026; decision of the orchestrator, 17.12.2026): the folder of the place of its conversation
+/// ([`crate::gespraech_win::ORTE`]), now made at every start of `copilot`, with or without a conversation. Without it `copilot`
+/// reads and writes `<folder of the container>\.copilot`, which stays from start to start of the project and which the container
+/// writes: a `settings.json` there with `statusLine.command`, `hooks` or `bashEnv`, or an `mcp-config.json` with a server, would
+/// run a program at the next start without the gate. alt: only a start with a conversation had this home.
+pub const COPILOT_HEIM: &str = "heim";
+
+/// The files the start makes read-only in [`COPILOT_HEIM`], `(name, text)`, with the texts of the same files under Linux
+/// (`crate::harness::COPILOT_KONFIGSCHUTZ_UNIX`): a `settings.json` without any key, an `mcp-config.json` without a server and an
+/// `lsp-config.json` without a language server. The home lets the container add entries and change what it made, never delete or
+/// rename an entry it did not make (`winsys::eigen_anlegen_mit_schreiber`), so these three files stay as the start wrote them.
+/// copilot itself still writes `config.json`, its logs and `session-state` beside them (contract `start`, "Orte, die der Harness
+/// liest und schreibt"). What copilot 1.0.117 under Windows reads in its home is not measured (contract `start`, OPEN 84).
+pub const COPILOT_HEIM_DATEIEN: [(&str, &str); 3] = [
+    ("settings.json", "{}\n"),
+    ("mcp-config.json", "{\"mcpServers\":{}}\n"),
+    ("lsp-config.json", "{\"lspServers\":{}}\n"),
+];
+
+/// The cache of `copilot` under Windows below the session folder, named by `XDG_CACHE_HOME` (finding 2 (c) of the review of
+/// 16.12.2026; decision of the orchestrator, 17.12.2026): new and empty at every start, so `copilot` extracts its package from
+/// the program checked in this start ([`copilot_fassung_pruefen`]) into `<cache>\copilot\pkg\<platform>\<version>` (contract
+/// `start`, "Paket der Copilot CLI", measured under Linux with 1.0.88) and never runs the extracted folder of an earlier start.
+/// The folder goes with the session folder.
+pub const COPILOT_CACHE: &str = "cache";
+
+/// Step 8, `copilot` under Windows: its home [`COPILOT_HEIM`] in the session folder of `h`, a folder the container writes in
+/// ([`SitzungSystem::schreiber_anlegen`]), the files of [`COPILOT_HEIM_DATEIEN`] in it with the container as their only reader
+/// ([`SitzungSystem::leser_anlegen`]), then its cache [`COPILOT_CACHE`], a folder the container writes in. Every other harness:
+/// nothing.
+///
+/// # Errors
+/// 70 `lauf.intern` when an entry cannot be made; the caller removes what was made ([`raeumen`]).
+fn copilot_heim_anlegen<S: SitzungSystem>(
+    sys: &S,
+    h: &mut Harnessordner,
+    d: &HarnessDateien<'_>,
+) -> Result<(), Fehler> {
+    if d.harness != einschluss::HARNESS_COPILOT {
+        return Ok(());
+    }
+    let sitzung = h.teile[0].clone();
+    let heim = format!(r"{sitzung}\{COPILOT_HEIM}");
+    if !sys.schreiber_anlegen(Path::new(&heim), d.sid) {
+        return Err(Fehler::Intern);
+    }
+    h.teile.push(heim.clone());
+    for (name, inhalt) in COPILOT_HEIM_DATEIEN {
+        let pfad = format!(r"{heim}\{name}");
+        if !sys.leser_anlegen(Path::new(&pfad), d.sid, Some(inhalt.as_bytes())) {
+            return Err(Fehler::Intern);
+        }
+        h.teile.push(pfad);
+    }
+    let cache = format!(r"{sitzung}\{COPILOT_CACHE}");
+    if !sys.schreiber_anlegen(Path::new(&cache), d.sid) {
+        return Err(Fehler::Intern);
+    }
+    h.teile.push(cache);
+    Ok(())
+}
+
+/// The variable of `copilot` that names its home [`COPILOT_HEIM`] (the variable of its place in [`crate::gespraech_win::ORTE`]).
+pub const COPILOT_HEIM_VARIABLE: &str = "COPILOT_HOME";
+
+/// Step 8, `copilot` under Windows: `COPILOT_HOME` on its home [`COPILOT_HEIM`] and `XDG_CACHE_HOME` on its cache
+/// [`COPILOT_CACHE`] in the session folder of `h`, at the end of `umgebung`. With a conversation `COPILOT_HOME` stands already
+/// with the same value (`gespraechsvariable`) and comes in only once. `false` (no start) for `copilot` without a session folder,
+/// with another value or a second entry of `COPILOT_HOME`, or with an `XDG_CACHE_HOME` already set. Every other harness: nothing,
+/// `true`.
+#[must_use]
+pub fn copilot_umgebung(
+    umgebung: &mut Vec<(String, String)>,
+    harness: &str,
+    h: Option<&Harnessordner>,
+) -> bool {
+    if harness != einschluss::HARNESS_COPILOT {
+        return true;
+    }
+    let Some(sitzung) = h.and_then(|h| h.teile.first()) else {
+        return false;
+    };
+    let heim = format!(r"{sitzung}\{COPILOT_HEIM}");
+    let da: Vec<&str> = umgebung
+        .iter()
+        .filter(|(n, _)| n == COPILOT_HEIM_VARIABLE)
+        .map(|(_, w)| w.as_str())
+        .collect();
+    let neu = match da.as_slice() {
+        [] => true,
+        [w] if *w == heim => false,
+        _ => return false,
+    };
+    if umgebung.iter().any(|(n, _)| n == "XDG_CACHE_HOME") {
+        return false;
+    }
+    if neu {
+        umgebung.push((COPILOT_HEIM_VARIABLE.to_owned(), heim));
+    }
+    umgebung.push((
+        "XDG_CACHE_HOME".to_owned(),
+        format!(r"{sitzung}\{COPILOT_CACHE}"),
+    ));
+    true
+}
+
+/// [`raeumen`] for a start that made a session folder.
+fn raeumen_wenn<S: SitzungSystem>(sys: &S, h: Option<&Harnessordner>) {
+    if let Some(h) = h {
+        raeumen(sys, h);
+    }
+}
+
+/// The variable that names the place of the conversation to the harness ([`crate::gespraech_win::Ort::variable`]), `None` without a
+/// conversation.
+fn gespraechsvariable(e: &Eingabe<'_>, h: Option<&Harnessordner>) -> Option<(String, String)> {
+    let (ort, h) = (e.gespraech?.ort, h?);
+    Some((
+        ort.variable.to_owned(),
+        format!(r"{}\{}", h.teile[0], ort.ordner),
+    ))
 }
 
 /// Step 8, the folder of the files of a harness under Windows (contract 1, "pi unter Windows: Anbieterdatei und
@@ -483,6 +877,7 @@ pub fn harnessordner_anlegen<S: SitzungSystem>(
         konfig: konfig.clone(),
         teile: vec![sitzung],
         halter: std::cell::RefCell::new(halter),
+        gespraech: Vec::new(),
     };
     if ohne_halter {
         raeumen(sys, &h);
@@ -502,6 +897,8 @@ pub fn harnessordner_anlegen<S: SitzungSystem>(
         let schutz_dateien = schutz
             .into_iter()
             .flat_map(|s| s.dateien.iter())
+            // a file the start itself gives keeps its text
+            .filter(|(name, ..)| !d.dateien.iter().any(|(eigen, _)| eigen == name))
             .map(|(name, _, inhalt)| (*name, Some(inhalt.as_bytes())));
         let platzhalter = schutz
             .into_iter()
@@ -544,6 +941,8 @@ pub fn harnessordner_anlegen<S: SitzungSystem>(
             }
             h.teile.push(pfad);
         }
+        copilot_heim_anlegen(sys, &mut h, d)?;
+        gespraechsplatz_anlegen(sys, &mut h, d)?;
         // `konfig` is a folder of the person, not of the installation: written like the work folder, never checked like a
         // program folder (decision of the orchestrator, 11.12.2026)
         let programme: Vec<&Path> = d.programmordner.iter().map(Path::new).collect();
@@ -646,6 +1045,36 @@ pub fn opencode_cache_pruefen<S: SitzungSystem>(
     Ok(())
 }
 
+/// The folder of versions of `copilot` in the folder of the container, `<folder of the container>\.copilot\pkg`: there
+/// `copilot` without `COPILOT_HOME` finds a newer version of itself and runs its `index.js` when its automatic update is on
+/// (contract `start`, "Konfigurationsorte von copilot", measured under Linux with 1.0.116).
+#[must_use]
+pub fn copilot_pkg(container: &str) -> String {
+    format!(r"{container}\.copilot\pkg")
+}
+
+/// Step 8, the folder of versions of `copilot` under Windows (finding 2 (b) of the review of 16.12.2026; decision of the
+/// orchestrator, 17.12.2026), built as [`opencode_cache_pruefen`]: the folder of the container stays from start to start of the
+/// project, and the container writes in it, so an earlier run could leave a complete other version at [`copilot_pkg`]. A start
+/// of `copilot` ends unless that folder is missing or empty ([`SitzungSystem::leer_oder_fehlt`]), as a second layer beside
+/// `COPILOT_AUTO_UPDATE=false` and the home of the session ([`COPILOT_HEIM`]). Other harnesses are not checked.
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` (`schritt=8.harness`; `fehler.rs` has no step of its own for copilot) when the folder is neither
+/// missing nor empty, or cannot be read (fail closed).
+pub fn copilot_pkg_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    container: &str,
+) -> Result<(), Fehler> {
+    if harness == einschluss::HARNESS_COPILOT
+        && !sys.leer_oder_fehlt(Path::new(&copilot_pkg(container)))
+    {
+        return Err(Fehler::HarnessFehlt.im_schritt(Schritt::Harness));
+    }
+    Ok(())
+}
+
 /// Step 6d, the grants, after `projekt_neu` and the profile: first the folders (`arbeitsordner`, the final path of step 5,
 /// and the program folders of the enclosure file), then window station and desktop. The window grant never comes without
 /// the folder grants.
@@ -691,6 +1120,11 @@ pub struct Eingabe<'a> {
     pub denkt: bool,
     /// The randomness of the mark of loading of `pi` (32 lower-case hex characters), drawn apart from that of the search pipe.
     pub marke: Option<&'a str>,
+    /// The state of the company default of step 4b, if it was loaded ([`crate::ziele::admin::Firmenstand::Da`]): the price of
+    /// the local route for the cost options of the model path (contract `modellweg`, section 8a). `None` otherwise.
+    pub firma: Option<&'a regelebenen::Stand>,
+    /// The conversation of the start ([`crate::gespraech_win::wahl`]); `None` for a start without a key.
+    pub gespraech: Option<&'a crate::gespraech_win::Wahl>,
 }
 
 /// `pi`: the mark of loading of the shell of its gate ([`super::uebergabe::Marke`]) in the temp folder `<container>\Temp`
@@ -741,8 +1175,9 @@ pub struct Gestartet<H, M> {
     /// `pi`: the mark of loading of the shell of its gate ([`pi_marke`]), for which the start waits after the start of the
     /// starter.
     pub marke: Option<super::uebergabe::Marke>,
-    /// `opencode`: its program, open since its check ([`opencode_fassung_pruefen`]); the start holds it while the starter runs.
-    pub opencode_programm: Option<Programmgriff>,
+    /// `opencode` and `copilot`: its program, open since its check ([`opencode_fassung_pruefen`], [`copilot_fassung_pruefen`]);
+    /// the start holds it while the starter runs. alt: field `opencode_programm`, for `opencode` only.
+    pub programm_griff: Option<Programmgriff>,
 }
 
 /// Step 7b: the model path of a local route ([`super::modellweg::modellweg_starten`]) or the exit of a cloud route
@@ -786,6 +1221,8 @@ where
                         .get(e.route.schluessel())
                         .map(std::path::PathBuf::as_path),
                     schein,
+                    firma: e.firma,
+                    projekt: start.projekt(),
                 },
             )?;
             (h, port, None)
@@ -819,12 +1256,15 @@ where
 /// [`super::modellweg::schein_ziehen`], [`super::modellweg::modellweg_starten`] and [`super::modellweg::ausgang_starten`] (69
 /// `lauf.einschluss_fehlt`, also for a route of another kind and when the copy of the CA cannot be made in step 8); in step 8
 /// 69 `lauf.harness_fehlt` for a harness without a program in the configuration or without a form under Windows or without its
-/// search tool ([`such_mcp_pruefen`]), for `pi` also without its gate ([`pi_gate_pruefen`]), for `opencode` with another
-/// program than that of its fixed sum ([`opencode_fassung_pruefen`], `schritt=8.opencode_fassung`); 69 `lauf.einschluss_fehlt` when
+/// search tool ([`such_mcp_pruefen`]), for `pi` and `opencode` also without its gate ([`pi_gate_pruefen`], [`opencode_gate_pruefen`]), for `opencode` with another
+/// program than that of its fixed sum ([`opencode_fassung_pruefen`], `schritt=8.opencode_fassung`), for `copilot` without an entered sum
+/// or with another program than that of its fixed sum ([`copilot_fassung_pruefen`], `schritt=8.harness`) or with an entry in its
+/// folder of versions in the folder of the container ([`copilot_pkg_pruefen`], `schritt=8.harness`); 69 `lauf.einschluss_fehlt` when
 /// the places of the system cannot be read or the home of `opencode` holds a `.opencode` ([`opencode_heim_pruefen`]) or `pi`
 /// has no randomness for its mark ([`pi_marke`]) or the own program path has no product folder (the folder
-/// `lib\rg` at the front of `PATH`, [`super::uebergabe::rg_ordner`]); for `pi` and `opencode` the codes of [`harnessordner_anlegen`]
-/// (73 `lauf.sitzung_belegt`, 69 `lauf.einschluss_fehlt`, 70 `lauf.intern`).
+/// `lib\rg` at the front of `PATH`, [`super::uebergabe::rg_ordner`]); for `pi`, `opencode` and `copilot` the codes of
+/// [`harnessordner_anlegen`] (73 `lauf.sitzung_belegt`, 69 `lauf.einschluss_fehlt`, 70 `lauf.intern`; alt: "for `pi` and
+/// `opencode`").
 pub fn schritte_7a_bis_8<S>(
     sys: &S,
     e: &Eingabe<'_>,
@@ -872,7 +1312,7 @@ where
                 reste,
                 harnessordner: s8.harnessordner,
                 marke: s8.marke,
-                opencode_programm: s8.opencode_programm,
+                programm_griff: s8.programm_griff,
             })
         }
         Err(fehler) => {
@@ -893,12 +1333,35 @@ struct Schritt8 {
     umgebung: Vec<(String, String)>,
     /// The path of the copy of the CA certificate for the harness of a cloud route.
     ca_kopie: Option<String>,
-    /// `pi` and `opencode`: the session folder with their files.
+    /// `pi`, `opencode` and `copilot`: the session folder with their files (alt: "`pi` and `opencode`").
     harnessordner: Option<Harnessordner>,
     /// `pi`: the mark of loading of the shell of its gate.
     marke: Option<super::uebergabe::Marke>,
-    /// `opencode`: its program, open since its check.
-    opencode_programm: Option<Programmgriff>,
+    /// `opencode` and `copilot`: its program, open since its check.
+    programm_griff: Option<Programmgriff>,
+}
+
+/// Step 8, the program of the harness `harness` from the configuration `programme`, and for `opencode` and `copilot` its fixed
+/// sum, checked on the handle that stays open up to the end of the start (each check is for its own harness only, so at most one
+/// handle comes back).
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` (`schritt=8.harness`) without a program for the harness; the codes of [`opencode_fassung_pruefen`] and
+/// [`copilot_fassung_pruefen`].
+fn programm_pruefen<'k, S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    programme: &'k std::collections::BTreeMap<String, std::path::PathBuf>,
+) -> Result<(&'k Path, Option<Programmgriff>), Fehler> {
+    let programm = programme
+        .get(harness)
+        .map(std::path::PathBuf::as_path)
+        .ok_or_else(|| Fehler::HarnessFehlt.im_schritt(Schritt::Harness))?;
+    let griff = match opencode_fassung_pruefen(sys, harness, programm)? {
+        Some(griff) => Some(griff),
+        None => copilot_fassung_pruefen(sys, harness, programm)?,
+    };
+    Ok((programm, griff))
 }
 
 /// Step 8: the argv of the agent and of the starter and the environment with the session port `port` of the model path and the
@@ -924,18 +1387,15 @@ where
     let k = e.konfig;
     // the match at each start, for every harness, first in step 8 (decision of the orchestrator, 13.12.2026): the folders of
     // ended starts go before any check of step 8, so a start refused there clears them too
-    verwaiste_raeumen(sys, &k.sitzungen);
+    verwaiste_raeumen(sys, &k.sitzungen, &k.gespraeche);
     let harness = start.harness();
     let effort = start::effort(start, e.einst);
     such_mcp_pruefen(sys, harness, &k.programme.such_mcp)?;
     let recall = pi_gate_pruefen(sys, harness, &k.programme.kind)?;
+    // the gate of opencode: its shell as plugin, checked before any file (decision of the orchestrator, 16.12.2026)
+    let plugin = opencode_gate_pruefen(sys, harness, &k.programme.kind)?;
     let pi_konfig = pi_konfig(harness, &k.sitzungen, start.sitzung())?;
-    let programm = k
-        .harness
-        .get(harness)
-        .ok_or_else(|| Fehler::HarnessFehlt.im_schritt(Schritt::Harness))?;
-    // the program of opencode: its fixed sum, checked on the handle that stays open up to the end of the start
-    let opencode_programm = opencode_fassung_pruefen(sys, harness, programm)?;
+    let (programm, programm_griff) = programm_pruefen(sys, harness, &k.harness)?;
     let agent = super::uebergabe::agent_argv(&super::uebergabe::Agent {
         harness,
         programm,
@@ -944,6 +1404,7 @@ where
         effort,
         recall,
         konfig: pi_konfig.as_deref(),
+        sitzung: e.gespraech.map_or(&[], |g| g.optionen.as_slice()),
     })
     .ok_or_else(|| Fehler::HarnessFehlt.im_schritt(Schritt::Harness))?;
     let plaetze = sys
@@ -951,6 +1412,7 @@ where
         .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Plaetze))?;
     opencode_heim_pruefen(sys, harness, &plaetze.container)?;
     opencode_cache_pruefen(sys, harness, &plaetze.container)?;
+    copilot_pkg_pruefen(sys, harness, &plaetze.container)?;
     let marke = pi_marke(harness, e.marke, &plaetze.container, start.sitzung())?;
     // the exit of a cloud route: the copy of its CA for the harness, readable by the container, and the proxy on its port; the
     // copy is made last
@@ -966,6 +1428,11 @@ where
     let rg = super::uebergabe::rg_ordner(&plaetze.programm)
         .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Plaetze))?;
     let harnessordner = harness_dateien(sys, e, port, &such)?;
+    let konfig = harnessordner.as_ref().map(|h| h.konfig.as_str());
+    if let Err(fehler) = pi_bunfig_pruefen(sys, harness, &k.programme.kind, konfig) {
+        raeumen_wenn(sys, harnessordner.as_ref());
+        return Err(fehler);
+    }
     let umgebung = super::uebergabe::umgebung(
         harness,
         &super::uebergabe::Orte {
@@ -978,20 +1445,24 @@ where
         port,
         start.modell(),
         effort,
-        harnessordner.as_ref().map(|h| h.konfig.as_str()),
+        konfig,
         Some(&such),
         schein,
         ausgang.as_ref(),
     );
-    let Some(mut umgebung) = umgebung else {
-        if let Some(h) = &harnessordner {
-            raeumen(sys, h);
+    // the place of the conversation; for copilot its home and its cache in the session folder (findings 2 (c) and 3 of the
+    // review of 16.12.2026)
+    let umgebung = umgebung.and_then(|mut u| {
+        if let Some(url) = &plugin {
+            u = opencode_plugin_setzen(u, url)?;
         }
+        u.extend(gespraechsvariable(e, harnessordner.as_ref()));
+        copilot_umgebung(&mut u, harness, harnessordner.as_ref()).then_some(u)
+    });
+    let Some(umgebung) = umgebung else {
+        raeumen_wenn(sys, harnessordner.as_ref());
         return Err(Fehler::HarnessFehlt.im_schritt(Schritt::Harness));
     };
-    if let Some(m) = &marke {
-        umgebung.push((super::uebergabe::MARKE_VARIABLE.to_owned(), m.wert.clone()));
-    }
     // the field `<ordner>` of the form `geerbt` is the folder key of step 6b (64 lower-case hex characters); the starter refuses a
     // path with exit 64 `wb-dienst: Starter: Aufruf` (measured in the VM on 13.12.2026 with the path of the working folder)
     let argv = super::uebergabe::starter_argv(
@@ -1011,9 +1482,7 @@ where
             z,
         )
     {
-        if let Some(h) = &harnessordner {
-            raeumen(sys, h);
-        }
+        raeumen_wenn(sys, harnessordner.as_ref());
         return Err(fehler);
     }
     Ok(Schritt8 {
@@ -1022,6 +1491,6 @@ where
         ca_kopie,
         harnessordner,
         marke,
-        opencode_programm,
+        programm_griff,
     })
 }

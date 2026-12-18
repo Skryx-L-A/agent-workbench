@@ -536,7 +536,7 @@ fn the_end_tears_running_answers_down_writes_their_lines_and_deletes_the_socket(
         ]
     }));
     let mut l = Lauf::start(&a.ziel());
-    let mut s = UnixStream::connect(l.socket()).expect("connect");
+    let mut s = gemeinsam::verbinden(&l.socket()).expect("connect");
     s.set_read_timeout(Some(FRIST)).expect("timeout");
     s.write_all(&post(&koerper("x"), "")).expect("send");
     let mut erstes = [0u8; 64];
@@ -578,13 +578,16 @@ fn vorbereitet(
     aufloeser: &Arc<Aufloeser>,
     fristen: Fristen,
 ) -> Result<modellweg::start::Bereit, Startfehler> {
-    vorbereiten(
-        &argv(&w.pfad("m.sock"), ziel, schluessel, &w.protokoll()),
-        rustix::process::getuid().as_raw(),
-        aufloeser,
-        fristen,
-        Box::new(|| gemeinsam::ZEIT),
-    )
+    // the bind of step 7 makes a Unix socket in this process
+    gemeinsam::ohne_erben(|| {
+        vorbereiten(
+            &argv(&w.pfad("m.sock"), ziel, schluessel, &w.protokoll()),
+            rustix::process::getuid().as_raw(),
+            aufloeser,
+            fristen,
+            Box::new(|| gemeinsam::ZEIT),
+        )
+    })
 }
 
 /// The start up to readiness in the library under Windows: the same call without a socket; the session port is bound in
@@ -734,13 +737,15 @@ fn the_steps_before_readiness() {
         &w.protokoll(),
     );
     let nie = |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> { Err(io::Error::other("no")) };
-    let f = vorbereiten(
-        &a,
-        rustix::process::getuid().as_raw(),
-        &modellweg::ziel::geteilt(nie),
-        FRISTEN,
-        Box::new(|| 0),
-    )
+    let f = gemeinsam::ohne_erben(|| {
+        vorbereiten(
+            &a,
+            rustix::process::getuid().as_raw(),
+            &modellweg::ziel::geteilt(nie),
+            FRISTEN,
+            Box::new(|| 0),
+        )
+    })
     .err();
     assert_eq!(f, Some(Startfehler::ZielUnaufloesbar));
     assert!(!socket.exists());
@@ -1738,19 +1743,21 @@ fn a_child_before_the_ready_line_ends_the_start() {
     };
     let gefragt = std::cell::Cell::new(0);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let ergebnis = modellweg::start::starten_mit(
-        &a,
-        rustix::process::getuid().as_raw(),
-        &modellweg::ziel::geteilt(aufloeser),
-        FRISTEN,
-        Box::new(|| gemeinsam::ZEIT),
-        &mut out,
-        &mut err,
-        || {
-            gefragt.set(gefragt.get() + 1);
-            Err(Startfehler::KindVerboten)
-        },
-    );
+    let ergebnis = gemeinsam::ohne_erben(|| {
+        modellweg::start::starten_mit(
+            &a,
+            rustix::process::getuid().as_raw(),
+            &modellweg::ziel::geteilt(aufloeser),
+            FRISTEN,
+            Box::new(|| gemeinsam::ZEIT),
+            &mut out,
+            &mut err,
+            || {
+                gefragt.set(gefragt.get() + 1);
+                Err(Startfehler::KindVerboten)
+            },
+        )
+    });
     assert_eq!(ergebnis.err(), Some(70));
     assert_eq!(gefragt.get(), 1);
     assert_eq!(out, b"");
@@ -1767,16 +1774,18 @@ fn a_child_before_the_ready_line_ends_the_start() {
         &w.protokoll(),
     );
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let ergebnis = modellweg::start::starten_mit(
-        &a,
-        rustix::process::getuid().as_raw(),
-        &modellweg::ziel::geteilt(aufloeser),
-        FRISTEN,
-        Box::new(|| gemeinsam::ZEIT),
-        &mut out,
-        &mut err,
-        || Ok(()),
-    );
+    let ergebnis = gemeinsam::ohne_erben(|| {
+        modellweg::start::starten_mit(
+            &a,
+            rustix::process::getuid().as_raw(),
+            &modellweg::ziel::geteilt(aufloeser),
+            FRISTEN,
+            Box::new(|| gemeinsam::ZEIT),
+            &mut out,
+            &mut err,
+            || Ok(()),
+        )
+    });
     assert!(ergebnis.is_ok());
     assert_eq!(out, b"{\"bereit\":true}\n");
     assert_eq!(err, b"");
@@ -1806,16 +1815,18 @@ fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
             Ok(antwort.clone())
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let ergebnis = modellweg::start::starten_mit(
-            &a,
-            rustix::process::getuid().as_raw(),
-            &modellweg::ziel::geteilt(aufloeser),
-            FRISTEN,
-            Box::new(|| gemeinsam::ZEIT),
-            &mut out,
-            &mut err,
-            || Ok(()),
-        );
+        let ergebnis = gemeinsam::ohne_erben(|| {
+            modellweg::start::starten_mit(
+                &a,
+                rustix::process::getuid().as_raw(),
+                &modellweg::ziel::geteilt(aufloeser),
+                FRISTEN,
+                Box::new(|| gemeinsam::ZEIT),
+                &mut out,
+                &mut err,
+                || Ok(()),
+            )
+        });
         (ergebnis.err(), out, err, w.pfad("m.sock").exists())
     };
     let privat: SocketAddr = "10.0.0.1:443".parse().expect("addr");

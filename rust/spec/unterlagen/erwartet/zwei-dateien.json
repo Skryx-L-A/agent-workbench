@@ -1,0 +1,8 @@
+{
+  "exit": 1,
+  "ausgabe": [
+    "unterlagen.aussage_ohne_kennung a.md:1 schützt",
+    "unterlagen.aussage_ohne_kennung b.md:1 schützt",
+    "aussagen_ohne_kennung=2 kennungen_ohne_gruen=0 alte_namen=0"
+  ]
+}

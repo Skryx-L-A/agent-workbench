@@ -11,22 +11,32 @@ use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
+use crate::antrag::{self, Antraege};
 use crate::helfer::{self, Ergebnis, Orte};
 use crate::konten::Konten;
 use crate::lesen::{self, FRIST};
 use crate::partner;
 use crate::sys::Dateien;
 
-/// Serves the accepted `strom` and returns the outcome for the journal line.
-pub fn bedienen<D: Dateien, K: Konten>(
+/// Serves the accepted `strom` without open requests and with the system clock ([`bedienen_mit`] with a store that ends with
+/// the call) and returns the outcome for the journal line.
+pub fn bedienen<D: Dateien, K: Konten>(strom: UnixStream, orte: &Orte, d: &D, k: &K) -> Ergebnis {
+    bedienen_mit(strom, orte, d, k, &mut Antraege::neu(0), antrag::jetzt_ms)
+}
+
+/// Serves the accepted `strom` with the open requests `antraege` of the helper and the clock `uhr` (ms since 1970) and returns
+/// the outcome for the journal line.
+pub fn bedienen_mit<D: Dateien, K: Konten, U: Fn() -> u64>(
     mut strom: UnixStream,
     orte: &Orte,
     d: &D,
     k: &K,
+    antraege: &mut Antraege,
+    uhr: U,
 ) -> Ergebnis {
     let frist = Instant::now() + FRIST;
     let p = partner::messen(&strom);
-    let erg = helfer::bearbeiten(orte, d, k, p, || {
+    let erg = helfer::bearbeiten_mit(orte, d, k, p, antraege, uhr, || {
         lesen::anfrage_lesen(&mut strom, frist, Instant::now)
     });
     let _ = strom.set_write_timeout(Some(FRIST));

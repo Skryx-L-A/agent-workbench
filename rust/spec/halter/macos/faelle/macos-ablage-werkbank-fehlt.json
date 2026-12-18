@@ -1,0 +1,18 @@
+{
+ "beschreibung": "Ordner werkbank fehlt",
+ "eintraege": {
+  "/private/var/db": {
+   "gid": 0,
+   "modus": "0755",
+   "typ": "ordner",
+   "uid": 0
+  }
+ },
+ "form": "ablage",
+ "halter_gid": 470,
+ "halter_uid": 470,
+ "konten": [
+  501,
+  502
+ ]
+}

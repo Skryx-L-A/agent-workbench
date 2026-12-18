@@ -1,0 +1,114 @@
+{
+ "beschreibung": "Ein Mensch stimmt einmal zu: Hookpfad und Zustimmung zu refs/agenten/ stehen in der config, ein zweiter Aufruf aendert nichts; ohne den Schalter nennt der Befehl nur, was fehlt",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "umstellung",
+ "stufe": "et.umstellung_lage",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.umstellung_lage"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [
+  "Hookordner mit pre-push, pre-commit und hook.json; hook.json nennt ein anderes Konto als der Laeufer (ausser mit konto_selbst)",
+  "Inhalt von lauf.json mit ausfuhrtor.hookordner auf den Hookordner; der Laeufer gibt ihn der Bibliothek, nicht dem Programm",
+  "Repo {wurzel}/repo mit einem Commit auf main und .git/config mit Modus 0644 und .git mit 0755, veraendert nach dem Feld lage",
+  "Nach jedem Schritt: keine Datei ausser .git/config geaendert, kein Wegwerf-Ordner uebrig",
+  "Ohne den Schalter und nach jeder Ablehnung: .git/config mit Bytes und Modus und der Modus von .git unveraendert",
+  "Nach rc 0 mit dem Schalter: nur die zwei Schluessel neu, config mit Modus 0644, .git mit 0755, einrichtung-pruefen endet mit 0"
+ ],
+ "schritte": [
+  {
+   "name": "einrichten"
+  },
+  {
+   "name": "nochmal",
+   "vorlauf": [
+    [
+     "einrichtung-umstellen",
+     "--hookordner",
+     "{hookordner}",
+     "--repo",
+     "{repo}",
+     "--hookpfad-setzen"
+    ]
+   ]
+  },
+  {
+   "name": "ohne-schalter",
+   "aufruf": [
+    "einrichtung-umstellen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}"
+   ]
+  },
+  {
+   "name": "nachholen",
+   "vorlauf": [
+    [
+     "einrichtung-umstellen",
+     "--hookordner",
+     "{hookordner}",
+     "--repo",
+     "{repo}"
+    ]
+   ]
+  },
+  {
+   "name": "ohne-schalter-fertig",
+   "vorlauf": [
+    [
+     "einrichtung-umstellen",
+     "--hookordner",
+     "{hookordner}",
+     "--repo",
+     "{repo}",
+     "--hookpfad-setzen"
+    ]
+   ],
+   "aufruf": [
+    "einrichtung-umstellen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}"
+   ]
+  },
+  {
+   "name": "verknuepft",
+   "lage": "verknuepft",
+   "aufbau_schritt": [
+    "--repo nennt den verknuepften Worktree {wurzel}/zweig; geschrieben wird die gemeinsame config"
+   ]
+  },
+  {
+   "name": "kein-repo",
+   "lage": "kein-repo",
+   "aufbau_schritt": [
+    "{wurzel}/repo ist ein Ordner ohne git"
+   ]
+  },
+  {
+   "name": "repo-fehlt",
+   "aufruf": [
+    "einrichtung-umstellen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{wurzel}/fehlt",
+    "--hookpfad-setzen"
+   ]
+  }
+ ]
+}

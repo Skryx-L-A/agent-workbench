@@ -1,0 +1,24 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "plan",
+    "<vault>",
+    "--vorgabe",
+    "<vorgabe>",
+    "--klassen",
+    "<klassen>"
+   ],
+   "befund": {
+    "art": "kopf-unlesbar",
+    "rel": "projekte/garten/kaputt.md"
+   },
+   "exit": 0,
+   "vorher": "kaputt-anlegen",
+   "zustand": {
+    "vault": "wie-vorher"
+   }
+  }
+ ]
+}

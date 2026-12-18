@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_aufbau: Repo des Agenten nicht einrichtbar\nlauf.git_aufbau grund=config_rechte\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /srv/beispiel/ausfuhrtor/hooks --repo /srv/beispiel/person --hookpfad-setzen",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
+}

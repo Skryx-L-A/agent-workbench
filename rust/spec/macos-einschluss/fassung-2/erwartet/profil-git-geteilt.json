@@ -1,0 +1,14 @@
+{
+ "fassung": 2,
+ "gueltig": true,
+ "enthaelt": [
+  "(allow file-read* file-write* (subpath \"/Users/beispiel/Projekte/projekt\") (subpath \"/Users/beispiel/Library/Application Support/werkbank/heime/s-1\"))\n(allow file-read* (subpath \"/Users/beispiel/Code/repo/.git/objects\"))\n(allow file-read-metadata (literal \"/Users/beispiel/Code/repo\") (literal \"/Users/beispiel/Code/repo/.git\"))\n(allow network-outbound "
+ ],
+ "enthaelt_nicht": [
+  "(subpath \"/Users/beispiel/Code/repo\")",
+  "(subpath \"/Users/beispiel/Code/repo/.git\")",
+  "file-write* (subpath \"/Users/beispiel/Code/repo",
+  "/private/var/db/werkbank/dienst/501/zustand",
+  "/Library/Application Support/Werkbank/hooks"
+ ]
+}

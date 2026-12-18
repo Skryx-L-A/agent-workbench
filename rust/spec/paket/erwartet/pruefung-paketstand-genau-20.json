@@ -22,6 +22,7 @@
   "pruef.paketstand_datei_fehlt: Die Datei daten/d17.bin fehlt.",
   "pruef.paketstand_datei_fehlt: Die Datei daten/d18.bin fehlt.",
   "pruef.paketstand_datei_fehlt: Die Datei daten/d19.bin fehlt.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 20 Befunde."
  ]
 }

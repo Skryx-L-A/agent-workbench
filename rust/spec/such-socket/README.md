@@ -264,7 +264,10 @@ schreibt der Prozess die Zeile nicht.
 
 ## Nicht in diesem Vertrag
 
-- Keine LLM-Sortierung. Sie kommt später hinter das Tor (A138).
+- Keine LLM-Sortierung im Such-Prozess. Seit dem Nachtrag vom 18.12.2026 ordnet `braind` die ersten Treffer hinter seinen
+  Toren durch eine Route der Registry neu (Vertrag `braind`, Abschnitt 9.1, A138; Option `llm_sortierung` in Vertrag 2,
+  Vorgabe aus). Der Such-Prozess und dieses Protokoll ändern sich dadurch nicht. alt: „Keine LLM-Sortierung. Sie kommt
+  später hinter das Tor (A138).“
 - Kein Schreiben in den Vault. Das Schreibtor folgt nach dem Durchstich.
 - Unter Linux keine Prüfung des Peers am Socket. Wer verbinden darf, regeln der Ordner des Sockets und seine Rechte. Eine
   zusätzliche Prüfung der Kennung des Peers (etwa `SO_PEERCRED`) kann später folgen. Unter macOS prüft der Prozess die
@@ -513,6 +516,12 @@ Restpunkte (22.11.; Projektentscheid, 22.11.2026):
 - **`such-mcp` unter Windows** prüft Aufruf und Pipe-Namen nach dem Nachtrag, Abschnitt 6 (`--socket <pipe>` Pflicht,
   sonst Exit 64). Es fragt die Suche noch nicht und antwortet mit „Suche nicht erreichbar“ und `isError: true`, bis
   `peerkanal` die eigene Kennung des Prozesses nennt (fail closed).
+
+## Nachtrag 16.12.2026: Anfrage des Dienstes
+
+Die Betriebsart Dienst (`--dienst braind`, `--kunde`) steht in `dienst/README.md`: ein Such-Prozess je Stufe für den Dienst
+`braind`, mit `klasse`, `kunde` und `space` je Treffer und je Nachfolger, nur für den Peer, der den Prozess gestartet hat.
+Ohne `--dienst` ändert der Nachtrag nichts an diesem Vertrag und an seinen Fällen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

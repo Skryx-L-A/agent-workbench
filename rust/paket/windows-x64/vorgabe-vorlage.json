@@ -38,6 +38,10 @@
       {
        "methode": "GET",
        "pfad": "/agents/swe/internal/memory/v0/enabled"
+      },
+      {
+       "methode": "GET",
+       "pfad": "/meta"
       }
      ]
     },
@@ -54,6 +58,10 @@
       {
        "methode": "POST",
        "pfad": "/chat/completions"
+      },
+      {
+       "methode": "GET",
+       "pfad": "/meta"
       }
      ]
     },
@@ -94,6 +102,10 @@
       {
        "methode": "POST",
        "pfad": "/chat/completions"
+      },
+      {
+       "methode": "GET",
+       "pfad": "/meta"
       }
      ]
     },

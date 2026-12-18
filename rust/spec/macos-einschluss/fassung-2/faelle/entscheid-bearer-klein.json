@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "Authorization ohne das Wort Bearer",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": true,
+  "kennung": 0,
+  "gegen": 1,
+  "dauer_ms": 3
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

@@ -1,0 +1,154 @@
+{
+ "name": "d5-ein-kunde-drei-klassen",
+ "regeln": [
+  "D5",
+  "D6"
+ ],
+ "beschreibung": "Drei Klassen und eine fehlende Klasse desselben Kunden entscheiden gleich: alle gelten als höchste Klasse.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "c-oeff",
+    "art": "cloud",
+    "klasse": "oeffentlich"
+   },
+   {
+    "schluessel": "l-intern",
+    "art": "lokal",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "l-kd",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "c-kd",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "c-oeff",
+     "l-intern",
+     "l-kd",
+     "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "l-kd",
+     "l-intern"
+    ],
+    "verboten": [
+     "l-intern"
+    ]
+   }
+  ],
+  "vorgabestufe": "intern",
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "c-kd",
+     "kunde": "k-a"
+    }
+   ]
+  }
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "l-intern",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "l-kd",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "c-oeff",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "l-intern",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "l-kd",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "c-oeff",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-intern",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-kd",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "c-oeff",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "l-intern",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "l-kd",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "c-oeff",
+   "kunde": "k-a"
+  }
+ ]
+}

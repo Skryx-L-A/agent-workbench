@@ -522,5 +522,15 @@ def main():
     print(f"{len(FAELLE)} Fälle geschrieben")
 
 
-if __name__ == "__main__":
+def mit_fassung2():
+    """Fassung 1, danach Fassung 2 (fassung-2/bau-faelle.py, Nachtrag 04.12.2026)."""
+    import importlib.util
     main()
+    spec = importlib.util.spec_from_file_location("einschluss_bau_fassung2", HIER / "fassung-2" / "bau-faelle.py")
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    modul.main()
+
+
+if __name__ == "__main__":
+    mit_fassung2()

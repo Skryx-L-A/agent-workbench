@@ -32,12 +32,14 @@ const MARKE_FD_ZAHL: usize = einschluss::MARKE_FD.unsigned_abs() as usize;
 
 /// The reserved descriptor 3, if it was the lowest free number at the start, the reserved descriptor 5 of the
 /// lifeline ([`Platz::leine_reservieren`]), in the test build only the reserved descriptors of the data files
-/// ([`Platz::daten_reservieren`]), and the reserved descriptor of the channel of the mark ([`Platz::marke_reservieren`]).
+/// ([`Platz::daten_reservieren`]), the reserved descriptor of the channel of the mark ([`Platz::marke_reservieren`]),
+/// and in the test build only the reserved descriptor of the list of the tool cell ([`Platz::zelle_reservieren`]).
 #[derive(Debug)]
 pub struct Platz(
     Option<OwnedFd>,
     Option<OwnedFd>,
     Vec<OwnedFd>,
+    Option<OwnedFd>,
     Option<OwnedFd>,
 );
 
@@ -61,12 +63,16 @@ impl Platz {
             None,
             Vec::new(),
             None,
+            None,
         );
         platz.leine_reservieren();
         if cfg!(feature = "pruefbau") {
             platz.daten_reservieren();
         }
         platz.marke_reservieren();
+        if cfg!(feature = "pruefbau") {
+            platz.zelle_reservieren();
+        }
         platz
     }
 
@@ -144,6 +150,33 @@ impl Platz {
         }
     }
 
+    /// The test build only: reserves the descriptor of the list of the tool cell ([`einschluss::profil_zelle::ZELLE_FD`],
+    /// right above the channel of the mark) like the data files: `/dev/null` (close-on-exec), the lower numbers on the way
+    /// closed again, given free with them ([`Platz::daten_freigeben`]). Part of [`Platz::reservieren`], after the mark.
+    /// No count bounds the loop: each held filler takes the lowest free number, so the numbers rise and the loop ends at
+    /// the goal or above it.
+    fn zelle_reservieren(&mut self) {
+        let ziel = einschluss::profil_zelle::ZELLE_FD;
+        let mut fueller = Vec::new();
+        loop {
+            let Ok(fd) = rustix::fs::open(
+                "/dev/null",
+                rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            ) else {
+                break;
+            };
+            match fd.as_raw_fd().cmp(&ziel) {
+                std::cmp::Ordering::Less => fueller.push(fd),
+                std::cmp::Ordering::Equal => {
+                    self.4 = Some(fd);
+                    break;
+                }
+                std::cmp::Ordering::Greater => break,
+            }
+        }
+    }
+
     /// Lays the channel of the mark for the pre-run: a new pipe (both ends close-on-exec), the one-time value `wert`
     /// written into it and its write end closed at once, its read end laid over [`einschluss::MARKE_FD`] without
     /// close-on-exec. A read after the 32 bytes gives 0 bytes and never blocks.
@@ -182,6 +215,7 @@ impl Platz {
     /// (`einschluss::Profil::daten_legen`).
     pub fn daten_freigeben(&mut self) {
         self.2.clear();
+        self.4 = None;
     }
 
     /// Whether descriptor 5 is held for the lifeline.
@@ -198,6 +232,7 @@ impl Platz {
             .iter()
             .chain(self.2.iter())
             .chain(self.3.iter())
+            .chain(self.4.iter())
             .map(AsRawFd::as_raw_fd)
             .collect()
     }
@@ -337,7 +372,10 @@ fn auf_drei_legen_linux(platz: &mut Platz, text: &[u8]) -> Result<(), Fehler> {
     Ok(())
 }
 
-/// The pre-run of `pi` ([`crate::gate`]): puts `text` on descriptor 3 when there is one (the delivered build), lays the
+pub use crate::git_holen::KurzEnde;
+
+/// A short enclosure beside the start: the pre-run of `pi` ([`crate::gate`]) and the runs of git for the agent
+/// ([`crate::git_holen`]), these without the channel of the mark (`marke` is `None`). Puts `text` on descriptor 3 when there is one (the delivered build), lays the
 /// channel of the mark with the one-time value `marke` ([`Platz::marke_legen`]), makes a lifeline of its own
 /// ([`Platz::leine_legen`]), runs `befehl` as a plain child with closed standard input and output, reads its standard
 /// error and waits at most `frist` ([`crate::paket::lauf_lesen`]), then closes the lifeline and puts close-on-exec back
@@ -348,10 +386,10 @@ fn auf_drei_legen_linux(platz: &mut Platz, text: &[u8]) -> Result<(), Fehler> {
 pub fn vorlauf(
     platz: &mut Platz,
     text: Option<&[u8]>,
-    marke: &str,
+    marke: Option<&str>,
     befehl: std::process::Command,
     frist: std::time::Duration,
-) -> Option<(Option<i32>, Vec<u8>)> {
+) -> KurzEnde {
     #[cfg(not(target_os = "linux"))]
     let ende = {
         let _ = (platz, text, marke, befehl, frist);
@@ -366,20 +404,26 @@ pub fn vorlauf(
 fn vorlauf_linux(
     platz: &mut Platz,
     text: Option<&[u8]>,
-    marke: &str,
+    marke: Option<&str>,
     befehl: std::process::Command,
     frist: std::time::Duration,
-) -> Option<(Option<i32>, Vec<u8>)> {
+) -> KurzEnde {
     if let Some(t) = text {
         auf_drei_legen(platz, t).ok()?;
     }
-    platz.marke_legen(marke).ok()?;
+    if let Some(m) = marke {
+        platz.marke_legen(m).ok()?;
+    }
     let leine = platz.leine_legen().ok()?;
     let ende = crate::paket::lauf_lesen(befehl, frist).ok();
     drop(leine);
     platz.nach_vorlauf().ok()?;
     ende
 }
+
+/// What runs after the end of the harness and before this process ends like it ([`halten`]); descriptor 3 and the lifeline can be
+/// laid again for a short enclosure.
+pub type Danach<'a> = &'a mut dyn FnMut(&mut Platz, Ausgang);
 
 /// Step 8 of the delivered build: starts the starter as the child of this process and stays its parent
 /// ([`halten`]). Returns only when the start failed; otherwise the process ends with the end of the starter.
@@ -391,6 +435,7 @@ pub fn starter_halten(
     meldung: &mut Meldung,
     beschreibung: &einschluss::Beschreibung,
     bekannt: &[u32],
+    danach: Danach,
 ) -> Fehler {
     let text = einschluss::beschreibung_schreiben(beschreibung);
     if let Err(f) = auf_drei_legen(platz, text.as_bytes()) {
@@ -402,6 +447,7 @@ pub fn starter_halten(
         platz,
         meldung,
         bekannt,
+        danach,
     )
 }
 
@@ -411,17 +457,22 @@ pub fn starter_halten(
 #[must_use]
 pub fn bwrap_halten(
     kind: &Path,
-    bwrap: Option<&Path>,
+    (bwrap, zelle): (Option<&Path>, Option<&Path>),
     platz: &mut Platz,
     meldung: &mut Meldung,
     beschreibung: &einschluss::Beschreibung,
     bekannt: &[u32],
+    danach: Danach,
 ) -> Fehler {
     let Ok(mut profil) = einschluss::Profil::bauen(beschreibung) else {
         return Fehler::EinschlussFehlt;
     };
     if let Some(b) = bwrap {
         profil = profil.mit_bwrap(b.to_path_buf());
+    }
+    // the program of the tool cell of the test build (key `zelle`), else the fixed path of the package
+    if let Some(z) = zelle {
+        profil = profil.mit_zelle(z);
     }
     // the reserved places of the data files go free before the check: its test run lays the data files on the same
     // numbers (`einschluss::Profil::vorpruefen`), and so does the start below
@@ -432,10 +483,22 @@ pub fn bwrap_halten(
         Err(_) => return Fehler::EinschlussFehlt,
     }
     // the data files on their descriptors, as the starter lays them; they stay open until the starter has ended
-    let Ok(_daten) = profil.daten_legen() else {
+    let Ok(daten) = profil.daten_legen() else {
         return Fehler::EinschlussFehlt;
     };
-    halten(kind, &profil.befehl(), platz, meldung, bekannt)
+    let mut daten = Some(daten);
+    halten(
+        kind,
+        &profil.befehl(),
+        platz,
+        meldung,
+        bekannt,
+        &mut |platz, ende| {
+            // a short enclosure lays the data files on the same numbers
+            daten.take();
+            danach(platz, ende);
+        },
+    )
 }
 
 /// The signals this process passes on to the starter while it runs (the core service ends a session with SIGHUP and
@@ -507,7 +570,8 @@ pub fn eigene_kinder() -> Vec<u32> {
 /// starter started through the trampoline `kind` (which sets `PR_SET_PDEATHSIG = SIGKILL` for it and compares
 /// `getppid()`, without `setsid`: the starter keeps the terminal and the foreground group). Waits for the starter,
 /// ends every other child that is not in `bekannt` (adopted below the starter) by SIGKILL through a pidfd and waits for
-/// it, then ends with the code of the starter or by its signal ([`enden`]). Returns only when the start failed.
+/// it, runs `danach` and ends once more what is left of it, then ends with the code of the starter or by its signal ([`enden`]).
+/// Returns only when the start failed.
 ///
 /// With a report ([`Meldung`]) the connection lies on descriptor 4 from right before the start of the trampoline
 /// (`--halten-melden`) until right after it; in between this process starts no other child, and no other thread runs
@@ -521,14 +585,15 @@ pub fn halten(
     platz: &mut Platz,
     meldung: &mut Meldung,
     bekannt: &[u32],
+    danach: Danach,
 ) -> Fehler {
     #[cfg(not(target_os = "linux"))]
     let fehler = {
-        let _ = (kind, befehl, platz, meldung, bekannt);
+        let _ = (kind, befehl, platz, meldung, bekannt, danach);
         Fehler::EinschlussFehlt
     };
     #[cfg(target_os = "linux")]
-    let fehler = halten_linux(kind, befehl, platz, meldung, bekannt);
+    let fehler = halten_linux(kind, befehl, platz, meldung, bekannt, danach);
     fehler
 }
 
@@ -539,6 +604,7 @@ fn halten_linux(
     platz: &mut Platz,
     meldung: &mut Meldung,
     bekannt: &[u32],
+    danach: Danach,
 ) -> Fehler {
     use rustix::process::{PidfdFlags, Signal};
     if rustix::process::set_child_subreaper(Some(rustix::process::getpid())).is_err() {
@@ -576,9 +642,12 @@ fn halten_linux(
     };
     // the trampoline holds the connection until its `exec`; the end of the last copy tells the service the starter runs
     meldung.schliessen();
-    // the description and the read end of the lifeline are in the starter now; this process needs neither any more
-    platz.0 = None;
-    platz.1 = None;
+    // the description and the read end of the lifeline are in the starter now; here both numbers stay held without passing on,
+    // for the short enclosure after the harness
+    if platz.nach_vorlauf().is_err() {
+        platz.0 = None;
+        platz.1 = None;
+    }
     let pidfd = i32::try_from(starter.id())
         .ok()
         .and_then(rustix::process::Pid::from_raw)
@@ -607,7 +676,12 @@ fn halten_linux(
     let status = starter.wait();
     fremde_beenden(bekannt);
     match status {
-        Ok(s) => enden(ausgang(s)),
+        Ok(s) => {
+            let ende = ausgang(s);
+            danach(platz, ende);
+            fremde_beenden(bekannt);
+            enden(ende)
+        }
         Err(_) => enden(Ausgang::Code(i32::from(Fehler::Intern.exitcode()))),
     }
 }

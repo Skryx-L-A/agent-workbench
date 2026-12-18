@@ -1,6 +1,6 @@
 {
  "fassung": 2,
- "beschreibung": "Ordner 2750 mit einer anderen Gruppe als ordner_gruppe",
+ "beschreibung": "Ordner 2710 mit einer anderen Gruppe als ordner_gruppe",
  "art": "aussentest",
  "ort": [
   "linux"
@@ -30,7 +30,7 @@
  "client": null,
  "aufbau": [
   "Server läuft unter uid_halter",
-  "ordner gehört uid_halter:g_bruecke mit Modus 2750"
+  "ordner gehört uid_halter:g_bruecke mit Modus 2710"
  ],
  "handlung": [
   "Server::anlegen",

@@ -1,0 +1,125 @@
+{
+ "fall": "schluessel-anlegen",
+ "anforderung": [],
+ "ebene": "fall",
+ "beschreibung": "Der Schlüssel entsteht nur auf ausdrücklichen Befehl und wird nie überschrieben.",
+ "ausgangslage": {
+  "system": "linux",
+  "schluessel": null,
+  "jetzt_ms": 1797000000000,
+  "firmenvorgabe": {
+   "sicherung.ziel": null,
+   "sicherung.aufbewahrung": null
+  },
+  "betrieb": [
+   {
+    "wurzel": "system.firmenvorgabe",
+    "person": null,
+    "pfad": "firmenvorgabe.json",
+    "text": "{\"fassung\":1,\"admins\":[\"anna-test\"],\"leseklassen\":[]}\n"
+   },
+   {
+    "wurzel": "system.halter_geheim",
+    "person": null,
+    "pfad": "test-geheimnis",
+    "text": "G-erfunden-d706a8e1f898fb816a87aea55ec9d624"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "einstellungen.json",
+    "text": "{\"fassung\":2,\"klassen\":[\"intern\"],\"vorgabestufe\":\"intern\"}\n"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "protokoll/vorgabe-2026-12.jsonl",
+    "kette": {
+     "quelle": "vorgabe",
+     "zeilen": 5
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/notiz.md",
+    "text": "# Wartungsfenster\n\nErfundene Notiz fuer den Test.\n"
+   },
+   {
+    "wurzel": "test.datenbank",
+    "person": null,
+    "pfad": "index.sqlite",
+    "sqlite": {
+     "tabelle": "notizen",
+     "zeilen": 250
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/gespraech.json",
+    "text": "{\"fassung\":1,\"nachrichten\":[]}\n"
+   }
+  ],
+  "ausserhalb": [
+   {
+    "ort": "agenten",
+    "person": "anna-test",
+    "pfad": "a-01/notiz.txt",
+    "text": "Arbeitsordner, nie in der Sicherung"
+   },
+   {
+    "ort": "person.daten",
+    "person": "anna-test",
+    "pfad": "sitzungen/s-0001.zielliste.json",
+    "text": "{}"
+   }
+  ]
+ },
+ "schritte": [
+  {
+   "befehl": [
+    "wb",
+    "sichern",
+    "@ziel/lokal"
+   ],
+   "nonce": "67f35c6ffbdc49faafdbd210ff085cd0ceaa4d535b681b59",
+   "erwartet": {
+    "rc": 66,
+    "code": "sich.schluessel_fehlt"
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sicherung",
+    "schluessel",
+    "anlegen"
+   ],
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "modus": "0600",
+    "ordner_modus": "0700",
+    "laenge": 91
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sicherung",
+    "schluessel",
+    "anlegen"
+   ],
+   "erwartet": {
+    "rc": 73,
+    "code": "sich.schluessel_besteht",
+    "datei": "unveraendert"
+   }
+  }
+ ],
+ "gemessen": [
+  "rc je Schritt",
+  "Modus, Länge und Form der Datei"
+ ]
+}

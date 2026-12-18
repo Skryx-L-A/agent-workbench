@@ -384,6 +384,57 @@ pub mod testnaht {
     }
 }
 
+// macOS, second stage (contract addenda of 04.12. and 16.12.2026): the role check over measured values.
+
+pub mod rolle;
+
+/// Unix: the effective uid of the own process (`geteuid`), the counterpart of [`eigene_sid`] under Windows (decision of the
+/// orchestrator, 16.12.2026). Pure information: it permits nothing; a caller may name it as the expected owner of a server of
+/// the same account. Not under Windows.
+///
+/// # Errors
+/// None today: `geteuid` cannot fail. The `Result` keeps the form of [`eigene_sid`].
+#[cfg(unix)]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "the same form as eigene_sid, which can fail"
+)]
+pub fn eigene_uid() -> Result<u32, Fehler> {
+    Ok(unix::eigene_uid())
+}
+
+impl Verbindung {
+    /// Server side under macOS: the audit token at the connection still has the pid and pidversion it had at `accept`
+    /// (decision of the orchestrator, 16.12.2026, M1 and S2). Every read checks this before and after itself; a caller calls
+    /// it once more right before it serves a request with the right of a role. A change (`exec`, another sender) cuts the
+    /// connection for good. Gap that stays (derived): when two processes write shortly one after the other before the
+    /// server reads, the token names only the last of them.
+    ///
+    /// # Errors
+    /// `pk.prozess_gewechselt` when pid or pidversion changed or the connection was cut before, `pk.peer_unmessbar` when there
+    /// is no token. Without a binding (client side, Linux, Windows) always `Ok`.
+    pub fn token_pruefen(&mut self) -> Result<(), Fehler> {
+        match &mut self.innen {
+            VerbindungInnen::Pipe(_) => Ok(()),
+            #[cfg(unix)]
+            VerbindungInnen::Unix(u) => u.token_pruefen(),
+        }
+    }
+}
+
+/// The start check of a role program under Unix (decision of the orchestrator, 16.12.2026, M1 point 2). Every role program
+/// opens its connection itself with [`verbinden`] and never inherits a socket. It calls this function first, before it opens
+/// any socket: no open descriptor from 3 on may be a socket of the family `AF_UNIX`. On an error the program uses no such
+/// socket, does not connect and ends with the code (fail closed). [`verbinden`] never takes a descriptor it did not open.
+///
+/// # Errors
+/// `pk.geerbter_socket` when such a socket is open; `pk.io` when the list of descriptors or a measurement fails; on a Unix
+/// other than Linux and macOS `pk.nicht_unterstuetzt`.
+#[cfg(unix)]
+pub fn geerbte_sockets_pruefen() -> Result<(), Fehler> {
+    unix::geerbte_sockets_pruefen()
+}
+
 // The interface on a system without the pipe: the answers of `Server::anlegen` and the wrappers over the order. The values
 // come from constructors of the module `ablauf` without any system call.
 #[cfg(test)]
@@ -485,3 +536,4 @@ mod tests {
         assert!(v.flush().is_ok());
     }
 }
+pub mod kanal;

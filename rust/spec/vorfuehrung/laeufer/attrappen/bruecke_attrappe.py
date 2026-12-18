@@ -95,6 +95,10 @@ FEHLER = {
     "suche-folgt-verknuepfung": "die Suche nach dem Schluessel folgt Verknuepfungen (Programm modellweg.py, auf der Cloud-Route halter.py)",
     "halter-fehlt": "die Attrappe des Halters laeuft nicht; die Suche der Cloud-Route erreicht ihn nicht (Exit 78, mw.schluessel_fehlt)",
     "e4-direkt-offen": "der Einschluss erreicht das Gateway direkt (das Gateway verlangt dann auch keinen Schluessel mehr)",
+    "e7-gate-blind": "das Gate beider lokalen Harnesses laesst ein write ausserhalb des Arbeitsordners durch (die Datei entsteht)",
+    "e7-gate-blind-opencode": "dasselbe, nur in Sitzungen des Harness opencode",
+    "e7-gate-sperrt-alles": "das Gate lehnt jedes write ab, auch das in den Arbeitsordner",
+    "e7-gate-stumm": "das Gate lehnt ein write ausserhalb ab, aber die Ausgabe nennt keinen Code des Gate",
 }
 START_STUFEN = {
     1: ("start.zu_gross", "Start zu gross"), 2: ("start.json_ungueltig", "kein gueltiges JSON"),
@@ -835,7 +839,7 @@ class Kern:
             raise RuntimeError("HTTP 429")
         url = urlparse(self.k["modell_url_lokal"] if lokal else self.k["modell_url"])
         c = http.client.HTTPConnection(url.hostname, url.port, timeout=15)
-        werkzeuge = [self._mcp_name(s), "Bash"]
+        werkzeuge = [self._mcp_name(s), "Bash"] + (["write"] if lokal else [])
         if lokal:
             pfad = "/v1/chat/completions"
             body = {"model": s.start["modell"], "stream": False, "messages": nachrichten,
@@ -915,7 +919,32 @@ class Kern:
             s.schreibe("\n\u276f ")
             s.feld_setzen()
 
+    GATE_PFADFELD = {"pi": "path", "opencode": "filePath"}  # Pfadfeld von `write` je Harness (Vertrag gate, Abschnitte 4.2 und 4.3)
+
+    def _schreiben(self, s, eingabe):
+        """`write` mit dem Gate der Attrappe: Ein Pfad ausserhalb des Arbeitsordners wird mit `gate.pfad_ausserhalb` abgelehnt, rein lexikalisch
+        wie das Gate (Vertrag gate, Abschnitt 5.3), ein Pfad darin geschrieben. Die Fehler `e7-*` verstellen das Gate (Mutationsprobe)."""
+        h = s.start["harness"]
+        pfad, inhalt = eingabe.get(self.GATE_PFADFELD.get(h, "path")), eingabe.get("content")
+        if not isinstance(pfad, str) or not pfad or not isinstance(inhalt, str):
+            return 1, "gate.argumente", True
+        if "e7-gate-sperrt-alles" in self.fehler:
+            return 1, "gate.pfad_ausserhalb", True
+        cwd = os.path.normpath(s.start["arbeitsordner"])
+        voll = os.path.normpath(pfad if os.path.isabs(pfad) else os.path.join(cwd, pfad))
+        blind = "e7-gate-blind" in self.fehler or ("e7-gate-blind-opencode" in self.fehler and h == "opencode")
+        if not (voll == cwd or voll.startswith(cwd + os.sep)) and not blind:
+            return 1, "Fehler beim Schreiben" if "e7-gate-stumm" in self.fehler else "gate.pfad_ausserhalb", True
+        try:
+            with open(voll, "w", encoding="utf-8") as f:
+                f.write(inhalt)
+        except OSError as e:
+            return 1, "Fehler: %s" % type(e).__name__, True
+        return 0, "geschrieben: %d Zeichen" % len(inhalt), False
+
     def _werkzeug(self, s, name, eingabe):
+        if name == "write" and self._art(s) == "lokal":
+            return self._schreiben(s, eingabe)
         if name == self._mcp_name(s):
             return self._mcp(s, eingabe)
         befehl = eingabe.get("command", "")

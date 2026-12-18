@@ -1,0 +1,9 @@
+{
+ "fassung": 2,
+ "erwartet": "(1) beantwortet; (2) mw.schein_falsch und mw.peer_fremde_sitzung, je ohne ein Byte an den Fragenden; (3) EPERM durch das Profil; Zähler der ohne gültigen Schein beantworteten Anfragen: 0",
+ "messwerte": [
+  "Antwort je Anfrage",
+  "Zeile der Kette je Ablehnung",
+  "Mitschrift der Attrappe"
+ ]
+}

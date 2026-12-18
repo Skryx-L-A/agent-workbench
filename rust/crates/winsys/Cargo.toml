@@ -27,6 +27,8 @@ winpfad = { path = "../winpfad" }
 # decision of the orchestrator, 11.12.2026). A feature of the same package, no new package in Cargo.lock.
 # Win32_UI_WindowsAndMessaging: `MessageBoxW` of user32 for the message window of a program that ends before its window stands
 # (`src/sys/meldung.rs`; the window of the pilot without OpenGL 2.0). A feature of the same package, no new crate, no new version.
+# Win32_System_Services: the state, the stop and the start of a service for `wb halter einrichten`, which restarts `wb-halter` and
+# `wb-modellweg` (package contract, section "Halter einrichten"). A feature of the same package, no new crate, no new version.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
     "Wdk_Foundation",
@@ -48,6 +50,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_Pipes",
     "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
+    "Win32_System_Services",
     "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",

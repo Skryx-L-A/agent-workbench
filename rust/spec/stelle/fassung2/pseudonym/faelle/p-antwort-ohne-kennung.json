@@ -1,0 +1,93 @@
+{
+ "beschreibung": "Keine Antwort nennt die Kennung, keine Zeile die Kennung oder ein Pseudonym",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {
+   "bm-qkx-anna": "00000000000000000000000000000000000000000000000000000000000000a1"
+  }
+ },
+ "schritte": [
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "qkx-anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d3ef5a960fbf27ade3680bcc77015373"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "hub",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": "qkx-anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}",
+      "sha256": "8d3630cd3133ae44974b2f3f0d048ca8e996922c515e6991e0a729e60486b482"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "qkx-ben"
+   },
+   "zufall": "00000000000000000000000000000000000000000000000000000000000000b2",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d8b74f3a3868c25718f1cc68b0e4beb0"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "qkx-anna",
+    "qkx": "x"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"8d3630cd3133ae44974b2f3f0d048ca8e996922c515e6991e0a729e60486b482\",\"zeit\":\"2026-11-20T13:00:00.003Z\"}",
+      "sha256": "22003c01dbaa8c29f9f8772dd905d4c51bd805de8c6e850c28f5525d5b611ad9"
+     }
+    ]
+   }
+  }
+ ],
+ "ende": {
+  "personen": [
+   "bm-qkx-anna",
+   "bm-qkx-ben"
+  ],
+  "zeilen": 2,
+  "letzte": "22003c01dbaa8c29f9f8772dd905d4c51bd805de8c6e850c28f5525d5b611ad9"
+ }
+}

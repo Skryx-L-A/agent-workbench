@@ -36,14 +36,15 @@ regelebenen = { path = "../regelebenen" }
 peerkanal = { path = "../peerkanal" }
 winsys = { path = "../winsys" }
 winpfad = { path = "../winpfad" }
+# vorgabe-leser (path, crate of the workspace; no new package, the service and "Lauf starten" use it already): the company
+# default read with the same owner check as the service (H3 and H4) under Unix, and with the list of `admin\` under Windows for
+# the retention of the chain (contract 5, section 5.8).
+vorgabe-leser = { path = "../vorgabe-leser" }
 
 # The shell (contract 6, sections 13 and 14), Unix side: rustix 1.1.6 (already in Cargo.lock; descriptors for the default, the
 # store of contract 9 and the key file). No new package. peerkanal (the channels) stands among the dependencies above.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["std", "fs", "process"] }
-# vorgabe-leser (path, crate of the workspace; no new package, the service and "Lauf starten" use it already): the company
-# default read with the same owner check as the service (H3 and H4).
-vorgabe-leser = { path = "../vorgabe-leser" }
 
 # The system part under Windows (section 16), Windows only and already in Cargo.lock: dienstrahmen (path), the frame of the service,
 # the stop and the event log; dllsuche (path), libraries named without a path from System32 only, the first statement of the
@@ -53,6 +54,9 @@ vorgabe-leser = { path = "../vorgabe-leser" }
 dienstrahmen = { path = "../dienstrahmen" }
 dllsuche = { path = "../dllsuche" }
 getrandom = { version = "=0.3.4", default-features = false }
+# sicherung (path, crate of the workspace; no new package beyond those released with it, 17.12.2026): the service-neutral
+# takeover of the restore folder (contract sicherung, section 20) at the start.
+sicherung = { path = "../sicherung" }
 
 [lints]
 workspace = true

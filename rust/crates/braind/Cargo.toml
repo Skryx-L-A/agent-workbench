@@ -1,0 +1,46 @@
+[package]
+name = "braind"
+version = "0.1.0"
+description = "The brain service (contract rust/spec/braind, draft): HTTP/1.1 on 127.0.0.1 for the browser of a person, sign-in through Forgejo, the rule R (room, reading class, route) on every output, every write through the write gate, the chat only through the registry and the model path. Skeleton: types and interfaces are fixed, the parts are not built yet and answer fail closed."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "braind"
+path = "src/main.rs"
+
+# The runner of the measurement of the search goal (A132); it lives with its evaluation in `rust/messung/suchziel/`.
+[[example]]
+name = "suchziel"
+path = "../../messung/suchziel/laeufer.rs"
+
+# No new package (contract, section 11): the HTTP/1.1 core is our own, with `std` alone, like the crate `bruecke`.
+# datentor and einstellungen (path): the rule R through `darf_person` and `lesen_person`, the settings of contract 2 from the
+# same source as the gate of the workbench (A44). formate (path): the chain of contract 5 for the line `braind.zugriff`.
+# frist (path): every read of a socket with a time limit. kernabbild (path): the first step of the program. vorgabe-leser
+# (path): the file of the company default with the check of its origin (H3), for the admin accounts. schreibtor (path): the
+# write gate behind the write path (contract `braind`, section 7).
+# serde_json: in the graph already.
+# peerkanal (path): the client of the channel `stelle-brain-mensch` checks the uid of the decision point before any byte
+# (contract 6, section 14.2) and speaks its hello; no new package.
+[dependencies]
+datentor = { path = "../datentor" }
+einstellungen = { path = "../einstellungen" }
+formate = { path = "../formate" }
+frist = { path = "../frist" }
+kernabbild = { path = "../kernabbild" }
+schreibtor = { path = "../schreibtor" }
+vorgabe-leser = { path = "../vorgabe-leser" }
+serde_json = "1"
+peerkanal = { path = "../peerkanal" }
+# stelle (path): the proof `h1` of `braind` for `mcp.anfragen` with the reader of the key file and the HMAC of the decision
+# point itself (`stelle::schluessel_h1`, `stelle::nachweis_h1`; contract 6, section 14.9: challenge and HMAC stand once in
+# that crate); the tests start its real shell with the channel `brain_mensch`. No new package.
+stelle = { path = "../stelle" }
+
+[lints]
+workspace = true

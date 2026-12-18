@@ -45,6 +45,8 @@ function betrag(a) {
   return { kosten: Number(k), waehrung: p.waehrung, einheit: p.einheit };
 }
 const startlastErlaubt = (a) => a.ergebnis === 'weitergereicht' && a.status >= 200 && a.status <= 299;
+// Die Startlast verlangt zusaetzlich, dass die Anfrage eine nicht leere Liste tools traegt (Abschnitt 8a, Punkt 4). Das Merkmal steht nur
+// im Aufruf der Kette (mit_werkzeugen), nie in der Zeile.
 
 // eigene Ablehnungen: Code, Status, fester Text
 const ABLEHNUNG = {
@@ -600,7 +602,7 @@ function baueAntworten() {
     faelle.push({ name, beschreibung, ziel, erwartet: { an_harness: ist, zeile: { ergebnis, grund: ergebnis === 'leck_gesperrt' ? 'mw.leck_gesperrt' : null, status: ist.status, ...tok, pfad: pfadInZeile(pfadFeld(PFAD, false), ergebnis, 'POST'), host: null,
       ...OHNE_KOSTEN, startlast: startlastErlaubt({ ergebnis, status: ist.status }) } } });
   }
-  return { fassung: 1, hinweis: 'Vertrag 8, Abschnitte 7 und 11 (Betriebsart openai-lokal). Schluessel der Lage: ' + SCHL + ' (erfunden). ziel.teile sind die Teile des Koerpers in der Reihenfolge des Eintreffens (latin1). an_harness: antwort (Status, Koepfe ausser der Rahmung, Koerper), ersetzt (eigene 502) oder abgerissen (gesendet = Bytes vor dem Abriss).', schluessel: SCHL, faelle };
+  return { fassung: 1, hinweis: 'Vertrag 8, Abschnitte 7 und 11 (Betriebsart openai-lokal). Schluessel der Lage: ' + SCHL + ' (erfunden). Die Anfrage jedes Falls traegt eine nicht leere Liste tools; darum ist die Zeile mit weitergereicht und 2xx die Startlast (Abschnitt 8a, Punkt 4). ziel.teile sind die Teile des Koerpers in der Reihenfolge des Eintreffens (latin1). an_harness: antwort (Status, Koepfe ausser der Rahmung, Koerper), ersetzt (eigene 502) oder abgerissen (gesendet = Bytes vor dem Abriss).', schluessel: SCHL, faelle };
 }
 
 // --- Aufruf und Schluesseldatei ---
@@ -2455,10 +2457,11 @@ function baueKosten() {
   const T0 = Date.UTC(2026, 11, 4, 10, 0, 0, 0);
   const PREIS = { preis_ein: 3000, preis_aus: 15000, waehrung: 'EUR', einheit: 9 };
   const auf = (ms, sitzung, projekt, ein, aus, extra = {}) => ({ zeit_ms: ms, betriebsart: 'openai-lokal', sitzung, route: 'lokal-beispiel', modell: MOD,
-    ergebnis: 'weitergereicht', grund: null, status: 200, token_ein: ein, token_aus: aus, pfad: null, host: null, projekt, startlast: false, preis: PREIS, ...extra });
-  const abgelehnt = { ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, pfad: '/v1/models' };
-  // Startlast je Sitzung: die erste Zeile mit weitergereicht und 2xx (Abschnitt 8a, Punkt 4).
-  const startlast = (liste) => { const da = new Set(); return liste.map((a) => { const s = startlastErlaubt(a) && !da.has(a.sitzung); if (s) da.add(a.sitzung); return { ...a, startlast: s }; }); };
+    ergebnis: 'weitergereicht', grund: null, status: 200, token_ein: ein, token_aus: aus, pfad: null, host: null, projekt, startlast: false, preis: PREIS, mit_werkzeugen: true, ...extra });
+  const abgelehnt = { ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, pfad: '/v1/models', mit_werkzeugen: false };
+  const ohneWerkzeuge = { mit_werkzeugen: false };
+  // Startlast je Sitzung: die erste Zeile mit weitergereicht, 2xx und einer Anfrage mit Werkzeugen (Abschnitt 8a, Punkt 4).
+  const startlast = (liste) => { const da = new Set(); return liste.map((a) => { const s = startlastErlaubt(a) && a.mit_werkzeugen === true && !da.has(a.sitzung); if (s) da.add(a.sitzung); return { ...a, startlast: s }; }); };
   const wert = (o, pfad) => pfad.split('.').reduce((x, t) => (x === undefined ? x : x[/^\d+$/.test(t) ? Number(t) : t]), o);
   const kette = (name, beschreibung, aufrufe0, hand) => {
     const aufrufe = startlast(aufrufe0);
@@ -2495,6 +2498,16 @@ function baueKosten() {
     kette('startlast_ohne_usage', 'der erste 2xx liefert keine usage: er bleibt die Startlast mit kosten null; der naechste Aufruf ist keine Startlast',
       [auf(T0, 's-1', 'p-1', null, null), auf(T0 + 1000, 's-1', 'p-1', 1200, 300)],
       { 'aufrufe.0.startlast': false, startlast: [], 'je_worker.0.start': 0, 'je_worker.0.arbeit': 8100000, ohne_kosten: 1 }),
+    kette('startlast_nach_titelaufruf', 'der erste 2xx ist ein Aufruf ohne Werkzeuge (Titel, kurz), der zweite traegt Werkzeuge: nur der zweite ist die Startlast',
+      [auf(T0, 's-1', 'p-1', 617, 5, ohneWerkzeuge), auf(T0 + 1000, 's-1', 'p-1', 7700, 5), auf(T0 + 2000, 's-1', 'p-1', 7725, 5)],
+      { 'aufrufe.0.startlast': false, 'aufrufe.0.nr': 0, 'aufrufe.1.startlast': true, 'aufrufe.1.nr': 1, 'aufrufe.2.startlast': false,
+        'startlast.0.summe': 23175000, 'startlast.0.sitzungen': 1, ohne_kosten: 0 }),
+    kette('startlast_ohne_werkzeuge_nie', 'kein Aufruf der Sitzung traegt Werkzeuge: keine Zeile ist die Startlast, die Auswertung zeigt keine Startlast',
+      [auf(T0, 's-1', 'p-1', 617, 5, ohneWerkzeuge), auf(T0 + 1000, 's-1', 'p-1', 700, 5, ohneWerkzeuge)],
+      { 'aufrufe.0.startlast': false, 'aufrufe.1.startlast': false, startlast: [], 'je_worker.0.start': 0, ohne_kosten: 0 }),
+    kette('startlast_titel_dann_401_dann_wiederholt', 'Titel 2xx ohne Werkzeuge, dann der Hauptaufruf mit 401, dann seine Wiederholung mit 2xx: erst die Wiederholung ist die Startlast',
+      [auf(T0, 's-1', 'p-1', 617, 5, ohneWerkzeuge), auf(T0 + 1000, 's-1', 'p-1', null, null, { status: 401 }), auf(T0 + 2000, 's-1', 'p-1', 7700, 5)],
+      { 'aufrufe.0.startlast': false, 'aufrufe.1.startlast': true, 'startlast.0.sitzungen': 1, ohne_kosten: 1 }),
     kette('ohne_preis', 'ohne die Kosten-Optionen (kein Eintrag fuer Route und Modell oder kosten.mitschreiben false): Tokenfelder wie heute, kosten, waehrung und einheit null',
       [auf(T0, 's-1', 'p-1', 100000, 0, { preis: null }), auf(T0 + 1000, 's-1', 'p-1', 1200, 300, { preis: null })],
       { aufrufe: [], je_worker: [], je_projekt: [], startlast: [], gesamt: [], ohne_kosten: 2 }),
@@ -2623,7 +2636,7 @@ function baueKosten() {
     + 'die der Aufruf traegt. zeilen und ungueltig: Felder von Modellweg der Betriebsart 1 mit projekt, startlast und preis (null: keine Kosten-Optionen); die Bibliothek '
     + 'rechnet kosten selbst. ketten: Folgen auf einen leeren Abschnitt mit rueckgaben, inhalt (Bytes mit LF), pruefe (Ausgabe von kette pruefe) und auswertung '
     + '(Handrechnung; die Abfrage legt kosten-auswertung fest). Kosten in 10^-einheit der Waehrung, genau, ohne Rundung. Die Ketten laufen auch durch den Dienst: '
-    + 'je Sitzung ein Dienst mit den Kosten-Optionen der Kette, die Antwort des Ziels traegt usage mit den Tokens des Aufrufs. weiterreichen ist ein Vorschlag an Vertrag 1 '
+    + 'je Sitzung ein Dienst mit den Kosten-Optionen der Kette, die Antwort des Ziels traegt usage mit den Tokens des Aufrufs. mit_werkzeugen im Aufruf einer Kette sagt, ob die Anfrage eine nicht leere Liste tools traegt (Abschnitt 8a, Punkt 4); der Dienst bekommt dann eine Anfrage mit oder ohne tools, und das Merkmal steht nie in der Zeile. weiterreichen ist ein Vorschlag an Vertrag 1 '
     + 'und kein Pruefgegenstand dieses Vertrags.',
   codes: { 'mw.aufruf': START_CODES['mw.aufruf'], 'mw.betriebsart_unbekannt': START_CODES['mw.betriebsart_unbekannt'] },
   aufruf, zeilen, ungueltig, ketten, weiterreichen: weiter };
@@ -3023,15 +3036,16 @@ function mengen(name, a, b, wa, wb) {
   for (const c of A) if (!B.has(c)) abbruch(`${name}: ${c} steht in ${wa}, fehlt in ${wb}`);
   for (const c of B) if (!A.has(c)) abbruch(`${name}: ${c} steht in ${wb}, fehlt in ${wa}`);
 }
-// Startcodes ohne Fall dieses Fallbauers, je mit Grund (aus den Doku-Kommentaren in anlauf.rs und dienstteil/start.rs)
+// Startcodes ohne Fall dieses Fallbauers, je mit Grund: warum kein Fall und was ihn ersetzt (belegt in den Quellen unter crates/modellweg)
 const START_OHNE_FALL = {
-  'mw.kind_verboten': 'Abschnitt 3a, Pflicht 5: der Prozess hat ein Kind, Exit 70; die Pflicht wird im Programm vor jeder Verbindung gelesen und von aussen am Programm geprueft (anlauf.rs, start.rs)',
-  'mw.kernabbild': 'Schritt 1: die Abschirmung des Kernabbilds lehnt ab, Exit 5; kein Fall dieses Fallbauers, die Zeile kommt aus anlauf.rs und winsys (anlauf.rs)',
-  'mw.eltern_weg': 'Schritt 1: der Elternprozess endete vor dem Todessignal, Exit 69; der Wettlauf laesst sich von aussen nicht ausloesen, Test in start.rs mit Naht (anlauf.rs, start.rs)',
-  'mw.halter_konfig': 'Schritt 2 des Starts des Dienstteils: halter.json fehlt, ist nicht lesbar oder nicht in der Form, Exit 78; kein Fall in dienstteil.json (dienstteil/start.rs)',
+  'mw.kind_verboten': 'Abschnitt 3a, Pflicht 5, Exit 70, nur Linux: das Programm liest die Kinder seiner eigenen Faeden, keine Eingabe eines Falls gibt ihm ein Kind; ersetzt durch a_child_is_forbidden (src/start.rs), a_child_before_the_ready_line_ends_the_start ueber die Naht von starten_mit (tests/aussen.rs) und without_the_lock_a_child_starts_and_the_start_ends (tests/kindersperre.rs, ein echtes Kind); Gegenstueck: MW-L5 (tests/sicherer_modus.rs), kein Kind im Betrieb; Quelle anlauf.rs, start.rs',
+  'mw.kernabbild': 'Schritt 1, Exit 5: das Programm endet so, wenn kernabbild::abschirmen (Linux) oder winsys::kernabbild_abschirmen (Windows) ablehnt; der Grund liegt im Zustand des Rechners (Grenze fuer Kernabbilder, core_pattern, Schluessel LocalDumps), nicht in einer Eingabe; ersetzt durch step_1_turns_the_shielding_into_a_note_or_exit_5 (tests/aussen.rs, Linux: jeder Abbruchgrund gibt Exit 5 und die zwei Zeilen), schritt_1_unter_windows_endet_mit_5_und_dem_grund_von_winsys (src/anlauf.rs: dasselbe je Grund von winsys) und tests/kernabbild_windows.rs (VM, erhoehtes Konto, Gegenproben zu LocalDumps); Quelle anlauf.rs, start.rs',
+  'mw.eltern_weg': 'Schritt 1: der Elternprozess endete vor dem Todessignal, Exit 69; der Wettlauf laesst sich von aussen nicht ausloesen (Kommentar an binden_mit in src/start.rs), Test in start.rs mit Naht (binden_mit): the_binding_sets_the_death_signal_first_and_then_checks_the_parent; Quelle anlauf.rs, start.rs',
+  'mw.geerbter_socket': 'Vorschritt vor Stufe 0, nur macOS: ein Deskriptor ab 3 ist ein Socket der Familie AF_UNIX oder die Pruefung misst nicht, Exit 78; der Fall ist ein Start des Programms mit geerbtem Socket (tests/geerbt.rs), kein Fall dieses Fallbauers (anlauf.rs, start.rs)',
+  'mw.halter_konfig': 'Schritt 2 des Starts des Dienstteils, Exit 78: halter.json fehlt, ist nicht lesbar oder bricht die Regeln; der Start scheitert vor Schritt 4, der die Pipe anlegt, also sieht der Ausgang den Code nie und er steht weder in DT_CODES noch in einer Zeile von dienstteil.json; ersetzt durch jeder_schritt_mit_seinem_exit (dienstteil/start.rs, Attrappe des Systems) und jede_verletzung_ist_konfig (dienstteil/regeln.rs), in der VM durch MW-W13 (README, Annahme); Quelle dienstteil/start.rs',
 };
 // Text-Vorsaetze auf stderr: kein Code, sondern `mw.name: Text`. Jeder muss in einer Quelle stehen.
-const MW_VORSAETZE = ['mw.halter_grund', 'mw.kernabbild_grund', 'mw.kernabbild_hinweis', 'mw.probelauf', 'mw.unkonfiguriert', 'mw.panik'];
+const MW_VORSAETZE = ['mw.halter_grund', 'mw.geerbter_socket_grund', 'mw.kernabbild_grund', 'mw.kernabbild_hinweis', 'mw.probelauf', 'mw.unkonfiguriert', 'mw.panik'];
 const DT_START_EXIT = { 'mw.dienstteil_fehlt': 75, 'mw.dienstteil_unecht': 78, 'mw.dienstteil_fehler': 78, 'mw.protokoll_fremd': 78, 'mw.halter_fehlt': 75, 'mw.halter_unecht': 78, 'mw.halter_fehler': 78, 'mw.halter_frist': 75 };
 
 // R2: die Antworttabelle von Modus 2 (kopf_einsetzen.rs, fn ablehnung) gleich ABLEHNUNG2, mit Status und Text. Ein Eintrag mit

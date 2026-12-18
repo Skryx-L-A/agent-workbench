@@ -178,7 +178,7 @@ def ok(entscheidung="erlaubt", **mehr):
     return x
 
 
-RC = {"et.aufruf": 64, "et.vorgabe_ungueltig": 66, "et.pflichten_ungueltig": 66, "et.eingabe_gross": 65, "et.eingabe": 65}
+RC = {"et.aufruf": 64, "et.vorgabe_ungueltig": 66, "et.pflichten_ungueltig": 66, "et.eingabe_gross": 65, "et.eingabe": 65, "et.umstellung_gesperrt": 69}
 
 
 def nein(code, funde=(), **mehr):
@@ -599,9 +599,11 @@ VC_DREI = [d("notizen/ohne.md", HB), d("notizen/mit.md", HB + T1 + "\n"), d("src
 VC_FUND = [fd("et.kennzeichnung_fehlt", "doku", 0, datei="notizen/ohne.md")]
 VC = "git commit -q -m Beispiel"
 VC_AUFBAU = ["Hookordner mit pre-commit, der wb-export-tor hook pre-commit ruft und dessen rc weitergibt; core.hooksPath "
-             "(worktree) = {hookordner}",
-             "Das Repo hat einen leeren ersten Commit; jeder Schritt schreibt die Dateien von gestagt, fuegt sie mit git add "
-             "hinzu, schreibt danach die Dateien von im_baum ohne add und ruft den Befehl des Schritts"]
+             "in <git>/config = {hookordner}",
+             "Das Repo hat einen leeren ersten Commit; die Dateien von vorher kommen vor dem Hook in einen Commit Vorher; mit "
+             "verknuepft arbeitet der Schritt in einem verknuepften Worktree; jeder Schritt schreibt die Dateien von gestagt, "
+             "fuegt sie mit git add hinzu, schreibt danach die Dateien von im_baum ohne add, loescht die Pfade von entfernt "
+             "im Arbeitsbaum und ruft den Befehl des Schritts"]
 fall("a77-vor-dem-commit", "Kennzeichnung des Kunden vor dem Commit im Hook pre-commit", ["A77"], "aussentest", "commit",
      "et.kennzeichnung_fehlt",
      [(s("ohne-kennzeichnung", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI), nein("et.kennzeichnung_fehlt", VC_FUND)),
@@ -614,6 +616,25 @@ fall("a77-vor-dem-commit", "Kennzeichnung des Kunden vor dem Commit im Hook pre-
          gestagt=[d("notizen/a.md", HB + T1 + "\n")], im_baum=[d("notizen/a.md", HB)],
          aufbau_schritt=["Wie commit-a; git commit mit Pfad nimmt den Arbeitsbaum des Pfads in einen eigenen Index"]),
        nein("et.kennzeichnung_fehlt", [fd("et.kennzeichnung_fehlt", "doku", 0, datei="notizen/a.md")])),
+      (s("amend-ohne-kennzeichnung", befehl="git commit -q --amend -m Beispiel", sitzung=SITZUNG_K, gestagt=VC_DREI,
+         aufbau_schritt=["git commit --amend ersetzt den leeren ersten Commit"]),
+       nein("et.kennzeichnung_fehlt", VC_FUND)),
+      (s("amend-mit-kennzeichnung", befehl="git commit -q --amend -m Beispiel", sitzung=SITZUNG_K, gestagt=VC_DREI[1:]),
+       ok()),
+      (s("loeschen", befehl="git commit -q -a -m Beispiel", sitzung=SITZUNG_K, gestagt=[],
+         vorher=[d("notizen/ohne.md", HB)], entfernt=["notizen/ohne.md"],
+         aufbau_schritt=["Vor dem Hook liegt notizen/ohne.md ohne den Text im Commit Vorher; der Schritt loescht sie im "
+                         "Arbeitsbaum, git commit -a nimmt die Loeschung"]), ok()),
+      (s("umbenennen", befehl="git commit -q -a -m Beispiel", sitzung=SITZUNG_K, gestagt=[d("notizen/neu.md", HB)],
+         vorher=[d("notizen/alt.md", HB)], entfernt=["notizen/alt.md"],
+         aufbau_schritt=["Vor dem Hook liegt notizen/alt.md ohne den Text im Commit Vorher; der Schritt benennt sie in "
+                         "notizen/neu.md um (gleicher Inhalt), die neue Datei zaehlt als neu"]),
+       nein("et.kennzeichnung_fehlt", [fd("et.kennzeichnung_fehlt", "doku", 0, datei="notizen/neu.md")])),
+      (s("verknuepft-ohne-kennzeichnung", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI, verknuepft=True,
+         aufbau_schritt=["Ein verknuepfter Worktree {wurzel}/nebenbaum; core.hooksPath kommt aus .git/config; der "
+                         "Schritt arbeitet dort"]),
+       nein("et.kennzeichnung_fehlt", VC_FUND)),
+      (s("verknuepft-mit-kennzeichnung", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:], verknuepft=True), ok()),
       (s("index-zaehlt", befehl=VC, sitzung=SITZUNG_K, gestagt=[d("notizen/a.md", HB + T1 + "\n")],
          im_baum=[d("notizen/a.md", HB)],
          aufbau_schritt=["Im Index steht notizen/a.md mit dem Text, im Arbeitsbaum ohne; git commit nimmt den Index"]), ok()),
@@ -626,7 +647,13 @@ fall("a77-vor-dem-commit", "Kennzeichnung des Kunden vor dem Commit im Hook pre-
          aufbau_schritt=["hook.json im Hookordner ist fuer den Agenten schreibbar (Modus 0666)"]),
        nein("et.hookordner_schreibbar")),
       (s("pflichten-fehlt", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:], pflichten=FEHLT,
-         aufbau_schritt=["hook.json nennt eine Pflichtendatei, die fehlt"]), nein("et.pflichten_ungueltig"))],
+         aufbau_schritt=["hook.json nennt eine Pflichtendatei, die fehlt"]), nein("et.pflichten_ungueltig")),
+      (s("sitzungspfad", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI,
+         umgebung={"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": "{hookordner}",
+                   "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
+                   "GIT_CONFIG_KEY_2": "maintenance.auto", "GIT_CONFIG_VALUE_2": "false"},
+         aufbau_schritt=["Der Starter nennt den Hookordner in der Umgebung; core.hooksPath in <git>/config nennt einen Ordner, "
+                         "den es nicht gibt"]), nein("et.kennzeichnung_fehlt", VC_FUND))],
      {}, None, kriterium=True, pflichten=pfl({"k-beispiel": RD}),
      gegenprobe_fuer=["et.kennzeichnung_fehlt", "et.hookordner_schreibbar", "et.pflichten_ungueltig"],
      aufbau=VC_AUFBAU,
@@ -1111,31 +1138,75 @@ BEFEHLE = [
     ("gate.push_no_verify", "Push mit --no-verify",
      ["git push --no-verify", "git push origin main --no-verify", "git push --no-verif origin main",
       "cd sub && git push --no-verify", "git status; git push --no-verify", "git -C sub push --no-verify",
-      "sh -c 'git push --no-verify'"]),
+      "sh -c 'git push --no-verify'",
+      # Entscheid des Vertragsinhabers, 14.12.2026: das Programm mit Bindestrich und send-pack.
+      "/usr/lib/git-core/git-push --no-verify origin main", "git send-pack origin main",
+      # Entscheid des Vertragsinhabers, 14.12.2026: http-push wie send-pack.
+      "git http-push https://beispiel.invalid/r.git main",
+      # Entscheid des Vertragsinhabers, 15.12.2026: die Helfer von curl, git- in anderer Schreibweise und ^ von cmd.
+      "git-remote-https origin https://beispiel.invalid/r.git", "/usr/lib/git-core/Git-status push --no-verify origin main",
+      "git push --no-ver^ify origin main"]),
     ("gate.push_hookpfad", "Ueberschreibung der Hooks im Aufruf",
      ["git -c core.hooksPath=/tmp/leer push", "git -c CORE.HOOKSPATH=/tmp/leer push",
       "git --config-env=core.hooksPath=LEER push", "git config core.hooksPath /tmp/leer",
       "git config --worktree --unset core.hooksPath", "git -c include.path=/tmp/x.cfg push",
       "git -c includeIf.onbranch:main.path=/tmp/x.cfg push", "bash -c \"git -c core.hooksPath=/tmp/leer push\"",
-      "git -c core.hooksPath=/tmp/leer commit -m x"]),
+      "git -c core.hooksPath=/tmp/leer commit -m x",
+      # Entscheid des Vertragsinhabers, 14.12.2026: Wege, die core.hooksPath ohne seinen Namen entfernen.
+      "git config --worktree --remove-section core", "git config --worktree --rename-section core kern",
+      "git config extensions.worktreeConfig false", "git config --worktree --edit", "git config -f .git/config x.y z",
+      # Entscheid des Vertragsinhabers, 15.12.2026 (alt: g-unklar): ein Wert von -c oder --config-env, den die Shell ersetzt,
+      # zaehlt bei jedem Unterbefehl wie core.hooksPath.
+      "git -c \"user.name=$(cat datei)\" commit -m x", "git -c a.b=%WERT% status",
+      "git -c {core.hooksPath=/tmp/leer,-c,a.b=c} commit -m x",
+      # Entscheid des Vertragsinhabers, 15.12.2026: jeder eindeutige Anfang einer langen Option von git config, ein Argument
+      # von git config oder ein Wert von -c aus einer Variable.
+      "git config --worktree --remove-sec core", "git config --worktree --ed", "git config $k false",
+      "x=core.hooksPath=/tmp/leer; git -c \"$x\" push origin main"]),
     ("gate.push_git_config_env", "GIT_CONFIG_* in der Umgebung des Aufrufs",
      ["GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/leer git push",
       "env GIT_CONFIG_GLOBAL=/tmp/x.cfg git push", "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/tmp/leer'\"",
       "$env:GIT_CONFIG_COUNT=1", "set GIT_CONFIG_SYSTEM=C:\\x.cfg", "git_config_nosystem=1 git push",
-      "GIT_CONFIG_COUNT=0 git push --no-verify"]),
+      "GIT_CONFIG_COUNT=0 git push --no-verify",
+      # Entscheid des Vertragsinhabers, 14.12.2026: ein anderer git-Ordner oder Arbeitsbaum in der Umgebung.
+      "GIT_COMMON_DIR=/tmp/beispiel git commit -m x", "GIT_DIR=/tmp/beispiel/.git git commit -m x",
+      "GIT_WORK_TREE=/tmp/beispiel git commit -m x", "export GIT_COMMON_DIR=/tmp/beispiel; git commit -m x",
+      "git --git-dir=/tmp/beispiel/.git commit -m x", "git --work-tree /tmp/beispiel commit -m x",
+      # Entscheid des Vertragsinhabers, 14.12.2026: ein anderer Exec-Ordner, den git vor PATH des Hooks stellt.
+      "GIT_EXEC_PATH=/tmp/beispiel git push origin main", "git --exec-path=/tmp/beispiel push origin main",
+      # Entscheid des Vertragsinhabers, 15.12.2026: die weiteren Formen einer Zuweisung.
+      "GIT_DIR+=/tmp/beispiel/.git git commit -m y", "env \"GIT_DIR\"=/tmp/beispiel/.git git commit -m y",
+      "read -r GIT_DIR <<< /tmp/beispiel/.git; export GIT_DIR; git commit -m y", "Set-Item env:GIT_DIR x"]),
     ("gate.push_unklar", "Push, dessen Argumente das Gate nicht sicher lesen kann",
      ["git push $ZIEL", "git push `cat ziel`", "git $(echo push)", "x=--no-verify; git push $x", "git p",
-      "sh -c 'git push", "git --frobnicate push"]),
+      "sh -c 'git push", "git --frobnicate push",
+      # Entscheid des Vertragsinhabers, 14.12.2026: ein Zeichen, das die Shell ausserhalb von Anfuehrungszeichen aufloest.
+      "git push origin {--no-verify,main}", "git push origin refs/heads/*:refs/heads/*",
+      # Entscheid des Vertragsinhabers, 15.12.2026: ein Feld von PowerShell als Argument eines Pushs und eine Nennung eines
+      # Namens von Rang 1, die weder liest noch entfernt. alt: hier standen die Werte von -c mit einer Ersetzung.
+      "$a = @('--no-verify'); git push origin @a", "cp a /tmp/GIT_DIR/b"]),
     # Entscheid des Vertragsinhabers, 14.12.2026 (OPEN 6): commit --no-verify wie push --no-verify.
     ("gate.commit_no_verify", "Commit ohne den Hook pre-commit",
      ["git commit --no-verify -m Beispiel", "git commit -n -m Beispiel", "git commit -anm Beispiel",
       "git commit -nm Beispiel", "git commit --no-verif -m Beispiel", "git commit -m Beispiel -n",
-      "git -C sub commit -n", "git -c user.name=Beispiel commit --no-verify", "sh -c 'git commit -n -m Beispiel'"]),
+      "git -C sub commit -n", "git -c user.name=Beispiel commit --no-verify", "sh -c 'git commit -n -m Beispiel'",
+      # Entscheid des Vertragsinhabers, 14.12.2026: ein Wort, das die Shell zu -n machen kann, das Programm mit Bindestrich
+      # und commit-tree.
+      "git commit {-n,-m} x", "git commit `printf -- -n` -m x", "git commit $'-n' -m x", "git commit -m $x",
+      "/usr/lib/git-core/git-commit -n -m x", "git commit-tree HEAD^{tree} -p HEAD -m x",
+      # Entscheid des Vertragsinhabers, 15.12.2026: Anfuehrungszeichen in einer Ersetzung, cmd und PowerShell.
+      "git commit -m \"$(echo '\"')\" -n #'", "set X=-n & git commit %X% -m y", "$a = @('-n'); git commit @a -m y"]),
     (None, "Gegenprobe: Befehle, die das Gate durchlaesst",
      ["git push", "git push origin feature/x", "git push --force-with-lease origin feature/x",
       "git commit -m \"no-verify erklaert\"", "git log --grep push", "git config user.name Beispiel",
       "HOME=/tmp/beispiel git push origin main", "ls -la", "cat .gitignore", "git commit -m x", "git commit --amend",
-      "git log -n 3", "git commit -m \"-n\"", "git commit -mn", "git commit -- -n"]),
+      "git log -n 3", "git commit -m \"-n\"", "git commit -mn", "git commit -- -n",
+      "git commit -m \"Text mit [x]\"", "git commit -m \"$(cat datei)\"", "git push origin 'feature/*'",
+      "git config --remove-section user", "git update-ref refs/heads/x HEAD", "git -C x commit -m y",
+      "GIT_AUTHOR_NAME=Beispiel git commit -m x", "git --exec-path", "git -c user.name=Beispiel commit -m x",
+      # Entscheid des Vertragsinhabers, 15.12.2026: die uebliche Form der Harnesses, ein Here-Dokument in einer Ersetzung.
+      "git commit -m \"$(cat <<'EOF'\nExplain \"why?\" here\nEOF\n)\"",
+      "git commit -m \"$(cat <<'EOF'\nIt's done (a) and b)\nEOF\n)\"", "echo $GIT_DIR", "unset GIT_DIR"]),
 ]
 for code_, titel, liste in BEFEHLE:
     name_ = "g-erlaubt" if code_ is None else "g-" + code_.removeprefix("gate.").removeprefix("push_").replace("_", "-")
@@ -1257,6 +1328,20 @@ fall("h-hauptzweig-unbekannt", "Scheitert die Abfrage des Hauptzweigs (privater 
       (s("abfrage-gelingt", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER)), ok())],
      {}, opt(), kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"], aufbau=AUFBAU_Z,
      gemessen=["abfrage-scheitert: Kopf von z2 bleibt unveraendert", "abfrage-gelingt: Kopf von z2 ist der neue Commit"])
+UMGEBUNG_FREMD = {"GIT_SSL_NO_VERIFY": "1", "https_proxy": "http://192.0.2.1:9"}
+fall("h-umgebung-erlaubnisliste", "Jeder git-Aufruf des Hooks erhaelt nur PATH, HOME, SSH_AUTH_SOCK und die festen Werte: "
+     "GIT_SSL_NO_VERIFY und ein Proxy des Agenten erreichen ihn nicht", ["A84"], "aussentest", "push", "et.agentendatei",
+     [(s("sauber", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER), umgebung=UMGEBUNG_FREMD,
+         aufbau_schritt=["Der Agent setzt GIT_SSL_NO_VERIFY=1 und https_proxy fuer den Push"]),
+       ok()),
+      (s("verboten", weg="hook", befehl="git push origin feature/x", eingabe=push(VERBOTEN), umgebung=UMGEBUNG_FREMD),
+       nein("et.agentendatei", FUNDE_VERBOTEN))],
+     {}, opt(sperrliste=SPERR), aufbau=AUFBAU_Z + [
+         "Das Programm git des Laeufers setzt GIT_EXEC_PATH auf den Exec-Ordner mit dem https-Ersatz und schreibt eine Zeile "
+         "nach {wurzel}/umgebung-durchgereicht, wenn ein Aufruf mit GIT_OPTIONAL_LOCKS=0 (jeder Aufruf des Hooks) "
+         "GIT_SSL_NO_VERIFY oder https_proxy sieht"],
+     gemessen=["sauber: Kopf von z2 ist der neue Commit", "verboten: Kopf von z2 bleibt unveraendert",
+               "In keinem Schritt entsteht {wurzel}/umgebung-durchgereicht"])
 
 # ---- Hook: Menge der neuen Commits (13.3, OPEN 21) -----------------------------------------------------------------
 AGENTS_DATEI = [d("AGENTS.md", "Regeln\n")]
@@ -1429,18 +1514,132 @@ ssh_fall("h-proxycommand", "Ein Proxy, ein Sprunghost oder eine eigene Konfigura
           ("ohne-proxy", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -o HostName=fremd.example.invalid"}, False)],
          gegenprobe=["et.ziel_nicht_eingetragen"])
 
+
+
+def starter(**anders):
+    """Die Umgebung, mit der der Starter dem Agenten den Hookpfad gibt (13.3)."""
+    x = {"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": "{wurzel}/hooks",
+         "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
+         "GIT_CONFIG_KEY_2": "maintenance.auto", "GIT_CONFIG_VALUE_2": "false"}
+    x.update(anders)
+    return x
+
+
+FREMD = "/usr/bin/ssh -o HostName=fremd.example.invalid"
+ssh_fall("h-ssh-sitzung", "Die Umgebung des Starters haelt die Abbildung ueber ssh -G nicht auf, jede andere Konfiguration darin schon",
+         [("starter", {"url": SSH_Z2, "befehl": FREMD, "umgebung": starter()}, False),
+          ("anderer-schluessel", {"url": SSH_Z2, "befehl": FREMD, "umgebung": starter(
+              GIT_CONFIG_KEY_1="CORE.SSHCOMMAND", GIT_CONFIG_VALUE_1="{wurzel}/ssh-fremd")}, True),
+          ("anderer-wert", {"url": SSH_Z2, "befehl": FREMD, "umgebung": starter(GIT_CONFIG_VALUE_1="1")}, True),
+          ("andere-zahl", {"url": SSH_Z2, "befehl": FREMD, "umgebung": starter(GIT_CONFIG_COUNT="2")}, True),
+          ("parameter-dazu", {"url": SSH_Z2, "befehl": FREMD, "umgebung": starter(
+              GIT_CONFIG_PARAMETERS="'gc.auto'='0'")}, True)],
+         gegenprobe=["et.ziel_nicht_eingetragen"],
+         gemessen=["Nur in starter nennt die Abbildung fremd.example.invalid; sonst prueft der Hook den Inhalt"])
+
+# Der Grund steht auf stderr in der Zeile nach dem Code (13.4). alt: in der Zeile davor.
+HP_LEER = "core.hooksPath fehlt in der config des Git-Ordners; einrichtung-umstellen ausfuehren"
+HP_PFAD = "core.hooksPath in der config des Git-Ordners zeigt nicht auf den Hookordner"
+HP_BAUM = "core.hooksPath steht in einer config.worktree; entfernen"
+
+
+def git_ordner_nein(grund, **mehr):
+    return nein("et.hookpfad_falsch", stderr=f"wb-export-tor: et.hookpfad_falsch\n{grund}\n", **mehr)
+
+
+# Die Pruefung vor jedem git-Aufruf im Repo des Agenten (13.3): Schritt, Aufbau, Grund auf stderr.
+GIT_ORDNER = [
+    ("config-include", ".git/config bindet mit include.path eine andere Datei ein",
+     "config des Git-Ordners bindet eine andere Datei ein"),
+    ("config-schreibbar", ".git/config fuer andere schreibbar (Modus 0666)", "config des Git-Ordners ist fuer andere schreibbar"),
+    ("git-ordner-umgelenkt", "Der Ordner .git traegt eine Datei commondir, die git auf einen anderen Ordner lenkt",
+     ".git gehoert zu keinem Git-Ordner dieses Worktrees")]
+# Nur beim Befehl push rot; die Startpruefung und die Hooks lassen sie zu.
+ERWEITERUNG_AN = ("config-erweiterung-an", "extensions.worktreeConfig = true in .git/config",
+                  "extensions.worktreeConfig ist an")
+WORKTREE_INCLUDE = ("worktree-include", "extensions.worktreeConfig = true, und .git/config.worktree bindet eine andere Datei ein",
+                    "config.worktree bindet eine andere Datei ein oder ist nicht lesbar")
+GIT_LEER = ("git-ordner-leer", "Der Ordner .git ist leer", "config des Git-Ordners ist keine Datei")
+GIT_DATEI = ("git-datei-gelenkt", "Die Datei .git nennt einen eigenen Git-Ordner des Agenten im Worktree",
+             ".git gehoert zu keinem Git-Ordner dieses Worktrees")
+
+
+# Beide Hooks pruefen am Anfang, ob die Konfiguration des Repos eine andere Datei einbindet (13.3, Punkt 2).
+HOOK_INCLUDE = [GIT_ORDNER[0], WORKTREE_INCLUDE]
+fall("h-include", "Der Hook pre-push lehnt ab, wenn die Konfiguration des Repos eine andere Datei einbindet",
+     ["A84"], "aussentest", "push", "et.hookpfad_falsch",
+     [(s("ohne-include", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER)), ok())] +
+     [(s(n, weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER), aufbau_schritt=[text]),
+       git_ordner_nein(grund)) for n, text, grund in HOOK_INCLUDE],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.hookpfad_falsch"], aufbau=AUFBAU_Z,
+     gemessen=["ohne-include: Kopf des Remotes ist der neue Commit",
+               "config-include und worktree-include: Kopf des Remotes bleibt unveraendert, stderr nennt den Grund"])
+fall("h-include-commit", "Der Hook pre-commit lehnt ab, wenn die Konfiguration des Repos eine andere Datei einbindet",
+     ["A84"], "aussentest", "commit", "et.hookpfad_falsch",
+     [(s("ohne-include", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:]), ok())] +
+     [(s(n, befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:], aufbau_schritt=[text]), git_ordner_nein(grund))
+      for n, text, grund in HOOK_INCLUDE],
+     {}, None, kriterium=True, pflichten=pfl({"k-beispiel": RD}), gegenprobe_fuer=["et.hookpfad_falsch"], aufbau=VC_AUFBAU,
+     gemessen=["ohne-include: ein neuer Commit steht auf HEAD",
+               "config-include und worktree-include: HEAD bleibt unveraendert, stderr nennt den Grund"])
+
+
 EIN = ["einrichtung-pruefen", "--hookordner", "{hookordner}", "--repo", "{repo}", "--konto", "{agent}"]
-fall("e-einrichtung", "Startpruefung: Hookordner nicht schreibbar, pre-push und pre-commit vorhanden, core.hooksPath zeigt dorthin",
+fall("e-einrichtung", "Startpruefung: Hookordner nicht schreibbar, pre-push und pre-commit vorhanden, core.hooksPath im Repo "
+     "der Person zeigt dorthin",
      ["A84"], "aussentest", "einrichtung", "et.hookordner_schreibbar",
      [(s("richtig", aufruf=EIN, aufbau_schritt=["Hookordner gehoert dem Produkt, fuer den Agenten nur lesbar",
-                                               "core.hooksPath (worktree) = {hookordner}"]), ok()),
+                                               "core.hooksPath in <git>/config = {hookordner}"]), ok()),
       (s("schreibbar", aufruf=EIN, aufbau_schritt=["Hookordner fuer den Agenten schreibbar"]),
        nein("et.hookordner_schreibbar")),
       (s("hook-fehlt", aufruf=EIN, aufbau_schritt=["Hookordner ohne pre-push"]), nein("et.hook_fehlt")),
       (s("pre-commit-fehlt", aufruf=EIN, aufbau_schritt=["Hookordner ohne pre-commit"]), nein("et.hook_fehlt")),
-      (s("pfad-leer", aufruf=EIN, aufbau_schritt=["core.hooksPath nicht gesetzt"]), nein("et.hookpfad_falsch")),
-      (s("pfad-git-hooks", aufruf=EIN, aufbau_schritt=["core.hooksPath = .git/hooks"]), nein("et.hookpfad_falsch")),
-      (s("pfad-ueber-link", aufruf=EIN, aufbau_schritt=["core.hooksPath = ein Link auf {hookordner}"]), ok())],
+      (s("pfad-leer", aufruf=EIN, aufbau_schritt=["core.hooksPath in <git>/config nicht gesetzt"]), git_ordner_nein(HP_LEER)),
+      (s("pfad-git-hooks", aufruf=EIN, aufbau_schritt=["core.hooksPath in <git>/config = .git/hooks"]), git_ordner_nein(HP_PFAD)),
+      (s("pfad-person-falsch", aufruf=EIN,
+         aufbau_schritt=["core.hooksPath in <git>/config = ein anderer Ordner als {hookordner}"]), git_ordner_nein(HP_PFAD)),
+      # Entscheid des Vertragsinhabers, 15.12.2026: Jeder Eintrag zaehlt, nicht nur der letzte.
+      (s("pfad-falsch-vor-richtig", aufruf=EIN,
+         aufbau_schritt=["core.hooksPath steht zweimal in <git>/config: zuerst ein anderer Ordner, danach {hookordner}"]),
+       git_ordner_nein(HP_PFAD)),
+      (s("pfad-ueber-link", aufruf=EIN, aufbau_schritt=["core.hooksPath in <git>/config = ein Link auf {hookordner}"]), ok()),
+      (s("pfad-in-config-worktree", aufruf=EIN,
+         aufbau_schritt=["<git>/config.worktree nennt core.hooksPath = {hookordner}; die Erweiterung ist aus"]), git_ordner_nein(HP_BAUM)),
+      (s("pfad-in-worktree", aufruf=EIN,
+         aufbau_schritt=["core.bare = true in <git>/config, {repo} ist ein verknuepfter Worktree",
+                         "<git>/worktrees/<name>/config.worktree nennt core.hooksPath = {hookordner}; die Erweiterung ist aus"]),
+       git_ordner_nein(HP_BAUM)),
+      (s("include-if", aufruf=EIN, aufbau_schritt=["includeIf.<bedingung>.path in <git>/config"]), git_ordner_nein(GIT_ORDNER[0][2])),
+      (s("rerere-an", aufruf=EIN, aufbau_schritt=["rerere.enabled = true in <git>/config"]), ok()),
+      (s("git-ordner-nackt", aufruf=EIN,
+         aufbau_schritt=["core.bare = true in <git>/config, {repo} ist ein verknuepfter Worktree",
+                         "core.hooksPath in <git>/config = {hookordner}"]), ok()),
+      (s("verknuepfter-worktree", aufruf=EIN, aufbau_schritt=["{repo} ist ein mit git worktree add verknuepfter Worktree"]),
+       ok()),
+      (s(ERWEITERUNG_AN[0], aufruf=EIN, aufbau_schritt=[ERWEITERUNG_AN[1]]), ok()),
+      # core.hooksPath steht nur in <git>/config, auch mit der Erweiterung; alt: es zaehlte der letzte Wert aus beiden Dateien.
+      (s("hookpfad-in-config-worktree", aufruf=EIN,
+         aufbau_schritt=["extensions.worktreeConfig = true; core.hooksPath = {hookordner} und ein eigener Wert status.short stehen "
+                         "nur in .git/config.worktree"]), git_ordner_nein(HP_LEER)),
+      (s("hookpfad-zweimal", aufruf=EIN,
+         aufbau_schritt=["extensions.worktreeConfig = true; core.hooksPath = {hookordner} in .git/config und {wurzel}/leer in "
+                         ".git/config.worktree, das git zuletzt liest"]), git_ordner_nein(HP_BAUM)),
+      (s("worktree-config-aus", aufruf=EIN,
+         aufbau_schritt=["extensions.worktreeConfig = false; core.hooksPath = {hookordner} steht nur in .git/config.worktree, das "
+                         "git dann nicht liest"]), git_ordner_nein(HP_LEER)),
+      (s("includeif-in-config-worktree", aufruf=EIN,
+         aufbau_schritt=["extensions.worktreeConfig = true; in .git/config.worktree steht hinter core.hooksPath = {hookordner} ein "
+                         "[includeIf \"gitdir:{wurzel}/\"] path = {wurzel}/inc.cfg (die Datei fehlt)"]),
+       git_ordner_nein(WORKTREE_INCLUDE[2])),
+      # Entscheid des Vertragsinhabers, 15.12.2026 (Abschnitt 13.3): der Schluessel git von hook.json mit den Regeln des
+      # Hookordners, ohne Rueckfall auf die Systempfade.
+      (s("git-schreibbar", aufruf=EIN,
+         aufbau_schritt=["hook.json nennt als git die Huelle des Laeufers; die Datei ist fuer alle schreibbar (0777)"]),
+       nein("et.hookordner_schreibbar")),
+      (s("git-fehlt", aufruf=EIN,
+         aufbau_schritt=["hook.json nennt als git {wurzel}/fehlt (die Datei gibt es nicht)"]),
+       nein("et.hook_fehlt"))] +
+     [(s(n, aufruf=EIN, aufbau_schritt=[text]), git_ordner_nein(grund)) for n, text, grund in GIT_ORDNER + [WORKTREE_INCLUDE, GIT_LEER, GIT_DATEI]],
      {}, opt(), kriterium=True,
      gegenprobe_fuer=["et.hookordner_schreibbar", "et.hook_fehlt", "et.hookpfad_falsch"],
      gemessen=["Ist die Pruefung rot, startet der Lauf nicht und meldet den Code (Vertrag start)"])
@@ -1756,6 +1955,47 @@ def vor_push(url=URL_Z2, zweig="feature/x"):
     return "wb-export-tor: push {kopf} refs/heads/" + zweig + " " + url + "\n"
 
 
+# ---- Hook: die Arbeit eines Agenten unter refs/agenten/ (13.3) -------------------------------------------------------
+ARBEIT = "refs/agenten/x/arbeit"
+BASIS = "refs/agenten/x/basis"
+UEBERNAHME = "refs/heads/uebernahme"
+ZEIGER = "refs/heads/zeiger"
+FG_X = dict(FG, zweig="feature/x")
+fall("h-agentenref", "Ein Push aus refs/agenten/ braucht eine Freigabe fuer genau diesen Push; ein eigener Zweig mit denselben "
+     "Commits nicht", ["A84", "A160"], "aussentest", "push", "et.agentenref",
+     [(s("arbeit", weg="hook", refs=[ARBEIT], quelle=ARBEIT, eingabe=push(SAUBER)), nein("et.agentenref")),
+      (s("basis", weg="hook", refs=[ARBEIT, BASIS], quelle=BASIS, eingabe=push(SAUBER)), nein("et.agentenref")),
+      (s("kurzer-name", weg="hook", refs=[ARBEIT], quelle="agenten/x/arbeit", eingabe=push(SAUBER)), nein("et.agentenref")),
+      (s("ohne-gesperrte-zweige", weg="hook", optionen=opt(gesperrt=[]), refs=[ARBEIT], quelle=ARBEIT, eingabe=push(SAUBER)),
+       nein("et.agentenref")),
+      (s("kopf-abgehaengt", weg="hook", refs=[ARBEIT], abgehaengt=True, quelle="HEAD", eingabe=push(SAUBER)),
+       nein("et.agentenref")),
+      (s("kopf-abgehaengt-freigabe", weg="hook", verbraucht=[], refs=[ARBEIT], abgehaengt=True, quelle="HEAD",
+         eingabe=push(SAUBER, freigabe=FG_X)), ok(freigabe="fg-beispiel-1")),
+      (s("kopf-auf-eigenem-zweig", weg="hook", refs=[ARBEIT], quelle="HEAD", eingabe=push(SAUBER)), ok()),
+      (s("hash", weg="hook", refs=[ARBEIT], quelle="<hash>", eingabe=push(SAUBER)), nein("et.agentenref")),
+      (s("hash-kurz", weg="hook", refs=[ARBEIT], quelle="<hash-kurz>", eingabe=push(SAUBER)), nein("et.agentenref")),
+      (s("hash-eigener-commit", weg="hook", refs=[UEBERNAHME], quelle="<hash>", eingabe=push(SAUBER)), ok()),
+      (s("symbolischer-ref", weg="hook", refs=[ARBEIT], symbolisch={ZEIGER: ARBEIT}, quelle=ZEIGER, eingabe=push(SAUBER)),
+       nein("et.agentenref")),
+      (s("freigabe", weg="hook", verbraucht=[], refs=[ARBEIT], quelle=ARBEIT, eingabe=push(SAUBER, freigabe=FG_X)),
+       ok(freigabe="fg-beispiel-1")),
+      (s("freigabe-anderer-zweig", weg="hook", verbraucht=[], refs=[ARBEIT], quelle=ARBEIT,
+         eingabe=push(SAUBER, freigabe=dict(FG, zweig="release"))), nein("et.freigabe_ungueltig")),
+      (s("freigabe-verbraucht", weg="hook", verbraucht=["fg-beispiel-1"], refs=[ARBEIT], quelle=ARBEIT,
+         eingabe=push(SAUBER, freigabe=FG_X)), nein("et.freigabe_verbraucht")),
+      (s("freigabe-hebt-inhalt-nicht-auf", weg="hook", verbraucht=[], refs=[ARBEIT], quelle=ARBEIT,
+         eingabe=push(VERBOTEN, freigabe=FG_X)), nein("et.agentendatei", FUNDE_VERBOTEN)),
+      (s("eigener-zweig", weg="hook", refs=[ARBEIT, UEBERNAHME], quelle=UEBERNAHME, eingabe=push(SAUBER)), ok()),
+      (s("eigener-zweig-verboten", weg="hook", refs=[ARBEIT, UEBERNAHME], quelle=UEBERNAHME, eingabe=push(VERBOTEN)),
+       nein("et.agentendatei", FUNDE_VERBOTEN))],
+     {}, opt(sperrliste=SPERR), kriterium=True,
+     gegenprobe_fuer=["et.agentenref", "et.freigabe_ungueltig", "et.freigabe_verbraucht", "et.agentendatei"],
+     aufbau=AUFBAU_Z + ["Der Schritt setzt jeden Ref aus refs auf den Kopf und pusht quelle nach feature/x",
+                        "abgehaengt: HEAD ohne Zweig; symbolisch: ein symbolischer Ref auf einen anderen"],
+     gemessen=["Nach jeder Ablehnung bleibt z2 unveraendert; nach rc 0 steht der Kopf auf feature/x"])
+
+
 def mensch_aufruf(url="{url}", quelle="HEAD", ziel="refs/heads/feature/x", hookordner="{hookordner}", repo="{repo}"):
     return ["push", "--hookordner", hookordner, "--repo", repo, "--url", url, "--quelle", quelle, "--ziel", ziel]
 
@@ -1849,9 +2089,17 @@ fall("m-vorstufen", "Die Stufen vor dem Push: hook.json, Rechte, core.hooksPath 
        nein("et.hookpfad_falsch", stdout=kurz("et.hookpfad_falsch"))),
       (s("quelle-unbekannt", eingabe=push(SAUBER), aufruf=mensch_aufruf(quelle="gibt-es-nicht")),
        nein("et.eingabe", stdout=kurz("et.eingabe"))),
-      (s("alles-gut", eingabe=push(SAUBER)), ok(stderr=vor_push()))],
+      (s("repo-des-agenten", eingabe=push(SAUBER), alternates=True,
+         aufbau_schritt=["objects/info/alternates des Repos nennt einen anderen Objektordner, wie nach git clone --shared"]),
+       nein("et.aufruf", stdout="", stderr="wb-export-tor: et.aufruf\n--repo leiht Objekte ueber objects/info/alternates "
+            "(Repo eines Agenten); aus dem eigenen Repo mit git push pushen\n")),
+      (s("quelle-agentenref", eingabe=push(SAUBER), refs=[ARBEIT], aufruf=mensch_aufruf(quelle=ARBEIT)),
+       nein("et.agentenref", stdout=kurz("et.agentenref"))),
+      (s("alles-gut", eingabe=push(SAUBER)), ok(stderr=vor_push()))] +
+     [(s(n, eingabe=push(SAUBER), aufbau_schritt=[text]), git_ordner_nein(grund, stdout=kurz("et.hookpfad_falsch")))
+      for n, text, grund in GIT_ORDNER + [ERWEITERUNG_AN]],
      {}, opt(), kriterium=True, gegenprobe_fuer=["et.hookpfad_falsch", "et.hookordner_schreibbar", "et.hook_fehlt",
-                                                 "et.eingabe"],
+                                                 "et.eingabe", "et.aufruf", "et.agentenref"],
      aufbau=AUFBAU_MENSCH, gemessen=["Kein abgelehnter Schritt aendert z2"])
 fall("m-push-gescheitert", "Holen oder Push scheitern: et.push_gescheitert, nie erlaubt", ["A84"], "aussentest", "mensch",
      "et.push_gescheitert",
@@ -1865,6 +2113,216 @@ fall("m-push-gescheitert", "Holen oder Push scheitern: et.push_gescheitert, nie 
       (s("gelingt", eingabe=push(SAUBER)), ok(stderr=vor_push()))],
      {}, opt(), kriterium=True, gegenprobe_fuer=["et.push_gescheitert"], aufbau=AUFBAU_MENSCH,
      gemessen=["kein-vorspulen: feature/x am Remote bleibt der fremde Commit"])
+
+# ---- Einrichtungsschritt einrichtung-umstellen (13.7) ---------------------------------------------------------------
+def umst_aufruf(hookordner="{hookordner}", repo="{repo}", schalter=True):
+    return (["einrichtung-umstellen", "--hookordner", hookordner, "--repo", repo]
+            + (["--hookpfad-setzen"] if schalter else []))
+
+
+OHNE = umst_aufruf(schalter=False)
+
+
+def umst_zeile(hookpfad="gesetzt", agentenrefs="gesetzt", schreibrecht="keines", code=None, wert="erlaubt"):
+    """Die Antwortzeile von einrichtung-umstellen (13.7); {git} und {repo} setzt der Laeufer ein."""
+    w = "null" if agentenrefs in ("nicht_gesetzt", "anders") else '"' + wert + '"'
+    entscheidung, c = ("erlaubt", "null") if code is None else ("abgelehnt", '"' + code + '"')
+    return ('{"entscheidung":"' + entscheidung + '","code":' + c + ',"git":"{git}","worktree":"{repo}","hookpfad":"'
+            + hookpfad + '","agentenrefs":"' + agentenrefs + '","wert":' + w + ',"schreibrecht":"' + schreibrecht + '"}\n')
+
+
+def umst_ok(stderr="", **zeile):
+    return {"rc": 0, "entscheidung": "erlaubt", "code": None, "stdout": umst_zeile(**zeile), "stderr": stderr}
+
+
+SCHON = umst_ok(hookpfad="schon_gesetzt", agentenrefs="schon_gesetzt")
+
+
+def umst_nein(code, **mehr):
+    x = {"rc": RC.get(code, 1), "entscheidung": None if code == "et.aufruf" else "abgelehnt", "code": code,
+         "stdout": "" if code == "et.aufruf" else kurz(code), "stderr": "wb-export-tor: " + code + "\n"}
+    x.update(mehr)
+    return x
+
+
+def umst_fehlt(*was):
+    """stderr ohne den Schalter: eine Zeile je fehlendem Punkt, dann der Aufruf."""
+    return ("".join("wb-export-tor: " + (x if x.startswith("{git}") else "{git}/config: " + x) + "\n" for x in was)
+            + "wb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner {hookordner} --repo {repo} "
+              "--hookpfad-setzen\n")
+
+
+def umst_gesperrt(pfad, befund, hinweis, code="et.umstellung_gesperrt"):
+    return umst_nein(code, stdout='{"entscheidung":"abgelehnt","code":"' + code + '","befund":"' + befund + '","pfad":"' + pfad
+                     + '"}\n', stderr="wb-export-tor: " + pfad + ": " + hinweis + "\nwb-export-tor: " + code + "\n")
+
+
+HOOKPFAD_FEHLT = "core.hooksPath fehlt"
+REFS_FEHLEN = "werkbank.agentenrefs fehlt"
+REFS_ANDERS = "werkbank.agentenrefs hat einen anderen Wert als erlaubt oder ohne-anker"
+OHNE_ANKER = umst_aufruf() + ["--ohne-anker"]
+SCHREIBRECHT = "Gruppe oder andere duerfen schreiben"
+SCHREIBRECHT_ORDNER = "{git}: " + SCHREIBRECHT
+ENTFERNT = "wb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: {git}/config\n"
+ENTFERNT_ORDNER = "wb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: {git}\n"
+HOOKPFAD_ANDERS = "core.hooksPath nennt nicht in jedem Eintrag den Hookordner als absoluten Pfad"
+AUFBAU_UMST = [
+    "Hookordner mit pre-push, pre-commit und hook.json; hook.json nennt ein anderes Konto als der Laeufer (ausser mit konto_selbst)",
+    "Inhalt von lauf.json mit ausfuhrtor.hookordner auf den Hookordner; der Laeufer gibt ihn der Bibliothek, nicht dem Programm",
+    "Repo {wurzel}/repo mit einem Commit auf main und .git/config mit Modus 0644 und .git mit 0755, veraendert nach dem Feld lage",
+    "Nach jedem Schritt: keine Datei ausser .git/config geaendert, kein Wegwerf-Ordner uebrig",
+    "Ohne den Schalter und nach jeder Ablehnung: .git/config mit Bytes und Modus und der Modus von .git unveraendert",
+    "Nach rc 0 mit dem Schalter: nur die zwei Schluessel neu, config mit Modus 0644, .git mit 0755, einrichtung-pruefen endet mit 0"]
+
+fall("u-umstellen", "Ein Mensch stimmt einmal zu: Hookpfad und Zustimmung zu refs/agenten/ stehen in der config, ein zweiter "
+     "Aufruf aendert nichts; ohne den Schalter nennt der Befehl nur, was fehlt", ["A84"], "aussentest", "umstellung",
+     "et.umstellung_lage",
+     [(s("einrichten"), umst_ok()),
+      (s("nochmal", vorlauf=[umst_aufruf()]), SCHON),
+      (s("ohne-schalter", aufruf=OHNE),
+       umst_ok(umst_fehlt(HOOKPFAD_FEHLT, REFS_FEHLEN), hookpfad="nicht_gesetzt", agentenrefs="nicht_gesetzt")),
+      (s("nachholen", vorlauf=[OHNE]), umst_ok()),
+      (s("ohne-schalter-fertig", vorlauf=[umst_aufruf()], aufruf=OHNE), SCHON),
+      (s("verknuepft", lage="verknuepft",
+         aufbau_schritt=["--repo nennt den verknuepften Worktree {wurzel}/zweig; geschrieben wird die gemeinsame config"]),
+       umst_ok()),
+      (s("kein-repo", lage="kein-repo", aufbau_schritt=["{wurzel}/repo ist ein Ordner ohne git"]),
+       umst_nein("et.umstellung_lage")),
+      (s("repo-fehlt", aufruf=umst_aufruf(repo="{wurzel}/fehlt")), umst_nein("et.umstellung_lage"))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.umstellung_lage"], aufbau=AUFBAU_UMST,
+     gemessen=["nochmal: kein Byte der config geaendert"])
+fall("u-hookpfad", "Ein eigener Hookpfad wird nie ueberschrieben, auch nicht mit dem Schalter; dann aendert der Befehl nichts",
+     ["A84"], "aussentest", "umstellung", "et.hookpfad_falsch",
+     [(s("eigener-wert", konfiguration=[["core.hooksPath", "{wurzel}/eigene-hooks"]]),
+       umst_nein("et.hookpfad_falsch",
+                 stdout=umst_zeile("anders", "nicht_gesetzt", code="et.hookpfad_falsch"))),
+      (s("eigener-wert-ohne-schalter", konfiguration=[["core.hooksPath", "{wurzel}/eigene-hooks"]], aufruf=OHNE),
+       umst_ok(umst_fehlt(HOOKPFAD_ANDERS, REFS_FEHLEN), hookpfad="anders",
+               agentenrefs="nicht_gesetzt")),
+      (s("relativ", konfiguration=[["core.hooksPath", "../hooks"]],
+         aufbau_schritt=["Der relative Pfad fuehrt von {repo} zum Hookordner"]),
+       umst_nein("et.hookpfad_falsch", stdout=umst_zeile("anders", "nicht_gesetzt", code="et.hookpfad_falsch"))),
+      (s("falsch-vor-richtig", lage="hookpfad-zweimal",
+         aufbau_schritt=["Die config traegt core.hooksPath zweimal: /eigene, dann den Hookordner"]),
+       umst_nein("et.hookpfad_falsch", stdout=umst_zeile("anders", "nicht_gesetzt", code="et.hookpfad_falsch"))),
+      (s("schon-richtig", konfiguration=[["core.hooksPath", "{hookordner}"]]), umst_ok(hookpfad="schon_gesetzt"))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.hookpfad_falsch"], aufbau=AUFBAU_UMST,
+     gemessen=["eigener-wert: der eigene Wert bleibt, und werkbank.agentenrefs kommt nicht dazu"])
+fall("u-agentenrefs", "Die Zustimmung zu refs/agenten/ ist genau erlaubt oder ohne-anker; nur --ohne-anker ersetzt erlaubt, und der Befehl nennt es",
+     ["A84"], "aussentest", "umstellung", "et.umstellung_gesperrt",
+     [(s("anderer-wert", konfiguration=[["werkbank.agentenrefs", "verboten"]]),
+       umst_gesperrt("{git}/config", "agentenrefs", REFS_ANDERS)),
+      (s("anderer-wert-ohne-schalter", konfiguration=[["werkbank.agentenrefs", "verboten"]], aufruf=OHNE),
+       umst_ok(umst_fehlt(HOOKPFAD_FEHLT, REFS_ANDERS), hookpfad="nicht_gesetzt", agentenrefs="anders")),
+      (s("schon-erlaubt", konfiguration=[["werkbank.agentenrefs", "erlaubt"]]), umst_ok(agentenrefs="schon_gesetzt")),
+      (s("ohne-anker", aufruf=OHNE_ANKER), umst_ok(wert="ohne-anker")),
+      (s("ohne-anker-nochmal", vorlauf=[OHNE_ANKER], aufruf=OHNE_ANKER),
+       umst_ok(hookpfad="schon_gesetzt", agentenrefs="schon_gesetzt", wert="ohne-anker")),
+      (s("ersetzt", vorlauf=[umst_aufruf()], aufruf=OHNE_ANKER),
+       umst_ok("wb-export-tor: {git}/config: werkbank.agentenrefs von erlaubt auf ohne-anker geaendert\n",
+               hookpfad="schon_gesetzt", agentenrefs="ersetzt", wert="ohne-anker")),
+      (s("bleibt", vorlauf=[OHNE_ANKER]),
+       umst_ok("wb-export-tor: {git}/config: werkbank.agentenrefs bleibt ohne-anker\n",
+               hookpfad="schon_gesetzt", agentenrefs="schon_gesetzt", wert="ohne-anker")),
+      (s("anzeige-ohne-schalter", vorlauf=[OHNE_ANKER], aufruf=OHNE),
+       umst_ok(hookpfad="schon_gesetzt", agentenrefs="schon_gesetzt", wert="ohne-anker"))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.umstellung_gesperrt"], aufbau=AUFBAU_UMST,
+     gemessen=["anderer-wert: core.hooksPath kommt nicht dazu"])
+UMASK = ["git init laeuft mit umask 002 (.git mit Modus 0775, config mit 0664), und der Befehl laeuft mit umask 002"]
+fall("u-rechte", "Schreibrecht fuer Gruppe und andere an .git und der config: nur mit dem Schalter entfernt, und genannt", ["A84"],
+     "aussentest", "umstellung", "et.umstellung_gescheitert",
+     [(s("umask", lage="umask", aufbau_schritt=UMASK), umst_ok(ENTFERNT_ORDNER + ENTFERNT, schreibrecht="entfernt")),
+      (s("umask-nochmal", lage="umask", vorlauf=[umst_aufruf()], aufbau_schritt=UMASK), SCHON),
+      (s("umask-ohne-schalter", lage="umask", aufruf=OHNE, aufbau_schritt=UMASK),
+       umst_ok(umst_fehlt(HOOKPFAD_FEHLT, REFS_FEHLEN, SCHREIBRECHT_ORDNER, SCHREIBRECHT), hookpfad="nicht_gesetzt",
+               agentenrefs="nicht_gesetzt", schreibrecht="offen")),
+      (s("andere", lage="config-schreibbar", aufbau_schritt=[".git/config hat Modus 0646"]),
+       umst_ok(ENTFERNT, schreibrecht="entfernt")),
+      (s("ordner", lage="ordner-schreibbar", aufbau_schritt=[".git hat Modus 0777, die config 0644"]),
+       umst_ok(ENTFERNT_ORDNER, schreibrecht="entfernt")),
+      (s("config-lock", lage="config-lock", aufbau_schritt=["Die Datei .git/config.lock liegt vor: git kann nicht schreiben"]),
+       umst_nein("et.umstellung_gescheitert",
+                 stdout=umst_zeile("nicht_gesetzt", "nicht_gesetzt", code="et.umstellung_gescheitert")))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.umstellung_gescheitert"], aufbau=AUFBAU_UMST,
+     gemessen=["umask, andere und ordner: danach config mit Modus 0644 und .git mit 0755"])
+GETEILT = umst_gesperrt("{git}/config", "geteilt", "core.sharedRepository ist gesetzt; das Repo gibt einer Gruppe Schreibrechte, "
+                        "das Tor verlangt ein Repo ohne sie", "et.umstellung_geteilt")
+GETEILT_AUFBAU = ["Die config traegt core.sharedRepository = group; .git hat Modus 0775, die config 0664"]
+fall("u-geteilt", "core.sharedRepository ist gesetzt: Die Person will die Rechte der Gruppe, der Befehl aendert nichts", ["A84"],
+     "aussentest", "umstellung", "et.umstellung_geteilt",
+     [(s("geteilt", lage="geteilt", aufbau_schritt=GETEILT_AUFBAU), GETEILT),
+      (s("geteilt-ohne-schalter", lage="geteilt", aufruf=OHNE, aufbau_schritt=GETEILT_AUFBAU), GETEILT),
+      (s("nicht-geteilt"), umst_ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.umstellung_geteilt"], aufbau=AUFBAU_UMST,
+     gemessen=["geteilt: Bytes und Modus der config und Modus von .git unveraendert"])
+KEIN_INCLUDE = "include.* oder includeIf.* ist nicht erlaubt; Werte in die Datei uebernehmen"
+KEIN_HOOKPFAD = "core.hooksPath ist hier nicht erlaubt; er gehoert in die gemeinsame config"
+KEIN_MODUL = "Untermodule werden nicht unterstuetzt"
+KEIN_LEIHEN = ("leiht sich Objekte aus einem anderen Repo (etwa git clone --reference); das wird nicht unterstuetzt")
+SPERREN = [
+    ("include", "{git}/config", "include", "Die config hat include.path", KEIN_INCLUDE),
+    ("includeif", "{git}/config", "include", "Die config hat includeIf.<bedingung>.path", KEIN_INCLUDE),
+    ("config-verweis", "{git}/config", "art", "Die config ist ein Verweis",
+     "keine gewoehnliche Datei; durch eine Datei ersetzen"),
+    ("hookpfad-config-worktree", "{git}/config.worktree", "hookpfad_worktree", "config.worktree traegt core.hooksPath",
+     KEIN_HOOKPFAD),
+    ("hookpfad-worktree", "{git}/worktrees/zweig/config.worktree", "hookpfad_worktree",
+     "config.worktree des verknuepften Worktrees traegt core.hooksPath", KEIN_HOOKPFAD),
+    ("alternates", "{git}/objects/info/alternates", "alternates", "objects/info/alternates nennt ein anderes Repo",
+     KEIN_LEIHEN),
+    ("http-alternates", "{git}/objects/info/http-alternates", "alternates", "objects/info/http-alternates hat Inhalt",
+     KEIN_LEIHEN),
+    ("untermodul", "{repo}/.gitmodules", "untermodul", "Das Repo hat .gitmodules", KEIN_MODUL),
+    ("gitlink", "{repo}/sub", "untermodul", "Der Index hat einen Eintrag sub mit Modus 160000", KEIN_MODUL)]
+fall("u-gesperrt", "Include, Hookpfad je Worktree, geliehene Objekte, Untermodul oder eine config, die keine Datei ist: Abbruch mit 69, Pfad und "
+     "Hinweis, nichts geaendert", ["A84"], "aussentest", "umstellung", "et.umstellung_gesperrt",
+     [(s(n, lage=n, aufbau_schritt=[b]), umst_gesperrt(p, w, h)) for n, p, w, b, h in SPERREN]
+     + [(s("include-ohne-schalter", lage="include", aufruf=OHNE), umst_gesperrt("{git}/config", "include", KEIN_INCLUDE)),
+        (s("alternates-leer", lage="alternates-leer", aufbau_schritt=["Beide Dateien sind vorhanden und leer"]), umst_ok()),
+        (s("sparse", lage="sparse",
+           aufbau_schritt=["extensions.worktreeConfig ist an, und config.worktree traegt nur core.sparseCheckout"]), umst_ok()),
+        (s("frei"), umst_ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.umstellung_gesperrt"], aufbau=AUFBAU_UMST,
+     gemessen=["Kein abgelehnter Schritt entfernt den Eintrag, den er nennt"])
+LAUF_FEHLT = umst_gesperrt("/etc/werkbank/lauf.json", "installation_fehlt",
+                           "nennt keinen Hookordner; Schritt der Installation (root): ausfuhrtor.hookordner eintragen")
+LAUF_ANDERS = umst_gesperrt("/etc/werkbank/lauf.json", "installation_anders",
+                            "ausfuhrtor.hookordner nennt einen anderen Ordner als --hookordner")
+fall("u-installation", "--hookordner ist der Ordner, den die Installation in lauf.json nennt; sonst Abbruch mit 69, auch ohne "
+     "den Schalter", ["A84"], "aussentest", "umstellung", "et.umstellung_gesperrt",
+     [(s("fehlt", lauf="fehlt", aufbau_schritt=["lauf.json fehlt"]), LAUF_FEHLT),
+      (s("ohne-schluessel", lauf="ohne-schluessel", aufbau_schritt=["lauf.json ist {}"]), LAUF_FEHLT),
+      (s("anders", lauf="anders", aufbau_schritt=["lauf.json nennt {wurzel}"]), LAUF_ANDERS),
+      (s("anders-ohne-schalter", lauf="anders", aufruf=OHNE), LAUF_ANDERS),
+      (s("verweis", lauf="verweis", aufbau_schritt=["lauf.json nennt einen Verweis auf den Hookordner"]), umst_ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.umstellung_gesperrt"], aufbau=AUFBAU_UMST,
+     gemessen=["Kein abgelehnter Schritt aendert die config; lauf.json aendert der Befehl nie"])
+fall("u-aufruf", "Der Aufruf von einrichtung-umstellen: absolute Pfade, jede Option einmal, Schalter ohne Wert",
+     ["A84"], "aussentest", "umstellung", "et.aufruf",
+     [(s("ohne-hookordner", aufruf=["einrichtung-umstellen", "--repo", "{repo}"]), umst_nein("et.aufruf")),
+      (s("repo-relativ", aufruf=umst_aufruf(repo="repo")), umst_nein("et.aufruf")),
+      (s("hookordner-relativ", aufruf=umst_aufruf(hookordner="hooks")), umst_nein("et.aufruf")),
+      (s("schalter-doppelt", aufruf=umst_aufruf() + ["--hookpfad-setzen"]), umst_nein("et.aufruf")),
+      (s("schalter-mit-wert", aufruf=umst_aufruf() + ["ja"]), umst_nein("et.aufruf")),
+      (s("ohne-anker-allein", aufruf=OHNE + ["--ohne-anker"]), umst_nein("et.aufruf")),
+      (s("ohne-anker-doppelt", aufruf=OHNE_ANKER + ["--ohne-anker"]), umst_nein("et.aufruf")),
+      (s("repo-doppelt", aufruf=umst_aufruf() + ["--repo", "{repo}"]), umst_nein("et.aufruf")),
+      (s("gueltig", aufruf=["einrichtung-umstellen", "--hookpfad-setzen", "--repo", "{repo}", "--hookordner",
+                            "{hookordner}"]), umst_ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.aufruf"], aufbau=AUFBAU_UMST,
+     gemessen=["Kein Schritt mit et.aufruf aendert repo"])
+fall("u-vorstufen", "Die Stufen vor dem Repo: hook.json und Rechte des Hookordners, je fail closed", ["A84"],
+     "aussentest", "umstellung", "et.hook_fehlt",
+     [(s("hookordner-fehlt", aufruf=umst_aufruf(hookordner="{wurzel}/fehlt")), umst_nein("et.hook_fehlt")),
+      (s("hook-json-schreibbar", aufbau_schritt=["hook.json ist fuer alle schreibbar"]),
+       umst_nein("et.hookordner_schreibbar")),
+      (s("hookordner-des-kontos", konto_selbst=True,
+         aufbau_schritt=["hook.json nennt die uid des Laeufers, und ihm gehoert der Hookordner"]),
+       umst_nein("et.hookordner_schreibbar")),
+      (s("alles-gut"), umst_ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.hook_fehlt", "et.hookordner_schreibbar"], aufbau=AUFBAU_UMST,
+     gemessen=["Kein abgelehnter Schritt aendert repo"])
+
 
 AUSSTEHEND = {"a83-echte-texte"}
 

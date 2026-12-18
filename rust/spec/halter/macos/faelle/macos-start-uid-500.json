@@ -1,0 +1,56 @@
+{
+ "andere_uids": [
+  0,
+  1,
+  70,
+  441,
+  501,
+  502
+ ],
+ "beschreibung": "uid 500 liegt ueber dem Bereich",
+ "form": "start",
+ "gruppen": {
+  "_wbhalter": {
+   "gid": 500,
+   "mitglieder": []
+  },
+  "_wbnutzer": {
+   "gid": 471,
+   "mitglieder": [
+    "p1"
+   ]
+  }
+ },
+ "konten": [
+  501
+ ],
+ "konto": {
+  "IsHidden": [
+   "1"
+  ],
+  "NFSHomeDirectory": [
+   "/var/empty"
+  ],
+  "Password": [
+   "*"
+  ],
+  "PrimaryGroupID": [
+   "500"
+  ],
+  "RecordName": [
+   "_wbhalter"
+  ],
+  "UniqueID": [
+   "500"
+  ],
+  "UserShell": [
+   "/usr/bin/false"
+  ]
+ },
+ "prozess": {
+  "egid": 500,
+  "euid": 500,
+  "gruppen": [],
+  "ruid": 500
+ }
+}

@@ -69,33 +69,7 @@ impl Umgebung for DateiUmgebung {
         ordner: &str,
         sicht: &mut dyn FnMut(&str, u64, &Value),
     ) -> Result<(), Kettenfehler> {
-        let ordner = Path::new(ordner);
-        let Ok(eintraege) = fs::read_dir(ordner) else {
-            return Err(Kettenfehler::OrdnerFehlt);
-        };
-        let mut namen: Vec<String> = eintraege
-            .filter_map(Result::ok)
-            .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|n| monatsdatei(n))
-            .collect();
-        namen.sort();
-        let pruefung =
-            formate::kette::pruefe_quelle(ordner, QUELLE, formate::kette::NULL_HASH, None)
-                .map_err(|f| geaendert(&f.code(), None))?;
-        if let Some(b) = pruefung.bruch {
-            return Err(Kettenfehler::Bruch {
-                datei: b.datei,
-                grund: b.grund,
-                zeile: b.zeile,
-            });
-        }
-        nachlesen(
-            ordner,
-            &namen,
-            pruefung.zeilen,
-            pruefung.letzte.as_deref(),
-            sicht,
-        )
+        pruefen_und_lesen(Path::new(ordner), sicht).map(|_| ())
     }
 
     fn export_schreiben(&mut self, pfad: &str, inhalt: &str) -> bool {
@@ -123,6 +97,7 @@ impl Umgebung for DateiUmgebung {
 /// Reads the month files `namen` of `ordner` again after the check and shows each line to `sicht`. `zeilen` and `letzte`
 /// are the count and the sha256 of the last line from the check. It reads at most `zeilen` lines; a line that does not
 /// name the sha256 of the line before it in `vorher`, a different count or a different last line ends with [`GEAENDERT`].
+#[cfg(test)]
 fn nachlesen(
     ordner: &Path,
     namen: &[String],
@@ -130,9 +105,40 @@ fn nachlesen(
     letzte: Option<&str>,
     sicht: &mut dyn FnMut(&str, u64, &Value),
 ) -> Result<(), Kettenfehler> {
+    nachlesen_bis(ordner, namen, zeilen, letzte, sicht).map(|_| ())
+}
+
+/// Where reading the checked chain stopped: the last file read, its lines and bytes read, and the sha256 of the last
+/// line. The watch in operation goes on from here (contract section 15.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ende {
+    /// The last month file read, or `None` without a file.
+    pub datei: Option<String>,
+    /// The lines read from that file.
+    pub nummer: u64,
+    /// The bytes read from that file.
+    pub versatz: u64,
+    /// The sha256 of the last line, or `None` without a line.
+    pub letzte: Option<String>,
+}
+
+/// Reads the checked chain like `nachlesen` and also hands back where it stopped.
+fn nachlesen_bis(
+    ordner: &Path,
+    namen: &[String],
+    zeilen: u64,
+    letzte: Option<&str>,
+    sicht: &mut dyn FnMut(&str, u64, &Value),
+) -> Result<Ende, Kettenfehler> {
     let mut gelesen: u64 = 0;
     let mut vorige: Option<String> = None;
     let mut letzte_datei = String::new();
+    let mut ende = Ende {
+        datei: None,
+        nummer: 0,
+        versatz: 0,
+        letzte: None,
+    };
     for name in namen {
         if gelesen == zeilen {
             break;
@@ -141,7 +147,11 @@ fn nachlesen(
         let datei = File::open(ordner.join(name)).map_err(|_| geaendert(name, None))?;
         let mut leser = BufReader::new(datei);
         let mut nummer: u64 = 0;
+        let mut versatz: u64 = 0;
         let mut roh = Vec::new();
+        ende.datei = Some(name.clone());
+        ende.nummer = 0;
+        ende.versatz = 0;
         while gelesen < zeilen {
             roh.clear();
             let n = leser
@@ -151,6 +161,7 @@ fn nachlesen(
                 break;
             }
             nummer += 1;
+            versatz += u64::try_from(n).unwrap_or(u64::MAX);
             if roh.pop() != Some(b'\n') {
                 return Err(geaendert(name, Some(nummer)));
             }
@@ -164,12 +175,51 @@ fn nachlesen(
             sicht(name, nummer, &wert);
             vorige = Some(formate::kette::sha256_hex(&roh));
             gelesen += 1;
+            ende.nummer = nummer;
+            ende.versatz = versatz;
         }
     }
     if gelesen != zeilen || vorige.as_deref() != letzte {
         return Err(geaendert(&letzte_datei, None));
     }
-    Ok(())
+    ende.letzte = vorige;
+    Ok(ende)
+}
+
+/// Checks the whole source `gateway` in `ordner` like the command and shows every line to `sicht` (contract section
+/// 15.2, start of the watch). Hands back where reading stopped.
+///
+/// # Errors
+/// A missing folder or a break, as [`Umgebung::kette`].
+pub fn pruefen_und_lesen(
+    ordner: &Path,
+    sicht: &mut dyn FnMut(&str, u64, &Value),
+) -> Result<Ende, Kettenfehler> {
+    let Ok(eintraege) = fs::read_dir(ordner) else {
+        return Err(Kettenfehler::OrdnerFehlt);
+    };
+    let mut namen: Vec<String> = eintraege
+        .filter_map(Result::ok)
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| monatsdatei(n))
+        .collect();
+    namen.sort();
+    let pruefung = formate::kette::pruefe_quelle(ordner, QUELLE, formate::kette::NULL_HASH, None)
+        .map_err(|f| geaendert(&f.code(), None))?;
+    if let Some(b) = pruefung.bruch {
+        return Err(Kettenfehler::Bruch {
+            datei: b.datei,
+            grund: b.grund,
+            zeile: b.zeile,
+        });
+    }
+    nachlesen_bis(
+        ordner,
+        &namen,
+        pruefung.zeilen,
+        pruefung.letzte.as_deref(),
+        sicht,
+    )
 }
 
 #[cfg(test)]

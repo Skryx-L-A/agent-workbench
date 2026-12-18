@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use plattform::ereignis::{Ereignis, Quelle, Schwere};
@@ -96,6 +96,14 @@ struct Probe {
     im_job: Vec<u32>,
     beendet: Mutex<Vec<u64>>,
     schlaf: Mutex<Duration>,
+    /// The clock of the dummy ([`System::jetzt`]), as time since [`uhr_null`]: each sleep moves it by its length plus
+    /// [`Probe::nachlauf`]. It follows the sleeps, not the clock of the machine, so a slow machine changes no case.
+    uhr: Mutex<Duration>,
+    /// So much longer than asked each sleep takes on the clock of the dummy (a loaded machine).
+    nachlauf: Duration,
+    /// The dummy does not sleep for real; only its clock moves. Off, it sleeps for real as well, for the cases whose threads
+    /// act meanwhile.
+    nur_uhr: bool,
     /// So many reads of the list show the agent in `vorher` (a state before its suspension) instead of suspended.
     vorlauf: Mutex<(usize, bool)>,
     /// The owners of the loopback connections by (local port, remote port), V4 and V6 together.
@@ -520,8 +528,15 @@ impl System for Probe {
         }
         *schlaf += dauer;
         drop(schlaf);
-        std::thread::sleep(dauer);
+        *self.uhr.lock().expect("uhr") += dauer + self.nachlauf;
+        if !self.nur_uhr {
+            std::thread::sleep(dauer);
+        }
         true
+    }
+
+    fn jetzt(&self) -> Instant {
+        uhr_null() + *self.uhr.lock().expect("uhr")
     }
 
     fn vergiftet(&self) {
@@ -672,6 +687,12 @@ type K = Kern<Probe>;
 
 /// The most time the dummy sleeps in all before it reports the stop of the service.
 const SCHLAF_MAX: Duration = Duration::from_secs(3);
+
+/// The zero of the clock of every dummy ([`Probe::uhr`]).
+fn uhr_null() -> Instant {
+    static NULL: OnceLock<Instant> = OnceLock::new();
+    *NULL.get_or_init(Instant::now)
+}
 
 fn kern(p: Probe) -> K {
     Kern::neu(p)
@@ -1788,10 +1809,14 @@ fn aufrufer_ohne_wache() {
 }
 
 /// `lauf_zustand` of a run that stays `offen` waits at most `ZUSTAND_WARTEN` for the confirmation of `leer`, then answers
-/// `offen` (contract `dienst`, 21a point 13 (k)); never longer.
+/// `offen` (contract `dienst`, 21a point 13 (k)); never longer. The dummy sleeps only on its clock, so the request takes less
+/// than 2.5 s also on a slow machine.
 #[test]
 fn lauf_zustand_wartet_hoechstens_eine_sekunde() {
-    let k = kern(welt());
+    let k = kern(Probe {
+        nur_uhr: true,
+        ..welt()
+    });
     neu(&k, ICH);
     lauf(&k);
     let vorher = Instant::now();
@@ -1810,6 +1835,39 @@ fn lauf_zustand_wartet_hoechstens_eine_sekunde() {
         "{:?}",
         vorher.elapsed()
     );
+}
+
+/// The wait of `lauf_zustand` runs on the clock (decision of the orchestrator, 17.12.2026): on a slow machine each step of
+/// 10 ms takes 50 ms, and the request ends after 1 s on the clock, after 20 steps instead of 100, and answers `offen`.
+#[test]
+fn lauf_zustand_endet_nach_der_uhr() {
+    let k = kern(Probe {
+        nur_uhr: true,
+        nachlauf: Duration::from_millis(40),
+        ..welt()
+    });
+    neu(&k, ICH);
+    lauf(&k);
+    let uhr = || *k.system().uhr.lock().expect("uhr");
+    let schlaf = || *k.system().schlaf.lock().expect("schlaf");
+    let (uhr_vorher, schlaf_vorher) = (uhr(), schlaf());
+    let vorher = Instant::now();
+    assert_eq!(
+        frage(&k, &wer(ICH), &zustand("s-1")),
+        Antwort::Zustand(Zustand::Offen)
+    );
+    let dauer = vorher.elapsed();
+    let gewartet = uhr().checked_sub(uhr_vorher).expect("the clock runs on");
+    let geschlafen = schlaf()
+        .checked_sub(schlaf_vorher)
+        .expect("the sleeps add up");
+    // exactly 1 s on the clock of the dummy: never one step of 50 ms beyond it
+    assert_eq!(
+        gewartet, ZUSTAND_WARTEN,
+        "{gewartet:?}, asleep {geschlafen:?}"
+    );
+    assert_eq!(geschlafen, Duration::from_millis(200), "{geschlafen:?}");
+    assert!(dauer < Duration::from_millis(2500), "{dauer:?}");
 }
 
 /// EP3 lifted (decision of the orchestrator, 11.12.2026): `projekt_loeschen` runs in every build and stays fail closed without

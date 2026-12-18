@@ -32,15 +32,23 @@
 #   werkbank-modellweg (crate modellweg), the runner of the trial (werkbank-probelauf, drehbuch.py, drehbuchlib, konfig).
 # test_werkbank_probelauf.py of the runner is never in the package (exclusion list).
 programm usr/bin/werkbank-pruefen bin:werkbank-pruefen:werkbank-pruefen
+programm usr/bin/wb bin:werkbank-pruefen:wb
 programm usr/bin/werkbank-anmelden bin:anmelden:werkbank-anmelden
 programm usr/bin/werkbank-probelauf datei:spec/vorfuehrung/laeufer/werkbank-probelauf
 programm usr/lib/werkbank/werkbank-lauf bin:lauf:werkbank-lauf
 programm usr/lib/werkbank/werkbank-lauf-kind bin:lauf:werkbank-lauf-kind
 programm usr/bin/werkbank-ordnermarke bin:lauf:werkbank-ordnermarke
+# werkbank-kosten (crate kosten, contract kosten-auswertung, A86): the offline evaluation of the cost lines of the chain, for the admin.
+# Dynamic like werkbank-pruefen (no enclosure, no profile, so not in referenz.STATISCH). Not a mandatory file of the manifest. The option
+# "Kostenauswertung und Budgets" stays "aus" in the default; the command then ends with exit 2 before it reads anything.
+programm usr/bin/werkbank-kosten bin:kosten:werkbank-kosten
 programm usr/bin/werkbank-ca-zulassung datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung
 programm usr/bin/werkbank-gateway bin:lauf:werkbank-gateway
 programm usr/lib/werkbank/einschluss-weiter bin:einschluss:einschluss-weiter
 programm usr/lib/werkbank/werkbank-einschluss bin:einschluss:werkbank-einschluss
+# werkbank-zelle (crate einschluss, src/bin/zelle.rs; decision G9-4 (c), 10.12.2026): the tool cell, bound read-only over the shells
+# inside the enclosure; static, so a LD_PRELOAD of the agent never runs before its Landlock domain (contract 1, Werkzeug-Zelle).
+programm usr/lib/werkbank/werkbank-zelle bin:einschluss:werkbank-zelle
 programm usr/lib/werkbank/kette bin:formate:kette
 dienst usr/lib/werkbank/werkbank-kern bin:dienst:wb-dienst
 dienst usr/lib/werkbank/werkbank-bruecke bin:bruecke:wb-bruecke
@@ -50,12 +58,20 @@ dienst usr/lib/werkbank/werkbank-vorgabe bin:vorgabe-helfer:werkbank-vorgabe
 programm usr/lib/werkbank/rangkern bin:rangkern:rangkern
 programm usr/lib/werkbank/such-mcp bin:such-mcp:such-mcp
 programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
+# The export gate (contract rust/spec/export-tor) and the hook pre-push that calls it (contract rust/spec/paket, "Hook pre-push und
+# wb-export-tor"): the hook calls the program only at this fixed path and sets PATH to the system folders. postinst copies both hooks
+# into the hook folder /var/lib/werkbank/ausfuhrtor/<uid> of the user (contract, "Hookordner des Ausfuhrtors"). The build adds the link
+# usr/bin/wb-export-tor -> /usr/lib/werkbank/wb-export-tor (bau.py, VERWEISE); a link is no line of this list. alt: The hook folder of
+# a session gets a copy of usr/lib/werkbank/hook/pre-push; who makes that folder is open (contract, OPEN of that addendum).
+programm usr/lib/werkbank/wb-export-tor bin:exporttor:wb-export-tor
+programm usr/lib/werkbank/hook/pre-push datei:paket/ubuntu-26.04-x64/pre-push
+programm usr/lib/werkbank/hook/pre-commit datei:paket/ubuntu-26.04-x64/pre-commit
 # The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
 # unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
 # for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
 # pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
-daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989
-daten usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs eigen:huellen/pi/wb-gate-vorlader.cjs:adb991758d64086736808c0cb04f497d94bebf776972a78940861b09e447954e
+daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:9c71a103dc4febb4c830685d54c51ec9f3030ca0a46f0d20d97c4cf7c08dbacf
+daten usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs eigen:huellen/pi/wb-gate-vorlader.cjs:2787d5ce6b3a0c61256dcd44119c8b8113562ddf02b9c8f5f0f3448b5a06c183
 daten usr/lib/werkbank/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 # The recall shells of pi and opencode around `such-mcp hook recall` (contract rust/spec/brain-hooks, section 4.7; contract gate, E2):
 # own files of the project, shipped unchanged, apart from the shells of the gate. They never decide about a tool call.

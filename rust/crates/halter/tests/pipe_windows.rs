@@ -146,11 +146,21 @@ fn uebergabe_ueber_die_pipe_und_naechster_start() {
     let mut c = Client::neu(&l);
     c.senden(&json!({"fassung": 1, "id": "g-1", "name": "anmeldung.copilot", "op": "anmeldung.uebergeben",
         "wert_b64": b64::kodieren(b"token-der-vm")}));
-    assert_eq!(c.eine().expect("answer")["ok"], json!(true));
+    let antwort = c.eine().expect("answer");
+    assert_eq!(
+        antwort["ok"],
+        json!(true),
+        "answer to the handover: {antwort}"
+    );
     c.senden(
         &json!({"fassung": 1, "id": 2, "name": "anmeldung.copilot", "op": "schluessel.vorhanden"}),
     );
-    assert_eq!(c.eine().expect("answer")["vorhanden"], json!(true));
+    let antwort = c.eine().expect("answer");
+    assert_eq!(
+        antwort["vorhanden"],
+        json!(true),
+        "answer to the look: {antwort}"
+    );
     let o = &l.speicher_orte;
     let datei = pfad(o, &["geheim", &l.eigen, "anmeldung.copilot"]);
     assert_eq!(

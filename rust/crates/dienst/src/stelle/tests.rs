@@ -893,13 +893,27 @@ fn lauf_stelle_nennt_den_nachweis_streng() {
     }
     // under Windows the accounts are SIDs
     let dienst = DIENST_SID_BEISPIEL;
-    let w = json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": "C:\\ProgramData\\beispiel\\h1", "konten": {"sid-S-1-5-18": PS}}});
+    let w = json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": "C:\\ProgramData\\beispiel\\h1", "konten": {"sid-s-1-5-18": PS}}});
     let w_ort = ort_lesen_fuer(&w, true).expect("windows");
     assert!(
         w_ort
             .nachweis
-            .is_some_and(|n| n.konten.contains_key("sid-S-1-5-18"))
+            .is_some_and(|n| n.konten.contains_key("sid-s-1-5-18"))
     );
+    // the keys are small (DI-L11 point 4): the upper form and a mixed form are no account
+    for gross in [
+        "sid-S-1-5-18",
+        "sid-S-1-5-21-1-2-3-1001",
+        "sid-s-1-5-21-1-2-3-1001X",
+    ] {
+        let w = json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": "C:\\k", "konten": {gross: PS}}});
+        assert_eq!(ort_lesen_fuer(&w, true), None, "{gross}");
+    }
+    assert!(konto_form("sid-s-1-5-21-1-2-3-1001", true));
+    assert!(konto_form("sid-s-1-12-1-1-2-3-4", true));
+    assert!(!konto_form("sid-S-1-5-21-1-2-3-1001", true));
+    assert!(!konto_form("sid-s-1-5-21-1-2-3", true), "three groups");
+    assert!(!konto_form("sid-", true) && !konto_form("uid-1", true));
     let w_uid = json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": "C:\\k", "konten": {"uid-1": PS}}});
     assert_eq!(ort_lesen_fuer(&w_uid, true), None);
     // under Windows the key file has the form of a drive path, whatever system the service runs on: no path from the root, no
@@ -953,6 +967,69 @@ fn offene_nennen_digest_und_vorschau_als_sha256() {
 }
 
 #[test]
+fn eine_anfrage_ohne_sitzung_fehlt_einzeln_und_jede_andere_form_bleibt_ein_fehler() {
+    let eintrag = |anfrage: &str, sitzung: Value| {
+        json!({"anfrage": anfrage, "server": "brain", "sitzung": sitzung, "werkzeug": "brain_senken", "vorschau": "v",
+               "vorschau_sha256": null, "digest": D, "frist_bis_ms": 9})
+    };
+    let antwort =
+        |eintraege: Vec<Value>| json!({"ok": true, "ergebnis": "offene", "offene": eintraege});
+    // `null` next to a normal entry: the list is read, only the entry without a session is left out
+    let liste = offene_lesen(&objekt(&antwort(vec![
+        eintrag("mf-1795179540000-2", json!(null)),
+        eintrag(MF, json!("s-1")),
+    ])))
+    .expect("open");
+    assert_eq!(liste.len(), 1);
+    assert_eq!(
+        (liste[0].anfrage.as_str(), liste[0].sitzung.as_str()),
+        (MF, "s-1")
+    );
+    // only `null` in the list: an empty list, not an invalid answer
+    assert_eq!(
+        offene_lesen(&objekt(&antwort(vec![eintrag(MF, json!(null))]))),
+        Some(Vec::new())
+    );
+    // every other form of `sitzung` stays an error for the whole answer, also next to a good entry
+    for sitzung in [
+        json!(5),
+        json!(""),
+        json!("S 1"),
+        json!(true),
+        json!([]),
+        json!({}),
+    ] {
+        assert_eq!(
+            offene_lesen(&objekt(&antwort(vec![
+                eintrag(MF, json!("s-1")),
+                eintrag("mf-1795179540000-2", sitzung.clone()),
+            ]))),
+            None,
+            "{sitzung}"
+        );
+    }
+    // the field missing: an error as before
+    let mut ohne = eintrag(MF, json!("s-1"));
+    ohne.as_object_mut().expect("object").remove("sitzung");
+    assert_eq!(offene_lesen(&objekt(&antwort(vec![ohne]))), None);
+    // the entry without a session is read in full form: another field out of form still invalidates the answer
+    for (feld, wert) in [
+        ("vorschau", json!(3)),
+        ("digest", json!("d")),
+        ("frist_bis_ms", json!("9")),
+        ("werkzeug", json!(null)),
+    ] {
+        let mut e = eintrag(MF, json!(null));
+        e[feld] = wert.clone();
+        assert_eq!(
+            offene_lesen(&objekt(&antwort(vec![e]))),
+            None,
+            "{feld} {wert}"
+        );
+    }
+}
+
+#[test]
 fn das_konto_kommt_nur_aus_der_messung_des_lokalen_wegs() {
     let sid = "S-1-5-21-1000000001-1000000002-1000000003-1001";
     assert_eq!(
@@ -969,8 +1046,20 @@ fn das_konto_kommt_nur_aus_der_messung_des_lokalen_wegs() {
     );
     assert_eq!(
         konto_aus(&json!({"system": "windows", "uid": null, "sid": sid, "name": "D\\anna"})),
-        Some(format!("sid-{sid}"))
+        Some("sid-s-1-5-21-1000000001-1000000002-1000000003-1001".to_owned())
     );
+    // decision of the orchestrator, 16.12.2026: `sid-` and the whole SID in lower case
+    assert_eq!(
+        konto_aus(
+            &json!({"system": "windows", "uid": null, "sid": "S-1-5-21-1-2-3-1001", "name": "D\\a"})
+        ),
+        Some("sid-s-1-5-21-1-2-3-1001".to_owned())
+    );
+    assert_eq!(
+        sid_kennung("S-1-5-21-1-2-3-1001"),
+        "sid-s-1-5-21-1-2-3-1001"
+    );
+    assert!(konto_form(&sid_kennung(sid), true));
     for falsch in [
         json!({"system": "linux", "uid": null, "sid": null, "name": "anna"}),
         json!({"system": "linux", "name": "anna"}),

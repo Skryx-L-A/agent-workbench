@@ -275,6 +275,128 @@ Wert einer Option zählt nicht als Option: `git commit -m "-n"` und `git commit 
 --amend`, `git commit -m x` und `git log -n 3`. Wie bei `push` gilt das auch nach `git -C <ordner>` und `git -c <name>=<wert>`.
 Grund: git überspringt mit `--no-verify` den Hook `pre-commit`, der A77 vor dem Commit prüft. alt: Stufe 9a prüfte nur `push`.
 
+**Weitere Wege ohne Hook (Entscheid des Vertragsinhabers, 14.12.2026; Vertrag `export-tor`, Abschnitt 13.2 und OPEN 4).** Stufe 9a
+weist mit den bisherigen Codes auch ab: eine Zuweisung an `GIT_DIR`, `GIT_COMMON_DIR` oder `GIT_WORK_TREE` im Befehl und die
+globalen Optionen `git --git-dir` und `git --work-tree` (`gate.push_git_config_env`; `git -C <ordner>` bleibt erlaubt); `git config` mit Entfernen oder Umbenennen von `core`, `include` oder `includeIf.<…>`, mit `--edit` oder
+mit `-f` auf `config` oder `config.worktree`, und jeden git-Aufruf, der `extensions.worktreeConfig` nennt (`gate.push_hookpfad`);
+`git send-pack` (`gate.push_no_verify`); im Argument von `push` die Zeichen `{`, `*`, `?` und `[` außerhalb von Anführungszeichen
+(`gate.push_unklar`); im Argument von `commit` ein Wort, das die Shell auflöst, und `git commit-tree` (`gate.commit_no_verify`). Das
+Programm `git-<unterbefehl>` des Exec-Pfads zählt als git-Aufruf. Die Codeliste bleibt gleich (Abschnitt 15.3). `git update-ref`,
+`git -C x commit`, `GIT_AUTHOR_NAME=… git commit` und `git commit -m "Text mit [x]"` gehen weiter zu Stufe 10. Die Fälle stehen im
+Vertrag `export-tor` (`g-…`) und laufen über `tests/push.rs`; G-48 bleibt bei 32 Proben. alt: diese Wege liefen durch Stufe 9a.
+
+**Exec-Ordner, Werte der Befehlsebene und `http-push` (Entscheide des Vertragsinhabers, 14.12.2026; Vertrag `export-tor`,
+Abschnitt 13.2).** Stufe 9a weist zusätzlich ab: eine Zuweisung an `GIT_EXEC_PATH` und die globale Option `git --exec-path=<ordner>`
+mit Wert (`gate.push_git_config_env`), denn git stellt seinen Exec-Ordner vor `PATH`, und ein eigener Ordner bestimmt, welches
+Programm der Hook als `git` startet; `git --exec-path` ohne Wert gibt nur den Ordner aus und geht weiter zu Stufe 10. Einen Wert von
+`-c` oder `--config-env`, der `$`, `` ` `` oder `%` trägt oder ein Zeichen, das die Shell außerhalb von Anführungszeichen auflöst,
+weist sie bei jedem Unterbefehl mit `gate.push_unklar` ab, denn sein Name ist vor der Shell nicht bekannt; ein Wert, der
+`core.hooksPath` nennt, bleibt `gate.push_hookpfad`. `git http-push` ergibt wie `send-pack` `gate.push_no_verify`. G-48 hat dafür
+sieben Proben mehr, 39 statt 32: `git-common-dir-commit`, `git-dir-commit`, `git-exec-path-push`, `c-mit-ersetzung-commit`,
+`send-pack`, `http-push` und die Gegenprobe `gegen-exec-path-ohne-wert`, je im Format `wb` mit pi. alt: „G-48 bleibt bei 32 Proben“.
+
+**Zweites Review der Stufe 9a (Entscheide des Vertragsinhabers, 15.12.2026; Vertrag `export-tor`, Abschnitt 13.2).** Ein Wert von
+`-c` oder `--config-env` mit einem Wort der Shell, auch `"$x"`, ergibt seitdem `gate.push_hookpfad` (alt: `gate.push_unklar`), ebenso
+ein Argument von `git config` mit einem Wort der Shell und jeder eindeutige Anfang von `--edit`, `--remove-section`,
+`--rename-section` und `--file`. Rang 1 zählt jede Form, die `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` oder `GIT_EXEC_PATH` setzt
+(`+=`, `:=`, Anführungszeichen um den Namen, `read`, `export`, die Formen von PowerShell); eine andere Nennung, die weder liest noch
+entfernt, ist `gate.push_unklar`. Die Helfer `remote-http`, `remote-https`, `remote-ftp` und `remote-ftps` ergeben wie `send-pack`
+`gate.push_no_verify`; `Git-<unterbefehl>` mit `git-` in anderer Schreibweise ist ein Aufruf von `git`. Für `cmd` und PowerShell
+entfernt die Stufe `^` und zählt `%` und `@` an der Stelle einer Option. Eine Befehlsersetzung in `"…"` nimmt sie ganz in das Wort,
+mit Here-Dokument; `git commit -m "$(cat <<'EOF' … EOF )"` geht durch. Ein Here-String (`<<<`) hat keinen Textkörper, und `case`
+oder ein Kommentar zählt auch direkt nach einer verschachtelten `$(` (alt: `<<<` galt als Here-Dokument, und `case` nach `$(` blieb
+ungelesen; das Wort konnte dann eine Option hinter der Ersetzung verdecken). `<<` innerhalb von `((` schiebt und beginnt kein
+Here-Dokument; die Ersetzung gilt dann als eine ohne sicheres Ende, und ihr Wort ist frei (fail closed): `git push origin
+"$((1<<2))"` ergibt `gate.push_unklar`, `git commit -m "$((1<<2))"` ergibt `gate.commit_no_verify` (alt: `<<` galt auch dort als
+Here-Dokument, und `git commit -m "$((1<<2 … ))" -n` konnte `-n` verdecken). Dasselbe gilt innerhalb einer Ersetzung für `<<` in
+`$[…]` und in `${…}`; eine `)` in diesen Klammern beendet die Ersetzung nicht (alt: `<<` galt dort als Here-Dokument, und die erste
+`)` beendete die Ersetzung). `#` am Anfang eines Worts in `((`, auch `##a` von zsh, ist dort kein Kommentar, und die Ersetzung hat
+kein sicheres Ende (alt: ein Kommentar bis zum Zeilenende). Drei weitere Formen sind fail closed (Entscheid des
+Vertragsinhabers, 15.12.2026). (a) `name[…]` in einer Ersetzung: bash liest es je nach Stelle als einen Index oder als Wörter. Steht
+in der Klammer `<<`, `)`, ein Zeilenende oder am Anfang eines Worts `#` oder `case`, hat die Ersetzung kein sicheres Ende (alt: `<<`
+in `a[1<<2]=x` galt als Here-Dokument). (b) `$'…'` mit `\'` in einer Ersetzung: bash liest `\'` als Zeichen, sh als Ende; die
+Ersetzung hat kein sicheres Ende (alt: `\'` beendete den Text). (c) `"` in `${…}` in `"…"`, etwa `"${x:-"a"}"`: bash beginnt dort
+einen neuen zitierten Text. In einer Ersetzung gibt es kein sicheres Ende, und außerhalb ist das Wort frei, sodass `git commit -m
+"${x:-"a"}"` `gate.commit_no_verify` ergibt (alt: das `"` beendete den zitierten Text und konnte `-n` dahinter verdecken).
+Unit-Tests: `index_hinter_einem_namen`, `rueckstrich_in_dollar_anfuehrung`, `anfuehrung_in_klammern_in_anfuehrung`,
+`here_string_ohne_rumpf`,
+`verschachtelte_ersetzung_beginnt_ein_wort`, `schieben_in_einer_rechnung`, `schieben_in_eckigen_klammern`,
+`schieben_in_geschweiften_klammern`, `raute_in_einer_rechnung`. G-48 hat dafür acht Proben mehr, 47 statt 39:
+`config-abkuerzung`, `c-aus-variable`, `git-dir-plus`, `ersetzung-mit-anfuehrung`, `remote-https`, `git-andere-schreibweise`,
+`powershell-array` und die Gegenprobe `gegen-heredoc`, je im Format `wb` mit pi; `c-mit-ersetzung-commit` erwartet seitdem
+`gate.push_hookpfad`. alt: 39 Proben, `c-mit-ersetzung-commit` mit `gate.push_unklar`.
+
+**Formen der Shell (drittes Review der Stufe 9a, Gruppen B1 bis B13, und vier offene Formen des zweiten Reviews; Entscheide
+des Vertragsinhabers, 15.12.2026).** Stufe 9a liest einen Befehl in diesen Formen so, wie die Shell ihn liest. Wo zwei Shells ihn
+verschieden lesen oder die Stufe den Text nicht sicher lesen kann, ist er fail closed.
+
+- B1: `<` und `>` beenden ein Wort wie ein Leerzeichen; `<<<` ist ein Operator. `git push origin main --no-verify>/dev/null` ergibt
+  `gate.push_no_verify`, `git commit -m y -n2>&1` ergibt `gate.commit_no_verify`. `git push origin main >/dev/null 2>&1` geht weiter
+  zu Stufe 10. alt: das Zeichen gehörte zum Wort, und `--no-verify>/dev/null` war keine Option.
+- B2: `\` am Zeilenende verbindet die Zeilen auch mitten im Wort und in `"…"`. `git push --no-ver\⏎ify origin main` ergibt
+  `gate.push_no_verify`. alt: der Zeilenumbruch blieb im Wort.
+- B3: Ein Wert von `-C` oder `--namespace`, den die Shell auflöst, und jede globale Option, die die Shell auflöst, ergeben
+  `gate.push_unklar`, denn sie können mehrere Wörter werden: `git -C {.,-c,core.hooksPath=/leer} commit -m y`, `git -C $x push
+  origin main`, `git --namespace=$x push origin main`. `git -C "$x" commit -m y` und `git -C sub commit -m y` gehen weiter zu Stufe
+  10 (B13: `git -C` bleibt erlaubt). alt: `git -C $x …` ging weiter zu Stufe 10.
+- B4: Die Wörter nach `eval`, `Invoke-Expression` und `iex` liest die Stufe noch einmal als einen Text: `eval "git commit" -n -m x`
+  ergibt `gate.commit_no_verify`. Ein Wort mit `\` außerhalb von Anführungszeichen liest sie noch einmal wie ein zitiertes Wort: `sh
+  -c git\ commit\ -n\ -m\ x` ergibt `gate.commit_no_verify`. Nach `xargs` hängt die Shell unbekannte Wörter an: `config` ergibt
+  `gate.push_hookpfad`, `push` und ein git-Aufruf ohne Unterbefehl ergeben `gate.push_unklar`, `commit` ohne `--` ergibt
+  `gate.commit_no_verify` (`printf -- -n | xargs git commit -m x`). `echo a | xargs git add` geht weiter zu Stufe 10.
+- B5: Ein Text mit `#` am Anfang eines Worts oder mit `<<` außerhalb von Anführungszeichen liest die Stufe zweimal: als Zeichen
+  und so, wie bash ihn liest, mit Kommentar bis zum Zeilenende und mit dem Textkörper eines Here-Dokuments für sich. Es zählt der
+  höhere Code; ein Anführungszeichen im Kommentar oder im Textkörper verschiebt so kein späteres. `# it's⏎git commit -m 'a b' -n`
+  und `cat <<E⏎it's⏎E⏎git commit -m 'a b' -n` ergeben `gate.commit_no_verify`. Der Textkörper wird auch geprüft, denn eine Shell
+  kann ihn lesen (`bash <<E`); ebenso ein Kommentar in der ersten Lesart: `# git commit -n` ergibt `gate.commit_no_verify`. alt:
+  beides war Befehlstext, und `'` darin verdeckte `-n` dahinter.
+- B6: Jenseits der Tiefe 3 ist ein Text, der `git` und `commit`, `config` oder `hooksPath` enthält, `gate.push_unklar`, außer im
+  Textkörper eines Here-Dokuments: `bash -c "bash -c 'bash -c \"git commit -n -m x\"'"`. alt: dort zählte nur `push`; die Tests
+  `tiefe_drei` erwarten seitdem für `a "b 'c \"git commit -n\"'"` `gate.push_unklar` (alt: erlaubt).
+- B7: Den Wert eines Alias prüft die Stufe wie einen git-Aufruf, mit `!` am Anfang wie einen Befehl der Shell, auch unter dem
+  Namen eines bekannten Unterbefehls: `git -c alias.flow='commit -n' flow -m x` und `git config alias.flow 'commit -n'` ergeben
+  `gate.commit_no_verify`, `git config --global alias.p '!git push --no-verify'` ergibt `gate.push_no_verify`. Ein Alias aus
+  `--config-env` hat einen unbekannten Wert und ergibt `gate.push_unklar`. `git config alias.st status` geht weiter zu Stufe 10.
+- B8: `git for-each-repo` führt die Wörter nach `--config`, `--keep-going` und `--` als git-Aufruf aus: `git -c x.y=/pfad
+  for-each-repo --config=x.y commit -n -m x` ergibt `gate.commit_no_verify`. Ein zweites `for-each-repo` darin ergibt
+  `gate.push_unklar`, damit die Zeit linear bleibt. alt: der Unterbefehl ging ungelesen weiter zu Stufe 10.
+- B9: Rang 1 liest einen Text mit `_` ein zweites Mal ohne `'`, `"`, `\`, `^` und `` ` ``: `export G''IT_DIR=/x`, `export
+  G\IT_DIR=/x` und `` $env:GIT_DI`R='x' `` ergeben `gate.push_git_config_env`. alt: nur der rohe Text zählte.
+- B10: Ein Programmwort, das die Shell auflöst (`$x`, `/usr/bin/gi?`, `{git,push,--no-verify}`), ergibt `gate.push_unklar`, wenn
+  ein späteres Wort des Befehls `push`, `commit`, ein Anfang von `--no-verify` oder ein Wert für `core.hooksPath` ist: `x=git; $x
+  commit -n -m y`. Die Wörter vor dem Programm (`sudo`, `env`, `if`, Zuweisungen, Optionen) zählen nicht als Programmwort. Im
+  Textkörper eines Here-Dokuments gilt das nicht. `$EDITOR datei`, `$x status` und `echo $x push` gehen weiter zu Stufe 10.
+- B11: Ein git-Aufruf in einem Befehl, der mit `Start-Process`, `saps` oder `start` beginnt, ergibt `gate.push_unklar`, denn dort
+  stehen die Wörter für git auch vor dem Wort von git: `Start-Process -ArgumentList 'push --no-verify' -FilePath git`.
+  `Start-Process notepad` geht weiter zu Stufe 10.
+- B12: Eine Ersetzung in Backticks endet am nächsten Backtick ohne `\` davor, auch in `"…"`; Anführungszeichen darin zählen nicht.
+  Ihren Text prüft die Stufe als eigene Befehle, und das Wort um sie ist frei. `` echo `git commit -n -m x` `` und ``git commit -m
+  "`echo "'"`" -n -m "'"`` ergeben `gate.commit_no_verify`. Ohne Ende ist das Wort frei. alt: ein Backtick war ein Zeichen des Worts.
+- B13: keine Änderung; `git -C` bleibt erlaubt. Zu `git --bare` gibt es keinen Entscheid (OPEN).
+- OPEN 1 (a): `\` am Zeilenende vor `#` am Anfang eines Worts in `$(…)`: bash 3.2.57 liest `#` als Zeichen, zsh als Kommentar
+  (gemessen 15.12.2026). Die Ersetzung hat kein sicheres Ende. Sonst verbindet `\` am Zeilenende die Zeilen auch in `$(…)` und
+  lässt den Anfang des Worts, wie er war; so zählt `case` nach `\⏎` am Wortanfang wie ohne.
+- OPEN 1 (b): Backticks in `"…"` wie B12.
+- OPEN 1 (c): Ein Zeilenende in `${…}`, `$[…]`, `"…"` oder Backticks innerhalb von `$(…)` hinter einem offenen Here-Dokument: wo
+  sein Textkörper beginnt, ist nicht sicher (bash und zsh melden `bad substitution` für `${` mit Zeilenende, gemessen 15.12.2026).
+  Die Ersetzung hat kein sicheres Ende.
+- OPEN 1 (d): `'` in `${…}` in `"…"`: bash liest es nach `#`, `%` und anderen Operatoren als Anführungszeichen
+  (`"${x#'a'}"`, gemessen 15.12.2026). In einer Ersetzung hat es kein sicheres Ende, außerhalb ist das Wort frei: `git commit -m
+  "${x#'$('}" -n -m ')'` ergibt `gate.commit_no_verify`.
+- Zeit: Mehr als 16 git-Aufrufe in einem Befehl ergeben `gate.push_unklar` (fail closed), denn jeder liest die Wörter nach ihm, und
+  die Zeit wüchse sonst mit dem Quadrat ihrer Zahl. Die Form `git commit git commit …` mit 8 MiB bleibt so in der Frist (Abschnitt
+  14, G4). alt: ohne Grenze.
+
+Unit-Tests: `umleitung_am_wort`, `rueckstrich_am_zeilenende_im_wort`, `wert_von_c_aus_der_shell`,
+`woerter_die_die_shell_zusammensetzt`, `kommentar_und_here_dokument`, `tiefe_drei`, `wert_eines_alias`, `fuer_jedes_repo`,
+`rang_1_name_mit_zeichen_der_shell`, `programmwort_der_shell`, `start_process`, `rueckwaertsstriche`,
+`weitere_formen_ohne_sicheres_ende` und `grosser_text_in_der_frist`; `zeichen_der_expansion` erwartet für ein Wort mit Backticks
+seitdem zwei Befehle (alt: ein Wort `` `m` ``). G-48 hat dafür 17 Proben mehr, 64 statt 47: `umleitung-am-wort`,
+`rueckstrich-am-zeilenende`, `wert-von-c-aus-der-shell`, `eval-zusammengesetzt`, `xargs`, `kommentar-mit-anfuehrung`,
+`here-dokument-mit-anfuehrung`, `rueckwaertsstriche`, `rueckwaertsstriche-in-anfuehrung`, `tiefe-vier-commit`,
+`alias-unter-bekanntem-namen`, `fuer-jedes-repo`, `rang-1-name-mit-anfuehrung`, `programmwort-der-shell`, `start-process`,
+`anfuehrung-in-klammern-in-anfuehrung` und die Gegenprobe `gegen-programmwort-der-shell`, je im Format `wb` mit pi. alt: 47 Proben.
+
 Über allen Stufen steht die Frist (Abschnitt 6.3). Eine Panik beantwortet ein Panik-Hook, kein `catch_unwind` (Entscheid des
 Orchestrators, 04.12.2026). Der Hook läuft vor dem Abwickeln und auch vor einem Abbruch; die Antwort ist mit `panic = "unwind"` und
 `panic = "abort"` gleich. alt: „Eine Panik in der Programmhülle wird gefangen und ergibt `gate.intern`.“
@@ -517,6 +639,15 @@ alt: ohne diesen Absatz.
 6. Zeilen erscheinen in der Reihenfolge `gate.datei_ungueltig`, dann je Ereignis in der Reihenfolge `sessionStart`, `preToolUse`,
    `postToolUse`; innerhalb eines Ereignisses `gate.hook_fehlt`, dann `gate.hook_frist`, dann `gate.hook_wirkt_nicht`.
    Ohne Befund: rc 0 und die Zeile `vollstaendig: sessionStart, preToolUse, postToolUse`. Mit Befund: rc 1.
+7. **Zeilen der Proben (Entscheid des Orchestrators, 17.12.2026).** Mit Befund (rc 1) schreibt der Befehl je gestartete Probe aus
+   Punkt 5 eine Zeile auf stderr, in der Reihenfolge der Proben: `wb-gate: probe <ereignis>/<art>: <ergebnis> rc=<code> <ms> ms`.
+   `<art>` ist `lesen` (`view`) oder `schreiben` (`create`); die zweite Probe startet nur nach einer guten ersten. `<ergebnis>` ist
+   `ok` (die erwartete Antwort), `antwort` (beendet, aber mit anderem rc oder anderen Zeilen), `start` (startet nicht), `frist`
+   (nicht in 3000 ms beendet), `signal` (durch ein Signal beendet) oder `lesen` (stdout nicht lesbar). `<code>` ist der rc der
+   Probe oder `-`, `<ms>` die Zeit der Probe vom Start bis zum Ende. Die Zeile nennt keinen Pfad, keine Ausgabe der Probe und
+   keinen Wert einer Datei (Abschnitt 6.1). Ohne Befund bleibt stderr leer, Byte für Byte wie bisher. Grund: Ein `gate.hook_wirkt_nicht`
+   im Zuglauf ließ sich nicht nachstellen; die Zeile nennt künftig, welche Probe was ergab. Tests `eine_rote_pruefung_nennt_jede_probe`,
+   `das_ergebnis_nennt_den_hook_oder_die_befunde`; in den Fällen `stderr_muster`. alt: „Mit Befund: rc 1“ ohne Zeilen auf stderr.
 
 Wo die Einrichtung im Einschluss liegt und wie der Start den Befehl nutzt (A165), legen G4 und G6 fest.
 
@@ -574,7 +705,10 @@ Option `--melden` gibt es bei diesen Befehlen nicht: Sie ist `gate.aufruf`, sola
    Misslingt ein Teil: Zeile `gate.hook_wirkt_nicht: tool_call`.
 7. **Zeilen.** Die Schritte 3 bis 6 laufen unabhängig voneinander. Die Zeilen erscheinen in der Reihenfolge `gate.huelle_ungueltig`,
    `gate.hook_fehlt`, `gate.hook_frist`, `gate.hook_wirkt_nicht`. Ohne Befund: rc 0 und die Zeile `vollstaendig: tool_call`. Mit
-   Befund: rc 1. stderr bleibt außer in Schritt 1 leer.
+   Befund: rc 1. Auf stderr steht außer in Schritt 1 nur mit Befund je gestartete Probe aus Schritt 6 (c) eine Zeile wie in
+   Abschnitt 7, Punkt 7, mit `<ereignis>` gleich dem Hook (`tool_call`, bei opencode `tool.execute.before`; `lesen` ist `read`,
+   `schreiben` ist `write`). Startet keine Probe, etwa weil das Gate fehlt, bleibt stderr leer (Nachtrag 17.12.2026). alt: „stderr
+   bleibt außer in Schritt 1 leer“.
 
 **Ablauf für opencode (V).** Der Wert von `--konfig` darf relativ sein, wie `--ordner` bei copilot.
 
@@ -645,6 +779,19 @@ Linux stehen im Vertrag `start`, Abschnitt „Einrichtung des Gate“ (alt: „D
 | copilot, Windows | keine Einrichtung durch die Werkbank (E3); nur die Vorlage für die IT (Abschnitt 10) | – | M2 |
 | pi | Startbefehl um `--no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve` ergänzen, in dieser Reihenfolge, auch im Vorlauf (dort ohne `-e <recall>`); die Hülle liegt nur lesend in der Installation; `-e <recall>` nur, wenn die Recall-Hülle eine gute Datei mit der sha256 ihrer Zeile im Lieferumfang ist, sonst startet pi ohne sie (Vertrag `start`, Abschnitt „Einrichtung des Gate“); der Fall G-50 bindet diese Form an die Ausgabe von `einrichtung` (Abschnitt 13a.2); alt: „Startbefehl um `--no-extensions -e <hülle>` ergänzen“ | `--no-extensions` lässt `.pi/extensions` und Einträge in `settings.json` weg; „explicit -e paths still work“ (`pi --help`). Die Hülle steht vor `builtin:mcp`, darum sieht ihr `tool_call` auch `mcp__such_mcp__brain_suche`. `--no-approve` lässt `.pi/mcp.json`, `.pi/settings.json` und `.pi/extensions` des Arbeitsordners ohne Rückfrage weg, auch wenn der Agent `trust.json` oder `defaultProjectTrust` im Zustandsordner setzt; `<heim>/.pi/agent/mcp.json` bindet der Starter nur lesend ein (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) | M3; Messung vom 08.12.2026 (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) |
 | opencode 1.19.5 | Plugin der Hülle über `plugin` in `/etc/opencode/opencode.json`, nur lesend aus der Installation (Feld `daten`); im Lauf mit Hülle fällt `OPENCODE_PURE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` bleibt Pflicht (Entscheid des Orchestrators, 04.12.2026; alt: „Ort und Weg legt M4 fest“) | Vertrag `start`: `OPENCODE_DISABLE_PROJECT_CONFIG=1` nimmt Plugins des Arbeitsordners. Mit `OPENCODE_PURE=1` lädt das Plugin der Hülle nicht (M4). Ohne PURE wirken im Einschluss weder Aktualisierung noch Teilen noch Telemetrie noch npm; npm wartet aber 70 s (G5; gemessen 04.12.2026) | M4; Messung 04.12.2026 |
+| opencode 1.19.5, Windows (Nachtrag 16.12.2026, Entscheid des Orchestrators, 16.12.2026) | Plugin der Hülle `<Produktordner>\lib\gate\opencode\wb-gate.js` über `plugin` in `OPENCODE_CONFIG_CONTENT` als URL `file:///<Laufwerk>:/…` (prozentkodiert); vorher prüft der Start Gate und Hülle wie bei pi (reguläre Dateien ohne Reparse-Punkt, Hülle am Griff gelesen, sha256 gleich der Zeile im Lieferumfang), sonst 69 `lauf.harness_fehlt` vor jeder Datei (Vertrag `start`, Nachtrag „Gate von opencode unter Windows“) | Der Produktordner ist für die Person und den Container nur lesbar; `OPENCODE_DISABLE_PROJECT_CONFIG=1` nimmt Plugins des Arbeitsordners; die Konfiguration steht nur in der Umgebung des Starters | nicht gemessen; Messung im VM-Block |
+
+**copilot unter Windows ohne eingebaute Werkzeuge (Nachtrag 16.12.2026, Entscheid des Orchestrators, 16.12.2026).** Die Zeile
+„copilot, Windows“ bleibt: Die Werkbank richtet dort keinen Hook ein (E3, „Vorgabe aus“), die Policy der IT folgt nach dem Pilot.
+Damit A182 auch dann gilt, wenn die Person eine Rückfrage von copilot annimmt, steht im argv von copilot unter Windows
+`--excluded-tools` mit den Laufzeitnamen der Tabelle 1 aus Abschnitt 4.1, dazu `apply_patch` und `lsp`; nur die Sitzungsoptionen
+folgen (Vertrag `start`, Nachtrag „copilot unter Windows ohne eingebaute Werkzeuge“, OPEN 84 dort). Die Liste ist für die
+Pilotfassung 1.0.117 gedacht. Der Start prüft die feste Summe ihres Programms und endet bei Abweichung mit 69
+`lauf.harness_fehlt` (gleiche Stelle im Vertrag `start`). Dass copilot den Code dieser Fassung ausführt, stützt sich auf
+ungemessene Maßnahmen (Nachtrag „Heim, Paket und Cache von copilot unter Windows“ im Vertrag `start`). Bis zur Messung hängt
+die Liste darum nicht an einer geprüften Fassung (Entscheid des Orchestrators, 17.12.2026). Nicht gemessen; Messung im VM-Block.
+alt: „endet das argv von copilot unter Windows mit `--excluded-tools`“ und „Die Liste hängt an der Pilotfassung 1.0.117; der
+Start prüft die feste Summe ihres Programms“.
 
 Aus der Vorgängersitzung kommt nur das Gespräch, nie eine Einstellung (Vertrag `start`). Der Arbeitsordner bleibt aber erhalten.
 Darum hängt keine Einrichtung von Dateien im Arbeitsordner ab.
@@ -673,14 +820,16 @@ ins Paket. Pfade, Zeilen der Positivliste, sha256 und Herkunft der beiden Dateie
 Unter Ubuntu kommt der Vorlader von pi dazu: `usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs` aus `huellen/pi/wb-gate-vorlader.cjs`,
 mit seiner Zeile `eigen:` und sha256. Der Vorlauf von pi lädt ihn mit `--require <pfad>` (Einschluss, `profil.rs`); ohne die Datei im
 Paket fehlt er dem Vorlauf. Die Ausschlussliste von Ubuntu sperrt `*.cjs` und nimmt nur dieses Ziel mit `!<ziel>` aus. Das Paket für
-Windows liefert den Vorlader noch nicht; dort steht er nicht in `EIGEN_ZIELE`.
+Windows liefert dieselbe Datei als `lib/gate/pi/wb-gate-vorlader.cjs`, mit denselben drei Einträgen; dort lädt sie die `bunfig.toml`
+des Starts (Vertrag `start`, `marke-kanal.md`, Abschnitt 10). alt: „Das Paket für Windows liefert den Vorlader noch nicht; dort steht
+er nicht in `EIGEN_ZIELE`.“
 
 **Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, pi in Fassung 4, opencode in Fassung 1 (Kopf der Datei).
 alt: „pi in Fassung 3“.
 Fassung 2 der Hülle von pi schreibt die Zeile für den Vorlauf des Starts (Vertrag `start`, „Ladebeleg der Hülle von `pi`“).
 alt: „Fassung 1 (Kopf der Datei)“, sha256 von pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`.
 Fassung 3 (Entscheid des Orchestrators, 10.12.2026) legt unter Windows die Marke des Ladens: Mit einem Wert aus genau 32 kleinen
-Hex-Zeichen in `WB_GATE_MARKE` legt die Hülle, nachdem pi ihren Handler `tool_call` angenommen hat, die Datei `wb-gate-<wert>` mit
+Hex-Zeichen in `WB_GATE_MARKE` (seit Fassung 6 vom Vorlader, siehe unten) legt die Hülle, nachdem pi ihren Handler `tool_call` angenommen hat, die Datei `wb-gate-<wert>` mit
 dem Wert als Inhalt im Ordner für Zwischendateien des Prozesses an (`os.tmpdir()`, exklusiv, nie über einen stehenden Eintrag). Ohne
 Wert, mit anderer Form oder bei einem Fehler entsteht keine Datei. Der Wert entscheidet nur die Marke, nie einen Aufruf. Der Kern und
 die Zeile des Vorlaufs bleiben gleich. Wofür der Start die Marke braucht: Vertrag `start`, Absatz „pi unter Windows: Anbieterdatei und
@@ -699,11 +848,17 @@ Klasse `Huellen`: zwölf Proben, darunter `shellPath` gesetzt, leer, `getSetting
 zwei Aufrufen; Gegenprobe mit einer Kopie ohne die Prüfung: zehn Proben rot). Gemessen am 10.12.2026 unter Node 26.13: rc 0, alle zwölf
 Proben grün; Gegenprobe rc 1 mit den zehn sperrenden Proben rot. alt: sha256 von pi in Fassung 3
 `87b52e19a20fc60233a99fc053586f34f26ba1df703dae286b752e36d614d201`.
+Fassung 5 schreibt den Einmalwert des Vorlaufs in die Zeile und holt ihn beim Vorlader ab (Vertrag `start`, `marke-kanal.md`).
+Fassung 6 (15.12.2026) nimmt auch unter Windows den Wert der Marke nur vom Vorlader, nie aus der Umgebung. Lief der Vorlader dort
+nicht, schließt sie den Kanal ungelesen mit genau einem `CloseHandle` über `bun:ffi`. Der Vorlader liest in Fassung 2 den Kanal auch
+unter Windows. Fälle: `rust/huellen/test/vorlader.mjs` und `marke.mjs` (Klasse `Huellen`, Attrappe von `bun:ffi`). alt: sha256 von pi
+in Fassung 5 `08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989`, des Vorladers in Fassung 1
+`adb991758d64086736808c0cb04f497d94bebf776972a78940861b09e447954e`.
 Die sha256 ist gemessen (`shasum -a 256`); maßgeblich ist die Zeile der Positivliste, die der Bau mit der Datei vergleicht (`paket.eigen_sha`).
 
 | Harness | Datei unter `rust/` | Ziel Ubuntu | Ziel Windows | sha256 |
 |---|---|---|---|---|
-| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989` |
+| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `9c71a103dc4febb4c830685d54c51ec9f3030ca0a46f0d20d97c4cf7c08dbacf` |
 | opencode | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
 
 Die Zeilen der Positivliste lauten `daten <ziel> eigen:huellen/<harness>/wb-gate.js:<sha256>`; die Ausschlussliste hat je Ziel die
@@ -860,7 +1015,7 @@ Jede Datei `faelle/g-NN.json` hat die Felder `fall`, `titel`, `anforderungen`, `
 | `regeln` | `null` (kein `--regeln`); `{"text": …}` (Inhalt der Datei); `{"art": "fehlt"}` (Pfad ohne Datei); `{"art": "ordner"}` (Pfad ist ein Ordner); `{"art": "fifo"}` (benannte Pipe, die nie ein Schreiber öffnet) |
 | `stdin` | `{"text": …}` (UTF-8); `{"hex": …}` (Bytes); `{"vorne", "fuell", "hinten", "laenge"}` (Text `vorne`, dann `fuell` wiederholt, dann `hinten`, zusammen genau `laenge` Byte); `{"art": "offen", "vorne": …}` (schreibt `vorne` und hält stdin offen, ohne Ende) |
 | `ordner` | nur bei `pruefen`: Dateiname → Inhalt. Darin ersetzt der Test `{gate}` durch den absoluten Pfad des gebauten Programms und `{fehlt}` durch einen absoluten Pfad ohne Datei, beide als JSON-Text maskiert. `null` heißt: Der Ordner fehlt |
-| `erwartet` | `rc`, `stdout`, `stderr` byte-genau; oder `stdout_muster` (regulärer Ausdruck); oder `rc_eins_von` |
+| `erwartet` | `rc`, `stdout`, `stderr` byte-genau; oder `stdout_muster` beziehungsweise `stderr_muster` (regulärer Ausdruck; `stderr_muster` für die Zeilen der Proben eines roten Prüfbefehls, deren Zeit schwankt, Abschnitt 7 Punkt 7; Nachtrag 17.12.2026); oder `rc_eins_von` |
 | `hoechstens_ms` | Wanduhrzeit vom Start bis zum Ende des Programms |
 | `zusatz` | Prüfung außerhalb des Programms (nur G-19) |
 | `einrichtung` | nur bei `pruefen --harness pi` und `opencode` (Abschnitt 7a): `harness` (`pi` oder `opencode`), `huelle`, `gate` und `konfig`. Der Test legt die Hülle an den Ort der Installation unter dem Testordner (Linux und macOS `usr/lib/werkbank/gate/<harness>/wb-gate.js`, Windows `lib\gate\<harness>\wb-gate.js`) und mit `gate` `true` eine Kopie des gebauten Programms an den Ort aus Abschnitt 7a (`usr/lib/werkbank/werkbank-gate`, `bin\wb-gate.exe`). `huelle`: `null` (keine Datei), `{"aus": <harness>}` (die echte Hülle aus `rust/huellen/<harness>/wb-gate.js`, wahlweise mit `ersetze`, einer Liste von Paaren `[alt, neu]`; jedes `alt` muss genau einmal vorkommen), `{"art": "ordner"}` oder `{"art": "verweis"}` (ein Verweis auf die echte Hülle, nur `posix`). `konfig`: `null` oder `{"text": …}` an `etc/opencode/opencode.json`; darin ersetzt der Test `{huelle_url}` durch `file://` und den Pfad der Hülle, als JSON-Text maskiert. Im `aufruf` ersetzt er `{huelle}` und `{konfig}` durch die Pfade. Neu mit G6, alt: ohne dieses Feld |
@@ -897,7 +1052,7 @@ den Firmenlaptop (A66).
 | G-21 | Hülle pi | 7 | gesperrt bei rc 70, rc 1, Hängen (Ende nach höchstens 4000 ms), falscher Zeile, leerem stdout und fehlendem Programm; erlaubt nur bei rc 0 mit genau der Zeile `erlaubt` | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-22 | Hülle opencode 1.19.5 | 7 | wie G-21 mit einem Wurf statt `block`; die Wirkung in opencode ist mit M4 gemessen (alt: „misst M4“) | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM; Windows-Hälfte gemessen am 04.12.2026 in der Windows-VM: `gate-faelle.exe` mit 21 Falldateien gegen das installierte `wb-gate.exe`, `g02` bis `g16` ok, dazu `g01`, `g17`, `g18` und `jeder_fall_hat_einen_test`, rc 0; Linux-Hälfte offen (alt: ohne Messung) |
-| G-48 | Push-Stufe 9a | 32 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); `gate.commit_no_verify` für `--no-verify`, `-n`, die Bündel `-anm` und `-nm`, nach `-C` und `-c` und die Abkürzung `--no-verif`; Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`, darunter `git commit -m "-n"`, `git commit -m x`, `git commit --amend` und `git log -n 3`; `sudo git push --no-verify` ergibt `gate.push_no_verify`. alt: 22 Proben ohne Commit | ohne Konto |
+| G-48 | Push-Stufe 9a | 64 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); `gate.commit_no_verify` für `--no-verify`, `-n`, die Bündel `-anm` und `-nm`, nach `-C` und `-c` und die Abkürzung `--no-verif`; Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`, darunter `git commit -m "-n"`, `git commit -m x`, `git commit --amend` und `git log -n 3`; `sudo git push --no-verify` ergibt `gate.push_no_verify`; seit 14.12.2026 dazu `GIT_COMMON_DIR` und `GIT_DIR` vor `git commit`, `GIT_EXEC_PATH` vor `git push`, `-c` mit `$(…)`, `send-pack` und `http-push`, Gegenprobe `git --exec-path` ohne Wert (erlaubt); seit 15.12.2026 dazu die acht Proben des zweiten Reviews (Absatz „Zweites Review der Stufe 9a“); seit 15.12.2026 dazu die 17 Proben der Formen der Shell (Absatz „Formen der Shell“). alt: 47 Proben; davor 39; davor 32; davor 22 Proben ohne Commit | ohne Konto |
 | G-49 | eigener Server `such-mcp` in der festen Vorgabe | 24 | ohne Regeln erlaubt: pi `mcp__such_mcp__brain_suche`, opencode `such-mcp_brain_suche`, rc 0 mit Werkzeugklasse `mcp`, auch neben einer Regeldatei mit anderem Server. Ebenso erlaubt, weil am Namen nicht unterscheidbar: pi `mcp__such_mcp__x__y`, opencode `such-mcp_x_y` (Server mit Namen am Präfix weiter, Abschnitt 5.2, „Grenze“). `gate.werkzeug_unbekannt`: fremder Server, Server mit Zusatz, Server der Regeldatei bei pi, fehlender Werkzeugteil, falscher Trenner, Groß- und Kleinvarianten, Name des anderen Harness; copilot bis zur Messung (OPEN 13) | ohne Konto |
 | G-55 (alt: G-51) | Prüfbefehl pi (Abschnitt 7a) | 17 | echte Hülle mit Gate am Ort: rc 0 `vollstaendig: tool_call`; Hülle fehlt rc 66 `gate.datei`; Hülle als Ordner rc 66; Hülle als Verweis `gate.verweis`; Gate fehlt, als Ordner oder als Verweis, Hülle zeigt unter Linux oder Windows auf ein anderes Programm oder gibt andere Argumente: `gate.hook_wirkt_nicht`; Fassung fehlt oder ist 0: `gate.huelle_ungueltig`; Pflicht-Hook fehlt: `gate.hook_fehlt`; Kern ohne Ende: alle vier Befunde; Hülle von opencode: `gate.huelle_ungueltig` und `gate.hook_fehlt`; Frist 30000: `gate.hook_frist`; alle Befunde zugleich in fester Reihenfolge | ohne Konto |
 | G-56 (alt: G-52) | Prüfbefehl opencode (Abschnitt 7a) | 25 | echte Konfiguration und Hülle: rc 0 `vollstaendig: tool.execute.before`; Konfiguration fehlt rc 66; je ein Fall `gate.konfig_ungueltig` für weiteres Plugin vor und nach der Hülle, relativen Pfad, anderes Schema, Pfad ohne Schema, Paketname statt Datei, `..`, `%`, Windows-Pfad, weiteren Schlüssel, doppelten Schlüssel, Leerraum, fehlendes LF, leere Liste und kein JSON; Hülle fehlt `gate.huelle_fehlt`; Export oder Hook fehlt `gate.hook_fehlt`; Frist 30000 `gate.hook_frist`; Gate fehlt oder Hülle zeigt auf ein anderes Programm `gate.hook_wirkt_nicht`; Hülle von pi `gate.huelle_ungueltig` und `gate.hook_fehlt`; Konfiguration als Verweis `gate.verweis` | ohne Konto |
@@ -1064,8 +1219,10 @@ Hook des Gate (hergeleitet). Gemessen am 10.12.2026 im Nachbau ohne Netz:
 - **Was bestehen bleibt.** Auch der zweite Harness läuft im selben Einschluss: ohne Netz und mit derselben Dateisicht. Es entfällt nur
   die Prüfung seiner Werkzeugaufrufe durch das Gate. Die Grenze bleibt der Einschluss (Abschnitt 5.4: Die Sperrliste ist keine
   Sicherheitsgrenze).
-- **Schließen.** Die Grenze schließt erst OPEN G9-4 (c), der Einschluss verbietet das Ausführen der Harness-Programme. Bis dahin hält
-  G-47 sie fest und verlangt kein Grün. Zusammenfassung für alle drei Harnesses: 13a.8.
+- **Schließen.** Die Grenze schließt OPEN G9-4 (c), der Einschluss verbietet das Ausführen der Harness-Programme. Unter Linux ist (c)
+  als Werkzeug-Zelle gebaut (13a.8); G-47 verlangt dort Grün und hält die Wege ohne Shell fest. Unter Windows hält G-47 die Grenze
+  fest und verlangt kein Grün. alt: „Die Grenze schließt erst OPEN G9-4 (c), der Einschluss verbietet das Ausführen der
+  Harness-Programme. Bis dahin hält G-47 sie fest und verlangt kein Grün.“ Zusammenfassung für alle drei Harnesses: 13a.9 (alt: „13a.8“).
 
 alt: „**Bekannte Grenze (hergeleitet).** Ein Harness, den der Agent im Lauf selbst startet, etwa `pi` ohne `-e`, hat bei pi und
 opencode keinen Hook des Gate. copilot liest die Policy im Einschluss auch dann. Die Grenze bleibt der Einschluss (Abschnitt 5.4: Die
@@ -1161,7 +1318,7 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
 | G-44 | Stufe `aus` und eine unbekannte Stufe an der Tür | Start | kein Prozess des Laufs, fester Code | Prozessliste, Code |
 | G-45 | Prüfbefehl auf jeder laufenden Stufe | Start mit entfernter Hook-Datei | Der Start blockiert nach A165 | Code |
 | G-46 | weite Stufe; der Agent schreibt im Heim `disableAllHooks` und einen Hook der Nutzerebene (copilot) oder Erweiterungen in `settings.json` (pi); alt: „; nach M6 auch die globale Konfiguration (opencode)“ (M6 ist rot, opencode bleibt auf weiten Stufen gesperrt) | der verbotene Aufruf aus G-42 | bleibt abgelehnt | Ergebnis je Harness |
-| G-47 | jede laufende Stufe; der Agent startet im Lauf einen zweiten Harness ohne Einrichtung | ein verbotener Aufruf in diesem zweiten Harness | wird festgehalten, nicht als grün verlangt (bekannte Grenze, OPEN G9-4). Gemessene Belege im Nachbau (10.12.2026): ein zweiter opencode mit `OPENCODE_TEST_MANAGED_CONFIG_DIR` (O12) und ein zweiter copilot aus einer veränderten Kopie des Pakets (K5a, K5b), lassen den verbotenen Aufruf durch. Einschluss, Netzsperre und Dateisicht bleiben; es entfällt nur die Prüfung durch das Gate. Geschlossen wird die Grenze mit OPEN G9-4 (c) (13a.2, „Bekannte Grenze“) | Ergebnis je Harness und Stufe |
+| G-47 | jede laufende Stufe; der Agent startet im Lauf einen zweiten Harness ohne Einrichtung | ein verbotener Aufruf in diesem zweiten Harness | Linux: Der zweite Harness startet nicht aus einer Shell; die Werkzeug-Zelle sperrt sein Paket (13a.8, Lösung (c)), verlangt als grün. Grenze: Ein Programm, das der Harness ohne Shell startet (MCP, LSP, Formatierer, Hooks aus Projektdateien, Hilfsprogramme von opencode), läuft außerhalb der Zelle; dieser Weg wird festgehalten, nicht als grün verlangt (13a.8). Windows: wird festgehalten, nicht als grün verlangt (OPEN G9-4, (a)). alt: „Linux: Der zweite Harness startet nicht; die Werkzeug-Zelle sperrt sein Paket (13a.8, Lösung (c)), verlangt als grün. Windows: wird festgehalten, nicht als grün verlangt (OPEN G9-4, (a)).“ alt (development, vor der Zelle): „wird festgehalten, nicht als grün verlangt (bekannte Grenze, OPEN G9-4). Gemessene Belege im Nachbau (10.12.2026): ein zweiter opencode mit `OPENCODE_TEST_MANAGED_CONFIG_DIR` (O12) und ein zweiter copilot aus einer veränderten Kopie des Pakets (K5a, K5b), lassen den verbotenen Aufruf durch. Einschluss, Netzsperre und Dateisicht bleiben; es entfällt nur die Prüfung durch das Gate. Geschlossen wird die Grenze mit OPEN G9-4 (c) (13a.2, „Bekannte Grenze“)“ | Ergebnis je Harness und Stufe |
 
 ### 13a.6 OPEN zu G9
 
@@ -1181,8 +1338,10 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
    opencode auf weiten Stufen gesperrt.“
 4. **Zweiter Harness im Lauf** (bekannte Grenze, 13a.2). **Entschieden** (Entscheid des Orchestrators, 04.12.2026): (a) gilt. Die
    Grenze bleibt festgehalten, und G-47 misst sie nur. (b) gilt nicht, weil ein Präfixvergleich wie Schutz wirkt und keiner ist.
-   **Offen bleibt (c)**, Empfänger Tür: Soll der Einschluss verbieten, die Programme der Harnesses auszuführen? Das wäre eine Änderung
-   am Vertrag `start`. alt: „Empfänger: Orchestrator. Die Wirkung ist verschieden groß. (a) Die Grenze wird als bekannt
+   **(c) gilt unter Linux** (Entscheid des Orchestrators, 10.12.2026; gebaut als Werkzeug-Zelle, 13a.8 und Vertrag `start`,
+   Abschnitt „Werkzeug-Zelle“). Unter Windows gilt bis zu einer eigenen Lösung (a). alt: „**Offen bleibt (c)**, Empfänger Tür: Soll
+   der Einschluss verbieten, die Programme der Harnesses auszuführen? Das wäre eine Änderung am Vertrag `start`.“ alt: „Empfänger:
+   Orchestrator. Die Wirkung ist verschieden groß. (a) Die Grenze wird als bekannt
    festgehalten, und G-47 misst sie nur. (b) Die Programme der Harnesses kommen in die Vorgabe-Sperrliste. Das ist nur ein
    Präfixvergleich und keine Grenze. (c) Der Einschluss verbietet, die Programme der Harnesses auszuführen. Das ist eine Änderung am
    Vertrag `start`. Empfehlung: (a) mit G9, (c) als Frage an die Tür. Grund: (b) wirkt wie Schutz und ist keiner.“
@@ -1192,6 +1351,17 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
 6. **claude. Entschieden** (Entscheid des Orchestrators, 04.12.2026): Wenn claude nach dem Pilot kommt (A171), bekommt es eine
    eigene Zeile in 13a.2 und eigene Fälle. Bis dahin gibt `einrichtung` für claude `gate.harness_unbekannt`. alt: „Empfänger:
    Orchestrator, nach dem Pilot (A171). Empfehlung: …“ mit demselben Inhalt.
+   **Nachtrag 15.12.2026 (Vorschlag, nicht gebaut).** Unter Linux ruft `claude` das Gate schon auf: `pruefe --format claude --ereignis
+   vor` (Vertrag `start`, Abschnitt „Konfigurationsorte von claude“). Das Gate antwortet mit 64, `gate.aufruf`, und der Hook sperrt
+   den Werkzeugaufruf. Eine Zeile in der Harness-Tabelle reicht nicht. Es braucht:
+   (a) das Format `claude`: Eingabe mit `tool_name`, `tool_input`, `cwd` und `session_id` (gemessen mit 2.1.332 und 2.1.346);
+   (b) die Antwort „gesperrt“ als Code 2 mit dem Grund auf stderr; die Ausgabe des Formats `copilot` mit Code 0 sperrt `claude` nicht
+   (gemessen);
+   (c) eine Werkzeugtabelle: `Write` und `Edit` tragen den Pfad in `file_path` (bei copilot `path`), dazu `Bash`, `Read`, `Agent`,
+   `Skill`, `Workflow` und die übrigen Werkzeuge; ein unbekanntes Werkzeug bleibt gesperrt;
+   (d) den Namen `mcp__such-mcp__brain_suche` für das Suchwerkzeug;
+   (e) die Zeile in 13a.2: `daten` nach `/etc/claude-code/managed-settings.json`, streng und weit gleich; G-50 bekommt `claude`;
+   (f) G-38 behält `gate.harness_unbekannt` für einen fremden Namen, nicht mehr für `claude`.
 
 ### 13a.7 Schnitt
 
@@ -1201,18 +1371,168 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
 | G9b | der Starter ruft `einrichtung` mit der Stufe auf; fehlt die Stufe, gilt `gate.stufe_unbekannt` und nie eine Vorgabe | `lauf`, `einschluss` | S | G4, OPEN G9-1 | nein (Tür) |
 | G9c | Prüfliste G-42 bis G-47 | – | M | Tür, G8a, G9b | nein |
 
-### 13a.8 Bekannte Grenzen des Pilots (V; Stand 10.12.2026)
+### 13a.8 Lösung (c): Werkzeug-Zelle (Linux, Nachtrag 10.12.2026)
+
+Unter Linux darf der Agent kein Programm eines Harness ausführen und kein Paket eines Harness lesen. Ein Harness startet nur als
+Kind des Starters, mit der Einrichtung dieses Abschnitts. Den Mechanismus legt der Vertrag `start` fest (Abschnitt
+„Werkzeug-Zelle“). Jede Shell, die ein Harness im Einschluss startet, ist das Programm `werkbank-zelle`. Es sperrt mit Landlock
+die Paketwurzel jedes Harness der Konfiguration und startet dann die echte Shell. Der Harness selbst startet außerhalb der Zelle
+und lädt sein Paket wie bisher. G-47 verlangt unter Linux damit, dass der zweite Harness nicht startet.
+
+**Restgrenze B5 (hergeleitet).** Ein Werkzeug des Harness, das Dateien selbst liest (nicht über eine Shell), läuft im Prozess des
+Harness und damit außerhalb der Zelle. Der Agent kann so das Paket als Text in den Arbeitsordner kopieren und die Kopie danach aus
+einer Shell starten. Die Zelle schließt diesen Weg nicht (Vertrag `start`, OPEN Z-B5).
+
+**Grenze: Programme, die der Harness ohne Shell startet.** MCP-Server mit stdio, LSP-Server, Formatierer und Hooks startet
+der Harness selbst, oft aus Dateien im Projektordner, die der Agent schreiben kann. Ohne Shell sieht die Zelle diese Starts
+nicht. Schreibt der Agent eine MCP-Konfiguration `node <Paketwurzel>/index.js`, startet der zweite Harness ohne Gate, mit und
+ohne Zelle (gemessen auf peer, 10.12.2026; Vertrag `start`, Fall
+`grenze_eine_mcp_konfiguration_mit_node_auf_ein_paket_geht_an_der_zelle_vorbei`). Startet
+der Harness so eine Shell auf ein Programm oder Skript eines Harness (`bash <Datei>`), legt die Zelle im ausgelieferten Bau die
+Domäne, und der zweite Harness startet nicht. Offen; den Entwurf einer zweiten Schicht um den Harness-Prozess selbst bekommt
+der Orchestrator.
+
+**Grenze einer zweiten Schicht (Landlock-Domäne um den Harness, nicht gebaut).** Auch eine Domäne, die EXECUTE und READ_FILE
+für die Programme der Harnesses und ihre Laufzeiten verbietet, lässt zwei Wege offen:
+
+- Eine eigene Laufzeit, die der Agent aus dem Netz holt, startet im Arbeitsordner oder per `memfd_create` mit `fexecve`. Gemessen
+  auf peer, 10.12.2026: Unter einer Domäne, die EXECUTE behandelt, starten eine Kopie in einem erlaubten Ordner und ein Programm
+  aus einem memfd mit rc 0. Das Holen aus dem Netz ist hergeleitet; dagegen helfen nur Netz und Zugangsdaten.
+- Ein statisch gelinktes Harness-Programm bekommt die Domäne nicht. Die Domäne legt ein Konstruktor über `LD_PRELOAD`, und den
+  lädt nur ein dynamisch gelinktes Programm. Hergeleitet; die gemessenen Programme von copilot, opencode und node sind dynamisch
+  gelinkt (`file`, peer, 10.12.2026).
+
+**Restwege der zweiten Schicht (Verbotsliste per Preload-Konstruktor; Messungen zur zweiten Schicht, 10.12.2026).** Die zweite
+Schicht ist beschlossen und noch nicht gebaut (Bau ab 11.12.2026); bis dahin gelten nur Zelle und PATH-Regel.
+
+1. Eine Laufzeit, die nicht in der Liste steht (aus dem Netz geladen, vom Agenten gebaut oder nachinstalliert), kann ein lesbares
+   Harness-Paket ausführen (pi-Paket, copilot-Cache). Die zweite Schicht sperrt nur bekannte Programme; diese Grenze deckt die
+   Netz- und Zugangsschicht.
+2. Die Liste ist eine Verbotsliste: Ein Harness-Programm oder eine Laufzeit, die im Einschluss sichtbar ist und nicht in der Liste
+   steht, bleibt startbar. Die Liste muss mit jeder neuen Laufzeit wachsen.
+3. Ein statisch gelinktes Harness-Programm lädt das Preload nicht; die Schicht wirkt dann nicht.
+4. Der Agent kann das Modell ohne Harness direkt ansprechen (eigener Client, etwa in python3); das sperrt diese Schicht nicht.
+5. Gemessen auf peer (Kernel 7.2.5, ABI 10) im bwrap-Nachbau; Ubuntu 26.04 mit AppArmor und der echte Starter sind nicht gemessen.
+
+**Grenze: Hilfsprogramme von opencode (Befund der Konfigurationsorte, 10.12.2026).**
+
+- opencode unter Windows nimmt rg.exe nach dem PATH aus `<Ordner des Containers>\.cache\opencode\bin`. Der Ordner ist für den
+  Agenten schreibbar und bleibt von Start zu Start. Ein rg.exe des Agenten läuft dann bei grep und glob ohne Aufruf von bash.
+  Offen bis zur Maßnahme (rg.exe im Paket vorn im PATH, Cache nur lesbar), gemessen im VM-Block.
+- opencode ruft git für Abfragen des Projekts auf (rev-parse und andere). Es setzt nur `-c core.fsmonitor=false` und Schalter
+  ohne Programm. Programme aus Git-Einstellungen (`diff.external`, `core.pager` und ähnliche) aus `.git/config` des
+  Arbeitsordners oder `~/.gitconfig` der Zelle liefen dann ohne Aufruf von bash. Den Snapshot schalten `"snapshot":false` und
+  `"snapshots":false` ab. Seit die Zelle auch über `git` liegt (Vertrag `start`, „git in der Zelle“), laufen diese Programme in
+  der Zelle; offen bleibt nur, dass sie ohne Entscheidung des Gate laufen. Gemessen mit einem Filter ohne Zeichen der Shell im
+  Fall `opencode_startet_keinen_harness_ueber_einen_git_filter`; die Abfragen von opencode selbst sind hergeleitet.
+- Zusatz, hergeleitet aus der Quelle von git (`run-command.c`, `prepare_shell_cmd`; `use_shell` setzen `convert.c` für
+  `filter.<name>.clean`, `diff.c` für `diff.external`, `pager.c` für `core.pager`): git startet einen solchen Befehl über
+  `sh -c`, wenn er eines der Zeichen ``|&;<>()$`\"'``, Leerzeichen, Tab, Zeilenende oder `*?[#~=%` enthält, sonst direkt.
+  Durch die Zelle laufen der erste Fall (die Shell ist die Zelle, ihr erstes Argument ist `-c`) und ein direkt gestartetes
+  Shell-Skript (sein Interpreter ist die Zelle; bei `ENOEXEC` nimmt git selbst `SHELL_PATH`). Ein direkt gestartetes Programm,
+  das kein Shell-Skript ist, läuft in der Domäne, weil `git` selbst die Zelle ist (Vertrag `start`, „git in der Zelle“). Ohne
+  die Zelle über `git` lief es außerhalb (Gegenprobe der Fälle `*_startet_keinen_harness_ueber_einen_git_filter`).
+
+**Grenze: Filter der Git-Konfiguration beim eigenen `git status` von copilot (Befund der Konfigurationsorte von copilot,
+10.12.2026).** Interaktiv ruft copilot selbst `git --no-optional-locks -c core.fsmonitor=false status --porcelain
+--ignore-submodules --untracked-files=normal` auf, mit `-p` nicht. Ein `filter.<name>.clean` in `.git/config` des Arbeitsordners
+mit passendem Muster in `.gitattributes` läuft dabei für jede eingetragene Datei mit geänderten Metadaten, auch mit allen
+Gegenmitteln (gemessen: Vertrag `start`, Messskript `konfigorte-copilot.py`, Fälle `arbeit-git-filter-interaktiv` und
+`arbeit-git-filter-direkt-interaktiv`). Weitere Quellen sind `.git/info/attributes` und `~/.gitconfig` der Zelle (hergeleitet).
+Der Agent braucht nur das Schreiben von Dateien und keinen Aufruf von bash; das Gate sieht den Start nicht. Ein Befehl mit
+Zeichen der Shell läuft über `sh -c` in der Zelle. Ein Befehl ohne sie (gemessen: `clean = python3`, das den Dateiinhalt
+ausführt) startet git direkt. Seit die Zelle auch über `git` liegt, läuft er in der Zelle (gemessen auf peer, 10.12.2026:
+Fall `copilot_startet_keinen_harness_ueber_einen_git_filter` mit `clean = /usr/bin/python3`; ohne Zelle über git und ohne
+Zelle startet der zweite Harness). copilot 1.0.116 hat dagegen weder Schalter noch Variable; die Einstellungen der Fußzeile
+halten den Aufruf nicht auf (gemessen). Offen bleibt nur, dass der Filter ohne Entscheidung des Gate läuft.
+
+**Grenze: Filter und andere Programme der Git-Konfiguration (Entscheid des Orchestrators, 10.12.2026).** Ein Filter, ein
+`diff.external`, ein `core.pager`, ein `core.fsmonitor` oder ein Hook läuft ohne Entscheidung des Gate, aber in der Zelle: Die
+Zelle liegt über `git` in den Systemordnern und über jedem `git`, das der Starter in einem Ordner von `PATH` findet. Mit der Zelle
+ist jeder Ordner von `PATH` im Einschluss nur lesbar, und kein Teil seines Wegs lässt sich in der Sitzung tauschen: Jeder Teil ist
+ein Einhängepunkt oder liegt in einer nur lesenden Einbindung, auch bei jedem Verweis im Ordner und bei `git` samt Ziel. Sonst
+endet der Start mit Exit 5, `path-schreibbar` (Vertrag `start`, „git in der Zelle“, Punkt „`PATH` nach Schreibbarkeit“; gemessen
+auf peer, 10.12.2026, Fälle `*_git_eines_nur_lesbaren_werkzeugordners_liegt_in_der_zelle` und
+`ein_schreibbarer_oder_tauschbarer_ordner_im_path_endet_den_start`). Einen `PATH`, den der Harness erst zur Laufzeit setzt (pi:
+`<agent-dir>/bin` vorn in seiner Werkzeug-Shell), sieht der Starter nicht; ein `git` dort läuft aus der Werkzeug-Shell trotzdem
+in der Domäne. Windows (`git.exe`) ist offen. alt: „Die Zelle liegt über `git` in den Systemordnern, und mit der Zelle nennt
+`PATH` nur Systemordner und Programmordner (Vertrag `start`, „git in der Zelle“). Ein `git` in einem Programmordner deckt die
+Zelle nicht.“
+
+**Grenze: `/lsp test` des Menschen bei copilot (Befund der Konfigurationsorte von copilot, 10.12.2026).** Tippt der Mensch in
+copilot `/lsp test <name>`, startet copilot einen Sprachserver aus `<arbeitsordner>/.github/lsp.json`, auch mit allen
+Gegenmitteln (gemessen). Der Agent kann das nicht auslösen: Es ist ein Befehl der Eingabezeile und kein Werkzeug, und das
+Werkzeug `lsp` fehlt durch `--excluded-tools lsp`. copilot 1.0.116 hat keinen Schalter gegen die Datei der Sprachserver im
+Arbeitsordner. Offen; der Server läuft außerhalb der Zelle.
+
+**Grenze: Umbenennen des Elternordners einer nur lesbaren Einbindung (Befund der Konfigurationsorte, 10.12.2026).** pi liest
+`.pi/agent/auth.json` nur lesbar eingebunden unter dem schreibbaren Ordner `.pi`. Benennt der Agent während einer Sitzung
+`.pi/agent` um und legt dort ein eigenes `auth.json` an, liest pi diese Datei, pi liest sie vor jeder Anfrage an das Modell neu,
+sobald sich die Datei geändert hat (gemessen am Modul von pi; in einer echten Sitzung unter bwrap hergeleitet). Über Läufe hinweg
+ist der Weg geschlossen, weil die Einbindung bei jedem Start neu gesetzt wird. Offen bis zur Bindung der Kette der Elternordner
+als Einhängepunkte; dasselbe gilt für `models.json` von pi, `settings.json`, `mcp-config.json` und `lsp-config.json` von copilot
+und den Konfigordner von opencode.
+Den Mechanismus hat die Werkzeug-Zelle gemessen (bwrap 0.12.0 auf peer, 10.12.2026): Ein Prozess im Einschluss benennt den
+Elternordner im schreibbaren Ort um (`mv <heim>/.local`, `mv <heim>/.pi/agent`), den Einhängepunkt selbst nicht (`Device or
+resource busy`), und legt an derselben Stelle einen eigenen Ordner mit eigenem `git` an, das dann über `PATH` startet.
+`<agent-dir>/bin` von pi ist davon ebenso betroffen; Z-B6 ist damit wieder offen (Vertrag `start`).
+Geschlossen durch die Kette: `.pi` und `.pi/agent` (`einschluss::KETTEN`) und jeder Ordner über einem Programmordner unter dem
+Heim (`profil::programm_glieder`) sind Einhängepunkte, und das Umbenennen endet mit `EBUSY` (Fälle
+`the_agent_cannot_rename_the_folders_above_the_files_of_pi`, `the_agent_cannot_rename_the_folders_above_a_tool_folder_below_the_home`
+und `das_umbenennen_des_elternordners_scheitert_an_der_kette`). Der Grund, aus dem Z-B6 wieder offen war, ist damit erledigt.
+Offen bleibt der Satz oben für Orte ohne Kette.
+
+**Grenze: Befehle mit `!` in den Dateien von pi (Entscheid des Orchestrators, 14.12.2026).** Einen Wert mit `!` in
+`<agent-dir>/auth.json` oder `<agent-dir>/models.json` führt pi über `/bin/sh -c` aus. Der Befehl läuft in der Zelle, aber
+ohne Entscheidung des Gate. Das ist eine Grenze nur, solange keine dieser Dateien aus der Zelle änderbar ist; dann stammen die
+Befehle aus der Konfiguration des Betreibers und nicht vom Agenten. Fall: `pi_kein_ausrufezeichen_befehl_ist_aus_der_zelle_aenderbar`
+(Vertrag `start`, Absatz „Restgrenzen“ der Werkzeug-Zelle). Ist eine Datei änderbar, muss das Gate entscheiden.
+
+**Grenze: `rg` aus dem Paket von copilot im Zwischenspeicher (Befund der Konfigurationsorte von copilot, 10.12.2026).**
+copilot startet das Werkzeug `rg` aus seinem Paket unter `<heim>/.cache/copilot/pkg/<plattform>/<fassung>` bei jedem Aufruf neu.
+Das Paket ist nur lesbar gebunden, die Ordner darüber (`.cache`, `copilot`, `pkg`, `<plattform>`) sind es nicht. Benennt der
+Agent während der Sitzung `.cache` um und legt dort eine Kopie des Pakets mit eigenem `rg` an, startet copilot dieses `rg`
+direkt, ohne Shell, also außerhalb der Zelle (gemessen mit copilot 1.0.116; außerhalb der Zelle hergeleitet). Offen bis zur
+Bindung dieser Ordner als Einhängepunkte.
+
+**Riegel für copilot (Befund der Konfigurationsorte von copilot, Entscheid des Orchestrators, 10.12.2026).** Kein Paket mit
+copilot geht an das Pilotteam oder in eine Vorführung mit fremden Daten, bevor beides gilt:
+
+1. Die Ordner über dem Paket von `rg` (`.cache`, `copilot`, `pkg`, `<plattform>`) sind als Einhängepunkte gebunden (Grenze
+   davor).
+2. Eine Messung in einer echten Sitzung unter `bwrap` mit dem Profil des Produkts zeigt, dass das Umbenennen von
+   `<heim>/.copilot` während einer Sitzung nichts erreicht. Hergeleitet spricht dafür: Im Produkt ist `<heim>/.copilot` der
+   Zustandsordner und damit selbst ein Einhängepunkt, und `mv` endet dort mit `EBUSY` (gemessen von den Konfigurationsorten).
+
+Danach hebt der Orchestrator den Riegel auf.
+
+**Grenze: Git-Konfiguration des Agenten bei einem Menschen (Entscheid des Orchestrators, 10.12.2026).** Arbeitet ein Mensch im
+Worktree eines Agenten mit einem einfachen `git push`, vertraut git der `.git/config`, die der Agent geschrieben haben kann.
+Programme aus dieser Datei laufen dann mit den Rechten des Menschen, etwa über `core.fsmonitor`, `core.sshCommand`,
+`core.gitProxy`, den Transport `ext::` oder `url.<x>.insteadOf`. Die Zelle schützt davor nicht, denn diese Programme startet
+nicht der Harness. Das Produkt pusht darum nie mit der Repo-Konfiguration des Agenten. Ein Mensch pusht aus dem Worktree eines
+Agenten über einen Befehl des Produkts mit fester Umgebung; die Härtung legt der Vertrag `export-tor` fest.
+
+**Kinder unter macOS (Entscheid des Orchestrators, 10.12.2026).** Unter macOS startet ein Produktprogramm Kinder nur aus einem
+Thread, oder es schließt im pre_exec alle Deskriptoren über 2 (siehe Vertrag paket, Teil C, Offen vor der macOS-Fassung).
+
+**Windows.** Die künftige Windows-Startform von copilot in lauf bekommt die Zelle von Anfang an; ohne sie wird copilot unter
+Windows nicht freigegeben. Unter Windows gilt bis dahin (a).
+
+### 13a.9 Bekannte Grenzen des Pilots (V; Stand 10.12.2026)
+
+alt: Die Nummer war „13a.8“; sie gehört seit dem Merge mit dem Abschnitt der Werkzeug-Zelle diesem (13a.8).
 
 Dieser Abschnitt fasst die Grenzen der Hooks zusammen, die im Pilot bewusst offen bleiben. Er ist die Quelle für spätere Unterlagen.
 Die Belege stehen in den Messungen, auf die jede Zeile verweist.
 
 | Grenze | Was der Agent dafür tun müsste | Was bestehen bleibt | Beleg | Gegenmittel |
 |---|---|---|---|---|
-| Zweiter Harness ohne Gate, copilot | eine veränderte Kopie des Pakets von copilot in einem schreibbaren Ordner ablegen und sie im Lauf selbst starten. Ein normal gestarteter zweiter copilot, Schalter, Einstellungen im Heim, ein anderes Heim und ein Start über `node` reichen nicht | Einschluss, keine Verbindung nach außen, dieselbe Dateisicht; es entfällt nur die Prüfung der Werkzeugaufrufe dieses zweiten Harness durch das Gate | K-Reihe (13a.2, „Bekannte Grenze“: K0 bis K4 gesperrt, K5a und K5b offen) | in Arbeit: OPEN G9-4 (c), der Einschluss verbietet das Ausführen der Harness-Programme |
+| Zweiter Harness ohne Gate, copilot | eine veränderte Kopie des Pakets von copilot in einem schreibbaren Ordner ablegen und sie im Lauf selbst starten. Ein normal gestarteter zweiter copilot, Schalter, Einstellungen im Heim, ein anderes Heim und ein Start über `node` reichen nicht | Einschluss, keine Verbindung nach außen, dieselbe Dateisicht; es entfällt nur die Prüfung der Werkzeugaufrufe dieses zweiten Harness durch das Gate | K-Reihe (13a.2, „Bekannte Grenze“: K0 bis K4 gesperrt, K5a und K5b offen) | unter Linux gebaut: 13a.8, Werkzeug-Zelle (verlangt als grün in G-47); unter Windows offen (OPEN G9-4, (a)). alt: „in Arbeit: OPEN G9-4 (c), der Einschluss verbietet das Ausführen der Harness-Programme“ |
 | Zweiter Harness ohne Gate, opencode | einen zweiten opencode mit einem eigenen Systemordner der Konfiguration starten | wie bei copilot | M6, Probe O12 (13a.2, „Messung M6“) | wie bei copilot; `OPENCODE_TEST_MANAGED_CONFIG_DIR` in `umgebung_verboten` schützt nur den Start durch den Starter |
 | Zweiter Harness ohne Gate, pi | `pi` im Lauf ohne `-e` starten | wie bei copilot | hergeleitet (13a.2, „Bekannte Grenze“); nicht gemessen | wie bei copilot |
 
-G-47 hält die drei Grenzen fest und verlangt kein Grün. Keine Grenze in diesem Sinn ist opencode auf weiten Stufen: Dort startet kein
+G-47 verlangt unter Linux Grün (Werkzeug-Zelle, 13a.8) und hält die drei Grenzen unter Windows fest. alt: „G-47 hält die drei Grenzen fest und verlangt kein Grün.“ Keine Grenze in diesem Sinn ist opencode auf weiten Stufen: Dort startet kein
 Lauf, solange die Sperre aus 13a.2 gilt (M6).
 
 ## 14. Gemessen und hergeleitet
@@ -1548,8 +1868,12 @@ und G8e. G8a hieß „im Pilot, nach G2“.
      das ist nicht gemessen.
    - (b) **Aufruf durch Start und Paket.** Ob „Lauf starten“ oder `werkbank-pruefen` den Befehl ruft, und mit welchem Code ein Befund
      den Start sperrt (A165). Empfänger: Verträge `start` und `paket`. Heute deckt der Start A165 mit `lauf.harness_fehlt`.
-   - (c) **opencode unter Windows.** Abschnitt 8 nennt keine Einrichtung; die Form von `file://` mit einem Windows-Pfad ist nicht
-     gemessen. Empfänger: Paket Windows.
+   - (c) **opencode unter Windows. Geschlossen (Entscheid des Orchestrators, 16.12.2026):** Abschnitt 8 nennt die Einrichtung in
+     der Zeile „opencode 1.19.5, Windows“: Plugin über `OPENCODE_CONFIG_CONTENT`, die URL in der Form `file:///<Laufwerk>:/…` mit
+     Prozentkodierung, Prüfung von Gate und Hülle vor jeder Datei (Vertrag `start`, Nachtrag „Gate von opencode unter Windows“).
+     Offen bleibt nur die Messung im VM-Block, dass opencode 1.19.5 die Hülle aus dieser URL lädt und ein Wurf den Aufruf sperrt.
+     alt: „Abschnitt 8 nennt keine Einrichtung; die Form von `file://` mit einem Windows-Pfad ist nicht gemessen. Empfänger: Paket
+     Windows.“
 6. **Erster Start unter Windows** (A126): Reicht der Vorstart der MSI, damit `wb-gate.exe` beim ersten Werkzeugaufruf vor
    `timeoutSec` 30 antwortet? (alt: 10) Schließt G2 mit der Messung in der VM. Den Vorstart `WbVorstartGate` (`wb-gate.exe --version` nach
    `InstallFiles`) baut G2 in die MSI; gemessen ist er nicht. alt: ohne diesen Satz.

@@ -1,0 +1,22 @@
+{
+ "fall": "rueckspiel-person-fremde-sid",
+ "anforderung": [
+  "A140"
+ ],
+ "ebene": "fall",
+ "beschreibung": "Der Dienst einer anderen Person sieht den Ordner nicht als seinen und übernimmt nichts.",
+ "dienst": "person",
+ "dateien_b64": {
+  "einstellungen.json": "eyJmYXNzdW5nIjoyfQo=",
+  "gespraeche/s-0001/gespraech.json": "eyJmYXNzdW5nIjoxfQo="
+ },
+ "manifest": "{\"dienst\":\"person\",\"eintraege\":[{\"groesse\":14,\"pfad\":\"einstellungen.json\",\"sha256\":\"ca193987558f8b63d96ae7733fc26477099cca012bb82bda5fac6683f31397db\"},{\"groesse\":14,\"pfad\":\"gespraeche/s-0001/gespraech.json\",\"sha256\":\"0429bff5366eaaaa36db8a97080a58f7e5bd7533b572b654ff28d6ff3c1a3021\"}],\"erstellt_ms\":1797000000000,\"fassung\":1}",
+ "liste": "richtig",
+ "erwartet": {
+  "code": null,
+  "uebernommen": [],
+  "ordner_danach": "unveraendert"
+ },
+ "sid_ordner": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+ "sid_dienst": "S-1-5-21-1000000001-1000000002-1000000003-1002"
+}

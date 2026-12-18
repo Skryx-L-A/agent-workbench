@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "dieselben 32 Byte des Scheins als 64 Hex-Zeichen im Kopf Authorization (Form vor dem Entscheid des Orchestrators, 16.12.2026)",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": true,
+  "kennung": 0,
+  "gegen": 1,
+  "dauer_ms": 3
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "Bearer 3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

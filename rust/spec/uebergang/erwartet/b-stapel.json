@@ -1,0 +1,48 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "apply",
+    "--klassen",
+    "<klassen-2>"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "exit": 0,
+   "zustand": {
+    "regeln": "wie-nach-1",
+    "stand": "wie-nach-1"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "exit": 0,
+   "zustand": {
+    "regeln": "wie-am-start",
+    "stand": "wie-am-start"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "geaendert": false
+   },
+   "exit": 0
+  }
+ ]
+}

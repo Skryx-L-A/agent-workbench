@@ -1,0 +1,72 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "einrichten",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "nochmal",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "ohne-schalter",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"nicht_gesetzt\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: {git}/config: core.hooksPath fehlt\nwb-export-tor: {git}/config: werkbank.agentenrefs fehlt\nwb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner {hookordner} --repo {repo} --hookpfad-setzen\n"
+  },
+  {
+   "name": "nachholen",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "ohne-schalter-fertig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "verknuepft",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "kein-repo",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_lage",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_lage\"}\n",
+   "stderr": "wb-export-tor: et.umstellung_lage\n"
+  },
+  {
+   "name": "repo-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_lage",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_lage\"}\n",
+   "stderr": "wb-export-tor: et.umstellung_lage\n"
+  }
+ ],
+ "gemessen": [
+  "nochmal: kein Byte der config geaendert"
+ ]
+}

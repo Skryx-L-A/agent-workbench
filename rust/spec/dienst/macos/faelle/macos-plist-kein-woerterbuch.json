@@ -1,0 +1,13 @@
+{
+ "beschreibung": "Wurzel ist eine Liste",
+ "form": "plist",
+ "gid": 0,
+ "inhalt": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<array>\n\t<string>werkbank.halter</string>\n</array>\n</plist>\n",
+ "konten": {
+  "p1": 501
+ },
+ "modus": "0644",
+ "pfad": "/Library/LaunchDaemons/werkbank.halter.plist",
+ "typ": "datei",
+ "uid": 0
+}

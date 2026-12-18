@@ -12,6 +12,9 @@
     "ansicht": "browser"
    },
    "deflate": true,
+   "lokal": {
+    "kanal": "fenster"
+   },
    "lauf": {
     "programm": "/usr/lib/werkbank/werkbank-lauf",
     "env": {
@@ -28,7 +31,8 @@
     "ziellisten": "/var/lib/werkbank/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sitzungen",
     "laufzeit": "/var/lib/werkbank/l/1000",
     "bestand": "/var/lib/werkbank/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/dienst/bestand.json",
-    "gespraeche": "/var/lib/werkbank/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/gespraeche"
+    "gespraeche": "/var/lib/werkbank/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/gespraeche",
+    "agenten": "/var/lib/werkbank-agenten/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "anfang": {
     "personen": {

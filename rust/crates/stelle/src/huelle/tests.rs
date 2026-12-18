@@ -1,7 +1,12 @@
+#![allow(
+    clippy::many_single_char_names,
+    reason = "test helpers favour short, explicit code"
+)]
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicU8, Ordering};
 
+use formate::kette::pruefe_quelle;
 use peerkanal::{ClientVorgabe, Erwartet, verbinden};
 
 use super::*;
@@ -51,6 +56,9 @@ impl Aufbau {
         Konfig {
             ordner: self.0.join("k"),
             erlaubt: [e(), e(), e()],
+            brain_mensch: None,
+            brain_mensch_ort: None,
+            schluessel_h1_bm: None,
             einstellungen: self.0.join("einstellungen.json"),
             schluessel_h1: self.0.join("h1.key"),
             protokoll: self.0.join("pr"),
@@ -359,6 +367,134 @@ fn die_kanaele_pruefen_die_gegenseite_und_bedienen_frames() {
         .err()
         .map(|f| f.code);
     assert_eq!(fremd, Some(peerkanal::Code::FalscherServer));
+}
+
+#[test]
+fn brain_mensch_ist_ein_wahlweiser_schluessel_mit_eigener_uid() {
+    let gut = json!({"fassung": 1, "ordner": "/srv/beispiel/k", "einstellungen": "/srv/beispiel/e.json",
+        "schluessel_h1": "/srv/beispiel/h1.key", "protokoll": "/srv/beispiel/pr", "personenbezug": "/srv/beispiel/pb",
+        "vorgabe": "/etc/beispiel/vorgabe.json",
+        "erlaubt": {"kern": [{"uid": 501}], "hub": [{"uid": 502}], "mensch": [{"uid": 501}, {"uid": 503}]}});
+    let k = konfig_lesen(gut.to_string().as_bytes()).expect("config");
+    assert_eq!(k.brain_mensch, None, "without the key no channel");
+    let mit = |b: Value| {
+        let mut v = gut.clone();
+        v["erlaubt"]["brain_mensch"] = b;
+        konfig_lesen(v.to_string().as_bytes())
+    };
+    let k = mit(json!([{"uid": 504}])).expect("config");
+    assert_eq!(
+        k.brain_mensch,
+        Some(vec![Erlaubnis::Unix {
+            uid: 504,
+            gid: None
+        }])
+    );
+    // the uid of kern, hub or mensch: one account would reach both ways and pass by the separation through `bm-`
+    for uid in [501, 502, 503] {
+        assert_eq!(
+            mit(json!([{"uid": uid}])).err(),
+            Some("konfig_ungueltig"),
+            "{uid}"
+        );
+        assert_eq!(
+            mit(json!([{"uid": 504}, {"uid": uid}])).err(),
+            Some("konfig_ungueltig"),
+            "{uid} as the second entry"
+        );
+    }
+    for falsch in [
+        json!([]),
+        json!([{"uid": 504, "gid": 1}]),
+        json!({"uid": 504}),
+    ] {
+        assert_eq!(
+            mit(falsch.clone()).err(),
+            Some("konfig_ungueltig"),
+            "{falsch}"
+        );
+    }
+    // a fourth key of another name opens no channel, and five keys are no configuration
+    let mut v = gut.clone();
+    v["erlaubt"]["brain"] = json!([{"uid": 504}]);
+    assert_eq!(
+        konfig_lesen(v.to_string().as_bytes()).err(),
+        Some("konfig_ungueltig")
+    );
+    v["erlaubt"]["brain_mensch"] = json!([{"uid": 505}]);
+    assert_eq!(
+        konfig_lesen(v.to_string().as_bytes()).err(),
+        Some("konfig_ungueltig")
+    );
+}
+
+#[test]
+fn der_kanal_von_brain_mensch_gibt_es_nur_mit_seinem_schluessel() {
+    let a = Aufbau::neu("bmohne");
+    let arten: Vec<Aufrufer> = kanaele_anlegen(&a.konfig())
+        .expect("channels")
+        .into_iter()
+        .map(|(art, _)| art)
+        .collect();
+    assert_eq!(arten, [Aufrufer::Kern, Aufrufer::Hub, Aufrufer::Mensch]);
+    // with the key: the own account is brain_mensch only, the three other kinds belong to another account
+    let b = Aufbau::neu("bmmit");
+    let ich = rustix::process::geteuid().as_raw();
+    let mut k = b.konfig();
+    let fremd = || {
+        vec![Erlaubnis::Unix {
+            uid: ich + 1,
+            gid: None,
+        }]
+    };
+    k.erlaubt = [fremd(), fremd(), fremd()];
+    k.brain_mensch = Some(vec![Erlaubnis::Unix {
+        uid: ich,
+        gid: None,
+    }]);
+    let stelle = laden_aus(&k, false, zaehlend(), None).expect("load");
+    let server = kanaele_anlegen(&k).expect("channels");
+    let arten: Vec<Aufrufer> = server.iter().map(|(art, _)| *art).collect();
+    assert_eq!(
+        arten,
+        [
+            Aufrufer::Kern,
+            Aufrufer::Hub,
+            Aufrufer::Mensch,
+            Aufrufer::BrainMensch
+        ]
+    );
+    let (tx, rx) = mpsc::channel();
+    for (art, s) in server {
+        let s = Arc::new(s);
+        let tx = tx.clone();
+        std::thread::spawn(move || annehmen_schleife(&s, art, &tx));
+    }
+    drop(tx);
+    std::thread::spawn(move || schleife(stelle, &rx));
+    let frage = |zeile: &str| -> Value {
+        let c = ClientVorgabe {
+            name: Kennung::neu(KANAL_BRAIN_MENSCH.1).expect("name"),
+            erwartet: Erwartet::Unix { uid: ich },
+            frist: Duration::from_secs(2),
+            unix_ordner: Some(k.ordner.clone()),
+        };
+        let mut v = verbinden(&c).expect("connect");
+        v.lesefrist(Some(Duration::from_secs(5)));
+        v.write_all(zeile.as_bytes()).expect("write");
+        let mut leser = BufReader::new(v);
+        let mut a = Vec::new();
+        leser.read_until(b'\n', &mut a).expect("read");
+        assert_eq!(a.pop(), Some(b'\n'), "the answer is one line");
+        antwort(&a)
+    };
+    let ps = json!({"vorgang": "person.pseudonym", "eingabe": {"kennung": "x"}}).to_string() + "\n";
+    assert_eq!(frage(&ps)["ergebnis"], "pseudonym");
+    // the kind is the kind of the channel: the store holds `bm-x`, and a start on this channel is refused
+    let z = fs::read_to_string(b.0.join("pb/zuordnung.json")).expect("store");
+    assert!(z.contains("\"bm-x\""), "{z}");
+    let s = json!({"vorgang": "sitzung.starten", "eingabe": start()}).to_string() + "\n";
+    assert_eq!(frage(&s)["code"], "stelle.aufrufer_nicht_erlaubt");
 }
 
 /// A FIFO of the own user with the mode 0600 and a writer that sends `bytes` once a reader opens it: no regular file, but
@@ -683,4 +819,331 @@ fn der_admin_lockert_ueber_die_huelle() {
         }
         drop(stelle);
     }
+}
+
+#[test]
+fn die_pflege_loescht_alte_monate_beim_start_und_einmal_am_tag() {
+    let a = Aufbau::neu("pflege");
+    let k = a.konfig();
+    // three old months (2024-01-10, 2024-02-10, 2024-03-10) and a line at the time of loading (November 2026): the pruning
+    // counts from the last line of the chain (contract 5, section 5.8), and from there all three old months are over
+    for t in [
+        1_704_844_800_000,
+        1_707_523_200_000,
+        1_710_028_800_000,
+        LADEN,
+    ] {
+        formate::kette::anhaengen_zeile(
+            &k.protokoll,
+            "stelle",
+            t,
+            &json!({"aktionsname": "protokoll.einsicht", "ergebnis": "gewaehrt"}),
+        )
+        .expect("old line");
+    }
+    assert_eq!(
+        aufbewahrung_laden(&k, false, None),
+        365,
+        "the default without a company default"
+    );
+    let mut s = laden_aus(&k, false, zaehlend(), None).expect("load");
+    let namen: Vec<String> = fs::read_dir(&k.protokoll)
+        .expect("dir")
+        .flatten()
+        .map(|d| d.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !namen.contains(&"stelle-2024-01.jsonl".to_owned()),
+        "{namen:?}"
+    );
+    assert!(
+        !namen.contains(&"stelle-2024-02.jsonl".to_owned()),
+        "{namen:?}"
+    );
+    assert!(
+        !namen.contains(&"stelle-2024-03.jsonl".to_owned()),
+        "{namen:?}"
+    );
+    assert!(
+        namen.contains(&"stelle-2026-11.jsonl".to_owned()),
+        "the month of the last line stays: {namen:?}"
+    );
+    // the same day prunes once
+    assert_eq!(s.pflegen(jetzt_ms()), None);
+    // the next event writes after the line of the pruning, and the chain checks green
+    let r = antwort(&s.ereignis(
+        Aufrufer::Kern,
+        rahmen("sitzung.starten", &start()),
+        LADEN + 1,
+    ));
+    assert_eq!(r["ergebnis"], "gestartet");
+    let p = pruefe_quelle(&k.protokoll, "stelle", NULL64, None).expect("check");
+    assert!(p.ok(), "{:?}", p.bruch);
+    assert!(
+        laden_aus(&k, false, zaehlend(), None).is_ok(),
+        "a new start on the pruned chain"
+    );
+}
+
+#[test]
+fn ohne_sichere_firmenvorgabe_loescht_die_pflege_nichts() {
+    let a = Aufbau::neu("pflege-null");
+    let mut k = a.konfig();
+    k.firmenvorgabe = Some(a.0.join("firmenvorgabe.json"));
+    // from a weaker configuration, and a company default that cannot be read: 0, nothing is deleted
+    assert_eq!(aufbewahrung_laden(&k, false, None), 0);
+    assert_eq!(aufbewahrung_laden(&k, true, None), 0);
+    assert_eq!(pflegen_beim_start(&k.protokoll, 0, jetzt_ms()), None);
+    let mut s = laden_aus(&k, false, zaehlend(), None)
+        .expect("load")
+        .mit_aufbewahrung(0, None);
+    assert_eq!(s.pflegen(jetzt_ms()), None);
+}
+
+/// The key `brain_mensch_ort` (section 14.1, point 3a): exactly `ordner` and `gruppe`, only with `erlaubt.brain_mensch`, a folder
+/// other than `ordner`, a gid of `peerkanal`.
+#[test]
+fn brain_mensch_ort_nur_mit_brain_mensch_und_in_seiner_form() {
+    let gut = json!({"fassung": 1, "ordner": "/srv/beispiel/k", "einstellungen": "/srv/beispiel/e.json",
+        "schluessel_h1": "/srv/beispiel/h1.key", "protokoll": "/srv/beispiel/pr", "personenbezug": "/srv/beispiel/pb",
+        "vorgabe": "/etc/beispiel/vorgabe.json",
+        "erlaubt": {"kern": [{"uid": 501}], "hub": [{"uid": 502}], "mensch": [{"uid": 503}], "brain_mensch": [{"uid": 504}]},
+        "brain_mensch_ort": {"ordner": "/srv/beispiel/bm", "gruppe": 990}});
+    let k = konfig_lesen(gut.to_string().as_bytes()).expect("config");
+    assert_eq!(
+        k.brain_mensch_ort,
+        Some((PathBuf::from("/srv/beispiel/bm"), 990))
+    );
+    let mut ohne = gut.clone();
+    ohne.as_object_mut()
+        .expect("object")
+        .remove("brain_mensch_ort");
+    assert_eq!(
+        konfig_lesen(ohne.to_string().as_bytes())
+            .expect("config")
+            .brain_mensch_ort,
+        None
+    );
+    let mut ohne_art = gut.clone();
+    ohne_art["erlaubt"]
+        .as_object_mut()
+        .expect("object")
+        .remove("brain_mensch");
+    assert_eq!(
+        konfig_lesen(ohne_art.to_string().as_bytes()).err(),
+        Some("konfig_ungueltig"),
+        "without the kind"
+    );
+    for falsch in [
+        json!({"ordner": "/srv/beispiel/k", "gruppe": 990}),
+        json!({"ordner": "bm", "gruppe": 990}),
+        json!({"ordner": "/srv/beispiel/bm"}),
+        json!({"ordner": "/srv/beispiel/bm", "gruppe": 4_294_967_295_u64}),
+        json!({"ordner": "/srv/beispiel/bm", "gruppe": -1}),
+        json!({"ordner": "/srv/beispiel/bm", "gruppe": 0}),
+        json!({"ordner": "/srv/beispiel/bm", "gruppe": 990, "modus": "2710"}),
+        json!("/srv/beispiel/bm"),
+    ] {
+        let mut v = gut.clone();
+        v["brain_mensch_ort"] = falsch.clone();
+        assert_eq!(
+            konfig_lesen(v.to_string().as_bytes()).err(),
+            Some("konfig_ungueltig"),
+            "{falsch}"
+        );
+    }
+}
+
+/// The own key of `brain_mensch` (section 14.1, point 3b): optional, only with the kind, another path than `schluessel_h1`;
+/// at the start a safe file of 32 bytes that is not the key of `mensch`, else the point does not start.
+#[test]
+fn der_schluessel_von_brain_mensch_ist_ein_eigener() {
+    let gut = json!({"fassung": 1, "ordner": "/srv/beispiel/k", "einstellungen": "/srv/beispiel/e.json",
+        "schluessel_h1": "/srv/beispiel/h1.key", "protokoll": "/srv/beispiel/pr", "personenbezug": "/srv/beispiel/pb",
+        "vorgabe": "/etc/beispiel/vorgabe.json",
+        "erlaubt": {"kern": [{"uid": 501}], "hub": [{"uid": 502}], "mensch": [{"uid": 503}], "brain_mensch": [{"uid": 504}]},
+        "schluessel_h1_bm": "/srv/beispiel/h1-bm.key"});
+    assert_eq!(
+        konfig_lesen(gut.to_string().as_bytes())
+            .expect("config")
+            .schluessel_h1_bm,
+        Some(PathBuf::from("/srv/beispiel/h1-bm.key"))
+    );
+    let mut ohne_art = gut.clone();
+    ohne_art["erlaubt"]
+        .as_object_mut()
+        .expect("object")
+        .remove("brain_mensch");
+    let mut gleich = gut.clone();
+    gleich["schluessel_h1_bm"] = json!("/srv/beispiel/h1.key");
+    let mut relativ = gut.clone();
+    relativ["schluessel_h1_bm"] = json!("h1-bm.key");
+    for (v, warum) in [
+        (ohne_art, "without the kind"),
+        (gleich, "the same path"),
+        (relativ, "relative"),
+    ] {
+        assert_eq!(
+            konfig_lesen(v.to_string().as_bytes()).err(),
+            Some("konfig_ungueltig"),
+            "{warum}"
+        );
+    }
+    // at the start: the same bytes as `schluessel_h1` or a short or unsafe file stop the start
+    let a = Aufbau::neu("bmkey");
+    let mut k = a.konfig();
+    let bm = a.0.join("h1-bm.key");
+    k.schluessel_h1_bm = Some(bm.clone());
+    let schreiben = |b: &[u8], modus: u32| {
+        fs::write(&bm, b).expect("key");
+        fs::set_permissions(&bm, fs::Permissions::from_mode(modus)).expect("chmod");
+    };
+    schreiben(&[1u8; 32], 0o600);
+    assert_eq!(
+        laden_aus(&k, false, zaehlend(), None).err(),
+        Some("schluessel_ungueltig"),
+        "the key of mensch"
+    );
+    schreiben(&[2u8; 31], 0o600);
+    assert_eq!(
+        laden_aus(&k, false, zaehlend(), None).err(),
+        Some("schluessel_ungueltig")
+    );
+    schreiben(&[2u8; 32], 0o644);
+    assert_eq!(
+        laden_aus(&k, false, zaehlend(), None).err(),
+        Some("datei_unsicher")
+    );
+    schreiben(&[2u8; 32], 0o600);
+    assert!(laden_aus(&k, false, zaehlend(), None).is_ok());
+}
+
+/// The groups every account of macOS is in (`everyone`, `staff`, `localaccounts`); `peerkanal` never takes one of them as
+/// the group of the own folder.
+#[cfg(target_os = "macos")]
+const GRUPPEN_ALLER: [u32; 3] = [12, 20, 61];
+
+/// A supplementary group of this process (`getgroups`) that is not its effective group and, under macOS, none of
+/// [`GRUPPEN_ALLER`], or `None`. The test with a group fails without one: a case not run is never green.
+#[cfg(unix)]
+fn zweite_gruppe() -> Option<u32> {
+    let haupt = rustix::process::getegid().as_raw();
+    rustix::process::getgroups()
+        .ok()?
+        .into_iter()
+        .map(rustix::process::Gid::as_raw)
+        .filter(|g| *g != haupt)
+        .find(|g| {
+            #[cfg(target_os = "macos")]
+            {
+                !GRUPPEN_ALLER.contains(g)
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = g;
+                true
+            }
+        })
+}
+
+/// The form of the own folder of `brain_mensch` per system (section 14.1, point 3a): 2710 under Linux, 0750 under macOS
+/// (no setgid bit there), and the modes that are wrong on this system.
+#[cfg(target_os = "linux")]
+const FORM: (u32, [u32; 4]) = (0o2710, [0o700, 0o710, 0o750, 0o2750]);
+#[cfg(target_os = "macos")]
+const FORM: (u32, [u32; 4]) = (0o750, [0o700, 0o710, 0o2750, 0o2710]);
+
+/// Section 14.1, point 3a: with `brain_mensch_ort` the channel of `brain_mensch` lies in its own folder with the group, in
+/// the form of the system ([`FORM`]: 2710 under Linux, 0750 under macOS); its socket is 0660 with that group; the three
+/// other channels stay in the folder 0700 with sockets 0600. Counter-check: every other mode of the own folder, also the
+/// form of the other system, stops the start with `pk.ordner_rechte`.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn brain_mensch_hat_einen_eigenen_ordner_mit_gruppe() {
+    use std::os::unix::fs::MetadataExt;
+    let Some(g) = zweite_gruppe() else {
+        panic!(
+            "brain_mensch_ort: keine zweite Gruppe; ohne sie bleibt der Fall ungeprueft und gilt als rot"
+        );
+    };
+    let a = Aufbau::neu("bmort");
+    let bm = a.0.join("bm");
+    fs::create_dir(&bm).expect("dir");
+    std::os::unix::fs::chown(&bm, None, Some(g)).expect("chown");
+    let ich = rustix::process::geteuid().as_raw();
+    let mut k = a.konfig();
+    k.erlaubt = [0, 1, 2].map(|n| {
+        vec![Erlaubnis::Unix {
+            uid: ich + 1 + n,
+            gid: None,
+        }]
+    });
+    k.brain_mensch = Some(vec![Erlaubnis::Unix {
+        uid: ich,
+        gid: None,
+    }]);
+    k.brain_mensch_ort = Some((bm.clone(), g));
+    let (richtig, falsch) = FORM;
+    for modus in falsch {
+        fs::set_permissions(&bm, fs::Permissions::from_mode(modus)).expect("chmod");
+        assert_eq!(
+            kanaele_anlegen(&k).err(),
+            Some("pk.ordner_rechte"),
+            "{modus:o}"
+        );
+    }
+    fs::set_permissions(&bm, fs::Permissions::from_mode(richtig)).expect("chmod");
+    let server = kanaele_anlegen(&k).expect("channels");
+    assert_eq!(server.len(), 4);
+    let m = fs::symlink_metadata(bm.join("stelle-brain-mensch.sock")).expect("socket");
+    assert_eq!((m.gid(), m.mode() & 0o7777), (g, 0o660));
+    assert!(!k.ordner.join("stelle-brain-mensch.sock").exists());
+    for name in ["stelle-kern", "stelle-hub", "stelle-mensch"] {
+        let m = fs::symlink_metadata(k.ordner.join(format!("{name}.sock"))).expect("socket");
+        assert_eq!(m.mode() & 0o7777, 0o600, "{name}");
+    }
+    drop(server);
+}
+
+/// Section 14.1, point 3a under macOS: a group every account is in (12, 20, 61) is never the group of the own folder; the
+/// start ends with `pk.vorgabe_ungueltig` before a socket exists, even in the right form 0750.
+#[cfg(target_os = "macos")]
+#[test]
+fn brain_mensch_ort_mit_einer_gruppe_aller_konten_startet_nicht() {
+    let ich = rustix::process::geteuid().as_raw();
+    for g in GRUPPEN_ALLER {
+        let a = Aufbau::neu("bmalle");
+        let bm = a.0.join("bm");
+        fs::create_dir(&bm).expect("dir");
+        fs::set_permissions(&bm, fs::Permissions::from_mode(0o750)).expect("chmod");
+        let mut k = a.konfig();
+        k.brain_mensch = Some(vec![Erlaubnis::Unix {
+            uid: ich,
+            gid: None,
+        }]);
+        k.brain_mensch_ort = Some((bm.clone(), g));
+        assert_eq!(
+            kanaele_anlegen(&k).err(),
+            Some("pk.vorgabe_ungueltig"),
+            "{g}"
+        );
+        assert!(!bm.join("stelle-brain-mensch.sock").exists(), "{g}");
+    }
+}
+
+/// Addendum 17.12.2026 of version 2, section 5: the start reads the time of the last line of the chain as the floor of the
+/// proofs `mcp.handeln`; an empty chain gives 0. The line here lies a day after the clock, as after a clock that went back.
+#[test]
+fn der_start_liest_die_zeit_der_letzten_zeile_als_boden() {
+    let a = Aufbau::neu("boden");
+    let k = a.konfig();
+    let mut s = laden_aus(&k, false, zaehlend(), None).expect("load");
+    assert_eq!(s.zustand.kette_ms, 0, "empty chain");
+    let spaeter = s.zustand.zeit_max() + 86_400_000;
+    let r = antwort(&s.ereignis(Aufrufer::Kern, rahmen("sitzung.starten", &start()), spaeter));
+    assert_eq!(r["ergebnis"], "gestartet");
+    drop(s);
+    let neu = laden_aus(&k, false, zaehlend(), None).expect("load again");
+    assert_eq!(neu.zustand.kette_ms, spaeter);
+    assert!(neu.zustand.laden_ms() < spaeter);
 }

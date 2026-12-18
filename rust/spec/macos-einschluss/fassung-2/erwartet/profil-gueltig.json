@@ -1,0 +1,14 @@
+{
+ "fassung": 2,
+ "gueltig": true,
+ "enthaelt": [
+  "(allow network-outbound (remote ip \"localhost:41001\"))",
+  "(allow network-outbound (remote unix-socket (path-literal \"/private/var/folders/km/q91vhlyd07g52zp_kk41t3740000gn/T/wbs/8f2d1c7e5a3b9046/such.sock\")))",
+  "(deny default)"
+ ],
+ "enthaelt_nicht": [
+  "\"localhost:41002\"",
+  "(subpath \"/private/var/folders",
+  "(literal \"/private/var/folders"
+ ]
+}

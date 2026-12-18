@@ -49,6 +49,19 @@ pub(crate) fn sitzung_entfernen(wurzel: BorrowedFd<'_>, name: &str) -> bool {
     true
 }
 
+/// Removes the folder `name` below `wurzel` with everything in it, through the descriptor, without following a link (Unix; the folder of
+/// an agent, `crate::git_feld`). Any name of one segment, unlike [`sitzung_entfernen`]. `false` when the name is refused.
+pub(crate) fn ordner_entfernen(wurzel: BorrowedFd<'_>, name: &str) -> bool {
+    if !name_gut(name) {
+        return false;
+    }
+    let Ok(c) = CString::new(name) else {
+        return false;
+    };
+    rekursiv(wurzel, &c, 0);
+    true
+}
+
 /// Removes the entry `name` below `wurzel` that is no folder (the socket file). A folder is not removed. `false`: the name is refused.
 pub(crate) fn datei_entfernen(wurzel: BorrowedFd<'_>, name: &str) -> bool {
     if !name_gut(name) {

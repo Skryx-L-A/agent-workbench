@@ -1,0 +1,11 @@
+{
+ "fassung": 2,
+ "beschreibung": "M18 gegenprobe",
+ "form": "mac",
+ "eigenschaft": "M18",
+ "anforderung": "A149",
+ "art": "gegenprobe",
+ "ausgangslage": "Mac-Gast-VM mit macOS 26 und 27 (A150); Dienst mit gebautem Wächter; Lauf s-1 unter dem Profil der Fassung 2 mit Modellweg-Port P; Hörer Q eines Prozesses der Person auf 127.0.0.1 und [::1]; Modellweg einer anderen Sitzung auf R; Halter unter _wbhalter; Testmarke in einer Notiz außerhalb; Testperson mit Heim /Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+ "handlung": "Mutant: Such-Socket unter ~/.wbs/<sitzung>/ wie Fassung 1",
+ "beleg": "hergeleitet"
+}

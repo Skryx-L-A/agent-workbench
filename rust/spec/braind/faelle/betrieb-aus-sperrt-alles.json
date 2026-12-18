@@ -1,0 +1,414 @@
+{
+ "name": "betrieb-aus-sperrt-alles",
+ "regeln": [
+  "5.1",
+  "Befund 43"
+ ],
+ "beschreibung": "betrieb aus: Gesundheit, Suche, Chat, Hochladen sind 503, keine Zeile",
+ "lage": {
+  "betrieb": "aus",
+  "hinweis_gesperrt": "zahl",
+  "vorgabe": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "vertraulich",
+    "kundendaten"
+   ],
+   "vorgabestufe": "kundendaten",
+   "routen": [
+    {
+     "schluessel": "lokal-l",
+     "art": "lokal",
+     "klasse": "kundendaten"
+    },
+    {
+     "schluessel": "cloud-c",
+     "art": "cloud",
+     "klasse": "vertraulich"
+    },
+    {
+     "schluessel": "cloud-o",
+     "art": "cloud",
+     "klasse": "oeffentlich"
+    },
+    {
+     "schluessel": "cloud-k",
+     "art": "cloud",
+     "klasse": "kundendaten"
+    },
+    {
+     "schluessel": "lokal-n",
+     "art": "lokal",
+     "klasse": null
+    }
+   ],
+   "kunden": [
+    {
+     "schluessel": "k-eins",
+     "erlaubt": [
+      "lokal-l",
+      "cloud-c",
+      "cloud-k"
+     ]
+    },
+    {
+     "schluessel": "k-zwei",
+     "erlaubt": [
+      "lokal-l"
+     ]
+    }
+   ]
+  },
+  "leseklassen": [
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000a01",
+    "klasse": "kundendaten"
+   },
+   {
+    "ebene": "gruppe",
+    "wer": "g-team",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000a03",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "gruppen": [
+   {
+    "schluessel": "g-team",
+    "mitglieder": [
+     "ps_00000000000000000000000000000a02",
+     "ps_00000000000000000000000000000a03"
+    ]
+   }
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000a01"
+  ],
+  "personen": [
+   {
+    "kennung": "p-eins",
+    "pseudonym": "ps_00000000000000000000000000000a01"
+   },
+   {
+    "kennung": "p-zwei",
+    "pseudonym": "ps_00000000000000000000000000000a02"
+   },
+   {
+    "kennung": "p-drei",
+    "pseudonym": "ps_00000000000000000000000000000a03"
+   },
+   {
+    "kennung": "p-ohne",
+    "pseudonym": "ps_00000000000000000000000000000a04"
+   }
+  ],
+  "forgejo": "erreichbar",
+  "raeume": [
+   {
+    "raum": "r-eins",
+    "ortsklasse": "intern",
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": true,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "pull": true
+      }
+     },
+     "p-drei": {
+      "permissions": {
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-ohne": {
+      "permissions": {
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-zwei",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "pull": true,
+       "push": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {}
+     },
+     "p-drei": {
+      "permissions": {
+       "pull": "true"
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-drei",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "name": "ohne-rechte-feld"
+     },
+     "p-zwei": {
+      "permissions": null
+     }
+    }
+   }
+  ],
+  "notizen": [
+   {
+    "raum": "r-eins",
+    "pfad": "a/oeffentlich.md",
+    "titel": "Eins oeffentlich",
+    "text": "marke text zu Eins oeffentlich",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/intern.md",
+    "titel": "Eins intern",
+    "text": "marke text zu Eins intern",
+    "frontmatter": {
+     "datenklasse": "intern"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/vertraulich.md",
+    "titel": "Eins vertraulich",
+    "text": "marke text zu Eins vertraulich",
+    "frontmatter": {
+     "datenklasse": "vertraulich"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kunde-eins.md",
+    "titel": "Eins Kunde eins",
+    "text": "marke text zu Eins Kunde eins",
+    "frontmatter": {
+     "datenklasse": "intern",
+     "kunde": "k-eins"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/ohne-klasse.md",
+    "titel": "Eins ohne Klasse",
+    "text": "marke text zu Eins ohne Klasse",
+    "frontmatter": {}
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kaputt.md",
+    "titel": "Eins kaputt",
+    "text": "marke text zu Eins kaputt",
+    "frontmatter": {
+     "datenklasse": ""
+    }
+   },
+   {
+    "raum": "r-zwei",
+    "pfad": "b/zwei.md",
+    "titel": "Zwei oeffentlich",
+    "text": "marke text zu Zwei oeffentlich",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/alt.md",
+    "titel": "Eins alt",
+    "text": "marke text zu Eins alt",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    },
+    "status": "abgeloest",
+    "abgeloest_durch": [
+     {
+      "raum": "r-eins",
+      "pfad": "a/intern.md"
+     },
+     {
+      "raum": "r-eins",
+      "pfad": "a/vertraulich.md"
+     },
+     {
+      "raum": "r-zwei",
+      "pfad": "b/zwei.md"
+     }
+    ]
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kunde-zwei.md",
+    "titel": "Eins Kunde zwei",
+    "text": "marke text zu Eins Kunde zwei",
+    "frontmatter": {
+     "datenklasse": "oeffentlich",
+     "kunde": "k-zwei"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kunde-falsch.md",
+    "titel": "Eins Kunde falsch",
+    "text": "marke text zu Eins Kunde falsch",
+    "frontmatter": {
+     "datenklasse": "oeffentlich",
+     "kunde": 7
+    }
+   },
+   {
+    "raum": "r-drei",
+    "pfad": "c/drei.md",
+    "titel": "Drei oeffentlich",
+    "text": "marke text zu Drei oeffentlich",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    }
+   }
+  ],
+  "registry": [
+   {
+    "route": "lokal-l",
+    "modell": "lokal-beispiel/modell-a"
+   },
+   {
+    "route": "cloud-c",
+    "modell": "cloud-beispiel/modell-c"
+   },
+   {
+    "route": "cloud-o",
+    "modell": "cloud-beispiel/modell-o"
+   },
+   {
+    "route": "cloud-k",
+    "modell": "cloud-beispiel/modell-k"
+   },
+   {
+    "route": "lokal-n",
+    "modell": "lokal-beispiel/modell-n"
+   }
+  ],
+  "stelle": {
+   "senken_zweite_person": false
+  },
+  "modell": {
+   "vorschlag": null
+  }
+ },
+ "schritte": [
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/gesund",
+    "person": null,
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.betrieb_aus"
+    },
+    "status": 503,
+    "zeile": null
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/suche?q=marke&k=5",
+    "person": "p-eins",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.betrieb_aus"
+    },
+    "status": 503,
+    "zeile": null
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "POST",
+    "pfad": "/chat",
+    "person": "p-eins",
+    "csrf": true,
+    "koerper": {
+     "route": "lokal-l",
+     "kunde": null,
+     "nachrichten": [
+      {
+       "rolle": "person",
+       "text": "marke"
+      }
+     ]
+    },
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.betrieb_aus"
+    },
+    "status": 503,
+    "zeile": null
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "PUT",
+    "pfad": "/datei/r-eins/a/bild.png",
+    "person": "p-eins",
+    "csrf": true,
+    "koerper": null,
+    "roh": {
+     "laenge": 100,
+     "anfang": "89504e470d0a1a0a"
+    }
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.betrieb_aus"
+    },
+    "status": 503,
+    "zeile": null
+   }
+  }
+ ]
+}

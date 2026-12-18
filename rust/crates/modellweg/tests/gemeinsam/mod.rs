@@ -206,6 +206,11 @@ pub fn angemeldet(roh: &[u8]) -> Vec<u8> {
 /// writing half down, `shutdown` of the service does not end the read of the harness on macOS; only the close of every
 /// copy does. So the harness of a torn-down request waited for the end of a foreign child (measured: the service done
 /// after 7 ms, the end at the harness only when the copy closed after 2517 ms). Under Linux both steps are one.
+///
+/// Since the program ends its start with exit 78 under macOS when it inherits a Unix socket from descriptor 3 on, such a
+/// copy is no longer a delay but a red test. So in a test program that starts the program, every Unix socket made in the
+/// process (`paar`, `verbinden`, a bind or accept of the library) and every start (`starte`) goes through this lock. A
+/// program that makes such sockets but starts no child needs no lock.
 static ERBSPERRE: Mutex<()> = Mutex::new(());
 
 /// Runs `f` while no descriptor of a test is half made and no child is being started.
@@ -1046,10 +1051,20 @@ pub fn argv_ohne_socket(ziel: &str, schluessel: &Path, protokoll: &Path) -> Vec<
     .collect()
 }
 
+/// A connection to the Unix socket `socket` that no child of another test inherits: std makes the socket and marks it
+/// close-on-exec in two steps under macOS, so the connect goes through [`ohne_erben`].
+///
+/// # Errors
+/// The error of `connect`.
+#[cfg(unix)]
+pub fn verbinden(socket: &Path) -> io::Result<UnixStream> {
+    ohne_erben(|| UnixStream::connect(socket))
+}
+
 /// One request over the socket of a running program; all bytes of the answer.
 #[cfg(unix)]
 pub fn ueber_socket(socket: &Path, roh: &[u8]) -> Vec<u8> {
-    let mut s = UnixStream::connect(socket).expect("connect to the socket");
+    let mut s = verbinden(socket).expect("connect to the socket");
     s.set_read_timeout(Some(FRIST)).expect("timeout");
     s.write_all(roh).expect("send");
     let mut antwort = Vec::new();

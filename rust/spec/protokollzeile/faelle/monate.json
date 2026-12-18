@@ -1721,6 +1721,141 @@
           "stdout": "{\"bruch\":null,\"letzte\":\"741c4629eabc833131764f3f1ff3c179c9dd5e7a4be4583c03d79ed1e96979db\",\"ok\":true,\"zeilen\":4}\n"
         }
       }
+    },
+    {
+      "fall": "allgemeines Anhaengen: braind.zugriff nur in der geschlossenen Form",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 3,
+            "ergebnis": "geliefert",
+            "gesperrt": 1,
+            "handelnd": "ps_0123456789abcdef0123456789abcdef",
+            "status": 200,
+            "weg": "suche",
+            "raum": "raum-beispiel"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 3,
+            "ergebnis": "geliefert",
+            "gesperrt": 1,
+            "status": 200,
+            "weg": "suche"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 3,
+            "ergebnis": "geliefert",
+            "gesperrt": 1,
+            "handelnd": "ps_0123456789abcdef0123456789abcdef",
+            "status": 404,
+            "weg": "suche"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 2,
+            "ergebnis": "abgelehnt",
+            "gesperrt": 0,
+            "handelnd": "ps_0123456789abcdef0123456789abcdef",
+            "status": 404,
+            "weg": "suche"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 3,
+            "ergebnis": "geliefert",
+            "gesperrt": 1,
+            "handelnd": "ps_0123456789abcdef0123456789abcdef",
+            "status": 200,
+            "weg": "gesund"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 3,
+            "ergebnis": "geliefert",
+            "gesperrt": 1,
+            "handelnd": "ps_0123456789abcdef0123456789abcdef",
+            "status": 200,
+            "weg": "suche"
+          },
+          "erwartet": {
+            "sha256": "172edb51cd1fa7da60e952c82b8a373a72e992f1e797686d250f3d48331fce5a"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "braind.zugriff",
+            "anzahl": 0,
+            "ergebnis": "abgelehnt",
+            "gesperrt": 0,
+            "handelnd": null,
+            "status": 401,
+            "weg": "suche"
+          },
+          "erwartet": {
+            "sha256": "569bf3aed6806af318492235fe156efdaa3b1014363b8a6df61d2ba79b5d9edb"
+          }
+        }
+      ],
+      "ende": {
+        "brain.anker.jsonl": "",
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":null,\"status\":401,\"vorher\":\"172edb51cd1fa7da60e952c82b8a373a72e992f1e797686d250f3d48331fce5a\",\"weg\":\"suche\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"569bf3aed6806af318492235fe156efdaa3b1014363b8a6df61d2ba79b5d9edb\",\"ok\":true,\"zeilen\":2}\n"
+        }
+      }
     }
   ],
   "zwei_schreiber_monatsgrenze": {

@@ -5,6 +5,7 @@
   "pruef.paketstand_datei_fehlt: Die Datei bin/a.exe fehlt.",
   "pruef.paketstand_datei_fremd: Die Datei bin/a.exe steht nicht im Manifest.",
   "pruef.paketstand_datei_abweichend: Die Datei bin/b.exe weicht vom Manifest ab.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 3 Befunde."
  ]
 }

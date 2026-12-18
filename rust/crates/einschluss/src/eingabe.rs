@@ -18,11 +18,12 @@
 //!   "dateien": [{"quelle": str, "ziel": str}],
 //!   "daten": [{"quelle": str, "ziel": str}],
 //!   "umgebung": {"home": str, "path": str, "term": str, "lang": str, "tmpdir": str},
-//!   "geschuetzt": [str], "argv": [str], "marke_vorlader": str, "git": {"ordner": str, "name": str} }
+//!   "geschuetzt": [str], "argv": [str], "zelle_verboten": [str], "marke_vorlader": str,
+//!   "git": {"objekte": str|null, "hookordner": str, "ausgabe": str|null} }
 //! ```
 //!
 //! `marke_vorlader` is optional: only the pre-run of `pi` with the channel of the mark carries it. `git` is optional as
-//! well (contract 1, "Git-Ordner eines verknüpften Worktrees"): `{"ordner": str, "name": str}`, closed, missing without a
+//! well (contract 1, "Eigener Git-Ordner des Agenten"): `{"objekte": str|null, "hookordner": str, "ausgabe": str|null}`, closed, missing without a
 //! git folder; `null` or another type is refused.
 
 use std::collections::BTreeMap;
@@ -133,12 +134,13 @@ fn paket_lesen(wert: Wert) -> Result<Option<Paket>, ()> {
     lesen(wert).map(Some).ok_or(())
 }
 
-/// The field `git`: a closed object of the two texts.
+/// The field `git`: a closed object of `objekte` (a text or `null`), the text `hookordner` and `ausgabe` (a text or `null`).
 fn git_lesen(wert: Wert) -> Option<GitOrdner> {
     let mut f = Felder::aus(wert)?;
     let g = GitOrdner {
-        ordner: f.pfad("ordner")?,
-        name: f.text("name")?,
+        objekte: f.pfad_oder_null("objekte").ok()?,
+        hookordner: f.pfad("hookordner")?,
+        ausgabe: f.pfad_oder_null("ausgabe").ok()?,
     };
     f.fertig()?;
     Some(g)
@@ -220,7 +222,8 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
     u.fertig()?;
     let geschuetzt = f.pfade("geschuetzt")?;
     let argv = f.texte("argv")?;
-    // the one optional key: absent for every run without the channel of the mark
+    let zelle_verboten = f.pfade("zelle_verboten")?;
+    // optional: absent for every run without the channel of the mark
     let marke_vorlader = match f.nehmen("marke_vorlader") {
         None => None,
         Some(Wert::Text(t)) => Some(PathBuf::from(t)),
@@ -253,11 +256,18 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         marke_vorlader,
         git,
         system,
+        zelle_verboten,
     })
 }
 
 fn pfad_text(aus: &mut String, pfad: &std::path::Path) {
     text_schreiben(aus, &pfad.to_string_lossy());
+}
+
+/// A field with a list of paths (the field `zelle_verboten` of the tool cell).
+fn pfade_feld(aus: &mut String, name: &str, pfade: &[PathBuf]) {
+    feld(aus, name, false);
+    liste_schreiben(aus, pfade, |a, p| pfad_text(a, p));
 }
 
 fn liste_schreiben<T>(aus: &mut String, liste: &[T], eins: impl Fn(&mut String, &T)) {
@@ -408,6 +418,7 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
     liste_schreiben(&mut s, &b.geschuetzt, |a, p| pfad_text(a, p));
     feld(&mut s, "argv", false);
     liste_schreiben(&mut s, &b.argv, |a, t| text_schreiben(a, t));
+    pfade_feld(&mut s, "zelle_verboten", &b.zelle_verboten);
     if let Some(v) = &b.marke_vorlader {
         feld(&mut s, "marke_vorlader", false);
         pfad_text(&mut s, v);
@@ -415,10 +426,16 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
     if let Some(g) = &b.git {
         feld(&mut s, "git", false);
         s.push('{');
-        feld(&mut s, "ordner", true);
-        pfad_text(&mut s, &g.ordner);
-        feld(&mut s, "name", false);
-        text_schreiben(&mut s, &g.name);
+        let pfad_oder_null = |s: &mut String, p: Option<&PathBuf>| match p {
+            Some(p) => pfad_text(s, p),
+            None => s.push_str("null"),
+        };
+        feld(&mut s, "objekte", true);
+        pfad_oder_null(&mut s, g.objekte.as_ref());
+        feld(&mut s, "hookordner", false);
+        pfad_text(&mut s, &g.hookordner);
+        feld(&mut s, "ausgabe", false);
+        pfad_oder_null(&mut s, g.ausgabe.as_ref());
         s.push('}');
     }
     s.push('}');

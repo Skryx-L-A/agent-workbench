@@ -1,0 +1,463 @@
+{
+ "schritte": [
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-1",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-2",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-3",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-4",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-5",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-6",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-7",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-8",
+    "bis_ms": 1795180141000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": "firmenvorgabe.antraege_voll",
+    "sha256": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-9",
+    "bis_ms": 1795180141001,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": null,
+    "antrag": "an-1795179540000-10",
+    "bis_ms": 1795180741000,
+    "neu": "245d70cad89ea27923ae07af95bcf1718efc0c87e2e22342b0644b471750359a"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "1ea9b881df9564a5d1e3edf1d3130c3b93e559b150fb2ebe728df632455485e7",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-admin-3",
+      "konto-admin-4",
+      "konto-admin-5",
+      "konto-admin-6",
+      "konto-admin-7",
+      "konto-admin-8",
+      "konto-admin-9",
+      "konto-admin-10"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  }
+ ]
+}

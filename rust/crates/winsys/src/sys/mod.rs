@@ -45,7 +45,7 @@ pub(crate) use nullen::nullen;
 pub(crate) use windows::*;
 
 #[cfg(windows)]
-pub use windows::{HilfsJob, UnixKlient, prozess_signalisiert};
+pub use windows::{HilfsJob, KanalJob, UnixKlient, prozess_signalisiert};
 
 #[cfg(not(windows))]
 mod ohne;
@@ -54,4 +54,4 @@ mod ohne;
 pub(crate) use ohne::*;
 
 #[cfg(not(windows))]
-pub use ohne::{HilfsJob, UnixKlient};
+pub use ohne::{HilfsJob, KanalJob, UnixKlient};

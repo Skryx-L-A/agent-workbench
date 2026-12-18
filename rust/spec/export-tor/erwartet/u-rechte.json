@@ -1,0 +1,56 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "umask",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"entfernt\"}\n",
+   "stderr": "wb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: {git}\nwb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: {git}/config\n"
+  },
+  {
+   "name": "umask-nochmal",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "umask-ohne-schalter",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"nicht_gesetzt\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"offen\"}\n",
+   "stderr": "wb-export-tor: {git}/config: core.hooksPath fehlt\nwb-export-tor: {git}/config: werkbank.agentenrefs fehlt\nwb-export-tor: {git}: Gruppe oder andere duerfen schreiben\nwb-export-tor: {git}/config: Gruppe oder andere duerfen schreiben\nwb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner {hookordner} --repo {repo} --hookpfad-setzen\n"
+  },
+  {
+   "name": "andere",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"entfernt\"}\n",
+   "stderr": "wb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: {git}/config\n"
+  },
+  {
+   "name": "ordner",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"entfernt\"}\n",
+   "stderr": "wb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: {git}\n"
+  },
+  {
+   "name": "config-lock",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gescheitert",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gescheitert\",\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"nicht_gesetzt\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: et.umstellung_gescheitert\n"
+  }
+ ],
+ "gemessen": [
+  "umask, andere und ordner: danach config mit Modus 0644 und .git mit 0755"
+ ]
+}

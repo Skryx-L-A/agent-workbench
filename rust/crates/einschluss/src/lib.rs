@@ -34,17 +34,20 @@ pub mod konfig_windows;
 pub mod paket;
 pub mod pfad;
 mod profil;
+pub mod profil_zelle;
 pub mod starter;
 pub mod verbote;
 mod vorpruefung;
 #[cfg(unix)]
 pub mod weiter;
+pub mod zelle;
 
 // the unit tests of the crate check the stand-in too: they run without the feature (and so in the mutation run)
 #[cfg(any(test, feature = "attrappe"))]
 pub mod attrappe;
 
 pub use beschreibung::COPILOT_PKG_ZIEL;
+// the fixed values and places of claude (contract 1, "Konfigurationsorte von claude")
 pub use beschreibung::{
     Beschreibung, COPILOT_PLATZHALTER, COPILOT_POLICY_ZIEL, Cloud, DATEI_ZIELE, DATEN_FD,
     DATEN_JE_BESCHREIBUNG, DATEN_MAX, DATEN_ZIELE, Datei, Daten, ETC_DATEIEN,
@@ -59,9 +62,14 @@ pub use beschreibung::{
     WURZEL_HARNESS, Zustand, fassung_gut, gespraech_ort, ketten, ketten_zustand, konfig_masken,
     opencode_ordner, paket_pfade, paket_ziel,
 };
+pub use beschreibung::{
+    CLAUDE_EINSTELLUNGEN_ZIEL, CLAUDE_MCP_ZIEL, CLAUDE_PLATZHALTER, CLAUDE_UMGEBUNG,
+    CLAUDE_VERWALTET_ZIEL, HARNESS_CLAUDE,
+};
 pub use daten::DatenGelegt;
 pub use eingabe::{EINGABE_MAX, beschreibung_lesen, beschreibung_schreiben};
 pub use fehler::Fehler;
+pub use git::{git_orte, git_umgebung};
 pub use paket::{
     PaketMangel, Vorentpacken, paket_pruefen, vorentpacken_lesen, vorentpacken_schreiben,
 };
@@ -76,3 +84,5 @@ pub use beschreibung::{
     COPILOT_EINSTELLUNGEN_ZIEL, COPILOT_LSP_KONFIG_ZIEL, COPILOT_MCP_KONFIG_ZIEL,
     COPILOT_VERWALTET_ZIEL,
 };
+// the Seatbelt profile under macOS: pure, built and tested on every platform (contract `macos-einschluss`)
+pub mod seatbelt;

@@ -262,10 +262,85 @@ fn ordner_hat_genau_die_genannten_faelle() {
     let mut namen: Vec<String> = fs::read_dir(ordner())
         .expect("Ordner der Faelle")
         .map(|e| e.expect("Eintrag").file_name().into_string().expect("Name"))
+        // the cases of the watch in operation (section 15.8) are named and run by tests/betrieb.rs
+        .filter(|n| !n.starts_with("betrieb-"))
         .collect();
     namen.sort();
     let soll: Vec<String> = DATEIEN.iter().map(|n| format!("{n}.json")).collect();
     assert_eq!(namen, soll);
+}
+
+/// "No second calculation" (contract section 15.8, Gleichlauf): every case of the command with exit 0, a whole chain and
+/// at least one budget runs also through the core of the watch, with the window of the call. The warnings are the same
+/// in budget, month, file, line and time; `summe` and `grenze` of the watch are those of the command times 10^(9-E).
+#[test]
+fn gleichlauf_befehl_und_wache() {
+    use kosten::kern::aufruf::Monat;
+    use kosten::kern::betrieb::Wachkern;
+
+    let mut verglichen = 0;
+    let mut mit_warnung = 0;
+    for name in DATEIEN {
+        let fall = lade(name);
+        if fall.get("varianten").is_some()
+            || fall["erwartet"]["exit"] != json!(0)
+            || fall["aufruf"][0] != json!("auswertung")
+            || fall["kette"]["ok"] != json!(true)
+        {
+            continue;
+        }
+        let Ok(e) = einstellung(&fall) else {
+            continue;
+        };
+        if e.budgets.is_empty() {
+            continue;
+        }
+        let mut umgebung = Fall {
+            einstellung: Ok(e.clone()),
+            kette: fall["kette"].clone(),
+            zeilen: zeilen(&fall["zeilen"]),
+            export_vorhanden: false,
+            geschrieben: None,
+            kette_gelesen: false,
+        };
+        let aufruf = args(&fall["aufruf"]);
+        let aus = lauf(&aufruf, &mut umgebung);
+        assert_eq!(aus.exit, 0, "{name}");
+        let befehl: Value = serde_json::from_str(&aus.stdout).expect("stdout ist JSON");
+        let stelle = |schalter: &str| {
+            let i = aufruf.iter().position(|a| a == schalter).expect("Schalter");
+            Monat::lesen(&aufruf[i + 1]).expect("Monat")
+        };
+        let mut kern = Wachkern::neu(Ok(e), stelle("--von"), stelle("--bis"));
+        for (datei, nummer, wert) in zeilen(&fall["zeilen"]) {
+            kern.zeile("", &datei, nummer, &wert);
+        }
+        let wache = kern.meldung().expect("Meldung");
+        assert_eq!(wache["stoerung"], Value::Null, "{name}");
+        let e_befehl = u32::try_from(befehl["einheit"].as_u64().expect("einheit")).expect("E");
+        let faktor = 10_u128.pow(9 - e_befehl);
+        let soll = befehl["warnungen"].as_array().expect("warnungen");
+        let ist = wache["warnungen"].as_array().expect("warnungen");
+        assert_eq!(ist.len(), soll.len(), "{name}");
+        for (i, s) in ist.iter().zip(soll) {
+            for feld in [
+                "code", "datei", "kunde", "monat", "projekt", "zeile", "zeit",
+            ] {
+                assert_eq!(i[feld], s[feld], "{name}: {feld}");
+            }
+            for feld in ["summe", "grenze"] {
+                let zahl = |v: &Value| v.as_str().expect("Text").parse::<u128>().expect("Zahl");
+                assert_eq!(zahl(&i[feld]), zahl(&s[feld]) * faktor, "{name}: {feld}");
+            }
+            assert_eq!(i["einheit"], json!(9), "{name}");
+        }
+        verglichen += 1;
+        if !soll.is_empty() {
+            mit_warnung += 1;
+        }
+    }
+    assert_eq!(verglichen, 11);
+    assert!(mit_warnung >= 8, "{mit_warnung}");
 }
 
 #[test]

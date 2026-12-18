@@ -12,6 +12,9 @@
 //! - [`verwaltet_anlegen_mit_leser`], [`erhoeht`], [`konto_person`] and [`sid_person`]: an entry kept by the administrators for
 //!   one person, made by an elevated program, which [`verwaltet_oeffnen`] takes (the run folder of a person that the program `wb`
 //!   makes).
+//! - [`verwaltet_lesen_genau`], [`verwaltet_ersetzen`], [`dienst_zustand`], [`dienst_anhalten`] and [`dienst_starten`]: `halter.json`
+//!   read and replaced with exactly the list of the setup, and the restart of its two services (the program `wb`, package contract,
+//!   section "Halter einrichten").
 //! - [`ungefolgt_oeffnen`] and [`deskriptor`]: an entry opened on the way of [`verwaltet_oeffnen`] without its judgement of owner
 //!   and list, and its owner and list read as values, for a caller that judges them itself (decision of the orchestrator,
 //!   11.12.2026: the templates below the product folder inherit their list).
@@ -48,6 +51,8 @@
 //!   of this process (addendum "Vorprobe V1", point 3; whether `WinSta0` needs it is OPEN 1 of the contract).
 //! - [`tcp_hoerer_exklusiv`]: a TCP listener on loopback with `SO_EXCLUSIVEADDRUSE` (the session ports of the forwarders).
 //! - [`im_job_starten`] and [`HilfsJob`]: a helper process in a job of its own with `KILL_ON_JOB_CLOSE`.
+//! - [`im_job_starten_mit_kanal`] and [`KanalJob`]: the same with the read end of a pipe that holds a value, and a list of exactly the
+//!   handles the process inherits.
 //!
 //! - [`wegwerf_ca`]: the throw-away CA of a cloud session, an ephemeral P-256 key pair of CNG and the certificate of [`ca`]
 //!   (contract `modellweg`, 17a.10; decision of the orchestrator, 11.12.2026).
@@ -72,14 +77,19 @@
 // Part D (the sign-in under Windows): the pure decisions of the delete of a tree and of a living process.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod aufraeumen;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod befehl;
 pub mod ca;
 mod deskriptor;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod dienste;
 mod fehler;
 // The pure checks are used by `sys::windows` only; elsewhere their tests use them.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod freigabe;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod fremd;
+pub mod gitordner;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod job;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -99,6 +109,15 @@ mod pfad;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod profil;
 pub mod regel;
+// The mask of the rights to write an entry (contract export-tor, 13.4): used by `sys::windows` only; elsewhere its tests use it.
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "used by sys::windows only; its tests run on every system"
+    )
+)]
+mod schreibrecht;
 mod sid;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod signal;
@@ -122,6 +141,7 @@ use std::process::Command;
 use std::time::Duration;
 
 pub use deskriptor::{Ace, Deskriptor};
+pub use dienste::Dienstzustand;
 pub use fehler::Fehler;
 pub use kernabbild::{
     DUMPCOUNT, KERNABBILD_EXIT, Kernabbildfehler, LOCALDUMPS, REG_DWORD, dumpcount_urteil,
@@ -130,6 +150,7 @@ pub use kernabbild::{
 pub use liste::{Art, verwaltet_oeffnen_leser};
 pub use name::{appcontainer_name, ordner_schluessel};
 pub use pfad::windows_pfad;
+pub use schreibrecht::{SCHREIBEN_EINTRAG, SCHREIBEN_OBEN};
 pub use sid::Sid;
 pub use sys::beschreibung::beschreibung_von;
 pub use sys::ladeconfig;
@@ -160,7 +181,7 @@ pub fn sha256_strom(quelle: &mut impl std::io::Read, max: u64) -> Result<String,
 pub fn nullen(puffer: &mut [u8]) {
     sys::nullen(puffer);
 }
-pub use sys::{HilfsJob, UnixKlient};
+pub use sys::{HilfsJob, KanalJob, UnixKlient};
 pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
 
 /// Win32 values for opening a file through `std::os::windows::fs::OpenOptionsExt` in a crate that depends on `winsys` but not on
@@ -219,6 +240,17 @@ pub fn wer_ausschliessen() -> bool {
 /// (`ERROR_FILE_NOT_FOUND`), which [`dumpcount_urteil`] judges as [`Kernabbildfehler::LocaldumpsFehlt`] (fail closed).
 pub fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
     sys::localdumps_lesen()
+}
+
+/// The setting "Make text bigger" of the person (Settings, Accessibility, Text size): the value `TextScaleFactor` of
+/// `HKEY_CURRENT_USER\Software\Microsoft\Accessibility`, a `REG_DWORD` in percent (Windows offers 100 to 225). Only read,
+/// never written; the caller checks the range. For the text size of the app window (contract `seite`, OF14).
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Fehlt`] when the key or the value is missing (the setting was never changed);
+/// [`Fehler::Os`] with the Win32 code for every other failure, also for a value of another type or size.
+pub fn textgroesse() -> Result<u32, Fehler> {
+    sys::textgroesse()
 }
 
 /// The folder `%ProgramData%` of this machine, never from the environment of the process (decision of the orchestrator,
@@ -442,6 +474,27 @@ pub fn deskriptor(griff: &File) -> Result<Deskriptor, Fehler> {
     deskriptor::deskriptor(griff)
 }
 
+/// The raw value `name` of the key `schluessel` below `HKEY_LOCAL_MACHINE`, without expansion: its type (`REG_SZ` is 1) and its text up to
+/// the first NUL, at most 65536 bytes. `Ok(None)` when the key or the value is missing. For a caller that judges the value itself
+/// (`wb pruefen`, installed version); the key's own list is read by [`registry_deskriptor`].
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a longer value or a text that is no UTF-16; [`Fehler::Os`] otherwise.
+pub fn registry_wert(schluessel: &str, name: &str) -> Result<Option<(u32, String)>, Fehler> {
+    sys::registry_roh(schluessel, name)
+}
+
+/// Owner and access list of the key `schluessel` below `HKEY_LOCAL_MACHINE` as values ([`Deskriptor`]); it only reads and never makes
+/// a key.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Fehlt`] for a missing key; [`Fehler::Os`] for another failure, also 5 without the
+/// right to read it; [`Fehler::Fremd`] for a descriptor without owner; [`Fehler::Offen`] for a missing or null list, an entry of
+/// another type than allowing or denying, and every length that does not fit.
+pub fn registry_deskriptor(schluessel: &str) -> Result<Deskriptor, Fehler> {
+    sys::registry_deskriptor(schluessel)
+}
+
 /// Opens the folder above a folder that the administrators keep (holder contract, section 2.2a: `%ProgramData%\agent-workbench`) and
 /// checks it: no reparse point, not redirected, the owner is the group of the administrators or `SYSTEM`, a list exists, and no
 /// allowing entry that counts for the folder itself gives another account `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`,
@@ -525,6 +578,74 @@ pub fn verwaltet_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result
     pfad::form(pfad)?;
     verwaltet::leser_pruefen(leser)?;
     sys::verwaltet_anlegen_mit_leser(pfad, art, leser)
+}
+
+/// Reads a file that the administrators keep for the readers `leser` and that carries exactly the owner and the list the setup gave
+/// it (holder contract, section 2.2a, the row `halter.json`): owner the group of the administrators, protected, exactly
+/// `(A;;FA;;;BA)(A;;FA;;;SY)` and one `(A;;FR;;;<leser>)` per reader, in the order of `leser`. The folder above the folder of the file
+/// is checked with [`eltern_oeffnen`] and the folder itself as [`verwaltet_oeffnen_leser`] does; the file is opened on the way of
+/// [`verwaltet_oeffnen`]. At most `hoechstens` bytes are read.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows; the errors
+/// of [`verwaltet_oeffnen`] for the two folders and the file, [`Fehler::Offen`] also for a list that is only similar;
+/// [`Fehler::ZuLang`] for a larger file.
+pub fn verwaltet_lesen_genau(
+    pfad: &Path,
+    leser: &[Sid],
+    hoechstens: u64,
+) -> Result<Vec<u8>, Fehler> {
+    pfad::form(pfad)?;
+    sys::verwaltet_lesen_genau(pfad, leser, hoechstens)
+}
+
+/// Replaces the bytes `alt` of the file `pfad` of [`verwaltet_lesen_genau`] by `neu`, in one step: a reader sees the old file or the
+/// new one, never a part. `Ok(true)` when it is replaced; `Ok(false)` when the file no longer holds `alt`, then nothing is changed.
+///
+/// The two folders are checked as in [`verwaltet_lesen_genau`] and held until the return. The new bytes go into `<name>.neu` next to
+/// the file, made with `CREATE_NEW` and the same owner and list given to the creation, read back from the open handle, and written to
+/// the disk. Only then the old file is opened, checked and compared, and the new one takes its name relative to the held folder with
+/// replacing. The open `<name>.neu` is the lock between two calls: it shares no deletion, so a second call ends with the sharing
+/// error 32 of the system. A `<name>.neu` that an ended call left behind is removed first. On every other end the new file is
+/// removed again and the old one stays.
+///
+/// # Errors
+/// The errors of [`verwaltet_lesen_genau`]; [`Fehler::Zurueckgelesen`] when the list of the new file is another one; [`Fehler::Os`],
+/// such as 32 (`ERROR_SHARING_VIOLATION`) while another call runs and 1307 (`ERROR_INVALID_OWNER`) without an elevated token.
+pub fn verwaltet_ersetzen(
+    pfad: &Path,
+    leser: &[Sid],
+    alt: &[u8],
+    neu: &[u8],
+) -> Result<bool, Fehler> {
+    pfad::form(pfad)?;
+    sys::verwaltet_ersetzen(pfad, leser, alt, neu)
+}
+
+/// The state of the service `name` at the service control manager of this machine.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a name with a NUL; [`Fehler::Os`], such as 1060
+/// (`ERROR_SERVICE_DOES_NOT_EXIST`) for a service that is not installed.
+pub fn dienst_zustand(name: &str) -> Result<Dienstzustand, Fehler> {
+    sys::dienst_zustand(name)
+}
+
+/// Asks the service `name` to stop (`SERVICE_CONTROL_STOP`) and returns without waiting for its end ([`dienst_zustand`] tells it).
+///
+/// # Errors
+/// As [`dienst_zustand`]; [`Fehler::Os`], such as 1051 (a service that depends on it runs), 1061 (it takes no control now) and 1062
+/// (it does not run).
+pub fn dienst_anhalten(name: &str) -> Result<(), Fehler> {
+    sys::dienst_anhalten(name)
+}
+
+/// Starts the service `name` without arguments of its own and returns without waiting until it runs ([`dienst_zustand`] tells it).
+///
+/// # Errors
+/// As [`dienst_zustand`]; [`Fehler::Os`], such as 1056 (it runs already) and 1058 (it is disabled).
+pub fn dienst_starten(name: &str) -> Result<(), Fehler> {
+    sys::dienst_starten(name)
 }
 
 /// Makes the log folder `pfad` of the person `person` new (package contract, section "Laufordner einer Person", step 5b:
@@ -879,7 +1000,9 @@ pub fn containerordner(sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
 /// root as work or program folder, or a program folder that may be the work folder ([`winpfad::pfad_gleich`]); the errors
 /// of [`faehigkeit_sid`], [`containerordner`], [`programmdaten`] (for `ProfilesDirectory`) and [`nicht_umgelenkt_oeffnen`]; [`Fehler::Fehlt`] for a
 /// missing entry of the installer; [`Fehler::NichtFreigegeben`] for a program folder or a parent of only its chain that the
-/// container may not use; [`Fehler::Offen`] for a folder or a key of a store without a list; [`Fehler::Zurueckgelesen`];
+/// container may not use; [`Fehler::ElternOhneEintrag`] for a parent of a project root outside the profiles without the entry
+/// `(RA,S)` of the capability that the person may not write (an administrator writes it with `wb laufordner anlegen`);
+/// [`Fehler::Offen`] for a folder or a key of a store without a list; [`Fehler::Zurueckgelesen`];
 /// [`Fehler::ZuLang`] for a store with more than 4096 keys or 16 levels below it; [`Fehler::Os`] (such as 5 for a folder or a
 /// key whose list the person may not change).
 pub fn freigaben_setzen(
@@ -981,6 +1104,67 @@ pub fn installer_freigaben_entfernen() -> Result<(), Fehler> {
 /// [`Fehler::System`] outside Windows; [`Fehler::Job`]; [`Fehler::Fehlt`] for a missing program; [`Fehler::Os`].
 pub fn im_job_starten(befehl: &mut Command) -> Result<HilfsJob, Fehler> {
     sys::im_job_starten(befehl)
+}
+
+/// Starts `argv[0]` (a full path) with the arguments `argv[1..]` in the folder `ordner`, as [`im_job_starten`] in a job of its own, and
+/// hands it the bytes `wert` through a new anonymous pipe (addendum "Kanal der Marke", `rust/spec/start/marke-kanal.md`, sections 3
+/// and 5 point 1). The bytes are written and the write end is closed before the process is made, so they must fit into the buffer of
+/// the pipe (at most [`KANAL_MAX`]). The process inherits the read end and the standard handles of this process and nothing else
+/// (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`); this process closes its copy of the read end right after. Its environment is exactly
+/// `umgebung` and `variable` with the value of the handle of the read end as a decimal number, never `wert`.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for an `argv`, a folder or an environment out of form (also when `umgebung`
+/// already names `variable`) and for `wert` empty or over [`KANAL_MAX`]; [`Fehler::Job`]; [`Fehler::Fehlt`] for a missing program or
+/// folder; [`Fehler::Os`].
+pub fn im_job_starten_mit_kanal(
+    argv: &[String],
+    ordner: &Path,
+    umgebung: &[(String, String)],
+    variable: &str,
+    wert: &[u8],
+) -> Result<KanalJob, Fehler> {
+    if wert.is_empty() || wert.len() > KANAL_MAX {
+        return Err(Fehler::Form);
+    }
+    sys::im_job_starten_mit_kanal(argv, ordner, umgebung, variable, wert)
+}
+
+/// The most bytes [`im_job_starten_mit_kanal`] writes into its pipe: far below the buffer of an anonymous pipe, so the write never
+/// waits for a reader.
+pub const KANAL_MAX: usize = 1024;
+
+/// Whether the entry `pfad` is writable for the person `konto` or for that person in its app container `container` (contract
+/// export-tor, section 13.4, build note for Windows; decision of the owner of that contract, 14.12.2026). The access check of
+/// step 6d answers (the checker in `sys::windows`, `AuthZ` on the token of this process), never an own reading of the
+/// entries. `Ok(true)` when:
+/// - the user of this process is not `konto`, or `container` is `None`;
+/// - the list is a null list, or it holds a denial for `ALL APPLICATION PACKAGES`, `ALL RESTRICTED APPLICATION PACKAGES`,
+///   `container` or the capability [`FAEHIGKEIT`] (the system does not enforce such a denial beside a grant, measured in the
+///   Windows VM on 13.12.2026);
+/// - the person alone, or the person in `container`, is granted a right of [`SCHREIBEN_EINTRAG`] (with `oben`, a folder above:
+///   [`SCHREIBEN_OBEN`]). In a process that already runs in an app container only its own token is asked; where that token may
+///   not read the list of a folder (`READ_CONTROL` refused), the system answers one open per right of the mask, each asked for
+///   alone with full sharing and closed at once (decision of the owner of the contract, 14.12.2026). Each open also asks for
+///   `SYNCHRONIZE` and `FILE_READ_ATTRIBUTES`, which `CreateFileW` adds anyway; where an open with these two alone is refused,
+///   the folder is writable (decision of the owner of the contract, 15.12.2026).
+///
+/// A grant only for `container` without a right of the person is not writable: the system judges a container as the person and
+/// the container together, so the container does not write there either. Links on the way are followed.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] or a drive root; [`Fehler::System`] outside Windows;
+/// [`Fehler::Fehlt`], [`Fehler::Art`], [`Fehler::Offen`] and [`Fehler::Os`] when the entry or its list cannot be read;
+/// [`Fehler::Os`] with the code of the reply when the access check answers with any code but 0 and `ERROR_ACCESS_DENIED`. The
+/// caller counts every error as writable (fail closed).
+pub fn schreibbar(
+    pfad: &Path,
+    konto: &Sid,
+    container: Option<&Sid>,
+    oben: bool,
+) -> Result<bool, Fehler> {
+    pfad::form(pfad)?;
+    sys::schreibbar(pfad, konto, container, oben)
 }
 
 /// The SID of the user of this process (`TokenUser` of the token of the process).
@@ -1341,6 +1525,44 @@ pub fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(), Fehl
         return Err(Fehler::Form);
     }
     sys::eigen_umbenennen(ordner, alt, neu)
+}
+
+/// Moves the own folder `quelle` to the path `ziel` on the same volume, never over an existing entry: the conversation of a
+/// session between its place at rest and the session folder. `quelle` is opened and checked as in [`eigen_umbenennen`] (owner the
+/// own user, a protected list of the own user and `SYSTEM` only) and must not be redirected ([`nicht_umgelenkt`]). The folder of
+/// `ziel` is checked as [`besessen_loeschen`] checks its folder, since the session folder carries entries of the app container,
+/// and must not be redirected either; both stay held, and the new name is relative to its handle. The move keeps the list of
+/// the folder and of everything in it.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
+/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Fremd`]; [`Fehler::Offen`]; [`Fehler::Besteht`] when an
+/// entry is at `ziel`; [`Fehler::Os`], also while an entry below `quelle` is open.
+pub fn eigen_verschieben(quelle: &Path, ziel: &Path) -> Result<(), Fehler> {
+    pfad::form(quelle)?;
+    pfad::form(ziel)?;
+    sys::eigen_verschieben(quelle, ziel)
+}
+
+/// Writes the list of the folder `pfad` and of every entry below it. With `schreiber`, an app container SID, the folder gets the
+/// form of [`eigen_anlegen_mit_schreiber`] and every entry below "Modify" for the writer beside the own user; without one only the
+/// own user stands in every list, so no container reaches the tree, also not by a path it knows. The folder must be one of the
+/// own user as [`besessen_loeschen`] asks and must not be redirected. Every entry below is opened relative to the handle of its
+/// held folder without following a reparse point, and its list is written on that handle alone: the system hands nothing down, so
+/// no junction in the tree carries an entry out of it. The whole tree is checked before the first list is written. Calling it
+/// again after a stop in between gives the same end.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] or a `schreiber` that is no app container SID (on every
+/// system); [`Fehler::System`] outside Windows; [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`] for a reparse point at `pfad` or below;
+/// [`Fehler::Fremd`] for an entry of another owner; [`Fehler::Offen`] for a folder `pfad` open to inheritance and for a file with
+/// a second name; [`Fehler::Zurueckgelesen`]; [`Fehler::Os`].
+pub fn eigen_baum_freigeben(pfad: &Path, schreiber: Option<&Sid>) -> Result<(), Fehler> {
+    pfad::form(pfad)?;
+    if schreiber.is_some_and(|s| !s.ist_appcontainer()) {
+        return Err(Fehler::Form);
+    }
+    sys::eigen_baum_freigeben(pfad, schreiber)
 }
 
 #[cfg(test)]
@@ -1723,6 +1945,13 @@ mod tests {
         }
     }
 
+    /// The text size of the person is a setting of Windows only; elsewhere the reading refuses.
+    #[test]
+    #[cfg(not(windows))]
+    fn textgroesse_ausserhalb_von_windows() {
+        assert_eq!(textgroesse(), Err(Fehler::System));
+    }
+
     /// The two parts of the core image step refuse outside Windows (fail closed), and the judgement of the public parts gives the
     /// codes of `wb-dienst` and `wb-bruecke`.
     #[test]
@@ -1937,6 +2166,22 @@ mod tests {
         let sid = Sid::aus_text("S-1-15-2-1-2-3-4-5-6-7").expect("form");
         let name = "wb.0123456789abcdef0123456789abcdef";
         assert_eq!(konto_sid(PLATTFORM_KONTO), Err(Fehler::System));
+        let einer = std::slice::from_ref(&leser);
+        assert_eq!(verwaltet_lesen_genau(pfad, einer, 16), Err(Fehler::System));
+        assert_eq!(
+            verwaltet_ersetzen(pfad, einer, b"a", b"b"),
+            Err(Fehler::System)
+        );
+        // the form of the path comes before the system, on every system
+        for f in [
+            verwaltet_lesen_genau(Path::new("halter.json"), einer, 16).err(),
+            verwaltet_ersetzen(Path::new("halter.json"), einer, b"a", b"b").err(),
+        ] {
+            assert_eq!(f, Some(Fehler::Form));
+        }
+        assert_eq!(dienst_zustand("wb-halter"), Err(Fehler::System));
+        assert_eq!(dienst_anhalten("wb-halter"), Err(Fehler::System));
+        assert_eq!(dienst_starten("wb-halter"), Err(Fehler::System));
         assert_eq!(
             steuer_anfrage(STEUER_PIPE, &Sid::system(), b"{}"),
             Err(Fehler::System)
@@ -1966,5 +2211,52 @@ mod tests {
         );
         let mut befehl = Command::new("true");
         assert_eq!(im_job_starten(&mut befehl).err(), Some(Fehler::System));
+        let argv = ["x".to_owned()];
+        let kanal =
+            |wert: &[u8]| im_job_starten_mit_kanal(&argv, Path::new("x"), &[], "K", wert).err();
+        assert_eq!(kanal(b"x"), Some(Fehler::System));
+        assert_eq!(kanal(&[b'x'; KANAL_MAX]), Some(Fehler::System));
+        // the length of the value is checked before the system
+        assert_eq!(kanal(b""), Some(Fehler::Form));
+        assert_eq!(kanal(&[b'x'; KANAL_MAX + 1]), Some(Fehler::Form));
     }
+}
+
+// The account of the token of this process (contract export-tor, 13.3): the pure rules, used by `sys::windows` only; elsewhere
+// their tests use them.
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "used by sys::windows only; its tests run on every system"
+    )
+)]
+mod token;
+
+/// The person (`TokenUser`) of the token of this process and, when the process runs in an app container
+/// (`TokenIsAppContainer`), the app container SID of its token (`TokenAppContainerSid`); `None` outside an app container
+/// (contract export-tor, 13.3 „Welches git der Hook ruft“).
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] when the token cannot be read; [`Fehler::Form`] when it holds no valid
+/// SID, or in an app container no app container SID.
+pub fn prozess_konto() -> Result<(Sid, Option<Sid>), Fehler> {
+    sys::prozess_konto()
+}
+
+/// Whether the entry `pfad` is writable for the token of this process ([`prozess_konto`]): its person and, in an app
+/// container, that container (contract export-tor, 13.3, the trusted git of the system; the same rule as for the hook folder,
+/// 13.4). `Ok(true)` when the owner of the entry is the person or the container, when the list is a null list, or when the
+/// access check of step 6d grants a right of [`SCHREIBEN_EINTRAG`] (with `oben`, a folder above: [`SCHREIBEN_OBEN`]). Outside
+/// an app container the token itself is asked, with its groups (such as `Everyone` and `Users`) and every denial as the system
+/// orders them; in an app container [`schreibbar`] for the person and the container answers. Links on the way are followed.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] or a drive root; [`Fehler::System`] outside Windows; the
+/// errors of [`prozess_konto`]; [`Fehler::Fehlt`], [`Fehler::Art`], [`Fehler::Offen`] and [`Fehler::Os`] when the entry or its
+/// list cannot be read. The caller counts every error as writable (fail closed).
+pub fn schreibbar_fuer_prozess(pfad: &Path, oben: bool) -> Result<bool, Fehler> {
+    pfad::form(pfad)?;
+    let (person, container) = sys::prozess_konto()?;
+    sys::schreibbar_fuer_prozess(pfad, &person, container.as_ref(), oben)
 }

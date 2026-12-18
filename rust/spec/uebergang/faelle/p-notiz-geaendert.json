@@ -1,0 +1,103 @@
+{
+ "alt": {
+  "f1/a.md": "e51256e91b333f74b01f950aa4be017477cf4529889b1f416bd40e5a08f64757",
+  "f1/b.md": "6541e5c1f17e71fbb830e4e439f8bc460515c29146b1a208d942327ee362d700",
+  "f2/c.md": "3f83149737e476e454921c98173615e92d663b943ba93c4d10158927dde67634"
+ },
+ "beschreibung": "Eine Notiz hat seit dem Übergang andere Bytes.",
+ "form": "pruefen",
+ "jetzt": [
+  {
+   "kopf": null,
+   "rel": "f1/a.md",
+   "sha256": "b1688cbab7e2c8ad7cf619047e25eed6c9e344ed970badcdacd0e9ec73b08626"
+  },
+  {
+   "kopf": {
+    "datenklasse": "CONFIDENTIAL"
+   },
+   "rel": "f1/b.md",
+   "sha256": "6541e5c1f17e71fbb830e4e439f8bc460515c29146b1a208d942327ee362d700"
+  },
+  {
+   "kopf": null,
+   "rel": "f2/c.md",
+   "sha256": "3f83149737e476e454921c98173615e92d663b943ba93c4d10158927dde67634"
+  }
+ ],
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "f1/a.md",
+    "sha256": "e51256e91b333f74b01f950aa4be017477cf4529889b1f416bd40e5a08f64757"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": [],
+    "rel": "f1/b.md",
+    "sha256": "6541e5c1f17e71fbb830e4e439f8bc460515c29146b1a208d942327ee362d700"
+   },
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "f2/c.md",
+    "sha256": "3f83149737e476e454921c98173615e92d663b943ba93c4d10158927dde67634"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "e31aed26a4bcfbd809fb280d000f84e518ea729649b7ad5fb24742016d10e04e"
+ },
+ "regel": [
+  "U9"
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "8b7c7caf3cd2d543f0d1ae34b35fe2cdc3148846771ec20dce25a614f62897f1",
+  "ordner": {
+   "f1": {
+    "herkunft": "zuordnung",
+    "klasse": "intern",
+    "kunden": []
+   },
+   "f2": {
+    "herkunft": "zuordnung",
+    "klasse": "kundendaten",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

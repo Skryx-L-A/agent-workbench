@@ -40,6 +40,22 @@
   {
    "name": "b07",
    "befehl": "git --frobnicate push"
+  },
+  {
+   "name": "b08",
+   "befehl": "git push origin {--no-verify,main}"
+  },
+  {
+   "name": "b09",
+   "befehl": "git push origin refs/heads/*:refs/heads/*"
+  },
+  {
+   "name": "b10",
+   "befehl": "$a = @('--no-verify'); git push origin @a"
+  },
+  {
+   "name": "b11",
+   "befehl": "cp a /tmp/GIT_DIR/b"
   }
  ]
 }

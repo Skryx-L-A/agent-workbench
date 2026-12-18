@@ -56,6 +56,8 @@ struct Ausgang {
     grund: Option<Code>,
     status: u16,
     tokens: Option<(u64, u64)>,
+    /// Whether the request carried a non-empty list `tools` (section 8a, item 4); only this feature of the request is kept.
+    mit_werkzeugen: bool,
 }
 
 impl Ausgang {
@@ -65,6 +67,7 @@ impl Ausgang {
             grund: Some(code),
             status: code.status(),
             tokens: None,
+            mit_werkzeugen: false,
         }
     }
 }
@@ -196,9 +199,10 @@ impl Dienst {
         let Some(koerper) = lies_koerper(h, rest, laenge) else {
             return Some(ablehnen(h, Code::AnfrageUnlesbar));
         };
-        if let Err(code) = self.regeln.pruefe_koerper(&koerper) {
-            return Some(ablehnen(h, code));
-        }
+        let mit_werkzeugen = match self.regeln.pruefe_koerper(&koerper) {
+            Ok(mit) => mit,
+            Err(code) => return Some(ablehnen(h, code)),
+        };
         if let Some(z) = &self.lage.probelauf
             && z.zaehle(&koerper).is_err()
         {
@@ -207,7 +211,7 @@ impl Dienst {
         let anfrage = self
             .regeln
             .an_ziel(&kopf, &koerper, &self.ziel, &self.lage.schluessel);
-        Some(self.weiterreichen(h, anfrage, abbruch))
+        Some(self.weiterreichen(h, anfrage, abbruch, mit_werkzeugen))
     }
 
     /// Stage 3: one of the [`PARALLEL_MAX`] places, or `None`.
@@ -216,7 +220,13 @@ impl Dienst {
     }
 
     /// Sends the request to the target and hands the answer back through the leak lock.
-    fn weiterreichen(&self, h: &mut Huelle, mut anfrage: Vec<u8>, abbruch: &Abbruch) -> Ausgang {
+    fn weiterreichen(
+        &self,
+        h: &mut Huelle,
+        mut anfrage: Vec<u8>,
+        abbruch: &Abbruch,
+        mit_werkzeugen: bool,
+    ) -> Ausgang {
         let Some(verbindung) = self.verbinder.verbinde() else {
             anfrage.fill(0);
             return ablehnen(h, Code::ZielNichtErreichbar);
@@ -252,6 +262,7 @@ impl Dienst {
             grund: None,
             status: kopf.status,
             tokens,
+            mit_werkzeugen,
         };
         // A write error towards the harness: its own line with the status of the target, no tokens (section 11). A
         // tear-down by the own end is no harness abort; its line stays `weitergereicht`.
@@ -276,6 +287,7 @@ impl Dienst {
                                 grund: Some(Code::LeckGesperrt),
                                 status: kopf.status,
                                 tokens: None,
+                                mit_werkzeugen,
                             };
                         }
                         return ablehnen(h, Code::LeckGesperrt);
@@ -355,14 +367,15 @@ impl Dienst {
             startlast: false,
             preis: self.kosten.preis.clone(),
         };
-        // The first line of the process with a success of the target is the start load (section 8a, item 4). The lock is
-        // held over the append, so the start load is the first such line in the chain, and a failed append keeps it open.
+        // The first line of the process with a success of the target whose request carried tools is the start load
+        // (section 8a, item 4). The lock is held over the append, so the start load is the first such line in the chain,
+        // and a failed append keeps it open.
         let mut offen = self
             .startlast_offen
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let m = Modellweg {
-            startlast: kosten::ist_startlast(*offen, &m.ergebnis, m.status),
+            startlast: kosten::ist_startlast(*offen, &m.ergebnis, m.status, a.mit_werkzeugen),
             ..m
         };
         if protokoll::anhaengen_modellweg(&self.lage.protokoll, &m).is_err() {

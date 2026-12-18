@@ -3,6 +3,7 @@
  "strom": "stdout",
  "zeilen": [
   "pruef.einstellungen_fehlt: Die Einstellungsdatei fehlt oder ist nicht lesbar.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 1 Befunde."
  ]
 }

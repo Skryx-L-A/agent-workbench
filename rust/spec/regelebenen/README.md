@@ -34,6 +34,20 @@ Feldart und kein neuer Code; neu ist OPEN 34.
 Nachtrag 04.12.2026 (Fassung 2, A86): die Schlüssel `kosten.auswertung`,
 `kosten.budgets` und `kosten.kunden` (Abschnitt 15.1) und die Funktion `auswertung::kosten` für den Auswertungsbefehl (Abschnitt 15.18).
 Ein neuer Code entsteht nicht. Seit dem Preis aus A85 liest die Funktion `waehrung` und `einheit` aus `kosten.preise`.
+Nachtrag 16.12.2026 (Fassung 2, Entscheid des Orchestrators, 16.12.2026, G1 bis G5 in OPEN 35): der Schreibweg für jeden Wert von
+`werte` (Abschnitte 15.12 und 15.12.6), die Codes `firmenvorgabe.admins_geaendert` und `firmenvorgabe.wert_ungueltig` (H10), die
+Lockerung mit zweitem Admin (Abschnitt 15.12.7, Stufe 2a, Codes `ebenen.lockerung_ein_admin` und `ebenen.lockerung_ohne_bestaetigung`)
+und das Neuladen im Dienst (Vertrag `dienst`, DI-E2 Punkt 3). OPEN 32 c ist für Linux geschlossen; neu ist OPEN 35.
+Nachtrag 16.12.2026, zweiter Teil (Entscheide des Orchestrators zu OPEN 35, 16.12.2026): Der Helfer nimmt eine Lockerung nur von root
+und vom Konto des Dienstes an (Stufe H10a, Code `firmenvorgabe.lockerung_nicht_befugt`), Stufe 2a gilt auch für `leseklassen`
+(`katalog::leseklassen_lockert`), und S15 ist neu.
+Nachtrag 16.12.2026, dritter Teil (Entscheid des Orchestrators, 16.12.2026, zu OPEN 35 g, Weg 2): Ein zweiter Admin bestätigt eine
+Lockerung über eine eigene Verbindung zum Helfer (Abschnitt 15.12.7). Der Helfer kennt dafür die Arten `Beantragen`, `Bestaetigen` und
+`Offene` (Abschnitt 15.12.2), die Stufen H10b und H10c und acht neue Codes; S16 ist neu. Den Antrag über den Dienst stellt erst ein
+Folgeschritt.
+Nachtrag 16.12.2026 (Fassung 2, A162; Vorschlag, Entscheid offen): die Wahl der Ansicht je Person (Fenster, Browser oder beide)
+als Feld `ansicht` der Firmenvorgabe, kein Schlüssel des Katalogs (Abschnitt 15.21), die reine Funktion `ansicht::wirksam` und die festen Codes
+`ansicht.browser_nicht_zugelassen` und `ansicht.fenster_nicht_zugelassen`. Neu sind OPEN 36 bis 38.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
 
@@ -562,6 +576,11 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     der Form von `stand.werte.firma`. (a) und (c) folgen nach dem Pilot. Im Pilot ändert die IT einen Firmenwert außer `leseklassen`
     nur mit `sudo`. (b) ist gebaut (Abschnitt 15.12.6, Crate `regelebenen`, Modul `vorgabe`; Fälle in `faelle-vorgabe/`). Offen bleibt
     der Folgebau im Dienst (unten, Abschnitt 15.12.6, „Folgen“).
+    **(c) für Linux geschlossen (Entscheid des Orchestrators, 16.12.2026; G3 in OPEN 35).** Der Schreibweg nimmt jeden Schlüssel von
+    `werte` an: Abschnitt 15.12 mit H10, Stufe 2a und Abschnitt 15.12.7, Fälle `schreiben-werte-*`, `socket-werte-*` und
+    `schreiben-lockerung-*`. Der Dienst lädt nach dem Schreiben neu (Vertrag `dienst`, DI-E2 Punkt 3). Für macOS und Windows gilt
+    weiter OPEN 26; unter Windows kommt zuerst ein erhöhter Befehl. alt: „(a) und (c) folgen nach dem Pilot. Im Pilot ändert die IT einen
+    Firmenwert außer `leseklassen` nur mit `sudo`.“ (a) bleibt offen.
 33. **Regeldatei des Gate im Dienst (Nachtrag 04.12.2026).** Gebaut ist die reine Funktion `gate::regeldatei` (Abschnitt 15.15). Wo
     der Dienst die Datei ablegt, wie er sie an die Sitzung bindet und mit welcher Person er die Funktion ruft, legt G4 im Vertrag `gate`
     fest (Abschnitt 5.4, „Wer die Datei schreibt“). Bis dahin ruft kein Programm die Funktion, und außerhalb der Werkbank gilt nur die
@@ -569,6 +588,67 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
 34. **Datenklassen je Modell im Datentor (Nachtrag 04.12.2026).** Gebaut ist die reine Funktion `modellklassen::wirksam` (Abschnitt
     15.20). Noch ruft sie kein Programm: Das Datentor baut den Aufruf mit seinem Nachtrag A194, der Dienst gibt ihm den Stand. Bis dahin
     wirken die Werte von `modellklassen` nur in `sicht` und `setzen`.
+35. **Konsole der Admins (Nachtrag 16.12.2026).**
+    **Entscheid des Orchestrators, 16.12.2026:**
+    - G1: Die Konsole für den Alltag ist der Bereich Verwaltung im Fenster. `wb vorgabe` ist das Werkzeug der IT. Der Browser folgt
+      mit A162. E5 gilt für den Pilot; A134 und A135 erfüllt die Browser-Konsole nach dem Pilot.
+    - G2: Eine Quelle für Admins, die Liste `admins` der Firmenvorgabe. Die Firmenvorgabe bleibt `0644` und enthält nichts
+      Vertrauliches.
+    - G3: Die Konsole schreibt über den Helfer nur `werte` und `leseklassen`, nie `admins`. Unter Windows kommt später zuerst ein
+      erhöhter Befehl; der ist nicht Teil dieses Schritts.
+    - G4: Lockern in der Konsole braucht einen zweiten Admin. Der Weg der IT über `wb vorgabe` mit Root- oder Admin-Recht bleibt allein
+      möglich.
+    - G5: Klassen und Freigaben wirken ab dem nächsten Zugriff. Das Modell einer laufenden Sitzung bleibt bis zu ihrem Ende, mit
+      Hinweis. Nach einer Lockerung gilt erst die nächste Sitzung.
+    Gebaut für Linux: G3 (H10, Schreibweg für `werte`), G4 mit Erkennung und Ablehnung (Abschnitt 15.12.7), das Neuladen und G5 im
+    Dienst (Vertrag `dienst`, DI-E2 Punkte 3 und 7). Offen: (a) die Bestätigung durch einen zweiten Admin in der Form von Abschnitt
+    15.12.7; Empfehlung: nach dem Antragsweg der Stelle bauen. (b) Geschlossen (Entscheid des Orchestrators, 16.12.2026): Stufe 2a gilt
+    auch für `leseklassen`; eine höhere Klasse oder ein neuer Leser ist eine Lockerung (Abschnitt 15.12.7). alt: „Stufe 2a auch für
+    `leseklassen`; Empfehlung: ja, eine Klasse einer Person oder Gruppe höher ist eine Lockerung.“ (c) Feldarten, die heute bei jeder Änderung als Lockerung gelten, genauer entscheiden;
+    Empfehlung: `effort.grenzen` und `kosten.budgets` zuerst. (d) Neuladen auch nach `firmenvorgabe.veraltet`; Empfehlung: ja, im Faden.
+    (e) Werte, die nur über die Arbeitskopie wirken, wirken erst beim nächsten Start des Dienstes; Empfehlung: die Arbeitskopie beim
+    Neuladen neu schreiben. (f) Die Zeile nach Vertrag 5 beim Neuladen (Protokoll, K4) ist nicht gebaut.
+    Entscheid des Orchestrators, 16.12.2026: (c) bleibt so, jede Änderung an diesen Schlüsseln gilt als Lockerung. (a), (d) und (e)
+    folgen in einem späteren Schritt. Der Rest beim Helfer ist geschlossen: Der Helfer nimmt eine Lockerung nur vom Dienst oder von root
+    an (Abschnitt 15.12.7, H10a).
+    Neu offen (Nachtrag 16.12.2026): (g) Der Dienst hat kein eigenes Konto (Abschnitt 15.12.3, „Wer als Dienst gilt“). Mit der
+    Bestätigung aus (a) lehnt der Helfer die Lockerung des Dienstes darum ab. Empfehlung: Vor dem Bau von (a) entscheiden, ob der Dienst
+    für diesen einen Weg ein eigenes Konto bekommt (etwa ein kleiner Bote unter einem Systemnutzer, den nur der Dienst erreicht) oder
+    ob die Bestätigung als zweite Verbindung des zweiten Admins zum Helfer läuft. (h) Jede andere Klasse eines Lesers gilt als höher,
+    weil der Helfer die Ordnung der Klassen nicht kennt; eine niedrigere Klasse aus der Konsole lehnt darum Stufe 2a ab. Empfehlung:
+    so lassen, bis der Helfer die Ordnung kennt; eine Senkung bleibt bis dahin der IT, oder der Eintrag geht ganz, solange keine
+    Gruppe liest.
+    (i) Root lockert über den Socket nur, wenn `root` in `admins` steht (H5). Empfehlung: so lassen; die IT ändert sonst von Hand.
+    Entscheid des Orchestrators, 16.12.2026, zu (g): Weg 2. Der zweite Admin bestätigt über eine eigene Verbindung zum Helfer. Der
+    Helfer misst beide Partner selbst mit `SO_PEERCRED`; die beiden uids sind verschieden, und beide stehen in `admins`. Der Antrag
+    nennt die Änderung genau, mit der sha256 des neuen Stands und der Basis. Er gilt einmal und hat die Frist des Antragswegs der
+    Stelle. Bestätigt derselbe Admin seinen eigenen Antrag, wird abgelehnt. (h) und (i) bleiben, wie sie sind; für den Weg der IT bleibt
+    das direkte Schreiben der Datei als root.
+    Gebaut (Nachtrag 16.12.2026, dritter Teil): (a) im Helfer, Abschnitt 15.12.7 („Bestätigung am Helfer“); (g) ist damit geschlossen.
+    Der Weg über den Dienst folgt (Abschnitt 15.12.7, „Weg über den Dienst“). Neu offen: (j) Das Verfallen eines Antrags schreibt keine
+    eigene Zeile ins Journal; Empfehlung: so lassen, die Bestätigung danach schreibt `abgelehnt: firmenvorgabe.antrag_abgelaufen`, und
+    `Offene` zeigt den Antrag nicht mehr. (k) Der Helfer verwirft offene Anträge bei einem Neustart; Empfehlung: so lassen (fail closed),
+    die Ansicht nennt das beim Stellen. (l) Die Höchstzahl von 8 offenen Anträgen ist eine Annahme; Empfehlung: so lassen, bis eine
+    Firma mehr Admins braucht.
+36. **Wer die Ansicht je Person im Betrieb auswertet (Nachtrag 16.12.2026, A162).** Gebaut sind die reine Funktion `ansicht::wirksam` und
+    die Prüfung in der Brücke über den Schlüssel `ansicht_zugang` ihrer Startdatei (Abschnitt 15.21; Vertrag `bruecke`, Abschnitt 21).
+    Noch ruft kein Programm `ansicht::wirksam`, und kein Programm schreibt `ansicht_zugang` aus dem Feld `ansicht`. Empfehlung: Der
+    Dienst wertet aus, denn nur er kennt das Pseudonym und die Gruppe der Person (DI-L11 Punkt 4). Er ruft `ansicht::wirksam` mit dem
+    eigenen Konto als Person für einen Betrachter über `dienst.sock` und mit dem Partner des lokalen Wegs für das Fenster und beendet
+    die Verbindung mit `Ablehnung` (`grund` `ansicht`, `code`, `text`). Das ändert Pfade des Dienstes und gehört in den großen Zug.
+    Bis dahin trägt das Paket den Wert in die Startdatei der Brücke ein.
+37. **Ansicht je Person als Schlüssel des Katalogs und in der Konsole (Nachtrag 16.12.2026, A162).** Eine Katalogzeile ändert die Nachricht
+    `Einstellungen` jedes Betrachters. Die Erwartungen des Dienstes nennen alle Schlüssel: 146 der 351 Dateien in
+    `rust/crates/dienst/tests/erwartet/` (gemessen am 16.12.2026 mit `grep -l` auf `export_tor.entwurf_sperrt`) und der verdeckte
+    Satz außerhalb des Repos. Darum steht die Wahl im Feld `ansicht` und nicht im Katalog. Ein Befehl `wb vorgabe zeigen` besteht in
+    `rust/crates/werkbank-pruefen` nicht (Befehle: `--version`, `pruefen`, `lizenzen`, `stelle einrichten`, `laufordner anlegen`).
+    Empfehlung: Nach dem Merge des großen Zuges die Zeile `ansicht.zugang` (Bereich `admin`, Ebenen `firma` und `gruppe`, Wahl,
+    Vorgabe `fenster`, Feldart `frei`) in den Katalog nehmen und die Erwartungen des Dienstes in einem Zug neu erzeugen; die Funktion
+    `ansicht::pruefen` und die Codes bleiben gleich. Bis dahin zeigt die Konsole `Wirksam::als_wert()`.
+38. **Prüfung im Fenster (Nachtrag 16.12.2026, A162).** `rust/crates/fenster/src/main.rs` hat noch keinen Start gegen den Dienst („Der
+    lokale Weg zum Dienst (L11) fehlt noch“), und das Fenster kennt keine Person; es bekäme sie nur als Ergebnis des Dienstes. Gebaut ist
+    darum keine Prüfung im Fenster. Empfehlung: Wie in OPEN 36 der Dienst, der die Verbindung des lokalen Wegs mit
+    `ansicht.fenster_nicht_zugelassen` ablehnt; das Fenster zeigt dann `text` der `Ablehnung` und endet mit einem festen Code.
 
 ## 15. Fassung 2: Einstellungen im Lauf (Nachtrag 26.11.2026)
 
@@ -618,6 +698,8 @@ aktuellen Wert in der Konsole.
 | `gate.mcp` | admin | firma | Liste von höchstens 64 Serverschlüsseln nach `^[a-z0-9][a-z0-9._-]{0,63}$`, ohne Doppel (Vertrag `gate`, Abschnitt 5.4) | `[]` | nur_firma | Auftrag G7, Entscheid des Orchestrators E2, 04.12.2026 (Abschnitt 15.15) |
 | `kosten.preise` | admin | firma | `{}` oder genau `{"waehrung", "einheit", "routen"}`: `waehrung` nach `^[A-Z]{3}$`, `einheit` Ganzzahl 0 bis 9, `routen` höchstens 64 Routenschlüssel nach `^[a-z0-9][a-z0-9._-]{0,63}$`, je Route 1 bis 16 Objekte genau `{"modell", "preis_ein", "preis_aus"}` ohne doppeltes Modell; `modell` wie `modell` in Vertrag 1, Preise Ganzzahl 0 bis 1 000 000 je Token in 10^-`einheit` der Währung (Abschnitt 15.16). Ohne Preis in `kosten.preise` entstehen keine Kosten in Geld; die Tokenzahlen stehen ohnehin in der Zeile. | `{}` (kein Preis) | nur_firma | A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg (Abschnitt 15.16) |
 | `kosten.mitschreiben` | admin | firma | Wahrheitswert | `true` („an“, A85) | nur_firma | A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg (Abschnitt 15.16) |
+| `modellwahl.stufen` | admin | firma | Liste von höchstens 16 Stufen in Rangfolge (die erste ist die höchste), je genau `{"name", "eintraege"}`: `name` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, kein Name doppelt; `eintraege` 1 bis 16 Objekte genau `{"route", "modell"}` (`route` wie die Routenschlüssel in `kosten.preise`, `modell` wie `modell` in Vertrag 1), kein Paar doppelt, kein Paar in zwei Stufen (Abschnitt 15.22) | `[]` (keine Stufe) | nur_firma | A29, A87; Entscheid des Orchestrators, 17.12.2026 |
+| `modellwahl.nach_preis` | admin | firma | Wahrheitswert | `false` („aus“, A87) | nur_firma | A87; Entscheid des Orchestrators, 17.12.2026 |
 | `modellklassen` | admin | firma, gruppe, nutzer | Liste von höchstens 256 Einträgen genau `{"anbieter", "klassen"}` oder `{"anbieter", "modell", "klassen"}`: `anbieter` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, `modell` wie `modell` in Vertrag 1 (nie `null`), `klassen` Klassen aus `klassen` ohne Doppel, auch leer; kein Paar aus `anbieter` und `modell` doppelt (ein fehlendes `modell` ist ein eigener Wert) (Abschnitt 15.20) | `[]` (kein Eintrag; das Datentor setzt die sichere Vorgabe) | schnitt | A194, A196 b; Entscheid zu A194, 04.12.2026 (Abschnitt 15.20) |
 | `kosten.auswertung` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A86 (Abschnitt 15.18) |
 | `kosten.budgets` | admin | firma | Liste von höchstens 256 Einträgen; je Eintrag genau einer der Schlüssel `projekt` oder `kunde` mit einer Kennung (Form von Vertrag 2) und `grenze`, eine Ganzzahl von 1 bis 10^15 in 10^-`einheit` von `kosten.preise`; kein Doppel gleicher Art und Kennung | `[]` | nur_firma | A86 (Abschnitt 15.18) |
@@ -627,6 +709,7 @@ aktuellen Wert in der Konsole.
 | `optionen.inventar` | admin | firma | Wahrheitswert | `true` („an“; zur Vorgabe siehe 15.19.1) | nur_firma | A94 (Abschnitt 15.19) |
 | `inventar.pflege` | admin | firma | Liste der Pflegeeinträge, höchstens 512 (Abschnitt 15.19.3) | `[]` (nichts gepflegt) | nur_firma | A94 (Abschnitt 15.19) |
 | `export_tor.entwurf_sperrt` | admin | firma | Wahrheitswert | `true` („an“; Ausnahme, siehe 15.19.1) | nur_firma | A78; Entscheid des Orchestrators zum Export-Tor, 04.12.2026 (Abschnitt 15.19) |
+| `protokoll.aufbewahrung_tage` | admin | firma | Ganzzahl 0 bis 36 500 (Tage); `0` heißt: nichts löschen | `365` | nur_firma | A103; Entscheid des Orchestrators, 17.12.2026 (Abschnitt 15.1.3) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
   Dasselbe gilt für `klassen` in `modellklassen` (Abschnitt 15.20).
@@ -647,6 +730,10 @@ aktuellen Wert in der Konsole.
   (Fall `kosten-ebene-gesperrt`). Form, Grenzen und Leser stehen in Abschnitt 15.18.
 - Neue Schlüssel kommen über eine neue Zeile dieser Tabelle und eine neue Fassung dieses Abschnitts. Weitere Optionen kommen nur auf
   Entscheid des Betreibers dazu.
+- **Nachtrag Sicherung (Entscheid des Orchestrators, 17.12.2026).** Zwei Schlüssel kommen dazu: `sicherung.ziel` und
+  `sicherung.aufbewahrung`, Bereich `admin`, Ebene `firma`, Richtung `nur_firma`, Vorgabe `null`. Typ, Grenzen und Leser stehen in
+  `rust/spec/sicherung/README.md`, Abschnitt 12. Einen Schlüssel, der Verschlüsselung oder Prüfung der Sicherung abschaltet, gibt
+  es nicht. Die Zeilen dieser Tabelle und die Fälle folgen mit dem Bau.
 
 #### 15.1.1 Optionen des Pilots (Entscheid des Orchestrators, 27.11.2026)
 
@@ -711,6 +798,28 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
   Lader schreibt dort den wirksamen Wert. Den Lader und die Nachricht an die Ansicht baut dieser Vertrag nicht.
 - Die Seite zeigt dazu nur lesend den wirksamen Stand der Schutzschichten: Einschluss an, Halter an, Zahl der freigegebenen Netzziele
   mit Herkunft. Das ist Auskunft, kein Schlüssel dieses Katalogs.
+
+#### 15.1.3 Aufbewahrung des Protokolls (A103; Entscheid des Orchestrators, 17.12.2026)
+
+Der Schlüssel `protokoll.aufbewahrung_tage` trägt in Fassung 2 den Wert, den Fassung 1 im Block `protokoll` der Firmendatei führt
+(Abschnitt 3.1): Grenzen, Vorgabe und Bedeutung sind dieselben. Der Wert der Ebene `firma` steht in `werte` der Firmenvorgabe
+(Abschnitt 15.12.6); ein Admin ändert ihn über den Schreibweg (Abschnitt 15.12) und ohne Neustart eines Dienstes. Fehlt er, gilt die
+Vorgabe 365. Der Erststart fragt nicht danach (A103).
+
+- **Wirkung:** Jede Quelle der Kette löscht ganze Monatsdateien erst, wenn das Ende des Monats plus diese Zahl von Tagen vorbei ist
+  (Vertrag 5, Abschnitt 5.8). `0` löscht nichts.
+- **Lockerung (Abschnitt 15.12.7):** Jede Änderung zählt als Lockerung und braucht den zweiten Admin. Eine kürzere Frist löscht Belege
+  früher, auch Zeilen über die Änderung selbst (A27); eine längere hält Personenbezug länger (Vertrag 9, Abschnitt 10). Keine Richtung
+  ist darum sicher (hergeleitet; die Regel „im Zweifel jede Änderung“ von `katalog::lockert_firma`).
+- **Leser:** `regelebenen::katalog::PROTOKOLL_AUFBEWAHRUNG` und `AUFBEWAHRUNG_VORGABE`; die Stelle liest den Wert aus der
+  Firmenvorgabe, die ihre Konfiguration nennt (Vertrag 6, Abschnitt 4, Stufe 16a), sonst gilt die Vorgabe.
+- Fälle: `aufbewahrung-nutzer-abgelehnt`, `aufbewahrung-gruppe-gesperrt`, `aufbewahrung-admin-angenommen` und
+  `aufbewahrung-ausser-grenze` in `faelle-setzen/`.
+
+**Liste aller Optionen für die Admins (A30, A134; Entscheid des Orchestrators, 17.12.2026).** `wb vorgabe zeigen --alle` listet jeden
+Schlüssel dieser Tabelle mit Vorgabe, Wert der Firma, wirksamem Wert und Herkunft sowie dem Wert aus `sicht` des Dienstes
+(`rust/spec/paket/README.md`, Teil „wb vorgabe“). Es liest den Katalog aus `regelebenen::katalog::KATALOG`; eine neue Zeile dieser Tabelle
+erscheint dort ohne weitere Änderung.
 
 ### 15.2 Wer Admin ist (E1; Projektentscheid, 26.11.2026)
 
@@ -834,7 +943,7 @@ Jede Prüfung von `setzen` ergibt eine Zeile in der Form von Abschnitt 7.1 (Vert
 | `aktionsname`, `ergebnis` | wie Abschnitt 7.1 |
 | `ebene` | `firma`, `gruppe`, `nutzer`, oder `null`, wenn `ebene` keine der drei Formen hat |
 | `ziel` | Schlüssel der Gruppe, Pseudonym von `wer` bei `nutzer`, sonst `null` |
-| `handelnd` | `wer` (Pseudonym; nie ein Konto) |
+| `handelnd` | `wer` (Pseudonym; nie ein Konto); bei einer Ablehnung ohne Pseudonym der feste Ersatz `unbekannt` (Vertrag 5, Abschnitt 6.6; A135, Entscheid des Orchestrators, 17.12.2026). alt: nur `wer` |
 | `alt` | sha256 hex klein über RFC 8785 von `{"schluessel": <schluessel>, "wert": <alter Wert>}` des Platzes, `null`, wenn dort kein Wert stand oder der Platz unbekannt ist |
 | `neu` | sha256 hex klein über RFC 8785 von `{"schluessel": <schluessel>, "wert": <wert>}` |
 | `code` | `null` bei Annahme, sonst der Code aus Abschnitt 15.4 |
@@ -857,11 +966,21 @@ Vertrag 5. Der Schlüssel steht nur in der Prüfsumme; ein eigenes Feld braucht 
   selbst. Die Ansicht, das Konto des Nutzers und ein Agent schreiben sie nie.
 - **S12 Kein Teilschreiben:** Jeder Fehler auf dem Schreibweg lässt die Firmenvorgabe byte-gleich und ergibt im Dienst eine Zeile
   `regel.abgelehnt`. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar`; auch dann steht ein ganzer Inhalt, und der Dienst sperrt.
-- **S13 Nur `leseklassen`:** Der Schreibhelfer ändert nie etwas außerhalb von `leseklassen`, auch nicht die Kontenliste der Admins
-  (H10). Nach dem Ersetzen gehört die Datei `werkbank-vorgabe` und hat Modus `0644`.
+- **S13 Nur `leseklassen` und `werte`:** Der Schreibhelfer ändert nie etwas außerhalb von `leseklassen` und `werte`, nie die
+  Kontenliste der Admins (H10), und jeder Wert in `werte` hat die Form seiner Zeile im Katalog. Nach dem Ersetzen gehört die Datei
+  `werkbank-vorgabe` und hat Modus `0644`. alt: „**S13 Nur `leseklassen`:** Der Schreibhelfer ändert nie etwas außerhalb von
+  `leseklassen`, auch nicht die Kontenliste der Admins (H10).“ (Nachtrag 16.12.2026)
 - **S14 Sperrliste nur länger (Nachtrag 04.12.2026):** Der wirksame Wert von `gate.sperrliste` enthält immer jeden Eintrag der Ebenen
   darüber, und die Regeldatei des Gate jeden Eintrag jeder gelesenen Ebene (Abschnitt 15.15). Kein Schlüssel schaltet das Gate ab oder
   lockert es. Fälle `gate-sperrliste-ebenen-angenommen`, `gate-kein-schalter` und `faelle-gate/`.
+- **S15 Lockern nur root und der Dienst (Nachtrag 16.12.2026, G4):** Der Schreibhelfer ersetzt die Datei mit einer Lockerung der
+  Ebene `firma` nur für einen Partner mit uid 0 oder mit der uid des Kontos des Dienstes (H10a). Jeder andere Admin verschärft über den
+  Socket nur. Ein Schritt über den Dienst bekommt `firmenvorgabe.lockerung_nicht_befugt` nie, weil Stufe 2a vorher ablehnt.
+  Nachtrag 16.12.2026, dritter Teil: Dazu kommt die Bestätigung durch einen zweiten Admin (S16).
+- **S16 Lockern mit zweitem Admin (Nachtrag 16.12.2026, dritter Teil):** Eine Bestätigung ersetzt die Datei nur einmal je Antrag, vor
+  dem Ende seiner Frist, gegen seine Basis und mit genau dem Inhalt des Antrags. Die gemessene uid des bestätigenden Partners ist eine
+  andere als die des Antragstellers, und beide sind uids von Konten der Kontenliste der gültigen Datei (H5, H10c). `Beantragen` und
+  `Offene` ändern die Datei nie. `pruefen.py` prüft das in `faelle-schreiben/`.
 - S3 und S7 gelten auch für `setzen` und `sicht`.
 
 ### 15.8 Fälle
@@ -1021,8 +1140,9 @@ Die Firmenvorgabe bleibt eine Datei des Systems, die kein Nutzerkonto schreiben 
 (Vertrag `dienst`, DI2) und kann sie darum nicht schreiben. Eine Änderung eines Admins aus der Ansicht schreibt deshalb ein kleiner
 **Schreibhelfer** mit eigenem Systemnutzer. Der Helfer ist nicht root. Er kann genau eine Sache: die Firmenvorgabe atomar ganz
 ersetzen. Die Ansicht schreibt die Datei nie, das Konto des Nutzers schreibt sie nie, und kein Agent schreibt sie. Die IT pflegt die
-Datei weiter von Hand mit `sudo`. Der Weg gilt für ein `EinstellungSetzen` mit `ebene` `firma` und `schluessel` `leseklassen`, im Pilot
-der einzige Schlüssel der Firmenvorgabe, den die Ansicht ändert. Die Kontenliste der Admins ändert sich nie über die Ansicht und nie
+Datei weiter von Hand mit `sudo`. Der Weg gilt für ein `EinstellungSetzen` mit `ebene` `firma` und `schluessel` `leseklassen` oder
+einem Schlüssel von `werte` (Abschnitt 15.12.6; Nachtrag 16.12.2026). alt: „und `schluessel` `leseklassen`, im Pilot der einzige
+Schlüssel der Firmenvorgabe, den die Ansicht ändert“. Die Kontenliste der Admins ändert sich nie über die Ansicht und nie
 über den Helfer, nur mit Systemrechten von Hand (eine Quelle, Abschnitt 15.2). Konto, Einheiten und Rechte unter Linux legt
 `rust/spec/paket/README.md`, Teil A3, fest. Für macOS und Windows gibt es den Helfer noch nicht (OPEN 26).
 
@@ -1030,8 +1150,8 @@ der einzige Schlüssel der Firmenvorgabe, den die Ansicht ändert. Die Kontenlis
 
 | Rolle | Tut | Tut nie |
 |---|---|---|
-| Dienst (Konto des Nutzers) | Prüft das Ereignis (Stufen 0 bis 2), baut die ganze neue Datei aus dem zuletzt geladenen Inhalt und dem neuen Wert von `leseklassen` und reicht sie an den Helfer. Gibt den Code der Antwort unverändert als `grund` weiter, schreibt die Zeile und übernimmt den neuen Stand erst nach der Antwort ohne Code. | Schreibt die Firmenvorgabe nie selbst, auch nicht mit einem anderen Werkzeug. |
-| Schreibhelfer (Systemnutzer `werkbank-vorgabe`) | Prüft Partner, Datei und Anfrage selbst (Stufen H1 bis H10) und ersetzt die Datei atomar (Stufen H11 und H12). Vertraut dem Dienst nicht: Jeder Prozess am Rechner kann den Socket erreichen. | Liest keine Ebene, keine Stelle und kein Pseudonym. Ändert nie etwas außer `leseklassen`. Startet nichts, hat kein Netz. |
+| Dienst (Konto des Nutzers) | Prüft das Ereignis (Stufen 0 bis 2), lehnt eine Lockerung ohne zweiten Admin ab (Stufe 2a), baut die ganze neue Datei aus dem zuletzt geladenen Inhalt und dem neuen Wert von `leseklassen` oder eines Schlüssels von `werte` und reicht sie an den Helfer. Gibt den Code der Antwort unverändert als `grund` weiter, schreibt die Zeile und übernimmt den neuen Stand erst nach der Antwort ohne Code, aus der neu gelesenen Datei (Vertrag `dienst`, DI-E2 Punkt 3). alt: „aus dem zuletzt geladenen Inhalt und dem neuen Wert von `leseklassen`“, ohne Stufe 2a und Neuladen. | Schreibt die Firmenvorgabe nie selbst, auch nicht mit einem anderen Werkzeug. |
+| Schreibhelfer (Systemnutzer `werkbank-vorgabe`) | Prüft Partner, Datei und Anfrage selbst (Stufen H1 bis H10c; alt: „H1 bis H10a“) und ersetzt die Datei atomar (Stufen H11 und H12). Vertraut dem Dienst nicht: Jeder Prozess am Rechner kann den Socket erreichen. Nimmt eine Lockerung nur von root oder vom Konto des Dienstes an (H10a, Nachtrag 16.12.2026), oder als Antrag eines Admins, den ein anderer Admin über eine eigene Verbindung bestätigt (H10b und H10c, Abschnitt 15.12.7; Nachtrag 16.12.2026, dritter Teil). Hält offene Anträge nur in seinem Speicher. | Liest keine Ebene, keine Stelle und kein Pseudonym. Ändert nie etwas außer `leseklassen` und `werte`, nie `admins` (alt: „außer `leseklassen`“). Nimmt nie eine Lockerung eines einzelnen anderen Admins an, auch nicht mit dessen eigener Bestätigung. alt: „Nimmt nie eine Lockerung von einem anderen Admin an.“ alt: „Prüft keine Lockerung.“ Schreibt nie einen Antrag in eine Datei. Startet nichts, hat kein Netz. |
 | IT (root) | Legt Konten der Admins an und ändert die Datei von Hand. Setzt danach Eigentümer und Modus zurück, damit der Helfer wieder schreibt; der Leser nimmt auch eine root-eigene Datei an (OPEN 27, Entscheid des Orchestrators, 04.12.2026). alt: „Setzt danach Eigentümer und Modus zurück (OPEN 27).“ | |
 | `postinst` (root) | Legt die Datei nur an, wenn sie fehlt, mit dem installierenden Konto als einzigem Admin (Abschnitt 15.12.4). | Ändert eine vorhandene Datei nie, auch nicht beim Upgrade und auch keine ungültige. |
 
@@ -1070,11 +1190,46 @@ Antwort (Helfer an den Client):
 {"code": "firmenvorgabe.partner_nicht_admin", "sha256": null}
 ```
 
-- Genau diese vier Felder der Anfrage und diese zwei Felder der Antwort. `sha256` steht nur bei `code` `null`.
+- Für `Ersetzen` genau diese vier Felder der Anfrage und diese zwei Felder der Antwort. `sha256` steht nur bei `code` `null` und nur,
+  wenn der Helfer die Datei ersetzt hat. Die weiteren Arten stehen unten (Nachtrag 16.12.2026, dritter Teil). alt: „Genau diese vier
+  Felder der Anfrage und diese zwei Felder der Antwort. `sha256` steht nur bei `code` `null`.“
 - `inhalt` ist die ganze neue Firmenvorgabe. Der Helfer schreibt sie als JSON mit sortierten Schlüsseln, Einzug 1 und einem
   Zeilenende. Die Form einer Änderung von Hand bleibt darum nicht erhalten.
 - Je Anfrage schreibt der Helfer eine Zeile nach stderr (Journal): `werkbank-vorgabe: ersetzt` oder `werkbank-vorgabe: abgelehnt:
-  <code>`. Sie nennt kein Konto, keine uid und keinen Inhalt (wie DI-L11 Punkt 5).
+  <code>`, für die Arten aus Abschnitt 15.12.7 dazu `werkbank-vorgabe: beantragt: <kennung>`, `werkbank-vorgabe: bestaetigt und
+  ersetzt: <kennung>` und `werkbank-vorgabe: offene`. Sie nennt kein Konto, keine uid und keinen Inhalt (wie DI-L11 Punkt 5); die
+  Kennung eines Antrags ist keines davon. alt: ohne die drei Zeilen der Arten aus Abschnitt 15.12.7 (Nachtrag 16.12.2026, dritter Teil).
+- **Das Journal des Helfers bleibt ohne Person (A135; Entscheid des Orchestrators, 17.12.2026).** Grund: Der Helfer kennt kein Pseudonym
+  (Abschnitt 15.12.1, „Tut nie“), und eine uid im eigenen Journal wäre ein Konto im Klartext. Der Weg einer Person geht über den Dienst; dort
+  steht jede Ablehnung als `regel.abgelehnt` mit Pseudonym oder `unbekannt` in der Kette (Abschnitt 15.6). Wer den Socket direkt anspricht,
+  ist ein Prozess des Rechners; seine uid hält höchstens die Aufzeichnung des Systems fest (etwa ein Audit des Rechners), nie das Journal
+  des Helfers. Ob systemd die uid eines Partners von sich aus aufzeichnet, ist nicht gemessen.
+
+**Weitere Arten (Abschnitt 15.12.7; Nachtrag 16.12.2026, dritter Teil).** Anfragen:
+
+```json
+{"art": "Beantragen", "fassung": 1, "basis": "<sha256 der gültigen Datei>", "inhalt": {"admins": ["konto-admin"], "leseklassen": []}}
+{"art": "Bestaetigen", "fassung": 1, "antrag": "an-1795179540000-1", "basis": "<sha256 wie im Antrag>",
+ "neu": "<sha256 der neuen Bytes wie in der Antwort auf den Antrag>"}
+{"art": "Offene", "fassung": 1}
+```
+
+Antworten ohne Code, in derselben Reihenfolge:
+
+```json
+{"antrag": "an-1795179540000-1", "bis_ms": 1795180140000, "code": null, "neu": "<sha256 der neuen Bytes>", "sha256": null}
+{"code": null, "sha256": "<sha256 der neuen Bytes>"}
+{"antraege": [{"antrag": "an-1795179540000-1", "antragsteller": "konto-admin", "basis": "<sha256>", "bis_ms": 1795180140000,
+               "inhalt": {"admins": ["konto-admin"], "leseklassen": []}, "neu": "<sha256>"}], "code": null, "sha256": null}
+```
+
+- `Beantragen` hat die Felder und die Form von `Ersetzen`. `Bestaetigen` hat genau `art`, `fassung`, `antrag`, `basis` und `neu`,
+  `Offene` genau `art` und `fassung`. `neu` ist die sha256 der Bytes, die der Helfer für `inhalt` schreibt (Form oben).
+- Jede Ablehnung hat für jede Art die eine Form `{"code": "<code>", "sha256": null}`. Grund: H1 bis H5 laufen vor dem ersten Byte der
+  Anfrage, der Helfer kennt die Art dann noch nicht.
+- Die Antwort auf `Bestaetigen` hat die Form der Antwort auf `Ersetzen`; der Dienst liest beide gleich.
+- `antraege` nennt jeden offenen Antrag mit der Basis der gültigen Datei, dessen Frist nicht abgelaufen ist, in der Reihenfolge der
+  Anträge. `antragsteller` ist das Konto, das H1 beim Antrag zur gemessenen uid des Antragstellers fand. Die Antwort geht nur an einen Admin (H5).
 
 #### 15.12.3 Prüfreihenfolge und Codes
 
@@ -1082,14 +1237,19 @@ Genau ein Code, der der ersten verletzten Stufe. Jeder Fehler endet fail closed:
 byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 
 **Im Dienst.** Jede Stufe, auch eine Ablehnung, ergibt genau eine Zeile in der Form von Abschnitt 15.6 mit `ebene` `firma`, `ziel`
-`null` und dem Pseudonym des Partners als `handelnd`. Bei einem Fehler heißt sie `regel.abgelehnt` und trägt den Code.
+`null` und dem Pseudonym des Partners als `handelnd`. Bei einem Fehler heißt sie `regel.abgelehnt` und trägt den Code. Hat der Betrachter
+kein Pseudonym (der Dienst lehnt dann mit `ebenen.nicht_befugt` oder `firmenvorgabe.zustand_unklar` ab), steht in `handelnd` der feste
+Ersatz `unbekannt`; die Zeile nennt nie ein Konto (A135; Entscheid des Orchestrators, 17.12.2026). Das gilt auch für einen anderen Schlüssel
+oder eine andere Ebene ohne Pseudonym. alt: In diesem Fall gab es keine Zeile. Fall: Vertrag 5, `faelle/regel.json`, „abgelehnt: Versuch ohne
+Pseudonym, handelnd unbekannt (A135)“; der Bau im Dienst steht aus.
 
 | Stufe | Code | Schritt und Verletzung |
 |---|---|---|
 | 0 | (kein Code) | Der Dienst nimmt das Konto aus `wer` des lokalen Wegs (DI-L11 Punkt 4), bildet das Pseudonym (Abschnitt 15.2) und ordnet jedes Konto im Wert zu. Ein Konto ohne Zuordnung und ein Pseudonym im Wert werden zu `wer: null`. Ohne Partner nimmt der Dienst kein Ereignis an (DI-L11 Punkt 6). |
 | 0a | `firmenvorgabe.zustand_unklar` | Der Dienst ist nach einem früheren `zustand_unklar` gesperrt und hat die Firmenvorgabe seitdem nicht neu geladen. Er spricht den Helfer nicht an. |
 | 1 | `ebenen.nicht_befugt` | Das Pseudonym des Partners steht nicht in `stand.admins`. Der Dienst spricht den Helfer dann nicht an. |
-| 2 | Codes aus Abschnitt 15.4 | `setzen(stand, wer, "admin", "firma", "leseklassen", wert)` auf einer Kopie des Stands lehnt ab, etwa mit `ebenen.wert_ungueltig`. |
+| 2 | Codes aus Abschnitt 15.4 | `setzen(stand, wer, "admin", "firma", schluessel, wert)` auf einer Kopie des Stands lehnt ab, etwa mit `ebenen.wert_ungueltig`. `schluessel` ist `leseklassen` oder ein Schlüssel von `werte`; alt: fest `"leseklassen"`. |
+| 2a | `ebenen.lockerung_ein_admin`, `ebenen.lockerung_ohne_bestaetigung` | `leseklassen` oder ein Schlüssel von `werte`: Die Änderung lockert die Ebene `firma` (Abschnitt 15.12.7). Mit weniger als zwei Admins im Stand der erste Code, sonst der zweite, solange die Bestätigung nicht gebaut ist. Der Dienst spricht den Helfer nicht an. Neu, Nachtrag 16.12.2026. alt: „Nur ein Schlüssel von `werte`“; `leseklassen` seit dem zweiten Teil des Nachtrags (OPEN 35 b). |
 | 3 | `firmenvorgabe.helfer_nicht_erreichbar` | `connect` an den Socket des Helfers scheitert. Der Dienst hat nichts gesendet. |
 | 4 | Code der Antwort | Der Dienst schickt die Anfrage mit `basis` gleich der sha256 der zuletzt geladenen Bytes und gibt den Code der Antwort unverändert weiter. Ohne Antwort in der Frist: `firmenvorgabe.zustand_unklar`. |
 
@@ -1104,15 +1264,30 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 | H5 | `firmenvorgabe.partner_nicht_admin` | Die uid des Partners ist keine uid eines Kontos der Kontenliste in der **gerade gültigen** Datei (je Konto `getpwnam_r`). Eine eingereichte Datei, die jemanden als Admin nennt, macht ihn nicht befugt. |
 | H6 | `firmenvorgabe.anfrage_zu_gross` | Die Anfrage hat mehr als 1048576 Bytes. |
 | H7 | `firmenvorgabe.anfrage_frist` | Die Anfrage ist 2 s nach der Annahme nicht vollständig. |
-| H8 | `firmenvorgabe.anfrage_ungueltig` | Die Anfrage ist kein JSON-Objekt mit genau `art` `Ersetzen`, `fassung` `1`, `basis` (64 Zeichen hex klein) und `inhalt`, oder `inhalt` hat nicht die Form von H4. Klassen und Gruppen prüft der Helfer nicht; das tut `setzen` im Dienst. |
-| H9 | `firmenvorgabe.veraltet` | `basis` ist nicht die sha256 der Bytes der Datei. Root hat sie inzwischen geändert; der Helfer überschreibt das nicht. Der Dienst lädt die Datei neu, im Pilot erst bei seinem Neustart (Vertrag `dienst`, DI-E1 Punkt 6 und DI-E2); bis dahin bekommt jede weitere Änderung wieder H9. |
-| H10 | `firmenvorgabe.ausser_leseklassen` | `inhalt` weicht außerhalb von `leseklassen` von der gültigen Datei ab, etwa in der Kontenliste der Admins oder durch einen weiteren Schlüssel. |
+| H8 | `firmenvorgabe.anfrage_ungueltig` | Die Anfrage ist kein JSON-Objekt mit `fassung` `1` und genau den Feldern ihrer Art (Abschnitt 15.12.2): `Ersetzen` und `Beantragen` mit `art`, `fassung`, `basis` (64 Zeichen hex klein) und `inhalt` in der Form von H4; `Bestaetigen` mit `art`, `fassung`, `antrag` (1 bis 64 Zeichen aus `a-z`, `A-Z`, `0-9` und `-`), `basis` und `neu` (je 64 Zeichen hex klein); `Offene` mit `art` und `fassung`. Jede andere Art ist ungültig. Klassen und Gruppen prüft der Helfer nicht; das tut `setzen` im Dienst. alt: „Die Anfrage ist kein JSON-Objekt mit genau `art` `Ersetzen`, `fassung` `1`, `basis` (64 Zeichen hex klein) und `inhalt`, oder `inhalt` hat nicht die Form von H4.“ (Nachtrag 16.12.2026, dritter Teil) |
+| H9 | `firmenvorgabe.veraltet` | `basis` ist nicht die sha256 der Bytes der Datei. Root hat sie inzwischen geändert; der Helfer überschreibt das nicht. Der Dienst lädt die Datei neu, nach einem veralteten Stand erst bei seinem Neustart oder nach seinem nächsten eigenen Schreiben (Vertrag `dienst`, DI-E1 Punkt 6 und DI-E2 Punkt 3); bis dahin bekommt jede weitere Änderung wieder H9. alt: „im Pilot erst bei seinem Neustart“. H9 gilt für `Ersetzen` und `Beantragen`; für `Bestaetigen` prüft H10c die Basis des Antrags (Nachtrag 16.12.2026, dritter Teil). |
+| H10 | `firmenvorgabe.admins_geaendert` | `admins` in `inhalt` ist nicht gleich `admins` der gültigen Datei (G3). Neu, Nachtrag 16.12.2026. |
+| H10 | `firmenvorgabe.ausser_leseklassen` | `inhalt` weicht außerhalb von `leseklassen` und `werte` von der gültigen Datei ab, etwa durch einen weiteren Schlüssel. alt: „außerhalb von `leseklassen` …, etwa in der Kontenliste der Admins oder durch einen weiteren Schlüssel“. |
+| H10 | `firmenvorgabe.wert_ungueltig` | Ein Wert in `werte` hat nicht Typ, Werte und Grenzen seiner Zeile im Katalog (`katalog::wert_der_form`). Der Helfer kennt die Klassen der Firmendatei nicht und prüft mit den Klassen, die der Wert selbst nennt (`katalog::klassen_im_wert`); die Klassen prüft `setzen` im Dienst und der Lader. Neu, Nachtrag 16.12.2026. alt: „Eine Lockerung prüft der Helfer nicht.“ (seit H10a) |
+| H10a | `firmenvorgabe.lockerung_nicht_befugt` | `inhalt` lockert die Ebene `firma` gegen die gültige Datei (`katalog::lockert_firma` für jeden Schlüssel von `werte` in einer der beiden Dateien und für `leseklassen`; ein Schlüssel ohne Zeile im Katalog gilt als Lockerung), und der Partner ist weder root (uid 0) noch das Konto des Dienstes. Neu, Nachtrag 16.12.2026 (Entscheid des Orchestrators, 16.12.2026, zum Rest in Abschnitt 15.12.7). H10a gilt nur für `Ersetzen`; eine bestätigte Lockerung prüft H10c (Nachtrag 16.12.2026, dritter Teil). |
+| H10b | `firmenvorgabe.antrag_ohne_lockerung` | `Beantragen`: `inhalt` lockert die Ebene `firma` nicht (dieselbe Regel wie H10a). Eine Verschärfung geht als `Ersetzen` ohne Antrag. Neu, Nachtrag 16.12.2026, dritter Teil; ebenso die folgenden Zeilen. |
+| H10b | `firmenvorgabe.antraege_voll` | `Beantragen`: Nach dem Verwerfen abgelaufener Anträge und solcher mit einer anderen Basis sind 8 Anträge anderer Admins offen. Ein offener Antrag desselben Admins zählt nicht; der neue ersetzt ihn. |
+| H10c | `firmenvorgabe.antrag_unbekannt` | `Bestaetigen`: Kein offener Antrag hat die Kennung. Er war nie vergeben, ist verbraucht oder verworfen. |
+| H10c | `firmenvorgabe.antrag_abgelaufen` | Die Uhr des Helfers steht auf oder nach `bis_ms` des Antrags. Der Antrag verfällt. |
+| H10c | `firmenvorgabe.eigene_bestaetigung` | Die gemessene uid des Partners ist die uid des Antragstellers. Der Antrag bleibt offen. |
+| H10c | `firmenvorgabe.antrag_anders` | `basis` oder `neu` der Bestätigung ist nicht die des Antrags. Der Antrag bleibt offen. |
+| H10c | `firmenvorgabe.antrag_veraltet` | Die Datei ist nicht mehr die Basis des Antrags (sha256 der Bytes), etwa nach einem anderen Ersetzen oder einer Änderung von Hand. Der Antrag verfällt. |
+| H10c | `firmenvorgabe.antragsteller_nicht_admin` | Die uid des Antragstellers ist keine uid eines Kontos der Kontenliste der gültigen Datei (je Konto `getpwnam_r`), etwa weil das Konto eine neue uid hat. Der Antrag verfällt. |
 | H11 | `firmenvorgabe.temp_fehlgeschlagen` | Die Temp-Datei im selben Ordner lässt sich nicht exklusiv anlegen (`O_CREAT \| O_EXCL \| O_NOFOLLOW`, Modus `0600`) oder nicht ganz schreiben. Danach setzt der Helfer Modus `0644` mit `fchmod` an der offenen Datei. Eigentümer ist er selbst; ein `fchown` braucht er nicht. |
 | H11 | `firmenvorgabe.fsync_fehlgeschlagen` | `fsync` der Temp-Datei scheitert. |
 | H11 | `firmenvorgabe.rename_fehlgeschlagen` | `rename` der Temp-Datei auf den Namen der Firmenvorgabe scheitert. |
 | H12 | `firmenvorgabe.ordner_fsync_fehlgeschlagen` | `fsync` des Ordners nach dem `rename` scheitert. Der Helfer schreibt die alten Bytes auf demselben Weg zurück (H11 und H12); danach ist die Datei byte-gleich. |
 | H12 | `firmenvorgabe.zustand_unklar` | H12 scheitert, und der Rückweg scheitert auch. Durch `rename` steht der alte oder der neue Inhalt ganz, nie ein Teil. |
 
+- **Stufen je Art (Nachtrag 16.12.2026, dritter Teil).** `Ersetzen`: H1 bis H12 mit H10a. `Beantragen`: H1 bis H10, dann H10b; der
+  Helfer schreibt nichts. `Bestaetigen`: H1 bis H8, H10c in der Reihenfolge der Tabelle, danach H10 mit dem Inhalt des Antrags, H11 und
+  H12; H9 und H10a gelten nicht. `Offene`: H1 bis H8. Wer H10c besteht, verbraucht den Antrag, auch wenn danach H10, H11 oder H12
+  scheitert.
 - In H11 entfernt der Helfer die Temp-Datei, bevor er antwortet. Die alte Datei berührt er dabei nicht.
 - H3 wiederholt der Helfer an den offenen Griffen (`fstat` von Ordner und Datei, Dateien relativ zum offenen Ordner mit
   `openat`). Ein Austausch zwischen Prüfung und Schreiben greift so nicht.
@@ -1143,8 +1318,21 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 - **Ladefehler (OPEN 25, geschlossen).** Ein Konto in `leseklassen`, das der Dienst beim Laden nicht zuordnen kann, ist ein Ladefehler
   der Firmenvorgabe, und es entsteht kein Tor. Der Helfer prüft Konten nicht auf ein Pseudonym; er kennt die Stelle nicht.
 - **Rest, den der Helfer nicht trennt (hergeleitet).** Jeder Prozess eines Admins außerhalb eines Laufs erreicht den Helfer und kann
-  `leseklassen` ersetzen, auch ohne Dienst. Er erzeugt dann keine Zeile nach Vertrag 5, nur die Zeile im Journal. Das ist dieselbe
-  Grenze wie eine weitergereichte Verbindung in DI-L11 Punkt 7.
+  `leseklassen` und `werte` verschärfen, auch ohne Dienst. Er erzeugt dann keine Zeile nach Vertrag 5, nur die Zeile im Journal. Das ist
+  dieselbe Grenze wie eine weitergereichte Verbindung in DI-L11 Punkt 7. Lockern kann er so nicht mehr (H10a, Nachtrag 16.12.2026).
+  Allein stellt er nur einen Antrag; wirksam wird er erst mit der Bestätigung eines anderen Admins (H10c, Nachtrag 16.12.2026, dritter
+  Teil). alt: „und kann `leseklassen` ersetzen, auch ohne Dienst.“
+- **Wer als Dienst gilt (Entscheid des Orchestrators, 16.12.2026; Nachtrag 16.12.2026).** Der Helfer erkennt den Dienst nur am
+  gemessenen Partner des Sockets (`SO_PEERCRED`): an der uid des Kontos des Dienstes, aus einer festen Angabe des Programms
+  (`Orte::dienst_uid`), nie aus der Anfrage. Liegt keine Angabe vor, gilt kein Partner als Dienst (fail closed). Befund (hergeleitet,
+  aus DI2 des Vertrags `dienst` und Entscheidung 4 im Vertrag `paket`): Der Dienst läuft unter dem Konto der Person und hat kein eigenes
+  Konto. Seine uid ist die uid eines Admins, und nichts, was der Helfer am Partner misst, trennt ihn von einem anderen Prozess dieses
+  Admins. Das ausgelieferte Programm hat darum keine Angabe (`Orte::fest`: `dienst_uid` `None`), und unter Linux lockert über den
+  Socket heute nur root. Root muss dafür in `admins` stehen (H5); sonst bleibt der IT die Änderung von Hand mit `sudo`. Der Dienst
+  schickt heute keine Lockerung, weil Stufe 2a jede ablehnt. Mit der Bestätigung durch einen zweiten Admin braucht er ein eigenes Konto
+  oder einen anderen Weg (OPEN 35 g). Entschieden (Entscheid des Orchestrators, 16.12.2026, zu OPEN 35 g): der andere Weg, die
+  Bestätigung als eigene Verbindung des zweiten Admins zum Helfer (Abschnitt 15.12.7). Der Dienst bekommt kein eigenes Konto, und
+  `Orte::fest` behält `dienst_uid` `None`.
 
 #### 15.12.4 Datei, Ordner und Rechte (Linux)
 
@@ -1253,6 +1441,18 @@ Fälle in `faelle-schreiben/<name>.json` mit `erwartet-schreiben/<name>.json`. D
 - `konten` steht für das System: Konto zu uid (`getpwnam_r`). `zuordnung` steht für die Stelle (Vertrag 9 Personenbezug): Konto zu
   Pseudonym. Konten sind Platzhalter der Form `konto-*`, uids Beispielzahlen.
 - `partner` ist die uid aus `SO_PEERCRED`, `null` heißt: nicht feststellbar.
+- `dienst` (Nachtrag 16.12.2026, nur wenn der Fall es braucht) ist die uid des Kontos des Dienstes für H10a; ohne das Feld gilt kein
+  Partner als Dienst. In `konten` hat nur das Konto `root` die uid 0.
+- `start_ms` (Nachtrag 16.12.2026, dritter Teil, nur wenn der Fall es braucht) ist der Start des Helfers in ms; er steht in jeder
+  Kennung eines Antrags. Ohne das Feld gilt 0. Eine `anfrage` kann zwei Felder mehr tragen: `zeit_ms`, die Uhr des Helfers für diesen
+  Schritt (ohne das Feld `start_ms`), und `konten`, die Konten des Systems nur für diesen Schritt (etwa ein Konto mit neuer uid). Die
+  offenen Anträge gelten über die Schritte eines Falls, wie im Speicher des laufenden Helfers.
+- Die Schritte, die `leseklassen` mit Erfolg oder bis zu einer späteren Stufe schreiben, verschärfen seit dem zweiten Teil des
+  Nachtrags 16.12.2026: Die neue Liste ist die alte ohne den Eintrag der Gruppe. Code und Ausgang jedes Schritts sind dieselben wie
+  vorher (gemessen: Vergleich der Erwartungen vor und nach dem Nachtrag, alle 43 Fälle gleich je Schritt). alt: die neue Liste hob eine
+  Klasse und nahm einen Leser auf, seit Stufe 2a und H10a eine Lockerung. Im Fall `schreiben-sperre-bis-neuladen` schreibt der letzte
+  Schritt darum die leere Liste statt der alten Liste; im Fall `socket-werte-erfolgreich` verschärfen alle Werte (alt: mit
+  `optionen.lokale_ca` `true` und einer Grenze des Efforts).
 - `firmenvorgabe`, `ordner` und `eltern` sind der Zustand als Eingabe: `art` (`datei`, `ordner` oder `verweis`), Eigentümer und Modus.
   `eltern` steht für jeden Elternordner bis `/`.
 - `schreiben` ist der Weg über die Ansicht und den Dienst, `anfrage` eine Anfrage direkt an den Socket, ohne Dienst. `neuladen` lädt
@@ -1262,11 +1462,14 @@ Fälle in `faelle-schreiben/<name>.json` mit `erwartet-schreiben/<name>.json`. D
   Bytes sind veraltet, H9), `helfer_weg` (Stufe 3) und `antwort_fehlt` (der Helfer ersetzt, aber die Antwort kommt nicht an).
 - Ergebnis je `schreiben`: `angenommen`, `code`, `zeile`, `datei` (Eigentümer, Modus, sha256 der Bytes und Inhalt danach),
   `unveraendert` (sha256 gleich wie vorher) und `temp_bleibt` (immer `false`). Die Bytes sind JSON mit sortierten Schlüsseln, Einzug 1
-  und einem Zeilenende. Ergebnis je `anfrage`: `antwort`, `datei`, `unveraendert`, `temp_bleibt`. Ergebnis je `neuladen`: `geladen`
+  und einem Zeilenende. Ergebnis je `anfrage`: `antwort` (in der Form ihrer Art, Abschnitt 15.12.2), `datei`, `unveraendert`,
+  `temp_bleibt`. Ergebnis je `neuladen`: `geladen`
   (sha256) und `gesperrt`. Ergebnis je `nachricht`: die Nachricht `Einstellungen` an diesen Partner (Abschnitt 15.13).
 - `pruefen.py` prüft: Paarung; die Zeile ohne Konto, mit dem Pseudonym des Partners; nach jedem Fehler dieselbe sha256 wie vorher
   (S12); keine ersetzte Datei für einen Partner, der in der gültigen Datei kein Admin ist (S11); keine Änderung außerhalb von
-  `leseklassen` und nach dem Ersetzen Eigentümer `werkbank-vorgabe` mit `0644` (S13); die Sperre nach `zustand_unklar`; ein Konto in
+  `leseklassen` und `werte` (alt: nur `leseklassen`) und nach dem Ersetzen Eigentümer `werkbank-vorgabe` mit `0644` (S13);
+  `firmenvorgabe.lockerung_nicht_befugt` nie für root, für das Konto des Dienstes oder über den Dienst (S15); Antrag, Liste und
+  Bestätigung nach S16 (Nachtrag 16.12.2026, dritter Teil); die Sperre nach `zustand_unklar`; ein Konto in
   einer Nachricht nur auf dem einen Weg (S10); je Code mindestens einen Fall, je Weg einen Fall und je Art des Betrachters eine
   Nachricht.
 
@@ -1295,11 +1498,31 @@ Fälle in `faelle-schreiben/<name>.json` mit `erwartet-schreiben/<name>.json`. D
 | `schreiben-antwort-fehlt` | Der Helfer ersetzt, die Antwort kommt nicht an: `firmenvorgabe.zustand_unklar`, Sperre. |
 | `schreiben-sperre-bis-neuladen` | Nach `zustand_unklar` lehnt der Dienst ab, ohne den Helfer; nach dem Neuladen gelingt die Änderung. |
 | `schreiben-nach-fehler-erfolgreich` | Nach einem gescheiterten `rename` gelingt der nächste Versuch eines anderen Admins. |
+| `schreiben-werte-erfolgreich` | Ein Admin verkürzt die Frist der Freigabe, ein anderer ergänzt die Sperrliste; beides verschärft und geht mit `werte` an den Helfer. |
+| `schreiben-werte-ungueltig` | Eine Frist von 0 ms und ein Schalter als Text: `ebenen.wert_ungueltig`, ohne den Helfer. |
+| `schreiben-lockerung-ein-admin` | Ein einziger Admin lockert: `ebenen.lockerung_ein_admin`, ohne den Helfer. |
+| `schreiben-lockerung-ohne-bestaetigung` | Zwei Admins, einer lockert: `ebenen.lockerung_ohne_bestaetigung`, ohne den Helfer. |
+| `schreiben-lockerung-leseklassen` | Zwei Admins; ein neuer Leser und eine höhere Klasse in `leseklassen`: `ebenen.lockerung_ohne_bestaetigung`, ohne den Helfer; die Verschärfung danach geht durch. Neu, Nachtrag 16.12.2026. |
+| `schreiben-lockerung-leseklassen-ein-admin` | Ein einziger Admin nimmt einen neuen Leser auf: `ebenen.lockerung_ein_admin`, ohne den Helfer; die Verschärfung danach geht durch. Neu, Nachtrag 16.12.2026. |
 | `socket-admin-erfolgreich` | Ein Prozess eines Admins ersetzt die Datei direkt über den Socket. |
 | `socket-nichtadmin` | Ein Nichtadmin direkt über den Socket: `firmenvorgabe.partner_nicht_admin`. |
 | `socket-partner-unbekannt` | Partner nicht feststellbar und uid ohne Konto: `firmenvorgabe.partner_unbekannt`. |
 | `socket-admin-nur-in-neuer-datei` | Ein Nutzer reicht eine Datei ein, die ihn als Admin nennt: `firmenvorgabe.partner_nicht_admin`. |
-| `socket-admins-geaendert` | Ein Admin ändert die Kontenliste oder fügt einen Schlüssel hinzu: `firmenvorgabe.ausser_leseklassen`. |
+| `socket-admins-geaendert` | Ein Admin ändert die Kontenliste: `firmenvorgabe.admins_geaendert`, auch mit gültigem `werte`; er fügt einen Schlüssel außerhalb von `leseklassen` und `werte` hinzu: `firmenvorgabe.ausser_leseklassen`. alt: beides `firmenvorgabe.ausser_leseklassen`. |
+| `socket-werte-erfolgreich` | Ein Prozess eines Admins ersetzt die Datei mit Werten in `werte`, die alle verschärfen; der Helfer prüft sie nach dem Katalog. |
+| `socket-werte-ungueltig` | Eine Frist von 0 ms, ein Schalter als Text, ein unbekannter Harness: `firmenvorgabe.wert_ungueltig`, die Datei bleibt byte-gleich. |
+| `socket-lockerung-admin-abgelehnt` | Ein Admin ohne Root lockert direkt über den Socket (neuer Leser, höhere Klasse, lokale CA, Eintrag einer Person geht, während eine Gruppe liest): `firmenvorgabe.lockerung_nicht_befugt`, die Datei bleibt byte-gleich; dieselben Schlüssel als Verschärfung gehen durch. Neu, Nachtrag 16.12.2026. |
+| `socket-lockerung-root` | root steht in der Kontenliste und lockert über den Socket; der Helfer ersetzt die Datei. Neu, Nachtrag 16.12.2026. |
+| `socket-lockerung-dienst` | Der Fall nennt das Konto des Dienstes (`dienst`); dessen Prozess lockert, ein Admin ohne Root vorher nicht. Neu, Nachtrag 16.12.2026. |
+| `socket-bestaetigung-erfolgreich` | Admin A beantragt einen neuen Leser, Admin B sieht den Antrag mit `Offene` und bestätigt ihn; erst dann ersetzt der Helfer die Datei. Neu, Nachtrag 16.12.2026, dritter Teil; ebenso die folgenden acht Fälle. |
+| `socket-bestaetigung-eigene` | A bestätigt den eigenen Antrag: `firmenvorgabe.eigene_bestaetigung`, die Datei bleibt byte-gleich und der Antrag offen; B bestätigt danach. |
+| `socket-bestaetigung-zweimal` | Nach der Bestätigung ergibt dieselbe Bestätigung `firmenvorgabe.antrag_unbekannt`, auch gegen die neue Datei und von A; eine nie vergebene Kennung ebenso. |
+| `socket-bestaetigung-abgelaufen` | Zum Ende der Frist `firmenvorgabe.antrag_abgelaufen` und eine leere Liste, danach `firmenvorgabe.antrag_unbekannt`; ein neuer Antrag geht 1 ms vor dem Ende durch. |
+| `socket-bestaetigung-hash-anders` | Eine andere sha256 der neuen Bytes oder eine andere Basis: `firmenvorgabe.antrag_anders`, der Antrag bleibt; mit den genauen Werten geht er durch. |
+| `socket-bestaetigung-veraltet` | B verschärft nach dem Antrag direkt: `firmenvorgabe.antrag_veraltet`, die Datei bleibt byte-gleich, der Antrag ist verworfen. |
+| `socket-bestaetigung-nichtadmin` | Ein Nutzer bestätigt: `firmenvorgabe.partner_nicht_admin` vor dem Lesen. Das Konto von A hat eine neue uid: `firmenvorgabe.antragsteller_nicht_admin`, der Antrag ist verworfen. |
+| `socket-antrag-ohne-lockerung` | Ein Antrag für eine Verschärfung: `firmenvorgabe.antrag_ohne_lockerung`; dieselbe Verschärfung geht als `Ersetzen` ohne Antrag. |
+| `socket-antraege-voll` | Zehn Admins, acht Anträge offen: `firmenvorgabe.antraege_voll` für den neunten; ein Admin ersetzt den eigenen Antrag, abgelaufene machen Platz. |
 | `socket-eingeschlossen` | Ein Prozess eines Admins in einem Lauf: `firmenvorgabe.partner_eingeschlossen`. |
 | `socket-anfrage-zu-gross` | `firmenvorgabe.anfrage_zu_gross`. |
 | `socket-anfrage-frist` | `firmenvorgabe.anfrage_frist`. |
@@ -1331,14 +1554,20 @@ Die Firmenvorgabe trägt die Werte der Ebene `firma` außer `leseklassen` im opt
 - **Ohne Feld** ändert sich nichts. Die Werte der Ebene `firma`, die der Aufrufer in `werte` an `stand` gibt, bleiben, wie sie sind.
 - **Stand.** `Firmenvorgabe::stand` legt jeden Schlüssel von `werte` in `stand.werte.firma`. Er ersetzt dort einen gegebenen Wert
   desselben Schlüssels; ein Schlüssel, den die Datei nicht nennt, bleibt. Danach setzt `stand` wie bisher `leseklassen`.
-- **Schreibweg.** Aus der Ansicht gibt es keinen. Der Helfer lehnt eine Änderung an `werte` mit `firmenvorgabe.ausser_leseklassen` ab
-  (H10). Im Pilot ändert die IT `werte` mit `sudo` (OPEN 32 c).
+- **Schreibweg (Nachtrag 16.12.2026, G3).** Der Dienst schreibt jeden Schlüssel von `werte` über den Helfer, wie `leseklassen`
+  (Abschnitt 15.12, Stufen 0 bis 4 mit 2a). Der Helfer nimmt eine Änderung an `leseklassen` und `werte` an und prüft jeden Wert von
+  `werte` nach dem Katalog (H10, `firmenvorgabe.wert_ungueltig`). Eine Änderung an `admins` lehnt er mit `firmenvorgabe.admins_geaendert`
+  ab, jeden anderen Schlüssel weiter mit `firmenvorgabe.ausser_leseklassen`. Eine Lockerung braucht einen zweiten Admin (Abschnitt
+  15.12.7); der Helfer nimmt sie nur von root und vom Konto des Dienstes an (H10a). Die IT ändert `werte` weiter mit `sudo` oder
+  `wb vorgabe`. alt: „Aus der Ansicht gibt es keinen. Der Helfer lehnt eine
+  Änderung an `werte` mit `firmenvorgabe.ausser_leseklassen` ab (H10). Im Pilot ändert die IT `werte` mit `sudo` (OPEN 32 c).“
 - **Zeile beim Laden.** Die Zeile für das Laden der Firmenvorgabe legt Vertrag 5, Abschnitt 6.10 fest (Arten `vorgabe.geladen` und
   `vorgabe.abgelehnt`; Nachtrag zu Vertrag 5, 04.12.2026); dieser Vertrag baut den Schreiber nicht. Der Dienst schreibt sie beim Start
   (Vertrag `dienst`, Nachtrag 04.12.2026, DI-P3).
 - **Folgen.** Der Dienst legt `werte` einer geprüften Firmenvorgabe in `stand.werte.firma`, auch ohne `lauf.stelle`. Ohne
-  `lauf.stelle` bleiben nur `admins` und `leseklassen` leer (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 3a). Offen ist im
-  Dienst, eine Änderung von `werte` durch die IT mit dem Neuladen zu sehen und den Vergleich nach Vertrag 2, OPEN 17, gegen diese Werte
+  `lauf.stelle` bleiben nur `admins` und `leseklassen` leer (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 3a). Nachtrag 16.12.2026: Der Dienst lädt nach seinem eigenen Schreiben
+  neu (Vertrag `dienst`, DI-E2 Punkt 3) und sieht dabei auch eine Änderung der IT. Offen ist im
+  Dienst, eine Änderung von `werte` durch die IT ohne eigenes Schreiben mit dem Neuladen zu sehen und den Vergleich nach Vertrag 2, OPEN 17, gegen diese Werte
   zu führen. alt: „Folgen (nicht in diesem Schritt). Der Dienst gibt heute leere `werte` an `stand` (`crates/dienst/src/ebenen.rs`).
   Die Werte der Datei erreichen den Stand damit schon. […]“ Der alte Satz galt nur mit `lauf.stelle`.
 
@@ -1380,6 +1609,120 @@ Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt;
 
 Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
 dass kein Ergebnis ein Konto nennt.
+
+#### 15.12.7 Lockerung braucht einen zweiten Admin (Entscheid des Orchestrators, 16.12.2026, G4; Nachtrag 16.12.2026)
+
+Eine Änderung von `leseklassen` oder eines Werts von `werte` aus der Ansicht, die die Ebene `firma` lockert, braucht einen zweiten
+Admin. Der Weg der IT über `sudo` oder `wb vorgabe` mit Systemrechten bleibt allein möglich; er geht nicht durch Stufe 2a. alt: „Eine
+Änderung eines Werts von `werte` aus der Ansicht“; `leseklassen` seit dem zweiten Teil des Nachtrags 16.12.2026 (OPEN 35 b).
+
+- **Entscheidung.** Die reine Funktion `katalog::lockert_firma(eintrag, alt, neu)` entscheidet je Feldart. `alt` ist der Wert der
+  Ebene `firma` im Stand vor der Änderung, `neu` der neue Wert; ein fehlender Wert und `null` stehen für die Vorgabe des Katalogs. Ein
+  gleicher Wert lockert nie. Was die Funktion nicht entscheiden kann, gilt als Lockerung (fail closed).
+
+  | Feldart, Schlüssel | Lockert, wenn |
+  |---|---|
+  | Schalter, die einschalten strenger macht: `kosten.mitschreiben`, `optionen.entwurfsmarkierung`, `optionen.inventar`, `export_tor.entwurf_sperrt` | der Wert auf `false` geht |
+  | Schalter, die einschalten lockert: `optionen.copilot_ohne_rueckfrage`, `optionen.herabstufen`, `optionen.lokale_ca`, `optionen.copilot_telemetrie` | der Wert auf `true` geht |
+  | Fristen `aufsicht.freigabefrist_ms`, `aufsicht.einloesefrist_ms` | der Wert größer wird |
+  | Klassenlisten `harnesses` und `modelle` (Schlüssel je Klasse) | eine Klasse von `alt` in `neu` fehlt, oder ein Eintrag einer Klasse erlaubt mehr |
+  | `gate.sperrliste` | ein Eintrag geht |
+  | `gate.mcp` | ein Server kommt dazu |
+  | `modellklassen` | ein Paar, eine Klasse kommt dazu, oder ein Eintrag geht |
+  | `kosten.budgets` | ein Budget fehlt, oder eine Grenze steigt |
+  | `leseklassen` (`katalog::leseklassen_lockert`, Nachtrag 16.12.2026) | ein Eintrag von `neu` steht nicht genau so in `alt` (ein neuer Leser oder eine andere Klasse), oder ein Eintrag einer Person aus `alt` fehlt in `neu`, während in `neu` eine Gruppe liest |
+  | jeder andere Schlüssel, etwa `optionen.copilot_eingeschraenktes_token`, `kosten.auswertung`, `kosten.preise`, `kosten.kunden`, `effort.grenzen` und die Pflege des Inventars | jede Änderung (unentscheidbar) |
+
+- **Stufe 2a im Dienst.** Nach Stufe 2 und vor Stufe 3 (Abschnitt 15.12.3). Nennt der Stand weniger als zwei Admins:
+  `ebenen.lockerung_ein_admin`; die Ansicht nennt dazu den Weg der IT. Sonst `ebenen.lockerung_ohne_bestaetigung`, solange die
+  Bestätigung nicht gebaut ist. Seit dem dritten Teil des Nachtrags ist sie im Helfer gebaut; der Dienst stellt den Antrag erst im
+  Folgeschritt (unten, „Weg über den Dienst“), bis dahin bleibt der zweite Code. Die Zeile heißt `regel.abgelehnt` mit dem Code; der Helfer wird nicht angesprochen, die Datei bleibt
+  byte-gleich. `leseklassen` geht seit dem zweiten Teil des Nachtrags durch Stufe 2a, mit Pseudonymen auf beiden Seiten. alt:
+  „`leseklassen` geht nicht durch Stufe 2a (OPEN 35).“
+- **Regel für `leseklassen` (Entscheid des Orchestrators, 16.12.2026, zu OPEN 35 b; Nachtrag 16.12.2026).** Eine höhere Klasse oder ein
+  neuer Leser ist eine Lockerung. Die Regel folgt der für Klassenlisten: Ein neues Element lockert, eines, das geht, verschärft. Element
+  ist hier ein Leser mit seiner Klasse. Zwei Abweichungen, beide begründet aus Abschnitt 15.11:
+  - Die Ordnung der Klassen und die Mitglieder der Gruppen stehen in der Firmendatei, die der Helfer nicht kennt. Jede andere Klasse
+    eines Lesers gilt darum als höher (fail closed), auch eine niedrigere. Der Helfer und der Dienst entscheiden so mit derselben
+    Funktion gleich.
+  - Der eigene Eintrag gilt vor den Gruppen, auch nach unten (F2). Fehlt er, liest die Person nach der höchsten Klasse ihrer Gruppen.
+    Ein Eintrag einer Person, der geht, lockert darum, sobald in `neu` eine Gruppe liest; ohne lesende Gruppe liest die Person nichts
+    mehr, und das verschärft. Ein Eintrag einer Gruppe, der geht, verschärft immer.
+- **Bestätigung am Helfer (Entscheid des Orchestrators, 16.12.2026, zu OPEN 35 g, Weg 2; gebaut, Nachtrag 16.12.2026, dritter
+  Teil).** Nach dem Muster des Antragswegs der Stelle (Vertrag 6, Fassung 2, Abschnitt 4.5), aber am Helfer statt im Dienst. alt:
+  „**Bestätigung (Form, nicht gebaut; OPEN 35).** Nach dem Muster des Antragswegs der Stelle (Vertrag 6, Abschnitt 4.5): Der erste Admin
+  stellt einen Antrag mit Schlüssel, altem und neuem Wert und Basis. Der Dienst hält ihn mit einer Kennung und einer Frist, ohne den
+  Helfer. Ein anderer Admin (anderes Pseudonym) bestätigt ihn mit der Kennung. Erst dann prüft der Dienst die Stufen 0a bis 2a neu, gegen
+  den dann gültigen Stand, und reicht die Datei an den Helfer. Die Zeile trägt `antrag` und `zweiter`. Ein abgelaufener Antrag, eine
+  geänderte Basis und eine Bestätigung durch denselben Admin lehnt der Dienst ab.“ Grund der Änderung: Der Dienst läuft unter dem Konto
+  der Person, und der Helfer könnte seine Bestätigung nicht von einem anderen Prozess dieses Admins trennen (Abschnitt 15.12.3, „Wer als
+  Dienst gilt“).
+  - **Ablauf.** (1) Admin A schickt `Beantragen` mit der ganzen neuen Datei und ihrer Basis (Abschnitt 15.12.2). Der Helfer prüft H1 bis
+    H10 wie für `Ersetzen` und dann H10b. Er schreibt nichts und antwortet mit Kennung, `neu` und `bis_ms`. (2) Admin B holt mit
+    `Offene` die offenen Anträge mit ihrem Inhalt. (3) B schickt über eine eigene Verbindung `Bestaetigen` mit Kennung, Basis und `neu`.
+    Der Helfer prüft H1 bis H8 und H10c, danach H10 mit dem Inhalt des Antrags, und ersetzt die Datei mit H11 und H12.
+  - **Was der Helfer misst.** Beide Partner misst er selbst am Socket (`SO_PEERCRED`), je Verbindung; die uid von A hält er mit dem
+    Antrag. Kein Feld einer Anfrage nennt eine Person. Die beiden uids sind verschieden (H10c), und beide sind uids eines Kontos der
+    Kontenliste der gültigen Datei: B in H5, bevor ein Byte gelesen ist, A in H10c. Auch B läuft nicht in einem Lauf (H2).
+  - **Wo der Antrag liegt.** Nur im Speicher des Helfers, nie in einer Datei und nie in der Firmenvorgabe. Gründe: (a) Der Helfer läuft
+    dauerhaft und bearbeitet eine Verbindung nach der anderen (Abschnitt 15.12.1); für eine Frist von 10 Minuten reicht der
+    Speicher. (b) Eine Datei mit `0600` im Ordner des Helfers bräuchte einen zweiten Namen dort und neue Fehlerfälle: Teilschreiben,
+    Austausch, ein Rest nach einem Absturz. Ein verlorener Antrag dagegen ist fail closed. (c) Die Firmenvorgabe bleibt `0644` und
+    nennt nie einen Antrag (G2). Folge: Ein Neustart oder ein Upgrade des Helfers verwirft jeden offenen Antrag, und A stellt ihn neu.
+  - **Kennung.** `an-<Start des Helfers in ms>-<laufende Nummer ab 1>`, wie `an-<laden_ms>-<n>` der Stelle. Der Start in der Kennung
+    verhindert, dass eine Kennung eines früheren Laufs wiederkommt. Die Kennung ist kein Geheimnis; die Bestätigung bindet über `basis`
+    und `neu` an genau diesen Inhalt.
+  - **Frist.** 600 000 ms ab dem Antrag, fest im Helfer (`antrag::FRIST_MS`). Das ist die Vorgabe von `antrag_frist_ms` des
+    Antragswegs der Stelle (`spec/stelle/fassung2/README.md`, Vorgabe 600 000); der Helfer liest die Einstellungen der Stelle nicht. Ein Antrag gilt,
+    solange die Uhr unter `bis_ms` steht; zu `bis_ms` selbst ist er abgelaufen, wie bei der Stelle. Die Uhr ist die Systemuhr in ms seit
+    1970 (`antrag::jetzt_ms`); eine Uhr vor 1970 lässt jeden Antrag sofort ablaufen (fail closed). Ein Test setzt die Uhr über eine Naht
+    (`helfer::bearbeiten_mit`, Parameter `uhr`).
+  - **Einmal und Verfall.** Ein Antrag wird höchstens einmal geschrieben. Er endet: (a) mit der ersten Bestätigung, die H10c besteht,
+    auch wenn danach H10, H11 oder H12 scheitert; (b) mit `firmenvorgabe.antrag_abgelaufen`, `firmenvorgabe.antrag_veraltet` und
+    `firmenvorgabe.antragsteller_nicht_admin`; (c) mit einem neuen Antrag desselben Admins, denn je Admin gibt es einen; (d) beim
+    nächsten `Beantragen`, wenn seine Frist abgelaufen ist oder seine Basis nicht mehr die Datei ist; (e) mit dem Ende des Helfers. Nach
+    `firmenvorgabe.eigene_bestaetigung` und `firmenvorgabe.antrag_anders` bleibt er offen. Höchstens 8 Anträge anderer Admins sind offen
+    (`antrag::ANTRAEGE_MAX`); das begrenzt den Speicher auf etwa 8 MiB (hergeleitet aus der Grenze von H6).
+  - **Codes.** H10b: `firmenvorgabe.antrag_ohne_lockerung`, `firmenvorgabe.antraege_voll`. H10c: `firmenvorgabe.antrag_unbekannt`,
+    `firmenvorgabe.antrag_abgelaufen`, `firmenvorgabe.eigene_bestaetigung`, `firmenvorgabe.antrag_anders` (die sha256 passt nicht),
+    `firmenvorgabe.antrag_veraltet` (die Basis ist veraltet), `firmenvorgabe.antragsteller_nicht_admin`. Ein bestätigender Partner, der
+    nicht in `admins` steht, bekommt `firmenvorgabe.partner_nicht_admin` aus H5, vor dem ersten Byte der Anfrage. Ein eigener Code für
+    ihn entsteht nicht, weil der Helfer die Art vor H5 nicht kennt.
+  - **Journal.** `werkbank-vorgabe: beantragt: <kennung>`, `werkbank-vorgabe: bestaetigt und ersetzt: <kennung>` und
+    `werkbank-vorgabe: offene`; jede Ablehnung wie bisher `werkbank-vorgabe: abgelehnt: <code>`. Kein Konto, keine uid, kein Inhalt. Das
+    Verfallen schreibt keine eigene Zeile (OPEN 35 j).
+  - **Grenze (gemessen ist nur eine uid).** Der echte Sockettest läuft mit einer uid. A und B sind dort derselbe Partner, und der Test
+    zeigt `firmenvorgabe.eigene_bestaetigung` über den gemessenen Partner. A und B mit zwei echten uids braucht eine Wegwerf-VM mit zwei Konten;
+    bis dahin prüfen die Tests diesen Weg über die Schicht des Tests (`Partner { uid }`).
+- **Weg über den Dienst (beschrieben, nicht gebaut; Folgeschritt mit the maintainers).** Der Dienst ändert dafür Stufe 2a und bekommt zwei
+  Ereignisse. Form der Ereignisse, der Nachrichten und der Zeilen legt der Folgeschritt in Vertrag `dienst`, Vertrag 3 und Vertrag 5 fest;
+  hier steht nur der Weg.
+  - **Stellen.** Lockert eine Änderung und nennt der Stand mindestens zwei Admins, schickt der Dienst statt der Ablehnung
+    `ebenen.lockerung_ohne_bestaetigung` die Anfrage `Beantragen`. Er baut die Datei wie in Stufe 4 und verbindet sich unter dem Konto
+    der Person; der Helfer misst so die uid von A. Die Ansicht bekommt Kennung und `bis_ms`. Vorschlag für die Zeile nach Vertrag 5: eine
+    Zeile mit `antrag` und dem Pseudonym von A, ohne Wert. Mit weniger als zwei Admins bleibt `ebenen.lockerung_ein_admin`.
+  - **Anzeigen.** Der Dienst eines Admins fragt `Offene`, wenn die Verwaltung aufgeht und nach jedem eigenen Schreiben. Er zeigt jeden
+    Antrag mit Schlüssel, altem und neuem Wert, berechnet aus `inhalt` gegen die gültige Datei, und mit dem Antragsteller. Ein Konto steht
+    dabei nur so, wie Abschnitt 15.13 es einem Admin erlaubt. Den eigenen Antrag zeigt er ohne Knopf zum Bestätigen und mit der Frist.
+  - **Bestätigen.** Ein Ereignis der Ansicht mit der Kennung. Der Dienst prüft die Stufen 0 bis 2 erneut gegen den dann gültigen Stand,
+    schickt `Bestaetigen` mit `basis` und `neu` aus `Offene` und gibt den Code der Antwort unverändert weiter. Nach der Antwort ohne Code
+    lädt er neu (Vertrag `dienst`, DI-E2 Punkt 3). Die Zeile trägt `antrag` und `zweiter`. Entscheiden tut der Helfer; die Prüfung im
+    Dienst ist nur die frühe Antwort an die Ansicht.
+- **Grenze beim Helfer (Entscheid des Orchestrators, 16.12.2026; Nachtrag 16.12.2026).** Der Helfer nimmt eine Lockerung nur von zwei
+  Partnern an: vom Dienst, der Stufe 2a geprüft hat, oder von root (uid 0). Erkannt wird das am Partner des Sockets, am Konto des Dienstes
+  oder an uid 0 (Abschnitt 15.12.3, „Wer als Dienst gilt“). Jeder andere Admin darf über den Socket nur verschärfen; eine Lockerung von
+  ihm lehnt der Helfer mit `firmenvorgabe.lockerung_nicht_befugt` ab (H10a). Grund: Sonst lockert ein einzelner Admin ohne Root am Dienst
+  vorbei, und G4 wäre wirkungslos. Unter Linux ist root der Weg der IT nach G4. alt: „**Rest (hergeleitet).** Der Helfer prüft keine
+  Lockerung. Ein Prozess eines Admins außerhalb eines Laufs kann über den Socket weiter allein lockern, wie beim Rest in Abschnitt
+  15.12.3.“
+- **Tests.** `rust/crates/regelebenen/tests/lockerung.rs`; die Fälle `schreiben-lockerung-*` und `socket-lockerung-*` in Abschnitt
+  15.12.5; im Helfer `tests/ablauf.rs` (`lockerung_nur_von_root_oder_dem_dienst`) und `tests/socket.rs`
+  (`lockerung_ueber_den_socket_nur_fuer_root_oder_den_dienst`, echter Socket mit gemessenem Partner); im Dienst
+  `eine_lockerung_von_leseklassen_ohne_zweiten_admin_ist_abgelehnt`. alt: ohne die Fälle `socket-lockerung-*` und die Tests von
+  Helfer und Dienst. Für die Bestätigung (Nachtrag 16.12.2026, dritter Teil): die Fälle `socket-bestaetigung-*`,
+  `socket-antrag-ohne-lockerung` und `socket-antraege-voll`; im Helfer `tests/bestaetigung.rs` (je Code ein Test mit Gegenprobe, die
+  Uhr über die Naht), `src/antrag.rs` (Frist, Kennung, Höchstzahl), `src/form.rs` (`form_der_arten`) und `tests/socket.rs`
+  (`antrag_und_eigene_bestaetigung_ueber_den_socket`, echter Socket mit einer uid).
 
 ### 15.13 Konto in der Ansicht der Admins (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 23)
 
@@ -2107,6 +2450,123 @@ hierher.
   `the_company_loosens_and_sorts`, `a_provider_below_narrows_a_model_above`, `a_model_below_takes_its_provider_above`,
   `an_invalid_value_is_an_error`, `an_invalid_value_below_narrows_every_pair_to_nothing` und `loosening_against_the_pair_above`;
   in `katalog.rs`: `modellklassen_zeile` und `modellklassen_formen`.
+
+### 15.21 Ansicht je Person (A162; Vorschlag, 16.12.2026)
+
+A162: Ob eine Person das App-Fenster, den Browser oder beide nutzt, ist eine Einstellung der Admins je Person. Beide Ansichten zeigen
+denselben Zustand (A118). Dieser Abschnitt legt Name, Werte, Wirkung, Fehlerfall und Prüfstellen fest. Er ist ein Vorschlag; offen sind
+OPEN 36 bis 38. Im Pilot gibt es nur das Fenster (A179), die Vorgabe `fenster` lässt den Pilotstand also unverändert.
+
+- **Name und Werte.** Das Feld `ansicht` der Firmenvorgabe, der Admin-Datei (Abschnitt 15.12). Die Werte sind `fenster`, `browser` und
+  `beide`. Form:
+
+  ```json
+  "ansicht": {"vorgabe": "fenster",
+              "eintraege": [{"ebene": "gruppe", "wer": "g-eins", "zugang": "beide"},
+                            {"ebene": "nutzer", "wer": "konto-beispiel", "zugang": "browser"}]}
+  ```
+
+  - `vorgabe` (optional): der Wert der Firma für jeden, den kein Eintrag nennt. Fehlt er, gilt `fenster`.
+  - `eintraege` (optional, 0 bis 4096): genau `ebene` (`gruppe` oder `nutzer`), `wer` und `zugang`. Bei `gruppe` ist `wer` der Schlüssel einer
+    Gruppe (Kennungsform), bei `nutzer` das Konto der Person (Form wie in `admins`); der Dienst ordnet es dem Pseudonym zu, wie bei
+    `leseklassen` (Abschnitt 15.2). Dasselbe Paar aus `ebene` und `wer` steht höchstens einmal.
+  - Jede andere Form ist ungültig: ein unbekannter Schlüssel, ein anderer Typ, ein Wert außer den drei (auch `Fenster`), `null`, eine andere
+    `ebene`, ein doppeltes Paar, mehr als 4096 Einträge. Ein ungültiges Feld ist kein Ladefehler der Firmenvorgabe (die Prüfung der Form
+    lässt weitere Schlüssel zu, `rust/crates/regelebenen/src/vorgabe.rs:215`; `vorgabe::laden` ändert sich nicht); es gilt der Fehlerfall unten. Ort und Rechte der Datei sind die von Abschnitt 15.12.4.
+- **Vorgabe `fenster` (H).** Grund 1: Der Pilot hat nur das Fenster (A179); mit der Vorgabe ändert sich nichts. Grund 2: Das Fenster hängt am
+  lokalen Weg mit gemessenem Partner (DI-L11 Punkt 4); ein Betrachter über `dienst.sock` hat keinen gemessenen Partner (DI2 Punkt 8, DI-L11
+  Punkt 7), und die Brücke kennt keine Person. Der Browser braucht also eine ausdrückliche Freigabe. Gegen die Vorgabe spricht nur, dass
+  die Vorführung mit dem Browser (M1) den Wert braucht; sie läuft mit `beide` oder `browser` für ihre Person.
+- **Wer sie setzt.** Nur ein Admin, durch Ändern der Firmenvorgabe (IT mit `sudo`; der Schreibhelfer nimmt nur `leseklassen`, Abschnitt
+  15.12). Die Person setzt sie nie: Das Feld ist kein Schlüssel des Katalogs, darum lehnt `setzen` es für jeden Betrachter mit
+  `ebenen.einstellung_unbekannt` ab, und `sicht` zeigt es nicht. Eine Angabe der Ansicht, der Startdatei oder der Umgebung ändert nichts.
+- **Wirksamer Wert.** Der Eintrag `nutzer` der Person gilt zuerst, auch nach unten. Danach gilt der Eintrag `gruppe` ihrer Gruppe
+  (`Stand::gruppe_des`), danach `vorgabe`. Die Herkunft ist `nutzer`, `gruppe <schluessel>` oder `firma`, wie in Abschnitt 15.5. Nennen
+  zwei Einträge dieselbe Person, gilt der strengere (`fenster` vor `browser` vor `beide`). Ein Konto ohne Pseudonym trifft niemanden.
+- **Fehlerfall: fail closed.** Fehlt die Person (kein Pseudonym, auch ein Pseudonym, das nicht die Form `^ps_[0-9a-f]{32}$` hat), gilt
+  `fenster` mit der Herkunft `person_fehlt`, auch bei `vorgabe` `beide`. Ist das Feld ungültig, gilt `fenster` für jeden mit der Herkunft
+  `ansicht_ungueltig`, auch für eine Person mit gültigem Eintrag. Grund: Eine kaputte oder unklare Einstellung darf den Weg ohne
+  gemessenen Partner nie öffnen; das Fenster ist die strengere Antwort und zugleich die Vorgabe.
+- **Wer prüft und wann.**
+
+  | Stelle | Wann | Eingabe |
+  |---|---|---|
+  | Brücke | bei jeder Anfrage nach Form, `Host`, `Origin`, Token, Methode und Route, also vor jeder Verbindung zum Dienst (Vertrag `bruecke`, Abschnitt 21) | der Schlüssel `ansicht_zugang` der Startdatei |
+  | Fenster | beim Start | noch keine (OPEN 38) |
+  | Dienst | beim Annehmen der Verbindung | noch nicht gebaut (OPEN 36, Empfehlung) |
+
+- **Ablehnung.** Zwei feste Codes mit je einem festen Satz für die Person:
+
+  | Abgelehnte Ansicht | Code | Satz |
+  |---|---|---|
+  | Browser | `ansicht.browser_nicht_zugelassen` | „Für Ihr Konto ist der Browser nicht freigegeben. Öffnen Sie die Werkbank als App-Fenster.“ |
+  | Fenster | `ansicht.fenster_nicht_zugelassen` | „Für Ihr Konto ist das App-Fenster nicht freigegeben. Öffnen Sie die Werkbank im Browser.“ |
+
+  Kein stiller Rückfall: Die Ablehnung öffnet keine Sitzung, schaltet nicht auf die andere Ansicht um und lässt keine Eingabe durch. Der Satz
+  nennt die andere Ansicht nur als Hinweis an die Person. Die Codes stehen in `regelebenen::ansicht` (`CODE_BROWSER`, `CODE_FENSTER`,
+  `TEXT_BROWSER`, `TEXT_FENSTER`); die Brücke trägt eine Kopie von Code und Satz für den Browser, weil sie das Crate nicht einbindet.
+- **Konsole.** `Wirksam::als_wert()` gibt `{"wert", "herkunft"}`: der wirksame Wert mit Herkunft (`firma`, `gruppe <schluessel>`, `nutzer`,
+  `person_fehlt` oder `ansicht_ungueltig`). Die Konsole der Admins zeigt die Wahl so für jede Person. Wo sie sie zeigt, ist OPEN 37.
+- **Funktion.** `regelebenen::ansicht` (reine Funktionen, keine Datei, kein Netz): `wirksam(inhalt, person, pseudonym) -> Wirksam`, mit
+  `inhalt` gleich `Firmenvorgabe::inhalt`, `person` gleich `Person {pseudonym, gruppe}` und `pseudonym` gleich der Zuordnung von Konto zu
+  Pseudonym; `pruefen(zugang, ansicht) -> Result<(), Ablehnung>`. `Zugang::erlaubt(Ansicht)` und `Zugang::aus_text` sind die Bausteine.
+- **Fälle für die Abnahme nach A162.** Ausgangslage: zwei Personen, Anna auf `fenster`, Bert auf `browser`, beide mit Eintrag `nutzer`.
+  Handlung: Beide melden sich an (Fenster und Browser). Erwartet: Anna kommt im Fenster hinein und im Browser nicht (403,
+  `ansicht.browser_nicht_zugelassen`); Bert kommt im Browser hinein und im Fenster nicht (`ansicht.fenster_nicht_zugelassen`); jede sieht nur
+  ihre Ansicht; die Konsole zeigt `fenster` und `browser` mit Herkunft `nutzer`. Heute geprüft sind die Bausteine einzeln (Tests unten); der Lauf
+  mit zwei echten Personen braucht OPEN 36 und 38.
+
+  | Fall (Test in `ansicht.rs`) | Inhalt |
+  |---|---|
+  | `without_a_field_the_default_is_the_window` | kein Feld, `null`, leeres Feld: `fenster`, Herkunft `firma` |
+  | `the_company_value_counts` | `vorgabe` gilt für jeden, den kein Eintrag nennt |
+  | `a_group_entry_beats_the_company_and_another_group_does_not_count` | Eintrag der Gruppe; fremde Gruppe und keine Gruppe zählen nicht |
+  | `a_person_entry_beats_the_group_in_both_directions` | Person lockert und Person verschärft gegenüber der Gruppe |
+  | `two_persons_see_only_their_own_choice` | Anna `fenster`, Bert `browser` (Abnahme nach A162) |
+  | `an_account_without_a_pseudonym_matches_nobody` | ein Konto, das das System nicht kennt, trifft niemanden |
+  | `two_entries_for_one_person_give_the_stricter` | zwei Konten mit demselben Pseudonym: der strengere Wert |
+  | `a_missing_person_gets_the_window` | keine Person und ein falsches Pseudonym: `fenster`, `person_fehlt`, auch bei `vorgabe` `beide` |
+  | `a_broken_field_gives_the_window_to_everybody` | 20 Formverletzungen einzeln: `fenster`, `ansicht_ungueltig`; 4096 Einträge gültig, 4097 nicht |
+  | `a_refusal_has_a_fixed_code_and_sentence` | die Werte, die vier erlaubten Paare und die zwei Ablehnungen mit Code und Satz |
+  | `the_console_shows_value_and_origin` | `{"wert", "herkunft"}` |
+  | `the_field_is_no_key_of_the_catalogue_and_nobody_sets_it` | `setzen` für Admin und Nutzer: `ebenen.einstellung_unbekannt`, Stand unverändert; `sicht` ohne Eintrag |
+  | `the_company_default_loads_with_the_field` | `vorgabe::laden` nimmt die Datei mit dem Feld an; ohne Datei gilt `fenster` |
+
+  Fälle der Brücke: Vertrag `bruecke`, Abschnitt 21. Der Python-Referenzbau mit JSON-Fällen (`bau-faelle.py`) und die Außentests des Crates
+  folgen, wenn OPEN 37 entschieden ist; bis dahin sind die Tests Einheitstests in `rust/crates/regelebenen/src/ansicht.rs`.
+- **Einstellungsdatei.** Die Wahl steht nicht in der Einstellungsdatei von Vertrag 2 (`rust/spec/einstellungen/README.md`). Der Lader
+  schreibt sie nicht, und das Crate `einstellungen` bleibt unverändert.
+
+### 15.22 Modellstufen und Wahl nach Preis (A29, A87; Entscheid des Orchestrators, 17.12.2026)
+
+Gebaut. Die Nummer 15.20 trägt die Datenklassen (A194) und 15.21 die Ansicht je Person; dieser Abschnitt hat darum die Nummer 15.22.
+
+A29: Zonen, Stufen und die Modelle je Stufe sind reine Einstellung der Firma; das Produkt enthält keinen festen Stufen- oder
+Modellnamen. A87: Der Preis wählt nur innerhalb der Stufe, nie eine Stufe tiefer; ein kostenfreies Modell derselben Stufe geht vor; die
+Option „Modellwahl nach Preis“ hat die Vorgabe „aus“. Die Regel der Wahl steht im Vertrag `modellwahl`, Abschnitt 12
+(`modellwahl::stufe::waehlen`). Dieser Abschnitt legt die zwei Schlüssel fest.
+
+- **`modellwahl.stufen`.** Bereich `admin`, Ebene nur `firma`, Richtung `nur_firma`, Vorgabe `[]`. Die Form steht in der Zeile von
+  Abschnitt 15.1:
+  `[{"name": "alpha", "eintraege": [{"route": "r-eins", "modell": "m1"}, {"route": "r-eins", "modell": "m2"}]}, {"name": "beta", "eintraege": [{"route": "r-eins", "modell": "m3"}]}]`.
+  Die Reihenfolge der Stufen ist ihre Rangfolge (die erste ist die höchste); die Reihenfolge der Paare ist die Reihenfolge der Wahl.
+  Ein Name von Stufe, Route und Modell ist ein Text der Firma. Das Programm kennt keinen davon. Der Katalog prüft nicht, ob eine
+  Route in der Einstellungsdatei steht (wie bei `kosten.preise`, Abschnitt 15.16); eine unbekannte Route macht ein Paar nur nicht
+  wählbar.
+- **`modellwahl.nach_preis`.** Bereich `admin`, Ebene nur `firma`, Richtung `nur_firma`, Vorgabe `false`. Ein Wert `true` lockert, wie
+  jeder Schalter ohne Eintrag in `STRENGER_AN` und `LOCKER_AN`: Jede Änderung auf der Firma gilt als Lockerung (Abschnitt 15.12.7).
+  Der Schalter ändert nur die Wahl innerhalb einer Stufe. Er ist als Lockerung geführt, weil die Richtung nicht entscheidbar ist
+  (fail closed; die Änderung braucht den zweiten Admin). Eine Vorgabe ist nie „an“ (entschieden zu A127, 19.11.2026; A87 nennt „aus“
+  selbst). Entscheid des decision 2026-12-17.
+- **Fehler.** Eine verletzte Zeile ist `ebenen.wert_ungueltig` mit dem Schlüssel (Stufe 7 von 15.4, derselbe Code wie bei den anderen
+  Schlüsseln). Ein eigener Code entsteht nicht. Gruppe und Nutzer sind `ebenen.ebene_gesperrt` (Stufe 5).
+- **Leser.** Der Dienst bei einem Worker-Start mit `modell` `stufe:<name>` (Vertrag `modellwahl`, Abschnitt 12.3). Er liest beide Schlüssel
+  und `kosten.preise` von der Ebene `firma`; ein Wert auf Gruppe oder Person zählt nie.
+- **Preis.** Ein Paar hat den Preis des Eintrags `routen[route]` mit `modell` in `kosten.preise`, byte-genau; ohne Eintrag hat es keinen
+  Preis. `kosten.mitschreiben` ändert daran nichts.
+- **Fälle.** `faelle-setzen/`: `modellwahl-stufen-admin-angenommen` (Setzen, Sicht, Rücknahme mit `null`, Vorgaben), `modellwahl-form-ungueltig` (jedes
+  Feld einzeln, dazu die Grenzen 16 Stufen und 16 Paare gültig und 17 ungültig) und `modellwahl-ebene-gesperrt` (Gruppe, Person, Nutzer ohne
+  Adminrecht). Die Sicht jedes anderen Falls trägt die zwei Schlüssel mit ihrer Vorgabe.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.

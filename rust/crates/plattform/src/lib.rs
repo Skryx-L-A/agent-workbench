@@ -13,6 +13,8 @@
 //! service frame and the pipe under Windows stand in [`sys`], whose submodule `windows` is the only place of the crate with
 //! `unsafe`; under other systems the program `wb-plattform` ends with exit code 69.
 
+#[cfg(test)]
+mod allein;
 pub mod antwort;
 pub mod einrichten;
 pub mod ereignis;

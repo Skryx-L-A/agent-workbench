@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-kopf-makro-fehlt
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | 370e85d8e44b538cc77bf5834236e2e62eeb103a1868bcc853f6ad4717151d37 | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026

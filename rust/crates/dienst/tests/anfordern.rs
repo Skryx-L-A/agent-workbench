@@ -1362,14 +1362,23 @@ fn ohne_zeile_bis_zur_frist_endet_der_worker_und_eine_spaete_zeile_aendert_nicht
     )
     .expect("s-1");
     warte_datei(&weg, "verbunden-s-2");
-    let verbunden = Instant::now();
     assert_eq!(
         warte_datei(&weg, "antworten-s-1"),
         b"abgelehnt start_frist\n"
     );
+    // The time between the two events, from the times the stand-ins wrote the files, not from the moment this test saw
+    // them: on a slow host the test saw `verbunden-s-2` late, and the answer looked early (macOS runner of the CI).
+    let geschrieben = |name: &str| {
+        std::fs::metadata(weg.0.join(name))
+            .and_then(|m| m.modified())
+            .expect("time of the file")
+    };
+    let abstand = geschrieben("antworten-s-1")
+        .duration_since(geschrieben("verbunden-s-2"))
+        .unwrap_or_default();
     assert!(
-        verbunden.elapsed() >= Duration::from_millis(1000),
-        "the answer came before the deadline"
+        abstand >= Duration::from_millis(1000),
+        "the answer came before the deadline: {abstand:?} after the connect"
     );
     // the service ends the worker: SIGHUP (the worker sends `laeuft` now), then SIGKILL after 1 s
     warte_datei(&weg, "hup-s-2");

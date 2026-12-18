@@ -660,15 +660,13 @@ const ORT: &str = "HALTER_PANIK_ORT";
 /// Should the run not return, a guard sets the stop after [`WARTE`], and the code is 0, which the parent reports as red.
 #[cfg(target_os = "linux")]
 fn kind_dienen(weg: &str) -> ! {
-    use std::os::unix::fs::MetadataExt;
-
     let ort = PathBuf::from(std::env::var_os(ORT).expect("folder of the socket"));
     let pfad = ort.join("halter.sock");
     let hoerer = std::os::unix::net::UnixListener::bind(&pfad).expect("bind");
     hoerer.set_nonblocking(true).expect("non-blocking");
     let ordner: std::os::fd::OwnedFd = std::fs::File::open(&ort).expect("folder").into();
-    let m = std::fs::symlink_metadata(&pfad).expect("stat of the socket");
-    let sockweg = halter::start::Socketweg::neu(ordner, (m.dev(), m.ino()));
+    let id = halter::start::socket_kennzeichnen(&ordner).expect("tag of the socket");
+    let sockweg = halter::start::Socketweg::neu(ordner, id);
     let halt = Arc::new(AtomicBool::new(false));
     let ende = Arc::new(pipe::Haltende::neu(Arc::<AtomicBool>::clone(&halt)));
     if weg == "haupt-socket" {

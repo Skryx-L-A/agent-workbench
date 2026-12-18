@@ -1,0 +1,67 @@
+{
+ "andere_uids": [
+  0,
+  70,
+  470,
+  501
+ ],
+ "beschreibung": "ein anderes Konto traegt dieselbe uid",
+ "form": "start",
+ "gruppen": {
+  "_wbhalter": {
+   "gid": 470,
+   "mitglieder": []
+  },
+  "_wbnutzer": {
+   "gid": 471,
+   "mitglieder": [
+    "p1"
+   ]
+  },
+  "admin": {
+   "gid": 80,
+   "mitglieder": [
+    "root",
+    "verwalter"
+   ]
+  },
+  "wheel": {
+   "gid": 0,
+   "mitglieder": [
+    "root"
+   ]
+  }
+ },
+ "konten": [
+  501
+ ],
+ "konto": {
+  "IsHidden": [
+   "1"
+  ],
+  "NFSHomeDirectory": [
+   "/var/empty"
+  ],
+  "Password": [
+   "*"
+  ],
+  "PrimaryGroupID": [
+   "470"
+  ],
+  "RecordName": [
+   "_wbhalter"
+  ],
+  "UniqueID": [
+   "470"
+  ],
+  "UserShell": [
+   "/usr/bin/false"
+  ]
+ },
+ "prozess": {
+  "egid": 470,
+  "euid": 470,
+  "gruppen": [],
+  "ruid": 470
+ }
+}

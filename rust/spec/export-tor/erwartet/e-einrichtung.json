@@ -34,14 +34,32 @@
    "rc": 1,
    "entscheidung": "abgelehnt",
    "code": "et.hookpfad_falsch",
-   "funde": []
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath fehlt in der config des Git-Ordners; einrichtung-umstellen ausfuehren\n"
   },
   {
    "name": "pfad-git-hooks",
    "rc": 1,
    "entscheidung": "abgelehnt",
    "code": "et.hookpfad_falsch",
-   "funde": []
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath in der config des Git-Ordners zeigt nicht auf den Hookordner\n"
+  },
+  {
+   "name": "pfad-person-falsch",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath in der config des Git-Ordners zeigt nicht auf den Hookordner\n"
+  },
+  {
+   "name": "pfad-falsch-vor-richtig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath in der config des Git-Ordners zeigt nicht auf den Hookordner\n"
   },
   {
    "name": "pfad-ueber-link",
@@ -49,6 +67,152 @@
    "entscheidung": "erlaubt",
    "code": null,
    "funde": []
+  },
+  {
+   "name": "pfad-in-config-worktree",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath steht in einer config.worktree; entfernen\n"
+  },
+  {
+   "name": "pfad-in-worktree",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath steht in einer config.worktree; entfernen\n"
+  },
+  {
+   "name": "include-if",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners bindet eine andere Datei ein\n"
+  },
+  {
+   "name": "rerere-an",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "git-ordner-nackt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "verknuepfter-worktree",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "config-erweiterung-an",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hookpfad-in-config-worktree",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath fehlt in der config des Git-Ordners; einrichtung-umstellen ausfuehren\n"
+  },
+  {
+   "name": "hookpfad-zweimal",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath steht in einer config.worktree; entfernen\n"
+  },
+  {
+   "name": "worktree-config-aus",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\ncore.hooksPath fehlt in der config des Git-Ordners; einrichtung-umstellen ausfuehren\n"
+  },
+  {
+   "name": "includeif-in-config-worktree",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig.worktree bindet eine andere Datei ein oder ist nicht lesbar\n"
+  },
+  {
+   "name": "git-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "funde": []
+  },
+  {
+   "name": "git-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hook_fehlt",
+   "funde": []
+  },
+  {
+   "name": "config-include",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners bindet eine andere Datei ein\n"
+  },
+  {
+   "name": "config-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners ist fuer andere schreibbar\n"
+  },
+  {
+   "name": "git-ordner-umgelenkt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\n.git gehoert zu keinem Git-Ordner dieses Worktrees\n"
+  },
+  {
+   "name": "worktree-include",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig.worktree bindet eine andere Datei ein oder ist nicht lesbar\n"
+  },
+  {
+   "name": "git-ordner-leer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners ist keine Datei\n"
+  },
+  {
+   "name": "git-datei-gelenkt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\n.git gehoert zu keinem Git-Ordner dieses Worktrees\n"
   }
  ],
  "gemessen": [

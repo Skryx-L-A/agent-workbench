@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 use formate::kette::NULL_HASH;
 use serde_json::Value;
-use stelle::{Aufrufer, Ereignis, PrueferH1, Vorgang, Zustand, entscheide, laden};
+use stelle::{
+    Aufrufer, Ereignis, Ergebnis, PrueferH1, Vorgang, Zustand, entscheide, entscheide_mit, laden,
+};
 
 fn ordner() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/stelle/faelle")
@@ -135,6 +137,22 @@ struct Zahl {
     ladefehler: usize,
 }
 
+/// Addendum 17.12.2026 (M3): the same step in place gives the same answer, lines and state as `entscheide`, and its way back
+/// gives the state before the step.
+fn im_zustand(wo: &str, z: &Zustand, ereignis: &Ereignis, jetzt: i64, r: &Ergebnis, vorher: &str) {
+    let mut im = z.clone();
+    let s = entscheide_mit(&mut im, ereignis, jetzt);
+    assert_eq!(s.antwort.json(), r.antwort.json(), "{wo}: answer in place");
+    assert_eq!(
+        s.zeilen_texte(vorher).ok(),
+        r.zeilen_texte(vorher).ok(),
+        "{wo}: lines in place"
+    );
+    assert_eq!(im.abbild(), r.zustand.abbild(), "{wo}: state in place");
+    s.rueckweg.zuruecknehmen(&mut im);
+    assert_eq!(im.abbild(), z.abbild(), "{wo}: way back");
+}
+
 fn fall_pruefen(name: &str, fall: &Value, zahl: &mut Zahl) {
     let laden_ms = fall["laden_ms"].as_i64().expect("laden_ms");
     if let Some(erwartet) = fall.get("erwartet_laden") {
@@ -181,6 +199,7 @@ fn fall_pruefen(name: &str, fall: &Value, zahl: &mut Zahl) {
             vorher_abbild,
             "{wo}: entscheide changed the given state"
         );
+        im_zustand(&wo, &z, &ereignis, jetzt, &r, &vorher);
         let erwartet = &schritt["erwartet"];
         assert_eq!(r.antwort.json(), erwartet["antwort"], "{wo}: answer");
         assert_eq!(

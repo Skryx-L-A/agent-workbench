@@ -1,0 +1,12 @@
+{
+  "stand": "1111111111111111111111111111111111111111",
+  "aussentests": "kennung\tergebnis\tlauf\tbeleg\tcommit\n",
+  "alte_namen": [
+    "alt-werkzeug",
+    "alt_helfer",
+    "alt_helfer.py"
+  ],
+  "unterlagen": {
+    "konzept.md": "**Schutz [A02]:** gut.\n"
+  }
+}

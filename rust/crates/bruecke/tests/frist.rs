@@ -69,6 +69,7 @@ impl Stand {
             lese_frist: LESE_FRIST,
             verbindungen_max: 64,
             start_kennungen_max: 256,
+            browser_erlaubt: true,
         };
         let stumm: Protokoll = Arc::new(|_: &str| {});
         let b: Bruecke = bruecke::starten(cfg, stumm).expect("the bridge starts");

@@ -1,4 +1,4 @@
-//! Reads a start: stages 1 to 13 of contract 1 with the stages 4a, 9a, 11a, 11b, 13a, 13b and 13c of version 2, for the
+//! Reads a start: stages 1 to 13 of contract 1 with the stages 4a, 9a, 11a, 11b, 12a, 13a, 13b and 13c of version 2, for the
 //! request and for the start file.
 //!
 //! As in the settings reader, every check records its violation and the lowest stage wins.
@@ -7,7 +7,7 @@ use einstellungen::json::{self, Wert, feld};
 use winpfad::ist_windows_pfad;
 
 use crate::form::{Felder, harness_art, ist_marker_liste};
-use crate::{EFFORT_WEGLASSEN, Fehler, Marker, Startanfrage, Startdatei};
+use crate::{EFFORT_WEGLASSEN, Fehler, GitAngaben, Marker, Startanfrage, Startdatei};
 
 const GROESSE_MAX: usize = 4096;
 const ORDNER_MAX: usize = 1024;
@@ -44,7 +44,7 @@ const ANFRAGE_2: [&str; 10] = [
     "name",
     "berater",
 ];
-const DATEI_2: [&str; 13] = [
+const DATEI_2: [&str; 14] = [
     "fassung",
     "sitzung",
     "harness",
@@ -58,8 +58,11 @@ const DATEI_2: [&str; 13] = [
     "name",
     "fortsetzung_von",
     "berater",
+    "git",
 ];
 const MARKER: [&str; 2] = ["liste", "ordner"];
+const GIT: [&str; 3] = ["repo", "name", "grundzweig"];
+const AGENTENNAME_MAX: usize = 64;
 const NAME_MAX: usize = 64;
 /// The one harness whose start may leave out the model (contract 1, "copilot ohne Modell") or the effort ("Effort weglassen").
 const COPILOT_OHNE_MODELL: &str = "copilot";
@@ -134,6 +137,7 @@ pub fn lesen_datei_nach(bytes: &[u8], pfadform: Pfadform) -> Result<Startdatei, 
         felder: roh.felder,
         marker: roh.marker,
         fortsetzung_von: roh.fortsetzung_von,
+        git: roh.git,
     })
 }
 
@@ -143,6 +147,7 @@ struct Roh {
     felder: Felder,
     marker: Option<Marker>,
     fortsetzung_von: Option<String>,
+    git: Option<GitAngaben>,
 }
 
 fn lesen(bytes: &[u8], datei: bool, pfadform: Pfadform) -> Result<Roh, Fehler> {
@@ -224,12 +229,14 @@ fn formlesen(
     let arbeitsordner = ordner(felder, pfadform, befund).unwrap_or_default();
     let marker = if datei { marker(felder, befund) } else { None };
     let mut fortsetzung_von = None;
+    let mut git = None;
     let mut effort = None;
     let mut name = None;
     let mut berater = None;
     if zwei {
         if datei {
             fortsetzung_von = fortsetzung(felder, &sitzung, befund);
+            git = git_lesen(felder, pfadform, befund);
         }
         name = text_oder_null(felder, "name", befund);
         if name.as_deref().is_some_and(|n| !ist_name(n)) {
@@ -251,6 +258,7 @@ fn formlesen(
         marker,
         sitzung,
         fortsetzung_von,
+        git,
         felder: Felder {
             fassung: if zwei { 2 } else { 1 },
             harness: harness.to_owned(),
@@ -484,6 +492,64 @@ fn marker(felder: &[(String, Wert)], befund: &mut Befund) -> Option<Marker> {
     Some(Marker { liste, ordner })
 }
 
+/// The optional object `git` of a start file of version 2: stages 5 to 7 and 12a. `repo` follows the path rule of the system
+/// that reads the start, like `arbeitsordner`.
+fn git_lesen(
+    felder: &[(String, Wert)],
+    pfadform: Pfadform,
+    befund: &mut Befund,
+) -> Option<GitAngaben> {
+    let Wert::Objekt(objekt) = feld(felder, "git")? else {
+        befund.melde(Fehler::TypFalsch);
+        return None;
+    };
+    if objekt.iter().any(|(name, _)| !GIT.contains(&name.as_str())) {
+        befund.melde(Fehler::SchluesselUnbekannt);
+    }
+    // all three are read, so that the lowest stage wins
+    let repo = text(objekt, "repo", befund);
+    let name = text(objekt, "name", befund);
+    let grundzweig = text(objekt, "grundzweig", befund);
+    let angaben = GitAngaben {
+        repo: repo?.to_owned(),
+        name: name?.to_owned(),
+        grundzweig: grundzweig?.to_owned(),
+    };
+    if !pfadform.ist_ordner(&angaben.repo)
+        || !ist_agentenname(&angaben.name)
+        || !ist_zweig(&angaben.grundzweig)
+    {
+        befund.melde(Fehler::GitForm);
+    }
+    Some(angaben)
+}
+
+/// `[a-z0-9][a-z0-9-]{0,63}`.
+fn ist_agentenname(text: &str) -> bool {
+    (1..=AGENTENNAME_MAX).contains(&text.len())
+        && !text.starts_with('-')
+        && text
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+}
+
+/// A name of a branch as `git check-ref-format --branch` takes it, judged without git: no part is empty, begins with `.` or ends
+/// with `.lock`; no `..`, no `@{`, no space and none of `~^:?*[\\`; no `-` at the start and no `.` at the end. `HEAD` is no
+/// branch. Stricter than git, every control character is refused, also U+0080 to U+009F.
+fn ist_zweig(text: &str) -> bool {
+    text != "HEAD"
+        && !text.starts_with('-')
+        && !text.ends_with('.')
+        && !text.contains("..")
+        && !text.contains("@{")
+        && !text.chars().any(|c| {
+            ist_steuerzeichen(c) || matches!(c, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        })
+        && text
+            .split('/')
+            .all(|t| !t.is_empty() && !t.starts_with('.') && t.strip_suffix(".lock").is_none())
+}
+
 /// One to 128 characters of `A-Z a-z 0-9 . _ : / @ + -`, no space, no option.
 fn ist_modell(text: &str) -> bool {
     (1..=MODELL_MAX).contains(&text.len())
@@ -513,7 +579,61 @@ fn ist_steuerzeichen(zeichen: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ist_effort, ist_modell, ist_name, ist_ordner, ist_steuerzeichen};
+    use super::{
+        ist_agentenname, ist_effort, ist_modell, ist_name, ist_ordner, ist_steuerzeichen, ist_zweig,
+    };
+
+    #[test]
+    fn names_of_agents_are_one_plain_segment() {
+        let lang = "a".repeat(64);
+        for gut in ["a", "0", "a-", "agent-1", lang.as_str()] {
+            assert!(ist_agentenname(gut), "{gut:?}");
+        }
+        let zu_lang = "a".repeat(65);
+        for falsch in [
+            "",
+            "-a",
+            "A",
+            "a.b",
+            "a/b",
+            "a_b",
+            "a b",
+            "\u{e4}",
+            zu_lang.as_str(),
+        ] {
+            assert!(!ist_agentenname(falsch), "{falsch:?}");
+        }
+    }
+
+    // the answers of `git check-ref-format --branch`, apart from U+0085, which git takes
+    #[test]
+    fn branches_follow_the_rule_of_git() {
+        for gut in [
+            "main",
+            "a/b",
+            "a.b",
+            "a@b",
+            "@",
+            "@a",
+            "a-",
+            "a.lock.b",
+            "lock",
+            "head",
+            "a/HEAD",
+            "a{b",
+            "a]",
+            "\u{fc}ber",
+        ] {
+            assert!(ist_zweig(gut), "{gut:?}");
+        }
+        for falsch in [
+            "", "-a", "HEAD", "a..b", "a.", ".a", "a/.b", "a.lock", "a.lock/b", "/a", "a/", "a//b",
+            "a b", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b", "a@{1}", "@{-1}", "a\nb",
+            "a\u{7f}", "a\u{85}",
+        ] {
+            assert!(!ist_zweig(falsch), "{falsch:?}");
+        }
+    }
 
     #[test]
     fn names_follow_the_name_rule() {

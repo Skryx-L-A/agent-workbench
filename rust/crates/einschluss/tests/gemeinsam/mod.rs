@@ -332,7 +332,35 @@ impl Welt {
             marke_vorlader: None,
             git: None,
             system: System::vom_host().expect("host system"),
+            zelle_verboten: Vec::new(),
         }
+    }
+
+    /// The arguments of the profile of `b` with the program `zelle` as its tool cell. The list of the forbidden places, which
+    /// the starter lays on a descriptor, is a file of the world with the same text, so no descriptor is handed over.
+    #[cfg(target_os = "linux")]
+    pub fn zelle_argumente(&self, b: &Beschreibung, zelle: &Path) -> Vec<String> {
+        use einschluss::{profil_zelle, zelle::ZELLE_VERBOTEN};
+        use std::os::unix::fs::MetadataExt;
+        let args = Profil::bauen(b)
+            .expect("the profile builds")
+            .mit_zelle(zelle)
+            .argumente();
+        if b.zelle_verboten.is_empty() {
+            return args;
+        }
+        let liste = self.wurzel.join("verboten");
+        let text = profil_zelle::liste_text(&profil_zelle::beschreibung_orte(b), |p| {
+            fs::symlink_metadata(p).ok().map(|m| (m.dev(), m.ino()))
+        })
+        .expect("list");
+        fs::write(&liste, text).expect("list file");
+        let fd = profil_zelle::ZELLE_FD.to_string();
+        ersetzt(
+            &args,
+            &["--perms", "0644", "--ro-bind-data", &fd, ZELLE_VERBOTEN],
+            &["--ro-bind", &liste.to_string_lossy(), ZELLE_VERBOTEN],
+        )
     }
 
     pub fn profil(&self) -> Profil {
@@ -505,40 +533,25 @@ pub fn skript_schreiben(ziel: &Path, text: &str) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the git folder of a linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees")
+// the repository of the agent (contract 1, "Eigener Git-Ordner des Agenten")
 
 /// The line the stand-in hook `pre-commit` writes to standard error each time it runs.
 pub const HOOK_COMMIT: &str = "HOOK-PRE-COMMIT-LIEF";
 /// The line the stand-in hook `pre-push` writes to standard error each time it runs.
 pub const HOOK_PUSH: &str = "HOOK-PRE-PUSH-LIEF";
-/// The name of the admin folder of the working folder below `<git>/worktrees` (git names it after the working folder).
-pub const GIT_NAME: &str = "arbeit";
+/// The anchor of the agent in the repository of the person.
+pub const ANKER: &str = "refs/agenten/arbeit/basis";
 
-/// The name of the linked worktree of the human below `<git>/worktrees`.
-pub const MENSCH_NAME: &str = "mensch";
-
-/// The fixed bytes of `<admin folder>/config.worktree` that the start writes: the hook path of the session, and `gc`
-/// without the expiry of reflogs and `repack` without `update-server-info`. Without the last two `gc` writes an error
-/// line for each worktree of the human and `repack` one for `info/refs` (both bound read-only; measured).
-pub fn sitzungs_konfig(hookordner: &Path) -> String {
-    format!(
-        "[core]\n\thooksPath = {}\n[gc]\n\treflogExpire = never\n\treflogExpireUnreachable = never\n[repack]\n\tupdateServerInfo = false\n",
-        hookordner.display()
-    )
-}
-
-/// A bare common git folder with a linked worktree of the human and one of the agent in the throw-away world, laid out
-/// as the start wants it.
+/// The repository of the person and the one of the agent in the throw-away world, laid out as the start lays them out.
 pub struct GitWelt {
-    /// The linked worktree of the human: never bound into the enclosure.
-    pub mensch: PathBuf,
-    /// The bare common git folder `<root>/repo.git`; `core.bare=true` stands in its `config.worktree`.
+    /// The work tree of the person, mostly `<root>/person`: never bound into the enclosure.
+    pub person: PathBuf,
+    /// The git folder of the person, `.git` in the work tree.
     pub git: PathBuf,
-    /// The admin folder of the working folder, `<git>/worktrees/arbeit`.
-    pub verwaltung: PathBuf,
-    /// The folder of the stand-in hooks: a program folder of the description, named by `core.hooksPath`.
+    /// The folder of the stand-in hooks: a program folder of the description, named by `core.hooksPath` in the environment
+    /// of the session and in the `config` of the person.
     pub hooks: PathBuf,
-    /// The stand-in server: a bare repository, the remote `origin`.
+    /// The stand-in server: a bare repository.
     pub ziel: PathBuf,
 }
 
@@ -555,6 +568,7 @@ pub fn git_aussen(ordner: &Path, args: &[&str]) -> String {
         .env("LANG", "C")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("WB_TEST_ERLAUBT", "1")
         .output()
         .expect("git of the host starts");
     assert!(
@@ -567,13 +581,15 @@ pub fn git_aussen(ordner: &Path, args: &[&str]) -> String {
 }
 
 impl Welt {
-    /// Makes the working folder of the world the linked worktree `arbeit` (branch `agent`) of the bare git folder
-    /// `<root>/repo.git`, beside the linked worktree `<root>/mensch` of the human (branch `main`); the remote `origin` is
-    /// the bare `<root>/ziel.git`. As the start wants it: `core.bare=true` in `<git>/config.worktree` and not in
-    /// `<git>/config` (with `extensions.worktreeConfig` the shared file holds for every worktree), the keys of the session
-    /// in `<git>/config`, the fixed bytes of [`sitzungs_konfig`] in the admin folder, and `hooks`, `info` and `modules`
-    /// as folders. The two stand-in hooks write their line and refuse unless `WB_TEST_ERLAUBT=1`.
+    /// Makes the working folder of the world the repository of an agent: a shared clone of the branch `feature` of
+    /// `<root>/person`, with the anchor [`ANKER`] there and the identity in the `config` of the clone. The person is on `main`;
+    /// `feature` has one commit of its own. The two stand-in hooks write their line and refuse unless `WB_TEST_ERLAUBT=1`.
     pub fn git_anlegen(&self) -> GitWelt {
+        self.git_anlegen_in(self.wurzel.join("person"))
+    }
+
+    /// [`Welt::git_anlegen`] with the repository of the person at `person`, whose folder above exists.
+    pub fn git_anlegen_in(&self, person: PathBuf) -> GitWelt {
         let w = &self.wurzel;
         fs::remove_dir_all(&self.arbeit).expect("the plain working folder goes");
         let hooks = ordner(&w.join("hooks"), 0o755);
@@ -585,87 +601,62 @@ impl Welt {
                 ),
             );
         }
-        let saat = w.join("saat");
-        let git = w.join("repo.git");
         let ziel = w.join("ziel.git");
-        let mensch = w.join(MENSCH_NAME);
         let text = |p: &Path| p.to_string_lossy().into_owned();
-        git_aussen(w, &["init", "-q", "-b", "main", &text(&saat)]);
-        fs::write(saat.join("a"), "a\n").expect("file");
-        git_aussen(&saat, &["add", "a"]);
-        git_aussen(
-            &saat,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t",
-                "commit",
-                "-q",
-                "-m",
-                "init",
-            ],
-        );
-        git_aussen(w, &["init", "-q", "--bare", &text(&ziel)]);
-        git_aussen(&saat, &["push", "-q", &text(&ziel), "main"]);
-        git_aussen(w, &["clone", "-q", "--bare", &text(&ziel), &text(&git)]);
-        fs::remove_dir_all(&saat).expect("the seed goes");
+        git_aussen(w, &["init", "-q", "-b", "main", &text(&person)]);
         for (schluessel, wert) in [
             ("user.name", "t"),
             ("user.email", "t"),
-            ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
-            ("extensions.worktreeConfig", "true"),
-            ("branch.autoSetupMerge", "false"),
-            ("push.default", "current"),
-            ("push.autoSetupRemote", "false"),
+            ("core.hooksPath", text(&hooks).as_str()),
+            ("werkbank.agentenrefs", "erlaubt"),
         ] {
-            git_aussen(&git, &["config", schluessel, wert]);
+            git_aussen(&person, &["config", schluessel, wert]);
         }
-        git_aussen(&git, &["config", "--unset", "core.bare"]);
-        fs::write(git.join("config.worktree"), "[core]\n\tbare = true\n")
-            .expect("configuration of the bare folder");
-        git_aussen(&git, &["fetch", "-q", "origin"]);
-        git_aussen(&git, &["worktree", "add", "-q", &text(&mensch), "main"]);
+        for (zweig, datei) in [("main", "a"), ("feature", "b")] {
+            if zweig != "main" {
+                git_aussen(&person, &["checkout", "-q", "-b", zweig]);
+            }
+            fs::write(person.join(datei), format!("{datei}\n")).expect("file");
+            git_aussen(&person, &["add", datei]);
+            git_aussen(&person, &["commit", "-q", "-m", datei]);
+        }
+        git_aussen(&person, &["checkout", "-q", "main"]);
+        git_aussen(&person, &["update-ref", ANKER, "refs/heads/feature", ""]);
+        git_aussen(w, &["init", "-q", "--bare", &text(&ziel)]);
+        let git = person.join(".git");
         git_aussen(
-            &git,
+            w,
             &[
-                "worktree",
-                "add",
+                "clone",
                 "-q",
-                &text(&self.arbeit),
+                "--shared",
+                "--single-branch",
+                "--no-tags",
                 "-b",
-                "agent",
-                "main",
+                "feature",
+                &text(&git),
+                &text(&self.arbeit),
             ],
         );
-        git_aussen(&git, &["config", "branch.agent.remote", "origin"]);
-        git_aussen(&git, &["config", "branch.agent.merge", "refs/heads/main"]);
-        git_aussen(&git, &["config", "branch.main.remote", "origin"]);
-        git_aussen(&git, &["config", "branch.main.merge", "refs/heads/main"]);
-        let verwaltung = git.join("worktrees").join(GIT_NAME);
-        fs::write(verwaltung.join("config.worktree"), sitzungs_konfig(&hooks))
-            .expect("configuration of the worktree");
-        for name in ["info", "modules"] {
-            if !git.join(name).is_dir() {
-                ordner(&git.join(name), 0o700);
-            }
+        for schluessel in ["user.name", "user.email"] {
+            git_aussen(&self.arbeit, &["config", schluessel, "t"]);
         }
         GitWelt {
-            mensch,
+            person,
             git,
-            verwaltung,
             hooks,
             ziel,
         }
     }
 
-    /// The description of the world with the git folder of `g` and its folder of hooks as a program folder.
+    /// The description of the world with the objects of the person of `g` and its folder of hooks as a program folder.
     pub fn beschreibung_git(&self, g: &GitWelt) -> Beschreibung {
         let mut b = self.beschreibung();
         b.programmordner.push(g.hooks.clone());
         b.git = Some(GitOrdner {
-            ordner: g.git.clone(),
-            name: GIT_NAME.to_owned(),
+            objekte: Some(g.git.join("objects")),
+            hookordner: g.hooks.clone(),
+            ausgabe: None,
         });
         b
     }

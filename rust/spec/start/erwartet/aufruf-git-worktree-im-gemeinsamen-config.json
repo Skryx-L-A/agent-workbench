@@ -1,5 +1,0 @@
-{
- "exit": 69,
- "stderr": "lauf.git_nicht_nackt: Git-Ordner nicht nackt\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /srv/beispiel/ausfuhrtor/hooks",
- "suche_gestartet": false
-}

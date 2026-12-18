@@ -14,9 +14,9 @@ pub enum Fehler {
     MarkerNichtErlaubt,
     /// Stage 4a: the request carries `fortsetzung_von`, also with `null`; the service sets it.
     FortsetzungNichtErlaubt,
-    /// Stage 5: a key outside the form, also inside `marker`.
+    /// Stage 5: a key outside the form, also inside `marker` and `git`.
     SchluesselUnbekannt,
-    /// Stage 6: a required key is missing, also inside `marker`.
+    /// Stage 6: a required key is missing, also inside `marker` and `git`.
     SchluesselFehlt,
     /// Stage 7: a value has the wrong JSON type.
     TypFalsch,
@@ -36,6 +36,8 @@ pub enum Fehler {
     EffortForm,
     /// Stage 12: `marker.liste` or `marker.ordner` violates the form.
     MarkerForm,
+    /// Stage 12a: only in the start file, `git.repo`, `git.name` or `git.grundzweig` violates its form.
+    GitForm,
     /// Stage 13: `harness` is not in the table of harnesses.
     HarnessUnbekannt,
     /// Stage 13a: `effort` is no effort value of the harness (contract 2, block `effort`).
@@ -85,6 +87,7 @@ impl Fehler {
             Self::NameForm => "start.name_form",
             Self::EffortForm => "start.effort_form",
             Self::MarkerForm => "start.marker_form",
+            Self::GitForm => "start.git_form",
             Self::HarnessUnbekannt => "start.harness_unbekannt",
             Self::EffortUnbekannt => "start.effort_unbekannt",
             Self::EffortOhneModell => "start.effort_ohne_modell",
@@ -119,6 +122,7 @@ impl Fehler {
             Self::NameForm => "Name hat falsche Form",
             Self::EffortForm => "Effort hat falsche Form",
             Self::MarkerForm => "Marker haben falsche Form",
+            Self::GitForm => "Git-Angaben haben falsche Form",
             Self::HarnessUnbekannt => "Harness unbekannt",
             Self::EffortUnbekannt => "Effort fuer diesen Harness unbekannt",
             Self::EffortOhneModell => "Effort ohne Modell",
@@ -156,6 +160,7 @@ impl Fehler {
             Self::NameForm => 111,
             Self::EffortForm => 112,
             Self::MarkerForm => 120,
+            Self::GitForm => 121,
             Self::HarnessUnbekannt => 130,
             Self::EffortUnbekannt => 131,
             Self::EffortOhneModell => 132,
@@ -270,6 +275,12 @@ mod tests {
                 120,
                 "start.marker_form",
                 "Marker haben falsche Form",
+            ),
+            (
+                Fehler::GitForm,
+                121,
+                "start.git_form",
+                "Git-Angaben haben falsche Form",
             ),
             (
                 Fehler::HarnessUnbekannt,

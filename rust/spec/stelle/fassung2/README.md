@@ -47,7 +47,9 @@ Jeder hat mindestens einen sichtbaren Fall (Abschnitt 9 und Fassung 1, Abschnitt
 
 Dazu kommt Vorgang 16 `schluessel.bestaetigen` (Aufrufer `mensch`, Abschnitt 5.1, Befund B22, 21.11.). Seine Form steht fest; Bau und sichtbare Fälle folgen mit dem Schritt der Stelle für den Halter. Bis dahin gilt die Zahl fünfzehn oben.
 
-**Gleichlauf (V).** Eine Einstellungsdatei ohne Block `stelle` lädt mit den Vorgabewerten. Damit verhält sich Fassung 2 wie Fassung 1: jede Zeile und jeder Endzustand der 40 Fälle von Fassung 1 sind Byte für Byte gleich.
+**Gleichlauf (V).** Eine Einstellungsdatei ohne Block `stelle` lädt mit den Vorgabewerten. Damit verhält sich Fassung 2 wie Fassung 1: jede Zeile und jeder Endzustand der 60 Fälle von Fassung 1 (alt: 40) sind Byte für Byte gleich.
+Der Vorgang `entwurf.abnehmen` (Abschnitt 17 von Fassung 1, Nachtrag 08.12.2026) gilt wie Fassung 1 und ist im Modell übernommen.
+Stufe 16a (Entscheid 05.12.2026, Kunde je Route und Modellklassen) gilt wie Fassung 1; der Harness `copilot` gehört dazu. Die Fälle von Fassung 2 starten darum ohne Kunden (Vorbedingung in `S_CLOUD`, `bau-faelle.mjs`), weil Stufe 16a einen Cloud-Start mit Kunde auf `cloud-beispiel` sperrt; die übrigen Zeilen bleiben gleich bis auf die Startzeile.
 Die Antworten tragen in Fassung 2 zusätzliche Felder, sonst sind sie gleich:
 - `mcp.anfragen` (`ohne_freigabe`, `offen`), `mcp.stand` und `mcp.einloesen`: `entscheidend`, `mitentscheidend`, `werkzeug`, `zweite_person` (Nachtrag 1, 6, 8);
 - `mcp.offene`, je Eintrag: `antragsteller`, `art`, `erste_freigabe`, `inhalt`, `inhalt_sha256` (Nachtrag 3, I2).
@@ -253,6 +255,8 @@ Gilt die Pflicht, ergibt `mcp.entscheiden` mit `erteilen` durch das Pseudonym in
 Die Liste `zweite_person` entscheidet nur noch, ob die erteilende Person eine andere sein muss als die anfragende (zusammen mit `senken_zweite_person`). Der Werkzeugname `brain_senken` ist im Kern fest (Fall `modell-senkt-feste-regel`).
 
 **`brain_mensch` in `mcp.anfragen`, Stufe 4** nach „Server passt zur Art“, Server und Sitzung (eine Sitzung `null` ist erlaubt, Arbeit außerhalb jeder Sitzung): Ohne Nachweis, mit einem Nachweis, der nicht besteht, oder mit einem Pseudonym im Nachweis, das nicht `person` ist: `stelle.nachweis_ungueltig` mit Zeile. Eine benutzte Nonce: `stelle.nonce_benutzt`.
+**Nachtrag 17.12.2026 (Entscheid des Orchestrators nach dem Sicherheitsreview): Reihenfolge.** Bei `brain_mensch` kommen Nachweis und Nonce direkt nach „Server passt zur Art“ und dem bekannten Server, also vor der Sitzung und vor `lesend`. Ohne gültigen Nachweis erfährt der Aufrufer nicht, ob eine Sitzung läuft oder ein Werkzeug lesend ist. alt: Server, Sitzung, `lesend`, dann Nachweis. Kein sichtbarer Fall ändert sich; das Modell folgt der neuen Reihenfolge. Den Nachweis prüft die Stelle mit einem eigenen Schlüssel für `brain_mensch` (Vertrag 6, Abschnitt 14.1, Punkt 3b), nie mit dem Schlüssel der Brücke; das Modell nutzt für beide Wege noch denselben Schlüssel.
+**E6 ist noch nicht erfüllt (Stand 17.12.2026).** Der Rust-Bau liest die Blöcke `stelle` und `mcp.<server>.zweite_person` noch nicht. Die Pflicht zur zweiten Person beim Senken kann eine Firma daher nicht einstellen; sie gilt nur, wenn der Aufrufer `zweite_person: true` sendet, und `braind` sendet das nie (Vertrag 6, Abschnitt 14.1, Punkt 3b).
 Ohne Freigabe steht der Mensch als `entscheidend` in Antwort und Zeile (`ohne_freigabe` mit `zeit_entscheidung` gleich der Zeit der Anfrage). **`entscheidend` ist am Ende nur im Modellweg ohne Freigabe `null` (V).** Solange eine Anfrage läuft, ist es `null`, bis jemand erteilt.
 
 **Antworten für das Tor (Nachtrag 6, 8).** `mcp.anfragen` (`ohne_freigabe`, `offen`), `mcp.stand` und `mcp.einloesen` nennen `entscheidend`, `mitentscheidend` (erste Person bei Vier Augen, sonst `null`), `werkzeug` und `zweite_person`. Im zweiten Tor-Aufruf trägt `kontext.freigabe` Werkzeug und `zweite_person` aus dieser Antwort; das Tor prüft bei `zweite_person: true` die zwei Personen ein zweites Mal.
@@ -326,7 +330,7 @@ Der Prüfer `h1` und seine Schnittstelle bleiben wie in Fassung 1. Neu sind dies
 
 | Vorgang | Herausforderung |
 |---|---|
-| `mcp.anfragen` von `brain_mensch` | `{"art":"mcp.handeln","digest":…,"nonce":…,"sitzung":<Kennung oder null>}`; `digest` rechnet die Stelle aus dem Aufruf (Fassung 1, Abschnitt 6) |
+| `mcp.anfragen` von `brain_mensch` | `{"art":"mcp.handeln","bis_ms":…,"digest":…,"frist_ms":…,"nonce":…,"sitzung":<Kennung oder null>,"vorschau_sha256":…,"zweite_person":…}` (Nachtrag 17.12.2026 unten); `digest` rechnet die Stelle aus dem Aufruf (Fassung 1, Abschnitt 6) |
 | `einsicht.anfragen` | `{"art":"einsicht.anfragen","monat":…,"nonce":…,"quelle":…,"zweck":…}` |
 | `pflicht.aendern` | `{"art":"pflicht.aendern","nonce":…,"pflicht":…,"wert":…}` |
 | `antrag.bestaetigen` | `{"antrag":…,"art":"antrag.bestaetigen","inhalt_sha256":…}`; `inhalt_sha256` ist sha256 über RFC 8785 des Inhalts aus `antrag.offene` |
@@ -337,6 +341,24 @@ Der Prüfer `h1` und seine Schnittstelle bleiben wie in Fassung 1. Neu sind dies
 - **Nonce (V).** Vorgänge ohne Kennung, an die sich ein Nachweis binden ließe, tragen eine Nonce der Brücke oder des `brain-dienst`. Die Stelle merkt sich jede Nonce, sobald ein Nachweis mit ihr gültig war, auch wenn eine spätere Stufe ablehnt. Eine zweite Verwendung ergibt `stelle.nonce_benutzt`. Damit gilt auch hier: Ein Nachweis gilt nur einmal.
   Die gemerkten Nonces gehen mit einem Neustart verloren (E1). Die Brücke zieht für jede Handlung eine neue Nonce (A).
 - Ein Nachweis für einen Vorgang gilt nie für einen anderen, weil `art` in jeder Herausforderung steht. Ein Nachweis für `mcp.handeln` bindet den `digest`: Er gilt für genau diesen Aufruf.
+
+**Nachtrag 17.12.2026 (Entscheid des Orchestrators nach dem Sicherheitsreview, Befunde N1 und N2): `mcp.handeln` bindet Zeit und Rahmen.**
+Die Herausforderung von `mcp.anfragen` der Art `brain_mensch` ist jetzt RFC 8785 von
+`{"art":"mcp.handeln","bis_ms":…,"digest":…,"frist_ms":…,"nonce":…,"sitzung":<Kennung oder null>,"vorschau_sha256":<64 hex oder null>,"zweite_person":<true oder false>}`.
+alt: `{"art":"mcp.handeln","digest":…,"nonce":…,"sitzung":…}`.
+- **Feld `bis_ms` (V).** Der Rahmen trägt `bis_ms` (ganze Zahl, 0 bis 253 402 300 799 999) genau dann, wenn er `nachweis` und `nonce` trägt; sonst `stelle.eingabe_ungueltig`. Eine andere Art mit `bis_ms` ergibt ebenso `stelle.eingabe_ungueltig`.
+- **Fenster (V).** Der Nachweis gilt nur, wenn `jetzt < bis_ms ≤ jetzt + 60 000` und `bis_ms > laden_ms + 60 000` gelten (`jetzt` ist die wirksame Zeit der Stelle, `laden_ms` die Ladezeit). Sonst `stelle.nachweis_ungueltig` (fail closed, ohne eigenen Code). `braind` setzt `bis_ms` auf seine Uhrzeit plus 60 000 ms.
+- **Warum das gegen das Wiedereinspielen nach einem Neustart hilft.** Ein Nachweis, den die Stelle vor einem Neustart angenommen hat, trägt `bis_ms ≤ Annahmezeit + 60 000`. Die neue Ladezeit liegt nach der Annahme; damit ist `bis_ms ≤ laden_ms + 60 000`, und der Nachweis gilt nicht mehr, obwohl die Nonces mit dem Neustart verloren gehen (E1). Innerhalb einer Ladung verhindert die Nonce das zweite Einspielen. Die Form braucht keinen Speicher über Neustarts und keinen zusätzlichen Weg zu `braind`. Gewählt statt einer Ladekennung (braucht einen Vorgang, über den `braind` sie vorher erfährt) und statt einer Sperrzeit nach dem Start (sperrt jeden Menschen für ein Fenster nach jedem Neustart).
+- **Boden aus der Kette (V, Entscheid des Orchestrators 17.12.2026).** Die Hülle liest beim Start die Zeit `zeit` der letzten Zeile der eigenen Kette (`kette_ms`, 0 bei leerer Kette). Das Fenster verlangt dann `bis_ms > max(laden_ms, kette_ms) + 60 000`. Jede Annahme schreibt eine Zeile mit ihrer Zeit; damit gilt ein alter Nachweis auch dann nicht wieder, wenn die Uhr über den Neustart zurückgeht. Ist die Zeit der letzten Zeile nicht lesbar, startet die Stelle nicht (`protokoll_gebrochen`). Neue Nachweise gelten nach einer zurückgegangenen Uhr erst wieder, wenn die Uhr die letzte Zeile eingeholt hat. Das Modell kennt `kette_ms` nicht; es ist eine Eingabe der Hülle.
+  alt: „Die Form setzt voraus, dass die Uhr der Stelle über einen Neustart nicht um mehr als die Zeit seit der Annahme zurückgeht.“
+- **N2.** `frist_ms`, `vorschau` (als `vorschau_sha256`) und `zweite_person` (fehlt das Feld, gilt `false`) stehen in der Herausforderung. Wer einen Rahmen abfängt, kann keines davon ändern, ohne dass der Nachweis ungültig wird.
+- **Schlüssel.** Das Modell prüft `mcp.handeln` nur mit dem Schlüssel von `brain_mensch` (`pruefer.schluessel_bm_hex` jedes Falls, Vertrag 6, Abschnitt 14.1, Punkt 3b), jeden Vorgang von `mensch` nur mit `pruefer.schluessel_hex`. alt: ein Schlüssel für beide.
+- Fälle: `mensch-nachweis-bindet-zeit-und-rahmen`, `mensch-nachweis-nach-neustart`; alle Fälle tragen `schluessel_bm_hex`.
+
+**Nachtrag 17.12.2026 (Entscheid des Orchestrators nach dem Sicherheitsreview, Befund M3): Nonces verfallen, `mcp.anfragen` von `brain_mensch` hat eine Grenze.**
+- **Nonces verfallen (V).** Seit dem Nachtrag N1 gilt ein Nachweis `mcp.handeln` nur bis `bis_ms`. Die Stelle merkt sich eine Nonce darum nur bis zu ihrem `bis_ms`: Der Taktgeber (`ablauf.pruefen`) entfernt jede Nonce mit `bis_ms ≤ jetzt`. Derselbe Rahmen danach scheitert am Fenster mit `stelle.nachweis_ungueltig`, nicht an der Nonce. Die Grenze von 262 144 gleichzeitigen Nonces bleibt als Deckel mit `stelle.anfragen_erschoepft`. alt: „nach 262 144 Nonces bis zum Neustart `stelle.anfragen_erschoepft`“.
+- **Grenze je Fenster (V).** Je Fenster der Flutbegrenzung (Abschnitt 6.2, `fenster_ms`, Vorgabe 60 000) nimmt die Stelle höchstens 64 gültige `mcp.anfragen` von `brain_mensch` an. Die Stufe steht nach dem Nachweis und nach `stelle.nonce_benutzt`, vor dem Verbrauch der Nonce. Jede weitere gültige Anfrage im selben Fenster ergibt `stelle.handeln_grenze` mit Zeile und verbraucht keine Nonce; das ist die einzige Ausnahme vom Merken der Nonce aus diesem Abschnitt. Eine Anfrage mit ungültigem Nachweis zählt nicht. Im nächsten Fenster zählt die Stelle von vorn; ein Neustart beginnt neu. Die Zahl 64 ist fest, wie bei `person.pseudonym` (Nachtrag `fassung2/pseudonym`, Abschnitt 4): Ein Mensch an einem Dienst stellt keine 64 Schreibaufrufe je Minute, und mit dieser Grenze liegen höchstens etwa 128 Nonces gleichzeitig im Speicher.
+- Fall: `mensch-handeln-grenze`.
 
 ### 5.1 Schlüssel-Schein für den Halter (`schluessel.setzen`, `schluessel.loeschen`; Befund B22, Halter OPEN 1)
 
@@ -385,6 +407,11 @@ Ein Agent soll das Protokoll nicht fluten können. Fassung 2 hat zwei Grenzen.
 
 Eine Anfrage läuft, solange sie `offen`, `erste_freigabe` oder `erteilt` ist. Hat die Sitzung schon `offene_je_sitzung` laufende Anfragen, ergibt `mcp.anfragen` den Code `stelle.zu_viele_offen`. Anfragen ohne Sitzung (`brain_mensch`) zählen zusammen wie eine Sitzung.
 Die Stufe steht nach `ohne_freigabe` und vor `stelle.frist_ungueltig`. Lesende Aufrufe und Aufrufe ohne Freigabe zählen nicht; sie legen nichts an, und jeder ausgeführte Schreibaufruf muss im Protokoll stehen (A91).
+Nachtrag 17.12.2026 (Entscheid des Orchestrators, Befund M3): Die Stelle in Rust baut diese Stufe für `hub` und `brain_mensch` mit der Vorgabe 16 fest, solange sie den Block `stelle` der Einstellungen nicht liest. Kein Fall von Fassung 1 ändert sich.
+
+### 6.1a Beendete Anfragen (Nachtrag 17.12.2026, Befund M3)
+
+Eine beendete Anfrage (`abgelaufen`, `abgelehnt`, `eingeloest`) bleibt eine Stunde (3 600 000 ms) nach ihrer Frist `bis` im Zustand; bis dahin antworten `mcp.stand` und `mcp.einloesen` wie zuvor. Danach entfernt Stufe 1 sie ohne Zeile; ihre Endzeile steht schon im Protokoll. Ab dann ergeben beide `stelle.anfrage_unbekannt`. Fall: `mensch-anfrage-faellt-nach-haltezeit`.
 
 ### 6.2 Ablehnungszeilen je Fenster
 
@@ -425,6 +452,7 @@ Alle Codes von Fassung 1 gelten weiter. Neu:
 |---|---|---|
 | `stelle.server_nicht_erlaubt` | `Server fuer diesen Aufrufer nicht erlaubt` | `mcp.anfragen` |
 | `stelle.zu_viele_offen` | `Zu viele offene Anfragen` | `mcp.anfragen` |
+| `stelle.handeln_grenze` | `Zu viele Anfragen von brain_mensch` | `mcp.anfragen` (Nachtrag 17.12.2026, M3) |
 | `stelle.selbe_person` | `Dieselbe Person darf hier nicht entscheiden` | `mcp.entscheiden`, `antrag.bestaetigen` |
 | `stelle.zweite_person_fehlt` | `Zweite Person fehlt` | `mcp.einloesen` |
 | `stelle.rolle_fehlt` | `Rolle fehlt` | Einsicht, Pflicht, Antrag, Hersteller |
@@ -459,7 +487,7 @@ Alle Codes von Fassung 1 gelten weiter. Neu:
 
 Das Referenzmodell baut auf dem Modell von Fassung 1 auf: Laden, Start, Form, Fristen und Zeilenprüfer sind von dort übernommen und erweitert. Das Skript prüft bei jedem Lauf zwei Dinge:
 
-1. **Gleichlauf:** Alle 40 Fälle von Fassung 1 (`../faelle/`) laufen durch das Modell von Fassung 2. Zeilenbytes und Endzustand müssen gleich sein, Antworten bis auf die neuen Felder aus Abschnitt 1.
+1. **Gleichlauf:** Alle 60 Fälle von Fassung 1 (alt: 40, `../faelle/`) laufen durch das Modell von Fassung 2. Zeilenbytes und Endzustand müssen gleich sein, Antworten bis auf die neuen Felder aus Abschnitt 1.
 2. **Absicht:** Jeder Fall von Fassung 2 trägt die Absicht von Hand (Antwort, Zeilenarten je Schritt, Endzustand). Dazu prüft das Skript: Unveränderlichkeit des alten Zustands; Kanonik, geschlossene Form und Kette jeder Zeile; die Inhaltssperre (kein Argument-, Vorschau- oder Namensmarker, kein Pfad); Datei genau dann, wenn `regel.geaendert` entsteht, mit `alt` gleich dem Hash der vorigen und `neu` gleich dem Hash der neuen Datei, die gültig lädt und dieselben Pflichten wie der Zustand trägt; die Felder von `antrag.offene` und dass `antrag.bestaetigen` keine Zeilen zeigt; drei Zeilen gezielt und eine Sammelzeile Byte für Byte.
 
 | Fall | Zeigt |
@@ -563,6 +591,12 @@ Es gelten die Regeln von Fassung 1, Abschnitt 13. Neu:
 2. Ein Schreibfehler der Kette ergibt `stelle.protokoll_fehler` und lässt den alten Zustand stehen (Fassung 1, Abschnitt 13.1).
 3. Ein Schreibfehler der Regeldatei nach der Zeile `regel.geaendert` lässt den alten Zustand stehen, und der nächste Start lehnt mit `stelle.regel_kette_weicht_ab` ab.
 4. Die Art folgt aus Socket, Programm und Signatur; ein falsches Programm am Socket `hersteller` oder `brain_mensch` wird `unbekannt`.
+
+## 14. Nachtrag 16.12.2026: Pseudonym zu einer Kennung für `brain_mensch`
+
+Der Vorgang `person.pseudonym` (Fassung 1, Abschnitt 14.4) gilt auch für die Art `brain_mensch`: nur das Pseudonym in
+der Antwort, eine Grenze von 64 Antworten je Fenster, eigene Ablage `bm-<kennung>` im Speicher von Vertrag 9. Text,
+Fälle und Prüfer stehen in `pseudonym/README.md`. Die Fälle dieses Ordners und von Fassung 1 ändern sich nicht.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

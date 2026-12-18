@@ -34,12 +34,65 @@
    "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.eingabe\"}\n"
   },
   {
+   "name": "repo-des-agenten",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n--repo leiht Objekte ueber objects/info/alternates (Repo eines Agenten); aus dem eigenen Repo mit git push pushen\n"
+  },
+  {
+   "name": "quelle-agentenref",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.agentenref\"}\n"
+  },
+  {
    "name": "alles-gut",
    "rc": 0,
    "entscheidung": "erlaubt",
    "code": null,
    "funde": [],
    "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "config-include",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners bindet eine andere Datei ein\n",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\"}\n"
+  },
+  {
+   "name": "config-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners ist fuer andere schreibbar\n",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\"}\n"
+  },
+  {
+   "name": "git-ordner-umgelenkt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\n.git gehoert zu keinem Git-Ordner dieses Worktrees\n",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\"}\n"
+  },
+  {
+   "name": "config-erweiterung-an",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nextensions.worktreeConfig ist an\n",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\"}\n"
   }
  ],
  "gemessen": [

@@ -311,7 +311,7 @@ fn schritt_4_endpunkt() {
     assert_eq!(pfad, socket_pfad(&lz.0));
     let m = std::fs::symlink_metadata(&pfad).expect("socket");
     assert_eq!(m.mode() & 0o7777, 0o600);
-    assert_eq!((m.dev(), m.ino()), id);
+    assert_eq!((m.dev(), m.ino()), id.geraet_inode);
     assert_eq!(
         std::fs::symlink_metadata(lz.0.join("wb-halter"))
             .expect("folder")
@@ -326,7 +326,10 @@ fn schritt_4_endpunkt() {
         start::endpunkt(&lz.0, uid()).map(|_| ()),
         Err(Startfehler::PipeBelegt)
     );
-    assert_eq!(std::fs::symlink_metadata(&pfad).expect("stat").ino(), id.1);
+    assert_eq!(
+        std::fs::symlink_metadata(&pfad).expect("stat").ino(),
+        id.geraet_inode.1
+    );
     drop(hoerer);
     // now dead (nobody listens): removed and made anew
     let (h2, _, _, _fd2) = start::endpunkt(&lz.0, uid()).expect("dead socket removed");
@@ -360,18 +363,113 @@ fn schritt_4_endpunkt() {
     );
 }
 
-/// The end removes only the own socket: another device and inode leave it.
+/// The end removes only the own socket: another device and inode leave it, and so does the own pair without the own tag.
 #[test]
 fn socket_entfernen_nur_den_eigenen() {
     let lz = kurzer_ordner();
     let (h, pfad, id, fd) = start::endpunkt(&lz.0, uid()).expect("endpoint");
-    start::socket_entfernen(&fd, (id.0, id.1.wrapping_add(1)));
+    let tag = lz.0.join("wb-halter").join(start::KENNUNG_DATEI);
+    assert_eq!(
+        std::fs::read_to_string(&tag).expect("tag"),
+        id.kennung,
+        "the start writes the tag"
+    );
+    assert_eq!(
+        std::fs::symlink_metadata(&tag).expect("tag").mode() & 0o7777,
+        0o600
+    );
+    assert_eq!(id.kennung.len(), 32);
+    let anders = start::Socketkennung {
+        geraet_inode: (id.geraet_inode.0, id.geraet_inode.1.wrapping_add(1)),
+        kennung: id.kennung.clone(),
+    };
+    assert_eq!(
+        start::socket_entfernen(&fd, &anders),
+        start::Entfernen::AndererSocket
+    );
     assert!(pfad.exists(), "another inode: kept");
-    start::socket_entfernen(&fd, id);
+    assert_eq!(
+        start::socket_entfernen(&fd, &id),
+        start::Entfernen::Entfernt
+    );
     assert!(!pfad.exists(), "the own socket is removed");
+    assert!(!tag.exists(), "its tag goes with it");
     drop(h);
-    // a socket bound again at the path after the end is not the own one any more
+    // a socket bound again at the path after the end is not the own one any more, even where the file system gives it the
+    // freed inode again (ext4): the tag is gone
     let _neu = UnixListener::bind(&pfad).expect("bind");
-    start::socket_entfernen(&fd, id);
+    assert_ne!(
+        start::socket_entfernen(&fd, &id),
+        start::Entfernen::Entfernt
+    );
     assert!(pfad.exists());
+}
+
+/// Inode reuse as on ext4 (Entscheid des Orchestrators, 17.12.2026): the socket of holder A is removed by someone else,
+/// holder B binds the path, and the file system gives B the inode of A. The end of A sees its own device and inode but
+/// the tag of B and leaves the socket. Counter-check: device and inode alone would have matched, so without the tag the
+/// end of A would have removed the socket of B.
+#[test]
+fn socket_entfernen_bei_wiederverwendeter_inode() {
+    let lz = kurzer_ordner();
+    let (ha, pfad, a, fd_a) = start::endpunkt(&lz.0, uid()).expect("endpoint A");
+    drop(ha);
+    std::fs::remove_file(&pfad).expect("someone else removes the socket of A");
+    let (hb, _, b, _fd_b) = start::endpunkt(&lz.0, uid()).expect("endpoint B");
+    assert_ne!(a.kennung, b.kennung, "each start draws a new tag");
+    // the reuse of the inode, as ext4 gives it: A holds the pair that B has now
+    let a_wie_ext4 = start::Socketkennung {
+        geraet_inode: b.geraet_inode,
+        kennung: a.kennung.clone(),
+    };
+    let m = std::fs::symlink_metadata(&pfad).expect("socket of B");
+    assert_eq!(
+        (m.dev(), m.ino()),
+        a_wie_ext4.geraet_inode,
+        "counter-check: device and inode alone match"
+    );
+    assert_eq!(
+        start::socket_entfernen(&fd_a, &a_wie_ext4),
+        start::Entfernen::AndereKennung
+    );
+    let _c = UnixStream::connect(&pfad).expect("the socket of B stays and listens");
+    assert!(hb.accept().is_ok());
+    // a missing tag leaves it as well
+    std::fs::remove_file(lz.0.join("wb-halter").join(start::KENNUNG_DATEI)).expect("tag");
+    assert_eq!(
+        start::socket_entfernen(&fd_a, &b),
+        start::Entfernen::AndereKennung
+    );
+    assert!(pfad.exists());
+}
+
+/// On the file system of the test folder: binds and removes sockets at the path until the file system gives a freed inode
+/// again (ext4 does so at once; tmpfs and btrfs count up and never do within the attempts). Where it does, the end of the
+/// first holder must leave the socket of the second.
+#[test]
+fn socket_entfernen_bei_echter_wiederverwendung() {
+    let lz = kurzer_ordner();
+    for _ in 0..64 {
+        let (ha, pfad, a, fd_a) = start::endpunkt(&lz.0, uid()).expect("endpoint A");
+        drop(ha);
+        std::fs::remove_file(&pfad).expect("remove A");
+        let (_hb, _, b, _fd_b) = start::endpunkt(&lz.0, uid()).expect("endpoint B");
+        if b.geraet_inode == a.geraet_inode {
+            assert_eq!(
+                start::socket_entfernen(&fd_a, &a),
+                start::Entfernen::AndereKennung
+            );
+            assert!(pfad.exists(), "the socket of B stays");
+            melden(&format!("inode reused: {:?}", a.geraet_inode));
+            return;
+        }
+        std::fs::remove_file(&pfad).expect("remove B");
+    }
+    melden("no inode reused on this file system within 64 attempts");
+}
+
+/// One line of the test on the error output (the workspace refuses `eprintln!`).
+fn melden(text: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr(), "{text}");
 }

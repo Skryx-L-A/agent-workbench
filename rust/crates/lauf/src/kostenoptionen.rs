@@ -76,11 +76,26 @@ pub fn preis_der_firma(stand: &regelebenen::Stand, route: &str, modell: &str) ->
         })
 }
 
+/// The cost options of a start from the state of the level `firma` (if there is one), the route and the model that the model
+/// path takes, and the project of the start: [`preis_der_firma`], then [`optionen`]. The one place both systems use (step 7a
+/// under Linux, step 7b under Windows), so they hand over the same options in the same cases: without a state of the firm
+/// (no company default, or one that is unsafe or invalid) there is no price.
+#[must_use]
+pub fn optionen_der_firma(
+    firma: Option<&regelebenen::Stand>,
+    route: &str,
+    modell: &str,
+    projekt: Option<&str>,
+) -> Vec<String> {
+    let preis = firma.and_then(|stand| preis_der_firma(stand, route, modell));
+    optionen(preis.as_ref(), projekt)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Preis, optionen, preis_der_firma};
+    use super::{Preis, optionen, optionen_der_firma, preis_der_firma};
 
     #[allow(clippy::needless_pass_by_value)]
     fn stand(firma: Value) -> regelebenen::Stand {
@@ -138,6 +153,68 @@ mod tests {
         let falsch = stand(json!({ "kosten.preise": preise(), "kosten.mitschreiben": "ja" }));
         assert!(regelebenen::kosten::preis(&falsch, "lokal-beispiel", "qwen3:8b").is_err());
         ohne(&falsch, "lokal-beispiel", "qwen3:8b");
+    }
+
+    /// The one function of both systems: the options of a start from the state of the firm, the route, the model and the
+    /// project. No state, the switch off, a missing entry or model, or an error of the level give the project alone.
+    #[test]
+    fn the_options_of_the_firm_are_the_price_options_and_the_project_or_the_project_alone() {
+        let s = stand(json!({ "kosten.preise": preise() }));
+        assert_eq!(
+            texte(&optionen_der_firma(
+                Some(&s),
+                "lokal-beispiel",
+                "qwen3:8b",
+                Some("p-1")
+            )),
+            [
+                "--kosten-preis-ein",
+                "3000",
+                "--kosten-preis-aus",
+                "15000",
+                "--kosten-waehrung",
+                "EUR",
+                "--kosten-einheit",
+                "9",
+                "--projekt",
+                "p-1"
+            ]
+        );
+        // without a project the four price options stand alone
+        assert_eq!(
+            optionen_der_firma(Some(&s), "lokal-beispiel", "qwen3:8b", None).len(),
+            8
+        );
+        let nur_projekt = |firma: Option<&regelebenen::Stand>, route: &str, modell: &str| {
+            assert_eq!(
+                texte(&optionen_der_firma(firma, route, modell, Some("p-1"))),
+                ["--projekt", "p-1"],
+                "{route} {modell}"
+            );
+        };
+        nur_projekt(None, "lokal-beispiel", "qwen3:8b");
+        nur_projekt(Some(&s), "lokal-beispiel", "qwen3:14b");
+        nur_projekt(Some(&s), "lokal-anders", "qwen3:8b");
+        nur_projekt(Some(&s), "lokal-beispiel", "");
+        nur_projekt(
+            Some(&stand(
+                json!({ "kosten.preise": preise(), "kosten.mitschreiben": false }),
+            )),
+            "lokal-beispiel",
+            "qwen3:8b",
+        );
+        nur_projekt(
+            Some(&stand(
+                json!({ "kosten.preise": preise(), "kosten.mitschreiben": "ja" }),
+            )),
+            "lokal-beispiel",
+            "qwen3:8b",
+        );
+        // nothing at all without a project and without a price
+        assert_eq!(
+            optionen_der_firma(None, "lokal-beispiel", "qwen3:8b", None),
+            Vec::<String>::new()
+        );
     }
 
     fn preis(ein: i64, aus: i64, waehrung: &str, einheit: i64) -> Preis {

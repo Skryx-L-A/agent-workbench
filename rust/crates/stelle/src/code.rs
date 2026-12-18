@@ -37,6 +37,7 @@ pub enum Code {
     WorkerKlasseHoeher,
     WorkerFremderKunde,
     ZusagenErschoepft,
+    PseudonymGrenze,
     /// A code and a reason of contract 1 or 2, as the crate `start` or `einstellungen` reports them.
     Vertrag(&'static str, &'static str),
 }
@@ -46,6 +47,27 @@ impl Code {
     /// it a deadline of the crate that does not fit in `i64`.
     pub(crate) const FRIST_BEREICH: Self =
         Self::Vertrag("einst.frist_bereich", "Frist ausserhalb des Bereichs");
+    /// `brain_mensch` with another server than `brain` (version 2, section 4.4, stage 4.0).
+    pub(crate) const SERVER_NICHT_ERLAUBT: Self = Self::Vertrag(
+        "stelle.server_nicht_erlaubt",
+        "Server fuer diesen Aufrufer nicht erlaubt",
+    );
+    /// A nonce of a valid proof came a second time (version 2, section 5).
+    pub(crate) const NONCE_BENUTZT: Self =
+        Self::Vertrag("stelle.nonce_benutzt", "Nachweis schon benutzt");
+    /// More valid `mcp.anfragen` of `brain_mensch` in one window than the limit (addendum 17.12.2026, M3).
+    pub(crate) const HANDELN_GRENZE: Self = Self::Vertrag(
+        "stelle.handeln_grenze",
+        "Zu viele Anfragen von brain_mensch",
+    );
+    /// The session already has as many running requests as allowed (version 2, section 6.1).
+    pub(crate) const ZU_VIELE_OFFEN: Self =
+        Self::Vertrag("stelle.zu_viele_offen", "Zu viele offene Anfragen");
+    /// The person of the request releases her own request although a second person is required (version 2, section 4.3).
+    pub(crate) const SELBE_PERSON: Self = Self::Vertrag(
+        "stelle.selbe_person",
+        "Dieselbe Person darf hier nicht entscheiden",
+    );
 
     /// The code and its reason, as the tables of the contracts list them.
     #[must_use]
@@ -104,6 +126,7 @@ impl Code {
                 "stelle.zusagen_erschoepft",
                 "Zusagen erschoepft, Neustart noetig",
             ),
+            Self::PseudonymGrenze => ("stelle.pseudonym_grenze", "Zu viele Pseudonymanfragen"),
             Self::Vertrag(code, grund) => (code, grund),
         }
     }
@@ -313,6 +336,11 @@ mod tests {
                 Code::ZusagenErschoepft,
                 "stelle.zusagen_erschoepft",
                 "Zusagen erschoepft, Neustart noetig",
+            ),
+            (
+                Code::PseudonymGrenze,
+                "stelle.pseudonym_grenze",
+                "Zu viele Pseudonymanfragen",
             ),
         ];
         for (code, text, grund) in tabelle {

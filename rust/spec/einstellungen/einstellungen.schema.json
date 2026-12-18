@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "werkbank:einstellungen/fassung-1-bis-3",
  "title": "Einstellungsdatei, Fassung 1 bis 3",
- "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen und herabstufen der Schalter ziel_oeffentlich an einer lokalen Route und der Schalter protokoll_pfad_voll an jeder Route (Nachtrag 03.12.2026, herabstufen 04.12.2026, protokoll_pfad_voll 10.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
+ "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen, herabstufen, rollen, gruppen und llm_sortierung, der Schalter ziel_oeffentlich an einer lokalen Route und der Schalter protokoll_pfad_voll an jeder Route, der Block schreiben und die Liste orte (Nachtrag 03.12.2026, herabstufen 04.12.2026, protokoll_pfad_voll 10.12.2026, rollen und gruppen 16.12.2026, schreiben und orte 17.12.2026, llm_sortierung 18.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, ein admin in rollen, Mitglieder je Gruppe einmalig, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -96,6 +96,21 @@
   },
   "herabstufen": {
    "$ref": "#/$defs/herabstufen"
+  },
+  "rollen": {
+   "$ref": "#/$defs/rollen"
+  },
+  "gruppen": {
+   "$ref": "#/$defs/gruppen"
+  },
+  "schreiben": {
+   "$ref": "#/$defs/schreiben"
+  },
+  "orte": {
+   "$ref": "#/$defs/orte"
+  },
+  "llm_sortierung": {
+   "$ref": "#/$defs/llm_sortierung"
   }
  },
  "$defs": {
@@ -749,6 +764,33 @@
     }
    ]
   },
+  "llm_sortierung": {
+   "description": "Option LLM-Sortierung der Brain-Suche (Fassung 3, Nachtrag 18.12.2026, A138). Fehlt das Feld, ist die Option aus. route ist eine Route aus routen (Querverweis, nicht im Schema), das Modell kommt aus der Registry des Dienstes.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "an",
+    "route"
+   ],
+   "properties": {
+    "an": {
+     "type": "boolean"
+    },
+    "route": {
+     "$ref": "#/$defs/kennung"
+    },
+    "tiefe": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 50
+    },
+    "frist_ms": {
+     "type": "integer",
+     "minimum": 500,
+     "maximum": 60000
+    }
+   }
+  },
   "herabstufen": {
    "description": "Schalter Herabstufen (Fassung 3, Entscheid des Orchestrators, 04.12.2026): der wirksame Wert der Option optionen.herabstufen. Genau der Schlüssel an, ein Wahrheitswert; null ist nie gültig. Fehlt das Feld, gilt an false.",
    "type": "object",
@@ -996,6 +1038,126 @@
      }
     }
    ]
+  },
+  "rollen": {
+   "description": "Rollen je Person (Fassung 3, Nachtrag 16.12.2026; Form wie rollen in regelebenen, Abschnitt 3.1). Schlüssel ist das Pseudonym, nie ein Konto; der Wert ist eine Liste mit einer oder zwei Rollen. 1 bis 1024 Personen. Nicht im Schema: mindestens ein admin unter allen Personen (Stufe 44).",
+   "type": "object",
+   "minProperties": 1,
+   "maxProperties": 1024,
+   "additionalProperties": false,
+   "patternProperties": {
+    "^ps_[0-9a-f]{32}$": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 2,
+     "uniqueItems": true,
+     "items": {
+      "enum": [
+       "admin",
+       "einsicht"
+      ]
+     }
+    }
+   }
+  },
+  "gruppen": {
+   "description": "Gruppen mit ihren Mitgliedern (Fassung 3, Nachtrag 16.12.2026; Form wie gruppen in regelebenen, Abschnitt 3.1). 0 bis 256 Gruppen, je 0 bis 4096 Mitglieder (die Grenze von 65536 Byte der Datei lässt 4096 Mitglieder nicht zu). Nicht im Schema: derselbe Gruppenschlüssel zweimal (Stufe 10) und dasselbe Pseudonym in mehr als einer Gruppe oder zweimal in einer Gruppe (Stufe 45).",
+   "type": "array",
+   "maxItems": 256,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "schluessel",
+     "mitglieder"
+    ],
+    "properties": {
+     "schluessel": {
+      "$ref": "#/$defs/kennung"
+     },
+     "mitglieder": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+       "type": "string",
+       "pattern": "^ps_[0-9a-f]{32}$"
+      }
+     }
+    }
+   }
+  },
+  "ordner": {
+   "description": "Ordner (Nachtrag 17.12.2026, Form des Schreibtors, Abschnitt 7): nicht leer, kein / am Anfang oder Ende, kein //, kein Segment .., kein Steuerzeichen.",
+   "type": "string",
+   "pattern": "^(?!(?:.*/)?\\.\\.(?:/|$))[^/\\u0000-\\u001f\\u007f]+(?:/[^/\\u0000-\\u001f\\u007f]+)*$"
+  },
+  "schreiben": {
+   "description": "Block schreiben der Admins (Fassung 3, Nachtrag 17.12.2026) in der Form von rust/spec/schreibtor/VERTRAG.md, Abschnitt 7. Fehlt vorbelegung_mensch, gilt auto; fehlt regeln, gibt es keine Regel. Nicht im Schema: der Schlüssel einer Regel zweimal (Stufe 10) und klasse in klassen (Stufe 12).",
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "vorbelegung_mensch": {
+     "enum": [
+      "auto",
+      "keine"
+     ]
+    },
+    "regeln": {
+     "type": "array",
+     "maxItems": 1024,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "schluessel",
+       "ordner",
+       "klasse"
+      ],
+      "properties": {
+       "schluessel": {
+        "$ref": "#/$defs/kennung"
+       },
+       "ordner": {
+        "$ref": "#/$defs/ordner"
+       },
+       "kennzeichen": {
+        "$ref": "#/$defs/kennung"
+       },
+       "klasse": {
+        "$ref": "#/$defs/kennung"
+       }
+      }
+     }
+    }
+   }
+  },
+  "orte": {
+   "description": "Ortsklassen nach A32 (Fassung 3, Nachtrag 17.12.2026): Raum, optional ein Ordner, Klasse. Fehlt ordner, gilt der Eintrag für den ganzen Raum. Nicht im Schema: Schlüssel oder Paar raum/ordner zweimal (Stufe 10) und klasse in klassen (Stufe 12).",
+   "type": "array",
+   "maxItems": 1024,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "schluessel",
+     "raum",
+     "klasse"
+    ],
+    "properties": {
+     "schluessel": {
+      "$ref": "#/$defs/kennung"
+     },
+     "raum": {
+      "$ref": "#/$defs/kennung"
+     },
+     "ordner": {
+      "$ref": "#/$defs/ordner"
+     },
+     "klasse": {
+      "$ref": "#/$defs/kennung"
+     }
+    }
+   }
   }
  },
  "allOf": [
@@ -1018,7 +1180,12 @@
       }
      },
      "leseklassen": false,
-     "herabstufen": false
+     "herabstufen": false,
+     "rollen": false,
+     "gruppen": false,
+     "schreiben": false,
+     "orte": false,
+     "llm_sortierung": false
     }
    }
   },
@@ -1068,7 +1235,12 @@
      "harness": false,
      "effort": false,
      "leseklassen": false,
-     "herabstufen": false
+     "herabstufen": false,
+     "rollen": false,
+     "gruppen": false,
+     "schreiben": false,
+     "orte": false,
+     "llm_sortierung": false
     }
    }
   }

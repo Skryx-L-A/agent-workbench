@@ -1,0 +1,24 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "vault_abweichend": [
+     "projekte/garten/beet.md"
+    ],
+    "vault_gleich": false
+   },
+   "exit": 7,
+   "vorher": "notiz-aendern"
+  }
+ ]
+}

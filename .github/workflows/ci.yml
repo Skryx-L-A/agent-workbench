@@ -71,11 +71,18 @@ jobs:
           if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
             sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
           fi
-          command -v lsof >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q lsof; }
+          # lsof; nodejs for /usr/bin/node (the runner's own node lies in /usr/local/bin, the tests of the start
+          # channel run /usr/bin/node inside bwrap); Mesa with llvmpipe through the EGL loader of glvnd and the Vulkan
+          # driver lavapipe for the snapshot tests of the window (egui_kittest finds no adapter without them).
+          sudo apt-get update -q
+          sudo apt-get install -y -q lsof nodejs libegl1 libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers
           # positive controls: what the tests need, each must succeed here
           unshare -Ur -- true
           /usr/bin/bwrap --unshare-user --ro-bind / / --dev /dev --proc /proc -- \
             /usr/bin/bwrap --unshare-user --ro-bind / / -- /usr/bin/true
+          /usr/bin/bwrap --unshare-user --ro-bind / / --dev /dev --proc /proc -- /usr/bin/node -e 0
+          test -f /usr/share/glvnd/egl_vendor.d/50_mesa.json
+          ls /usr/share/vulkan/icd.d | grep -E 'lvp|lavapipe'
           lsof -v 2>&1 | head -n 3
           echo "/bin/sh is $(readlink -f /bin/sh)"
       - name: test
@@ -110,8 +117,51 @@ jobs:
         run: cargo fmt --all --check
       - name: clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # The runner checks out on D: and keeps TEMP on C:. The tests write start files with paths without a drive (the form
+      # of the start file), which resolve against the drive of the working folder; TEMP and TMP therefore move to RUNNER_TEMP,
+      # on the drive of the working folder.
+      - name: Windows test host (TEMP on the drive of the working folder)
+        run: |
+          set -euo pipefail
+          echo "TEMP before: $TEMP, workspace: $GITHUB_WORKSPACE, RUNNER_TEMP: $RUNNER_TEMP"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          test "$(cygpath -w "$RUNNER_TEMP" | cut -c1)" = "$(cygpath -w "$GITHUB_WORKSPACE" | cut -c1)"
+      # The installer sets the key LocalDumps with DumpCount 0 for each program that shields its core dump (section 16
+      # under Windows); without it such a program ends with exit code 5 (kernabbild.localdumps_fehlt). The runner gets
+      # the same keys for the programs the tests start.
+      - name: Windows test host (LocalDumps like the installer)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($programm in 'wb-dienst.exe', 'wb-halter.exe', 'modellweg.exe') {
+            $schluessel = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$programm"
+            New-Item -Path $schluessel -Force | Out-Null
+            New-ItemProperty -Path $schluessel -Name DumpCount -PropertyType DWord -Value 0 -Force | Out-Null
+            $wert = (Get-ItemProperty -Path $schluessel -Name DumpCount).DumpCount
+            if ($wert -ne 0) { throw "DumpCount of $programm is $wert" }
+            Write-Output "LocalDumps\$programm DumpCount=$wert"
+          }
+      # The test of the platform account (winsys, konto_der_plattform) needs the account NT SERVICE\wb-plattform, which exists
+      # only where the service is installed. The test is `#[ignore]` and does not run in the step `test`; the step
+      # `test (platform account)` below runs it by name. The runner gets the entry of the service for that step; it never runs, the
+      # name lookup of the account needs only the entry.
+      - name: Windows test host (entry of the platform service, for the step test (platform account))
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & sc.exe create wb-plattform binPath= "C:\Windows\System32\svchost.exe" start= demand
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe create wb-plattform ended with $LASTEXITCODE" }
+          & sc.exe qc wb-plattform
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe qc wb-plattform ended with $LASTEXITCODE" }
+          $konto = [System.Security.Principal.NTAccount]::new('NT SERVICE', 'wb-plattform')
+          $sid = $konto.Translate([System.Security.Principal.SecurityIdentifier]).Value
+          if (-not $sid.StartsWith('S-1-5-80-')) { throw "NT SERVICE\wb-plattform has the SID $sid" }
+          Write-Output "NT SERVICE\wb-plattform = $sid"
       - name: test
         run: cargo test --workspace --all-targets --all-features --locked --no-fail-fast
+      - name: test (platform account)
+        run: cargo test -p winsys --lib --all-features --locked -- --ignored --exact sys::windows::tests::konto_der_plattform
       - name: cargo-deny (version of rust/gates.sh)
         run: |
           version="$(sed -n 's/^TOOL_DENY="\([^"]*\)"/\1/p' gates.sh)"

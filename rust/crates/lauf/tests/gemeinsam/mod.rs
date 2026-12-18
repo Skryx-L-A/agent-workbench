@@ -43,6 +43,9 @@ pub fn plattform() -> String {
 /// The four harnesses of the table.
 pub const HARNESSE: [&str; 4] = ["claude", "copilot", "pi", "opencode"];
 
+/// The package of pi in the program folder of the world ([`Welt::pi_paket_schreiben`]).
+pub const PI_PAKET: &str = "node_modules/@earendil-works/pi-coding-agent";
+
 pub struct Welt {
     pub wurzel: PathBuf,
     pub bin: PathBuf,
@@ -129,6 +132,16 @@ pub fn kopie(von: &str, nach: &Path) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     fs::copy(von, nach).expect("copy");
     fs::set_permissions(nach, fs::Permissions::from_mode(0o755)).expect("mode");
+    // the tool cell (key `zelle` of the test build) comes with the real forwarder, from the folder of its build
+    // (`vorbau::weiter`); a world with the real `bwrap` and a harness in the program folder needs it
+    if nach.file_name().is_some_and(|n| n == "einschluss-weiter") {
+        let zelle = Path::new(von).with_file_name("werkbank-zelle");
+        if zelle.is_file() {
+            let ziel = nach.with_file_name("werkbank-zelle");
+            fs::copy(&zelle, &ziel).expect("copy");
+            fs::set_permissions(&ziel, fs::Permissions::from_mode(0o755)).expect("mode");
+        }
+    }
 }
 
 fn s(p: &Path) -> String {
@@ -199,8 +212,11 @@ impl Welt {
         for name in ["rangkern", "modellweg", "such-mcp", "einschluss-weiter"] {
             kopie(ATTRAPPE, &w.bin.join(name));
         }
+        w.pi_paket_schreiben();
         for h in HARNESSE {
-            kopie(ATTRAPPE, &w.bin.join(h));
+            if h != "pi" {
+                kopie(ATTRAPPE, &w.bin.join(h));
+            }
             w.verhalten(h, "probe");
         }
         ordner(&w.gate, 0o755);
@@ -235,9 +251,10 @@ impl Welt {
         // btrfs under load: one test run of this script stood 1993 ms in state D (`folio_wait_bit_common`) between
         // two lines of the log while an fsync next to it took 3.6 s; fsync stalls of 16.6 s were measured before. A
         // test run killed at the limit ends the start with 69 `lauf.einschluss_fehlt`. Every other call writes its
-        // record through one open of the log.
+        // record through one open of the log. The short enclosures for git (`lauf::git_holen`) end before that too: a whole
+        // repository, no new commit.
         let skript = format!(
-            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do case \"$a\" in */konfig/models.json) cp \"$a\" '{anbieter}';; esac; done\n{{ printf 'eltern %s\\n' \"$PPID\"; for a in \"$@\"; do printf 'arg %s\\n' \"$a\"; done; printf 'ende\\n'; }} >> '{log}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen %s\\n' \"$(head -c 32 /dev/fd/8)\" >&2;; esac\nexit 0\n",
+            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\ncase \" $* \" in *' lauf-buendel '*) exit 42;; *' lauf-pruefen '*) exit 0;; esac\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do case \"$a\" in */konfig/models.json) cp \"$a\" '{anbieter}';; esac; done\n{{ printf 'eltern %s\\n' \"$PPID\"; for a in \"$@\"; do printf 'arg %s\\n' \"$a\"; done; printf 'ende\\n'; }} >> '{log}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen %s\\n' \"$(head -c 32 /dev/fd/8)\" >&2;; esac\nexit 0\n",
             log = s(&log),
             anbieter = s(&w.wurzel.join(ANBIETER_KOPIE)),
             g = s(&w.gespraeche),
@@ -312,13 +329,54 @@ impl Welt {
         let _ = fs::remove_dir_all(self.heim.join(".cache"));
     }
 
-    /// The behaviour of a stand-in program in `bin`.
-    pub fn verhalten(&self, programm: &str, text: &str) {
+    /// pi in the npm form of a read version (contract `start`, Z-W1; review 14.12.2026, M3: a pi whose version is not
+    /// certain does not start): the stand-in is `dist/cli.js` of the package [`PI_PAKET`] in `bin`, beside its
+    /// `package.json` with name and version, and `bin/pi` links to it. A test that writes `bin/pi` writes through the link.
+    pub fn pi_paket_schreiben(&self) {
+        let paket = self.bin.join(PI_PAKET);
         datei(
-            &self.bin.join(format!("{programm}.verhalten")),
-            text.as_bytes(),
+            &paket.join("package.json"),
+            b"{\"name\":\"@earendil-works/pi-coding-agent\",\"version\":\"1.7.0\",\"type\":\"module\"}",
             0o644,
         );
+        ordner(&paket.join("dist"), 0o755);
+        kopie(ATTRAPPE, &paket.join("dist/cli.js"));
+        let _ = fs::remove_file(self.bin.join("pi"));
+        std::os::unix::fs::symlink(format!("{PI_PAKET}/dist/cli.js"), self.bin.join("pi"))
+            .expect("link");
+    }
+
+    /// Writes the shell script `skript` as the harness pi. pi lies in the npm form of a read version
+    /// ([`Welt::pi_paket_schreiben`]), and its package is a forbidden place of the tool cell; every shell in the enclosure
+    /// is the cell, so a shell may not read the program of pi. The program of pi therefore hands the script, which lies
+    /// beside the package as `bin/pi-koerper.sh`, to the shell through `env` (no shell itself, outside the cell); the script
+    /// drops the path of the program that `env` passes, and its `$0` names a file in `bin`.
+    pub fn pi_shell(&self, skript: &str) {
+        let koerper = self.bin.join("pi-koerper.sh");
+        let text = skript.replacen("#!/bin/sh\n", "#!/bin/sh\nshift\n", 1);
+        assert_ne!(text, skript, "a shell script");
+        datei(&koerper, text.as_bytes(), 0o755);
+        let kopf = format!("#!/usr/bin/env -S /bin/sh {}\n", koerper.display());
+        datei(&self.bin.join("pi"), kopf.as_bytes(), 0o755);
+    }
+
+    /// The folder of the program of pi ([`Welt::pi_paket_schreiben`]), where a node script of pi finds its files.
+    pub fn pi_ordner(&self) -> PathBuf {
+        self.bin.join(PI_PAKET).join("dist")
+    }
+
+    /// A file beside the resolved stand-in program `bin/<programm>`: the stand-in names its files by its own resolved
+    /// path (for pi `dist/cli.js` of its package).
+    fn neben(&self, programm: &str, endung: &str) -> PathBuf {
+        let p = self.bin.join(programm);
+        let mut p = fs::canonicalize(&p).unwrap_or(p).into_os_string();
+        p.push(endung);
+        PathBuf::from(p)
+    }
+
+    /// The behaviour of a stand-in program in `bin`.
+    pub fn verhalten(&self, programm: &str, text: &str) {
+        datei(&self.neben(programm, ".verhalten"), text.as_bytes(), 0o644);
     }
 
     /// Maps the example paths of the cases into the world.
@@ -365,6 +423,16 @@ impl Welt {
         let ohne = match self.bereit_frist_ms {
             Some(ms) => format!("{ohne},\"bereit_frist_ms\":{ms}"),
             None => ohne,
+        };
+        // the program of the tool cell of the test build (a key of the test build only): every harness of the world lies in
+        // the program folder, so each start has the cell (contract 1, "Werkzeug-Zelle")
+        let ohne = if cfg!(feature = "pruefbau") {
+            format!(
+                "{ohne},\"zelle\":\"{}\"",
+                s(&self.bin.join("werkbank-zelle"))
+            )
+        } else {
+            ohne
         };
         let pi_sha256 = &self.pi_sha256;
         let oc = attrappe_sha256();
@@ -421,7 +489,7 @@ impl Welt {
 
     /// The PID a stand-in recorded, if it ran.
     pub fn pid_von(&self, programm: &str) -> Option<i32> {
-        fs::read_to_string(self.bin.join(format!("{programm}.pid")))
+        fs::read_to_string(self.neben(programm, ".pid"))
             .ok()?
             .trim()
             .parse()
@@ -430,7 +498,7 @@ impl Welt {
 
     /// The arguments a stand-in recorded.
     pub fn argv_von(&self, programm: &str) -> Option<Vec<String>> {
-        let t = fs::read_to_string(self.bin.join(format!("{programm}.argv"))).ok()?;
+        let t = fs::read_to_string(self.neben(programm, ".argv")).ok()?;
         Some(t.lines().map(str::to_owned).collect())
     }
 

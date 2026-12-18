@@ -65,6 +65,10 @@ pub struct Einstellungen {
     pub vorgabe: Vorgabe,
     /// The keys of the routes; a route that is not here is no route of this process.
     pub routen: Vec<String>,
+    /// The class of a unit without a class (`vorgabestufe`): the field `klasse` of a hit for `braind` without a value.
+    pub vorgabestufe: String,
+    /// The keys of the customers in `kunden`: `--kunde` must be one of them (exit 78).
+    pub kunden: Vec<String>,
 }
 
 /// Reads and checks the settings file at `pfad`.
@@ -130,9 +134,15 @@ pub fn lesen(bytes: &[u8]) -> Result<Einstellungen, Fehler> {
         .iter()
         .map(|route| route.schluessel().to_owned())
         .collect();
+    let vorgabestufe = einst.vorgabestufe().to_owned();
+    let kundenschluessel = einst
+        .kunden()
+        .iter()
+        .map(|kunde| kunde.schluessel().to_owned())
+        .collect();
     let vorgabe = Vorgabe::neu(
         einst.klassen().to_vec(),
-        Some(einst.vorgabestufe().to_owned()),
+        Some(vorgabestufe.clone()),
         routen,
         kunden,
         freigaben,
@@ -141,5 +151,7 @@ pub fn lesen(bytes: &[u8]) -> Result<Einstellungen, Fehler> {
     Ok(Einstellungen {
         vorgabe,
         routen: schluessel,
+        vorgabestufe,
+        kunden: kundenschluessel,
     })
 }

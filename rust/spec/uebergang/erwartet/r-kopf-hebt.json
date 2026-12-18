@@ -1,0 +1,81 @@
+{
+ "befunde": [],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": [],
+    "rel": "t/a.md",
+    "sha256": "0825d7d8ef29a067897c6104955692bfb564a7302fdf337503ada018c82738bf"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "t/b.md",
+    "sha256": "843fe6ebeefb081a9400e644f8cfa0ffab235bf52d87f1aec61745b7b39c44b6"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": "kundendaten",
+    "kunden": [],
+    "rel": "t/c.md",
+    "sha256": "60d1773d27480a47df977d19d7d2333c28cc6494a50254f20487f0321445fb6b"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": [],
+    "rel": "t/d.md",
+    "sha256": "500b1664435f52c00392f2ee846857473245af8601a2db40a6352aee3e43de92"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "t/e.md",
+    "sha256": "c2b6023a95b9947c695d41821ac54130fa58aa58c9d93735c8b4bf4d361fbf2f"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "44f61bf6f6c3a843dc84c38f58e76a905af0b33e18ead73c21c521beb3ddbb54"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "intern",
+   "kunden": [],
+   "rel": "t"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "3c69909ddee574b783551f607f91736879348d559253679265d2e47425304ebb",
+  "ordner": {
+   "t": {
+    "herkunft": "zuordnung",
+    "klasse": "intern",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "44f61bf6f6c3a843dc84c38f58e76a905af0b33e18ead73c21c521beb3ddbb54",
+ "stand_sha256": "fe34157fc7f860c0d00c12e21f916babca9161c89692c23254b1e146cb220700"
+}

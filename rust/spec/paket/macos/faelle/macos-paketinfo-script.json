@@ -1,0 +1,6 @@
+{
+ "beschreibung": "JavaScript in der Distribution",
+ "distribution": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<installer-gui-script minSpecVersion=\"1\"><script>function f(){return true;}</script><title>Werkbank</title><options customize=\"never\" require-scripts=\"false\" hostArchitectures=\"arm64\"/><choices-outline><line choice=\"werkbank.paket\"/></choices-outline><choice id=\"werkbank.paket\" visible=\"false\"><pkg-ref id=\"werkbank.paket\"/></choice><pkg-ref id=\"werkbank.paket\" version=\"0.0.1\" onConclusion=\"none\">#komponente.pkg</pkg-ref></installer-gui-script>\n",
+ "form": "paketinfo",
+ "packageinfo": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<pkg-info overwrite-permissions=\"true\" relocatable=\"false\" identifier=\"werkbank.paket\" postinstall-action=\"none\" version=\"0.0.1\" format-version=\"2\" install-location=\"/\" auth=\"root\"><payload numberOfFiles=\"20\" installKBytes=\"4\"/><scripts><preinstall file=\"./preinstall\"/><postinstall file=\"./postinstall\"/></scripts></pkg-info>\n"
+}

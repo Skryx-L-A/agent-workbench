@@ -126,6 +126,7 @@ andere ist festgelegt oder hergeleitet.
 | `bau-faelle.py` | erzeugt `faelle/` und `erwartet/` |
 | `pruefen.py` | prüft die Fälle (Abschnitt 12) |
 | `werkzeug.py` | strenges JSON-Lesen, RFC 8785, Ed25519 nach RFC 8032 (nur Standardbibliothek) |
+| `macos/` | Teil macOS Schritt II (Nachtrag macOS Schritt II, Abschnitt 2.4): eigener Vertragstext, Fälle `macos-*`, `bau-faelle.py` und `pruefen.py`; `tests/faelle.rs` liest den Ordner nicht |
 
 **Kennung** heißt wie in den Verträgen 1 bis 5: Text der Form `^[a-z0-9][a-z0-9._-]{0,63}$`.
 
@@ -438,7 +439,9 @@ bereit, rot und nie grün, mit dem Zustand `unkonfiguriert` der Prüfung `halter
 Prüfbefehl; gebaut in `werkbank-pruefen`, `Halter::Unkonfiguriert`; einen Leser des Zustands gibt es erst mit dem Dienstrahmen). Die Zeile
 `halter.unkonfiguriert` steht auf der Fehlerausgabe und im Ereignisprotokoll (Quelle `wb-halter`, ID 1, Warnung; OPEN 46,
 geschlossen). alt: „heute steht sie nur im Protokoll des Halters, der Fehlerausgabe (OPEN 46, vor der Auslieferung)“. Der Übergang: Der Befehl der Administratoren schreibt die echte Datei und startet den
-Dienst neu. Der Halter liest seine Datei nur beim Start. Fälle: `kw-gut-startform` (gültig), `kw-startform-mit-rolle`,
+Dienst neu. Er heißt `wb halter einrichten <konto>` (Paketvertrag, Abschnitt „Halter einrichten“; Entscheid des Orchestrators, 15.12.2026),
+trägt je Aufruf eine Person ein, prüft die Datei vor dem Schreiben mit `konfig::lesen_als` und startet auch `wb-modellweg` neu, der
+`halter.json` ebenfalls nur beim Start liest. Der Halter liest seine Datei nur beim Start. Fälle: `kw-gut-startform` (gültig), `kw-startform-mit-rolle`,
 `kw-konten-leer` (die Startform mit einem Ziel), `kw-startform-mit-server`, `kw-startform-mit-kid` und `kw-konten-leer-mit-rest`
 (je 78). Gebaut: `konfig::Konfig::ist_startform`, die Regel in `konfig::lesen_als`, `start_windows::weiter` und
 `start_windows::startform_halten` (`rust/crates/halter/src/konfig.rs`, `rust/crates/halter/src/start_windows.rs`). Stand des Baus: Im
@@ -783,6 +786,18 @@ keine Pipe hat. Ablauf:
      alt: „Unter Linux nicht gemessen.“ alt: dieselbe Liste ohne `abfangen_*` und `hauptweg_*`. alt: „[…] und prüft Exit 70, die Zeile genau einmal und den
      entfernten Socket; unter Linux nicht gemessen.“ alt: dieselbe Liste ohne die Tests des Endes `Haltende` und ohne den Test nur
      unter Linux.
+   - Kennung des Sockets (Entscheid des Orchestrators, 17.12.2026): Nach dem Binden schreibt der Halter einen Zufallswert
+     (16 Byte als 32 kleine Hexziffern) in die Datei `halter.sock.id` neben dem Socket, 0600 im eigenen Ordner 0700, angelegt oder
+     geleert, nie über einen Verweis (`start::socket_kennzeichnen`). Der Wächter entfernt den Socket am Ende nur, wenn Gerät und
+     Inode noch die eigenen sind und `halter.sock.id` noch die eigene Kennung enthält; dann entfernt er auch die Datei der Kennung.
+     Fehlt die Kennung oder weicht sie ab, bleibt der Socket liegen, und auf der Fehlerausgabe steht einmal
+     `halter.socket_fremd: Socket nicht entfernt, Kennung fehlt oder weicht ab`. alt: entfernt wurde, solange Gerät und Inode die
+     eigenen waren. Grund: ext4 gibt eine frei gewordene Inode-Nummer sofort neu aus; ein danach von einem anderen Programm am Pfad
+     gebundener Socket trug dasselbe Paar, und das Ende des ersten Halters entfernte ihn (CI unter Ubuntu, Test
+     `socket_entfernen_nur_den_eigenen`). Tests in `rust/crates/halter/tests/anlauf.rs`: `socket_entfernen_nur_den_eigenen`,
+     `socket_entfernen_bei_wiederverwendeter_inode` (Wiederverwendung nachgestellt, mit Gegenprobe, dass Gerät und Inode allein
+     übereinstimmen) und `socket_entfernen_bei_echter_wiederverwendung` (bindet und entfernt bis zu 64-mal, bis das Dateisystem eine
+     Inode-Nummer wiederverwendet; tmpfs und btrfs zählen hoch, dort prüft er nichts).
 8. Rechte, Wiederanlauf und Ereignisquelle setzt der Installer (Paketvertrag, Teil B3); die Werte sind die des Rahmens.
 
 Gebaut, unter Linux geprüft (Clippy, Tests, Mutanten im Diff) und im Kreuzbau für `x86_64-pc-windows-gnu` und
@@ -1144,6 +1159,17 @@ ist im Paket sein Host, siehe Paketvertrag, `halter_ziel`):
 ```
 
 ### 2.4 macOS (Fassung 1)
+
+**Nachtrag macOS Schritt II (04.12.2026, Entwurf; A144, A146, A147, A149).** Ab Schritt II gilt unter macOS `macos/README.md`. Er
+ersetzt die Punkte „Dienst“, „Ablage“, „Socket“ und „Anmeldung unter macOS“ dieses Abschnitts und die Spalte macOS der Tabelle an seinem
+Ende; der übrige Text bleibt die Fassung 1. Dort ist festgelegt: launchd-Daemon unter dem versteckten Dienstkonto `_wbhalter`, Ablage als
+Datei unter `/private/var/db/werkbank/halter/geheim/<uid>/` (0700, Dateien 0600), kein Schlüsselbund, Socket
+`/private/var/db/werkbank/halter-socket/halter.sock` (Gruppe `_wbnutzer`, 0660). alt: „Das Halterprogramm ist mit Developer ID signiert,
+notarisiert, mit Hardened Runtime und ohne `get-task-allow`.“ neu: Das Paket bleibt ohne Developer-Konto (A146); die Programme tragen die
+Ad-hoc-Signatur mit Hardened Runtime (`macos/README.md`, Abschnitt 7). Folge: Die Rolle aus `signatur` mit Team-Kennung (Punkt „Peer“)
+trägt unter Schritt II nicht mehr, weil eine Ad-hoc-Signatur keine Team-Kennung hat (gemessen am 04.12.2026). Nachtrag 16.12.2026: Die
+Rolle folgt aus einer cdhash-Liste mit Hardened Runtime (Entscheid des Orchestrators, 16.12.2026, E2; `macos/README.md`, Abschnitt 5).
+alt: „der Weg dafür ist offen (`macos/README.md`, OPEN M2).“
 
 Vorlage für die Zusagen ist `the previous implementation` des alten Stacks (Schlüssel nur im eigenen Prozess, nie in Umgebung,
 argv, Datei, Log oder Fehlersatz; Peer-Prüfung über libproc). Neu ist der Unix-Socket statt Loopback-TCP und der
@@ -2208,7 +2234,9 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
    wie unter Linux Fassung 1, und der Prüfbefehl nennt sie.
 9. **macOS: launchd-Daemon unter eigenem Konto** (`_wbhalter`, eigener Schlüsselbund oder Datei 0600) schließt die Lücke
    „Prozess der Person außerhalb des Einschlusses“; er braucht Adminrechte beim Einrichten. Gleiches gilt für den
-   Systemnutzer unter Linux (Einzelheiten OPEN 18).
+   Systemnutzer unter Linux (Einzelheiten OPEN 18). Nachtrag macOS Schritt II (04.12.2026): Entwurf in `macos/README.md` mit der
+   Datei 0600 statt eines Schlüsselbunds (A144); offen bleiben dort die Punkte M1 bis M7. Nachtrag 16.12.2026: M2 ist entschieden
+   (E2, cdhash-Liste); dazu kommt M8 (Gruppe am Socket-Ordner über `peerkanal`, E5).
 10. **Server-Prüfung in `peerkanal` unter Windows:** aufgelöst. `peerkanal` vom 20.11.2026 prüft am Besitzer der Pipe-Instanz.
 11. **Hub als Dienst unter Windows:** Der Hub-Dienst `NT SERVICE\wb-hub` startet je Sitzung einen Hub-Prozess. Wie der
     Agent im AppContainer den Hub erreicht, legt der Hub-Vertrag fest; der Halter nimmt nur die SID an.

@@ -1,0 +1,14 @@
+{
+ "fassung": 2,
+ "beschreibung": "ohne Merkmal und ohne Schein: der Peer entscheidet zuerst",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": true,
+  "kennung": 0,
+  "gegen": 0,
+  "dauer_ms": 3
+ },
+ "koepfe": [],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

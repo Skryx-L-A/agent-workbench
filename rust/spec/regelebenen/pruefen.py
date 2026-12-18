@@ -152,11 +152,24 @@ HELFER = "werkbank-vorgabe"
 CODES_HELFER = {"firmenvorgabe.partner_unbekannt", "firmenvorgabe.partner_eingeschlossen", "firmenvorgabe.datei_unsicher",
                 "firmenvorgabe.ladefehler", "firmenvorgabe.partner_nicht_admin", "firmenvorgabe.anfrage_zu_gross",
                 "firmenvorgabe.anfrage_frist", "firmenvorgabe.anfrage_ungueltig", "firmenvorgabe.veraltet",
-                "firmenvorgabe.ausser_leseklassen", "firmenvorgabe.temp_fehlgeschlagen", "firmenvorgabe.fsync_fehlgeschlagen",
+                "firmenvorgabe.admins_geaendert", "firmenvorgabe.ausser_leseklassen", "firmenvorgabe.wert_ungueltig",
+                "firmenvorgabe.lockerung_nicht_befugt", "firmenvorgabe.antrag_ohne_lockerung", "firmenvorgabe.antraege_voll",
+                "firmenvorgabe.antrag_unbekannt", "firmenvorgabe.antrag_abgelaufen", "firmenvorgabe.eigene_bestaetigung",
+                "firmenvorgabe.antrag_anders", "firmenvorgabe.antrag_veraltet", "firmenvorgabe.antragsteller_nicht_admin",
+                "firmenvorgabe.temp_fehlgeschlagen", "firmenvorgabe.fsync_fehlgeschlagen",
                 "firmenvorgabe.rename_fehlgeschlagen", "firmenvorgabe.ordner_fsync_fehlgeschlagen", "firmenvorgabe.zustand_unklar"}
-CODES_SCHREIBEN = CODES_HELFER | {"firmenvorgabe.helfer_nicht_erreichbar"}
+CODES_SCHREIBEN = CODES_HELFER | {"firmenvorgabe.helfer_nicht_erreichbar", "ebenen.lockerung_ein_admin",
+                                  "ebenen.lockerung_ohne_bestaetigung"}
 FALL_SCHREIBEN = {"name", "anforderungen", "beschreibung", "firma", "konten", "zuordnung", "firmenvorgabe", "ordner", "eltern",
                   "schritte"}
+# Höchstens dazu: das Konto des Dienstes als uid (H10a, Nachtrag 16.12.2026); ohne das Feld gilt kein Partner als Dienst. Und der
+# Start des Helfers in ms (start_ms, Teil jeder Kennung eines Antrags, 15.12.7).
+FALL_SCHREIBEN_KANN = {"dienst", "start_ms"}
+# Bestätigung durch einen zweiten Admin (15.12.7): Frist eines Antrags in ms, Felder der Antworten je Art ohne Code.
+FRIST_ANTRAG_MS = 600000
+ANTWORT_JE_ART = {"Ersetzen": {"code", "sha256"}, "Bestaetigen": {"code", "sha256"},
+                  "Beantragen": {"antrag", "bis_ms", "code", "neu", "sha256"}, "Offene": {"antraege", "code", "sha256"}}
+EINTRAG_OFFENE = {"antrag", "antragsteller", "basis", "bis_ms", "inhalt", "neu"}
 FEHLER_HELFER = {"eingeschlossen", "zu_gross", "frist", "temp", "fsync", "rename", "ordner_fsync", "rueckweg"}
 FEHLER_EIN = FEHLER_HELFER | {"fremd_geaendert", "helfer_weg", "antwort_fehlt"}
 DATEI_ERG = {"eigentuemer", "modus", "sha256", "inhalt"}
@@ -194,6 +207,37 @@ def pruefen_datei(wo, e, sha_vorher, fehler):
     return d["sha256"]
 
 
+def pruefen_antrag(wo, fall, a, aa, art_a, ant, c, zeit, sha_vorher, e, admins, antraege, fehler):
+    """S16 (15.12.7): ein Antrag schreibt nichts; eine Bestätigung ersetzt die Datei nur einmal je Antrag, in seiner Frist, gegen
+    seine Basis, mit genau seinem neuen Inhalt und durch einen anderen Admin als den Antragsteller, solange beide Admins sind."""
+    if art_a == "Beantragen" and c is None:
+        if ant["neu"] != sha_inhalt(aa["inhalt"]) or ant["bis_ms"] != zeit + FRIST_ANTRAG_MS or ant["antrag"] in antraege \
+                or not ant["antrag"].startswith(f"an-{fall.get('start_ms', 0)}-") or aa["basis"] != sha_vorher:
+            fehler.append(f"{wo}: Antrag ohne die neue sha256, die Frist von 600000 ms, eine neue Kennung oder die Basis (S16)")
+        antraege[ant["antrag"]] = {"uid": a["partner"], "basis": aa["basis"], "neu": ant["neu"], "bis_ms": ant["bis_ms"],
+                                   "benutzt": False}
+    if art_a == "Offene" and c is None:
+        for x in ant["antraege"]:
+            y = antraege.get(x.get("antrag")) if isinstance(x, dict) else None
+            if y is None or set(x) != EINTRAG_OFFENE or y["benutzt"] or zeit >= y["bis_ms"] or y["basis"] != sha_vorher \
+                    or x["neu"] != y["neu"] or x["bis_ms"] != y["bis_ms"] or fall["konten"].get(x["antragsteller"]) != y["uid"]:
+                fehler.append(f"{wo}: Offene nennt einen Antrag, der nicht offen ist, oder nicht in der Form (S16)")
+    if art_a != "Bestaetigen":
+        return
+    x = antraege.get(aa.get("antrag"))
+    if c is None:
+        if x is None or x["benutzt"] or x["uid"] == a["partner"] or zeit >= x["bis_ms"] or x["basis"] != sha_vorher \
+                or (aa["basis"], aa["neu"]) != (x["basis"], x["neu"]) or e["datei"]["sha256"] != x["neu"] \
+                or x["uid"] not in admins or a["partner"] not in admins:
+            fehler.append(f"{wo}: Bestätigung ersetzt die Datei ohne offenen Antrag eines anderen Admins in der Frist (S16)")
+        else:
+            x["benutzt"] = True
+    if c == "firmenvorgabe.eigene_bestaetigung" and (x is None or x["uid"] != a["partner"]):
+        fehler.append(f"{wo}: eigene_bestaetigung für einen anderen Partner als den Antragsteller (S16)")
+    if c == "firmenvorgabe.antrag_abgelaufen" and (x is None or zeit < x["bis_ms"]):
+        fehler.append(f"{wo}: antrag_abgelaufen vor dem Ende der Frist (S16)")
+
+
 def pruefen_schreiben(fehler):
     faelle = {p.name for p in (HIER / "faelle-schreiben").glob("*.json")}
     erwartet = {p.name for p in (HIER / "erwartet-schreiben").glob("*.json")}
@@ -208,20 +252,26 @@ def pruefen_schreiben(fehler):
         except ValueError as e:
             fehler.append(f"schreiben {name}: {e}")
             continue
-        if set(fall) != FALL_SCHREIBEN or fall["name"] + ".json" != name or len(erw["schritte"]) != len(fall["schritte"]):
+        if set(fall) - FALL_SCHREIBEN_KANN != FALL_SCHREIBEN or fall["name"] + ".json" != name \
+                or len(erw["schritte"]) != len(fall["schritte"]) \
+                or ("dienst" in fall and fall["dienst"] not in fall["konten"].values()) \
+                or type(fall.get("start_ms", 0)) is not int or fall.get("start_ms", 0) < 0:
             fehler.append(f"schreiben {name}: Felder des Falls, Name oder Zahl der Ergebnisse falsch")
             continue
         zu, uids = fall["zuordnung"], fall["konten"]
         konten = set(zu) | set(uids)
         if any(not PSEUDONYM.match(p) for p in zu.values()) or len(set(zu.values())) != len(zu):
             fehler.append(f"schreiben {name}: zuordnung bildet nicht eindeutig auf Pseudonyme ab")
-        if any(type(u) is not int or u < 1 for u in uids.values()) or len(set(uids.values())) != len(uids) or set(uids) != set(zu):
+        # uid 0 nur für das Konto root (H10a); alt: jede uid ab 1
+        if any(type(u) is not int or (u < 1 and (k, u) != ("root", 0)) for k, u in uids.items()) \
+                or len(set(uids.values())) != len(uids) or set(uids) != set(zu):
             fehler.append(f"schreiben {name}: konten bildet nicht eindeutig auf uids ab oder passt nicht zur zuordnung")
         konto_von = {u: k for k, u in uids.items()}
         inhalt = fall["firmenvorgabe"]["inhalt"]
         admins = admins_aus(inhalt, uids)
         sha_vorher = sha_inhalt(inhalt)
         gesperrt = False
+        antraege = {}  # Kennung zu uid, Basis, neu, bis_ms und benutzt (S16)
         for i, (s, e) in enumerate(zip(fall["schritte"], erw["schritte"])):
             wo = f"schreiben {name} Schritt {i}"
             if len(s) != 1 or next(iter(s)) not in SCHRITT_ARTEN:
@@ -248,23 +298,40 @@ def pruefen_schreiben(fehler):
                 continue
             a = s[art]
             wege.add(art)
+            admins_schritt = admins
             if art == "anfrage":
-                if set(a) != {"partner", "anfrage", "fehler"} or not set(a["fehler"]) <= FEHLER_HELFER:
-                    fehler.append(f"{wo}: anfrage hat nicht genau partner, anfrage, fehler oder einen Fehler des Dienstes")
+                # zeit_ms: die Uhr des Helfers; konten: die Konten des Systems für diesen Schritt (15.12.5, Nachtrag 16.12.2026)
+                k_schritt = a.get("konten", uids)
+                if set(a) - {"zeit_ms", "konten"} != {"partner", "anfrage", "fehler"} or not set(a["fehler"]) <= FEHLER_HELFER \
+                        or type(a.get("zeit_ms", 0)) is not int or not isinstance(k_schritt, dict) \
+                        or any(type(u) is not int or u < 0 for u in k_schritt.values()) \
+                        or len(set(k_schritt.values())) != len(k_schritt):
+                    fehler.append(f"{wo}: anfrage hat nicht genau partner, anfrage, fehler und höchstens zeit_ms und konten, "
+                                  "oder einen Fehler des Dienstes")
+                    continue
+                admins_schritt = admins_aus(inhalt, k_schritt)
+                zeit = a.get("zeit_ms", fall.get("start_ms", 0))
+                aa = a["anfrage"] if isinstance(a["anfrage"], dict) else {}
+                art_a = aa.get("art") if aa.get("art") in ANTWORT_JE_ART else "Ersetzen"
                 ant = e.get("antwort")
                 if set(e) != {"antwort", "datei", "unveraendert", "temp_bleibt"} or not isinstance(ant, dict) \
-                        or set(ant) != {"code", "sha256"}:
-                    fehler.append(f"{wo}: Ergebnis der Anfrage hat nicht die Form aus Abschnitt 15.12")
+                        or set(ant) != (ANTWORT_JE_ART[art_a] if ant.get("code") is None else {"code", "sha256"}):
+                    fehler.append(f"{wo}: Ergebnis der Anfrage hat nicht die Form aus Abschnitt 15.12.2 oder 15.12.7")
                     continue
                 c = ant["code"]
                 if c is not None and c not in CODES_HELFER:
                     fehler.append(f"{wo}: Code {c} ist kein Code des Helfers")
-                if (c is None) != (ant["sha256"] is not None) or (c is None and ant["sha256"] != e["datei"]["sha256"]):
+                ersetzt = c is None and art_a in ("Ersetzen", "Bestaetigen")
+                if ersetzt != (ant["sha256"] is not None) or (ersetzt and ant["sha256"] != e["datei"]["sha256"]):
                     fehler.append(f"{wo}: sha256 der Antwort steht nur beim Ersetzen und nennt dann die neue Datei")
+                if c is None and art_a in ("Beantragen", "Offene") and e["datei"]["sha256"] != sha_vorher:
+                    fehler.append(f"{wo}: Beantragen oder Offene ändert die Datei (S16)")
+                pruefen_antrag(wo, fall, a, aa, art_a, ant, c, zeit, sha_vorher, e, admins_schritt, antraege, fehler)
                 angenommen = c is None
             else:
-                if set(a) != {"partner", "wert", "fehler"} or not set(a["fehler"]) <= FEHLER_EIN:
-                    fehler.append(f"{wo}: schreiben hat nicht genau partner, wert, fehler")
+                if set(a) - {"schluessel"} != {"partner", "wert", "fehler"} or not set(a["fehler"]) <= FEHLER_EIN \
+                        or not isinstance(a.get("schluessel", "leseklassen"), str) or a.get("schluessel") == "admins":
+                    fehler.append(f"{wo}: schreiben hat nicht genau partner, wert, fehler und höchstens schluessel")
                 z = e["zeile"]
                 c = e["code"]
                 if set(z) != ZEILE or not HEX64.match(z["neu"]) or (z["alt"] is not None and not HEX64.match(z["alt"])):
@@ -288,16 +355,20 @@ def pruefen_schreiben(fehler):
             # S12: Jeder Fehler lässt die Datei byte-gleich, außer zustand_unklar (der Ausgang ist unbekannt).
             if c not in (None, "firmenvorgabe.zustand_unklar") and sha_nach != sha_vorher:
                 fehler.append(f"{wo}: Datei nach einem Fehler nicht byte-gleich (S12)")
-            if c in ("ebenen.nicht_befugt", "firmenvorgabe.partner_nicht_admin") and a["partner"] in admins:
+            if c in ("ebenen.nicht_befugt", "firmenvorgabe.partner_nicht_admin") and a["partner"] in admins_schritt:
                 fehler.append(f"{wo}: nicht befugt für einen Admin der gültigen Datei")
+            # S15 (H10a, G4): root und das Konto des Dienstes lehnt der Helfer nie wegen einer Lockerung ab, und ein Schritt über den
+            # Dienst bekommt den Code nie (Stufe 2a lehnt vorher ab).
+            if c == "firmenvorgabe.lockerung_nicht_befugt" and (a["partner"] in (0, fall.get("dienst")) or art != "anfrage"):
+                fehler.append(f"{wo}: lockerung_nicht_befugt für root, für das Konto des Dienstes oder über den Dienst (S15)")
             # S11: Nur ein Admin der gerade gültigen Datei ersetzt sie, nie einer, den erst die neue Datei nennt.
-            if (angenommen or sha_nach != sha_vorher) and a["partner"] not in admins:
+            if (angenommen or sha_nach != sha_vorher) and a["partner"] not in admins_schritt:
                 fehler.append(f"{wo}: Datei ersetzt für einen Partner, der in der gültigen Datei kein Admin ist (S11)")
             if sha_nach != sha_vorher:
-                alt_ohne = {k: v for k, v in inhalt.items() if k != "leseklassen"} if isinstance(inhalt, dict) else None
-                neu_ohne = {k: v for k, v in d["inhalt"].items() if k != "leseklassen"}
+                alt_ohne = {k: v for k, v in inhalt.items() if k not in ("leseklassen", "werte")} if isinstance(inhalt, dict) else None
+                neu_ohne = {k: v for k, v in d["inhalt"].items() if k not in ("leseklassen", "werte")}
                 if alt_ohne != neu_ohne:
-                    fehler.append(f"{wo}: der Helfer ändert mehr als leseklassen, etwa die Kontenliste der Admins (S13)")
+                    fehler.append(f"{wo}: der Helfer ändert mehr als leseklassen und werte, etwa die Kontenliste der Admins (S13)")
                 if (d["eigentuemer"], d["modus"]) != (HELFER, "0644"):
                     fehler.append(f"{wo}: die ersetzte Datei gehört nicht {HELFER} mit Modus 0644")
             if c == "firmenvorgabe.zustand_unklar" and art == "schreiben":

@@ -2,6 +2,7 @@
  "rc": 20,
  "strom": "stdout",
  "zeilen": [
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten"
  ]
 }

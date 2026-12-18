@@ -631,6 +631,7 @@ impl Pruefung<'_> {
             if !frei {
                 return ZonenGrund::ZoneOhneFreigabe;
             }
+        // mutants: zone_cloud_a50
         } else if eintrag.art == Art::Cloud && !a50_freigabe(self.v, route, kunde) {
             return ZonenGrund::Tor(Grund::KundendatenAnCloud);
         }

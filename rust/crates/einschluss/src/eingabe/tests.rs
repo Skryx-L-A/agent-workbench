@@ -43,6 +43,7 @@ fn muster(cloud: bool) -> Beschreibung {
         marke_vorlader: None,
         git: None,
         system: System::usr_merge(1000),
+        zelle_verboten: Vec::new(),
     }
 }
 
@@ -78,7 +79,7 @@ fn the_host_part_comes_from_the_caller_and_is_not_in_the_text() {
     assert_eq!(b.system.uid, 42);
 }
 
-/// `marke_vorlader` is the one optional key: absent it is `None`, and it is written only when set; with a path it round
+/// `marke_vorlader` is an optional key: absent it is `None`, and it is written only when set; with a path it round
 /// trips; any other type is refused.
 #[test]
 fn the_preloader_of_the_mark_is_an_optional_path() {
@@ -501,9 +502,10 @@ fn the_socket_of_the_gate_is_missing_without_the_channel_and_a_path_with_it() {
     assert_eq!(lesen_mit(&zweimal), None);
 }
 
-/// Contract 1, "Git-Ordner eines verknüpften Worktrees": `git` is optional. Without a git folder the field is missing and
-/// the text is the one without it; with it the closed object `{"ordner", "name"}` stands at the end and round trips;
-/// `null`, another type, a missing or an unknown key and a wrong type inside are refused.
+/// Contract 1, "Eigener Git-Ordner des Agenten": `git` is optional. Without it the field is missing and the text is the one
+/// without it; with it the closed object `{"objekte", "hookordner", "ausgabe"}` stands at the end and round trips, with a path and with
+/// `null` for a full copy; another type, a missing or an unknown key, the keys of the old form and a wrong type inside are
+/// refused.
 #[test]
 fn the_git_folder_is_missing_without_it_and_a_closed_object_with_it() {
     let ohne = muster(false);
@@ -511,31 +513,56 @@ fn the_git_folder_is_missing_without_it_and_a_closed_object_with_it() {
     assert!(!basis.contains("\"git\""), "{basis}");
     assert_eq!(lesen_mit(&basis), Some(ohne.clone()));
     let mut mit = ohne;
-    mit.git = Some(GitOrdner {
-        ordner: PathBuf::from("/srv/beispiel/repo/.git"),
-        name: "projekt".to_owned(),
-    });
+    for (objekte, wort) in [
+        (None, "null"),
+        (
+            Some(PathBuf::from("/srv/beispiel/repo/.git/objects")),
+            "\"/srv/beispiel/repo/.git/objects\"",
+        ),
+    ] {
+        mit.git = Some(GitOrdner {
+            objekte,
+            hookordner: PathBuf::from("/opt/hooks"),
+            ausgabe: None,
+        });
+        let teil = format!(
+            ",\"git\":{{\"objekte\":{wort},\"hookordner\":\"/opt/hooks\",\"ausgabe\":null}}"
+        );
+        let text = beschreibung_schreiben(&mit);
+        assert_eq!(
+            text,
+            format!("{}{teil}}}", basis.strip_suffix('}').expect("object"))
+        );
+        assert_eq!(lesen_mit(&text), Some(mit.clone()));
+    }
     let text = beschreibung_schreiben(&mit);
-    let teil = ",\"git\":{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\"}";
-    assert_eq!(
-        text,
-        format!("{}{teil}}}", basis.strip_suffix('}').expect("object"))
-    );
-    assert_eq!(lesen_mit(&text), Some(mit));
-    let objekt = "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\"}";
+    let objekt = "{\"objekte\":\"/srv/beispiel/repo/.git/objects\",\"hookordner\":\"/opt/hooks\",\"ausgabe\":null}";
     for falsch in [
         "null",
-        "\"/srv/beispiel/repo/.git\"",
+        "\"/srv/beispiel/repo/.git/objects\"",
         "[]",
         "{}",
-        "{\"ordner\":\"/srv/beispiel/repo/.git\"}",
-        "{\"name\":\"projekt\"}",
-        "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\",\"x\":1}",
-        "{\"ordner\":1,\"name\":\"projekt\"}",
-        "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":null}",
+        "{\"objekte\":\"/srv/beispiel/repo/.git/objects\"}",
+        "{\"hookordner\":\"/opt/hooks\"}",
+        "{\"objekte\":null,\"hookordner\":\"/opt/hooks\"}",
+        "{\"objekte\":null,\"hookordner\":\"/opt/hooks\",\"ausgabe\":null,\"x\":1}",
+        "{\"objekte\":1,\"hookordner\":\"/opt/hooks\",\"ausgabe\":null}",
+        "{\"objekte\":null,\"hookordner\":null,\"ausgabe\":null}",
+        "{\"objekte\":null,\"hookordner\":\"/opt/hooks\",\"ausgabe\":1}",
+        "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\",\"hookordner\":\"/opt/hooks\"}",
     ] {
         let schlecht = text.replacen(objekt, falsch, 1);
         assert_ne!(schlecht, text);
         assert_eq!(lesen_mit(&schlecht), None, "{falsch}");
     }
+    // the folder for the bundle round trips too
+    if let Some(g) = &mut mit.git {
+        g.ausgabe = Some(PathBuf::from("/srv/beispiel/z/ausgabe"));
+    }
+    let text = beschreibung_schreiben(&mit);
+    assert!(
+        text.contains(",\"ausgabe\":\"/srv/beispiel/z/ausgabe\"}"),
+        "{text}"
+    );
+    assert_eq!(lesen_mit(&text), Some(mit));
 }

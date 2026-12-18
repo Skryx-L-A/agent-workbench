@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "A143 (5): der Client endete vor der Zuordnung (gemessen T4)",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 0,
+  "uniqueid_gleich": true,
+  "kennung": 0,
+  "gegen": 1,
+  "dauer_ms": 3
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "Bearer wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

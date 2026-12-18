@@ -414,7 +414,10 @@
        "required": [
         "kennung",
         "team_id",
-        "gueltig"
+        "gueltig",
+        "cdhash",
+        "runtime",
+        "debugbar"
        ],
        "properties": {
         "kennung": {
@@ -429,6 +432,19 @@
          "pattern": "^[A-Z0-9]{10}$"
         },
         "gueltig": {
+         "type": "boolean"
+        },
+        "cdhash": {
+         "description": "Nachtrag 16.12.2026 in ../README.md, Punkt 2: cdhash des laufenden Codes aus dem Audit-Token, 40 kleine Hex-Zeichen.",
+         "type": "string",
+         "pattern": "^[0-9a-f]{40}$"
+        },
+        "runtime": {
+         "description": "CS_RUNTIME (0x10000) im dynamischen Status.",
+         "type": "boolean"
+        },
+        "debugbar": {
+         "description": "CS_GET_TASK_ALLOW (0x4) im dynamischen Status.",
          "type": "boolean"
         }
        }

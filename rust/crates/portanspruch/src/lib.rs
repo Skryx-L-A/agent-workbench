@@ -285,6 +285,8 @@ mod tests {
         assert!(!folder.exists(), "the folder goes with the claim");
     }
 
+    /// Under Unix a socket that does not listen holds the port ([`closed_port`]): nobody can bind it.
+    #[cfg(unix)]
     #[test]
     fn a_closed_port_cannot_be_bound_and_refuses_a_connect() {
         let zu = closed_port();
@@ -299,6 +301,24 @@ mod tests {
                 .err(),
             Some(std::io::ErrorKind::ConnectionRefused),
             "a connect to port {zu} is refused"
+        );
+    }
+
+    /// Elsewhere (Windows) [`closed_port`] promises what its documentation says there: the port is given back, so a
+    /// program can bind it, and the claim on the number is held for as long as the value lives.
+    #[cfg(not(unix))]
+    #[test]
+    fn a_closed_port_is_given_back_and_its_number_stays_claimed() {
+        let zu = closed_port();
+        assert!(claim(zu.port).is_none(), "port {zu} is claimed");
+        let gebunden = std::net::TcpListener::bind(("127.0.0.1", zu.port));
+        assert!(gebunden.is_ok(), "port {zu} is given back: {gebunden:?}");
+        drop(gebunden);
+        let port = zu.port;
+        drop(zu);
+        assert!(
+            claim(port).is_some(),
+            "the claim on port {port} ends with the value"
         );
     }
 

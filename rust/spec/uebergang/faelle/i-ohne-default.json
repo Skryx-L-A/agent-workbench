@@ -1,0 +1,39 @@
+{
+ "beschreibung": "folder_default fehlt: falsche Form, Exit 3.",
+ "form": "ist-stand",
+ "ist": {
+  "folders": {}
+ },
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {},
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U6"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "welt"
+version = "0.1.0"
+description = "Core of the agent carrier: worlds, agents, tickets, questions and messages. Logic only, no clock, no randomness, no I/O in the library."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true

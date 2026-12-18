@@ -49,6 +49,35 @@ pub(crate) fn verwaltet_oeffnen_leser(
     Err(Fehler::System)
 }
 
+pub(crate) fn verwaltet_lesen_genau(
+    _pfad: &Path,
+    _leser: &[Sid],
+    _hoechstens: u64,
+) -> Result<Vec<u8>, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn verwaltet_ersetzen(
+    _pfad: &Path,
+    _leser: &[Sid],
+    _alt: &[u8],
+    _neu: &[u8],
+) -> Result<bool, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn dienst_zustand(_name: &str) -> Result<crate::Dienstzustand, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn dienst_anhalten(_name: &str) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn dienst_starten(_name: &str) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eltern_oeffnen(_pfad: &Path) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
@@ -118,6 +147,15 @@ pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn schreibbar(
+    _pfad: &Path,
+    _konto: &Sid,
+    _container: Option<&Sid>,
+    _oben: bool,
+) -> Result<bool, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eigen_oeffnen(_pfad: &Path, _art: Art, _lesen: bool) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
@@ -179,6 +217,19 @@ pub(crate) fn konto_sid(_konto: &str) -> Result<Sid, Fehler> {
     Err(Fehler::System)
 }
 
+/// No registry: no value (fail closed).
+pub(crate) fn registry_roh(
+    _schluessel: &str,
+    _name: &str,
+) -> Result<Option<(u32, String)>, Fehler> {
+    Err(Fehler::System)
+}
+
+/// No registry: no descriptor (fail closed).
+pub(crate) fn registry_deskriptor(_schluessel: &str) -> Result<crate::Deskriptor, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn steuer_anfrage(
     _pipe: &str,
     _besitzer: &Sid,
@@ -222,6 +273,15 @@ pub(crate) fn zertifikatspeicher(_sid: &Sid, _setzen: bool) -> Result<(), Fehler
     Err(Fehler::System)
 }
 
+pub(crate) fn ordner_freigabe(
+    _pfad: &Path,
+    _sid: &Sid,
+    _f: crate::freigabe::Freigabe,
+    _setzen: bool,
+) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn installer_freigaben(_setzen: bool) -> Result<(), Fehler> {
     Err(Fehler::System)
 }
@@ -248,6 +308,20 @@ pub(crate) fn im_job_starten(_befehl: &mut std::process::Command) -> Result<Hilf
 /// A helper process in a job of its own. Outside Windows it has no value: [`crate::im_job_starten`] refuses.
 #[derive(Debug)]
 pub enum HilfsJob {}
+
+pub(crate) fn im_job_starten_mit_kanal(
+    _argv: &[String],
+    _ordner: &Path,
+    _umgebung: &[(String, String)],
+    _variable: &str,
+    _wert: &[u8],
+) -> Result<KanalJob, Fehler> {
+    Err(Fehler::System)
+}
+
+/// A process with a channel in a job of its own. Outside Windows it has no value: [`crate::im_job_starten_mit_kanal`] refuses.
+#[derive(Debug)]
+pub enum KanalJob {}
 
 /// The client of an `AF_UNIX` stream socket. Outside Windows it has no value: [`UnixKlient::verbinden`] refuses.
 #[derive(Debug)]
@@ -320,6 +394,11 @@ pub(crate) fn protokoll_datei_oeffnen(
     Err(Fehler::System)
 }
 
+/// No setting "Make text bigger" of Windows.
+pub(crate) fn textgroesse() -> Result<u32, Fehler> {
+    Err(Fehler::System)
+}
+
 /// No console of Windows: 0, the value of a failed call.
 pub(crate) fn konsole_prozesse() -> u32 {
     0
@@ -330,6 +409,27 @@ pub(crate) fn meldungsfenster(_titel: &str, _text: &str) -> Result<(), Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn eigen_verschieben(_quelle: &Path, _ziel: &Path) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn eigen_baum_freigeben(_pfad: &Path, _schreiber: Option<&Sid>) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eigen_umbenennen(_ordner: &File, _alt: &Path, _neu: &str) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn prozess_konto() -> Result<(Sid, Option<Sid>), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn schreibbar_fuer_prozess(
+    _pfad: &Path,
+    _person: &Sid,
+    _container: Option<&Sid>,
+    _oben: bool,
+) -> Result<bool, Fehler> {
     Err(Fehler::System)
 }

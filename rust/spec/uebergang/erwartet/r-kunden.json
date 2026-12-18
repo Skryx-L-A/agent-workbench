@@ -1,0 +1,110 @@
+{
+ "befunde": [
+  {
+   "art": "kunde-unbekannt",
+   "rel": "k/d.md"
+  },
+  {
+   "art": "kunde-unbekannt",
+   "rel": "k/e.md"
+  }
+ ],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [
+     "k-brot",
+     "k-rad"
+    ],
+    "rel": "k/a.md",
+    "sha256": "7fe37e3baa95097d760349cbee231bcd21b2ea41801c0f932cd60f67d53b820f"
+   },
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [
+     "k-brot"
+    ],
+    "rel": "k/b.md",
+    "sha256": "cc8c0fd13c7fb3dda870d40fa7b28f7d7f90736cfc66d210dcc46049fc4b9c66"
+   },
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [
+     "k-brot",
+     "k-rad"
+    ],
+    "rel": "k/c.md",
+    "sha256": "f8b016bc2110815912d4842276fa298bdacb3e3ad01d8e49ebc835e165241e94"
+   },
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [
+     "ZELT",
+     "k-brot"
+    ],
+    "rel": "k/d.md",
+    "sha256": "8bf41698775effa403544bddd3ad1dc9dfd54a38b4c127db248b131c1681e25a"
+   },
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [
+     "a,b",
+     "k-brot"
+    ],
+    "rel": "k/e.md",
+    "sha256": "71ab02fea8eea16fcb083770147fef8f5940b01b4712d6a464a06a86e75be613"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "710789e0147ddd7d4ec784251eadf530963343662ef46870e2d9c69bf00cc1f6"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "kundendaten",
+   "kunden": [
+    "k-brot"
+   ],
+   "rel": "k"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {
+   "RAD": "k-rad"
+  },
+  "fassung": 1,
+  "klassen_sha256": "07ae422b1ff54f3c2e47bb4bda18e5c3a687b7b03e0c792a76b65ac30cbc38ae",
+  "ordner": {
+   "k": {
+    "herkunft": "zuordnung",
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-brot"
+    ]
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "710789e0147ddd7d4ec784251eadf530963343662ef46870e2d9c69bf00cc1f6",
+ "stand_sha256": "98639e81e658b3cbb71d9c0decfdda63f24d6fb66dedf2f759bd36ccb87aa891"
+}

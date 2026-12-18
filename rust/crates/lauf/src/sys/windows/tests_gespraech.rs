@@ -87,7 +87,10 @@ fn pruefen_mit(g: &Path, s: &Startdatei) -> Result<Option<Fortsetzung>, Fehler> 
 fn vm_gespraech_neu_fortsetzen_und_zurueck() {
     let w = Wegwerf::neu();
     let g = w.gespraeche();
-    assert_eq!(bereitstellen(&Echt, &g, &start("null"), None), Ok(None));
+    assert_eq!(
+        bereitstellen(&Echt, &g, &start("null"), None, None),
+        Ok(None)
+    );
     for (p, art) in [
         (g.clone(), winsys::Art::Ordner),
         (g.join("s-4"), winsys::Art::Ordner),
@@ -99,7 +102,7 @@ fn vm_gespraech_neu_fortsetzen_und_zurueck() {
     // a second start of the same session: 5d.6 and step 8 both refuse
     assert_eq!(pruefen_mit(&g, &start("null")), Err(Fehler::SitzungBelegt));
     assert_eq!(
-        bereitstellen(&Echt, &g, &start("null"), None),
+        bereitstellen(&Echt, &g, &start("null"), None, None),
         Err(Fehler::SitzungBelegt)
     );
     // the conversation of a predecessor with a key (as a later harness form writes it)
@@ -116,11 +119,11 @@ fn vm_gespraech_neu_fortsetzen_und_zurueck() {
         .expect("continuation");
     assert_eq!(f.kennung, KENNUNG);
     assert_eq!(
-        bereitstellen(&Echt, &g, &start(r#""s-3""#), Some(&f)),
+        bereitstellen(&Echt, &g, &start(r#""s-3""#), Some(&f), None),
         Ok(Some("s-3".to_owned()))
     );
     assert!(g.join(r"s-4\gespraech.json").is_file() && !g.join("s-3").exists());
-    let zweit = bereitstellen(&Echt, &g, &start(r#""s-3""#), Some(&f));
+    let zweit = bereitstellen(&Echt, &g, &start(r#""s-3""#), Some(&f), None);
     eprintln!("lauf: GEMESSEN zweites Fortsetzen {zweit:?}");
     assert_eq!(zweit, Err(Fehler::FortsetzungFehlt));
     zurueck(&Echt, &g, "s-4", "s-3");

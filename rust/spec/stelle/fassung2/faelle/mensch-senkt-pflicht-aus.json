@@ -25,7 +25,8 @@
   },
   "pruefer": {
     "art": "h1",
-    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+    "schluessel_bm_hex": "0303030303030303030303030303030303030303030303030303030303030303"
   },
   "schritte": [
     {
@@ -34,7 +35,7 @@
       "jetzt_ms": 1795179600000,
       "eingabe": {
         "start": {
-          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"/srv/beispiel/projekt\"}"
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/srv/beispiel/projekt\"}"
         }
       },
       "erwartet": {
@@ -47,8 +48,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
-            "sha256": "e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1"
+            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090"
           }
         ]
       }
@@ -69,7 +70,8 @@
         "vorschau": "Klasse kundendaten nach intern VORSCHAU-5K",
         "werkzeug": "brain_senken",
         "nonce": "00000000000000000000000000000001",
-        "nachweis": "h1:ps_00000000000000000000000000000a01:6da2dcaf0dc40e09085e0f0735411ea9b530f265c40eb4049ab383c76cb8a906"
+        "bis_ms": 1795179661000,
+        "nachweis": "h1:ps_00000000000000000000000000000a01:121b4d8ab4b76291dc28cce153c35798d82a26b98acdaaeb2efaec1449824265"
       },
       "erwartet": {
         "antwort": {
@@ -84,8 +86,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"e80201edaf4a7fcbdea8b11b656308cb1c1999b377f28cde26f9726765392b5d\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000a01\",\"server\":\"brain\",\"sitzung\":\"s-1\",\"vorher\":\"e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.000Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:01.000Z\"}",
-            "sha256": "adf7d4a9842ec98ca4d1a2bbf2b0c31487070f28bc88cd510525f86881f2e8bb"
+            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"e80201edaf4a7fcbdea8b11b656308cb1c1999b377f28cde26f9726765392b5d\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000a01\",\"server\":\"brain\",\"sitzung\":\"s-1\",\"vorher\":\"950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.000Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:01.000Z\"}",
+            "sha256": "f6ea02cf253b990a64e963cd19340a9446a750c904a4222ce4ab7887237affa7"
           }
         ]
       }
@@ -105,7 +107,8 @@
         "vorschau": "Klasse kundendaten nach intern VORSCHAU-5K",
         "werkzeug": "brain_senken",
         "nonce": "00000000000000000000000000000002",
-        "nachweis": "h1:ps_00000000000000000000000000000a01:0c32686c1c51e60b7e95b7c3735cc426f61ffd9005b173a3cef210dc71f24c1b"
+        "bis_ms": 1795179661000,
+        "nachweis": "h1:ps_00000000000000000000000000000a01:2d13da19a8f30e9615b1cec76a764e05f450f75eeb443d964e45a651db349a85"
       },
       "erwartet": {
         "antwort": {
@@ -120,8 +123,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-2\",\"digest\":\"f6f76d99db1f13a62aa4c93a90c7d2b57bb4d0bac42e237ef01ec6eecb74a82c\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000a01\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"adf7d4a9842ec98ca4d1a2bbf2b0c31487070f28bc88cd510525f86881f2e8bb\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:01.001Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.001Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:01.001Z\"}",
-            "sha256": "a04fa8d79ed6d627c446e3ada2efbd7a48a5bb6fea5a17e70db1b89a21484744"
+            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-2\",\"digest\":\"f6f76d99db1f13a62aa4c93a90c7d2b57bb4d0bac42e237ef01ec6eecb74a82c\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000a01\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"f6ea02cf253b990a64e963cd19340a9446a750c904a4222ce4ab7887237affa7\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:01.001Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.001Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:01.001Z\"}",
+            "sha256": "2ef6b6055f1cbc4c1a69ec6f3e728f6dcfb1a6bf7cc36a053b9f26ff965d2153"
           }
         ]
       }
@@ -144,6 +147,6 @@
       "vier_augen": false
     },
     "zeilen": 3,
-    "letzte": "a04fa8d79ed6d627c446e3ada2efbd7a48a5bb6fea5a17e70db1b89a21484744"
+    "letzte": "2ef6b6055f1cbc4c1a69ec6f3e728f6dcfb1a6bf7cc36a053b9f26ff965d2153"
   }
 }

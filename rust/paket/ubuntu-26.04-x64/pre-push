@@ -1,0 +1,15 @@
+#!/bin/sh
+# The hook pre-push of the product (contract rust/spec/paket, "Hook pre-push und wb-export-tor"; contract export-tor 13.3).
+# It calls wb-export-tor only at its fixed path, never through PATH: git hands the PATH of the push to the hook, and the agent
+# chooses that PATH. PATH is set to the system folders before the call, so wb-export-tor finds git and every other program there.
+# WB_PUSH_PATH keeps the PATH of the push for the one check that needs it: which ssh git started for the push (export-tor 13.3).
+# Arguments and stdin go through unchanged, and the exit code of wb-export-tor is the exit code of the hook.
+WB_PUSH_PATH="${PATH-}"
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH WB_PUSH_PATH
+p=/usr/lib/werkbank/wb-export-tor
+if [ ! -f "$p" ] || [ ! -x "$p" ]; then
+    echo 'wb-export-tor: et.hook_fehlt' >&2
+    exit 1
+fi
+exec "$p" hook pre-push "$@"

@@ -1,0 +1,13 @@
+{
+ "beschreibung": "Umask 18 wie im alten Stack",
+ "form": "plist",
+ "gid": 0,
+ "inhalt": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n\t<key>ExitTimeOut</key>\n\t<integer>10</integer>\n\t<key>GroupName</key>\n\t<string>_wbhalter</string>\n\t<key>InitGroups</key>\n\t<false/>\n\t<key>KeepAlive</key>\n\t<true/>\n\t<key>Label</key>\n\t<string>werkbank.halter</string>\n\t<key>ProcessType</key>\n\t<string>Standard</string>\n\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/Library/Werkbank/lib/werkbank-halter</string>\n\t</array>\n\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>ThrottleInterval</key>\n\t<integer>5</integer>\n\t<key>Umask</key>\n\t<integer>18</integer>\n\t<key>UserName</key>\n\t<string>_wbhalter</string>\n</dict>\n</plist>\n",
+ "konten": {
+  "p1": 501
+ },
+ "modus": "0644",
+ "pfad": "/Library/LaunchDaemons/werkbank.halter.plist",
+ "typ": "datei",
+ "uid": 0
+}

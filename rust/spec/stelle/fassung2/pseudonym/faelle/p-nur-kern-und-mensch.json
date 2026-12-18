@@ -1,0 +1,180 @@
+{
+ "beschreibung": "Nur kern und brain_mensch fragen; jede andere Art wird vor der Form abgelehnt, mit Zeile",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {
+   "bm-anna": "00000000000000000000000000000000000000000000000000000000000000a1"
+  }
+ },
+ "schritte": [
+  {
+   "aufrufer": "brain",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+      "sha256": "d22bfb4882f302ffe6453a3af72d89fdf2f93f58f171c5eecb0cfd928ddf5e2d"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "hub",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"d22bfb4882f302ffe6453a3af72d89fdf2f93f58f171c5eecb0cfd928ddf5e2d\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}",
+      "sha256": "7bd3964df0be786732623d5b10e1363380be75877358769c4ee401b087390abf"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "mensch",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"7bd3964df0be786732623d5b10e1363380be75877358769c4ee401b087390abf\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}",
+      "sha256": "a4b470f56c88f1e047ca04ae6d9e14d9d413f3da36689cd91d1b1d4fee018cf0"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "hersteller",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"a4b470f56c88f1e047ca04ae6d9e14d9d413f3da36689cd91d1b1d4fee018cf0\",\"zeit\":\"2026-11-20T13:00:00.003Z\"}",
+      "sha256": "13c1fd56807a7c88cce690e49fb9cd8ba0dc05dfe5646002a7cbc287df556661"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "takt",
+   "jetzt_ms": 1795179600004,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"takt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"13c1fd56807a7c88cce690e49fb9cd8ba0dc05dfe5646002a7cbc287df556661\",\"zeit\":\"2026-11-20T13:00:00.004Z\"}",
+      "sha256": "0fe7c31882ad79d6c7f8d56feb3c678015bf595cb5ad3b9c1320f5c93e669ba6"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "agent",
+   "jetzt_ms": 1795179600005,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0fe7c31882ad79d6c7f8d56feb3c678015bf595cb5ad3b9c1320f5c93e669ba6\",\"zeit\":\"2026-11-20T13:00:00.005Z\"}",
+      "sha256": "5a7436487f7491e36379832e92daf631f1798b7d09b140d6d8564105b8dd51da"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "unbekannt",
+   "jetzt_ms": 1795179600006,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"unbekannt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"5a7436487f7491e36379832e92daf631f1798b7d09b140d6d8564105b8dd51da\",\"zeit\":\"2026-11-20T13:00:00.006Z\"}",
+      "sha256": "d282a354ed5b755457d5b91cf81fa3ce41f04b92e2f37bc71e76828724e4b99b"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain",
+   "jetzt_ms": 1795179600009,
+   "eingabe": {
+    "x": 1
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.aufrufer_nicht_erlaubt",
+     "grund": "Aufrufer nicht erlaubt"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"d282a354ed5b755457d5b91cf81fa3ce41f04b92e2f37bc71e76828724e4b99b\",\"zeit\":\"2026-11-20T13:00:00.009Z\"}",
+      "sha256": "592d7c77d75a2080a3bd3942d828caa8708cfab500c0d146508bfadef40fc9e8"
+     }
+    ]
+   }
+  }
+ ],
+ "ende": {
+  "personen": [
+   "bm-anna"
+  ],
+  "zeilen": 8,
+  "letzte": "592d7c77d75a2080a3bd3942d828caa8708cfab500c0d146508bfadef40fc9e8"
+ }
+}

@@ -16,8 +16,8 @@ pub mod windows;
 
 #[cfg(unix)]
 pub use unix::{
-    Konfig, annehmen_schleife, kanaele_anlegen, konfig_einlesen, konfig_lesen, laden_aus, laufen,
-    modellklassen_laden, schluessel_lesen,
+    Konfig, annehmen_schleife, aufbewahrung_laden, kanaele_anlegen, konfig_einlesen, konfig_lesen,
+    laden_aus, laufen, modellklassen_laden, schluessel_lesen,
 };
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -26,16 +26,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use formate::kette::{Abgewiesen, anhaengen_zeilen, kanonisch, pruefe_quelle, zeile_abgewiesen};
-use serde_json::json;
+use formate::kette::{
+    Abgewiesen, Gekuerzt, anhaengen_zeilen, kanonisch, kuerzen, letzte_zeile_der_art, text_zeit,
+    zeile_abgewiesen,
+};
+use serde_json::{Value, json};
 
-use crate::{Antwort, Aufrufer, Code, Ereignis, Vorgang, Zustand, entscheide, form};
+use crate::{Antwort, Aufrufer, Code, Ereignis, Vorgang, Zustand, entscheide_mit, form};
 
 // The Unix tests of the shell (`tests.rs`) take these names of the Unix part from this module.
 #[cfg(all(test, unix))]
 use {
     peerkanal::{Erlaubnis, Kennung},
-    serde_json::Value,
     std::sync::Arc,
     unix::eigene_datei,
 };
@@ -53,6 +55,10 @@ pub const KANAELE: [(Aufrufer, &str); 3] = [
     (Aufrufer::Hub, "stelle-hub"),
     (Aufrufer::Mensch, "stelle-mensch"),
 ];
+
+/// The channel of `brain_mensch` (section 14.1, point 1a): it exists only when the configuration names the key `brain_mensch`
+/// in `erlaubt`; without it no request of this kind reaches the point (fail closed).
+pub const KANAL_BRAIN_MENSCH: (Aufrufer, &str) = (Aufrufer::BrainMensch, "stelle-brain-mensch");
 
 /// The operation of a frame `{"vorgang": <name>, "eingabe": <value>}`, read strictly (section 13.3), or `None`.
 #[must_use]
@@ -86,44 +92,98 @@ pub struct Stelle {
     zustand: Zustand,
     protokoll: PathBuf,
     letzte: String,
+    /// The retention of the chain in days (contract 5, section 5.8); 0 deletes nothing.
+    aufbewahrung: i64,
+    /// The day (days since 1970) of the last pruning.
+    gepflegt: Option<i64>,
 }
 
 impl Stelle {
     /// A point over a loaded state and the folder of its chain. The chain must be whole; its last line is the start
-    /// (64 zeros for an empty one).
+    /// (64 zeros for an empty one), and its time is the floor of the proofs `mcp.handeln` (version 2, section 5, addendum
+    /// 17.12.2026).
     ///
     /// # Errors
-    /// `protokoll_gebrochen` when the chain has a break or cannot be read.
+    /// `protokoll_gebrochen` when the chain has a break, cannot be read, or its last line has no readable time.
     pub fn neu(zustand: Zustand, protokoll: &Path) -> Result<Self, &'static str> {
-        let p =
-            pruefe_quelle(protokoll, "stelle", NULL64, None).map_err(|_| "protokoll_gebrochen")?;
-        if !p.ok() {
-            return Err("protokoll_gebrochen");
-        }
+        let gebrochen = "protokoll_gebrochen";
+        let letzte =
+            letzte_zeile_der_art(protokoll, "stelle", NULL64, &[]).map_err(|_| gebrochen)?;
+        let (letzte, kette_ms) = match letzte {
+            None => (NULL64.to_owned(), 0),
+            Some(g) => {
+                let zeit = g
+                    .zeile
+                    .get("zeit")
+                    .and_then(|z| z.as_str())
+                    .and_then(text_zeit);
+                (g.sha256, zeit.ok_or(gebrochen)?)
+            }
+        };
         Ok(Self {
-            zustand,
+            zustand: zustand.mit_kette_ms(kette_ms),
             protokoll: protokoll.to_path_buf(),
-            letzte: p.letzte.unwrap_or_else(|| NULL64.to_owned()),
+            letzte,
+            aufbewahrung: 0,
+            gepflegt: None,
         })
     }
 
-    /// One event (section 13.1): decide, write the lines in one append under the lock, and only then take the state and
-    /// answer. A failed write keeps the old state and answers `stelle.protokoll_fehler`: there is no release then.
+    /// The point with a retention of `tage` days (contract 5, section 5.8): from now on the clock prunes the chain once a day
+    /// ([`Stelle::pflegen`]). `heute` is the day of a pruning already made at the start, so the same day is not pruned twice.
+    #[must_use]
+    pub fn mit_aufbewahrung(mut self, tage: i64, heute: Option<i64>) -> Self {
+        self.aufbewahrung = tage;
+        self.gepflegt = heute;
+        self
+    }
+
+    /// The pruning of the own chain (contract 5, section 5.8) at most once per day of `jetzt_ms`: the month files whose end plus
+    /// the retention is over go after one line `kette.gekuerzt`, which becomes the last line the point expects. `None` when nothing
+    /// went, the retention is 0, the day was pruned already, or the pruning failed (then the reason goes to the operating log and
+    /// nothing changes; the next day tries again).
+    pub fn pflegen(&mut self, jetzt_ms: i64) -> Option<Gekuerzt> {
+        let tag = tag_von(jetzt_ms);
+        if self.aufbewahrung <= 0 || self.gepflegt == Some(tag) {
+            return None;
+        }
+        self.gepflegt = Some(tag);
+        match kuerzen(
+            &self.protokoll,
+            "stelle",
+            NULL64,
+            jetzt_ms,
+            self.aufbewahrung,
+        ) {
+            Ok(Some(g)) => {
+                self.letzte.clone_from(&g.letzte);
+                Some(g)
+            }
+            Ok(None) => None,
+            Err(f) => {
+                pflege_melden(&f.code());
+                None
+            }
+        }
+    }
+
+    /// One event (section 13.1): decide, write the lines in one append under the lock, and only then answer. A failed write
+    /// takes the way back to the old state and answers `stelle.protokoll_fehler`: there is no release then.
     pub fn ereignis(&mut self, aufrufer: Aufrufer, vorgang: Vorgang, jetzt_ms: i64) -> Vec<u8> {
         let e = Ereignis { aufrufer, vorgang };
-        let r = entscheide(&self.zustand, &e, jetzt_ms);
+        // in place, with the way back (addendum 17.12.2026, M3): the lines first; if they fail, the old state comes back
+        let r = entscheide_mit(&mut self.zustand, &e, jetzt_ms);
         if !r.zeilen.is_empty() {
             let geschrieben = r.zeilen_texte(&self.letzte).ok().and_then(|texte| {
                 anhaengen_zeilen(&self.protokoll, "stelle", &self.letzte, &texte).ok()
             });
             let Some(neu) = geschrieben else {
+                r.rueckweg.zuruecknehmen(&mut self.zustand);
                 return antwort_zeile(&Antwort::Nein(Code::ProtokollFehler));
             };
             self.letzte = neu;
         }
-        let zeile = antwort_zeile(&r.antwort);
-        self.zustand = r.zustand;
-        zeile
+        antwort_zeile(&r.antwort)
     }
 
     /// A refusal of `peerkanal` as an event of the loop (contract 6, section 16.3, point 8): one line `kanal.abgewiesen` with
@@ -161,6 +221,7 @@ impl Stelle {
                 let _ = self.abweisung(&grund, jetzt_ms());
             }
             None => {
+                let _ = self.pflegen(jetzt_ms());
                 let _ = self.ereignis(
                     Aufrufer::Takt,
                     Vorgang::AblaufPruefen(json!({})),
@@ -168,6 +229,56 @@ impl Stelle {
                 );
             }
         }
+    }
+}
+
+/// Milliseconds of one day.
+const TAG_MS: i64 = 86_400_000;
+
+/// The day (days since 1970) of `jetzt_ms`.
+#[must_use]
+pub fn tag_von(jetzt_ms: i64) -> i64 {
+    jetzt_ms.div_euclid(TAG_MS)
+}
+
+/// A failed pruning in the operating log of the point (section 13.3): only the fixed code.
+fn pflege_melden(code: &str) {
+    #[allow(
+        clippy::print_stderr,
+        reason = "the operating log of the point is stderr (section 13.3)"
+    )]
+    {
+        eprintln!("werkbank-stelle: pflege gescheitert: {code}");
+    }
+}
+
+/// The pruning of the chain at the start, before its check (contract 5, section 5.8): the day of the pruning when it ran (also
+/// when nothing was due), `None` with a retention of 0 or when it failed (then the check of the chain decides the start).
+#[must_use]
+pub fn pflegen_beim_start(protokoll: &Path, tage: i64, jetzt_ms: i64) -> Option<i64> {
+    if tage <= 0 {
+        return None;
+    }
+    match kuerzen(protokoll, "stelle", NULL64, jetzt_ms, tage) {
+        Ok(_) => Some(tag_von(jetzt_ms)),
+        Err(f) => {
+            pflege_melden(&f.code());
+            None
+        }
+    }
+}
+
+/// The retention in days from the value of `protokoll.aufbewahrung_tage` of the level `firma` (contract `regelebenen` 15.1.3):
+/// without a value the default 365; a value outside 0 to 36500 is 0 (nothing is deleted on a value the catalogue refuses).
+#[must_use]
+pub fn aufbewahrung_wert(wert: Option<&Value>) -> i64 {
+    use regelebenen::katalog::{AUFBEWAHRUNG_MAX, AUFBEWAHRUNG_VORGABE};
+    match wert {
+        None => AUFBEWAHRUNG_VORGABE,
+        Some(w) => w
+            .as_i64()
+            .filter(|t| (0..=AUFBEWAHRUNG_MAX).contains(t))
+            .unwrap_or(0),
     }
 }
 
@@ -329,6 +440,10 @@ fn schleife_ueber(
     }
 }
 
+// Two attributes, not `all(test, unix)`, as for `tests` below.
+#[cfg(test)]
+#[cfg(unix)]
+mod pseudonym_tests;
 #[cfg(test)]
 mod schleife_tests;
 #[cfg(test)]

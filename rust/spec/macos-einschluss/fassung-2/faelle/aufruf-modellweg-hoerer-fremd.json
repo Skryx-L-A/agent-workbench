@@ -1,0 +1,6 @@
+{
+ "fassung": 2,
+ "beschreibung": "auf dem gemeldeten Port hört nicht der Modellweg (Schritt 7a)",
+ "form": "aufruf",
+ "lage": "macOS; Startdatei 0600 im 0700-Ordner des Dienstes; Einschlussdatei gültig; Arbeitsordner aufgelöst unter einer Projektwurzel; /usr/bin/sandbox-exec vorhanden, root gehört es; Wächter gebaut; Merkmal-Ordner vom Dienst angelegt; Aufruf mit --meldung; Prüfling meldet den Port der Browser-Brücke"
+}

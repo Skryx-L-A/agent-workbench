@@ -3,6 +3,7 @@
  "strom": "stdout",
  "zeilen": [
   "pruef.einstellungen_ungueltig: Die Einstellungsdatei ist ungueltig (einst.anzahl).",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 1 Befunde."
  ]
 }

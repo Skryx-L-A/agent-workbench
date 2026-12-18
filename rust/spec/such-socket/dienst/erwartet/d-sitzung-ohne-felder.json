@@ -1,0 +1,28 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md",
+    "projekte/regel-alt.md",
+    "projekte/regel-neu.md"
+   ],
+   "gesperrt": 0,
+   "treffer_ohne": [
+    "klasse",
+    "kunde"
+   ],
+   "abgeloest_text": {
+    "projekte/regel-alt.md": [
+     "projekte/regel-neu.md"
+    ]
+   }
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

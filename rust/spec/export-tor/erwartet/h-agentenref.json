@@ -1,0 +1,167 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "arbeit",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "basis",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "kurzer-name",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "ohne-gesperrte-zweige",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "kopf-abgehaengt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "kopf-abgehaengt-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "kopf-auf-eigenem-zweig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hash",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "hash-kurz",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "hash-eigener-commit",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "symbolischer-ref",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentenref",
+   "funde": []
+  },
+  {
+   "name": "freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "freigabe-anderer-zweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-verbraucht",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_verbraucht",
+   "funde": []
+  },
+  {
+   "name": "freigabe-hebt-inhalt-nicht-auf",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "eigener-zweig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "eigener-zweig-verboten",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  }
+ ],
+ "gemessen": [
+  "Nach jeder Ablehnung bleibt z2 unveraendert; nach rc 0 steht der Kopf auf feature/x"
+ ]
+}

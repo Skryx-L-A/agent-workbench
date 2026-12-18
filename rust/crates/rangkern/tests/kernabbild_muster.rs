@@ -9,7 +9,8 @@
 //!
 //! A folder cannot lie over the file (`mount --bind` of a folder over a file fails with "Not a directory"); the case "cannot be read" is
 //! therefore made with the rights of a file. If the kernel refuses the bind in a user namespace, or `unshare`/`setpriv` is missing, the
-//! tests are red with the reason, never skipped. Every program runs with a cleared environment in a folder of its own.
+//! tests are red with the reason, never skipped; a host that refuses the namespace itself gets a diagnosis first. Every program runs
+//! with a cleared environment in a folder of its own.
 
 #![cfg(target_os = "linux")]
 
@@ -18,6 +19,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use kernabbild::{Abbruch, Hinweis};
@@ -115,6 +117,45 @@ impl Drop for Welt {
     }
 }
 
+/// The probe of the precondition: the same `unshare` switches as every case here, with a program that only ends.
+const USERNS_PROBE: [&str; 2] = ["-Urm", "true"];
+
+/// Precondition of every test here, probed once per test process over the path of the cases (`unshare -Urm`). Without it
+/// the test is red with the diagnosis below, never green and never skipped: a refused namespace says nothing about
+/// `rangkern`. The same text stands in the other crates whose tests need a user namespace.
+fn userns_voraussetzung() {
+    static ERGEBNIS: OnceLock<Result<(), String>> = OnceLock::new();
+    let ergebnis = ERGEBNIS.get_or_init(|| {
+        let probe = format!("unshare {}", USERNS_PROBE.join(" "));
+        let fehler = match Command::new("unshare")
+            .args(USERNS_PROBE)
+            .stdin(Stdio::null())
+            .output()
+        {
+            Ok(aus) if aus.status.success() => return Ok(()),
+            Ok(aus) => String::from_utf8_lossy(&aus.stderr).into_owned(),
+            Err(e) => e.to_string(),
+        };
+        let zeile: String = fehler
+            .lines()
+            .find(|z| !z.trim().is_empty())
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(200)
+            .collect();
+        Err(format!(
+            "userns prerequisite missing: {probe} failed: {zeile}\n\
+             on Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load (as root) an AppArmor profile \
+             that allows user namespaces for the test programs, or allow user namespaces for the test runner; this is not \
+             a finding of the product"
+        ))
+    });
+    if let Err(diagnose) = ergebnis {
+        panic!("{diagnose}");
+    }
+}
+
 fn muster_des_wirts() -> Vec<u8> {
     fs::read(MUSTER).expect("the core pattern of the host is read")
 }
@@ -187,6 +228,7 @@ fn fehlerausgabe(kind: &mut Child) -> String {
 
 #[test]
 fn a_file_pattern_under_the_hard_limit_0_gives_the_note_and_a_normal_start_of_sitzung() {
+    userns_voraussetzung();
     let vorher = muster_des_wirts();
     let welt = Welt::new("sitzung", b"core\n", 0o600);
     bindung_wirkt(&welt, "core\n");
@@ -217,6 +259,7 @@ fn a_file_pattern_under_the_hard_limit_0_gives_the_note_and_a_normal_start_of_si
 
 #[test]
 fn a_file_pattern_under_the_hard_limit_0_gives_the_note_and_a_normal_start_of_serve() {
+    userns_voraussetzung();
     let vorher = muster_des_wirts();
     let welt = Welt::new("serve", b"core\n", 0o600);
     bindung_wirkt(&welt, "core\n");
@@ -249,6 +292,7 @@ fn a_file_pattern_under_the_hard_limit_0_gives_the_note_and_a_normal_start_of_se
 
 #[test]
 fn a_pattern_that_cannot_be_read_under_the_hard_limit_0_ends_serve_and_sitzung_with_5() {
+    userns_voraussetzung();
     let vorher = muster_des_wirts();
     let welt = Welt::new("nicht-lesbar", b"core\n", 0o000);
     // Positive control: without capabilities `cat` cannot read the bound pattern (mode 000), so the program meets the same refusal.

@@ -208,12 +208,13 @@ KATALOG_F2 = [
     ("kosten.mitschreiben", True, False, "nur_admin"), ("kosten.preise", {}, False, "nur_admin"),
     ("leseklassen", [], False, "nur_admin"),
     ("modelle", {}, True, "nur_strenger"), ("modellklassen", [], True, "nur_strenger"),
+    ("modellwahl.nach_preis", False, False, "nur_admin"), ("modellwahl.stufen", [], False, "nur_admin"),
     ("optionen.copilot_eingeschraenktes_token", False, False, "nur_admin"),
     ("optionen.copilot_ohne_rueckfrage", False, False, "nur_admin"), ("optionen.copilot_telemetrie", False, False, "nur_admin"),
     ("optionen.entwurfsmarkierung", False, False, "nur_admin"),
     ("optionen.herabstufen", False, False, "nur_admin"), ("optionen.herstellerzugang", False, False, "fest"), ("optionen.inventar", True, False, "nur_admin"),
     ("optionen.ki_kennzeichnung", {}, False, "nur_admin"),
-    ("optionen.lokale_ca", False, False, "nur_admin"), ("sitzung.effort", None, True, None), ("sitzung.harness", None, True, None),
+    ("optionen.lokale_ca", False, False, "nur_admin"), ("protokoll.aufbewahrung_tage", 365, False, "nur_admin"), ("sitzung.effort", None, True, None), ("sitzung.harness", None, True, None),
     ("sitzung.modell", None, True, None), ("terminal.schriftgroesse", 13, True, None)]
 
 

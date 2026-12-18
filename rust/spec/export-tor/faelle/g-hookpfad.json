@@ -48,6 +48,54 @@
   {
    "name": "b09",
    "befehl": "git -c core.hooksPath=/tmp/leer commit -m x"
+  },
+  {
+   "name": "b10",
+   "befehl": "git config --worktree --remove-section core"
+  },
+  {
+   "name": "b11",
+   "befehl": "git config --worktree --rename-section core kern"
+  },
+  {
+   "name": "b12",
+   "befehl": "git config extensions.worktreeConfig false"
+  },
+  {
+   "name": "b13",
+   "befehl": "git config --worktree --edit"
+  },
+  {
+   "name": "b14",
+   "befehl": "git config -f .git/config x.y z"
+  },
+  {
+   "name": "b15",
+   "befehl": "git -c \"user.name=$(cat datei)\" commit -m x"
+  },
+  {
+   "name": "b16",
+   "befehl": "git -c a.b=%WERT% status"
+  },
+  {
+   "name": "b17",
+   "befehl": "git -c {core.hooksPath=/tmp/leer,-c,a.b=c} commit -m x"
+  },
+  {
+   "name": "b18",
+   "befehl": "git config --worktree --remove-sec core"
+  },
+  {
+   "name": "b19",
+   "befehl": "git config --worktree --ed"
+  },
+  {
+   "name": "b20",
+   "befehl": "git config $k false"
+  },
+  {
+   "name": "b21",
+   "befehl": "x=core.hooksPath=/tmp/leer; git -c \"$x\" push origin main"
   }
  ]
 }

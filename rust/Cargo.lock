@@ -117,6 +117,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "aead"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0"
+dependencies = [
+ "crypto-common",
+ "generic-array",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -551,11 +561,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "braind"
+version = "0.1.0"
+dependencies = [
+ "datentor",
+ "einstellungen",
+ "formate",
+ "frist",
+ "kernabbild",
+ "peerkanal",
+ "schreibtor",
+ "serde_json",
+ "stelle",
+ "vorgabe-leser",
+]
+
+[[package]]
 name = "bruecke"
 version = "0.1.0"
 dependencies = [
  "frist",
  "kernabbild",
+ "rahmen",
  "rustix 1.1.6",
  "serde_json",
  "signal-hook",
@@ -696,6 +723,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ced0551234e87afee12411d535648dd89d2e7f34c78b753395567aff3d447ff"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "chacha20"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3613f74bd2eac03dad61bd53dbe620703d4371614fe0bc3b9f04dd36fe4e818"
+dependencies = [
+ "cfg-if",
+ "cipher",
+ "cpufeatures",
+]
+
+[[package]]
+name = "chacha20poly1305"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10cd79432192d1c0f4e1a0fef9527696cc039165d729fb41b3f4f4f354c2dc35"
+dependencies = [
+ "aead",
+ "chacha20",
+ "cipher",
+ "poly1305",
+ "zeroize",
+]
+
+[[package]]
+name = "cipher"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad"
+dependencies = [
+ "crypto-common",
+ "inout",
+ "zeroize",
 ]
 
 [[package]]
@@ -967,10 +1029,13 @@ dependencies = [
  "exporttor",
  "formate",
  "frist",
+ "getrandom 0.3.4",
  "kernabbild",
+ "kosten",
  "modellwahl",
  "nix",
  "peerkanal",
+ "rahmen",
  "rasterauszug",
  "regelebenen",
  "rustix 1.1.6",
@@ -1498,10 +1563,14 @@ dependencies = [
 name = "einschluss"
 version = "0.1.0"
 dependencies = [
+ "caseless",
  "dllsuche",
  "einstellungen",
+ "formate",
+ "landlock",
  "portanspruch",
  "rustix 1.1.6",
+ "unicode-normalization",
  "winpfad",
 ]
 
@@ -1669,6 +1738,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+ "winsys",
 ]
 
 [[package]]
@@ -1725,6 +1795,7 @@ dependencies = [
  "glutin",
  "image",
  "muda",
+ "peerkanal",
  "rasterauszug",
  "serde_json",
  "unicode-width",
@@ -2266,6 +2337,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inout"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
+dependencies = [
+ "generic-array",
+]
+
+[[package]]
 name = "is-docker"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2477,6 +2557,17 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
+]
+
+[[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3215,6 +3306,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "opaque-debug"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
+
+[[package]]
 name = "open"
 version = "5.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3349,7 +3446,9 @@ dependencies = [
 name = "peerkanal"
 version = "0.1.0"
 dependencies = [
+ "formate",
  "frist",
+ "libc",
  "nix",
  "rustix 1.1.6",
  "serde_json",
@@ -3538,6 +3637,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"
 
 [[package]]
+name = "poly1305"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8159bd90725d2df49889a078b54f4f79e87f1f8a8444194cdca81d38f5393abf"
+dependencies = [
+ "cpufeatures",
+ "opaque-debug",
+ "universal-hash",
+]
+
+[[package]]
 name = "polycool"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3681,6 +3791,10 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "rahmen"
+version = "0.1.0"
 
 [[package]]
 name = "rand"
@@ -3870,6 +3984,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
+name = "runner"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ed25519-compact",
+ "formate",
+ "frist",
+ "getrandom 0.3.4",
+ "httparse",
+ "kernabbild",
+ "native-tls",
+ "rahmen",
+ "rustix 1.1.6",
+ "serde_json",
+ "signal-hook",
+ "start",
+ "vergabe",
+ "winsys",
+]
+
+[[package]]
 name = "rusqlite"
 version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3962,6 +4097,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "schreibtor"
+version = "0.1.0"
+dependencies = [
+ "datentor",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4135,6 +4279,18 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sicherung"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "formate",
+ "getrandom 0.3.4",
+ "rusqlite",
+ "serde_json",
+ "winsys",
+]
 
 [[package]]
 name = "signal-hook"
@@ -4356,6 +4512,7 @@ dependencies = [
  "regelebenen",
  "rustix 1.1.6",
  "serde_json",
+ "sicherung",
  "start",
  "vorgabe-leser",
  "winpfad",
@@ -4389,6 +4546,12 @@ checksum = "dcf32d66269b5fbb8558334e8d22b657b2f7af0dd2ef56c231541099a862e464"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "such-mcp"
@@ -4654,6 +4817,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "uebergang"
+version = "0.1.0"
+dependencies = [
+ "datentor",
+ "formate",
+ "notiz-kern",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "unicode-general-category"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4697,6 +4871,16 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+
+[[package]]
+name = "universal-hash"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc1de2c688dc15305988b563c3854064043356019f97a4b46276fe734c4f07ea"
+dependencies = [
+ "crypto-common",
+ "subtle",
+]
 
 [[package]]
 name = "utf-8"
@@ -4746,6 +4930,18 @@ dependencies = [
  "glifo",
  "hashbrown 0.17.2",
  "vello_common",
+]
+
+[[package]]
+name = "vergabe"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ed25519-compact",
+ "formate",
+ "serde",
+ "serde_json",
+ "start",
 ]
 
 [[package]]
@@ -5064,15 +5260,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
+name = "welt"
+version = "0.1.0"
+
+[[package]]
+name = "weltdienst"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
+ "serde_json",
+ "welt",
+]
+
+[[package]]
 name = "werkbank-pruefen"
 version = "0.1.0"
 dependencies = [
+ "dienstrahmen",
  "dllsuche",
  "einschluss",
+ "einstellungen",
+ "exporttor",
  "formate",
+ "halter",
+ "lauf",
+ "peerkanal",
  "plattform",
+ "regelebenen",
  "serde",
  "serde_json",
+ "sicherung",
+ "vorgabe-leser",
  "winsys",
 ]
 
@@ -5785,6 +6003,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zlib-rs"

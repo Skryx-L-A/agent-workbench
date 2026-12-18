@@ -87,7 +87,14 @@ fn each_harness_gets_the_argv_of_the_table() {
             None,
             &[]
         ),
-        w(&["/srv/bin/claude", "--model", "claude-sonnet-5-5"])
+        w(&[
+            "/srv/bin/claude",
+            "--model",
+            "claude-sonnet-5-5",
+            "--mcp-config",
+            "/srv/beispiel/heim/.claude/wb-mcp.json",
+            "--strict-mcp-config"
+        ])
     );
     // the model stays one element, whatever it holds
     let a = argv("pi", Path::new("/p"), "a --b", &heim, &[], None, &[]);
@@ -124,7 +131,7 @@ fn each_harness_gets_the_argv_of_the_table() {
     );
     assert_eq!(
         argv("claude", Path::new("/p"), "m", &heim, &werkzeuge, None, &[]).len(),
-        3
+        6
     );
     // auto is a word of copilot only
     assert_eq!(
@@ -154,6 +161,62 @@ fn copilot_gets_managed_settings_that_admit_only_the_server_of_its_mcp_file() {
     assert!(u64::try_from(t.len()).is_ok_and(|n| n <= einschluss::DATEN_MAX));
 }
 
+/// The managed settings of claude: the hook turns every fault into code 2 and ends a hanging gate before its own time is
+/// over, since Claude Code stops a call for code 2 only.
+#[test]
+fn claude_gets_managed_settings_with_a_hook_that_fails_closed() {
+    let such = Path::new("/usr/lib/werkbank/such-mcp");
+    let t = claude_verwaltet(such, Path::new("/usr/lib/werkbank/werkbank-gate"));
+    let w: serde_json::Value = serde_json::from_str(&t).expect("json");
+    assert_eq!(
+        w,
+        serde_json::json!({
+            "allowManagedHooksOnly": true,
+            "allowedMcpServers": [{"serverCommand": ["/usr/lib/werkbank/such-mcp"]}],
+            "strictKnownMarketplaces": [],
+            "permissions": {"disableBypassPermissionsMode": "disable"},
+            "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{
+                "type": "command",
+                "command": "/usr/bin/timeout 20 /usr/bin/env -i PATH=/usr/bin:/bin '/usr/lib/werkbank/werkbank-gate' pruefe --format claude --ereignis vor || exit 2",
+                "timeout": 30
+            }]}]}
+        })
+    );
+    assert!(t.len() <= usize::try_from(einschluss::DATEN_MAX).expect("size"));
+    // a quote in the path of the program stays inside its word of the shell
+    let t = claude_verwaltet(such, Path::new("/a'b/gate"));
+    let w: serde_json::Value = serde_json::from_str(&t).expect("json");
+    let befehl = w["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        .as_str()
+        .expect("command");
+    assert!(befehl.contains(r"'/a'\''b/gate' pruefe"), "{befehl}");
+}
+
+/// The command of the hook, run by a real shell: a gate that allows gives 0, every other end gives 2.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_hook_of_claude_gives_two_for_every_fault_of_the_gate() {
+    for (programm, soll) in [
+        ("/usr/bin/true", 0),
+        ("/usr/bin/false", 2),
+        ("/werkbank-fehlt/gate", 2),
+    ] {
+        let t = claude_verwaltet(Path::new("/x"), Path::new(programm));
+        let w: serde_json::Value = serde_json::from_str(&t).expect("json");
+        let befehl = w["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+            .as_str()
+            .expect("command")
+            .to_owned();
+        let ende = std::process::Command::new("/bin/sh")
+            .args(["-c", &befehl])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("shell");
+        assert_eq!(ende.code(), Some(soll), "{programm}");
+    }
+}
+
 #[test]
 fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
     let anbieter = pi_anbieter("qwen3:8b", false);
@@ -171,8 +234,13 @@ fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
         einstellungen::json::lesen(pi_anbieter("a\"b", true).as_bytes()).is_ok(),
         "escaped"
     );
-    assert_eq!(datei_text("claude", "m", Path::new("/x"), None, true), None);
-    assert_eq!(datei_ziel("claude"), None);
+    assert_eq!(datei_text("codex", "m", Path::new("/x"), None, true), None);
+    assert_eq!(datei_ziel("codex"), None);
+    assert_eq!(
+        datei_text("claude", "m", Path::new("/x"), None, true),
+        Some("{\"mcpServers\":{\"such-mcp\":{\"command\":\"/x\",\"args\":[]}}}\n".to_owned())
+    );
+    assert_eq!(datei_ziel("claude"), Some(".claude/wb-mcp.json"));
     assert_eq!(datei_ziel("pi"), Some(".pi/agent/models.json"));
     assert_eq!(datei_ziel("copilot"), Some(".copilot/wb-mcp.json"));
     assert_eq!(
@@ -220,7 +288,7 @@ fn the_places_match_the_fixed_places_of_the_enclosure() {
 
 /// The protection of the configuration under Unix names exactly the places of the enclosure: its read-only folders are
 /// those of [`einschluss::KONFIG_MASKEN`] and its files are fixed places of [`einschluss::DATEI_ZIELE`] of the same harness;
-/// under Unix it has no variables, and only `copilot` has options. Each harness of the enclosure without an entry has no
+/// under Unix it has no variables, and only `copilot` and `claude` have options. Each harness of the enclosure without an entry has no
 /// read-only folder.
 #[test]
 fn the_protection_under_unix_names_the_places_of_the_enclosure() {
@@ -229,7 +297,8 @@ fn the_protection_under_unix_names_the_places_of_the_enclosure() {
         match konfigschutz_unix(h) {
             Some(s) => {
                 assert_eq!(s.nur_lesbar, masken.as_slice(), "{h}");
-                assert_eq!(s.optionen.is_empty(), h != "copilot", "{h}");
+                let mit_optionen = ["copilot", "claude"].contains(&h);
+                assert_eq!(s.optionen.is_empty(), !mit_optionen, "{h}");
                 assert!(s.dateien.is_empty(), "{h}");
                 assert!(
                     s.variablen.is_empty() && s.platzhalter_ordner.is_empty(),
@@ -330,7 +399,18 @@ fn an_effort_is_exactly_one_pair_right_after_the_model() {
             Some("high"),
             &neu_optionen(k)
         ),
-        w(&["/p", "--model", "m", "--effort", "high", "--session-id", k])
+        w(&[
+            "/p",
+            "--model",
+            "m",
+            "--effort",
+            "high",
+            "--mcp-config",
+            "/srv/beispiel/heim/.claude/wb-mcp.json",
+            "--strict-mcp-config",
+            "--session-id",
+            k
+        ])
     );
     let c = argv(
         "copilot",
@@ -362,7 +442,7 @@ fn an_effort_is_exactly_one_pair_right_after_the_model() {
     // without an effort no option comes in
     assert_eq!(
         argv("claude", Path::new("/p"), "m", &heim, &[], None, &[]).len(),
-        3
+        6
     );
 }
 
@@ -551,7 +631,7 @@ fn the_excerpt_names_only_option_names_and_the_values_of_model_and_effort() {
     );
     assert_eq!(
         argv_auszug("claude", &claude),
-        "claude --model m --effort high"
+        "claude --model m --effort high --mcp-config --strict-mcp-config"
     );
     // opencode has no effort option: a value after a foreign option name is never taken
     let oc = w(&[

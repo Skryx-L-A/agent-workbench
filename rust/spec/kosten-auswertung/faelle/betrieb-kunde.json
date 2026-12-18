@@ -1,0 +1,115 @@
+{
+ "name": "betrieb-kunde",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "Kundenbudget k-eins 10 ueber p-eins und p-zwei. p-eins 6, p-drei ohne Kunden 20, p-zwei 5: Summe des Kunden 11 an Zeile 3; p-drei zaehlt nicht.",
+ "einstellung": {
+  "an": true,
+  "budgets": [
+   {
+    "kunde": "k-eins",
+    "grenze": 10
+   }
+  ],
+  "kunden": {
+   "p-eins": "k-eins",
+   "p-zwei": "k-eins"
+  },
+  "waehrung": "EUR",
+  "einheit": 9
+ },
+ "fenster": {
+  "von": "2026-12",
+  "bis": "2026-12"
+ },
+ "schritte": [
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 6,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 2,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:02.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-drei",
+      "route": "lokal-beispiel",
+      "kosten": 20,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 3,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:03.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-zwei",
+      "route": "lokal-beispiel",
+      "kosten": 5,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  }
+ ],
+ "erwartet_je_schritt": [
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": [
+    {
+     "code": "ka.budget_ueberschritten",
+     "datei": "gateway-2026-12.jsonl",
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": "k-eins",
+     "monat": "2026-12",
+     "projekt": null,
+     "summe": "11",
+     "waehrung": "EUR",
+     "zeile": 3,
+     "zeit": "2026-12-01T00:00:03.000Z"
+    }
+   ]
+  }
+ ]
+}

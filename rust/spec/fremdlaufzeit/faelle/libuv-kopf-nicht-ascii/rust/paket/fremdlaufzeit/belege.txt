@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-kopf-nicht-ascii
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | 8c7283c3d75a3860177edb75c51e5f12adf305a38f97a555779948239307c326 | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026

@@ -1,5 +1,5 @@
 {
- "beschreibung": "verknüpfter Worktree ohne den Schlüssel ausfuhrtor: alles wie bisher, kein Feld git, keine Bindung des Git-Ordners",
+ "beschreibung": "die eigene Konfiguration trägt den Schlüssel ausfuhrtor nicht: alles wie bisher, kein Feld git, kein Klon, kein Anker",
  "form": "aufruf",
  "lage": {
   "argv": [
@@ -64,23 +64,26 @@
   "suche": "bereit",
   "harness_vorhanden": true,
   "start": {
-   "fassung": 1,
+   "fassung": 2,
    "sitzung": "s-2",
    "harness": "pi",
    "modell": "qwen3:8b",
    "route": "lokal-beispiel",
    "kunde": "k-beispiel",
-   "arbeitsordner": "/srv/beispiel/projekt"
+   "arbeitsordner": "/srv/beispiel/projekt",
+   "effort": null,
+   "name": null,
+   "fortsetzung_von": null,
+   "git": {
+    "repo": "/srv/beispiel/person",
+    "name": "agent-1",
+    "grundzweig": "main"
+   }
   },
   "einschluss_variante": "a-starter",
   "git": {
-   "art": "verknuepfter-worktree",
-   "ordner": "/srv/beispiel/repo.git",
-   "name": "projekt",
-   "zweig": "agent",
-   "remote": "origin",
-   "ausfuhrtor": false,
-   "bare": "config.worktree"
+   "person": "/srv/beispiel/person",
+   "ausfuhrtor": false
   }
  }
 }

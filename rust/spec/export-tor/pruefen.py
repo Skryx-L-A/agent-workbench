@@ -24,9 +24,11 @@ PUSH = ["et.aufruf", "et.vorgabe_ungueltig", "et.eingabe_gross", "et.eingabe", "
         "et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
         "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer", "et.intern"]
 # Der Hook prüft hook.json und den Hookordner bei jedem Lauf wie die Startprüfung (Bau-Vermerk in 13.3); im Push kommen darum
-# auch ihre drei Codes vor. alt: nur auf der Seite einrichtung.
+# auch ihre vier Codes vor. alt: drei, ohne et.hook_ohne_endung (nur Windows, 13.4). alt: nur auf der Seite einrichtung.
+# et.agentenref (13.3): nur der Hook kennt den lokalen Ref, dazu der Befehl push (13.6) seine Quelle.
 # Stufe 8 des Hooks: ein nicht eingetragenes Ziel lehnt nur der Hook ab (13.3); pruefe antwortet nicht_eingetragen.
-HOOK = ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.ziel_nicht_eingetragen"]
+HOOK = ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hook_ohne_endung", "et.hookleer", "et.git_fassung", "et.git_fassung_hooks", "et.git_konfig", "et.hookpfad_falsch",
+        "et.ziel_nicht_eingetragen", "et.agentenref"]
 INHALT = ["et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
           "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer"]
 GATE = ["gate.push_git_config_env", "gate.push_hookpfad", "gate.push_no_verify", "gate.push_unklar",
@@ -36,10 +38,11 @@ CODES = {
     "export": [c for c in PUSH if c not in ("et.zweig_gesperrt", "et.freigabe_ungueltig", "et.freigabe_verbraucht",
                                             "et.zweig_modell", "et.ticket_fehlt", "et.agentendatei", "et.projekt_unbekannt",
                                             "et.identitaet", "et.trailer")],
-    "einrichtung": ["et.aufruf", "et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.intern"],
+    "einrichtung": ["et.aufruf", "et.hook_fehlt", "et.hookordner_schreibbar", "et.hook_ohne_endung", "et.hookleer", "et.git_fassung", "et.git_fassung_hooks", "et.git_konfig",
+                    "et.hookpfad_falsch", "et.intern"],
     # Hook pre-commit (13.3, A77 vor dem Commit): die Pruefung von hook.json wie pre-push, dann nur Stufe 16.
-    "commit": ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.pflichten_ungueltig", "et.eingabe",
-               "et.eingabe_gross", "et.kennzeichnung_fehlt", "et.intern"],
+    "commit": ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hook_ohne_endung", "et.hookleer", "et.git_fassung", "et.git_fassung_hooks", "et.git_konfig", "et.hookpfad_falsch",
+               "et.pflichten_ungueltig", "et.eingabe", "et.eingabe_gross", "et.kennzeichnung_fehlt", "et.intern"],
     "vorgabe": ["et.vorgabe_ungueltig", "et.pflichten_ungueltig"],
     "kennzeichnung": ["et.kennzeichnung_fehlt"],
     "markierung": [],
@@ -48,11 +51,20 @@ CODES = {
     # Befehl push eines Menschen (13.6): seine Stufen vor dem Push und jeder Code des Hooks, den er weitergibt.
     "mensch": ["et.aufruf", "et.eingabe", "et.mensch_fehlt", "et.push_gescheitert"] + [c for c in PUSH + HOOK
                                                                                         if c != "et.aufruf"],
+    # Einrichtungsschritt einrichtung-umstellen (13.7): Stufen des Hookordners wie 13.4, eigene Codes fuer das Repo.
+    "umstellung": ["et.aufruf", "et.hook_fehlt", "et.hookordner_schreibbar", "et.hookleer", "et.git_fassung", "et.git_fassung_hooks", "et.git_konfig", "et.hookpfad_falsch",
+                   "et.umstellung_lage", "et.umstellung_gesperrt", "et.umstellung_gescheitert",
+                   "et.umstellung_geteilt", "et.intern"],
 }
-PROGRAMM = {"push", "export", "einrichtung", "mensch", "commit"}
+PROGRAMM = {"push", "export", "einrichtung", "mensch", "commit", "umstellung"}
 RC = {"et.aufruf": 64, "et.vorgabe_ungueltig": 66, "et.pflichten_ungueltig": 66, "et.eingabe_gross": 65,
-      "et.eingabe": 65, "et.intern": 70}
-OHNE_FALL = {"et.intern"}  # Panik: Test gegen das gebaute Programm (README, Ausgabe), keine Falldatei.
+      "et.eingabe": 65, "et.intern": 70, "et.umstellung_gesperrt": 69}
+# Panik: Test gegen das gebaute Programm (README, Ausgabe), keine Falldatei. et.hook_ohne_endung gibt es nur unter Windows; der
+# Laeufer der Faelle startet Hook und Startpruefung nur unter POSIX (README, Zusage Z75): Unit-Tests. Ebenso et.hookleer (nur
+# Windows, 13.3 „Kein Hookordner unter Windows“). alt: ohne et.hookleer. Ebenso et.git_fassung (13.3, „Festes Netz jedes
+# git-Aufrufs“), ebenso et.git_fassung_hooks: Der Laeufer nimmt das git der Maschine und kann keine Fassung 2.54 oder unter
+# 2.45 vorgeben. alt: ohne beide. Ebenso et.git_konfig (nur Windows, 13.3 „Festes Netz jedes git-Aufrufs“): Unit-Tests.
+OHNE_FALL = {"et.intern", "et.hook_ohne_endung", "et.hookleer", "et.git_fassung", "et.git_fassung_hooks", "et.git_konfig"}
 ANFORDERUNGEN = {"A77", "A78", "A80", "A81", "A82", "A83", "A84", "A152", "A160"}
 
 # Beispielwerte (README, Fälle): nichts, was ein Geheimnis-Scan als echten Fund meldet.
@@ -67,7 +79,7 @@ GEHEIM = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), re.compile(r"\.ssh[
 # Die Namen der Forges und ihre Aliase (13.3, H2): echte Hosts, die die Fälle der Normalform brauchen; nie ein Zugang.
 FORGES = {"github.com", "www.github.com", "ssh.github.com", "web.github.com", "gitlab.com", "www.gitlab.com",
           "altssh.gitlab.com", "bitbucket.org", "www.bitbucket.org", "altssh.bitbucket.org"}
-README_NAME = re.compile(r"`((?:a[0-9]+|s|v|p|g|h|e|i|r|m)-[a-z0-9-]+)`")
+README_NAME = re.compile(r"`((?:a[0-9]+|s|v|p|g|h|e|i|r|m|u)-[a-z0-9-]+)`")
 # Die einzige Domain fuer Mailadressen in Beispielwerten (README, Schema, Erzeuger, Faelle).
 BEISPIEL_DOMAIN = "example.invalid"
 
@@ -281,7 +293,7 @@ def funde_pruefen(name, fall, schritt, erw, fehler):
     if funde is None:
         if code in INHALT and isinstance(erw.get("zaehlung"), dict):
             return
-        if fall["seite"] in ("markierung", "abnahme", "befehl", "vorgabe", "einrichtung"):
+        if fall["seite"] in ("markierung", "abnahme", "befehl", "vorgabe", "einrichtung", "umstellung"):
             return
         fehler.append(f"{name}/{erw['name']}: funde fehlt")
         return

@@ -1,0 +1,189 @@
+{
+  "beschreibung": "Ein angenommener Nachweis mcp.handeln gilt nach einem Neustart der Stelle nicht wieder, obwohl die Nonces mit dem Neustart verloren gehen: er ist vor dem Laden entstanden. Ein neuer Nachweis nach dem Laden gilt.",
+  "laden_ms": 1795179540000,
+  "regeln": [
+    "Nachtrag 17.12.2026",
+    "N1",
+    "E1"
+  ],
+  "einstellungen": {
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"brain\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[\"brain_schreiben\",\"brain_senken\"],\"zweite_person\":[\"brain_senken\"],\"frist_ms\":60000,\"einloesefrist_ms\":30000}},\"stelle\":{}}",
+    "rollen": {
+      "ps_00000000000000000000000000000b01": [
+        "admin"
+      ],
+      "ps_00000000000000000000000000000b02": [
+        "admin"
+      ],
+      "ps_00000000000000000000000000000e01": [
+        "einsicht"
+      ],
+      "ps_00000000000000000000000000000e02": [
+        "einsicht"
+      ]
+    }
+  },
+  "pruefer": {
+    "art": "h1",
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+    "schluessel_bm_hex": "0303030303030303030303030303030303030303030303030303030303030303"
+  },
+  "schritte": [
+    {
+      "aufrufer": "kern",
+      "vorgang": "sitzung.starten",
+      "jetzt_ms": 1795179600000,
+      "eingabe": {
+        "start": {
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/srv/beispiel/projekt\"}"
+        }
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "gestartet",
+          "sitzung": "s-1",
+          "route": "cloud-beispiel",
+          "route_art": "cloud"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "brain_mensch",
+      "vorgang": "mcp.anfragen",
+      "jetzt_ms": 1795179601000,
+      "eingabe": {
+        "argumente": {
+          "einheit": "GEHEIM-ARG-7Q",
+          "stufe": "intern"
+        },
+        "frist_ms": 60000,
+        "person": "ps_00000000000000000000000000000a01",
+        "server": "brain",
+        "sitzung": null,
+        "vorschau": "Klasse kundendaten nach intern VORSCHAU-5K",
+        "werkzeug": "brain_senken",
+        "nonce": "00000000000000000000000000000001",
+        "bis_ms": 1795179661000,
+        "nachweis": "h1:ps_00000000000000000000000000000a01:57b6ef2521b473e3e55ee1a2107cbe71d641e90138948f98b9cae8bf164860a8"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "ohne_freigabe",
+          "anfrage": "mf-1795179540000-1",
+          "digest": "e80201edaf4a7fcbdea8b11b656308cb1c1999b377f28cde26f9726765392b5d",
+          "entscheidend": "ps_00000000000000000000000000000a01",
+          "mitentscheidend": null,
+          "werkzeug": "brain_senken",
+          "zweite_person": false
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"e80201edaf4a7fcbdea8b11b656308cb1c1999b377f28cde26f9726765392b5d\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000a01\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.000Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:01.000Z\"}",
+            "sha256": "045a7924d8be3785536f4a1263e517e77ea5f30c26f8e024c301f96026705636"
+          }
+        ]
+      }
+    },
+    {
+      "neustart": {
+        "laden_ms": 1795179602500
+      }
+    },
+    {
+      "aufrufer": "brain_mensch",
+      "vorgang": "mcp.anfragen",
+      "jetzt_ms": 1795179603000,
+      "eingabe": {
+        "argumente": {
+          "einheit": "GEHEIM-ARG-7Q",
+          "stufe": "intern"
+        },
+        "frist_ms": 60000,
+        "person": "ps_00000000000000000000000000000a01",
+        "server": "brain",
+        "sitzung": null,
+        "vorschau": "Klasse kundendaten nach intern VORSCHAU-5K",
+        "werkzeug": "brain_senken",
+        "nonce": "00000000000000000000000000000001",
+        "bis_ms": 1795179661000,
+        "nachweis": "h1:ps_00000000000000000000000000000a01:57b6ef2521b473e3e55ee1a2107cbe71d641e90138948f98b9cae8bf164860a8"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"mcp.anfragen\",\"vorher\":\"045a7924d8be3785536f4a1263e517e77ea5f30c26f8e024c301f96026705636\",\"zeit\":\"2026-11-20T13:00:03.000Z\"}",
+            "sha256": "ed081a21909d89aba868b3913025e3f85182c9a497441830980634d6a34ccc1d"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "brain_mensch",
+      "vorgang": "mcp.anfragen",
+      "jetzt_ms": 1795179603001,
+      "eingabe": {
+        "argumente": {
+          "einheit": "GEHEIM-ARG-7Q",
+          "stufe": "intern"
+        },
+        "frist_ms": 60000,
+        "person": "ps_00000000000000000000000000000a01",
+        "server": "brain",
+        "sitzung": null,
+        "vorschau": "Klasse kundendaten nach intern VORSCHAU-5K",
+        "werkzeug": "brain_senken",
+        "bis_ms": 1795179663001,
+        "nonce": "00000000000000000000000000000002",
+        "nachweis": "h1:ps_00000000000000000000000000000a01:45f4443786aeacc5c63dead5609cd28466c723014e0508c047384366a1c9248c"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "ohne_freigabe",
+          "anfrage": "mf-1795179602500-1",
+          "digest": "e80201edaf4a7fcbdea8b11b656308cb1c1999b377f28cde26f9726765392b5d",
+          "entscheidend": "ps_00000000000000000000000000000a01",
+          "mitentscheidend": null,
+          "werkzeug": "brain_senken",
+          "zweite_person": false
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179602500-1\",\"digest\":\"e80201edaf4a7fcbdea8b11b656308cb1c1999b377f28cde26f9726765392b5d\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000a01\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"ed081a21909d89aba868b3913025e3f85182c9a497441830980634d6a34ccc1d\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:03.001Z\",\"zeit_anfrage\":\"2026-11-20T13:00:03.001Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:03.001Z\"}",
+            "sha256": "6627d064552f6e9f4e11d9d05796f2edc090349faf4c378cbf636b30c0a31436"
+          }
+        ]
+      }
+    }
+  ],
+  "ende": {
+    "sitzungen": [],
+    "anfragen": {},
+    "zaehler": 1,
+    "antraege": {},
+    "zugaenge": {},
+    "pflichten": {
+      "halter_bescheinigung": true,
+      "mcp.brain.freigabe": true,
+      "mcp.notizen.freigabe": false,
+      "mcp.tickets.freigabe": true,
+      "senken_zweite_person": false,
+      "vier_augen": false
+    },
+    "zeilen": 4,
+    "letzte": "6627d064552f6e9f4e11d9d05796f2edc090349faf4c378cbf636b30c0a31436"
+  }
+}

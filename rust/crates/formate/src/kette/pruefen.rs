@@ -229,7 +229,7 @@ pub(super) fn ordnermarke_form(map: &Map<String, Value>) -> bool {
 }
 
 /// A pseudonym of a person: `ps_` and 32 lower-case hex digits (contract 6 and 9).
-fn ist_pseudonym(text: &str) -> bool {
+pub(super) fn ist_pseudonym(text: &str) -> bool {
     text.strip_prefix("ps_").is_some_and(|hex| {
         hex.len() == 32 && hex.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
     })
@@ -554,8 +554,19 @@ const VORGANG_FELDER: [&str; 9] = [
     "zeit",
 ];
 
-/// The kinds of caller of the point (contract 6, section 3).
-const AUFRUFER_STELLE: [&str; 6] = ["kern", "hub", "mensch", "agent", "takt", "unbekannt"];
+/// The kinds of caller of the point: the six of contract 6, section 3, and the three of its version 2, section 3 (`brain`,
+/// `brain_mensch` and `hersteller`; contract 5, section 6.8, addendum of 16.12.2026).
+const AUFRUFER_STELLE: [&str; 9] = [
+    "kern",
+    "hub",
+    "mensch",
+    "agent",
+    "takt",
+    "unbekannt",
+    "brain",
+    "brain_mensch",
+    "hersteller",
+];
 
 /// The operations whose refusal is a line `vorgang.abgelehnt` (contract 6, section 4). A refused
 /// `sitzung.starten` is a line `sitzung.abgelehnt`, so its name never stands in this field.
@@ -619,13 +630,26 @@ pub(super) fn schreibaufruf_form(map: &Map<String, Value>) -> bool {
         Some(Value::String(wert)) if zeit_muster(wert) => true,
         _ => return false,
     };
-    // A redeemed or refused request names its decider, one without a release names none; a request that ran out
-    // may name one (released, not redeemed) or none (nobody decided).
+    // Addendum 17.12.2026 of contract 5, section 6.8: the line has no field for the kind, so it does not tell `brain` from
+    // `brain_mensch`; the point does that by the kind from `peerkanal`. The narrowest binding the line gives: a lowering
+    // without a release names a decider only at the server `brain`, only the asking person herself and only at the time of
+    // the request; `sitzung` is `null` only at the server `brain`, then for every result.
+    let brain = text("server") == Some("brain");
+    let selbst = brain
+        && entscheidend
+        && map.get("entscheidend") == map.get("person")
+        && map.get("zeit_entscheidung") == map.get("zeit_anfrage");
+    // A redeemed or refused request names its decider, one without a release names none or, as above, the person
+    // herself; a request that ran out may name one (released, not redeemed) or none (nobody decided).
     let kopplung = match text("ergebnis") {
         Some("eingeloest" | "abgelehnt") => entscheidend,
-        Some("ohne_freigabe") => !entscheidend,
+        Some("ohne_freigabe") => !entscheidend || selbst,
         Some("abgelaufen") => true,
         _ => false,
+    };
+    let sitzung = match map.get("sitzung") {
+        Some(Value::Null) => brain,
+        _ => text("sitzung").is_some_and(schluessel_ok),
     };
     felder_genau(map, &SCHREIBAUFRUF_FELDER)
         && text("aktionsname") == Some("mcp.schreibaufruf")
@@ -636,9 +660,8 @@ pub(super) fn schreibaufruf_form(map: &Map<String, Value>) -> bool {
         && text("anfrage").is_some_and(anfrage_kennung_ok)
         && text("digest").is_some_and(ist_sha256)
         && text("person").is_some_and(ist_pseudonym)
-        && ["server", "sitzung"]
-            .iter()
-            .all(|k| text(k).is_some_and(schluessel_ok))
+        && text("server").is_some_and(schluessel_ok)
+        && sitzung
         && text("werkzeug").is_some_and(werkzeug_ok)
         && text("zeit_anfrage").is_some_and(zeit_muster)
         && text("vorher").is_some_and(ist_sha256)
@@ -831,8 +854,12 @@ const REGEL_FELDER: [&str; 14] = [
     "zweiter",
 ];
 
+/// The fixed stand-in of `handelnd` in a line `regel.abgelehnt` of an attempt without a pseudonym (contract 5, section 6.6).
+pub const HANDELND_UNBEKANNT: &str = "unbekannt";
+
 /// The line is a closed `regel.geaendert` or `regel.abgelehnt` line of version 2 (contract 5, section 6.6): fourteen
-/// fields, the old and the new file only as checksums, persons only as pseudonyms. `code` is `null` exactly when the
+/// fields, the old and the new file only as checksums, persons only as pseudonyms (a refusal without a pseudonym and
+/// without a request: [`HANDELND_UNBEKANNT`]). `code` is `null` exactly when the
 /// rule changed; `neu` `null` and `ebene` `null` only on a refusal; `antrag` and `zweiter` together, and the second
 /// person is never the acting one; `ziel` follows `ebene` and is `null` at `firma`.
 pub(super) fn regel_form(map: &Map<String, Value>) -> bool {
@@ -881,7 +908,13 @@ pub(super) fn regel_form(map: &Map<String, Value>) -> bool {
         && text_oder_null(map, "alt", ist_sha256)
         && neu_ok
         && code_ok
-        && handelnd.is_some_and(ist_pseudonym)
+        && handelnd.is_some_and(|h| {
+            // the fixed stand-in of a refused attempt without a pseudonym, never with a request (section 6.6, A135)
+            ist_pseudonym(h)
+                || (!geaendert
+                    && h == HANDELND_UNBEKANNT
+                    && matches!(map.get("antrag"), Some(Value::Null)))
+        })
         && zweiter_ok
         && ebene_ok
         && schluessel_oder_null(map, "pflicht")
@@ -891,7 +924,7 @@ pub(super) fn regel_form(map: &Map<String, Value>) -> bool {
 
 /// Kinds of version 2 whose form another contract lays down (register group „in anderen Verträgen festgelegt",
 /// contract 5, section 3). This check only knows that they exist, so a chain that holds them stays whole.
-const REGISTER_FREMD: [&str; 18] = [
+const REGISTER_FREMD: [&str; 22] = [
     "hersteller.zugang",
     "hersteller.zugriff",
     "pflicht.aenderung",
@@ -911,12 +944,18 @@ const REGISTER_FREMD: [&str; 18] = [
     // contract 5, section 6.10: registered, form not yet checked (decision of the project, 04.12.2026)
     "vorgabe.geladen",
     "vorgabe.abgelehnt",
+    // contract 5, section 6.13: registered, form not yet checked (decision of the orchestrator, 16.12.2026)
+    "kosten.budget_ueberschritten",
+    // contract sicherung, sections 10.3 and 20 (decision of the orchestrator, 17.12.2026)
+    "rueckspiel.uebernommen",
+    "rueckspiel.abgelehnt",
+    "sicherung.quarantaene",
 ];
 
 /// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`, `suche.rueckfall`,
 /// `ordnermarke.geloest`, `ordnermarke.gesenkt`, `person.geloescht`, `person.auskunft`, `modellweg.aufruf`,
 /// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`, `entwurf.abgenommen`, `lauf.harness`,
-/// `regel.geaendert`, `regel.abgelehnt`) has the closed form of
+/// `regel.geaendert`, `regel.abgelehnt`, `braind.zugriff`) has the closed form of
 /// version 2, and whether a line of version 2 carries a kind of the register at all (contract 5, section 3,
 /// decision of the operator, 23.11.2026: fail closed for version 2). A line of version 1g or 1s comes here with `fassung_2`
 /// false and passes, because no register holds for it.
@@ -936,6 +975,10 @@ pub(super) fn zeilenart_ok(map: &Map<String, Value>, fassung_2: bool) -> bool {
         Some("entwurf.abgenommen") => fassung_2 && entwurf_form(map),
         Some("lauf.harness") => fassung_2 && harness_form(map),
         Some("regel.geaendert" | "regel.abgelehnt") => fassung_2 && regel_form(map),
+        // the line of a pruning after the retention (section 5.8)
+        Some(super::kuerzen::ART) => fassung_2 && super::kuerzen::gekuerzt_form(map),
+        // the line of the brain service (section 6.15)
+        Some(super::zugriffzeile::ART) => fassung_2 && super::zugriffzeile::zugriff_form(map),
         // the approval anchor (section 6.11)
         Some(art) if super::ankerzeilen::ARTEN.contains(&art) => {
             fassung_2 && super::ankerzeilen::anker_form(map)
@@ -1174,8 +1217,8 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::{
-        LESE_GRENZE, ZEILE_MAX, entwurf_form, harness_form, jahr_monat, modellweg_form,
-        name_ohne_fassung, pfad_feld_ok, regel_form, vorgang_form, zeilenart_ok,
+        AUFRUFER_STELLE, LESE_GRENZE, ZEILE_MAX, entwurf_form, harness_form, jahr_monat,
+        modellweg_form, name_ohne_fassung, pfad_feld_ok, regel_form, vorgang_form, zeilenart_ok,
     };
 
     /// A line `modellweg.aufruf` of mode 1 with the 15 fields of the closed form.
@@ -1981,5 +2024,26 @@ mod tests {
         assert!(vorgang_form(&va("entwurf.abnehmen")));
         assert!(vorgang_form(&va("worker.anfordern")));
         assert!(!vorgang_form(&va("entwurf.abnahme")));
+    }
+
+    /// The kinds of version 2 of contract 6 stand in `aufrufer` (section 6.8, addendum of 16.12.2026); a neighbouring name
+    /// and a name of a person do not.
+    #[test]
+    fn die_ablehnung_nennt_auch_die_arten_der_fassung_2() {
+        let va = |aufrufer: &str| {
+            json!({"aktionsname": "vorgang.abgelehnt", "anfrage": null, "aufrufer": aufrufer, "ergebnis": "abgelehnt",
+                   "fassung": 2, "grund": "stelle.pseudonym_grenze", "vorgang": "person.pseudonym",
+                   "vorher": "0".repeat(64), "zeit": "2026-11-20T13:00:00.000Z"})
+            .as_object()
+            .expect("object")
+            .clone()
+        };
+        for art in AUFRUFER_STELLE {
+            assert!(vorgang_form(&va(art)), "{art}");
+            assert!(zeilenart_ok(&va(art), true), "{art}, register");
+        }
+        for falsch in ["brain-mensch", "Brain_mensch", "braind", "anna"] {
+            assert!(!vorgang_form(&va(falsch)), "{falsch}");
+        }
     }
 }

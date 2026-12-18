@@ -310,6 +310,9 @@ pub struct Kern {
     /// The field `modellwahl` per session of the last list (contract `dienst`, addendum „Modellwahl beim Start“, point 5); a
     /// session without the field has no entry. It stands beside [`Sitzung`], so the form of a session stays as it is.
     pub modellwahl: HashMap<String, Modellwahl>,
+    /// The budget warnings in operation (message `Budgetwarnungen`, only to admins; contract `kosten-auswertung`, section 15.6);
+    /// `None` until the service sends it.
+    pub budgets: Option<ziel::Budgetwarnungen>,
 }
 
 impl Default for Kern {
@@ -346,6 +349,7 @@ impl Default for Kern {
             schutz: None,
             fristen: None,
             modellwahl: HashMap::new(),
+            budgets: None,
         }
     }
 }
@@ -518,6 +522,27 @@ impl Kern {
         Vec::new()
     }
 
+    /// The message `Budgetwarnungen` (section 15.6 of `kosten-auswertung`): the list of the page of supervision. A warning that comes
+    /// with a later message is announced once; the first message of a connection only fills the list, so a restart or a new
+    /// connection announces nothing twice. A message in another form changes nothing.
+    fn budget_nehmen(&mut self, n: &Value) -> Vec<Wirkung> {
+        let Some(neu) = ziel::budgetwarnungen_lesen(n) else {
+            return Vec::new();
+        };
+        let Some(alt) = self.budgets.replace(neu.clone()) else {
+            return Vec::new();
+        };
+        let mut aus = Vec::new();
+        for w in &neu.warnungen {
+            if !alt.warnungen.iter().any(|a| a.gleiches_budget(w)) {
+                let t = budget_hinweis(w);
+                aus.push(Wirkung::Ansage(t.clone()));
+                aus.push(Wirkung::Notiz(t));
+            }
+        }
+        aus
+    }
+
     fn nachricht(&mut self, n: &Value, groesse: (usize, usize)) -> Vec<Wirkung> {
         match n.get("art").and_then(Value::as_str) {
             Some("Sitzungsliste") => self.sitzungsliste(n, groesse),
@@ -526,6 +551,7 @@ impl Kern {
                 Vec::new()
             }
             Some("Schutzstand" | "Fristen") => self.aufsicht_nehmen(n),
+            Some("Budgetwarnungen") => self.budget_nehmen(n),
             Some("Ereignisliste") => {
                 self.ereignisse = ziel::ereignisliste_lesen(n);
                 Vec::new()
@@ -1232,6 +1258,68 @@ impl Kern {
     pub fn aktive_sitzung(&self) -> Option<&Sitzung> {
         let a = self.aktiv.as_deref()?;
         self.sitzungen.iter().find(|s| s.id == a)
+    }
+}
+
+/// The note of a new budget warning: „Budget überschritten: Projekt p-eins, 2026-12, 11.00 EUR von 10.00 EUR“.
+#[must_use]
+pub fn budget_hinweis(w: &ziel::Budgetwarnung) -> String {
+    use crate::woerter::{BUDGET_KUNDE, BUDGET_PROJEKT, BUDGET_UEBERSCHRITTEN, BUDGET_VON};
+    let budget = match (&w.projekt, &w.kunde) {
+        (Some(p), _) => format!("{BUDGET_PROJEKT} {p}"),
+        (None, Some(k)) => format!("{BUDGET_KUNDE} {k}"),
+        (None, None) => String::new(),
+    };
+    format!(
+        "{BUDGET_UEBERSCHRITTEN}: {budget}, {}, {} {} {BUDGET_VON} {} {}",
+        w.monat, w.summe, w.waehrung, w.grenze, w.waehrung
+    )
+}
+
+#[cfg(test)]
+mod tests_budget {
+    use super::*;
+
+    fn nachricht(k: &mut Kern, warnungen: &Value) -> Vec<Wirkung> {
+        let n = json!({"art": "Budgetwarnungen", "bis": "2026-12", "von": "2026-11", "t": 1, "stoerung": null,
+            "warnungen": warnungen});
+        k.rahmen(ART_NACHRICHT, n.to_string().as_bytes(), 0.0, (80, 24))
+    }
+
+    fn warnung(projekt: &str, monat: &str) -> Value {
+        json!({"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "einheit": 9, "grenze": "10000000000",
+            "kunde": null, "monat": monat, "projekt": projekt, "summe": "11000000000", "waehrung": "EUR", "zeile": 4,
+            "zeit": "2026-12-01T00:00:04.000Z"})
+    }
+
+    /// Section 15.6: the first message only fills the list; a warning that comes later is announced once, and the same
+    /// budget in the same month never again.
+    #[test]
+    fn a_new_budget_warning_is_announced_once_and_the_first_message_never() {
+        let mut k = Kern::default();
+        assert_eq!(
+            nachricht(&mut k, &json!([warnung("p-eins", "2026-11")])),
+            Vec::<Wirkung>::new()
+        );
+        assert_eq!(k.budgets.as_ref().map(|b| b.warnungen.len()), Some(1));
+        let w = nachricht(
+            &mut k,
+            &json!([warnung("p-eins", "2026-11"), warnung("p-zwei", "2026-12")]),
+        );
+        let t = "Budget überschritten: Projekt p-zwei, 2026-12, 11.00 EUR von 10.00 EUR".to_owned();
+        assert_eq!(w, vec![Wirkung::Ansage(t.clone()), Wirkung::Notiz(t)]);
+        let wieder = nachricht(
+            &mut k,
+            &json!([warnung("p-eins", "2026-11"), warnung("p-zwei", "2026-12")]),
+        );
+        assert_eq!(wieder, Vec::<Wirkung>::new());
+        // another form changes nothing
+        let falsch = json!({"art": "Budgetwarnungen", "warnungen": []});
+        assert_eq!(
+            k.rahmen(ART_NACHRICHT, falsch.to_string().as_bytes(), 0.0, (80, 24)),
+            Vec::<Wirkung>::new()
+        );
+        assert_eq!(k.budgets.as_ref().map(|b| b.warnungen.len()), Some(2));
     }
 }
 

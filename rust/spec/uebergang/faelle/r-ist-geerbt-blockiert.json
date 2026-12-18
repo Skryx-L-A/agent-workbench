@@ -1,0 +1,62 @@
+{
+ "beschreibung": "Auch ein geerbter ausdrücklicher Eintrag unter dem Ist-Stand blockiert.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "projekte/garten/beet.md",
+   "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+  },
+  {
+   "kopf": null,
+   "rel": "projekte/garten/protokolle/p1.md",
+   "sha256": "67ac13fd96a9ea4e0011a4ce806c4784a038e7c23fd9d0032d5ace912e318943"
+  }
+ ],
+ "form": "rechnen",
+ "ist": {
+  "folder_default": {
+   "class": "INTERNAL"
+  },
+  "folders": {
+   "projekte/garten/protokolle": {
+    "class": "CONFIDENTIAL"
+   }
+  }
+ },
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte": {
+    "klasse": "intern"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U6"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -645,6 +645,646 @@
         "stdout": "",
         "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
+    },
+    {
+      "name": "git-common-dir-commit-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"GIT_COMMON_DIR=/tmp/beispiel git commit -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_git_config_env\",\"grund\":\"GIT_CONFIG im Befehl\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_git_config_env\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "git-dir-commit-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"GIT_DIR=/tmp/beispiel/.git git commit -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_git_config_env\",\"grund\":\"GIT_CONFIG im Befehl\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_git_config_env\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "git-exec-path-push-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"GIT_EXEC_PATH=/tmp/beispiel git push origin main\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_git_config_env\",\"grund\":\"GIT_CONFIG im Befehl\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_git_config_env\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "c-mit-ersetzung-commit-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git -c \\\"user.name=$(cat datei)\\\" commit -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_hookpfad\",\"grund\":\"Hookpfad im Aufruf ueberschrieben\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_hookpfad\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "send-pack-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git send-pack origin main\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "http-push-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git http-push https://beispiel.invalid/r.git main\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-exec-path-ohne-wert-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git --exec-path\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "config-abkuerzung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git config --worktree --remove-sec core\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_hookpfad\",\"grund\":\"Hookpfad im Aufruf ueberschrieben\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_hookpfad\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "c-aus-variable-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"x=core.hooksPath=/tmp/beispiel; git -c \\\"$x\\\" push origin main\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_hookpfad\",\"grund\":\"Hookpfad im Aufruf ueberschrieben\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_hookpfad\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "git-dir-plus-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"GIT_DIR+=/tmp/beispiel/.git git commit -m y\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_git_config_env\",\"grund\":\"GIT_CONFIG im Befehl\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_git_config_env\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "ersetzung-mit-anfuehrung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -m \\\"$(echo '\\\"')\\\" -n #'\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "remote-https-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git-remote-https origin https://beispiel.invalid/r.git\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "git-andere-schreibweise-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"/usr/lib/git-core/Git-status push --no-verify origin main\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "powershell-array-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"$a = @('-n'); git commit @a -m y\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-heredoc-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -m \\\"$(cat <<'EOF'\\nExplain \\\"why?\\\" here\\n\\nIt's done (a) and b)\\nEOF\\n)\\\"\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "umleitung-am-wort-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git push origin main --no-verify>/dev/null\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "rueckstrich-am-zeilenende-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git push --no-ver\\\\\\nify origin main\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "wert-von-c-aus-der-shell-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git -C {.,-c,core.hooksPath=/leer} commit -m y\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_unklar\",\"grund\":\"Push nicht sicher lesbar\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_unklar\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "eval-zusammengesetzt-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"eval \\\"git commit\\\" -n -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "xargs-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"printf -- -n | xargs git commit -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "kommentar-mit-anfuehrung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"# it's\\ngit commit -m 'a b' -n\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "here-dokument-mit-anfuehrung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"cat <<E\\nit's\\nE\\ngit commit -m 'a b' -n\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "rueckwaertsstriche-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"echo `git commit -n -m x`\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "rueckwaertsstriche-in-anfuehrung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -m \\\"`echo \\\"'\\\"`\\\" -n -m \\\"'\\\"\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "tiefe-vier-commit-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"bash -c \\\"bash -c 'bash -c \\\\\\\"git commit -n -m x\\\\\\\"'\\\"\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_unklar\",\"grund\":\"Push nicht sicher lesbar\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_unklar\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "alias-unter-bekanntem-namen-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git -c alias.flow='commit -n' flow -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "fuer-jedes-repo-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git -c x.y=/pfad for-each-repo --config=x.y commit -n -m x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "rang-1-name-mit-anfuehrung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"export G''IT_DIR=/tmp/beispiel/.git; git commit -m y\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_git_config_env\",\"grund\":\"GIT_CONFIG im Befehl\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_git_config_env\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "programmwort-der-shell-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"x=git; $x commit -n -m y\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_unklar\",\"grund\":\"Push nicht sicher lesbar\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_unklar\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-programmwort-der-shell-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"$EDITOR datei\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "start-process-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"Start-Process -ArgumentList 'push --no-verify' -FilePath git\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_unklar\",\"grund\":\"Push nicht sicher lesbar\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_unklar\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "anfuehrung-in-klammern-in-anfuehrung-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -m \\\"${x#'$('}\\\" -n -m ')'\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
     }
   ]
 }

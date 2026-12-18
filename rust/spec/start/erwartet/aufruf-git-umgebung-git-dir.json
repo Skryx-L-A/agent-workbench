@@ -1,5 +1,7 @@
 {
  "exit": 69,
  "stderr": "lauf.git_umgebung: Git-Variable in der Umgebung gesetzt",
- "suche_gestartet": false
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
 }

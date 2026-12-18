@@ -1,0 +1,46 @@
+{
+ "schritte": [
+  {
+   "antwort": {
+    "code": null,
+    "sha256": "c51ac0ef2711e3567a2ba18eed57545543f4294017a96dde992ee9b68cc252fd"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "c51ac0ef2711e3567a2ba18eed57545543f4294017a96dde992ee9b68cc252fd",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ],
+     "werte": {
+      "aufsicht.freigabefrist_ms": 30000,
+      "gate.sperrliste": [
+       "rm -rf /"
+      ],
+      "harnesses": {
+       "kundendaten": [
+        "claude"
+       ]
+      }
+     }
+    }
+   },
+   "unveraendert": false,
+   "temp_bleibt": false
+  }
+ ]
+}

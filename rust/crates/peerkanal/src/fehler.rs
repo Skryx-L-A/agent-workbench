@@ -44,6 +44,8 @@ pub enum Code {
     Io,
     /// The call has no meaning on this system (for example [`crate::eigene_sid`] outside Windows).
     NichtUnterstuetzt,
+    /// Unix, start check of a role program: a descriptor from 3 on is a socket of the family `AF_UNIX`.
+    GeerbterSocket,
 }
 
 impl Code {
@@ -68,6 +70,7 @@ impl Code {
             Self::Abgewiesen => "pk.abgewiesen",
             Self::Io => "pk.io",
             Self::NichtUnterstuetzt => "pk.nicht_unterstuetzt",
+            Self::GeerbterSocket => "pk.geerbter_socket",
         }
     }
 }
@@ -233,17 +236,38 @@ impl System {
 }
 
 /// The code signature of a peer (macOS).
+///
+/// SECURITY: a [`Peer`] without a signature (`signatur` `None`) is not a "normal user", it is "not measured", and that never
+/// means a pass. Every decision about a role goes through [`crate::rolle::pruefen`], which refuses every missing value
+/// (decision of the orchestrator, 16.12.2026). The team id is read but not checked against a certificate chain; it must
+/// never decide.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signatur {
     /// The signing identifier.
     pub kennung: String,
     /// The team id, if any.
     pub team_id: Option<String>,
-    /// Whether `SecCodeCheckValidity` accepted it.
+    /// `CS_VALID` (`0x1`) in the dynamic status of the running code. A signature is only reported at all when
+    /// `SecCodeCheckValidity` accepted the running code twice: without a requirement before the signing information was
+    /// read, and with the requirement `cdhash H"<cdhash>"` after it.
     pub gueltig: bool,
+    /// The cdhash of the static code (`kSecCodeInfoUnique`), 40 small hex characters (contract, addendum of 16.12.2026,
+    /// point 2). It is the cdhash of the running code, because the second `SecCodeCheckValidity` with the requirement on
+    /// exactly this cdhash accepted the running code.
+    pub cdhash: String,
+    /// `CS_RUNTIME` (`0x10000`) in the dynamic status: the code runs with the hardened runtime.
+    pub runtime: bool,
+    /// `CS_GET_TASK_ALLOW` (`0x4`) or `CS_DEBUGGED` (`0x10000000`) in the dynamic status: the code may be debugged, or a
+    /// debugger is or was attached.
+    pub debugbar: bool,
 }
 
 /// The measurement of the other side (contract section "Peer"). What could not be measured is `None`.
+///
+/// SECURITY: `None` never means a pass. Under macOS a call of the second stage that fails (program, signature, sandbox flag)
+/// leaves its field `None` and the connection goes on; a caller must not read `sandbox != Some(true)` as "no sandbox" or
+/// `signatur.is_none()` as "no role program". Every decision about a role goes through [`crate::rolle::pruefen`] with
+/// [`crate::rolle::Rollenmessung::aus_peer`], which refuses every missing value (decision of the orchestrator, 16.12.2026).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
     /// The system of the measurement.
@@ -258,7 +282,9 @@ pub struct Peer {
     pub gid: Option<u32>,
     /// The process id.
     pub pid: Option<u32>,
-    /// Windows: `FILETIME` of the creation of the process.
+    /// Windows: `FILETIME` of the creation of the process. Linux: field 22 of `/proc/<pid>/stat`. macOS: microseconds since
+    /// 1970 from `PROC_PIDTBSDINFO`, or `p_uniqueid` of the process where that gives none (another uid). A caller compares it
+    /// only for equality.
     pub startzeit: Option<u64>,
     /// Windows: `IsProcessInJob` against the job of the settings.
     pub im_job: Option<bool>,
@@ -306,7 +332,8 @@ impl Peer {
             "im_job": self.im_job,
             "programm": self.programm,
             "signatur": self.signatur.as_ref().map(|s| json!({
-                "kennung": s.kennung, "team_id": s.team_id, "gueltig": s.gueltig
+                "kennung": s.kennung, "team_id": s.team_id, "gueltig": s.gueltig,
+                "cdhash": s.cdhash, "runtime": s.runtime, "debugbar": s.debugbar
             })),
             "eingeschraenkt": self.eingeschraenkt,
             "sandbox": self.sandbox,
@@ -370,13 +397,17 @@ mod tests {
             kennung: "beispiel".to_owned(),
             team_id: None,
             gueltig: true,
+            cdhash: "2e2e069132de6aaf42e0cea02ae6e5a84f05e15b".to_owned(),
+            runtime: true,
+            debugbar: false,
         });
         assert_eq!(
             p.als_json(),
             json!({
                 "system": "macos", "sid": null, "appcontainer_sid": null, "uid": 501, "gid": null, "pid": null,
                 "startzeit": null, "im_job": null, "programm": null,
-                "signatur": {"kennung": "beispiel", "team_id": null, "gueltig": true},
+                "signatur": {"kennung": "beispiel", "team_id": null, "gueltig": true,
+                              "cdhash": "2e2e069132de6aaf42e0cea02ae6e5a84f05e15b", "runtime": true, "debugbar": false},
                 "eingeschraenkt": null, "sandbox": null
             })
         );

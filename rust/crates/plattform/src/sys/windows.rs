@@ -1156,6 +1156,10 @@ impl System for WinSystem {
         )
     }
 
+    fn jetzt(&self) -> Instant {
+        Instant::now()
+    }
+
     fn sperre(&self, sid: &str) -> Result<(), wfp::Fehler> {
         let sid = sid_von(sid)?;
         // handle A for this call only: nothing of it stays in the idle service
@@ -1580,8 +1584,15 @@ mod tests {
 
     /// `PEB.Ldr` (decision of the orchestrator, 01.12.2026): NULL for a process made suspended that never ran, not NULL for this
     /// program; no answer for another start time. The handle of the check is closed when it returns (the count of handles stays).
+    /// The count is the one of the whole process, and the other tests of this program open and close handles meanwhile: so the
+    /// test runs alone in a child.
     #[test]
     fn lader_leer_nur_vor_dem_ersten_lauf() {
+        const NAME: &str = "sys::windows::tests::lader_leer_nur_vor_dem_ersten_lauf";
+        if !crate::allein::im_kind(NAME) {
+            crate::allein::bestehen(NAME);
+            return;
+        }
         let system = WinSystem::neu().expect("system");
         let kind = angehalten();
         let k = startzeit(kind.as_raw_handle());

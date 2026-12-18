@@ -706,6 +706,26 @@ pub fn kinder_sperren(
     ergebnis.map_err(|_| fehler(stderr, Startfehler::Intern))
 }
 
+/// The pre-step (section 4, before stage 0) under macOS: the result of `peerkanal::geerbte_sockets_pruefen` as the
+/// behaviour of the start (contract peerkanal, point 8: no role program inherits a socket). A refusal writes the line of [`Startfehler::GeerbterSocket`] and a
+/// second line `mw.geerbter_socket_grund: <code of peerkanal>` (`pk.geerbter_socket`, `pk.io` or `pk.nicht_unterstuetzt`; ASCII,
+/// without the number of the system error) and returns exit 78 (fail closed). The program then uses no socket and connects to
+/// nothing.
+///
+/// # Errors
+/// The exit code 78.
+pub fn geerbte_sockets(
+    ergebnis: Result<(), peerkanal::Fehler>,
+    stderr: &mut dyn Write,
+) -> Result<(), u8> {
+    ergebnis.map_err(|f| {
+        let exit = fehler(stderr, Startfehler::GeerbterSocket);
+        let _ = writeln!(stderr, "mw.geerbter_socket_grund: {}", f.code.als_str());
+        let _ = stderr.flush();
+        exit
+    })
+}
+
 /// The program: remembers its parent, checks its environment (stage 0, before anything else and before any file),
 /// shields itself, binds itself to its parent, runs the steps and serves until SIGTERM or SIGINT. Returns the exit code
 /// of a failure before readiness; after readiness the process ends in [`Ende::beenden`].
@@ -714,6 +734,13 @@ pub fn haupt(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) 
     // against this number, so it must be read before the parent can end. After the emptying of duty 3 the reading of
     // the first image comes in argv[0].
     let erste = os::eltern();
+    // the pre-step, macOS only (contract peerkanal, point 8): no descriptor from 3 on is a socket of the family
+    // `AF_UNIX`. It comes right after the first reading of the parent and before every other line, so it does not widen the window of that
+    // reading, and before any file, socket or thread of this program.
+    #[cfg(target_os = "macos")]
+    if let Err(exit) = geerbte_sockets(peerkanal::geerbte_sockets_pruefen(), stderr) {
+        return exit;
+    }
     // only Linux empties by the re-exec, so only there argv[0] can carry the mark
     let geleert = if cfg!(target_os = "linux") {
         std::env::args_os().next().as_deref().and_then(marke_lesen)
@@ -831,8 +858,8 @@ fn dienen(bereit: &Bereit) -> ! {
 #[cfg(test)]
 mod tests {
     use super::{
-        GELEERT, Leeren, Startfehler, UMGEBUNG_UNSICHER, binden_mit, eltern_weg, leeren,
-        loeschen_socket, marke, marke_lesen, socket_binden_mit, umgebung_sicher,
+        GELEERT, Leeren, Startfehler, UMGEBUNG_UNSICHER, binden_mit, eltern_weg, geerbte_sockets,
+        leeren, loeschen_socket, marke, marke_lesen, socket_binden_mit, umgebung_sicher,
     };
     use std::cell::Cell;
     use std::ffi::OsString;
@@ -887,6 +914,35 @@ mod tests {
         assert!(eltern_weg(Some(4711), None), "no parent any more");
         assert!(eltern_weg(None, Some(1)), "a parent where there was none");
         assert!(!eltern_weg(None, None), "no parent in both readings");
+    }
+
+    /// The pre-step: each refusal of `peerkanal::geerbte_sockets_pruefen` ends the start with exit 78, the line of
+    /// `mw.geerbter_socket` and the code of peerkanal as the second line, without the number of the system error; a pass
+    /// writes nothing.
+    #[test]
+    fn an_inherited_socket_or_a_failed_check_ends_the_start() {
+        for (code, zweite) in [
+            (peerkanal::Code::GeerbterSocket, "pk.geerbter_socket"),
+            (peerkanal::Code::Io, "pk.io"),
+            (peerkanal::Code::NichtUnterstuetzt, "pk.nicht_unterstuetzt"),
+        ] {
+            let mut err = Vec::new();
+            let f = peerkanal::Fehler {
+                code,
+                os_fehler: Some(9),
+            };
+            assert_eq!(geerbte_sockets(Err(f), &mut err), Err(78));
+            assert_eq!(
+                String::from_utf8(err).expect("ascii"),
+                format!(
+                    "mw.geerbter_socket: Socket geerbt oder nicht pruefbar\nmw.geerbter_socket_grund: {zweite}\n"
+                )
+            );
+        }
+        let mut err = Vec::new();
+        assert_eq!(geerbte_sockets(Ok(()), &mut err), Ok(()));
+        assert_eq!(err, [] as [u8; 0]);
+        assert_eq!(Startfehler::GeerbterSocket.exit(), 78);
     }
 
     #[test]

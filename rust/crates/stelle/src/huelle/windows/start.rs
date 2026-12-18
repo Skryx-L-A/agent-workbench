@@ -50,6 +50,18 @@ impl Orte {
         }
     }
 
+    /// The company default of the admins, `%ProgramData%\agent-workbench\admin\firmenvorgabe.json` (`vorgabe_leser`), for the
+    /// retention of the chain (contract 5, section 5.8).
+    #[must_use]
+    pub fn firmenvorgabe(&self) -> PathBuf {
+        PathBuf::from(format!(
+            "{}\\{}\\{}",
+            self.eltern.to_string_lossy(),
+            vorgabe_leser::ORDNER_WINDOWS,
+            vorgabe_leser::NAME
+        ))
+    }
+
     /// `stelle.json`, the one place of the configuration (16.4, "Ort").
     #[must_use]
     pub fn konfig(&self) -> PathBuf {
@@ -272,6 +284,27 @@ pub fn starten(sys: &impl System, orte: &Orte, jetzt_ms: i64) -> Result<Geladen,
     .mit_personen(personen)
     .mit_worker_regeln(regeln);
     Ok(Geladen { konfig, zustand })
+}
+
+/// The retention of the chain in days under Windows (contract 5, section 5.8; `protokoll.aufbewahrung_tage`, contract `regelebenen`
+/// 15.1.3) from the answer of the reader of the company default (`vorgabe_leser::pruefen_oder_fehlt` at [`Orte::firmenvorgabe`]):
+/// - a missing file (the list of `admin\` passed): the default 365, as without a company default under Unix;
+/// - a file that is not safe or not in its form: 0, nothing is deleted (the chain stays, it does not get lost);
+/// - else the value of the level `firma` in `werte` as [`crate::huelle::aufbewahrung_wert`].
+#[must_use]
+pub fn aufbewahrung_aus(
+    gelesen: Result<
+        Option<regelebenen::vorgabe::Firmenvorgabe>,
+        regelebenen::vorgabe::Vorgabefehler,
+    >,
+) -> i64 {
+    match gelesen {
+        Ok(None) => regelebenen::katalog::AUFBEWAHRUNG_VORGABE,
+        Ok(Some(f)) => crate::huelle::aufbewahrung_wert(
+            f.werte.get(regelebenen::katalog::PROTOKOLL_AUFBEWAHRUNG),
+        ),
+        Err(_) => 0,
+    }
 }
 
 /// The server of one pipe (16.3, point 4; section 14.1, point 3): the permissions of its kind, [`INSTANZEN`] instances,

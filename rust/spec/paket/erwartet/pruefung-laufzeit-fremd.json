@@ -3,6 +3,7 @@
  "strom": "stdout",
  "zeilen": [
   "pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 1 Befunde."
  ]
 }

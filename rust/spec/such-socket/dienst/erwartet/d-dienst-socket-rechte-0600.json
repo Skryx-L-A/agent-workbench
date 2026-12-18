@@ -1,0 +1,30 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md",
+    "betrieb/schichtplan.md"
+   ],
+   "gesperrt": 0,
+   "felder": {
+    "allgemein/aushang.md": {
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "space": "kern"
+    },
+    "betrieb/schichtplan.md": {
+     "klasse": "intern",
+     "kunde": null,
+     "space": "kern"
+    }
+   }
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

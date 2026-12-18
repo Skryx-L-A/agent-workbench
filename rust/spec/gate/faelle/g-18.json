@@ -68,7 +68,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_frist: preToolUse\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe preToolUse/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe preToolUse/schreiben: ok rc=0 [0-9]+ ms\\n$"
       },
       "ordner": {
         "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":31}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
@@ -91,7 +91,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_frist: preToolUse\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe preToolUse/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe preToolUse/schreiben: ok rc=0 [0-9]+ ms\\n$"
       },
       "ordner": {
         "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":9}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
@@ -114,7 +114,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_frist: postToolUse\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe preToolUse/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe preToolUse/schreiben: ok rc=0 [0-9]+ ms\\n$"
       },
       "ordner": {
         "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"]}]}}"
@@ -160,7 +160,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_wirkt_nicht: preToolUse\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe preToolUse/lesen: start rc=- [0-9]+ ms\\n$"
       },
       "ordner": {
         "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{fehlt}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
@@ -183,7 +183,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.datei_ungueltig\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe preToolUse/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe preToolUse/schreiben: ok rc=0 [0-9]+ ms\\n$"
       },
       "ordner": {
         "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}",

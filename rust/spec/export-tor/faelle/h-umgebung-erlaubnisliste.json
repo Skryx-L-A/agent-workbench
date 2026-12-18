@@ -1,0 +1,146 @@
+{
+ "beschreibung": "Jeder git-Aufruf des Hooks erhaelt nur PATH, HOME, SSH_AUTH_SOCK und die festen Werte: GIT_SSL_NO_VERIFY und ein Proxy des Agenten erreichen ihn nicht",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.agentendatei",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: Remote mit der https-URL https://git.example.invalid/team/anderes.git oder https://git.example.invalid/team/produkt.git; GIT_EXEC_PATH nennt eine Kopie des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin",
+  "Das Programm git des Laeufers setzt GIT_EXEC_PATH auf den Exec-Ordner mit dem https-Ersatz und schreibt eine Zeile nach {wurzel}/umgebung-durchgereicht, wenn ein Aufruf mit GIT_OPTIONAL_LOCKS=0 (jeder Aufruf des Hooks) GIT_SSL_NO_VERIFY oder https_proxy sieht"
+ ],
+ "schritte": [
+  {
+   "name": "sauber",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "umgebung": {
+    "GIT_SSL_NO_VERIFY": "1",
+    "https_proxy": "http://192.0.2.1:9"
+   },
+   "aufbau_schritt": [
+    "Der Agent setzt GIT_SSL_NO_VERIFY=1 und https_proxy fuer den Push"
+   ]
+  },
+  {
+   "name": "verboten",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "umgebung": {
+    "GIT_SSL_NO_VERIFY": "1",
+    "https_proxy": "http://192.0.2.1:9"
+   }
+  }
+ ]
+}

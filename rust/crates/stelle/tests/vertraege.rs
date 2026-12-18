@@ -60,6 +60,26 @@ fn modellklassen(fall: &Value) -> Result<Vec<::start::Modelleintrag>, ()> {
         .collect())
 }
 
+/// The pairs of `modellpaare` of a case of stage 15b (contract 1, as in the cases of the crate `start`): without the field none,
+/// `Err` for the form `{"code": "ebenen.wert_ungueltig"}`.
+fn modellpaare(fall: &Value) -> Result<Vec<::start::Modellpaar>, ()> {
+    let Some(liste) = fall.get("modellpaare") else {
+        return Ok(Vec::new());
+    };
+    let Some(liste) = liste.as_array() else {
+        assert_eq!(liste["code"], "ebenen.wert_ungueltig", "modellpaare");
+        return Err(());
+    };
+    Ok(liste
+        .iter()
+        .map(|p| ::start::Modellpaar {
+            anbieter: p["anbieter"].as_str().expect("anbieter").to_owned(),
+            arbeitet: p["arbeitet"].as_str().expect("arbeitet").to_owned(),
+            beraet: p["beraet"].as_str().expect("beraet").to_owned(),
+        })
+        .collect())
+}
+
 fn base64(text: &str) -> Vec<u8> {
     let wert = |c: u8| -> u32 {
         u32::from(match c {
@@ -105,11 +125,13 @@ fn vertrag_1_start() {
         let einst = serde_json::to_vec(&fall["einstellungen"]).expect("settings");
         let einst = einstellungen::lesen(&einst).expect(&name);
         let mk = modellklassen(&fall);
-        match start::pruefen_mit_nach(
+        let mp = modellpaare(&fall);
+        match start::pruefen_voll_nach(
             &bytes(&fall),
             form,
             &einst,
             mk.as_deref().map_err(|&()| ()),
+            mp.as_deref().map_err(|&()| ()),
             ::start::Pfadform::Posix,
         ) {
             Ok(s) => {

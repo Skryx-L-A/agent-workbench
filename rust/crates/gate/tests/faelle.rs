@@ -839,6 +839,11 @@ fn laufen(name: &str) -> usize {
                 "{pname}: stderr"
             );
         }
+        if let Some(m) = e.get("stderr_muster") {
+            let re = regex::Regex::new(m.as_str().expect("pattern")).expect("pattern");
+            let stderr = String::from_utf8_lossy(&lauf.stderr);
+            assert!(re.is_match(&stderr), "{pname}: stderr {stderr:?}");
+        }
         if let Some(ms) = p.get("hoechstens_ms") {
             let ms = ms.as_u64().expect("ms");
             assert!(

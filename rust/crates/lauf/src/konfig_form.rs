@@ -148,6 +148,9 @@ pub struct Konfig {
     pub ca_zulassung: String,
     /// Test build only: the bwrap of the direct way.
     pub bwrap: Option<PathBuf>,
+    /// Test build only: the program of the tool cell (`einschluss::Profil::mit_zelle`); without it the fixed path of the
+    /// package (fail closed where it is missing).
+    pub zelle: Option<PathBuf>,
     /// Test build only: the harnesses taken as without an option to continue (column "Fortsetzen" with "keine").
     pub ohne_fortsetzen: Vec<String>,
     /// Test build only (`bereit_frist_ms`, within [`BEREIT_FRIST_MS`]): how long the program waits for the ready line of a
@@ -156,8 +159,8 @@ pub struct Konfig {
     /// The files of the gate: the optional key `gate`, without it those of the installation
     /// ([`crate::gate::Gate::installation`]). Only the Linux order uses them.
     pub gate: crate::gate::Gate,
-    /// The optional key `ausfuhrtor` (contract 1, section "Git-Ordner eines verknüpften Worktrees"): with it a working folder
-    /// in a repository starts only as a linked worktree of a bare git folder with the hook of the export gate (step 6g).
+    /// The optional key `ausfuhrtor` (contract 1, section "Eigener Git-Ordner des Agenten"): with it an agent
+    /// on a repository of the person works in a clone of his own with the hook of the export gate (step 6g).
     pub ausfuhrtor: Option<Ausfuhrtor>,
 }
 
@@ -308,14 +311,13 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
     lesen_mit(bytes, pfad_gut, true)
 }
 
-/// [`lesen_text`], with `programme.weiter` required only when `weiter_pflicht`. Without it and without the key, the field is the
-/// empty path; a key that is there is read by the rule `pfad_gut` as before.
-fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> Option<Konfig> {
-    let mut f = Felder::aus(lesen(bytes).ok()?, pfad_gut)?;
-    if f.nehmen("fassung")? != Wert::Ganzzahl("1".to_owned()) {
-        return None;
-    }
-    let mut p = Felder::aus(f.nehmen("programme")?, pfad_gut)?;
+/// The key `programme`, with `weiter` required only when `weiter_pflicht` ([`lesen_mit`]).
+fn programme_lesen(
+    wert: Wert,
+    pfad_gut: fn(&str) -> bool,
+    weiter_pflicht: bool,
+) -> Option<Programme> {
+    let mut p = Felder::aus(wert, pfad_gut)?;
     let programme = Programme {
         rangkern: p.pfad("rangkern")?,
         modellweg: p.pfad("modellweg")?,
@@ -328,6 +330,17 @@ fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> 
         },
     };
     p.fertig()?;
+    Some(programme)
+}
+
+/// [`lesen_text`], with `programme.weiter` required only when `weiter_pflicht`. Without it and without the key, the field is the
+/// empty path; a key that is there is read by the rule `pfad_gut` as before.
+fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> Option<Konfig> {
+    let mut f = Felder::aus(lesen(bytes).ok()?, pfad_gut)?;
+    if f.nehmen("fassung")? != Wert::Ganzzahl("1".to_owned()) {
+        return None;
+    }
+    let programme = programme_lesen(f.nehmen("programme")?, pfad_gut, weiter_pflicht)?;
     let harness = f.karte("harness")?;
     if harness
         .keys()
@@ -359,6 +372,11 @@ fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> 
     }
     let bwrap = if cfg!(feature = "pruefbau") && f.hat("bwrap") {
         Some(f.pfad("bwrap")?)
+    } else {
+        None
+    };
+    let zelle = if cfg!(feature = "pruefbau") && f.hat("zelle") {
+        Some(f.pfad("zelle")?)
     } else {
         None
     };
@@ -399,6 +417,7 @@ fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> 
         schluessel,
         ca_zulassung,
         bwrap,
+        zelle,
         ohne_fortsetzen,
         bereit_frist,
         gate,
@@ -417,5 +436,5 @@ pub fn lesen_text_windows(bytes: &[u8]) -> Option<Konfig> {
     lesen_mit(bytes, winpfad::ist_windows_pfad, false)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "voll"))]
 mod tests;

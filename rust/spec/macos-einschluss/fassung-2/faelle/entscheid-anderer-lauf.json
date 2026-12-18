@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "A143 (3): Prozess eines anderen Laufs mit dem Schein dieses Laufs (kennung dieses Laufs verboten)",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": true,
+  "kennung": 1,
+  "gegen": 1,
+  "dauer_ms": 3
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "Bearer wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

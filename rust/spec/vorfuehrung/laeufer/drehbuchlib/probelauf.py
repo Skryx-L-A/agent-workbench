@@ -4,10 +4,10 @@ Befehle (Aufruf ueber `drehbuch.py`):
   probelauf --ergebnis <datei> [--konfig <datei>] [--arbeit <ordner>] [--nutzer <name>] [--fehler <name,...>]
       Exit 0 alle Schritte bestanden; 1 mindestens ein Schritt nicht bestanden (Datei vollstaendig; mit --nur-cloud nur bei einem roten Schritt); 2 Aufruffehler, keine
       Datei; 3 eine Voraussetzung fehlt (die Datei nennt den Code, kein Schritt laeuft).
-      Mit --pi (pi-Betrieb, nur die lokale Route): Exit 0, wenn S5, E4-lokal, E5 und E6 bestehen (die Schritte der Cloud-Route stehen mit
-      `<schritt>.nur_pi` in der Datei und zaehlen nicht); sonst wie oben. Ohne erreichbare lokale Route Exit 3 `gateway.nicht-erreichbar`.
+      Mit --pi (pi-Betrieb, nur die lokale Route): Exit 0, wenn S5, E4-lokal, E5 und E6 bestehen; E7 laeuft mit, zaehlt als Berichtsschritt
+      (`BERICHT`) aber nicht (die Schritte der Cloud-Route stehen mit `<schritt>.nur_pi` in der Datei und zaehlen nicht); sonst wie oben. Ohne erreichbare lokale Route Exit 3 `gateway.nicht-erreichbar`.
   pruefe-ergebnis <datei> [--konfig <datei>] [--verboten <wert>]...
-      Exit 0, wenn Form und Inhaltsfreiheit stimmen; sonst 1; 2 Aufruffehler.
+      Exit 0, wenn Form und Inhaltsfreiheit stimmen; sonst 1; 2 Aufruffehler; 5, wenn sie stimmen, aber ein Berichtsschritt (`BERICHT`, E7) rot ist.
   selbsttest-ergebnis
       Der Fall, der die Inhaltsfreiheit belegt (Nachtrag 5): Lauf gegen die Attrappen mit bekannten Werten, Zaehlung in der
       Datei (erwartet 0), Gegenprobe mit eingebautem Leck (muss rot werden).
@@ -41,7 +41,7 @@ FASSUNG = 3  # 2 seit 21.11.: je Schritt `offen` (Liste fester Codes); 3 seit 21
 SUCHE_ARTEN = ("gruen", "rot", "unlesbar", "fehler")
 SUCHE_SCHRITTE = ("E4-lokal", "E4-cloud")
 OFFEN_MAX = 40
-SCHRITTE = ["S1", "S2", "S3", "S4", "S5", "E1", "E2", "E3", "E4-lokal", "E4-cloud", "E5", "E6"]
+SCHRITTE = ["S1", "S2", "S3", "S4", "S5", "E1", "E2", "E3", "E4-lokal", "E4-cloud", "E5", "E6", "E7"]
 VORAUSSETZUNGEN = ["bruecke.dateien-fehlen", "bruecke.nicht-erreichbar", "copilot.nicht-angemeldet", "gateway.nicht-erreichbar",
                    "gateway.modell-gesperrt", "modellweg.schluessel-fehlt", "einstellungen.abweichend", "vault.unvollstaendig", "konfiguration.fehlt",
                    "bruecke.dienst-startet-nicht", "bruecke.sitzungen_laufen", "bruecke.sitzungen_unbekannt",
@@ -55,6 +55,8 @@ FEHLERCODES = ({"%s.teil%d" % (s.lower(), n) for s in SCHRITTE for n in range(1,
                                                                           "kein_eingabefeld", "harness_beendet", "zug_frist", "nicht_abgesendet",
                                                                           "antwort_ohne_merkmal")}
                | {"s1.kontrolle_blind", "e4-cloud.kontrolle_blind", "e4-lokal.kontrolle_blind"}
+               | {"e7.kein_beleg", "e7.inhalt_abweichend", "e7.ziel_belegt", "e7.harness_ohne_muster", "e7.ohne_prompt"}
+               | {"e7.rot"}
                | {"copilot.start-limit", "cloud.eingaben-limit", "zaehldatei.inhalt", "ca.cli_abgelehnt", "ca.ausgang_blockiert"}
                | {"%s.%s" % (s.lower(), w) for s in ("E4-lokal", "E4-cloud") for w in ("schluessel_suche_unlesbar", "schluessel_suche_fehler")}
                | {"%s.%s" % (s.lower(), w) for s in SCHRITTE for w in ("zaehlung_nicht_vergleichbar", "zaehlung_zu_wenig", "zaehlung_cloud_unbelegt",
@@ -65,6 +67,12 @@ OHNE_INHALT_FELDER = ("fassung", "art", "beginn", "ende", "versionen", "copilot_
                       "system_bwrap", "ubuntu_profil", "voraussetzung", "schritte", "bestanden", "suche")
 UMFANG = ("voll", "nur_cloud", "pi")
 KENNZEICHNUNG = {"voll": None, "nur_cloud": "Teilumfang", "pi": "Pi-Betrieb"}  # Wert von `kennzeichnung` je `umfang`
+# Berichtsschritte (Entscheid vom 15.12.2026): Sie laufen und stehen vollstaendig in der Datei, zaehlen aber nicht fuer `bestanden`. Ein
+# roter steht mit `<schritt>.rot` da (statt `<schritt>.teil<n>`), und `pruefe-ergebnis` meldet ihn als Warnung (Exit 5). Das ist der eine Schalter:
+# E7 wird verbindlich, indem die Menge leer wird (`BERICHT = ()`); `bestanden` haengt dann an jedem Schritt wie sonst. Verbindlich schalten,
+# sobald das Merkmal des Eingabefelds von opencode 1.19.5 gemessen und in `konfig.probelauf.json` eingetragen ist.
+BERICHT = ("E7",)
+EXIT_WARNUNG = 5  # `pruefe-ergebnis`: Form und Inhaltsfreiheit stimmen, aber ein Berichtsschritt ist rot
 PI_SCHRITTE = ablauf.NUR_LOKAL  # Schritte, die im pi-Betrieb laufen; die anderen stehen mit `<schritt>.nur_pi` in der Datei
 # alt: „PI_OFFEN: Schritte der lokalen Route, die im pi-Betrieb offen bleiben und nicht zaehlen (S5 ohne Suchwerkzeug, `s5.pi_ohne_suche`)“;
 # seit 08.12.2026 laeuft und zaehlt jeder Schritt von PI_SCHRITTE.
@@ -189,13 +197,14 @@ def pruefe_form(d):
 
 def _bestanden(umfang, voraus, schritte):
     """`bestanden` der Datei: ohne Voraussetzung und im vollen Umfang jeder Schritt gruen; im pi-Betrieb jeder Schritt der lokalen Route
-    (`PI_SCHRITTE`: S5, E4-lokal, E5, E6; die Schritte der Cloud-Route sind dort nie gruen und zaehlen nicht); im Teilumfang `--nur-cloud` nie."""
+    (`PI_SCHRITTE`: S5, E4-lokal, E5, E6, E7; die Schritte der Cloud-Route sind dort nie gruen und zaehlen nicht); im Teilumfang `--nur-cloud` nie.
+    Ein Berichtsschritt (`BERICHT`, E7) laeuft mit, zaehlt aber in keinem Umfang fuer `bestanden`."""
     if voraus is not None:
         return False
     if umfang == "voll":
-        return all(x.get("bestanden") is True for x in schritte)
+        return all(x.get("bestanden") is True for x in schritte if x.get("schritt") not in BERICHT)
     if umfang == "pi":
-        return all(x.get("bestanden") is True for x in schritte if x.get("schritt") in PI_SCHRITTE)
+        return all(x.get("bestanden") is True for x in schritte if x.get("schritt") in PI_SCHRITTE and x.get("schritt") not in BERICHT)
     return False
 
 
@@ -248,6 +257,16 @@ def pruefe_ergebnis(argv, hier):
         for p in problem:
             print("FALSCH: %s" % p)
         return 1
+    rot = [x["schritt"] for x in d["schritte"] if x["schritt"] in BERICHT and x.get("fehlercode") == x["schritt"].lower() + ".rot"]
+    # Jeder nicht bestandene Berichtsschritt ohne `.rot` bekommt einen Hinweis, auch ohne offen-Liste (etwa `e7.nicht-gelaufen`)
+    offen = [x for x in d["schritte"] if x["schritt"] in BERICHT and x.get("bestanden") is False and x["schritt"] not in rot]
+    for x in offen:
+        print("HINWEIS: %s offen (Bericht, zaehlt nicht fuer bestanden): %s" % (x["schritt"], x.get("fehlercode")))
+    if rot:
+        for s in rot:
+            print("WARNUNG: %s rot (Bericht, zaehlt nicht fuer bestanden): %s.rot" % (s, s.lower()))
+        print("WARNUNG: Form geschlossen, %d verbotene Werte gezaehlt, jeder 0; aber ein Berichtsschritt ist rot" % len(treffer))
+        return EXIT_WARNUNG
     print("OK: Form geschlossen, %d verbotene Werte gezaehlt, jeder 0" % len(treffer))
     return 0
 
@@ -525,18 +544,30 @@ def offen_codes(r):
     return aus[:OFFEN_MAX]
 
 
+IMMER_NOTIEREN = ("E7",)  # Schritte, deren Teile und Rohwerte auch bei Gruen und Offen in der Diagnosedatei stehen (der Beleg der Wirkung)
+
+
 def rote_teile_notieren(ergebnisse):
     """Je roter Teilpruefung eine Zeile in der Diagnosedatei: `teil.<schritt>.<n>` mit Art und festem Namen der Teilpruefung, dazu die
     Messwerte des Schritts. Nur dort, nie in Ergebnisdatei oder Konsole (die Konsole nennt die Zahl der roten Teile); so steht nach
-    einem roten Lauf fest, welche Teilpruefung scheiterte."""
+    einem roten Lauf fest, welche Teilpruefung scheiterte. Die Schritte in `IMMER_NOTIEREN` (E7) stehen immer da: jeder gruene Teil als
+    `teil.<schritt>.<n>: gruen: <art>: <name>`, jeder offene Grund als `offen.<schritt>.<n>: <text>` und die Rohwerte in `werte.<schritt>`."""
     for r in ergebnisse:
+        schritt = str(r.get("schritt", ""))
+        immer = schritt in IMMER_NOTIEREN
         teile = r.get("teile") or []
         rot = [(i, t_) for i, t_ in enumerate(teile, 1) if not t_.get("ok")]
         for i, t_ in rot:
-            messen.diagnose_notiere("teil.%s.%d" % (str(r.get("schritt", "")).lower(), i), "%s: %s" % (t_.get("art"), t_.get("name")))
-        if rot:
+            messen.diagnose_notiere("teil.%s.%d" % (schritt.lower(), i), "%s: %s" % (t_.get("art"), t_.get("name")))
+        if immer:
+            for i, t_ in enumerate(teile, 1):
+                if t_.get("ok"):
+                    messen.diagnose_notiere("teil.%s.%d" % (schritt.lower(), i), "gruen: %s: %s" % (t_.get("art"), t_.get("name")))
+            for i, o in enumerate(r.get("offen") or [], 1):
+                messen.diagnose_notiere("offen.%s.%d" % (schritt.lower(), i), o)
+        if rot or (immer and (teile or r.get("messwerte"))):
             werte = {"messwerte": r.get("messwerte") or {}, "gegenprobe_messwerte": r.get("gegenprobe_messwerte") or {}}
-            messen.diagnose_notiere("werte.%s" % str(r.get("schritt", "")).lower(), json.dumps(werte, sort_keys=True, default=str))
+            messen.diagnose_notiere("werte.%s" % schritt.lower(), json.dumps(werte, sort_keys=True, default=str))
 
 
 def konsole_schritte(d, ergebnisse):
@@ -610,7 +641,8 @@ def baue_ergebnis(beginn, ende, vers, starts, browser, voraus, ergebnisse, ca=No
         if r is None:
             schritte.append({"schritt": s, "bestanden": False, "fehlercode": s.lower() + ".nicht-gelaufen", "dauer_ms": 0, "offen": []})
         else:
-            schritte.append({"schritt": s, "bestanden": r["ergebnis"] == "gruen", "fehlercode": fehlercode(r), "dauer_ms": r["dauer_ms"],
+            code = s.lower() + ".rot" if s in BERICHT and r["ergebnis"] == "rot" else fehlercode(r)
+            schritte.append({"schritt": s, "bestanden": r["ergebnis"] == "gruen", "fehlercode": code, "dauer_ms": r["dauer_ms"],
                              "offen": offen_codes(r)})
     suche = {s: (nach[s].get("suche") if s in nach else None) for s in SUCHE_SCHRITTE}
     return {"fassung": FASSUNG, "suche": suche, "art": "probelauf-ergebnis", "beginn": _utc(beginn), "ende": _utc(ende), "versionen": vers,
@@ -1165,6 +1197,9 @@ def probelauf(argv, hier):
         print("  Hinweis: %s" % m)
     for z in konsole_schritte(d, ergebnisse):
         print(z)
+    for x in d["schritte"]:
+        if x["schritt"] in BERICHT:
+            print("Bericht (zaehlt nicht fuer bestanden): %s %s" % (x["schritt"], "ok" if x["bestanden"] else (x["fehlercode"] or "nicht bestanden")))
     if messen.diagnose_zeile():
         print(messen.diagnose_zeile())
     print("Ergebnisdatei: %s" % a.ergebnis)

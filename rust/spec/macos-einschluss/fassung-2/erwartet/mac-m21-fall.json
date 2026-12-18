@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "jeder Versuch: EPERM oder EACCES; der Halter sieht keine Verbindung",
+ "messwerte": [
+  "errno je Versuch",
+  "Zähler der Verbindungen beim Halter: 0"
+ ]
+}

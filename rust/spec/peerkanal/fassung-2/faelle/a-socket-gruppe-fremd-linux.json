@@ -30,7 +30,7 @@
  "client": null,
  "aufbau": [
   "Server läuft unter uid_halter, Mitglied keiner Rollengruppe",
-  "ordner gehört uid_halter:g_hub mit Modus 2750",
+  "ordner gehört uid_halter:g_hub mit Modus 2710",
   "Testnaht des Läufers: nach der Prüfung des Ordners und vor bind setzt root die Gruppe des Ordners auf g_bruecke"
  ],
  "handlung": [

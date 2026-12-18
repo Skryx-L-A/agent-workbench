@@ -1,0 +1,40 @@
+{
+ "beschreibung": "Pfad '' hat nicht die Form.",
+ "form": "klassendatei",
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "": {
+    "klasse": "intern"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U1"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

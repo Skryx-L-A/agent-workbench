@@ -1,0 +1,49 @@
+{
+ "name": "betrieb-aus",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "Option aus mit einem Budget: keine Meldung, auch nicht nach einer Zeile mit 11.",
+ "einstellung": {
+  "an": false,
+  "budgets": [
+   {
+    "projekt": "p-eins",
+    "grenze": 10
+   }
+  ],
+  "kunden": {},
+  "waehrung": "EUR",
+  "einheit": 9
+ },
+ "fenster": {
+  "von": "2026-12",
+  "bis": "2026-12"
+ },
+ "schritte": [
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 11,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  }
+ ],
+ "erwartet_je_schritt": [
+  null
+ ]
+}

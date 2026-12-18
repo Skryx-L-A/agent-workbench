@@ -1,0 +1,25 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "ausgabe": {
+    "geaendert": false
+   },
+   "exit": 0,
+   "zustand": {
+    "journal": "wie-nach-1",
+    "regeln": "wie-nach-1",
+    "stand": "wie-nach-1"
+   }
+  }
+ ]
+}

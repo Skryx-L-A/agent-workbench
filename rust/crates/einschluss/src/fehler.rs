@@ -8,7 +8,8 @@ use std::fmt;
 /// The detail text of [`fmt::Display`] holds no path of the session and no file content, with one exception:
 /// [`Fehler::Probelauf`] carries the first bytes of the standard error of `bwrap`, which may name a path. That text
 /// belongs in the log of the service and never on the terminal of the session (contract 1: the line on standard error
-/// is the fixed reason only).
+/// is the fixed reason only). [`Fehler::PathSchreibbar`] names a folder of `PATH`, a value of the configuration of the
+/// operator, for the same log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fehler {
     /// The platform has no enclosure (every system but Linux).
@@ -30,6 +31,13 @@ pub enum Fehler {
     /// The kernel lets a process push keystrokes into the terminal (`legacy_tiocsti` is not `0`, or the kernel is older
     /// than 6.2), and the profile has no `--new-session`.
     TiocstiOffen,
+    /// The session has a tool cell (contract 1, "Werkzeug-Zelle"), and the kernel has no Landlock with the rights of the
+    /// cell (ABI 2 or later, enabled at boot). Without it the cell would start no shell; the start ends before.
+    LandlockFehlt,
+    /// The session has a tool cell, and a folder of `PATH` (or a link in it, or its `git`) is writable in the enclosure,
+    /// lies below a part the session could swap, or cannot be read by the starter on the host (contract 1,
+    /// "Werkzeug-Zelle", „PATH und git“; fail closed). The path names it.
+    PathSchreibbar(std::path::PathBuf),
     /// The system refuses the user namespace the profile needs. On Ubuntu this is the `AppArmor` restriction of
     /// unprivileged user namespaces (the profile of the starter `werkbank-einschluss` is not loaded, or the call does
     /// not come through the starter); on other systems the kernel switch is off. A profile for `/usr/bin/bwrap` is
@@ -80,6 +88,8 @@ impl Fehler {
             Fehler::BwrapFehlt => "bwrap-fehlt",
             Fehler::BwrapNichtAusfuehrbar => "bwrap-nicht-ausfuehrbar",
             Fehler::TiocstiOffen => "tiocsti-offen",
+            Fehler::LandlockFehlt => "landlock-fehlt",
+            Fehler::PathSchreibbar(_) => "path-schreibbar",
             Fehler::NamensraumGesperrt => "namensraum-gesperrt",
             Fehler::Probelauf { .. } => "probelauf",
         }
@@ -102,6 +112,14 @@ impl fmt::Display for Fehler {
                 "user namespaces are refused (the werkbank AppArmor profile for werkbank-einschluss is not loaded, or the kernel switch is off)"
             ),
             Fehler::TiocstiOffen => write!(f, "terminal injection (TIOCSTI) not closed"),
+            Fehler::LandlockFehlt => write!(f, "Landlock missing for the tool cell"),
+            Fehler::PathSchreibbar(p) => {
+                write!(
+                    f,
+                    "a folder of PATH is not read-only in the enclosure: {}",
+                    p.display()
+                )
+            }
             Fehler::Probelauf { status, meldung } => {
                 write!(f, "test run failed (status {status:?}): {meldung}")
             }
@@ -132,6 +150,8 @@ mod tests {
             Fehler::BwrapNichtAusfuehrbar,
             Fehler::NamensraumGesperrt,
             Fehler::TiocstiOffen,
+            Fehler::LandlockFehlt,
+            Fehler::PathSchreibbar(std::path::PathBuf::from("/x")),
             Fehler::Probelauf {
                 status: Some(1),
                 meldung: String::new(),

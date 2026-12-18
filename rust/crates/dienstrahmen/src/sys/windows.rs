@@ -21,6 +21,8 @@
 //!   that [`Server::laufen`] got (in the service the one of [`stop_ereignis`]).
 //! - The configuration ([`rechte_setzen`], [`wiederanlauf_setzen`]): `ChangeServiceConfig2W` with the values of
 //!   [`crate::konfig`]; [`wiederanlauf_lesen`] reads the restart back (`QueryServiceConfig2W`).
+//! - The read of one service ([`dienst_lesen`]): state (`QueryServiceStatusEx`) and account (`QueryServiceConfigW`) of a service,
+//!   opened with `SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG` only, for `wb pruefen`. The answers go to [`crate::dienstlage`].
 
 use std::ffi::c_void;
 use std::io::{self, Write as _};
@@ -30,6 +32,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::time::Instant;
 
+use crate::dienstlage::{self, DienstLage, KONFIG_PUFFER, STATUS_WOERTER};
 use crate::ereignis::Ereignistyp;
 use crate::verbindung::{Aufrufer, Lesen, OhneAufrufer, Verbindung};
 use crate::zustand::{
@@ -141,6 +144,14 @@ unsafe extern "system" {
         noetig: *mut u32,
     ) -> i32;
     fn CloseServiceHandle(griff: Handle) -> i32;
+    fn QueryServiceStatusEx(
+        dienst: Handle,
+        stufe: i32,
+        puffer: *mut u8,
+        laenge: u32,
+        noetig: *mut u32,
+    ) -> i32;
+    fn QueryServiceConfigW(dienst: Handle, puffer: *mut u8, laenge: u32, noetig: *mut u32) -> i32;
     fn RegisterEventSourceW(server: *const u16, quelle: *const u16) -> Handle;
     fn ReportEventW(
         quelle: Handle,
@@ -221,6 +232,12 @@ const SC_MANAGER_CONNECT: u32 = 0x0001;
 const SERVICE_QUERY_CONFIG: u32 = 0x0001;
 /// `SERVICE_CHANGE_CONFIG`.
 const SERVICE_CHANGE_CONFIG: u32 = 0x0002;
+/// `SERVICE_QUERY_STATUS`.
+const SERVICE_QUERY_STATUS: u32 = 0x0004;
+/// `SC_STATUS_PROCESS_INFO` of `SC_STATUS_TYPE`.
+const SC_STATUS_PROCESS_INFO: i32 = 0;
+/// `ERROR_SERVICE_DOES_NOT_EXIST`: no service of this name is registered.
+const ERROR_SERVICE_DOES_NOT_EXIST: i32 = 1060;
 /// `SERVICE_START`: `ChangeServiceConfig2W` asks for it when an action restarts the service.
 const SERVICE_START: u32 = 0x0010;
 
@@ -1312,6 +1329,59 @@ pub fn wiederanlauf_lesen(name: &str) -> io::Result<(u32, Vec<konfig::Aktion>, b
     ))
 }
 
+/// The state and the account of the service `name`, for `wb pruefen`. `Ok(None)` when no service of this name is registered
+/// (`ERROR_SERVICE_DOES_NOT_EXIST`); that is the only error code read as an answer. Any other failure is an error, so the caller
+/// cannot take it for a missing service. The service is opened with `SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG` and the service
+/// control manager with `SC_MANAGER_CONNECT`: no right to change anything, none to start or stop. The standard list of a service
+/// gives these rights to every logged on person (hergeleitet, not measured on `wb-halter`); a service with another list answers 5.
+///
+/// # Errors
+/// The service control manager or the service cannot be opened (other than a missing service), a query fails, or an answer has not
+/// the expected form ([`dienstlage::zustand_aus_status`], [`dienstlage::konto_aus_puffer`]).
+pub fn dienst_lesen(name: &str) -> io::Result<Option<DienstLage>> {
+    let (_verwaltung, dienst) =
+        match dienst_oeffnen(name, SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS) {
+            Ok(paar) => paar,
+            Err(e) if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+    let mut woerter = [0_u32; STATUS_WOERTER];
+    let mut noetig = 0_u32;
+    // SAFETY: a service handle with `SERVICE_QUERY_STATUS`; the buffer is the nine words of `SERVICE_STATUS_PROCESS`, as long as
+    // `laenge` says (36 bytes) and aligned to 4, and lives for the call.
+    if unsafe {
+        QueryServiceStatusEx(
+            dienst.0,
+            SC_STATUS_PROCESS_INFO,
+            woerter.as_mut_ptr().cast(),
+            u32::try_from(size_of_val(&woerter)).unwrap_or(0),
+            &raw mut noetig,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let zustand = dienstlage::zustand_aus_status(&woerter)
+        .ok_or_else(|| io::Error::other("der Status des Dienstes hat nicht die erwartete Form"))?;
+    let mut puffer = vec![0_u64; KONFIG_PUFFER / 8];
+    // SAFETY: a service handle with `SERVICE_QUERY_CONFIG`; the buffer is as long as `laenge` says (the documented maximum of the
+    // answer), aligned to 8, and lives for the call. The strings of the answer lie in this buffer; the call keeps no pointer.
+    if unsafe {
+        QueryServiceConfigW(
+            dienst.0,
+            puffer.as_mut_ptr().cast(),
+            u32::try_from(KONFIG_PUFFER).unwrap_or(0),
+            &raw mut noetig,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let konto = dienstlage::konto_aus_puffer(&puffer, puffer.as_ptr().addr())
+        .ok_or_else(|| io::Error::other("das Konto des Dienstes liegt nicht in der Antwort"))?;
+    Ok(Some(DienstLage { zustand, konto }))
+}
+
 /// Unit tests of the system part without the service control manager: the taking of handles, the stop event, one connection of
 /// an own pipe (deadline, cancel, write past the buffer, the session of the client), and the server loop with an admission that
 /// refuses. Each test uses its own pipe name and events. They run in every test build under Windows.
@@ -1804,5 +1874,29 @@ mod tests {
         }
         let code = wiederanlauf_lesen(name).map_err(|e| e.raw_os_error());
         assert!(matches!(code, Err(Some(1060 | 5))), "{code:?}");
+    }
+
+    /// A name that is no service reads as "not registered" (1060), the one code that is an answer; with another failure (5 without
+    /// the right to open the service control manager) the read is an error. It never gives a state of a missing service.
+    #[test]
+    fn lesen_ohne_dienst() {
+        match dienst_lesen("wb-dienstrahmen-test-gibt-es-nicht") {
+            Ok(None) => {}
+            Err(e) => assert!(matches!(e.raw_os_error(), Some(5)), "{e:?}"),
+            Ok(Some(lage)) => panic!("a service that does not exist has a state: {lage:?}"),
+        }
+    }
+
+    /// A service every Windows has (`EventLog`) reads with a state of its own and an account; the person needs no administrator.
+    #[test]
+    fn lesen_eines_vorhandenen_dienstes() {
+        let lage = dienst_lesen("EventLog")
+            .expect("the read of EventLog")
+            .expect("EventLog is registered");
+        assert_eq!(lage.laeuft(), Some(true), "{lage:?}");
+        assert!(
+            lage.konto.to_ascii_lowercase().contains("localservice"),
+            "{lage:?}"
+        );
     }
 }

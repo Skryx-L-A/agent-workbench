@@ -607,8 +607,8 @@ Stand 04.12.2026 (Quelle: Dokumentation der Harnesses, gelesen am 04.12.2026; di
 Die Anbieter der Route von `claude`: `anthropic` (Anthropic API), `anthropic-aws` (Claude Platform on AWS), `anthropic-google`
 (Google Cloud, von Anthropic betrieben). Ohne Advisor nach der Quelle: Bedrock, Google Cloud Agent Platform, Microsoft Foundry; sie
 heißen hier `bedrock`, `google-agent-platform` und `foundry`. OpenRouter ist kein Harness, sondern ein Anbieter; seine Werte stehen
-nicht in der Tabelle. Bis heute nennt Vertrag 2 keinen Anbieter an der Route von `claude` (Abschnitt 4: Anbieter nur `copilot` und
-`wb-lokal`); woher der Anbieter kommt, ist OPEN M18.
+nicht in der Tabelle. Vertrag 2 nennt keinen Anbieter an der Route von `claude` (Abschnitt 4: Anbieter nur `copilot` und
+`wb-lokal`). `start` leitet ihn aus dem gebundenen Ziel der Route ab (M18; alt: „woher der Anbieter kommt, ist OPEN M18“).
 
 ### 10.2 Paare je Anbieter
 
@@ -690,6 +690,193 @@ volle Regel steht in Vertrag `datentor`.
 Gegenprobe (gemessen, 04.12.2026): Schaltet man je eine Regel ab, werden Fälle rot: `advisor` von `claude` nicht `ja` 11, `bedrock`
 zugelassen 1, Haiku mit Rang 3 1, `advisor` von `copilot` `ja` 1, jedes Paar erlaubt 2, keine Frage an das Tor 1.
 
+## 11. Nachtrag A159: Merkmal „attestiert“ je Endpunkt und Ziel der Einbettung (Vormerkung nach dem Pilot)
+
+Herkunft: A159 der Anforderungsliste (der Nutzer, 16.11.2026; `privatemode.md` der Recherche). Wortlaut: „Ein Endpunkt trägt in der
+Registry das Merkmal attestiert (etwa privatemode.ai); einbindbar, aber verzichtbar; die Einbettung bleibt in der Vorgabe lokal.“
+Gebaut ist der Leser im Crate `modellwahl` (`modellwahl::endpunkt`, Tests `src/tests_endpunkt.rs`). Die Liste der Fassung 1
+(Abschnitt 1) bleibt unverändert.
+
+### 11.1 Wo das Merkmal steht, und warum hier
+
+Die Endpunkte trägt die Registry des Gateways (Vertrag 7, Abschnitt 3, Liste `anbieter[]`). Dort steht das Feld, denn ob ein
+Endpunkt attestiert ist, ist eine Angabe des Admins zum Endpunkt und keine Messung. Die erkannte Liste dieses Vertrags ist gemessen
+und hätte dafür keinen Platz. Den Leser und die Regeln legt dieser Vertrag fest, weil er schon je Anbieter die Wahl für die
+Einstellungen liefert (Abschnitt 6) und dieselbe Kennung `anbieter` nutzt. Vertrag 7 führt das Feld mit derselben Form (Abschnitt 3:
+das einzige freie Feld der Registry; ein anderer Typ als ein Wahrheitswert ist `reg.typ_falsch`, `true` bei `lokal` ist
+`reg.attestiert_lokal`). Dort macht ein ungültiges Feld die ganze Registry ungültig, hier nur den einen Eintrag (Abschnitt 11.2).
+alt (bis 17.12.2026): „Vertrag 7 bekommt das Feld mit derselben Form; bis dahin ist es dort ein unbekanntes Feld (Abschnitt 11.6).“
+
+### 11.2 Form
+
+- Ein Eintrag von `anbieter[]` darf das Feld `attestiert` tragen, einen Wahrheitswert. **Vorgabe: fehlt, also `false` (nicht
+  attestiert).**
+- `attestiert: true` gilt nur bei `art: "cloud"`. Bei `art: "lokal"` ist der Eintrag ungültig (fail closed): Ein lokaler Server ist
+  kein fremder Dienst, und das Merkmal würde dort nur täuschen.
+- Ein anderer Wert als ein Wahrheitswert, auch `null`, macht den Eintrag ungültig. Der Leser zeigt einen ungültigen Eintrag nicht
+  und bietet ihn nicht zur Wahl an.
+- Das Merkmal ist eine Angabe des Admins. Die Werkbank prüft in dieser Fassung keine Attestierung selbst (`privatemode.md`,
+  Abschnitt 3: der Bereitschaftspunkt des Proxys sagt nichts darüber). Die Anzeige sagt das.
+- Leser: `endpunkt(&Wert) -> Option<Endpunkt>` mit `anbieter` (aus `schluessel`), `standort` (`Lokal` oder `Cloud`) und
+  `attestiert`. Er liest nur diese drei Felder; die geschlossene Form des ganzen Eintrags prüft Vertrag 7.
+- Die Anzeige liest die Registry erst, nachdem sie die Prüfung von Vertrag 7 bestanden hat (Nachtrag 16.12.2026). Grund: Hier fällt
+  nur der eine ungültige Eintrag weg; in Vertrag 7 macht ein ungültiger Eintrag die ganze Registry ungültig. Ohne diese Reihenfolge
+  zeigte die Anzeige Endpunkte, die das Gateway ablehnt. Beides ist fail closed.
+
+### 11.3 Anzeige
+
+Je Endpunkt zeigt die Wahl ein Wort und einen Satz, was der Endpunkt nicht schützt (`Endpunkt::merkmal`, `Endpunkt::grenze`):
+
+| Standort, Merkmal | Wort | Satz |
+|---|---|---|
+| cloud, attestiert | `attestiert` | „Cloud, attestiert laut Admin: Anfrage und Antwort sind für den Betreiber des Dienstes verschlüsselt. Sichtbar bleiben ihm Metadaten wie Modell, Zeit, Menge und Adresse. Die Werkbank prüft die Attestierung nicht selbst.“ |
+| cloud | `nicht attestiert` | „Cloud: Der Anbieter sieht Anfrage und Antwort.“ |
+| lokal | `lokal` | „Lokal: Anfrage und Antwort bleiben beim eigenen Server.“ |
+
+### 11.4 Keine Wirkung auf die Klassen
+
+Das Merkmal ändert keine Klasse. Das Datentor liest es nicht. Es ist Anzeige und Auswahlhilfe.
+Der Vorschlag „bis ein Admin es ausdrücklich zur Klassenregel macht“ entfällt: Diese Regel gibt es schon. Der Admin gibt je Anbieter
+und je Modell Klassen frei (Vertrag 3, Nachtrag A194, Katalogschlüssel `modellklassen`). Ein attestierter Endpunkt ist der
+naheliegende Fall für eine solche Freigabe; eine zweite Regel „attestiert hebt die Klasse“ würde dieselbe Entscheidung an zwei
+Stellen treffen und könnte die sichere Vorgabe ohne Eintrag lockern. Darum bleibt die Vorgabe auch für einen attestierten
+Endpunkt: ohne Eintrag keine Kundendaten an die Cloud.
+
+### 11.5 Ziel der Einbettung
+
+- **Einstellung:** Katalogschlüssel `einbettung.anbieter` von `regelebenen`, Bereich `admin`, nur Ebene `firma` (Feldart
+  `nur_firma`), Wert eine Kennung `^[a-z0-9][a-z0-9._-]{0,63}$` oder `null`. **Vorgabe: `null`, also lokal.**
+- **Regel** (`einbettung(admin, endpunkte)`): `null` ergibt lokal. Eine Kennung, die byte-genau ein gültiger Endpunkt der Registry
+  ist, ergibt diesen Endpunkt, attestiert oder nicht. Jede andere Kennung ergibt lokal und den Hinweis
+  `modellwahl.einbettung_unbekannt`. Grund: Lokal ist die sichere Seite; die Daten bleiben im Haus, und ohne lokale Einbettung
+  antwortet die Suche lexikalisch wie heute (Vertrag 4).
+- **Datentor:** Jede Einheit, die zur Einbettung an einen Endpunkt geht, ist eine Ausgabe an diesen Anbieter. Sie braucht `darf`
+  mit diesem Anbieter als Empfänger (Vertrag 3, Nachtrag A194). Eine gesperrte Einheit wird dort nicht eingebettet. Die Wahl des
+  Ziels ersetzt das Tor nicht.
+- **Verzichtbar:** Keine Funktion setzt einen attestierten Dienst voraus. Ein Wechsel des Ziels heißt neu einbetten, weil die
+  Modelle verschiedene Dimensionen haben (`privatemode.md`, Abschnitt 3).
+
+### 11.6 Fälle der Abnahme und Offen
+
+| Test | Ausgangslage | Erwartet |
+|---|---|---|
+| `a159_abnahme_merkmal_und_einbettung` | Registry mit einem attestierten, einem normalen Cloud- und einem lokalen Endpunkt | Wort und Satz je Endpunkt; ohne Einstellung Ziel lokal; mit Einstellung der genannte Endpunkt |
+| `einbettung_unbekannt_bleibt_lokal` | Kennung ohne Endpunkt, andere Schreibweise, Leerraum, leer, leere Registry | lokal mit Hinweis |
+| `endpunkt_liest_fail_closed` | fehlendes Merkmal, `false`, falsche Typen, `true` bei `lokal`, falscher Schlüssel oder Art | nicht attestiert als Vorgabe; jeder Fehler ergibt keinen Endpunkt |
+
+Offen:
+
+- Erledigt (17.12.2026): Vertrag 7 (Gateway, Abschnitt 3) führt das Feld `attestiert` in der Form der Registry; die Fälle stehen
+  dort in Abschnitt 10. alt: „Vertrag 7 (Gateway, Abschnitt 3) nimmt das Feld `attestiert` in die Form der Registry auf; heute ist
+  es dort ein unbekanntes Feld.“
+- Katalogschlüssel `einbettung.anbieter` in `regelebenen` mit einer Feldart für eine Kennung oder `null`; der Katalog hat heute keine.
+- Die Einbettung selbst (Such-Prozess, Vertrag 4) fragt `einbettung` und das Datentor je Einheit.
+- Ein Nachweis der Attestierung durch die Werkbank, bevor die Anzeige „attestiert“ ohne „laut Admin“ zeigen darf.
+
+## 12. Nachtrag A29 und A87: Wahl des Modells in einer Stufe (Entscheid des Orchestrators, 17.12.2026)
+
+Herkunft: A29 („Zonen, Stufen und die Modelle je Stufe sind reine Einstellung der Firma. Das Produkt enthält keinen festen Stufen-
+oder Modellnamen.“) und A87 („Der Preis wählt nur innerhalb der Stufe, nie eine Stufe tiefer; ein kostenfreies Modell derselben Stufe
+geht vor. Option ‚Modellwahl nach Preis‘, Vorgabe ‚aus‘.“). Die Stufen, ihre Reihenfolge und ihre Paare aus Route und Modell stehen
+in der Firmenvorgabe: Schlüssel `modellwahl.stufen` und `modellwahl.nach_preis` (`rust/spec/regelebenen/README.md`, Abschnitt 15.22).
+Im Programm steht kein Stufenname und kein Modellname.
+
+### 12.1 Die Funktion
+
+`modellwahl::stufe::waehlen(stufe, stufen, nach_preis, preise, waehlbar)` ist eine reine Funktion. Sie liest keine Datei, fragt kein
+Netz und kennt keine Uhr. Eingaben:
+
+- `stufe`: der Name der Stufe, wie ihn der Aufrufer nennt (byte-genau verglichen).
+- `stufen`: die Stufen in der Reihenfolge der Firma. Eine Stufe trägt `name` und die Paare `(route, modell)` in der Reihenfolge der
+  Liste; das erste Paar ist die erste Wahl.
+- `nach_preis`: der Schalter `modellwahl.nach_preis`.
+- `preise`: der Preis eines Paares, `None` ohne Preis. Ein Preis hat `ein` und `aus` (Ganzzahlen von 0, je Token in der Einheit von
+  `kosten.preise`).
+- `waehlbar`: ob ein Paar startbar ist. Die Regel „wählbar“ (Abschnitt 4) gehört dazu; der Aufrufer legt fest, was er zusätzlich
+  verlangt (Punkt 12.3).
+
+Ausgabe: ein Paar `(route, modell)` aus der Stufe, oder ein Fehler.
+
+### 12.2 Regel
+
+1. **Unbekannte Stufe.** Hat keine Stufe den Namen: Fehler `modellwahl.stufe_unbekannt`.
+2. **Die Stufe ist die Grenze.** Nur die Paare der genannten Stufe zählen. Kein Paar einer anderen, auch keiner tieferen Stufe wird
+   gelesen, bepreist oder auf „wählbar“ gefragt.
+3. **Leere Stufe.** Hat die Stufe kein wählbares Paar: Fehler `modellwahl.stufe_leer`. Die Funktion steigt nie in eine andere Stufe ab.
+4. **`nach_preis` aus (Vorgabe).** Das erste wählbare Paar der Liste.
+5. **`nach_preis` an.** Zuerst ein kostenfreies Paar (`ein` 0 und `aus` 0), das erste in der Reihenfolge der Liste; gibt es keins, das
+   Paar mit der kleinsten Summe `ein` + `aus`; bei gleicher Summe das frühere Paar der Liste. Ein Paar ohne Preis kommt nach allen
+   Paaren mit Preis und gilt nie als kostenfrei; gibt es nur Paare ohne Preis, gilt das erste wählbare der Liste.
+6. Die Summe rechnet ohne Überlauf (64 Bit).
+
+Das Wort „kostenfrei“ ist Regel 5 und kein eigener Zweig: Ein Paar mit der Summe 0 hat den kleinsten Rang, und bei gleichem Rang gewinnt
+das frühere Paar. Ein kleiner Preis und ein Preis ohne Eintrag sind nie gleich.
+
+### 12.3 Aufrufer: `stufe:<name>` im Feld `modell` eines Worker-Starts
+
+Wo ein Worker-Start sein Modell trägt, darf `modell` die Form `stufe:<name>` haben (`rust/spec/stelle/README.md`, `worker.anfordern`;
+Meldezeile `anfordern <rolle> <harness> <modell> <effort>`). `stufe:<name>` passt in die Form von `modell` (Vertrag 1). Der Dienst löst
+die Stufe in `Dienst::anforderungen_abholen` auf, **vor** der Anfrage an die Stelle; die Stelle prüft danach die konkrete Route und
+Klasse (A170: nie eine höhere Routenklasse). Ein Mensch, der einen Orchestrator startet, bleibt bei A173 (unverändert).
+
+- **Stufen, Schalter, Preise** liest der Dienst von der Ebene `firma` (`modellwahl.stufen`, `modellwahl.nach_preis`, `kosten.preise`).
+  Ein Wert dort, der seine Zeile des Katalogs verletzt, ist `ebenen.wert_ungueltig`; ohne Wert gelten die Vorgaben (keine Stufe, aus,
+  kein Preis). Den Schalter `kosten.mitschreiben` liest die Wahl nicht: Er entscheidet, ob Kosten geschrieben werden, nicht was ein
+  Modell kostet.
+- **Wählbar** ist ein Paar für diesen Worker genau dann, wenn ein direkter Worker-Start mit diesem Modell dieselbe Prüfung besteht
+  (Entscheid des decision 2026-12-17). Das heißt: (a) die Route des Paars ist die Route des Orchestrators, denn der Worker erbt
+  sie und nimmt nie eine höhere Klasse (A170; Vertrag `dienst`, „Worker-Start durch den Orchestrator“); Paare anderer Routen gelten als
+  nicht wählbar und werden übersprungen, nie führt das in eine tiefere Stufe, und es gibt kein Feld `route` im Start; (b) die Route
+  steht in der Einstellungsdatei, und trägt sie ein festes `modell`, ist nur dieses Modell wählbar (Stufe 15 von Vertrag 1); (c) das
+  Modell führt `auto` nicht als eigenes Glied (Abschnitt 4); (d) die Startstruktur, die der Worker bekäme, hat die Form von Vertrag 1;
+  (e) die Regel „wählbar“ (Abschnitt 4) gilt für Harness und den Effort dieses Starts (`start::effort`): `claude` hat keine Liste, also
+  gilt (e) dort immer; `copilot` liest die Liste des Halters unter `lauf.modellwahl_heim`, ohne sie ist kein Paar wählbar; `pi` und
+  `opencode` brauchen an einer lokalen Route mit `ziel` eine Messung des Ziels. Die Schleife misst nie: Sie legt die Anforderung
+  beiseite, misst in einem Faden (derselbe Weg wie die Messung eines Starts, Vertrag `dienst`, „Messung im eigenen Faden“, mit
+  derselben Höchstzahl gleichzeitiger Messungen) und entscheidet mit dem Ergebnis; ist der Orchestrator inzwischen weg, geht die
+  Antwort nirgends hin. An einer Route ohne `ziel` haben `pi` und `opencode` keine Liste, also ist dort kein Paar wählbar. Der Dienst hält keine Schlüsseldatei
+  (Entscheid des Orchestrators, 29.11.2026): Verlangt der Server einer lokalen Route für `GET /models` einen Schlüssel, misst die
+  Stufenwahl ohne Schlüssel, die Liste bleibt „nicht geprüft“, und kein Paar dieser Route ist wählbar (`modellwahl.stufe_leer`, fail
+  closed). Ein direkter Start mit festem Modell kann dort trotzdem gelingen, denn „Lauf starten“ misst in Schritt 4b mit dem Schlüssel.
+  Diese Abweichung ist bekannt und fällt sicher aus (Entscheid des decision 2026-12-17; OPEN M24).
+- **Fehler** gehen als `abgelehnt <code>` an den Orchestrator, ohne Start: `modellwahl.stufe_unbekannt`, `modellwahl.stufe_leer`,
+  `ebenen.wert_ungueltig`, `einst_unlesbar`.
+- **Protokoll.** Die Zeile des Starts (`lauf.harness`, Vertrag 5, Abschnitt 6.9) nennt das gewählte Modell. Der Name der Stufe steht in
+  keiner Zeile, denn die Form der Zeilen ist geschlossen (OPEN M22).
+
+### 12.4 Fälle
+
+| Fall | Ausgangslage | Erwartet |
+|---|---|---|
+| `a87_default_off_takes_the_first_pair` | Stufe S: M1 (teuer, zuerst), M2 (kostenfrei); tiefere Stufe: M3 (günstiger als beide); `nach_preis` aus | M1 |
+| `a87_on_takes_the_free_pair_of_the_stage_and_never_the_cheaper_one_below` | wie oben, `nach_preis` an | M2; M3 nie gelesen und nie bepreist (Zähler 0) |
+| `an_unknown_stage_is_an_error` | Name ohne Stufe, auch andere Schreibweise, leer, `stufe:s` | `modellwahl.stufe_unbekannt` |
+| `an_empty_stage_does_not_fall_to_the_stage_below` | kein Paar von S wählbar, M3 der tieferen Stufe wählbar und billig | `modellwahl.stufe_leer`, nie M3 |
+| `a_tie_goes_to_the_earlier_pair_of_the_list` | gleiche Summe, auch bei ungleicher Verteilung auf `ein` und `aus` | das frühere Paar der Liste |
+| `a_pair_without_a_price_comes_after_every_pair_with_one_and_is_never_free` | ein Paar ohne Eintrag in `kosten.preise` steht vor bepreisten Paaren | nie kostenfrei, nach allen bepreisten; nur unbepreiste: das erste |
+| `a_route_whose_server_asks_for_a_key_has_no_pair` (Fall, nicht als Test gebaut: er braucht einen laufenden Server) | lokale Route, deren Server für `GET /models` einen Schlüssel verlangt, `pi` oder `opencode` | `modellwahl.stufe_leer`, kein Paar dieser Route wählbar |
+| `modellwahl-form-ungueltig` (Fall) und `stufen_formen` (Test) | `modellwahl.stufen` mit Zusatzfeld, Doppel, 17 Stufen oder 17 Paaren, falschem Namen | `ebenen.wert_ungueltig` beim Setzen (Fälle `modellwahl-*` in `rust/spec/regelebenen`) |
+
+Gebaut: `rust/crates/modellwahl/src/stufe.rs` (Tests `tests_stufe.rs`), der Aufrufer `rust/crates/dienst/src/stufenwahl.rs`
+(Test `eine_stufe_steht_fuer_ein_modell_der_stufe` in `dienst.rs`: Vorgabe aus und an, fremde Route, unbekannte Stufe, Route mit festem
+Modell, Messung für `pi`, Wert außerhalb des Katalogs). Die Fälle
+oben rechnet `modellwahl::tests_stufe` nach (ohne JSON-Dateien; der Vertrag hat für Abschnitt 12 keine Fälle als Dateien). Ein Mutant, der die Stufengrenze entfernt (andere Stufe lesen, bei leerer Stufe absteigen,
+den Namen nicht vergleichen), scheitert nach der Herleitung an `a87_on_takes_the_free_pair_of_the_stage_and_never_the_cheaper_one_below`,
+`an_empty_stage_does_not_fall_to_the_stage_below` und `an_unknown_stage_is_an_error`;
+ein Mutantenlauf steht aus; `modellwahl` steht nicht in `MUTANTS_PFLICHT`, eine Ausschlussliste gibt es darum nicht.
+
+OPEN:
+
+- **M22 Stufe im Protokoll.** Die Zeilen der Ketten (Vertrag 5) haben eine geschlossene Form ohne Feld für eine Stufe. Sollen Stufe
+  und gewähltes Modell in einer Zeile stehen, braucht Vertrag 5 ein Feld; bis dahin steht nur das Modell in `lauf.harness`.
+- **M24 Schlüssel bei der Stufenwahl.** Die Stufenwahl misst ohne Schlüssel (Abschnitt 12.3). Ein späterer Weg ist die Auflösung in „Lauf
+  starten“, Schritt 4b, wo der Schlüssel ohnehin liegt; dann entscheiden Stufenwahl und direkter Start gleich. Bis dahin bleibt es
+  beim sicheren Ausfall.
+- **M23 (geschlossen, 17.12.2026).** Eine lokale Route mit festem Modell unter `pi` und `opencode` löst die Stufe auf: Die Wahl misst
+  im Faden wie ein direkter Start. Ein kostenfreies lokales Paar auf der Route des Orchestrators geht vor einem bepreisten Paar derselben
+  Route und Stufe; Paare einer anderen Route (etwa Cloud) sind für diesen Worker nicht wählbar (OPEN 4 des decision 2026-12-17).
+  Ob ein direkter Start dort geht, belegt die Prüfung von Abschnitt 4 mit der Messung; die Wahl nimmt dafür keinen eigenen Weg.
+
 ## Entscheid des Betreibers (28.11.2026) und Entscheide des Orchestrators (28. und 29.11.2026)
 
 Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; alle anderen Zeilen sind Entscheide des Orchestrators.
@@ -765,8 +952,12 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   Weg, die Regel „wählbar“ und ob die Route das Modell-Ende stellt. Entscheid des Orchestrators: nicht jetzt bauen, nur
   festhalten. Der Beleg der Messung liegt ausserhalb dieses Repos.
 - **M18 Anbieter der Route von `claude`.** Die Regel 10.3 braucht den Anbieter der Route (`anthropic`, `anthropic-aws`,
-  `anthropic-google`, `bedrock`, …). Vertrag 2 trägt ihn an der Route noch nicht. Bis er dort steht, hat ein Start von `claude` keinen
-  Anbieter, und kein Paar besteht (fail closed).
+  `anthropic-google`, `bedrock`, …). Vertrag 2 trägt ihn an der Route nicht. Gebaut als Vorschlag (15.12.2026): `claude` hat den
+  Anbieter `anthropic` genau dann, wenn die Route ein Netzziel mit dem Host `api.anthropic.com`, `zugriff` `kopf-einsetzen` und
+  `schluessel` `true` trägt (`start::pruefen`, `ANTHROPIC_HOST`). Grund: Dorthin schickt Claude Code die Anfragen an das Modell, und
+  ein eigenes Feld könnte dem Ziel widersprechen. Sonst hat `claude` keinen Anbieter, und kein Paar besteht (fail closed). OPEN:
+  `anthropic-aws`, `anthropic-google`, `bedrock` und die übrigen; sie haben andere Hosts und andere Anmeldungen. alt: „Vertrag 2 trägt
+  ihn an der Route noch nicht. Bis er dort steht, hat ein Start von `claude` keinen Anbieter, und kein Paar besteht (fail closed).“
 - **M19 Ränge.** Belegt ist nur die Zeile mit `claude-haiku-5-5` als arbeitendem Modell. Die Ordnung der übrigen Modelle (etwa
   `claude-opus-4-7` gegen `claude-sonnet-5-5`) ist aus der Familie hergeleitet. Zu messen mit `--advisor` und je einem Paar; ein
   abgelehntes Paar senkt den Rang in einer neuen Fassung der Tabelle.

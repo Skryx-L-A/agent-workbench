@@ -1,0 +1,89 @@
+{
+ "beschreibung": "Kunden aus Ordner und Kopf vereinigt; altkunden übersetzt; '-' heißt kein Kunde; Unbekannte bleiben mit Befund.",
+ "einheiten": [
+  {
+   "kopf": {
+    "kunde": "RAD, k-brot"
+   },
+   "rel": "k/a.md",
+   "sha256": "7fe37e3baa95097d760349cbee231bcd21b2ea41801c0f932cd60f67d53b820f"
+  },
+  {
+   "kopf": {
+    "kunde": "-"
+   },
+   "rel": "k/b.md",
+   "sha256": "cc8c0fd13c7fb3dda870d40fa7b28f7d7f90736cfc66d210dcc46049fc4b9c66"
+  },
+  {
+   "kopf": {
+    "kunde": [
+     "RAD",
+     " k-brot "
+    ]
+   },
+   "rel": "k/c.md",
+   "sha256": "f8b016bc2110815912d4842276fa298bdacb3e3ad01d8e49ebc835e165241e94"
+  },
+  {
+   "kopf": {
+    "kunde": "ZELT"
+   },
+   "rel": "k/d.md",
+   "sha256": "8bf41698775effa403544bddd3ad1dc9dfd54a38b4c127db248b131c1681e25a"
+  },
+  {
+   "kopf": {
+    "kunde": [
+     "a,b"
+    ]
+   },
+   "rel": "k/e.md",
+   "sha256": "71ab02fea8eea16fcb083770147fef8f5940b01b4712d6a464a06a86e75be613"
+  }
+ ],
+ "form": "rechnen",
+ "ist": null,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {
+   "RAD": "k-rad"
+  },
+  "fassung": 1,
+  "ordner": {
+   "k": {
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-brot"
+    ]
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U4"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

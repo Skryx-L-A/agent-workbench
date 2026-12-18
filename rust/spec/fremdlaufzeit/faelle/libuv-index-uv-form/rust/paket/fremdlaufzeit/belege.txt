@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-index-uv-form
+B | 26.20.0 | index | node-index-20261216.json | 095aa7e2a40664b312697abae01d53f3d4c5c89c612b8e03a3a416c869936d8a | https://nodejs.org/dist/index.json | - | 16.12.2026

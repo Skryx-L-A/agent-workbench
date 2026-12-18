@@ -1,0 +1,16 @@
+[package]
+name = "rahmen"
+version = "0.1.0"
+description = "The codec of the frames on the socket of the service (contract `dienst`, section 5): `[n: u32 big endian][art: u8][payload: n - 1 bytes]`, the length, the largest size, writing and reading. Pure std, no dependency, no unsafe; dienst, bruecke and runner use it. It is not `dienstrahmen`, the Windows service frame."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# No dependency: the service, the bridge and the runner build the same bytes and read the same limit from this one place, so that no
+# side holds a copy of the codec that could differ. No new package in Cargo.lock.
+
+[lints]
+workspace = true

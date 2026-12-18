@@ -209,6 +209,25 @@ fn stand_aus(fall: &Value, geladen: &Value, zu: &BTreeMap<String, String>) -> St
         .expect("state")
 }
 
+/// The message of the settings the service sends to `wer` with the content `geladen` loaded.
+fn nachricht(fall: &Value, geladen: &Value, zu: &BTreeMap<String, String>, wer: &str) -> Value {
+    let stand = stand_aus(fall, geladen, zu);
+    let admin = stand.ist_admin(wer);
+    let mut werte = sicht(&stand, wer).als_wert();
+    if admin {
+        // 15.13: for an admin the service puts the account in place of each pseudonym.
+        let zurueck: BTreeMap<&String, &String> = zu.iter().map(|(k, p)| (p, k)).collect();
+        for x in werte[LESEKLASSEN]["wert"].as_array_mut().expect("list") {
+            if x["ebene"] == "nutzer"
+                && let Some(k) = x["wer"].as_str().and_then(|p| zurueck.get(&p.to_owned()))
+            {
+                x["wer"] = Value::String((*k).clone());
+            }
+        }
+    }
+    json!({"einstellungen": {"art": "Einstellungen", "fassung": 2, "admin": admin, "werte": werte}})
+}
+
 /// The part of a case of the write way that the library decides.
 fn schreibfall(name: &str, fall: &Value, soll: &Value) -> usize {
     let konten: BTreeMap<String, u32> =
@@ -250,41 +269,48 @@ fn schreibfall(name: &str, fall: &Value, soll: &Value) -> usize {
             geladen = datei.clone();
             gesperrt = false;
         } else if let Some(n) = s.get("nachricht") {
-            let stand = stand_aus(fall, &geladen, &zu);
             let uid = u32::try_from(n["partner"].as_u64().expect("uid")).expect("u32");
-            let wer = &zu[konto_von[&uid]];
-            let admin = stand.ist_admin(wer);
-            let mut werte = sicht(&stand, wer).als_wert();
-            if admin {
-                // 15.13: for an admin the service puts the account in place of each pseudonym.
-                let zurueck: BTreeMap<&String, &String> = zu.iter().map(|(k, p)| (p, k)).collect();
-                for x in werte[LESEKLASSEN]["wert"].as_array_mut().expect("list") {
-                    if x["ebene"] == "nutzer"
-                        && let Some(k) = x["wer"].as_str().and_then(|p| zurueck.get(&p.to_owned()))
-                    {
-                        x["wer"] = Value::String((*k).clone());
-                    }
-                }
-            }
-            let ist = json!({"einstellungen": {"art": "Einstellungen", "fassung": 2, "admin": admin, "werte": werte}});
+            let ist = nachricht(fall, &geladen, &zu, &zu[konto_von[&uid]]);
             assert_eq!(&ist, e, "{name}, step {i}");
             gelaufen += 1;
         } else if let Some(a) = s.get("schreiben") {
             let uid = u32::try_from(a["partner"].as_u64().expect("uid")).expect("u32");
             let wer = &zu[konto_von[&uid]];
             let mut stand = stand_aus(fall, &geladen, &zu);
-            let wert = in_pseudonyme(&a["wert"], &zu);
+            // without `schluessel` the step writes `leseklassen`, else a key of `werte` (15.12.6); only `leseklassen` carries accounts
+            let schluessel = a
+                .get("schluessel")
+                .and_then(Value::as_str)
+                .unwrap_or(LESEKLASSEN);
+            let wert = if schluessel == LESEKLASSEN {
+                in_pseudonyme(&a["wert"], &zu)
+            } else {
+                a["wert"].clone()
+            };
+            // stage 2a of the service (15.12.7): the library decides whether the change loosens, for `leseklassen` as well with
+            // pseudonyms on both sides (Nachtrag 16.12.2026; alt: only a key of `werte`)
+            let lockert = regelebenen::katalog::eintrag(schluessel).is_none_or(|k| {
+                regelebenen::katalog::lockert_firma(
+                    k,
+                    stand.werte.firma.get(schluessel),
+                    Some(&wert),
+                )
+            });
             let p = setzen(
                 &mut stand,
                 wer,
                 &json!("admin"),
                 &json!("firma"),
-                &json!(LESEKLASSEN),
+                &json!(schluessel),
                 &wert,
             );
             let soll_code = e["code"].as_str();
+            let lockerung = soll_code.is_some_and(|c| c.starts_with("ebenen.lockerung_"));
+            if p.code.is_none() && !gesperrt {
+                assert_eq!(lockert, lockerung, "{name}, step {i}: loosening");
+            }
             let zeile = match soll_code {
-                Some(c) if c.starts_with("firmenvorgabe.") => {
+                Some(c) if c.starts_with("firmenvorgabe.") || lockerung => {
                     assert!(
                         p.code.is_none() || gesperrt,
                         "{name}, step {i}: {:?}",

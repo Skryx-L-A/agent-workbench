@@ -591,7 +591,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_fehlt: tool.execute.before\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool\\.execute\\.before/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool\\.execute\\.before/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "opencode",
@@ -627,7 +627,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_fehlt: tool.execute.before\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool\\.execute\\.before/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool\\.execute\\.before/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "opencode",
@@ -663,7 +663,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_frist: tool.execute.before\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool\\.execute\\.before/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool\\.execute\\.before/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "opencode",
@@ -765,7 +765,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.huelle_ungueltig\ngate.hook_fehlt: tool.execute.before\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool\\.execute\\.before/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool\\.execute\\.before/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "opencode",

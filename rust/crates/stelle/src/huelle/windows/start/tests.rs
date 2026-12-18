@@ -531,3 +531,53 @@ fn jede_pipe_ohne_prozesspflicht_und_ohne_unix_ort() {
     assert!(vorgaben(&k).expect("pipes").is_empty());
     assert!(vorgabe("Kein Name", Vec::new()).is_err());
 }
+
+#[test]
+fn die_firmenvorgabe_liegt_unter_admin_der_ebene() {
+    assert_eq!(
+        Orte::unter(PD).firmenvorgabe(),
+        PathBuf::from("C:\\ProgramData\\agent-workbench\\admin\\firmenvorgabe.json")
+    );
+}
+
+#[test]
+fn die_aufbewahrung_unter_windows_folgt_der_firmenvorgabe() {
+    use regelebenen::vorgabe::{Vorgabefehler, laden};
+    let vorgabe = |werte: serde_json::Value| {
+        laden(
+            serde_json::to_vec(
+                &json!({"admins": ["konto-admin"], "leseklassen": [], "werte": werte}),
+            )
+            .expect("bytes")
+            .as_slice(),
+        )
+        .expect("form")
+    };
+    // no file: the default; a file that is not safe or not in form: 0, nothing goes
+    assert_eq!(aufbewahrung_aus(Ok(None)), 365);
+    assert_eq!(aufbewahrung_aus(Err(Vorgabefehler::DateiUnsicher)), 0);
+    assert_eq!(aufbewahrung_aus(Err(Vorgabefehler::Ladefehler)), 0);
+    // the value of the company, else the default
+    assert_eq!(aufbewahrung_aus(Ok(Some(vorgabe(json!({}))))), 365);
+    assert_eq!(
+        aufbewahrung_aus(Ok(Some(vorgabe(
+            json!({"protokoll.aufbewahrung_tage": 30})
+        )))),
+        30
+    );
+    assert_eq!(
+        aufbewahrung_aus(Ok(Some(vorgabe(json!({"protokoll.aufbewahrung_tage": 0}))))),
+        0
+    );
+}
+
+#[test]
+fn ein_wert_ausserhalb_der_grenze_loescht_nichts() {
+    use serde_json::Value;
+    assert_eq!(huelle::aufbewahrung_wert(None), 365);
+    assert_eq!(huelle::aufbewahrung_wert(Some(&json!(36_500))), 36_500);
+    assert_eq!(huelle::aufbewahrung_wert(Some(&json!(36_501))), 0);
+    assert_eq!(huelle::aufbewahrung_wert(Some(&json!(-1))), 0);
+    assert_eq!(huelle::aufbewahrung_wert(Some(&json!("30"))), 0);
+    assert_eq!(huelle::aufbewahrung_wert(Some(&Value::Null)), 0);
+}

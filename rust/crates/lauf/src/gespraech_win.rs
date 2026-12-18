@@ -6,10 +6,14 @@
 //! (`eigen_oeffnen`, `eigen_anlegen`, `eigen_umbenennen`), in the tests a stand-in. So the order and every code are tested on
 //! every machine. This module holds no `unsafe` and no call of the system. It never removes a conversation.
 //!
-//! Under Windows no harness gets a session option yet (contract 1, "Schritte 6c bis 8c unter Windows", point 6). So every
-//! conversation made here has the key `null`, and step 5d.1 finds no harness that can continue ([`fortsetzbar`]): a continuation
-//! ends there with 69 `lauf.fortsetzung_unmoeglich`, never as a new start without the conversation. Steps 5d.2 to 5d.5 and the
-//! renaming of step 8 are built and tested for the day a harness gets its place of the conversation under Windows.
+//! A harness continues under Windows when it has an option to continue and a place of its conversation ([`ORTE`]): `pi` and
+//! `copilot`. Every other harness ends in step 5d.1 with 69 `lauf.fortsetzung_unmoeglich`, never as a new start without the
+//! conversation. A new start of version 2 of such a harness gets a key of its own ([`wahl`]), which stands in `gespraech.json`.
+//!
+//! The container never sees `gespraeche`: every session of a project runs under the same app container SID, so no entry of it
+//! may stand on a conversation at rest. For the run the folder `zustand` of this one conversation moves into the session folder
+//! and gets the rights of the container there; after the run it loses them and moves back
+//! ([`crate::ablauf_win::sitzung::gespraech_holen`], [`crate::ablauf_win::sitzung::gespraech_zurueckgeben`]).
 
 use std::path::{Path, PathBuf};
 
@@ -92,12 +96,107 @@ pub fn unter(ordner: &Path, name: &str) -> Option<PathBuf> {
     Some(crate::konfig_form::datei_windows(ordner.to_str()?, name))
 }
 
-/// Step 5d.1 under Windows: whether the harness can continue. A harness needs an option to continue in the harness table and a
-/// place of its conversation under Windows; no harness has that place yet, so the answer is `false` for every harness.
+/// The place of the conversation of a harness below the session folder while the session runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ort {
+    /// The harness.
+    pub harness: &'static str,
+    /// The variable of the harness that names [`Ort::ordner`].
+    pub variable: &'static str,
+    /// The folder below the session folder the variable names: the conversation itself, or a home of the harness that is new in
+    /// every session and goes with the session folder.
+    pub ordner: &'static str,
+    /// The folder of the conversation below the session folder, [`Ort::ordner`] or a folder right in it: here stands `zustand`
+    /// during the run. Two harnesses never share it ([`crate::ablauf_win::sitzung::verwaiste_raeumen`] looks at every one).
+    pub gespraech: &'static str,
+}
+
+/// The harnesses with a place of their conversation under Windows; a further one is one line here, with its option in
+/// [`crate::harness::fortsetzen_optionen`]. Only the conversation passes to the next session, never a setting: `pi` takes the
+/// folder of its conversations by a variable of its own; `copilot` keeps conversation and settings below `COPILOT_HOME`, so it
+/// gets a new home in every session with only its `session-state` from before. Its `session-store.db` in that home lists every
+/// session of the home and stays out; `copilot --resume=<uuid>` finds the conversation without it (measured with 1.0.117).
+pub const ORTE: [Ort; 2] = [
+    Ort {
+        harness: einschluss::HARNESS_PI,
+        variable: "PI_CODING_AGENT_SESSION_DIR",
+        ordner: "gespraech",
+        gespraech: "gespraech",
+    },
+    Ort {
+        harness: einschluss::HARNESS_COPILOT,
+        variable: "COPILOT_HOME",
+        ordner: "heim",
+        gespraech: r"heim\session-state",
+    },
+];
+
+/// The place of the conversation of `harness` under Windows ([`ORTE`]).
 #[must_use]
-pub fn fortsetzbar(_harness: &str) -> bool {
-    // the place of the conversation under Windows comes with the Windows form of the harness; until then none continues
-    false
+pub fn ort(harness: &str) -> Option<&'static Ort> {
+    ORTE.iter().find(|o| o.harness == harness)
+}
+
+/// Step 5d.1 under Windows: whether the harness can continue. It needs an option to continue in the harness table and a place of
+/// its conversation ([`ort`]).
+#[must_use]
+pub fn fortsetzbar(harness: &str) -> bool {
+    ort(harness).is_some() && crate::harness::fortsetzen_optionen(harness, "").is_some()
+}
+
+/// The conversation a start of version 2 gives its harness: key, options and place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wahl {
+    /// The key of the harness session, for `gespraech.json`.
+    pub kennung: String,
+    /// The options of the harness: those of a new session with the key, or those to continue it.
+    pub optionen: Vec<String>,
+    /// The place of the harness.
+    pub ort: &'static Ort,
+}
+
+/// The conversation of the start, before step 8 builds the argv: the key of step 5d to continue, or a new UUID v4 from `zufall`
+/// (32 hex characters of 16 random bytes) for a new start of version 2. `None` for a start of version 1 and for a harness that
+/// cannot continue ([`fortsetzbar`]): no key and no session option, as under Unix. `zufall` is asked only for a new key.
+///
+/// # Errors
+/// `lauf.intern` (70) without randomness; `lauf.fortsetzung_unmoeglich` (69) to continue a harness without place or option.
+pub fn wahl(
+    start: &Startdatei,
+    fortsetzung: Option<&Fortsetzung>,
+    zufall: impl FnOnce() -> Option<String>,
+) -> Result<Option<Wahl>, Fehler> {
+    let harness = start.harness();
+    if let Some(f) = fortsetzung {
+        let gut = ort(harness).zip(crate::harness::fortsetzen_optionen(harness, &f.kennung));
+        let (ort, optionen) = gut.ok_or(Fehler::FortsetzungUnmoeglich)?;
+        return Ok(Some(Wahl {
+            kennung: f.kennung.clone(),
+            optionen,
+            ort,
+        }));
+    }
+    let Some(ort) = ort(harness).filter(|_| start.fassung() == 2 && fortsetzbar(harness)) else {
+        return Ok(None);
+    };
+    let kennung = zufall()
+        .as_deref()
+        .and_then(sechzehn)
+        .map(crate::gespraech_form::kennung_aus)
+        .ok_or(Fehler::Intern)?;
+    Ok(Some(Wahl {
+        optionen: crate::harness::neu_optionen(&kennung),
+        kennung,
+        ort,
+    }))
+}
+
+/// The 16 bytes of 32 hex characters.
+fn sechzehn(hex: &str) -> Option<[u8; 16]> {
+    if hex.len() != 32 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u128::from_str_radix(hex, 16).ok().map(u128::to_be_bytes)
 }
 
 /// What step 5d takes: the folder `gespraeche` of the own configuration, the checked start and step 5d.1.
@@ -221,23 +320,38 @@ fn basis_fuer_start<S: GespraechSystem>(
 /// Step 8 under Windows, as the last step before the start of the starter. Returns the old key when it renamed the conversation
 /// of the predecessor, so that [`zurueck`] can rename it back after a fault before the starter.
 /// - Continuing: renames `<gespraeche>\<fortsetzung_von>` to `<gespraeche>\<sitzung>` without replacing anything.
-/// - Every other start: makes `<gespraeche>\<sitzung>` exclusively with `gespraech.json` (`kennung` `null`, as no harness gets a
-///   session option under Windows) and, for version 2, the empty folder `zustand`.
+/// - Every other start: makes `<gespraeche>\<sitzung>` exclusively with `gespraech.json` (the key `kennung` of [`wahl`], `null`
+///   without one) and, for version 2, the empty folder `zustand`.
 ///
 /// # Errors
 /// `lauf.sitzung_belegt` (73) when the new name exists, `lauf.fortsetzung_fehlt` (66) when the old folder is gone,
-/// `lauf.intern` (70) for every other fault.
+/// `lauf.fortsetzung_kaputt` (65) when its folder `zustand` is missing, a reparse point, foreign or open to others, `lauf.intern` (70) for every other fault.
 pub fn bereitstellen<S: GespraechSystem>(
     sys: &S,
     gespraeche: &Path,
     start: &Startdatei,
     fortsetzung: Option<&Fortsetzung>,
+    kennung: Option<&str>,
 ) -> Result<Option<String>, Fehler> {
     if let Some(f) = fortsetzung {
         let basis = sys
             .gespraech_ordner(gespraeche)
             .map_err(|_| Fehler::Intern)?;
         let alt = ohne_namen(unter(gespraeche, &f.alt))?;
+        // before the rename: without its `zustand` the conversation still lies in the session folder of the predecessor (its run
+        // lives, or it could not be brought back), and then the name must stay (`sitzung::gespraech_zurueckgeben`). The
+        // handle closes at once, an open one below would stop the rename.
+        if sys
+            .gespraech_ordner(&ohne_namen(unter(&alt, ZUSTAND))?)
+            .map(drop)
+            .is_err()
+        {
+            return Err(if sys.gespraech_frei(&alt) {
+                Fehler::FortsetzungFehlt
+            } else {
+                Fehler::FortsetzungKaputt
+            });
+        }
         sys.gespraech_umbenennen(&basis, &alt, start.sitzung())
             .map_err(|u| match u {
                 Umbenennen::Besteht => Fehler::SitzungBelegt,
@@ -257,7 +371,7 @@ pub fn bereitstellen<S: GespraechSystem>(
         arbeitsordner: start.arbeitsordner().to_owned(),
         route: start.route().to_owned(),
         kunde: start.kunde().map(str::to_owned),
-        kennung: None,
+        kennung: kennung.map(str::to_owned),
     };
     sys.gespraech_datei_neu(
         &ohne_namen(unter(&ordner, DATEI))?,

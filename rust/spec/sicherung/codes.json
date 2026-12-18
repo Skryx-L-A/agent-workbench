@@ -1,0 +1,186 @@
+{
+ "fassung": 1,
+ "codes": [
+  {
+   "code": "sich.ok",
+   "rc": 0,
+   "zeile": "sich.ok: Fertig.",
+   "stufe": null
+  },
+  {
+   "code": "sich.aufruf",
+   "rc": 64,
+   "zeile": "sich.aufruf: Das Programm kennt diesen Aufruf nicht.",
+   "stufe": null
+  },
+  {
+   "code": "sich.ziel_fehlt",
+   "rc": 64,
+   "zeile": "sich.ziel_fehlt: Kein Ziel: weder ein Argument noch sicherung.ziel in der Firmenvorgabe.",
+   "stufe": null
+  },
+  {
+   "code": "sich.ziel_verboten",
+   "rc": 64,
+   "zeile": "sich.ziel_verboten: Das Ziel liegt in einem Bereich, den die Sicherung nie beschreibt.",
+   "stufe": null
+  },
+  {
+   "code": "sich.pruefziel_verboten",
+   "rc": 64,
+   "zeile": "sich.pruefziel_verboten: Das Pruefziel liegt in einem Bereich, den die Wiederherstellung nie beschreibt.",
+   "stufe": null
+  },
+  {
+   "code": "sich.nicht_erhoeht",
+   "rc": 77,
+   "zeile": "sich.nicht_erhoeht: Der Befehl verlangt die Rechte eines Administrators.",
+   "stufe": null
+  },
+  {
+   "code": "sich.einstellung",
+   "rc": 78,
+   "zeile": "sich.einstellung: Die Einstellungen der Sicherung in der Firmenvorgabe sind ungueltig.",
+   "stufe": null
+  },
+  {
+   "code": "sich.ort_unbekannt",
+   "rc": 78,
+   "zeile": "sich.ort_unbekannt: Eine eingerichtete Stelle hat keinen Ort in der Positivliste; nichts ist geschrieben.",
+   "stufe": null
+  },
+  {
+   "code": "sich.schluessel_fehlt",
+   "rc": 66,
+   "zeile": "sich.schluessel_fehlt: Es gibt keinen Schluessel der Sicherung.",
+   "stufe": null
+  },
+  {
+   "code": "sich.schluessel_form",
+   "rc": 66,
+   "zeile": "sich.schluessel_form: Die Schluesseldatei hat nicht die Form des Vertrags oder unsichere Rechte.",
+   "stufe": null
+  },
+  {
+   "code": "sich.schluessel_besteht",
+   "rc": 73,
+   "zeile": "sich.schluessel_besteht: Der Schluessel der Sicherung besteht schon; nichts ist ueberschrieben.",
+   "stufe": null
+  },
+  {
+   "code": "sich.ausgabe_verboten",
+   "rc": 64,
+   "zeile": "sich.ausgabe_verboten: Die Ausgabe des Schluessels liegt im Ziel der Sicherung oder in einem gesperrten Bereich.",
+   "stufe": null
+  },
+  {
+   "code": "sich.ausgabe_besteht",
+   "rc": 73,
+   "zeile": "sich.ausgabe_besteht: Die Ausgabedatei besteht schon; nichts ist ueberschrieben.",
+   "stufe": null
+  },
+  {
+   "code": "sich.ziel_unbeschreibbar",
+   "rc": 66,
+   "zeile": "sich.ziel_unbeschreibbar: Das Ziel fehlt, ist kein Ordner oder ist nicht beschreibbar.",
+   "stufe": null
+  },
+  {
+   "code": "sich.nicht_lesbar",
+   "rc": 66,
+   "zeile": "sich.nicht_lesbar: Die Sicherungsdatei oder eine Quelle ist nicht lesbar.",
+   "stufe": null
+  },
+  {
+   "code": "sich.pruefziel_nicht_leer",
+   "rc": 66,
+   "zeile": "sich.pruefziel_nicht_leer: Das Pruefziel ist nicht leer; nichts ist geschrieben.",
+   "stufe": null
+  },
+  {
+   "code": "sich.zu_gross",
+   "rc": 73,
+   "zeile": "sich.zu_gross: Der Umfang der Sicherung ist groesser als die Grenze dieser Fassung.",
+   "stufe": null
+  },
+  {
+   "code": "sich.unstimmig",
+   "rc": 75,
+   "zeile": "sich.unstimmig: Eine Quelle aenderte sich beim Lesen dreimal; nichts ist geschrieben.",
+   "stufe": null
+  },
+  {
+   "code": "sich.betrieb_laeuft",
+   "rc": 69,
+   "zeile": "sich.betrieb_laeuft: Der Betrieb laeuft und darf nicht ersetzt werden; nichts ist geaendert.",
+   "stufe": null
+  },
+  {
+   "code": "sich.unterbrochen",
+   "rc": 75,
+   "zeile": "sich.unterbrochen: Eine fruehere Wiederherstellung wurde unterbrochen; erst --zurueck aufrufen.",
+   "stufe": null
+  },
+  {
+   "code": "sich.form",
+   "rc": 65,
+   "zeile": "sich.form: Stufe 1: Die Datei hat nicht die Form einer Sicherung dieser Fassung.",
+   "stufe": 1
+  },
+  {
+   "code": "sich.pruefsumme",
+   "rc": 65,
+   "zeile": "sich.pruefsumme: Stufe 2: Die Pruefsumme der Sicherung stimmt nicht.",
+   "stufe": 2
+  },
+  {
+   "code": "sich.entschluesselung",
+   "rc": 65,
+   "zeile": "sich.entschluesselung: Stufe 3: Die Sicherung laesst sich mit diesem Schluessel nicht entschluesseln.",
+   "stufe": 3
+  },
+  {
+   "code": "sich.manifest",
+   "rc": 65,
+   "zeile": "sich.manifest: Stufe 4: Das Manifest fehlt, ist ungueltig oder passt nicht zu den Dateien.",
+   "stufe": 4
+  },
+  {
+   "code": "sich.datenbank",
+   "rc": 65,
+   "zeile": "sich.datenbank: Stufe 5: Eine Datenbank der Sicherung ist nicht unversehrt.",
+   "stufe": 5
+  },
+  {
+   "code": "sich.kette",
+   "rc": 65,
+   "zeile": "sich.kette: Stufe 6: Eine Kette der Sicherung ist gebrochen oder passt nicht zum Betrieb.",
+   "stufe": 6
+  },
+  {
+   "code": "sich.rechte",
+   "rc": 65,
+   "zeile": "sich.rechte: Stufe 7: Die Rechte im Pruefziel sind nicht die des Betriebs.",
+   "stufe": 7
+  },
+  {
+   "code": "sich.abgleich",
+   "rc": 65,
+   "zeile": "sich.abgleich: Stufe 8: Der Abgleich mit den Loeschmarken ist gescheitert.",
+   "stufe": 8
+  },
+  {
+   "code": "sich.intern",
+   "rc": 70,
+   "zeile": "sich.intern: Interner Fehler; nichts ist geaendert.",
+   "stufe": null
+  }
+ ],
+ "rueckspiel": [
+  "rueckspiel.liste",
+  "rueckspiel.manifest",
+  "rueckspiel.pruefsumme",
+  "rueckspiel.schreiben",
+  "rueckspiel.abgleich"
+ ]
+}

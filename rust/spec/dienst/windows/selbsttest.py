@@ -18,6 +18,10 @@ form of the key becomes the Windows form, every other form stays.
 
 `UnixSocket.bind`: the address and the error of `ws2_32.bind` as for `connect`, on the same stand-in for `ctypes.WinDLL`.
 
+`SystemRoot` in the expectation (section 21g): `erwartung_systemroot` adds the entry of the system to every line `ENV={...}` of the child and
+raises every line `ANZAHL=<n>` by one; exactly the 16 expectations of the repo that name the environment of the child change. Counter-checks: a
+different value, a different name and a missing entry are not the expectation.
+
 The own account: `eigenes_konto` runs against a stand-in of the token calls (`OpenProcessToken`, `GetTokenInformation`, `ConvertSidToStringSidW`,
 `LookupAccountSidW`) that works on real memory: name `DOMAIN\\name` and SID as the service forms them, the environment (`USERDOMAIN`) is no
 source, the handle is closed and the SID text freed. `wer_ersetzen` and the mapping of the expectations (`werform.py`): `sid` becomes `@sid`
@@ -155,6 +159,13 @@ LOKAL_MUTANTEN = [
     ("das Belegen gilt auch ohne den Eintrag", 'or kanal + ".sock" not in unter', "or False"),
     ("die eigene Belegung gilt als entfernt", "    if kanal in _BELEGT:\n        return False", "    if kanal in _BELEGT:\n        return True"),
     ("das Freigeben schliesst nichts", "        k32.CloseHandle(h)\n    _BELEGT.clear()", "        pass\n    _BELEGT.clear()"),
+    ("alle Bahnen nehmen denselben Pipe-Namen", "    return kanal[:1] + text\n", "    return kanal\n"),
+    ("das Verbinden nimmt den Namen des Falls", "    pfad = PIPE + lokal_name(kanal)\n    h = ", "    pfad = PIPE + kanal\n    h = "),
+    ("das Belegen nimmt den Namen des Falls", "k32.CreateNamedPipeW(PIPE + lokal_name(kanal), ", "k32.CreateNamedPipeW(PIPE + kanal, "),
+    ("das Entfernen fragt nach dem Namen des Falls", "    pfad = PIPE + lokal_name(kanal)\n    ende", "    pfad = PIPE + kanal\n    ende"),
+    ("ein verbotener Name wird ersetzt", 'not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", kanal)', "False"),
+    ("der Name des Dienstes wird ersetzt", 'dienst.get("name") == kanal + ".sock"', "False"),
+    ("die Startdatei behaelt den Namen des Falls", "lokal=dict(lokal, kanal=lokal_name(kanal))", "lokal=dict(lokal)"),
     ("fehlende Pipe heisst nicht entfernt", "return ctypes.get_last_error() != 2", "return True"),
 ]
 
@@ -249,6 +260,35 @@ def lokal_pruefen(text: str) -> list[str]:
     if t.is_alive() or not ea.zu:
         rot.append("Pumpe: das Ende der Pipe wird nicht beendet")
     a.close()
+    # the name of the pipe: another one for each process, never longer than `fenster`, always the form of a channel
+    with mock.patch("os.getpid", return_value=4808):
+        eins = w.lokal_name("fenster")
+    with mock.patch("os.getpid", return_value=99999999):
+        zwei = w.lokal_name("fenster")
+    if (eins, zwei) != ("f3pk", "f1njchr"):
+        rot.append("Name der Pipe: %r und %r" % (eins, zwei))
+    # the start file gets that name; what the service must refuse stays, and the case itself is not changed
+    fall = {"socket": {"name": "dienst.sock"}, "lokal": {"kanal": "fenster"}, "x": 1}
+    if w.lokal_setzen(fall) != {"socket": {"name": "dienst.sock"}, "lokal": {"kanal": w.lokal_name("fenster")}, "x": 1}:
+        rot.append("Startdatei: lokal.kanal ist %r" % w.lokal_setzen(fall)["lokal"])
+    if fall["lokal"] != {"kanal": "fenster"}:
+        rot.append("Startdatei: der Fall selbst ist veraendert")
+    for lokal in ({"kanal": "Fenster"}, {"kanal": "dienst"}, {"kanal": ""}, {"kanal": 7}, {}, [], None):
+        bleibt = {"socket": {"name": "dienst.sock"}, "lokal": lokal}
+        if w.lokal_setzen(bleibt) != bleibt:
+            rot.append("Startdatei: %r wird ersetzt" % (lokal,))
+    if w.lokal_setzen({"x": 1}) != {"x": 1}:
+        rot.append("Startdatei: ohne lokal geaendert")
+    # connecting asks for that name
+    kern.CreateFileW.return_value = None
+    with mock.patch("ctypes.get_last_error", create=True, return_value=2):
+        try:
+            w.lokal_verbinden("fenster")
+            rot.append("Verbinden: ohne Pipe kein Fehler")
+        except FileNotFoundError:
+            pass
+    if kern.CreateFileW.call_args[0][0] != "\\\\.\\pipe\\" + w.lokal_name("fenster"):
+        rot.append("Verbinden: Name %r" % kern.CreateFileW.call_args[0][0])
     # occupying the way: the first instance of the same name, only for a case with the entry `<kanal>.sock`
     kern.CreateNamedPipeW.return_value = 77
     w.lokal_belegen(None, ["fenster.sock"])
@@ -261,7 +301,7 @@ def lokal_pruefen(text: str) -> list[str]:
         rot.append("Belegen: der Fall mit dem Eintrag haelt die Pipe nicht")
     else:
         name, offen = kern.CreateNamedPipeW.call_args[0][:2]
-        if name != "\\\\.\\pipe\\fenster":
+        if name != "\\\\.\\pipe\\" + w.lokal_name("fenster"):
             rot.append("Belegen: Name %r" % name)
         if not offen & w.FILE_FLAG_FIRST_PIPE_INSTANCE:
             rot.append("Belegen: nicht die erste Instanz, der Dienst koennte eine zweite machen")
@@ -278,6 +318,8 @@ def lokal_pruefen(text: str) -> list[str]:
     with mock.patch("ctypes.get_last_error", create=True, return_value=2):
         if w.lokal_entfernt("fenster") is not True:
             rot.append("Entfernt: keine Pipe gilt nicht als entfernt")
+    if kern.WaitNamedPipeW.call_args[0][0] != "\\\\.\\pipe\\" + w.lokal_name("fenster"):
+        rot.append("Entfernt: Name %r" % kern.WaitNamedPipeW.call_args[0][0])
     return rot
 
 
@@ -406,8 +448,76 @@ SYSTEMROOT_MUTANTEN = [
     ("lauf.env fehlt", 'for teil in ("lauf", "kind"):', 'for teil in ("kind",):'),
     ("der alte Name bleibt", "                del env[name]\n", "                pass\n"),
     ("Gross/Klein des Namens zaehlt", 'if n.lower() == "systemroot"', 'if n == "SystemRoot"'),
-    ("der Wert kommt nicht aus der Umgebung", 'os.environ["SystemRoot"] if wert is None else wert', "wert"),
+    ("der Wert kommt nicht aus der Umgebung", 'env["SystemRoot"] = os.environ["SystemRoot"] if wert is None else wert', 'env["SystemRoot"] = wert'),
     ("start_fuer_windows ruft nicht", "    systemroot_setzen(start)\n", ""),
+]
+
+
+# ---------- `SystemRoot` in the expectation (contract `dienst` section 21g): the lines `ENV=` and `ANZAHL=` of the child
+SYSTEMROOT_FAELLE = [
+    "di12_kennung_start_json", "di12_marker_4096", "di12_marker_eine", "di12_marker_ohne_schluessel", "di12_marker_ordner_ohne_datei",
+    "di12_marker_anfrage_abgelehnt", "di12_marker_geaendert_nach_dem_start", "di12_marker_ordner_fehlt",
+    "di12_marker_ordner_ohne_datei_ohne_schluessel", "di12_marker_datei_fehlt", "di12_marker_zwei_sitzungen", "di12_starten_bericht",
+    "di12_starten_groesste", "dil3_fortsetzen", "di8_umgebung_cwd", "di8_umgebung_cwd_vorgabe"]
+ERWARTET_ORDNER = RUST / "crates" / "dienst" / "tests" / "erwartet"
+ENV_OHNE = 'ENV={"LC_ALL":"C.UTF-8","PATH":"/usr/bin:/bin","TERM":"xterm-256color"}'
+ENV_MIT = 'ENV={"LC_ALL":"C.UTF-8","PATH":"/usr/bin:/bin","SystemRoot":"C:\\\\WINDOWS","TERM":"xterm-256color"}'
+
+
+def systemroot_erwartung_pruefen(text: str) -> list[str]:
+    """`erwartung_systemroot`: the expectation in Windows form, strict on the value of the system; returns the failed checks."""
+    import copy
+    rot = []
+    w, _ = win_anpassung_laden(text)
+    if not hasattr(w, "erwartung_systemroot"):
+        return ["win_anpassung.py kennt erwartung_systemroot nicht: die Erwartung hat kein SystemRoot"]
+    erw = {"exit": 0, "ausgabe": {"ergebnisse": [{"ok": True}, {"abbild": {"groesse": [120, 14], "zeilen": ["BEREIT", ENV_OHNE, "CWD=/", "ANZAHL=4"]}}],
+                                  "antwort": {"traeger_zeilen": {"s-1": [ENV_OHNE]}}, "text": "ENV und ANZAHL=4 im Satz", "n": 4}}
+    soll = copy.deepcopy(erw)
+    soll["ausgabe"]["ergebnisse"][1]["abbild"]["zeilen"] = ["BEREIT", ENV_MIT, "CWD=/", "ANZAHL=5"]
+    soll["ausgabe"]["antwort"]["traeger_zeilen"]["s-1"] = [ENV_MIT]
+    vorher = copy.deepcopy(erw)
+    # the entry joins the object in the order of the child (sorted keys), the value is escaped as JSON, the count grows by one
+    if w.erwartung_systemroot(erw, "C:\\WINDOWS") != soll:
+        rot.append("die Erwartung bekommt SystemRoot und ANZAHL+1 nicht genau so: %r" % (w.erwartung_systemroot(erw, "C:\\WINDOWS"),))
+    if erw != vorher:
+        rot.append("die Erwartung der Eingabe wurde veraendert")
+    with mock.patch.dict(os.environ, {"SystemRoot": "C:\\WINDOWS"}):
+        if w.erwartung_systemroot(erw) != soll:
+            rot.append("der Wert kommt nicht aus der Umgebung des Systems")
+    # strict: the output of the child with another value, with another name or without the entry is not the expectation
+    ist_anders = copy.deepcopy(soll)
+    ist_anders["ausgabe"]["ergebnisse"][1]["abbild"]["zeilen"][1] = ENV_MIT.replace("C:\\\\WINDOWS", "C:\\\\Temp")
+    ist_klein = copy.deepcopy(soll)
+    ist_klein["ausgabe"]["ergebnisse"][1]["abbild"]["zeilen"][1] = ENV_MIT.replace("SystemRoot", "SYSTEMROOT")
+    ist_ohne = copy.deepcopy(erw)
+    ist_ohne["ausgabe"]["ergebnisse"][1]["abbild"]["zeilen"][3] = "ANZAHL=5"
+    for was, ist in (("ein anderer Wert", ist_anders), ("ein anderer Name", ist_klein), ("ein fehlender Eintrag", ist_ohne), ("die alte Erwartung", erw)):
+        if w.erwartung_systemroot(erw, "C:\\WINDOWS") == ist:
+            rot.append("%s gilt als erwartet" % was)
+    # a second mapping would write the entry twice: that is an error, not a silent second entry
+    try:
+        w.erwartung_systemroot(w.erwartung_systemroot(erw, "C:\\WINDOWS"), "C:\\WINDOWS")
+        rot.append("eine Erwartung mit SystemRoot wird noch einmal abgebildet")
+    except ValueError:
+        pass
+    # exactly the 16 cases of the repo change, no other expectation (ENV and ANZAHL stand only there)
+    geaendert = sorted(e.stem for e in ERWARTET_ORDNER.glob("*.json")
+                       if w.erwartung_systemroot(json.loads(e.read_text(encoding="utf-8")), "C:\\WINDOWS") != json.loads(e.read_text(encoding="utf-8")))
+    if geaendert != sorted(SYSTEMROOT_FAELLE):
+        rot.append("geaendert werden %d Erwartungen statt der 16 Faelle: %s" % (len(geaendert), sorted(set(geaendert) ^ set(SYSTEMROOT_FAELLE))))
+    return rot
+
+
+SYSTEMROOT_ERWARTUNG_MUTANTEN = [
+    ("der Eintrag kommt nicht in ENV", '        env["SystemRoot"] = wert\n', "        pass\n"),
+    ("ANZAHL waechst nicht", "int(m.group(1)) + 1", "int(m.group(1))"),
+    ("der Wert kommt nicht aus der Umgebung", 'wert = os.environ["SystemRoot"] if wert is None else wert\n    if isinstance(erw, dict):', "wert = wert\n    if isinstance(erw, dict):"),
+    ("die Schluessel sind nicht sortiert", "separators=(\",\", \":\"), sort_keys=True)", "separators=(\",\", \":\"))"),
+    ("das Doppelte wird nicht erkannt", 'if any(n.lower() == "systemroot" for n in env):', "if False:"),
+    ("Listen werden nicht besucht", "        return [erwartung_systemroot(v, wert) for v in erw]\n", "        return erw\n"),
+    ("Objekte werden nicht besucht", "        return {k: erwartung_systemroot(v, wert) for k, v in erw.items()}\n", "        return erw\n"),
+    ("ANZAHL im Satz wird auch geaendert", 're.fullmatch(r"ANZAHL=(\\d+)", erw)', 're.search(r"ANZAHL=(\\d+)", erw)'),
 ]
 
 
@@ -758,6 +868,44 @@ def wer_text_gegenproben(text: str) -> list[str]:
     return ueberlebt
 
 
+LAEUFER_ERWARTUNG = "        if not sys.platform.startswith(\"linux\"):\n            erw = ohne_marker(erw)\n        erw = win.erwartung_systemroot(erw)\n"
+
+
+def laeufer_erwartung_text() -> str:
+    """The runner of the Windows copy of `dienst` as `paket.py` builds it."""
+    import paket
+    text = winpaket.laeufer_windows(LAEUFER["DI"].read_text(encoding="utf-8"), "DI", VORSILBE["DI"])
+    # without the function in `paket.py` the runner stays as `winpaket` makes it, and the check is red instead of the self test ending in an error
+    return paket.erwartung_systemroot_windows(text) if hasattr(paket, "erwartung_systemroot_windows") else text
+
+
+def laeufer_erwartung_pruefen(text: str) -> list[str]:
+    """The runner of the Windows copy imports `win_anpassung` and maps the expectation with `win.erwartung_systemroot` right after
+    `ohne_marker` and before the comparison; returns the failed checks."""
+    rot = []
+    for st in ("import win_anpassung as win  # noqa: E402\n", "erw = win.erwartung_systemroot(erw)\n"):
+        if text.count(st) != 1:
+            rot.append("Laeufer der Windows-Kopie: %d mal %r statt 1" % (text.count(st), st.strip()))
+    if text.count(LAEUFER_ERWARTUNG) != 1:
+        rot.append("Laeufer der Windows-Kopie: der Aufruf steht nicht unmittelbar nach ohne_marker")
+    elif text.index(LAEUFER_ERWARTUNG) > text.index("grund = unterschied(ist, erw[\"ausgabe\"])"):
+        rot.append("Laeufer der Windows-Kopie: der Aufruf steht nach dem Vergleich")
+    try:
+        compile(text, "test_aussen_win.py", "exec")
+    except SyntaxError as e:
+        rot.append("Laeufer der Windows-Kopie ist kein gueltiges Python: %s" % e)
+    return rot
+
+
+LAEUFER_ERWARTUNG_MUTANTEN = [
+    ("der Aufruf fehlt", "        erw = win.erwartung_systemroot(erw)\n", ""),
+    ("der Import fehlt", "import win_anpassung as win  # noqa: E402\n", ""),
+    ("der Aufruf steht vor ohne_marker", LAEUFER_ERWARTUNG,
+     "        erw = win.erwartung_systemroot(erw)\n        if not sys.platform.startswith(\"linux\"):\n            erw = ohne_marker(erw)\n"),
+    ("das Ergebnis des Aufrufs geht verloren", "        erw = win.erwartung_systemroot(erw)\n", "        win.erwartung_systemroot(erw)\n"),
+]
+
+
 def lokal_text_pruefen() -> list[str]:
     """The Windows copy of the check client holds the four calls of the local way, once each, and is valid Python."""
     import paket
@@ -766,8 +914,8 @@ def lokal_text_pruefen() -> list[str]:
     for aufruf in ("win.lokal_verbinden(kanal)", "win.lokal_belegen(", "win.lokal_freigeben()", "win.lokal_entfernt(lokal[\"kanal\"])"):
         if text.count(aufruf) != 1:
             rot.append("Windows-Kopie: %d mal %s statt 1" % (text.count(aufruf), aufruf))
-    if text.count("win.start_fuer_windows(self.ersetze(self.fall[\"start\"]))") != 1:
-        rot.append("Windows-Kopie: die Startdatei wird nicht in die Windows-Form von lauf.stelle gesetzt")
+    if text.count("win.lokal_setzen(win.start_fuer_windows(self.ersetze(self.fall[\"start\"])))") != 1:
+        rot.append("Windows-Kopie: die Startdatei wird nicht in die Windows-Form von lauf.stelle und lokal.kanal gesetzt")
     for alt in ('ziel = os.path.join(self.pfad_ordner, kanal + ".sock")',):
         if alt not in text:
             rot.append("Windows-Kopie: der Pfad des Sockets fehlt fuer die anderen Wege: %s" % alt)
@@ -852,6 +1000,10 @@ def main() -> int:
     print("SystemRoot unter Windows: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
     fehler += bool(befund)
     fehler += mutanten("SystemRoot", quelle, SYSTEMROOT_MUTANTEN, systemroot_pruefen)
+    befund = systemroot_erwartung_pruefen(quelle)
+    print("SystemRoot in der Erwartung: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("SystemRoot in der Erwartung", quelle, SYSTEMROOT_ERWARTUNG_MUTANTEN, systemroot_erwartung_pruefen)
     befund = bind_pruefen(quelle)
     print("UnixSocket.bind: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
     fehler += bool(befund)
@@ -877,6 +1029,11 @@ def main() -> int:
     for name in wer_text_gegenproben(text):
         print("wer im Pruefclient, Gegenprobe %r: UEBERLEBT" % name)
         fehler += 1
+    le = laeufer_erwartung_text()
+    befund = laeufer_erwartung_pruefen(le)
+    print("Erwartung im Laeufer der Windows-Kopie: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("Erwartung im Laeufer", le, LAEUFER_ERWARTUNG_MUTANTEN, laeufer_erwartung_pruefen)
     print("selbsttest: %s" % ("gruen" if not fehler else "%d Befunde" % fehler))
     return 1 if fehler else 0
 

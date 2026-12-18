@@ -1,0 +1,6 @@
+{
+ "fassung": 2,
+ "exit": 69,
+ "stderr_beginnt": "sandbox-exec: execvp() of ",
+ "meldung": "69 lauf.harness_fehlt\n"
+}

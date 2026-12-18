@@ -1,5 +1,5 @@
 {
- "beschreibung": "der Worktree des Menschen trägt kein core.hooksPath in seiner eigenen Konfiguration: kein Agent startet, die Meldung nennt den Worktree und den Einrichtungsschritt in der vollen Form, die der Mensch unverändert ausführen kann; der Worktree des Menschen bleibt unverändert",
+ "beschreibung": "die config des Repos der Person trägt kein core.hooksPath: kein Agent startet, die Meldung nennt den Einrichtungsschritt in der vollen Form, die die Person unverändert ausführen kann; das Repo der Person bleibt unverändert",
  "form": "aufruf",
  "lage": {
   "argv": [
@@ -64,24 +64,29 @@
   "suche": "bereit",
   "harness_vorhanden": true,
   "start": {
-   "fassung": 1,
+   "fassung": 2,
    "sitzung": "s-2",
    "harness": "pi",
    "modell": "qwen3:8b",
    "route": "lokal-beispiel",
    "kunde": "k-beispiel",
-   "arbeitsordner": "/srv/beispiel/projekt"
+   "arbeitsordner": "/srv/beispiel/projekt",
+   "effort": null,
+   "name": null,
+   "fortsetzung_von": null,
+   "git": {
+    "repo": "/srv/beispiel/person",
+    "name": "agent-1",
+    "grundzweig": "main"
+   }
   },
   "einschluss_variante": "a-starter",
   "git": {
-   "art": "verknuepfter-worktree",
-   "ordner": "/srv/beispiel/repo.git",
-   "name": "projekt",
-   "zweig": "agent",
-   "remote": "origin",
+   "person": "/srv/beispiel/person",
    "ausfuhrtor": true,
-   "bare": "config.worktree",
-   "mensch_hookpfad": false
+   "konfig_weg": [
+    "core.hooksPath"
+   ]
   }
  }
 }

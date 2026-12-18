@@ -125,7 +125,7 @@ const ganz = (v) => v instanceof Zahl && v.ganz && Number.isSafeInteger(v.wert);
 const REG_FORM = {
   oben: { pflicht: ['fassung', 'waehrung', 'einheit', 'optionen', 'anbieter', 'routen'], frei: [] },
   optionen: { pflicht: ['kosten_mitschreiben', 'kostenauswertung', 'modellwahl_nach_preis'], frei: [] },
-  anbieter: { pflicht: ['schluessel', 'art', 'protokoll', 'ziel', 'halter'], frei: [] },
+  anbieter: { pflicht: ['schluessel', 'art', 'protokoll', 'ziel', 'halter'], frei: ['attestiert'] },
   route: { pflicht: ['route', 'modelle'], frei: [] },
   modell: { pflicht: ['modell', 'anbieter', 'stufe', 'preis_ein', 'preis_aus'], frei: [] },
 };
@@ -157,6 +157,7 @@ function regLesen(bytes) {
     typ(istObj(a));
     for (const k of ['schluessel', 'art', 'protokoll']) typ(typeof a.get(k) === 'string');
     for (const k of ['ziel', 'halter']) typ(a.get(k) === null || typeof a.get(k) === 'string');
+    if (a.has('attestiert')) typ(typeof a.get('attestiert') === 'boolean');
   }
   for (const r of o.get('routen')) {
     typ(istObj(r) && typeof r.get('route') === 'string' && Array.isArray(r.get('modelle')));
@@ -196,10 +197,11 @@ function regLesen(bytes) {
   for (const r of ro) if (doppelt(r.get('modelle').map((m) => m.get('modell')))) throw fehler('reg.kennung_doppelt');
   const anb = new Map(an.map((a) => [a.get('schluessel'), a]));
   for (const r of ro) for (const m of r.get('modelle')) if (!anb.has(m.get('anbieter'))) throw fehler('reg.anbieter_unbekannt');
+  for (const a of an) if (a.get('art') === 'lokal' && a.get('attestiert') === true) throw fehler('reg.attestiert_lokal');
   return {
     waehrung: o.get('waehrung'), einheit: o.get('einheit').wert,
     optionen: Object.fromEntries([...o.get('optionen')]),
-    anbieter: new Map([...anb].map(([k, a]) => [k, { schluessel: k, art: a.get('art'), protokoll: a.get('protokoll'), ziel: a.get('ziel'), halter: a.get('halter') }])),
+    anbieter: new Map([...anb].map(([k, a]) => [k, { schluessel: k, art: a.get('art'), protokoll: a.get('protokoll'), ziel: a.get('ziel'), halter: a.get('halter'), attestiert: a.get('attestiert') === true }])),
     routen: new Map(ro.map((r) => [r.get('route'), r.get('modelle').map((m) => ({
       modell: m.get('modell'), anbieter: m.get('anbieter'), stufe: m.get('stufe'), preis_ein: m.get('preis_ein').wert, preis_aus: m.get('preis_aus').wert,
     }))])),
@@ -434,6 +436,8 @@ const REGS = {
 };
 REGS.stufen_an = { ...REGS.stufen_aus, optionen: { ...OPT, modellwahl_nach_preis: true } };
 REGS.kosten_aus = { ...REG_BSP, optionen: { ...OPT, kosten_mitschreiben: false } };
+// derselbe Stand, der Cloud-Anbieter traegt attestiert true (Vertrag 7, Abschnitt 3): keine andere Entscheidung
+REGS.attestiert = { ...REG_BSP, anbieter: [{ ...ANB_CLOUD, attestiert: true }, ANB_LOKAL] };
 const REG_TEXTE = Object.fromEntries(Object.entries(REGS).map(([k, v]) => [k, regText(v)]));
 
 const UID = 1000;
@@ -471,6 +475,7 @@ const W_LOKAL = { anbieter: 'anb-lokal', einheit: 9, halter: null, kosten_mitsch
 const S1 = scheinVon('s-1'); const S2 = scheinVon('s-2'); const S3 = scheinVon('s-3'); const S4 = scheinVon('s-4');
 const ENTSCHEIDE = [
   ['cloud_gueltig', 'Gueltiger Aufruf der Cloud-Sitzung s-1: Weg ueber den Halter an genau den Anbieter der Route', 'ok', 'beispiel', anf(S1, unix('s-1'), P_MSG, MSG), { weiterleitung: W_CLOUD }],
+  ['cloud_attestiert', 'Wie cloud_gueltig, der Cloud-Anbieter traegt attestiert true: dieselbe Weiterleitung', 'ok', 'attestiert', anf(S1, unix('s-1'), P_MSG, MSG), { weiterleitung: W_CLOUD }],
   ['lokal_gueltig', 'Gueltiger Aufruf der lokalen Sitzung s-2: direkter Weg an das lokale Ziel auf Loopback, ohne Halter', 'ok', 'beispiel', anf(S2, unix('s-2'), P_CHAT, CHAT), { weiterleitung: W_LOKAL }],
   ['lokal_strom', 'Strom angefragt: strom true, die Huelle setzt stream_options.include_usage', 'ok', 'beispiel',
     anf(S2, unix('s-2'), P_CHAT, JSON.stringify({ model: 'lokal-beispiel/modell-a', stream: true, messages: [] })), { weiterleitung: { ...W_LOKAL, strom: true } }],
@@ -633,6 +638,12 @@ function baueRegistry() {
     ['anbieter_unbekannt', 'Modelleintrag nennt einen fehlenden Anbieter', mit((o) => { o.routen[0].modelle[0].anbieter = 'anb-fehlt'; }), 'reg.anbieter_unbekannt'],
     ['cloud_direkt', 'Cloud-Anbieter direkt mit Ziel statt ueber den Halter', mit((o) => { o.anbieter[0].halter = null; o.anbieter[0].ziel = 'https://modelle-a.beispiel.invalid'; }), 'reg.halter_pflicht'],
     ['reihenfolge', 'unbekannter Schluessel und falsche Fassung: der Schluessel zuerst', mit((o) => { o.fassung = 2; o.x = 1; }), 'reg.schluessel_unbekannt'],
+    ['attestiert_cloud_true', 'attestiert true bei einem Cloud-Anbieter ist gueltig', mit((o) => { o.anbieter[0].attestiert = true; }), null],
+    ['attestiert_cloud_false', 'attestiert false bei einem Cloud-Anbieter ist gueltig', mit((o) => { o.anbieter[0].attestiert = false; }), null],
+    ['attestiert_lokal_false', 'attestiert false bei einem lokalen Anbieter ist gueltig', mit((o) => { o.anbieter[1].attestiert = false; }), null],
+    ['attestiert_lokal_true', 'attestiert true bei einem lokalen Anbieter', mit((o) => { o.anbieter[1].attestiert = true; }), 'reg.attestiert_lokal'],
+    ['attestiert_null', 'attestiert null bei einem Cloud-Anbieter', mit((o) => { o.anbieter[0].attestiert = null; }), 'reg.typ_falsch'],
+    ['attestiert_text', 'attestiert als Text "true" bei einem Cloud-Anbieter', mit((o) => { o.anbieter[0].attestiert = 'true'; }), 'reg.typ_falsch'],
   ];
   const faelle = [];
   for (const [name, beschreibung, text, code] of FAELLE) {

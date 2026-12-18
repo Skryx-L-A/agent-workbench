@@ -97,8 +97,8 @@ pub struct Bereit {
     pub hoerer: UnixListener,
     /// Path of the socket.
     pub socket: PathBuf,
-    /// Device and inode of the socket, so that the end removes only the own one.
-    pub socket_id: (u64, u64),
+    /// Device, inode and tag of the socket, so that the end removes only the own one.
+    pub socket_id: Socketkennung,
     /// The folder `wb-halter`, for the removal relative to it.
     pub ordner: OwnedFd,
 }
@@ -336,14 +336,15 @@ pub fn kette_pruefen(halter: &Path, uid: u32) -> Result<PathBuf, Startfehler> {
 /// exclusively. If something lies at the path already, nothing is changed, with one exception (section 2.3, finding F2):
 /// a socket of the own uid that refuses a connection (`ECONNREFUSED`, the rest of a holder ended by `SIGKILL` or the OOM
 /// killer) is removed relative to the folder, only while device and inode are still the ones looked at; then the start
-/// goes on. A living holder (the connection succeeds) and every other entry stay and give 74.
+/// goes on. A living holder (the connection succeeds) and every other entry stay and give 74. The new socket gets its tag
+/// in `halter.sock.id` ([`socket_kennzeichnen`]).
 ///
 /// # Errors
-/// [`Startfehler::PipeBelegt`].
+/// [`Startfehler::PipeBelegt`]; [`Startfehler::Intern`] if the mode, the look at the socket or its tag fails.
 pub fn endpunkt(
     laufzeit: &Path,
     uid: u32,
-) -> Result<(UnixListener, PathBuf, (u64, u64), OwnedFd), Startfehler> {
+) -> Result<(UnixListener, PathBuf, Socketkennung, OwnedFd), Startfehler> {
     let rt = openat(
         rustix::fs::CWD,
         laufzeit,
@@ -395,9 +396,7 @@ pub fn endpunkt(
         AtFlags::empty(),
     )
     .map_err(|_| Startfehler::Intern)?;
-    let m = statat(&ordner_fd, "halter.sock", AtFlags::SYMLINK_NOFOLLOW)
-        .map_err(|_| Startfehler::Intern)?;
-    let id = crate::suche::geraet_inode(&m);
+    let id = socket_kennzeichnen(&ordner_fd).map_err(|_| Startfehler::Intern)?;
     Ok((hoerer, socket, id, ordner_fd))
 }
 
@@ -449,36 +448,134 @@ pub fn starten(orte: &Orte, uid: u32) -> Result<Bereit, Startfehler> {
     })
 }
 
-/// Removes the own socket at the end, relative to the folder `wb-halter` and only if device and inode are still the
-/// own ones.
-pub fn socket_entfernen(ordner: &OwnedFd, id: (u64, u64)) {
-    if let Ok(m) = statat(ordner, "halter.sock", AtFlags::SYMLINK_NOFOLLOW)
-        && crate::suche::geraet_inode(&m) == id
-    {
-        let _ = rustix::fs::unlinkat(ordner, "halter.sock", AtFlags::empty());
+/// The file next to the socket with its tag: a random value of the holder that bound the socket.
+pub const KENNUNG_DATEI: &str = "halter.sock.id";
+
+/// The line when the end leaves a socket with the own device and inode but without the own tag in [`KENNUNG_DATEI`].
+pub const FREMD_ZEILE: &str =
+    "halter.socket_fremd: Socket nicht entfernt, Kennung fehlt oder weicht ab";
+
+/// What the end compares before it removes the socket (Entscheid des Orchestrators, 17.12.2026): device and inode, and the
+/// tag in [`KENNUNG_DATEI`]. Device and inode alone are not enough: a file system like ext4 gives a freed inode number to
+/// the next file at once, so a socket bound again at the path by another program can carry the same pair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Socketkennung {
+    /// Device and inode of the socket.
+    pub geraet_inode: (u64, u64),
+    /// The tag: 16 random bytes as 32 small hex digits.
+    pub kennung: String,
+}
+
+/// What [`socket_entfernen`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entfernen {
+    /// The own socket and its tag are removed.
+    Entfernt,
+    /// No socket lies at the path.
+    Fehlt,
+    /// Another device or inode: another socket, it stays.
+    AndererSocket,
+    /// Same device and inode, but the tag is missing or another one: it stays, and [`Socketweg`] writes [`FREMD_ZEILE`].
+    AndereKennung,
+}
+
+/// Gives the socket `halter.sock` in `ordner` its tag: a new random value in [`KENNUNG_DATEI`] (0600, made or emptied, never
+/// through a link), and returns it with device and inode of the socket. The folder is 0700 and own, so nobody else writes
+/// the file.
+///
+/// # Errors
+/// The look at the socket, the random source or the write failed.
+pub fn socket_kennzeichnen(ordner: &OwnedFd) -> std::io::Result<Socketkennung> {
+    use std::io::{Read, Write};
+    let m = statat(ordner, "halter.sock", AtFlags::SYMLINK_NOFOLLOW)?;
+    let mut roh = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut roh)?;
+    let kennung = roh.iter().fold(String::with_capacity(32), |mut t, b| {
+        use std::fmt::Write as _;
+        let _ = write!(t, "{b:02x}");
+        t
+    });
+    let fd = openat(
+        ordner,
+        KENNUNG_DATEI,
+        OFlags::WRONLY
+            .union(OFlags::CREATE)
+            .union(OFlags::TRUNC)
+            .union(OFlags::NOFOLLOW)
+            .union(OFlags::CLOEXEC),
+        Mode::from_raw_mode(0o600),
+    )?;
+    std::fs::File::from(fd).write_all(kennung.as_bytes())?;
+    Ok(Socketkennung {
+        geraet_inode: crate::suche::geraet_inode(&m),
+        kennung,
+    })
+}
+
+/// The tag in [`KENNUNG_DATEI`] of `ordner`, read without following a link; `None` if it is missing or unreadable.
+fn kennung_lesen(ordner: &OwnedFd) -> Option<String> {
+    use std::io::Read;
+    let fd = openat(
+        ordner,
+        KENNUNG_DATEI,
+        OFlags::RDONLY
+            .union(OFlags::NOFOLLOW)
+            .union(OFlags::CLOEXEC),
+        Mode::empty(),
+    )
+    .ok()?;
+    let mut text = String::new();
+    std::fs::File::from(fd)
+        .take(64)
+        .read_to_string(&mut text)
+        .ok()?;
+    Some(text)
+}
+
+/// Removes the own socket at the end, relative to the folder `wb-halter`, and only if device and inode are still the own
+/// ones and [`KENNUNG_DATEI`] still holds the own tag; then the file of the tag goes too.
+#[must_use]
+pub fn socket_entfernen(ordner: &OwnedFd, id: &Socketkennung) -> Entfernen {
+    let Ok(m) = statat(ordner, "halter.sock", AtFlags::SYMLINK_NOFOLLOW) else {
+        return Entfernen::Fehlt;
+    };
+    if crate::suche::geraet_inode(&m) != id.geraet_inode {
+        return Entfernen::AndererSocket;
     }
+    if kennung_lesen(ordner).as_deref() != Some(id.kennung.as_str()) {
+        return Entfernen::AndereKennung;
+    }
+    let _ = rustix::fs::unlinkat(ordner, "halter.sock", AtFlags::empty());
+    let _ = rustix::fs::unlinkat(ordner, KENNUNG_DATEI, AtFlags::empty());
+    Entfernen::Entfernt
 }
 
 /// The guard of the own socket (Entscheid des Orchestrators, 03.12.2026): dropped, it removes the socket once with
-/// [`socket_entfernen`], also while a panic unwinds. It owns the folder `wb-halter` (`ordner`) and keeps device and inode of
-/// the socket (`id`).
+/// [`socket_entfernen`], also while a panic unwinds. It owns the folder `wb-halter` (`ordner`) and keeps device, inode and
+/// tag of the socket (`id`). If the socket keeps the own device and inode but not the own tag, it stays, and the guard
+/// writes [`FREMD_ZEILE`] on the error output (Entscheid des Orchestrators, 17.12.2026).
 #[derive(Debug)]
 pub struct Socketweg {
     ordner: OwnedFd,
-    id: (u64, u64),
+    id: Socketkennung,
 }
 
 impl Socketweg {
-    /// The guard of the socket `halter.sock` in `ordner` with device and inode `id`.
+    /// The guard of the socket `halter.sock` in `ordner` with device, inode and tag `id`.
     #[must_use]
-    pub fn neu(ordner: OwnedFd, id: (u64, u64)) -> Self {
+    pub fn neu(ordner: OwnedFd, id: Socketkennung) -> Self {
         Socketweg { ordner, id }
     }
 }
 
 impl Drop for Socketweg {
     fn drop(&mut self) {
-        socket_entfernen(&self.ordner, self.id);
+        if socket_entfernen(&self.ordner, &self.id) == Entfernen::AndereKennung {
+            use std::io::Write;
+            let mut e = std::io::stderr();
+            let _ = writeln!(e, "{FREMD_ZEILE}");
+            let _ = e.flush();
+        }
     }
 }
 

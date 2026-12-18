@@ -69,10 +69,10 @@ def lokal_weg_windows(t: winpaket.Text) -> None:
 
 def stelle_weg_windows(t: winpaket.Text) -> None:
     """`lauf.stelle` under Windows (contract `stelle`, section 16.11): the cases write the Unix form, the service reads under Windows
-    only `{"erwartet": {"sid": <SID>}}`. The start file of the Windows copy gets that form (`win.start_fuer_windows`); the case files
-    stay as they are. No placeholder with `@` comes in."""
+    only `{"erwartet": {"sid": <SID>}}`. The start file of the Windows copy gets that form (`win.start_fuer_windows`) and a name of the
+    local pipe that no other lane uses (`win.lokal_setzen`); the case files stay as they are. No placeholder with `@` comes in."""
     t.r('''            daten = json.dumps(self.ersetze(self.fall["start"]), ensure_ascii=False).encode("utf-8")''',
-        '''            daten = json.dumps(win.start_fuer_windows(self.ersetze(self.fall["start"])), ensure_ascii=False).encode("utf-8")''')
+        '''            daten = json.dumps(win.lokal_setzen(win.start_fuer_windows(self.ersetze(self.fall["start"]))), ensure_ascii=False).encode("utf-8")''')
 
 
 def pruefclient_windows(quelle: str) -> str:
@@ -233,11 +233,27 @@ def pruefclient_windows(quelle: str) -> str:
     return t.s
 
 
+def erwartung_systemroot_windows(quelle: str) -> str:
+    """The runner of the Windows copy gives the expectation of every case the `SystemRoot` of the system (contract `dienst`, section 21g):
+    the child reports the environment of `kind.env`, and `win_anpassung.systemroot_setzen` puts `SystemRoot` there. The mapping is
+    `win_anpassung.erwartung_systemroot`; the runner takes the value from its own environment, as the check client does."""
+    t = winpaket.Text("test_aussen.py", quelle)
+    t.r("import tempfile\nimport time\nfrom pathlib import Path\n",
+        "import tempfile\nimport time\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).resolve().parent))\nimport win_anpassung as win  # noqa: E402\n")
+    t.r("""        if not sys.platform.startswith("linux"):
+            erw = ohne_marker(erw)
+""", """        if not sys.platform.startswith("linux"):
+            erw = ohne_marker(erw)
+        erw = win.erwartung_systemroot(erw)
+""")
+    return t.s
+
+
 def bauen(ziel: Path | None) -> int:
     """Builds the package into `ziel` (None: only the check). Returns the exit code."""
     try:
         pc = pruefclient_windows((WERKZEUG / "pruefclient.py").read_text(encoding="utf-8"))
-        ta = winpaket.laeufer_windows((WERKZEUG / "test_aussen.py").read_text(encoding="utf-8"), "DI", "dl-")
+        ta = erwartung_systemroot_windows(winpaket.laeufer_windows((WERKZEUG / "test_aussen.py").read_text(encoding="utf-8"), "DI", "dl-"))
         na = winpaket.liste_pruefen(HIER / "nicht_anwendbar.json", CRATE_TESTS / "faelle")
         pf = pfadform.satz_abbilden(CRATE_TESTS, None, True)
         wf = werform.satz_abbilden(CRATE_TESTS, None)

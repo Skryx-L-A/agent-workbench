@@ -38,6 +38,10 @@ pub(crate) struct Welt {
     pub(crate) anlegen_scheitert: RefCell<Vec<String>>,
     /// Renaming fails with this answer before it looks at anything.
     pub(crate) umbenennen_scheitert: RefCell<Option<Umbenennen>>,
+    /// The moves between the place at rest and the session folder and the rights on the way, apart from [`Welt::spur`].
+    pub(crate) wege: RefCell<Vec<String>>,
+    /// The lines of [`Welt::wege`] whose call fails without an effect.
+    pub(crate) weg_scheitert: RefCell<Vec<String>>,
 }
 
 impl Welt {
@@ -48,6 +52,8 @@ impl Welt {
             spur: RefCell::default(),
             anlegen_scheitert: RefCell::default(),
             umbenennen_scheitert: RefCell::default(),
+            wege: RefCell::default(),
+            weg_scheitert: RefCell::default(),
         }
     }
 
@@ -74,10 +80,59 @@ impl Welt {
             &format!(r"{o}\gespraech.json"),
             Eintrag::Datei(Some(inhalt.to_vec())),
         );
+        self.setzen(&format!(r"{o}\zustand"), Eintrag::Ordner(Ok(())));
     }
 
     pub(crate) fn spur(&self) -> Vec<String> {
         self.spur.borrow().clone()
+    }
+
+    /// Moves `von` with everything below it to `nach`.
+    fn wandern(&self, von: &str, nach: &str) {
+        let mut m = self.eintraege.borrow_mut();
+        let unter = format!(r"{von}\");
+        let wandern: Vec<String> = m
+            .keys()
+            .filter(|k| *k == von || k.starts_with(&unter))
+            .cloned()
+            .collect();
+        for k in wandern {
+            let e = m.remove(&k).expect("entry");
+            m.insert(format!("{nach}{}", &k[von.len()..]), e);
+        }
+    }
+
+    pub(crate) fn wege(&self) -> Vec<String> {
+        self.wege.borrow().clone()
+    }
+
+    /// The line `zeile` of a way; `false` when the case lets it fail.
+    fn weg(&self, zeile: String) -> bool {
+        let gut = !self.weg_scheitert.borrow().contains(&zeile);
+        self.wege.borrow_mut().push(zeile);
+        gut
+    }
+
+    /// `SitzungSystem::gespraech_verschieben`: only an own folder moves, never over an entry.
+    pub(crate) fn verschieben(&self, von: &str, nach: &str) -> bool {
+        let gut = self.weg(format!("verschieben {von} nach {nach}"))
+            && self.eintrag(von) == Some(Eintrag::Ordner(Ok(())))
+            && self.eintrag(nach).is_none();
+        if gut {
+            self.wandern(von, nach);
+        }
+        gut
+    }
+
+    /// `SitzungSystem::gespraech_freigeben`: refuses a reparse point anywhere in the tree.
+    pub(crate) fn freigeben(&self, pfad: &str, sid: Option<&str>) -> bool {
+        let unter = format!(r"{pfad}\");
+        self.weg(format!("freigeben {pfad} {}", sid.unwrap_or("-")))
+            && !self
+                .eintraege
+                .borrow()
+                .iter()
+                .any(|(k, e)| (k == pfad || k.starts_with(&unter)) && *e == Eintrag::Verweis)
     }
 
     fn ruf(&self, was: &str, pfad: &Path) -> String {
@@ -162,17 +217,7 @@ impl GespraechSystem for Welt {
         if self.eintrag(&ziel).is_some() {
             return Err(Umbenennen::Besteht);
         }
-        let mut m = self.eintraege.borrow_mut();
-        let alt_unter = format!(r"{a}\");
-        let wandern: Vec<String> = m
-            .keys()
-            .filter(|k| **k == a || k.starts_with(&alt_unter))
-            .cloned()
-            .collect();
-        for k in wandern {
-            let e = m.remove(&k).expect("entry");
-            m.insert(format!("{ziel}{}", &k[a.len()..]), e);
-        }
+        self.wandern(&a, &ziel);
         Ok(())
     }
 }
@@ -257,12 +302,127 @@ fn step_5d_1_ends_before_any_call() {
     assert_eq!(w.spur(), Vec::<String>::new());
 }
 
-/// Under Windows no harness can continue yet, so 5d.1 refuses every harness.
+/// 5d.1: `pi` and `copilot` have an option and a place, so they continue; `opencode` has no option, `claude` no place yet.
 #[test]
-fn no_harness_continues_under_windows_yet() {
-    for h in ["claude", "copilot", "pi", "opencode", ""] {
-        assert!(!fortsetzbar(h), "{h}");
+fn pi_and_copilot_continue_and_no_other_harness() {
+    for (h, soll) in [
+        ("pi", true),
+        ("copilot", true),
+        ("claude", false),
+        ("opencode", false),
+        ("", false),
+    ] {
+        assert_eq!(fortsetzbar(h), soll, "{h}");
+        assert_eq!(ort(h).is_some(), soll, "{h}");
     }
+}
+
+/// The table of the places: each harness once, no place shared by two harnesses, each place the named folder or right in it, and
+/// the last segment of the place of `copilot` the one of the Unix table. No place is a name the session folder uses otherwise.
+#[test]
+fn the_places_are_apart() {
+    for (i, o) in ORTE.iter().enumerate() {
+        for p in &ORTE[i + 1..] {
+            assert_ne!(o.harness, p.harness);
+            assert_ne!(o.gespraech, p.gespraech);
+        }
+        assert!(
+            o.gespraech == o.ordner
+                || o.gespraech
+                    .strip_prefix(o.ordner)
+                    .is_some_and(|r| r.starts_with('\\') && r.matches('\\').count() == 1),
+            "{o:?}"
+        );
+        for belegt in [
+            crate::ablauf_win::sitzung::KONFIG_ORDNER,
+            crate::ablauf_win::sitzung::HALTEDATEI,
+        ] {
+            assert_ne!(o.ordner, belegt);
+        }
+    }
+    let unix = einschluss::GESPRAECH_ORTE
+        .iter()
+        .find(|(h, _)| *h == "copilot")
+        .expect("copilot")
+        .1;
+    assert_eq!(
+        ort("copilot").expect("copilot").gespraech,
+        format!(r"heim\{unix}")
+    );
+}
+
+/// The key and the options of a start: a new start of version 2 draws a UUID v4, a continuation takes the key of step 5d and
+/// draws nothing; version 1 and `opencode` have none. Without randomness, or with randomness out of form, a new start is 70, and
+/// a continuation of a harness without a place is 69.
+#[test]
+fn the_choice_of_the_conversation() {
+    let nie = || -> Option<String> { panic!("no randomness asked") };
+    let neu = wahl(&start("null"), None, || {
+        Some("00112233445566778899aabbccddeeff".to_owned())
+    })
+    .expect("choice")
+    .expect("key");
+    assert_eq!(neu.kennung, "00112233-4455-4677-8899-aabbccddeeff");
+    assert!(crate::gespraech_form::ist_kennung(&neu.kennung));
+    assert_eq!(neu.optionen, ["--session-id", neu.kennung.as_str()]);
+    assert_eq!(neu.ort.harness, "pi");
+    for zufall in [
+        None,
+        Some(String::new()),
+        Some("g".repeat(32)),
+        Some("a".repeat(31)),
+        Some(format!("+{}", "a".repeat(31))),
+    ] {
+        assert_eq!(
+            wahl(&start("null"), None, || zufall.clone()),
+            Err(Fehler::Intern),
+            "{zufall:?}"
+        );
+    }
+    let f = Fortsetzung {
+        alt: "s-3".to_owned(),
+        kennung: KENNUNG.to_owned(),
+    };
+    let weiter = wahl(&start(r#""s-3""#), Some(&f), nie)
+        .expect("choice")
+        .expect("key");
+    assert_eq!(weiter.kennung, KENNUNG);
+    assert_eq!(weiter.optionen, ["--session", KENNUNG]);
+    assert_eq!(wahl(&start_mit("", "null", 1), None, nie), Ok(None));
+    let opencode = |von: &str| {
+        let text = format!(
+            r#"{{"fassung":2,"sitzung":"s-4","fortsetzung_von":{von},"harness":"opencode","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"C:\\heim\\beispiel\\arbeit","effort":null,"name":null}}"#
+        );
+        start::lesen_datei_nach(text.as_bytes(), start::Pfadform::Windows).expect("start file")
+    };
+    assert_eq!(wahl(&opencode("null"), None, nie), Ok(None));
+    assert_eq!(
+        wahl(&opencode(r#""s-3""#), Some(&f), nie),
+        Err(Fehler::FortsetzungUnmoeglich)
+    );
+}
+
+/// Step 8 writes the key of the start into `gespraech.json`, and the same file then passes step 5d of a continuation.
+#[test]
+fn step_8_writes_the_key_and_step_5d_reads_it() {
+    let w = Welt::mit_basis();
+    let alt = start::lesen_datei_nach(
+        br#"{"fassung":2,"sitzung":"s-3","fortsetzung_von":null,"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"C:\\heim\\beispiel\\arbeit","effort":null,"name":null}"#,
+        start::Pfadform::Windows,
+    )
+    .expect("start file");
+    assert_eq!(
+        bereitstellen(&w, Path::new(GESPRAECHE), &alt, None, Some(KENNUNG)),
+        Ok(None)
+    );
+    let f = pruefen_mit(&w, &start(r#""s-3""#), true).expect("5d");
+    assert_eq!(
+        f,
+        Some(Fortsetzung {
+            alt: "s-3".to_owned(),
+            kennung: KENNUNG.to_owned()
+        })
+    );
 }
 
 /// 5d.2 and 5d.3 at the folders: a missing `gespraeche` or a missing old folder is 66; every other refusal (reparse point,
@@ -487,7 +647,10 @@ fn step_5d_6_checks_a_new_start_only_with_a_usable_folder() {
 fn step_8_makes_the_conversation_of_a_new_start() {
     let w = Welt::leer();
     let s = start("null");
-    assert_eq!(bereitstellen(&w, Path::new(GESPRAECHE), &s, None), Ok(None));
+    assert_eq!(
+        bereitstellen(&w, Path::new(GESPRAECHE), &s, None, None),
+        Ok(None)
+    );
     let o = unter_g("s-4");
     assert_eq!(
         w.spur(),
@@ -513,7 +676,13 @@ fn step_8_makes_the_conversation_of_a_new_start() {
     // version 1: no folder `zustand`, `kunde` `null` as in the start file
     let w = Welt::mit_basis();
     assert_eq!(
-        bereitstellen(&w, Path::new(GESPRAECHE), &start_mit("", "null", 1), None),
+        bereitstellen(
+            &w,
+            Path::new(GESPRAECHE),
+            &start_mit("", "null", 1),
+            None,
+            None
+        ),
         Ok(None)
     );
     assert_eq!(w.eintrag(&format!(r"{o}\zustand")), None);
@@ -532,7 +701,7 @@ fn every_fault_of_step_8_has_its_code() {
     let o = unter_g("s-4");
     let w = Welt::mit_basis();
     w.setzen(&o, Eintrag::Verweis);
-    let f = bereitstellen(&w, Path::new(GESPRAECHE), &s, None);
+    let f = bereitstellen(&w, Path::new(GESPRAECHE), &s, None, None);
     assert_eq!(f, Err(Fehler::SitzungBelegt));
     for b in [
         Eintrag::Verweis,
@@ -542,7 +711,7 @@ fn every_fault_of_step_8_has_its_code() {
         let w = Welt::leer();
         w.setzen(GESPRAECHE, b.clone());
         assert_eq!(
-            bereitstellen(&w, Path::new(GESPRAECHE), &s, None),
+            bereitstellen(&w, Path::new(GESPRAECHE), &s, None, None),
             Err(Fehler::Intern),
             "{b:?}"
         );
@@ -550,7 +719,7 @@ fn every_fault_of_step_8_has_its_code() {
     }
     let w = Welt::leer();
     w.eintraege.borrow_mut().clear();
-    let f = bereitstellen(&w, Path::new(GESPRAECHE), &s, None);
+    let f = bereitstellen(&w, Path::new(GESPRAECHE), &s, None, None);
     assert_eq!(
         f.map_err(|f| (f.exitcode(), f.code())),
         Err((70, "lauf.intern"))
@@ -563,7 +732,7 @@ fn every_fault_of_step_8_has_its_code() {
         let w = Welt::mit_basis();
         w.anlegen_scheitert.borrow_mut().push(scheitert.clone());
         assert_eq!(
-            bereitstellen(&w, Path::new(GESPRAECHE), &s, None),
+            bereitstellen(&w, Path::new(GESPRAECHE), &s, None, None),
             Err(Fehler::Intern),
             "{scheitert}"
         );
@@ -582,13 +751,14 @@ fn continuing_renames_without_replacing_and_back() {
         kennung: KENNUNG.to_owned(),
     };
     assert_eq!(
-        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f)),
+        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f), None),
         Ok(Some("s-3".to_owned()))
     );
     assert_eq!(
         w.spur(),
         [
             format!("ordner {GESPRAECHE}"),
+            format!(r"ordner {}\zustand", unter_g("s-3")),
             format!("umbenennen {}", unter_g("s-3")),
             "nach s-4".to_owned()
         ]
@@ -598,7 +768,7 @@ fn continuing_renames_without_replacing_and_back() {
         w.eintrag(&format!(r"{}\gespraech.json", unter_g("s-4")))
             .is_some()
     );
-    let zweit = bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f));
+    let zweit = bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f), None);
     assert_eq!(
         zweit.map_err(|f| (f.exitcode(), f.code())),
         Err((66, "lauf.fortsetzung_fehlt"))
@@ -609,10 +779,27 @@ fn continuing_renames_without_replacing_and_back() {
             .is_some()
     );
     assert_eq!(w.eintrag(&unter_g("s-4")), None);
+    // without a usable `zustand` nothing is renamed
+    for z in [None, Some(Eintrag::Verweis), Some(Eintrag::Datei(None))] {
+        let w = Welt::mit_basis();
+        w.vorgaenger("s-3", &passend(&format!("\"{KENNUNG}\"")));
+        let pfad = format!(r"{}\zustand", unter_g("s-3"));
+        match &z {
+            None => drop(w.eintraege.borrow_mut().remove(&pfad)),
+            Some(e) => w.setzen(&pfad, e.clone()),
+        }
+        assert_eq!(
+            bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f), None),
+            Err(Fehler::FortsetzungKaputt),
+            "{z:?}"
+        );
+        assert!(w.eintrag(&unter_g("s-3")).is_some());
+        assert_eq!(w.eintrag(&unter_g("s-4")), None);
+    }
     // a taken new name: nothing moves
     w.setzen(&unter_g("s-4"), Eintrag::Datei(Some(b"x".to_vec())));
     assert_eq!(
-        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f)),
+        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f), None),
         Err(Fehler::SitzungBelegt)
     );
     assert!(w.eintrag(&unter_g("s-3")).is_some());
@@ -631,12 +818,12 @@ fn continuing_renames_without_replacing_and_back() {
     w.vorgaenger("s-3", &passend(&format!("\"{KENNUNG}\"")));
     *w.umbenennen_scheitert.borrow_mut() = Some(Umbenennen::Sonst);
     assert_eq!(
-        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f)),
+        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f), None),
         Err(Fehler::Intern)
     );
     let w = Welt::leer();
     assert_eq!(
-        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f)),
+        bereitstellen(&w, Path::new(GESPRAECHE), &s, Some(&f), None),
         Err(Fehler::Intern)
     );
     zurueck(&w, Path::new(GESPRAECHE), "s-4", "s-3");

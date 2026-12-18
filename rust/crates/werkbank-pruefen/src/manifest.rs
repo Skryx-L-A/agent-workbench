@@ -279,11 +279,21 @@ fn dateien_pruefen(
     Ok(())
 }
 
-/// Checks the bytes of a manifest. `Err` holds the code of the first violated stage, without the prefix `paket.`.
+/// Checks the bytes of a manifest of the Ubuntu package. `Err` holds the code of the first violated stage, without the prefix `paket.`.
 ///
 /// # Errors
 /// The code of the first violated stage.
 pub fn pruefen(roh: &[u8]) -> Result<Manifest, &'static str> {
+    pruefen_fuer(roh, PLATTFORM)
+}
+
+/// Checks the bytes of a manifest that must be one of the platform `erwartet` (`windows-x64`, [`PLATTFORM`] or `macos-arm64`): the same
+/// stages as [`pruefen`]; only the last one, the platform, compares with `erwartet`. The list of the required files of stage 17 is the
+/// Ubuntu one and applies to that platform only.
+///
+/// # Errors
+/// The code of the first violated stage.
+pub fn pruefen_fuer(roh: &[u8], erwartet: &str) -> Result<Manifest, &'static str> {
     if roh.len() > GRENZE {
         return Err("zu_gross");
     }
@@ -364,8 +374,8 @@ pub fn pruefen(roh: &[u8]) -> Result<Manifest, &'static str> {
         return Err("kennung_form");
     }
     dateien_pruefen(&objekte, plattform, bau, &merkmale)?;
-    if plattform != PLATTFORM {
-        // Not a code of the contract: the other platforms have their own tables, this program reads only the Ubuntu manifest.
+    if plattform != erwartet {
+        // Not a code of the contract: a manifest of another platform than the one the caller reads.
         return Err("plattform_fremd");
     }
     Ok(Manifest {

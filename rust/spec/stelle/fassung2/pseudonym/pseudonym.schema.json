@@ -1,0 +1,125 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "pseudonym.schema.json",
+ "title": "Nachtrag zu Vertrag 6, Fassung 2: person.pseudonym für brain_mensch (README.md in diesem Ordner)",
+ "$defs": {
+  "hex64": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+  "pseudonym": {"type": "string", "pattern": "^ps_[0-9a-f]{32}$"},
+  "art": {"enum": ["kern", "hub", "brain", "brain_mensch", "mensch", "hersteller", "takt", "agent", "unbekannt"]},
+  "speicherkennung": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+  "antwort_ok": {
+   "description": "Antwort mit Pseudonym: genau diese drei Felder, nie die Kennung (Abschnitt 1).",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["ok", "ergebnis", "pseudonym"],
+   "properties": {
+    "ok": {"const": true},
+    "ergebnis": {"const": "pseudonym"},
+    "pseudonym": {"type": "string", "pattern": "^ps_[0-9a-f]{32}$"}
+   }
+  },
+  "antwort_nein": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["ok", "code", "grund"],
+   "properties": {
+    "ok": {"const": false},
+    "code": {"enum": ["stelle.aufrufer_nicht_erlaubt", "stelle.eingabe_ungueltig", "stelle.pseudonym_grenze", "stelle.zeit_ungueltig", "stelle.person_fehler"]},
+    "grund": {"type": "string", "pattern": "^[ -~]{1,80}$"}
+   },
+   "allOf": [
+    {"if": {"properties": {"code": {"const": "stelle.aufrufer_nicht_erlaubt"}}}, "then": {"properties": {"grund": {"const": "Aufrufer nicht erlaubt"}}}},
+    {"if": {"properties": {"code": {"const": "stelle.eingabe_ungueltig"}}}, "then": {"properties": {"grund": {"const": "Eingabe ungueltig"}}}},
+    {"if": {"properties": {"code": {"const": "stelle.pseudonym_grenze"}}}, "then": {"properties": {"grund": {"const": "Zu viele Pseudonymanfragen"}}}}
+   ]
+  },
+  "zeile_abgelehnt": {
+   "description": "Die Zeile vorgang.abgelehnt dieses Vorgangs, als Objekt nach dem Lesen von text.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["aktionsname", "anfrage", "aufrufer", "ergebnis", "fassung", "grund", "vorgang", "vorher", "zeit"],
+   "properties": {
+    "aktionsname": {"const": "vorgang.abgelehnt"},
+    "anfrage": {"const": null},
+    "aufrufer": {"$ref": "#/$defs/art"},
+    "ergebnis": {"const": "abgelehnt"},
+    "fassung": {"const": 2},
+    "grund": {"enum": ["stelle.aufrufer_nicht_erlaubt", "stelle.eingabe_ungueltig", "stelle.pseudonym_grenze"]},
+    "vorgang": {"const": "person.pseudonym"},
+    "vorher": {"$ref": "#/$defs/hex64"},
+    "zeit": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"}
+   }
+  },
+  "schritt": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["aufrufer", "jetzt_ms", "eingabe", "erwartet"],
+   "properties": {
+    "aufrufer": {"$ref": "#/$defs/art"},
+    "jetzt_ms": {"type": "integer", "minimum": 0},
+    "eingabe": {},
+    "zufall": {"$ref": "#/$defs/hex64"},
+    "erwartet": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["antwort", "zeilen"],
+     "properties": {
+      "antwort": {"oneOf": [{"$ref": "#/$defs/antwort_ok"}, {"$ref": "#/$defs/antwort_nein"}]},
+      "zeilen": {
+       "type": "array",
+       "maxItems": 1,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "sha256"],
+        "properties": {"text": {"type": "string", "minLength": 2}, "sha256": {"$ref": "#/$defs/hex64"}}
+       }
+      }
+     }
+    }
+   }
+  },
+  "fall": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["beschreibung", "laden_ms", "fenster_ms", "speicher", "schritte", "ende"],
+   "properties": {
+    "beschreibung": {"type": "string", "minLength": 1},
+    "laden_ms": {"type": "integer", "minimum": 0},
+    "fenster_ms": {"type": "integer", "minimum": 1000, "maximum": 86400000},
+    "speicher": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["schluessel", "personen"],
+     "properties": {
+      "schluessel": {"$ref": "#/$defs/hex64"},
+      "personen": {"type": "object", "propertyNames": {"$ref": "#/$defs/speicherkennung"}, "additionalProperties": {"$ref": "#/$defs/hex64"}}
+     }
+    },
+    "schritte": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/schritt"}},
+    "admins": {
+     "description": "Die Liste admins der Firmenvorgabe nennt Konten (Abschnitt 5a): je Nutzer der Liste die Pseudonyme der Admins, in der Reihenfolge der Liste; ein Name ohne Konto fehlt.",
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["liste", "konten", "dienst", "braind"],
+     "properties": {
+      "liste": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/speicherkennung"}},
+      "konten": {"type": "object", "propertyNames": {"$ref": "#/$defs/speicherkennung"}, "additionalProperties": {"$ref": "#/$defs/speicherkennung"}},
+      "dienst": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/pseudonym"}},
+      "braind": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/pseudonym"}}
+     }
+    },
+    "ende": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["personen", "zeilen", "letzte"],
+     "properties": {
+      "personen": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/speicherkennung"}},
+      "zeilen": {"type": "integer", "minimum": 0},
+      "letzte": {"anyOf": [{"$ref": "#/$defs/hex64"}, {"type": "null"}]}
+     }
+    }
+   }
+  }
+ }
+}

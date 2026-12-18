@@ -1,0 +1,72 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "anderer-wert",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"agentenrefs\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: werkbank.agentenrefs hat einen anderen Wert als erlaubt oder ohne-anker\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "anderer-wert-ohne-schalter",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"nicht_gesetzt\",\"agentenrefs\":\"anders\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: {git}/config: core.hooksPath fehlt\nwb-export-tor: {git}/config: werkbank.agentenrefs hat einen anderen Wert als erlaubt oder ohne-anker\nwb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner {hookordner} --repo {repo} --hookpfad-setzen\n"
+  },
+  {
+   "name": "schon-erlaubt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "ohne-anker",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"ohne-anker\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "ohne-anker-nochmal",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"ohne-anker\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  },
+  {
+   "name": "ersetzt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"ersetzt\",\"wert\":\"ohne-anker\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: {git}/config: werkbank.agentenrefs von erlaubt auf ohne-anker geaendert\n"
+  },
+  {
+   "name": "bleibt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"ohne-anker\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: {git}/config: werkbank.agentenrefs bleibt ohne-anker\n"
+  },
+  {
+   "name": "anzeige-ohne-schalter",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"schon_gesetzt\",\"wert\":\"ohne-anker\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "anderer-wert: core.hooksPath kommt nicht dazu"
+ ]
+}

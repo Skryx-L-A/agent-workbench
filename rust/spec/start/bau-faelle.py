@@ -372,6 +372,10 @@ ABGEWIESEN_KAPUTT = {"exit": 78, "stderr": "lauf.ordner_marke_kaputt: Ordnermark
 # Seit dem Abschnitt „Konfigurationsorte von copilot“ endet das argv von copilot unter Unix mit den Schaltern des
 # Konfigschutzes (alt: Ende nach der MCP-Datei, den Werkzeugen oder der Sitzungsoption).
 COP_SCHUTZ = ["--excluded-tools", "lsp", "--no-experimental"]
+# claude (Abschnitt „Konfigurationsorte von claude“): die MCP-Datei als einzige Quelle von Servern, am Ende der Schalter des
+# Konfigschutzes. alt: nur `claude --model <modell>`.
+CLD_MCP = ["--mcp-config", "<heim>/.claude/wb-mcp.json", "--strict-mcp-config"]
+CLD_SCHUTZ = ["--setting-sources", "user"]
 COP_ARGV = ["copilot", "--model", "claude-sonnet-5.5", "--reasoning-effort", "none", "--disable-builtin-mcps", "--additional-mcp-config", "@<heim>/.copilot/wb-mcp.json", *COP_SCHUTZ]
 
 AUFRUFE = [
@@ -412,7 +416,8 @@ AUFRUFE = [
       "suche_beendet": True}),
     ("aufruf-gueltig-cloud", "gültiger Start: Suche bereit, dann exec in den Harness",
      {"start": datei(CLOUD), "einstellungen": EINSTELLUNGEN_2},
-     {"exec": "claude", "eltern_ist_programm": True, "stderr": "", "suche_gestartet": True,
+     {"exec": "claude", "harness_argv": ["claude", "--model", "claude-sonnet-5-5", *CLD_MCP, *CLD_SCHUTZ],
+      "eltern_ist_programm": True, "stderr": "", "suche_gestartet": True,
       "socket_gast": "/run/brain/such.sock", "socket_modus": "0600", "socket_ordner_modus": "0700",
       "socket_ordner_im_einschluss": False, "suche_umgebung": {}, "suche_dumpable": 0,
       "e3_agent": {"signal": "scheitert", "umgebung_lesen": "scheitert", "ptrace": "scheitert"},
@@ -551,7 +556,9 @@ AUFRUFE = [
      {"exec": "werkbank-einschluss", "eltern_ist_programm": True, "stderr": "",
       "starter_argv": ["/usr/lib/werkbank/werkbank-einschluss", "start", "--beschreibung-fd", "3"],
       "lauf_ohne_apparmor_profil": True, "fd3": "lesende einer pipe, die der lauf anlegt und beschreibt",
-      "beschreibung": beschreibung})
+      # Pflichtfeld der Werkzeug-Zelle (Lösung (c) zu G9-4, Entscheid E2, 10.12.2026): die Paketwurzel jedes Harness der
+      # Konfiguration (Abschnitt „Werkzeug-Zelle“); ohne diese Zeile sind die Fälle Byte für Byte die bisherigen
+      "beschreibung": {**beschreibung, "zelle_verboten": "<paketwurzel jedes harness der konfiguration>"}})
     for name, was, route, sitzung, beschreibung in [
         ("pi", "pi auf lokaler Route: lokal_weiter und modell_socket gesetzt, dateien mit models.json, die Hülle des Gate im argv, PI_OFFLINE und PI_TELEMETRY nur hier",
          LOKAL, "s-2",
@@ -1115,7 +1122,7 @@ AUFRUFE_N2 += [
 AUFRUFE += AUFRUFE_N2
 
 # Programm der Wissenssuche in Schritt 8 (Entscheid des Orchestrators, 08.12.2026): fehlt programme.such_mcp, ist es nicht für
-# seinen Eigner ausführbar oder ein Verweis, endet der Start für pi, opencode und copilot vor der Übergabe mit lauf.harness_fehlt.
+# seinen Eigner ausführbar oder ein Verweis, endet der Start für pi, opencode, copilot und claude vor der Übergabe mit lauf.harness_fehlt.
 # Ist es da, startet der Harness wie bisher (aufruf-gueltig-lokal, aufruf-gueltig-copilot, aufruf-effort-opencode-ohne-vorgabe).
 AUFRUFE += [
     (f"aufruf-such-mcp-{name}-{harness}", f"{harness}: Programm der Wissenssuche {was}",
@@ -1123,7 +1130,7 @@ AUFRUFE += [
      {"exit": 69, "stderr": "lauf.harness_fehlt: Harness nicht startbar", "suche_gestartet": True,
       "suche_beendet": True, "modellweg_beendet": True})
     for harness, start, sitzung in [("pi", LOKAL, "s-2"), ("opencode", dict(LOKAL, harness="opencode"), "s-2"),
-                                    ("copilot", COPILOT, "s-3")]
+                                    ("copilot", COPILOT, "s-3"), ("claude", CLOUD, "s-1")]
     for name, was, lage in [("fehlt", "fehlt", "fehlt"), ("nicht-ausfuehrbar", "hat Modus 0644", "modus:0644"),
                             ("verweis", "ist ein Verweis auf ein ausführbares Programm", "verweis")]
 ]
@@ -1195,6 +1202,25 @@ def effort_wirksam(start, einst):
     return COPILOT_RUECKFALL if e is None and start["harness"] == "copilot" and mit_modell else e
 
 
+def git_code(g):
+    """Referenz des Felds git der Startdatei (Stufen 5, 6, 7 und 12a): der erste Fehler oder None."""
+    if not isinstance(g, dict):
+        return "start.typ_falsch"
+    if set(g) - {"repo", "name", "grundzweig"}:
+        return "start.schluessel_unbekannt"
+    if len(g) < 3:
+        return "start.schluessel_fehlt"
+    if not all(isinstance(w, str) for w in g.values()):
+        return "start.typ_falsch"
+    repo, zweig = g["repo"], g["grundzweig"]
+    repo_gut = re.fullmatch(r"(/(?!\.{1,2}(/|$))[^/\u0000-\u001f\u007f-\u009f]+)+", repo) and len(repo.encode()) <= 1024
+    zweig_gut = (zweig != "HEAD" and not zweig.startswith("-") and not zweig.endswith(".") and ".." not in zweig
+                 and "@{" not in zweig and not re.search(r"[\u0000-\u0020\u007f-\u009f~^:?*\[\\]", zweig)
+                 and all(s and not s.startswith(".") and not s.endswith(".lock") for s in zweig.split("/")))
+    gut = repo_gut and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", g["name"]) and zweig_gut
+    return None if gut else "start.git_form"
+
+
 def code_f2(start, einst, form=None):
     """Referenz der Stufen von Fassung 2 für Starts, deren übrige Felder gültig sind (Stufen 3 bis 18).
 
@@ -1203,8 +1229,10 @@ def code_f2(start, einst, form=None):
         return "start.sitzung_nicht_erlaubt"
     if form == A and "fortsetzung_von" in start:
         return "start.fortsetzung_nicht_erlaubt"
+    if form == A and "git" in start:
+        return "start.schluessel_unbekannt"
     if start.get("fassung") == 1:
-        neu = ("effort", "name", "fortsetzung_von")
+        neu = ("effort", "name", "fortsetzung_von", "git")
         return "start.schluessel_unbekannt" if any(k in start for k in neu) else None
     # copilot darf das Modell weglassen (Entscheid des Betreibers, 28.11.2026); jeder andere Harness nicht
     ohne_modell_erlaubt = start["harness"] == "copilot"
@@ -1218,6 +1246,9 @@ def code_f2(start, einst, form=None):
     if not (e is None or isinstance(e, str)) or not (n is None or isinstance(n, str)) \
             or not (f is None or isinstance(f, str)):
         return "start.typ_falsch"
+    git = git_code(start["git"]) if "git" in start else None
+    if git is not None and git != "start.git_form":  # Typ und Schlüssel (Stufen 5 bis 7) vor jeder Form; die Form ist Stufe 12a
+        return git
     if f is not None and not KENNUNG.match(f):
         return "start.kennung_form"
     if f is not None and f == start["sitzung"]:
@@ -1226,6 +1257,8 @@ def code_f2(start, einst, form=None):
         return "start.name_form"
     if e is not None and not EFFORT_FORM.match(e):
         return "start.effort_form"
+    if git is not None:
+        return git
     if start["harness"] not in EFFORTS:
         return "start.harness_unbekannt"
     weglassen = e == EFFORT_WEGLASSEN and start["harness"] == "copilot"  # nur copilot kennt die Form
@@ -1416,7 +1449,9 @@ def harness_argv_f2(start, einst, kennung, fortsetzen):
         argv += [EFFORT_OPTION[h], e]
     if h == "copilot":
         argv += ["--disable-builtin-mcps", "--additional-mcp-config", "@<heim>/.copilot/wb-mcp.json"]
-    return argv + sitzungsoption(h, kennung, fortsetzen) + (COP_SCHUTZ if h == "copilot" else [])
+    if h == "claude":
+        argv += CLD_MCP
+    return argv + sitzungsoption(h, kennung, fortsetzen) + {"copilot": COP_SCHUTZ, "claude": CLD_SCHUTZ}.get(h, [])
 
 
 def argv_auszug(h, argv):
@@ -2020,7 +2055,8 @@ fall("anfrage-16a-nach-stufe-16", A, "Stufe 16 geht vor 16a: unbekannter Kunde a
 # Stufe 16a mit Einträgen in modellklassen (Vertrag regelebenen, Abschnitt 15.20: die Liste von modellklassen::wirksam). Das
 # Feld modellklassen des Falls ist diese Liste, oder {"code": "ebenen.wert_ungueltig"}, wenn sie nicht lesbar ist. Ohne das Feld
 # gibt es keinen Eintrag. Die Cloud-Route cloud-kd hat die höchste Klasse; k-frei hat sie erlaubt und freigegeben (D11).
-# Nur copilot hat auf einer Cloud-Route einen Anbieter (Vertrag modellwahl); claude hat keinen, also gibt kein Eintrag ihn frei.
+# copilot hat auf einer Cloud-Route immer einen Anbieter (Vertrag modellwahl), claude nur, wenn die Route ihren Schlüssel an
+# api.anthropic.com bindet (M18); ohne ihn gibt kein Eintrag claude frei.
 EINST_16A_MK = mit(EINST_16A, lambda o: (
     o["routen"].append({"schluessel": "cloud-kd", "art": "cloud", "klasse": "kundendaten"}),
     o["kunden"][3]["erlaubt"].append("cloud-kd"),
@@ -2065,9 +2101,34 @@ fall("anfrage-16a-modellklassen-anderes-modell", A,
      "Stufe 16a: nur ein anderes Modell des Anbieters hat einen Eintrag; für dieses gilt die sichere Vorgabe: gesperrt",
      COP_KD, GESPERRT, einstellungen=EINST_16A_MK, modellklassen=[mk("copilot", KL3, modell="gpt-6-luna")])
 fall("anfrage-16a-claude-mit-modellklassen", A,
-     "Stufe 16a: claude hat keinen Anbieter; der Schnitt über alle Einträge und die sichere Vorgabe sperrt",
+     "Stufe 16a: claude hat an dieser Route keinen Anbieter; der Schnitt über alle Einträge und die sichere Vorgabe sperrt",
      mit(CLOUD, lambda o: o.update(kunde="k-frei", route="cloud-kd")), GESPERRT, einstellungen=EINST_16A_MK,
      modellklassen=[mk("copilot", KL3)])
+
+
+def anthropic(einst, route, schluessel=True):
+    """Dieselben Einstellungen in Fassung 2, die Route bindet ihren Schlüssel an api.anthropic.com (M18)."""
+    def aendern(o):
+        o["fassung"] = 2
+        r = next(r for r in o["routen"] if r["schluessel"] == route)
+        r["netzziele"] = [{"host": "api.anthropic.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": schluessel,
+                           "pfade": [{"methode": "POST", "pfad": "/v1/messages"}]}]
+        for r in o["routen"]:
+            r.setdefault("netzziele", [])
+            if r["art"] == "lokal":
+                r.setdefault("ziel", "http://127.0.0.1:11434/v1")
+                r.setdefault("modell", "qwen3:8b")
+    return mit(einst, aendern)
+
+
+CLD_KD = mit(CLOUD, lambda o: o.update(kunde="k-frei", route="cloud-kd"))
+fall("anfrage-16a-claude-anthropic", A,
+     "Stufe 16a: claude an einer Route mit gebundenem Ziel api.anthropic.com hat den Anbieter anthropic; sein Eintrag sieht alle "
+     "Klassen: gültig", CLD_KD, route_art="cloud", einstellungen=anthropic(EINST_16A_MK, "cloud-kd"),
+     modellklassen=[mk("anthropic", KL3)])
+fall("anfrage-16a-claude-anthropic-eintrag-copilot", A,
+     "Stufe 16a: dieselbe Route, der Eintrag gilt dem Anbieter copilot: gesperrt", CLD_KD, GESPERRT,
+     einstellungen=anthropic(EINST_16A_MK, "cloud-kd"), modellklassen=[mk("copilot", KL3)])
 fall("anfrage-16a-modellklassen-ohne-kunde", A,
      "Stufe 16a: kunde null fragt das Tor nicht, auch wenn modellklassen nicht lesbar ist: gültig",
      mit(COP_KD, lambda o: o.update(kunde=None)), route_art="cloud", einstellungen=EINST_16A_MK,
@@ -2118,9 +2179,9 @@ AUFRUFE.append(("aufruf-16a-cloud-ohne-modellklassen",
 
 # ---------------------------------------------------------------- Stufen 13c und 15b: Feld berater (Vertrag modellwahl, Abschnitt 10)
 # Entscheid des Orchestrators, 04.12.2026 (A199). berater ist ein optionaler Schlüssel der Fassung 2: fehlt er oder ist er null,
-# bleibt alles wie bisher. Stufe 15b prüft die Regel 10.3 von modellwahl; claude trägt an der Route noch keinen Anbieter
-# (OPEN M18), jeder andere Harness hat keinen Advisor. Darum besteht heute kein Paar, und jeder Start mit berater endet mit
-# modellwahl.paar_ungueltig. Das ist gewollt (fail closed). Die Fälle halten diesen Stand fest; ohne Kunde, damit Stufe 16a sie
+# bleibt alles wie bisher. Stufe 15b prüft die Regel 10.3 von modellwahl; claude hat den Anbieter
+# anthropic nur an einer Route, die ihren Schlüssel an api.anthropic.com bindet (M18); an jeder anderen Route und bei jedem anderen
+# Harness endet ein Start mit berater mit modellwahl.paar_ungueltig (fail closed). Die Fälle halten beides fest; ohne Kunde, damit Stufe 16a sie
 # nicht berührt (außer dem einen Fall mit modellklassen).
 HAIKU, OPUS, FABLE = "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"
 CLAUDE2 = dict(CLOUD, fassung=2, modell=HAIKU, kunde=None, effort=None, name=None)
@@ -2141,7 +2202,7 @@ def berater_fall(name, beschreibung, start, code=None, modellpaare=None, form=A,
 
 
 berater_fall("anfrage-15b-paar-erlaubt", "claude, Haiku arbeitet, Opus berät, Paar erlaubt: gesperrt, weil claude an der Route "
-             "keinen Anbieter trägt (OPEN M18; Grund anbieter_ohne_advisor)", dict(CLAUDE2, berater=OPUS), PAAR_UNGUELTIG,
+             "keinen Anbieter trägt (M18; Grund anbieter_ohne_advisor)", dict(CLAUDE2, berater=OPUS), PAAR_UNGUELTIG,
              modellpaare=[paar(HAIKU, OPUS)])
 berater_fall("anfrage-15b-advisor-nicht-belegt", "copilot hat keinen Advisor (Grund advisor_nicht_ja)",
              dict(COP2_OHNE_KUNDE, berater="claude-sonnet-5.5"), PAAR_UNGUELTIG,
@@ -2163,6 +2224,20 @@ berater_fall("anfrage-15b-berater-null", "berater null: wie ohne Schlüssel gül
              route_art="cloud")
 berater_fall("anfrage-13c-berater-ohne-modell", "copilot ohne Modell mit berater: start.berater_ohne_modell",
              mit(dict(COP2_OHNE_KUNDE, berater="claude-sonnet-5.5"), lambda o: o.pop("modell")), "start.berater_ohne_modell")
+# claude an einer Route mit dem Anbieter anthropic (M18)
+EINST_ANT = anthropic(EINSTELLUNGEN_2, "cloud-beispiel")
+PAAR_NICHT_ERLAUBT = "modellwahl.paar_nicht_erlaubt"
+berater_fall("anfrage-15b-anthropic-paar-erlaubt", "Route mit gebundenem Ziel api.anthropic.com, Haiku arbeitet, Opus berät, Paar "
+             "erlaubt: gültig", dict(CLAUDE2, berater=OPUS), modellpaare=[paar(HAIKU, OPUS)], route_art="cloud",
+             einstellungen=EINST_ANT)
+berater_fall("anfrage-15b-anthropic-paar-fehlt", "dieselbe Route ohne Paar des Admins: modellwahl.paar_nicht_erlaubt",
+             dict(CLAUDE2, berater=OPUS), PAAR_NICHT_ERLAUBT, modellpaare=[], einstellungen=EINST_ANT)
+berater_fall("anfrage-15b-anthropic-berater-niedriger", "dieselbe Route, Opus arbeitet, Haiku berät: gesperrt (Grund "
+             "berater_niedriger)", dict(CLAUDE2, modell=OPUS, berater=HAIKU), PAAR_UNGUELTIG, modellpaare=[paar(OPUS, HAIKU)],
+             einstellungen=EINST_ANT)
+berater_fall("anfrage-15b-anthropic-ohne-schluessel", "das Ziel api.anthropic.com ohne Schlüssel der Route gibt keinen Anbieter: "
+             "gesperrt (Grund anbieter_ohne_advisor)", dict(CLAUDE2, berater=OPUS), PAAR_UNGUELTIG, modellpaare=[paar(HAIKU, OPUS)],
+             einstellungen=anthropic(EINSTELLUNGEN_2, "cloud-beispiel", schluessel=False))
 # Gegenfälle zur Form
 berater_fall("anfrage-15b-berater-typ", "berater ist eine Zahl: start.typ_falsch", dict(CLAUDE2, berater=5), "start.typ_falsch")
 berater_fall("anfrage-15b-berater-form", "berater mit Leerzeichen: start.modell_form", dict(CLAUDE2, berater="claude opus"),
@@ -2175,9 +2250,13 @@ berater_fall("datei-15b-berater", "Startdatei mit berater: gesperrt; das Schreib
              datei(dict(CLAUDE2, fortsetzung_von=None, berater=OPUS)), PAAR_UNGUELTIG, form=D,
              modellpaare=[paar(HAIKU, OPUS)])
 AUFRUFE.append(("aufruf-15b-paar-erlaubt", "Startdatei mit berater und erlaubtem Paar: lauf sperrt vor dem Kind (Stufe 15b, "
-                "OPEN M18); der Berater wird nicht übergeben",
+                "M18, Route ohne api.anthropic.com); der Berater wird nicht übergeben",
                 {"start": datei(dict(CLAUDE2, fortsetzung_von=None, berater=OPUS))},
                 {"exit": 65, "stderr": "modellwahl.paar_ungueltig: Berater-Paar ungueltig", "suche_gestartet": False}))
+AUFRUFE.append(("aufruf-15b-anthropic-paar-fehlt", "claude an einer Route mit dem Anbieter anthropic: lauf liest noch keine Paare des "
+                "Admins (Katalogschlüssel modellpaare von regelebenen), also gesperrt vor dem Kind",
+                {"start": datei(dict(CLAUDE2, fortsetzung_von=None, berater=OPUS)), "einstellungen": EINST_ANT},
+                {"exit": 65, "stderr": "modellwahl.paar_nicht_erlaubt: Berater-Paar nicht erlaubt", "suche_gestartet": False}))
 AUFRUFE.append(("aufruf-15b-paar-nicht-erlaubt", "copilot mit berater: gesperrt vor dem Kind",
                 {"start": datei(dict(COP2_OHNE_KUNDE, fortsetzung_von=None, berater="claude-sonnet-5.5"), "s-3")},
                 {"exit": 65, "stderr": "modellwahl.paar_ungueltig: Berater-Paar ungueltig", "suche_gestartet": False}))
@@ -2276,127 +2355,227 @@ def stufe_16a():
     AUFRUFE[:] = aufrufe
 
 
-# Git-Ordner eines verknüpften Worktrees (Abschnitt „Git-Ordner eines verknüpften Worktrees“; Entscheid des Orchestrators,
-# 14.12.2026). Der Arbeitsordner ist der verknüpfte Worktree /srv/beispiel/projekt des nackten Git-Ordners /srv/beispiel/repo.git
-# (core.bare=true in dessen config.worktree); das Projekt verlangt das Ausfuhrtor (Schlüssel `ausfuhrtor` mit dem Hookordner GIT_HOOKORDNER); der Mensch arbeitet im Worktree
-# /srv/beispiel/mensch. Der Läufer von lauf baut diese Welt mit echtem git (Schritt 6g); die Bindungen im Einschluss prüfen
-# die Fälle in rust/crates/einschluss/tests/git_ordner.rs.
-GIT_ORDNER = "/srv/beispiel/repo.git"
-GIT_VERWALTUNG = GIT_ORDNER + "/worktrees/projekt"
-GIT_LAGE = {"art": "verknuepfter-worktree", "ordner": GIT_ORDNER, "name": "projekt", "zweig": "agent",
-            "remote": "origin", "ausfuhrtor": True, "bare": "config.worktree"}
-GIT_BINDUNGEN = [
-    ["--ro-bind", "/srv/beispiel/projekt/.git", "/srv/beispiel/projekt/.git"],
-    ["--bind", GIT_ORDNER, GIT_ORDNER],
-    ["--ro-bind", GIT_ORDNER + "/worktrees", GIT_ORDNER + "/worktrees"],
-    ["--bind", GIT_VERWALTUNG, GIT_VERWALTUNG],
-    ["--ro-bind", GIT_ORDNER + "/config", GIT_ORDNER + "/config"],
-    ["--ro-bind", GIT_ORDNER + "/hooks", GIT_ORDNER + "/hooks"],
-    ["--ro-bind", GIT_ORDNER + "/config.worktree", GIT_ORDNER + "/config.worktree"],
-    ["--ro-bind", GIT_ORDNER + "/info", GIT_ORDNER + "/info"],
-    ["--ro-bind", GIT_ORDNER + "/modules", GIT_ORDNER + "/modules"],
-    ["--ro-bind", GIT_VERWALTUNG + "/config.worktree", GIT_VERWALTUNG + "/config.worktree"],
-    ["--ro-bind", GIT_VERWALTUNG + "/commondir", GIT_VERWALTUNG + "/commondir"],
-    ["--ro-bind", GIT_VERWALTUNG + "/gitdir", GIT_VERWALTUNG + "/gitdir"],
-]
-GIT_KONFIG = {"extensions.worktreeConfig": "true", "branch.autoSetupMerge": "false", "push.default": "current",
-              "push.autoSetupRemote": "false", "branch.agent.remote": "origin", "branch.agent.merge": "refs/heads/agent",
-              "werkbank.projekt.zweig": "agent"}
-# Die festen Bytes von <v>/config.worktree: Hookpfad, gc ohne Ablauf der Reflogs, repack ohne update-server-info (Option A).
-GIT_CONFIG_WORKTREE = ("[core]\n\thooksPath = <hookordner>\n[gc]\n\treflogExpire = never\n\treflogExpireUnreachable = never\n"
-                       "[repack]\n\tupdateServerInfo = false\n")
+# Feld `git` der Startdatei (Abschnitt „Feld `git`“; Entscheid des Orchestrators, 15.12.2026): nur die Datei der Fassung 2 trägt es.
+GIT_ANGABEN = {"repo": "/srv/beispiel/person", "name": "agent-1", "grundzweig": "main"}
+GIT2 = dict(LOKAL, fassung=2, effort=None, name=None)
+ausstehend("datei-f2-git", D, "git mit Repo der Person, Name des Agenten und Grundzweig", dict(GIT2, git=GIT_ANGABEN), None,
+           einst=EINSTELLUNGEN_2)
+for _n, _was, _teil in [
+    ("zweig-tief", "Grundzweig mit Schrägstrich, Punkt und @", {"grundzweig": "feature/a.b@c"}),
+    ("name-lang", "Name mit 64 Zeichen", {"name": "a" * 64}),
+]:
+    ausstehend(f"datei-f2-git-{_n}", D, f"git: {_was}", dict(GIT2, git=dict(GIT_ANGABEN, **_teil)), None, einst=EINSTELLUNGEN_2)
+for _n, _was, _teil in [
+    ("name-gross", "Name mit Großbuchstabe", {"name": "Agent-1"}),
+    ("name-punkt", "Name mit Punkt", {"name": "agent.1"}),
+    ("name-strich", "Name beginnt mit einem Strich", {"name": "-agent"}),
+    ("name-65", "Name mit 65 Zeichen", {"name": "a" * 65}),
+    ("repo-relativ", "repo ist kein absoluter Pfad", {"repo": "person"}),
+    ("repo-eltern", "repo trägt ein Segment ..", {"repo": "/srv/beispiel/../person"}),
+    ("zweig-option", "Grundzweig beginnt mit einem Strich", {"grundzweig": "-b"}),
+    ("zweig-head", "Grundzweig ist HEAD", {"grundzweig": "HEAD"}),
+    ("zweig-lock", "ein Glied des Grundzweigs endet auf .lock", {"grundzweig": "a.lock/b"}),
+    ("zweig-reflog", "Grundzweig trägt @{", {"grundzweig": "main@{1}"}),
+    ("zweig-leer", "Grundzweig ist leer", {"grundzweig": ""}),
+]:
+    ausstehend(f"datei-f2-git-{_n}", D, f"git: {_was}", dict(GIT2, git=dict(GIT_ANGABEN, **_teil)), "start.git_form",
+               einst=EINSTELLUNGEN_2)
+for _n, _was, _git, _code in [
+    ("fremd", "unbekannter Schlüssel in git", dict(GIT_ANGABEN, anker="x"), "start.schluessel_unbekannt"),
+    ("fehlt", "git ohne grundzweig", {k: v for k, v in GIT_ANGABEN.items() if k != "grundzweig"}, "start.schluessel_fehlt"),
+    ("null", "git ist null; ohne Angaben fehlt der Schlüssel", None, "start.typ_falsch"),
+    ("zahl", "name ist eine Zahl", dict(GIT_ANGABEN, name=1), "start.typ_falsch"),
+]:
+    ausstehend(f"datei-f2-git-{_n}", D, _was, dict(GIT2, git=_git), _code, einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-git", A, "die Anfrage der Ansicht trägt git: nur der Dienst setzt es", dict(GIT2, git=GIT_ANGABEN),
+           "start.schluessel_unbekannt", einst=EINSTELLUNGEN_2)
+
+
+# Schritt 6g (Abschnitt „Eigener Git-Ordner des Agenten“; Entscheide des Orchestrators, 14.12.2026 und 15.12.2026). Die Person
+# arbeitet im Repo GIT_PERSON mit den Zweigen main und zwei; dessen config trägt, was einrichtung-umstellen setzt: core.hooksPath
+# und werkbank.agentenrefs, dazu eine Identität. Der Arbeitsordner /srv/beispiel/projekt ist leer, die Startdatei trägt git, und die
+# eigene Konfiguration den Schlüssel `ausfuhrtor` mit dem Hookordner GIT_HOOKORDNER. Der Läufer von lauf baut diese Welt mit
+# echtem git; den zweiten Start prüfen die Fälle in rust/crates/lauf/src/git_ordner/tests.rs, die Bindung im Einschluss die in
+# rust/crates/einschluss/tests/git_ordner.rs.
+GIT_PERSON = GIT_ANGABEN["repo"]
+GIT_OBJEKTE = GIT_PERSON + "/.git/objects"
+GIT_LAGE = {"person": GIT_PERSON, "ausfuhrtor": True}
+GIT_BINDUNGEN = [["--ro-bind", GIT_OBJEKTE, GIT_OBJEKTE]]
 GIT_HOOKORDNER = "/srv/beispiel/ausfuhrtor/hooks"
-GIT_EINRICHTUNG = "lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner " + GIT_HOOKORDNER
-GIT_NICHT_NACKT = "lauf.git_nicht_nackt: Git-Ordner nicht nackt\n" + GIT_EINRICHTUNG
 GIT_HOOKPFAD = "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar"
+GIT_UMSTELLEN = ("\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner " + GIT_HOOKORDNER + " --repo " + GIT_PERSON
+                 + " --hookpfad-setzen")
+# Die acht Variablen der Sitzung, in fester Reihenfolge.
+GIT_UMGEBUNG = [["GIT_CONFIG_COUNT", "3"], ["GIT_CONFIG_KEY_0", "core.hooksPath"], ["GIT_CONFIG_VALUE_0", GIT_HOOKORDNER],
+                ["GIT_CONFIG_KEY_1", "gc.auto"], ["GIT_CONFIG_VALUE_1", "0"],
+                ["GIT_CONFIG_KEY_2", "maintenance.auto"], ["GIT_CONFIG_VALUE_2", "false"],
+                ["GIT_ALLOW_PROTOCOL", "https:ssh"]]
+GIT_MENSCH = "lauf.mensch_hookpfad_fehlt: Repo der Person ohne Hookpfad\nlauf.git_hookpfad grund="
+GIT_ZUSTIMMUNG = "lauf.git_zustimmung_fehlt: Zustimmung zu refs/agenten fehlt\nlauf.git_zustimmung grund="
+GIT_AUFBAU = "lauf.git_aufbau: Repo des Agenten nicht einrichtbar\nlauf.git_aufbau grund="
+GIT_UNTERMODUL = ("lauf.git_untermodul: Repo mit Untermodulen\nlauf.git_untermodul grund=%s\n"
+                  "lauf.git_hinweis: Repos mit Untermodulen sind nicht moeglich")
+GIT_HARNESS_ORT = "lauf.harness_form_ungemessen: Paketform des Harness nicht gemessen\nlauf.harness_form: git-ort"
+GIT_ZEILENENDE = "lauf.git_zeilenende: Einstellung zum Zeilenende unbekannt\nlauf.git_zeilenende grund="
+# Nach dem Ende holt „Lauf starten“ die Arbeit; der aufzeichnende Einschluss des Läufers hat keine neuen Commits.
+GIT_LEER = "lauf.git_hinweis: keine neuen Commits des Agenten"
+GIT_START = {"exec": "pi", "eltern_ist_programm": True, "stderr": GIT_LEER, "git_umgebung": GIT_UMGEBUNG, "anker": True,
+             "bindungen_nach_arbeitsordner": GIT_BINDUNGEN}
 
 
-def git_lage(**aenderung):
-    return {"start": datei(mit(LOKAL, lambda o: o.update(arbeitsordner="/srv/beispiel/projekt")), "s-2"),
-            "einstellungen": EINSTELLUNGEN_2, "einschluss_variante": "a-starter", "git": dict(GIT_LAGE, **aenderung)}
+def git_nein(stderr):
+    return {"exit": 69, "stderr": stderr, "suche_gestartet": False, "arbeit": [], "anker": False}
+
+
+def git_lage(angaben=GIT_ANGABEN, **aenderung):
+    start = dict(GIT2, arbeitsordner="/srv/beispiel/projekt", fortsetzung_von=None)
+    if angaben is not None:
+        start["git"] = angaben
+    return {"start": datei(start, "s-2"), "einstellungen": EINSTELLUNGEN_2, "einschluss_variante": "a-starter",
+            "git": dict(GIT_LAGE, **aenderung)}
 
 
 AUFRUFE += [
-    ("aufruf-git-ordner-nur-lesend",
-     "verknüpfter Worktree eines nackten Git-Ordners mit Ausfuhrtor: die Beschreibung trägt git, und direkt nach dem Arbeitsordner "
-     "stehen die zwölf Bindungen des Git-Ordners; .git, worktrees, config, hooks, config.worktree beider Worktrees, info, modules, "
-     "commondir und gitdir nur lesend",
+    ("aufruf-git-klon",
+     "erster Start mit Ausfuhrtor: Anker beim Repo der Person, geteilter Klon des Grundzweigs im Arbeitsordner mit der Identität der "
+     "Person; die Beschreibung trägt git, und direkt nach dem Arbeitsordner steht nur die lesende Bindung der Objekte der Person",
      git_lage(),
-     {"exec": "pi", "eltern_ist_programm": True, "stderr": "",
-      "beschreibung": {"git": {"ordner": GIT_ORDNER, "name": "projekt"}},
-      "bindungen_nach_arbeitsordner": GIT_BINDUNGEN}),
-    ("aufruf-git-ordner-schreibbar-darueber",
-     "der gemeinsame Git-Ordner liegt im Arbeitsordner, also unter einem schreibbaren Ort: der Starter weist ab, kein Agent startet",
-     git_lage(ordner="/srv/beispiel/projekt/basis/.git"),
-     {"exit": 5, "stderr": STARTER_ZEILE + "\nlauf.einschluss_teil: 5 ueberlappt", "suche_gestartet": True}),
-    ("aufruf-git-konfig-gesetzt",
-     "vor dem Start: config.worktree des Worktrees mit festen Bytes (neue Datei, dann Umbenennen), die Schlüssel der Sitzung in "
-     "config, einrichtung-pruefen mit rc 0; danach der Start",
-     git_lage(),
-     {"exec": "pi", "eltern_ist_programm": True, "stderr": "",
-      "config_worktree": GIT_CONFIG_WORKTREE, "konfig": GIT_KONFIG, "einrichtung_pruefen": 0}),
+     dict(GIT_START, arbeit=[".git", "a"],
+          beschreibung={"git": {"objekte": GIT_OBJEKTE, "hookordner": GIT_HOOKORDNER, "ausgabe": None}},
+          agent_konfig={"user.name": "Ada L", "user.email": "ada@example.org", "remote.origin.url": GIT_PERSON + "/.git"})),
+    ("aufruf-git-klon-kopie",
+     "werkbank.agentenrefs = ohne-anker: volle Kopie ohne Anker und ohne Bindung am Repo der Person",
+     git_lage(konfig_dazu={"werkbank.agentenrefs": "ohne-anker"}),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": GIT_LEER, "git_umgebung": GIT_UMGEBUNG, "anker": False,
+      "arbeit": [".git", "a"], "ohne_git_bindungen": True}),
+    ("aufruf-git-person-im-heim",
+     "das Repo der Person liegt im Heim: der Agent startet, gebunden sind nur die Objekte der Person",
+     git_lage(dict(GIT_ANGABEN, repo="/heim/beispiel/person"), person="/heim/beispiel/person"),
+     dict(GIT_START, bindungen_nach_arbeitsordner=[["--ro-bind"] + ["/heim/beispiel/person/.git/objects"] * 2])),
+    ("aufruf-git-person-geheim",
+     "das Repo der Person liegt unter einem Geheimnis-Segment: der Starter weist ab, kein Agent startet",
+     git_lage(dict(GIT_ANGABEN, repo="/heim/beispiel/.ssh/person"), person="/heim/beispiel/.ssh/person"),
+     {"exit": 5, "stderr": STARTER_ZEILE + "\nlauf.einschluss_teil: 5 verboten", "suche_gestartet": True}),
+    ("aufruf-git-ohne-angaben",
+     "der Arbeitsordner liegt in einem Repo, aber die Startdatei trägt kein git: kein Agent startet",
+     git_lage(None, arbeit_dazu=".git"),
+     dict(git_nein(GIT_AUFBAU + "angaben"), arbeit=[".git"])),
+    ("aufruf-git-ohne-repo",
+     "weder git in der Startdatei noch ein .git am Arbeitsordner: der Lauf startet wie bisher, ohne Feld git (Gegenprobe)",
+     git_lage(None),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": "", "ohne_git_bindungen": True, "git_umgebung": [], "arbeit": [],
+      "anker": False}),
+    ("aufruf-git-grundzweig-fehlt",
+     "der Grundzweig besteht nicht bei der Person: kein Agent startet, nichts entsteht",
+     git_lage(dict(GIT_ANGABEN, grundzweig="fehlt")),
+     git_nein(GIT_AUFBAU + "grundzweig")),
+    ("aufruf-git-anker-ohne-eintrag",
+     "der Anker des Agenten besteht, aber der Agenteneintrag fehlt: kein Agent startet, der Anker bleibt",
+     git_lage(anker="main"),
+     dict(git_nein(GIT_AUFBAU + "teilweise"), anker=True)),
+    ("aufruf-git-arbeitsordner-voll",
+     "beim ersten Start liegt schon eine Datei im Arbeitsordner: kein Agent startet, die Datei bleibt",
+     git_lage(arbeit_dazu="fremd"),
+     dict(git_nein(GIT_AUFBAU + "teilweise"), arbeit=["fremd"])),
     ("aufruf-git-konfig-include",
-     "config des Repos trägt include.path: einrichtung-pruefen meldet et.hookpfad_falsch, kein Agent startet",
+     "config des Repos der Person trägt include.path: kein Agent startet",
      git_lage(konfig_dazu={"include.path": "/srv/beispiel/fremd.cfg"}),
-     {"exit": 69, "stderr": GIT_HOOKPFAD, "suche_gestartet": False}),
-    ("aufruf-git-bare-im-gemeinsamen-config",
-     "core.bare=true steht im gemeinsamen config statt in config.worktree: der Ordner gilt nicht als nackt, kein Agent startet",
-     git_lage(bare="config"),
-     {"exit": 69, "stderr": GIT_NICHT_NACKT, "suche_gestartet": False}),
-    ("aufruf-git-worktree-im-gemeinsamen-config",
-     "das gemeinsame config trägt core.worktree: es gibt einen Hauptworktree, kein Agent startet",
-     git_lage(konfig_dazu={"core.worktree": "/srv/beispiel/haupt"}),
-     {"exit": 69, "stderr": GIT_NICHT_NACKT, "suche_gestartet": False}),
-    ("aufruf-git-ohne-bare",
-     "config.worktree des Git-Ordners trägt kein core.bare: es gibt einen Hauptworktree, kein Agent startet",
-     git_lage(bare="fehlt"),
-     {"exit": 69, "stderr": GIT_NICHT_NACKT, "suche_gestartet": False}),
+     git_nein(GIT_HOOKPFAD + "\nlauf.git_hookpfad grund=include\nlauf.git_hinweis: include und includeIf aus der config des "
+              "Repos entfernen")),
     ("aufruf-git-ohne-schluessel",
-     "verknüpfter Worktree ohne den Schlüssel ausfuhrtor: alles wie bisher, kein Feld git, keine Bindung des Git-Ordners",
+     "die eigene Konfiguration trägt den Schlüssel ausfuhrtor nicht: alles wie bisher, kein Feld git, kein Klon, kein Anker",
      git_lage(ausfuhrtor=False),
-     {"exec": "pi", "eltern_ist_programm": True, "stderr": "", "ohne_git_bindungen": True}),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": "", "ohne_git_bindungen": True, "git_umgebung": [], "arbeit": [],
+      "anker": False}),
     ("aufruf-git-schluessel-kaputt",
      "der Hookordner des Schlüssels ausfuhrtor ist kein absoluter Pfad: kein Agent startet, nie still ohne Tor",
      git_lage(hookordner="ausfuhrtor/hooks"),
-     {"exit": 69, "stderr": GIT_HOOKPFAD, "suche_gestartet": False}),
+     git_nein(GIT_HOOKPFAD)),
     ("aufruf-git-umgebung-git-dir",
      "GIT_DIR in der Umgebung des Starts: kein Agent startet, nichts wird still entfernt",
      dict(git_lage(), umgebung={"GIT_DIR": "/srv/beispiel/anderswo.git"}),
-     {"exit": 69, "stderr": "lauf.git_umgebung: Git-Variable in der Umgebung gesetzt", "suche_gestartet": False}),
+     git_nein("lauf.git_umgebung: Git-Variable in der Umgebung gesetzt")),
     ("aufruf-git-umgebung-git-config-count",
      "GIT_CONFIG_COUNT in der Umgebung des Starts (jede Variable, die mit GIT_CONFIG beginnt): kein Agent startet",
      dict(git_lage(), umgebung={"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath",
                                 "GIT_CONFIG_VALUE_0": "/dev/null"}),
-     {"exit": 69, "stderr": "lauf.git_umgebung: Git-Variable in der Umgebung gesetzt", "suche_gestartet": False}),
+     git_nein("lauf.git_umgebung: Git-Variable in der Umgebung gesetzt")),
     ("aufruf-git-trace-erreicht-git-nicht",
      "GIT_TRACE steht nicht in der Liste und beendet den Start nicht; die git-Aufrufe von Lauf starten laufen mit geleerter "
      "Umgebung, also schreibt kein git die Spur",
      dict(git_lage(), umgebung={"GIT_TRACE": "/srv/beispiel/git-spur"}),
-     {"exec": "pi", "eltern_ist_programm": True, "stderr": "", "datei_fehlt": "/srv/beispiel/git-spur",
-      "bindungen_nach_arbeitsordner": GIT_BINDUNGEN}),
-    ("aufruf-git-zweig-gewechselt",
-     "die erste Einrichtung band den Worktree an einen anderen Zweig, als HEAD des Verwaltungsordners jetzt nennt: der Lauf "
-     "startet, eine Hinweiszeile nennt beide Zweige, keine Verfolgung wird gesetzt",
-     git_lage(konfig_dazu={"werkbank.projekt.zweig": "anders"}),
-     {"exec": "pi", "eltern_ist_programm": True,
-      "stderr": "lauf.git_zweig: anders, HEAD: agent, keine Verfolgung gesetzt",
-      "bindungen_nach_arbeitsordner": GIT_BINDUNGEN,
-      "konfig_fehlt": ["branch.agent.remote", "branch.agent.merge", "branch.anders.remote", "branch.anders.merge"]}),
-    ("aufruf-git-zweig-fremd",
-     "HEAD des Verwaltungsordners nennt main, den der Worktree des Menschen ausgecheckt hat: kein Agent startet, die Meldung "
-     "nennt den Zweig und den Worktree, keine Verfolgung wird gesetzt",
-     git_lage(kopf="main"),
-     {"exit": 69, "stderr": "lauf.git_zweig_fremd: Zweig im Worktree des Menschen ausgecheckt\nlauf.git_zweig: main\n"
-      "lauf.git_worktree: /srv/beispiel/mensch", "suche_gestartet": False,
-      "konfig_fehlt": ["branch.main.remote", "werkbank.projekt.zweig"]}),
+     dict(GIT_START, datei_fehlt="/srv/beispiel/git-spur")),
     ("aufruf-git-mensch-ohne-hookpfad",
-     "der Worktree des Menschen trägt kein core.hooksPath in seiner eigenen Konfiguration: kein Agent startet, die Meldung "
-     "nennt den Worktree und den Einrichtungsschritt in der vollen Form, die der Mensch unverändert ausführen kann; der "
-     "Worktree des Menschen bleibt unverändert",
-     git_lage(mensch_hookpfad=False),
-     {"exit": 69, "stderr": "lauf.mensch_hookpfad_fehlt: Worktree des Menschen ohne Hookpfad\nlauf.git_worktree: "
-      "/srv/beispiel/mensch\n" + GIT_EINRICHTUNG + " --repo /srv/beispiel/mensch --hookpfad-setzen",
-      "suche_gestartet": False}),
+     "die config des Repos der Person trägt kein core.hooksPath: kein Agent startet, die Meldung nennt den Einrichtungsschritt in "
+     "der vollen Form, die die Person unverändert ausführen kann; das Repo der Person bleibt unverändert",
+     git_lage(konfig_weg=["core.hooksPath"]),
+     dict(git_nein(GIT_MENSCH + "fehlt" + GIT_UMSTELLEN), konfig_fehlt=["core.hooksPath"])),
+    ("aufruf-git-mensch-hookpfad-fremd",
+     "core.hooksPath der Person zeigt auf einen anderen Ordner: kein Agent startet, der Wert bleibt",
+     git_lage(konfig_dazu={"core.hooksPath": "/srv/beispiel/fremd"}),
+     dict(git_nein(GIT_MENSCH + "falsch" + GIT_UMSTELLEN), konfig={"core.hooksPath": "/srv/beispiel/fremd"})),
+    ("aufruf-git-mensch-config-worktree-hookpfad",
+     "die config.worktree der Person trägt core.hooksPath, auch den richtigen Ordner: kein Agent startet",
+     git_lage(dateien_dazu={"config.worktree": "[core]\n\thooksPath = " + GIT_HOOKORDNER + "\n"}),
+     git_nein(GIT_MENSCH + "config_worktree\nlauf.git_hinweis: core.hooksPath aus config.worktree entfernen")),
+    ("aufruf-git-zustimmung-fehlt",
+     "werkbank.agentenrefs fehlt: kein Agent startet, die Meldung nennt den Einrichtungsschritt",
+     git_lage(konfig_weg=["werkbank.agentenrefs"]),
+     dict(git_nein(GIT_ZUSTIMMUNG + "fehlt" + GIT_UMSTELLEN), konfig_fehlt=["werkbank.agentenrefs"])),
+    ("aufruf-git-zustimmung-fremd",
+     "werkbank.agentenrefs trägt einen anderen Wert als erlaubt und ohne-anker: kein Agent startet",
+     git_lage(konfig_dazu={"werkbank.agentenrefs": "ja"}),
+     git_nein(GIT_ZUSTIMMUNG + "fremd" + GIT_UMSTELLEN)),
+    ("aufruf-git-config-schreibbar",
+     "Gruppe und andere dürfen die config des Repos der Person schreiben: kein Agent startet",
+     git_lage(konfig_modus="0666"),
+     git_nein(GIT_AUFBAU + "config_rechte" + GIT_UMSTELLEN)),
+    ("aufruf-git-geteilt",
+     "core.sharedRepository gibt einer Gruppe Schreibrechte: kein Agent startet",
+     git_lage(konfig_dazu={"core.sharedRepository": "group"}),
+     git_nein(GIT_AUFBAU + "geteilt\nlauf.git_hinweis: core.sharedRepository gibt einer Gruppe Schreibrechte")),
+    ("aufruf-git-alternates",
+     "objects/info/alternates der Person trägt eine Zeile, deren Ziel fehlt: kein Agent startet",
+     git_lage(dateien_dazu={"objects/info/alternates": "/srv/beispiel/fehlt/objects\n"}),
+     git_nein(GIT_AUFBAU + "alternates\nlauf.git_hinweis: Repos mit eigenen objects/info/alternates sind nicht moeglich")),
+    ("aufruf-git-alternates-leer",
+     "eine leere Datei objects/info/alternates zählt wie keine: der Lauf startet (Gegenprobe)",
+     git_lage(dateien_dazu={"objects/info/alternates": "\n"}),
+     GIT_START),
+    ("aufruf-git-untermodul-gitlink",
+     "der Grundzweig enthält einen Gitlink: kein Agent startet",
+     git_lage(im_baum="gitlink"),
+     git_nein(GIT_UNTERMODUL % "gitlink")),
+    ("aufruf-git-untermodul-gitmodules",
+     "der Grundzweig enthält .gitmodules: kein Agent startet",
+     git_lage(im_baum=".gitmodules"),
+     git_nein(GIT_UNTERMODUL % "gitmodules")),
+    ("aufruf-git-zeilenende-fremd",
+     "core.autocrlf trägt einen Wert, den git nicht kennt: kein Agent startet",
+     git_lage(konfig_dazu={"core.autocrlf": "ja"}),
+     git_nein(GIT_ZEILENENDE + "autocrlf")),
+    ("aufruf-git-zeilenende-gesetzt",
+     "core.autocrlf, core.eol und core.safecrlf in Schreibweisen, die git kennt: der Lauf startet, und der Klon trägt sie in der einen "
+     "Form (Gegenprobe)",
+     git_lage(konfig_dazu={"core.autocrlf": "On", "core.eol": "CRLF", "core.safecrlf": "warn"}),
+     dict(GIT_START, agent_konfig={"core.autocrlf": "true", "core.eol": "crlf", "core.safecrlf": "warn"})),
+    ("aufruf-git-harness-im-git-ordner",
+     "das Programm eines anderen Harness der Konfiguration liegt bei den Objekten der Person, die der Einschluss bindet: kein Agent startet, und weder Anker noch Klon entstehen",
+     git_lage(harness_dazu={"opencode": GIT_OBJEKTE + "/werkzeug/opencode"}),
+     git_nein(GIT_HARNESS_ORT)),
+    ("aufruf-git-harness-neben-git-ordner",
+     "Gegenprobe: dasselbe Programm liegt im Git-Ordner der Person neben den Objekten; der Einschluss bindet es nicht, und der Lauf startet",
+     git_lage(harness_dazu={"opencode": GIT_PERSON + "/.git/daneben/opencode"}),
+     GIT_START),
+    ("aufruf-git-harness-verweis-im-arbeitsordner",
+     "das Programm eines anderen Harness der Konfiguration ist ein Verweis im Arbeitsordner, sein Ziel liegt außerhalb: kein Agent "
+     "startet, denn der Agent könnte den Verweis für den nächsten Start umlenken",
+     git_lage(harness_dazu={"opencode": {"ort": "/srv/beispiel/projekt/werkzeug/opencode", "ziel": "/srv/beispiel/werkzeug/opencode"}}),
+     dict(git_nein(GIT_HARNESS_ORT), arbeit=["werkzeug"])),
+    ("aufruf-git-harness-verweis-daneben",
+     "Gegenprobe: derselbe Verweis mit demselben Ziel liegt außerhalb aller Orte von git, der Lauf startet wie bisher",
+     git_lage(harness_dazu={"opencode": {"ort": "/srv/beispiel/verweise/opencode", "ziel": "/srv/beispiel/werkzeug/opencode"}}),
+     GIT_START),
 ]
 
 

@@ -76,6 +76,11 @@ Die Punkte stehen in Abschnitt 21 Punkt 13 und in Abschnitt 21b. Dazu kommen sei
   alt: „Das eigene Konto ist `DOMAIN\name` aus der Umgebung, das System `windows`. Windows hat keine uid. Ein Fall, der den Platzhalter `@uid`
   erwartet, bleibt darum unter Windows rot; das ist ein Befund, keine Ausnahme der Liste.“ (die Umgebung gab in der ssh-Sitzung der VM
   `WORKGROUP\messung` statt `the maintainers-WIN11\messung`; Lauf 09.12.2026)
+- `SystemRoot` (Vertrag `dienst`, Abschnitt 21g): Der Prüfclient setzt `SystemRoot` in `lauf.env` und `kind.env` (`win_anpassung.systemroot_setzen`),
+  und das Kind meldet es. Die Erwartung der Windows-Kopie nennt es darum auch: `win_anpassung.erwartung_systemroot` nimmt in jede Zeile `ENV={…}`
+  den Eintrag `"SystemRoot"` mit dem Wert des Systems auf (dieselbe Quelle wie `systemroot_setzen`, Schlüssel sortiert wie beim Kind) und erhöht
+  jede Zeile `ANZAHL=<n>` um eins. Das betrifft genau 16 Erwartungen (14 mit `ENV=`, 2 mit `ANZAHL=`). Die Prüfung bleibt streng: Ein anderer Wert,
+  ein anderer Name oder ein fehlender Eintrag macht den Fall rot. Der Selbsttest prüft die Abbildung mit Gegenproben und die Liste der 16 Fälle.
 - `UnixSocket.bind` (`win_anpassung.py`): `ws2_32.bind` mit `SOCKADDR_UN` wie `connect`, Fehler über `_fehler` (die Adresse belegt ist
   `OSError` mit Code 10048). Die Fälle `di12_laufzeit_socketordner_verwaist` und `di12_nummer_laufzeit_belegt` binden und schließen
   einen Socket in einem Ordner vor dem Start; die Datei bleibt, niemand hört zu.
@@ -94,6 +99,10 @@ werden sie erst in der Windows-VM:
   kennt kein Halbschließen: `shutdown(SHUT_WR)` beendet die Pipe ganz. Eine fehlende Pipe heißt `FileNotFoundError`, eine volle
   `ConnectionRefusedError`, damit der Prüfclient bis zur Frist wiederholt wie beim Socket. `lokal_entfernt` fragt mit
   `WaitNamedPipeW`, ob die Pipe nach dem Ende des Dienstes weg ist (bis 3 s), statt die Datei zu suchen.
+- Ein Pipe-Name gilt unter Windows für den ganzen Rechner, der Socket nur im Ordner des Falls. Darum ersetzt der Prüfclient
+  `lokal.kanal` in der Startdatei durch einen Namen aus dem ersten Zeichen und seiner Prozessnummer (`lokal_setzen`, `lokal_name`),
+  und Verbinden, Belegen und Entfernen fragen nach diesem Namen. So stören sich parallele Bahnen nicht. Ein Name, den der Dienst
+  ablehnen muss (Fälle `dil11_lokal_gross` und `dil11_lokal_gleich`), bleibt, wie der Fall ihn schreibt. Die Falldateien bleiben gleich.
 - Der Fall `dil11_lokal_belegt` legt die Datei `fenster.sock` an. Sie hält unter Windows die Pipe nicht, darum hält der Prüfclient
   die Pipe selbst: `lokal_belegen` legt vor dem Start die erste Instanz desselben Namens an (`FILE_FLAG_FIRST_PIPE_INSTANCE`), der
   Dienst findet sie belegt und endet mit Exit 3. `lokal_freigeben` schließt sie nach der Messung des Endes. Ein Fall ohne den Eintrag

@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-index-kaputt
+B | 26.20.0 | index | node-index-20261216.json | bbd7e3d4ad20ce8106762f6da6191d13aed4979ec7b3c90e0e3e64f6d7a53c8b | https://nodejs.org/dist/index.json | - | 16.12.2026

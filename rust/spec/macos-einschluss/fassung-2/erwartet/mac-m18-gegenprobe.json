@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "der Pfad hat 147 Byte; der Start endet mit 69 lauf.suche_fehlt; der Test wird rot",
+ "messwerte": [
+  "Länge",
+  "Exitcode"
+ ]
+}

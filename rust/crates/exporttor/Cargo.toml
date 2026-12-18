@@ -41,8 +41,11 @@ regex = "1"
 unicode-normalization = "0.1.26"
 formate = { path = "../formate" }
 
+# winsys (path, workspace crate): the access check of the person and its app container for the rights of the hook folder
+#   under Windows (contract 13.4; `src/sys/windows.rs`), and the SID of the account. No new package.
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
+winsys = { path = "../winsys" }
 
 [lints]
 workspace = true

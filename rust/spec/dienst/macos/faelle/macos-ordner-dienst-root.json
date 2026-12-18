@@ -1,0 +1,62 @@
+{
+ "beschreibung": "Ordner des Dienstes gehoert root",
+ "eintraege": {
+  "/Library/Werkbank/etc": {
+   "gid": 0,
+   "modus": "0755",
+   "typ": "ordner",
+   "uid": 0
+  },
+  "/Library/Werkbank/etc/dienst-501.json": {
+   "gid": 0,
+   "modus": "0644",
+   "typ": "datei",
+   "uid": 0
+  },
+  "/Library/Werkbank/etc/halter.json": {
+   "gid": 0,
+   "modus": "0644",
+   "typ": "datei",
+   "uid": 0
+  },
+  "/private/var/db/werkbank": {
+   "gid": 0,
+   "modus": "0755",
+   "typ": "ordner",
+   "uid": 0
+  },
+  "/private/var/db/werkbank/dienst": {
+   "gid": 0,
+   "modus": "0755",
+   "typ": "ordner",
+   "uid": 0
+  },
+  "/private/var/db/werkbank/dienst/501": {
+   "gid": 0,
+   "modus": "0700",
+   "typ": "ordner",
+   "uid": 0
+  },
+  "/private/var/db/werkbank/halter": {
+   "gid": 499,
+   "modus": "0700",
+   "typ": "ordner",
+   "uid": 499
+  },
+  "/private/var/db/werkbank/halter-socket": {
+   "gid": 498,
+   "modus": "0750",
+   "typ": "ordner",
+   "uid": 499
+  }
+ },
+ "form": "ordner",
+ "halter_uid": 499,
+ "konten": {
+  "p1": {
+   "gid": 20,
+   "uid": 501
+  }
+ },
+ "nutzer_gid": 498
+}

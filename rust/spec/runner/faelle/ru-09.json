@@ -1,0 +1,25 @@
+{
+ "fall": "RU-09",
+ "titel": "Kennung schon gesehen",
+ "lage": {
+  "uhr_ms": 1765843201000,
+  "kopplung": {
+   "person": "ps_0123456789abcdef0123456789abcdef",
+   "geraet": "0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b",
+   "server_schluessel": "g6Who/b7n1QjODOgbEf0AyY6DyRS8i5sAUa0+uFH8Zs="
+  },
+  "gesehen": [
+   "vg-1765843200000-7"
+  ],
+  "dienst": "verbunden",
+  "dienst_antwort": {
+   "gestartet": "s-1"
+  }
+ },
+ "nachricht": "{\"ablauf_ms\":1765843260000,\"art\":\"vergabe\",\"ausgestellt_ms\":1765843200000,\"fassung\":1,\"geraet\":\"0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b\",\"person\":\"ps_0123456789abcdef0123456789abcdef\",\"signatur\":\"q9eDrFtFFVFbmk2527hAFGzazGvsYsE/J6A9av8kYXaq8fs2+FinAV/y6h3wMK7hnPUyM3fAUkoLnvOM94mQDg==\",\"start\":{\"arbeitsordner\":\"/srv/beispiel/projekt\",\"fassung\":1,\"harness\":\"pi\",\"kunde\":null,\"modell\":\"qwen3:8b\",\"route\":\"lokal-intern\"},\"vergabe\":\"vg-1765843200000-7\"}",
+ "erwartet": {
+  "code": "runner.vergabe_doppelt",
+  "starten": null,
+  "ausgang": null
+ }
+}

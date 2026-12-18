@@ -1,0 +1,70 @@
+{
+ "beschreibung": "senken: true setzt die eigene Klasse unter dem Ist-Stand; Kunden nur die des Eintrags.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "themen/offen/a.md",
+   "sha256": "58e359e4fa849f9722ec14628016fcce47067c439b092828ec6cc1c661c2bd69"
+  },
+  {
+   "kopf": null,
+   "rel": "themen/offen/tief/b.md",
+   "sha256": "48a28269ebb036381520c86005c7ea6d568be4df6a74fad2d21f58eb0fd264c9"
+  }
+ ],
+ "form": "rechnen",
+ "ist": {
+  "folder_default": {
+   "class": "INTERNAL"
+  },
+  "folders": {
+   "themen/offen": {
+    "class": "INTERNAL",
+    "customers": [
+     "k-rad"
+    ]
+   },
+   "themen/offen/tief": {
+    "class": "CONFIDENTIAL"
+   }
+  }
+ },
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "themen/offen": {
+    "klasse": "oeffentlich",
+    "senken": true
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U6",
+  "U5"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

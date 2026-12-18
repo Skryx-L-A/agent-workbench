@@ -1,0 +1,20 @@
+{
+ "fall": "rueckspiel-ohne-manifest",
+ "anforderung": [
+  "A140"
+ ],
+ "ebene": "fall",
+ "beschreibung": "Dateien liegen, manifest.json fehlt: nicht fertig, nichts übernehmen.",
+ "dienst": "stelle",
+ "dateien_b64": {
+  "personenbezug/schluessel.json": "eyJmYXNzdW5nIjoxLCJzY2hsdWVzc2VsIjpbXX0K",
+  "personenbezug/zuordnung.json": "eyJmYXNzdW5nIjoxLCJwZXJzb25lbiI6e319Cg=="
+ },
+ "manifest": null,
+ "liste": "richtig",
+ "erwartet": {
+  "code": null,
+  "uebernommen": [],
+  "ordner_danach": "unveraendert"
+ }
+}

@@ -266,6 +266,7 @@ class Lauf:
         self.mit = mitschnitte
         self.zaehlen = {a: bool(k["modell"][a].get("zaehlen", True)) for a in ("cloud", "lokal")}
         self.art_von = {}
+        self.harness_von = {}  # Sitzung -> Harness, wenn ein Schritt ihn gegen die Konfiguration wechselt (`sitzung_starten(harness=...)`, E7)
         self.klasse_hoch = k["klassen"][-1]
         self.starts = 0  # angenommene Starts von Harnesses mit `zaehlt_als_start`
         self.max_starts = k.get("probelauf", {}).get("max_starts")
@@ -393,19 +394,27 @@ class Lauf:
             self.starts += 1
         return code, antw, t0
 
-    def start_dict(self, art):
+    def start_dict(self, art, harness=None):
         v = dict(self.k["start"][art])
         v["route"] = self.k["routen"][art]
+        if harness:
+            v["harness"] = harness
         return dict({"fassung": 1}, **v)
 
-    def sitzung_starten(self, art, frist_s=None):
-        start = self.start_dict(art)
+    def harness_der(self, sid):
+        """Der Harness der Sitzung: der gewechselte (`harness_von`), sonst der der Konfiguration fuer ihre Route."""
+        return self.harness_von.get(sid) or self.start_dict(self.art_von.get(sid, "cloud"))["harness"]
+
+    def sitzung_starten(self, art, frist_s=None, harness=None):
+        start = self.start_dict(art, harness)
         h = self.k["harness"][start["harness"]]
         m = messen.start_bis_eingabefeld(self, start, h["eingabefeld_muster"], frist_s or float(self.k["bruecke"].get("frist_s", 10)),
                                          vertrauen=h.get("vertrauensfrage_muster"), ohne_anmeldung=h.get("ohne_anmeldung_muster"))
         if m["sitzung"]:
             self.sitzungen.append(m["sitzung"])
             self.art_von[m["sitzung"]] = art
+            if harness:
+                self.harness_von[m["sitzung"]] = harness
             self.eingabefeld[m["sitzung"]] = m["t1"] is not None
             if m["t1"] is None:
                 try:
@@ -457,7 +466,7 @@ class Lauf:
         Merkmal des Harness dieser Sitzung. Wahr merkt sich die Sitzung; sonst liest es den Zustand der Sitzung nach."""
         try:
             r = self.b.raster(sid)
-            muster = self.k["harness"][self.start_dict(self.art_von.get(sid, "cloud"))["harness"]]["eingabefeld_muster"]
+            muster = self.k["harness"][self.harness_der(sid)]["eingabefeld_muster"]
             ok = isinstance(r, dict) and messen.ist_eingabefeld(r.get("zeilen", []), muster)
         except Exception:
             ok = False
@@ -501,7 +510,7 @@ class Lauf:
     def _arbeit_muster(self, sid):
         """Muster der Arbeitsanzeige des Harness dieser Sitzung (`harness.<h>.arbeit_muster`), sonst None."""
         try:
-            return self.k["harness"][self.start_dict(self.art_von.get(sid, "cloud"))["harness"]].get("arbeit_muster")
+            return self.k["harness"][self.harness_der(sid)].get("arbeit_muster")
         except Exception:
             return None
 

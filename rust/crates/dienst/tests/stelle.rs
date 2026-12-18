@@ -27,6 +27,8 @@ type Gesehen = Arc<Mutex<Vec<(Instant, Value)>>>;
 const MF: &str = "mf-1795179540000-1";
 /// A second open request of `s-1` (the local way refuses it with a reason).
 const MF2: &str = "mf-1795179540000-3";
+/// A third open request, without a session (`brain_mensch`, contract `stelle` 4.3): no core takes it, the others stay.
+const MF_OHNE: &str = "mf-1795179540000-4";
 /// The pseudonym that `lauf.stelle.nachweis` gives the own account.
 const PS: &str = "ps_0123456789abcdef0123456789abcdef";
 /// The key of the proof in the file `lauf.stelle.nachweis.schluessel`.
@@ -77,7 +79,7 @@ fn wanduhr_ms() -> i64 {
     i64::try_from(ms).expect("ms")
 }
 
-/// The stand-in of the point: `mcp.offene` names two open requests of `s-1` with ten minutes left; `mcp.entscheiden` is answered
+/// The stand-in of the point: `mcp.offene` names two open requests of `s-1` with ten minutes left and one without a session; `mcp.entscheiden` is answered
 /// with `erteilt` for `erteilen` and `abgelehnt` for `ablehnen`. Records every frame. On `stelle-kern` it answers `sitzung.starten`
 /// with `gestartet` (Nachtrag 28.11.2026, stage 2: every start with `lauf.stelle` waits for that answer).
 fn attrappe(ordner: &Path) -> Gesehen {
@@ -122,6 +124,11 @@ fn attrappe_auf(ordner: &Path, kanal: &str, gesehen: &Gesehen) {
                 json!({"anfrage": anfrage, "server": "tickets", "sitzung": "s-1", "werkzeug": "update", "vorschau": "v",
                        "vorschau_sha256": null, "digest": "d0".repeat(32), "frist_bis_ms": wanduhr_ms() + 600_000})
             };
+            let ohne_sitzung = || {
+                let mut e = offen(MF_OHNE);
+                e["sitzung"] = Value::Null;
+                e
+            };
             let eingabe = &rahmen["eingabe"];
             let antwort = match rahmen["vorgang"].as_str() {
                 Some("sitzung.starten") if kern => {
@@ -133,7 +140,7 @@ fn attrappe_auf(ordner: &Path, kanal: &str, gesehen: &Gesehen) {
                 }
                 _ if kern => continue,
                 Some("mcp.offene") => {
-                    json!({"ok": true, "ergebnis": "offene", "offene": [offen(MF), offen(MF2)]})
+                    json!({"ok": true, "ergebnis": "offene", "offene": [ohne_sitzung(), offen(MF), offen(MF2)]})
                 }
                 Some("mcp.entscheiden") if eingabe["entscheidung"] == "ablehnen" => {
                     json!({"ok": true, "ergebnis": "abgelehnt", "anfrage": eingabe["anfrage"]})
@@ -397,6 +404,12 @@ fn ablehnung_mit_grund(l: &mut Lokal, p: &mut Probe, gesehen: &Gesehen) {
             .any(|m| m["art"] == "Anfrage" && m["id"] == MF2)),
         "the second request comes"
     );
+    // the request without a session sat first in the same list: the list was read, but no core and no viewer got that request
+    assert!(
+        p.nachrichten.iter().all(|m| m["id"] != MF_OHNE),
+        "{:?}",
+        p.nachrichten
+    );
     let n = p.nachrichten.len();
     l.ereignis(&json!({"art": "Freigabe", "anfragen": [MF2], "entscheidung": "ablehnen", "begruendung": "zu breit"}));
     assert!(
@@ -452,6 +465,8 @@ fn die_freigabe_des_lokalen_wegs_traegt_den_nachweis_des_dienstes() {
             json!({"anfragen": ["mf-1795179540000-2"]}),
             "anfrage_unbekannt",
         ),
+        // a request without a session is no request of this service (DI-L6 point 3)
+        (json!({"anfragen": [MF_OHNE]}), "anfrage_unbekannt"),
     ] {
         assert_eq!(
             l.antwort(&freigabe(zusatz.clone())),

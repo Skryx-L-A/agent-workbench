@@ -11,7 +11,7 @@
     "ebene": "firma",
     "ergebnis": "abgelehnt",
     "handelnd": "ps_00000000000000000000000000000b01",
-    "neu": "e1ea28850a789aafdc733b06588cf933ddfd66ece9658835042fa0104268a968",
+    "neu": "70c7725a36eec758a3bf71d9e71811d116654b1b4cbe868af63eeeadb765ebf9",
     "pflicht": null,
     "ziel": null,
     "zweiter": null
@@ -221,6 +221,18 @@
       "aenderbar": true,
       "grund": null
      },
+     "modellwahl.stufen": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "modellwahl.nach_preis": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
      "optionen.ki_kennzeichnung": {
       "wert": {},
       "herkunft": "firma",
@@ -247,6 +259,12 @@
      },
      "export_tor.entwurf_sperrt": {
       "wert": true,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "protokoll.aufbewahrung_tage": {
+      "wert": 365,
       "herkunft": "firma",
       "aenderbar": true,
       "grund": null

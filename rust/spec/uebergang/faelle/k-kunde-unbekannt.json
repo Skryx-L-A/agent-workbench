@@ -1,0 +1,44 @@
+{
+ "beschreibung": "Ein Eintrag nennt einen Kunden, den die Einstellungen nicht kennen.",
+ "form": "klassendatei",
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "a": {
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-zelt"
+    ]
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U1",
+  "U4"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

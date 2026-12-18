@@ -13,6 +13,7 @@ use rustix::fs::{FileType, Mode, RawMode};
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
+use super::braind::{Dienst, Peermessung};
 use super::kern::{LEERLAUF, Platz, Sitzung, probelauf_starten, vor_dem_kanal};
 use super::konfig::{Konfig, Vektoren};
 use super::loeschen::{Eigene, Ordner};
@@ -260,6 +261,10 @@ pub fn starten<O: Write, E: Write>(konfig: Konfig, out: &mut O, err: &mut E) -> 
         Vektoren::Datenbanken(dbs) => Server::start_dbs(konfig.vault, dbs),
     }
     .with_embedder(konfig.embedder);
+    let dienst = konfig.dienst.then_some(Dienst {
+        kunde: konfig.kunde,
+        vorgabestufe: einst.vorgabestufe,
+    });
     let sitzung = Arc::new(Sitzung {
         server: Mutex::new(server),
         tor: Tor::new(einst.vorgabe, konfig.route.clone()),
@@ -268,6 +273,7 @@ pub fn starten<O: Write, E: Write>(konfig: Konfig, out: &mut O, err: &mut E) -> 
         protokoll: konfig.protokoll,
         zaehlung,
         peer: Peerpruefung::eigene(),
+        dienst,
     });
     // The starter may start the harness only after this line. A closed pipe leaves nobody to tell.
     let _ = out.write_all(BEREIT).and_then(|()| out.flush());
@@ -317,21 +323,31 @@ impl Annahmefehler {
     }
 }
 
-/// One connection with the idle time of [`LEERLAUF`].
+/// One connection with the idle time of [`LEERLAUF`] and the measurement of the peer of this program.
 fn verbindung(strom: UnixStream, sitzung: &Sitzung) {
-    verbindung_mit(strom, sitzung, LEERLAUF);
+    verbindung_mit(strom, sitzung, LEERLAUF, &Peermessung::eigene());
 }
 
 /// One connection: the answers come in the order of the requests; the end of the connection ends nothing else. `leerlauf` is
 /// the idle time (the seam of the tests): the read timeout counts per `read` from the last received byte, so a line sent in
 /// pieces keeps the connection alive, and it runs only while the process waits for a byte, never while it answers. A read
 /// that times out ends the loop like the end of the input: the connection is dropped, nothing is written or logged.
-fn verbindung_mit(strom: UnixStream, sitzung: &Sitzung, leerlauf: Duration) {
+///
+/// In the service mode the peer is measured once, after the check of the euid and before the first byte, with `messung`
+/// (addendum "Anfrage des Dienstes", section 4); the result holds for the whole connection. Only the peer `braind` gets the
+/// fields; any other gets the answers of contract 4 and no further line.
+pub(super) fn verbindung_mit(
+    strom: UnixStream,
+    sitzung: &Sitzung,
+    leerlauf: Duration,
+    messung: &Peermessung,
+) {
     // Before the first read and the first write: a peer that is not ours gets no byte, and the connection ends.
     if let Some(grund) = sitzung.peer.abweisen(&strom) {
         sitzung.abgewiesen(grund);
         return;
     }
+    let braind = sitzung.dienst.is_some() && messung.ist_braind(&strom);
     // Fail closed: a connection without an idle time could hold its place for ever. The option is set on the socket, so the
     // clone below shares it.
     if strom.set_read_timeout(Some(leerlauf)).is_err() {
@@ -343,7 +359,7 @@ fn verbindung_mit(strom: UnixStream, sitzung: &Sitzung, leerlauf: Duration) {
     let mut leser = BufReader::new(lesestrom);
     let mut schreiber = strom;
     while let Ok(Some(zeile)) = next_line(&mut leser) {
-        let bytes = sitzung.antworten(&zeile);
+        let bytes = sitzung.antworten_fuer(&zeile, braind);
         if schreiber.write_all(&bytes).is_err() {
             break;
         }
@@ -438,6 +454,7 @@ mod tests {
             protokoll: ordner.join("protokoll"),
             zaehlung: None,
             peer,
+            dienst: None,
         }
     }
 
@@ -518,6 +535,9 @@ mod tests {
 
     /// The idle time of the tests through the seam: short, but far above the pauses the tests make.
     const KURZ: Duration = Duration::from_millis(400);
+    /// The idle time of the test whose second line must come after the first idle time and before the second: a quarter of it
+    /// is the margin against a late wake-up of the test thread; with [`KURZ`] the margin was only 100 ms.
+    const LANG: Duration = Duration::from_secs(2);
 
     /// A connection of the tests in its own thread: the end of `verbindung_mit` and the client side.
     fn leerlauf_verbindung(
@@ -531,7 +551,7 @@ mod tests {
             .expect("timeout");
         let sitzung = Arc::clone(sitzung);
         let faden = thread::spawn(move || {
-            verbindung_mit(server, &sitzung, frist);
+            verbindung_mit(server, &sitzung, frist, &Peermessung::eigene());
             Instant::now()
         });
         (client, faden)
@@ -565,15 +585,15 @@ mod tests {
         use std::io::Read;
         let ordner = ordner("leerlauf-antwort");
         let sitzung = Arc::new(sitzung_fuer(&ordner, Peerpruefung::eigene()));
-        let (mut client, faden) = leerlauf_verbindung(&sitzung, KURZ);
-        thread::sleep(KURZ / 2);
+        let (mut client, faden) = leerlauf_verbindung(&sitzung, LANG);
+        thread::sleep(LANG / 2);
         client.write_all(PING.as_bytes()).expect("request");
         let mut antwort = [0_u8; 32];
         let n = client.read(&mut antwort).expect("answer");
         let gesendet = Instant::now();
         assert_eq!(&antwort[..n], b"{\"ok\":true}\n");
         // Past the first idle time after the connect, before the second after the line: still open.
-        thread::sleep(KURZ * 3 / 4);
+        thread::sleep(LANG * 3 / 4);
         client.write_all(PING.as_bytes()).expect("second request");
         let n = client.read(&mut antwort).expect("second answer");
         assert_eq!(&antwort[..n], b"{\"ok\":true}\n");
@@ -582,7 +602,7 @@ mod tests {
         let ende = faden.join().expect("thread");
         assert!(rest.is_empty(), "no byte at the end");
         assert!(
-            ende - gesendet >= KURZ,
+            ende - gesendet >= LANG,
             "the time counted from the last line"
         );
         let _ = fs::remove_dir_all(&ordner);
@@ -906,6 +926,8 @@ mod tests {
                 zaehlung: ordner.join("zaehl/zaehlung.json"),
             }),
             paket_sid: None,
+            dienst: false,
+            kunde: None,
         }
     }
 

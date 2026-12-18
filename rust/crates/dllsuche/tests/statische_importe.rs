@@ -10,7 +10,9 @@
 //! of this crate.
 //!
 //! - Part (a) reads every `#[link(name = "...")]` of the shipped crates (`bin:<crate>:` of the Windows list) and of their path
-//!   dependencies. It runs on every system. It does not see the imports of `std` or of foreign crates; the libraries of the
+//!   dependencies that a Windows build compiles: a module behind a `cfg` that never holds under Windows, a file below it,
+//!   a file with such a `#![cfg]`, and a `#[link]` with such a `cfg` beside it do not count; a file that no `mod` loads and a
+//!   `cfg` that depends on a feature count (decision of the orchestrator, 17.12.2026). It runs on every system. It does not see the imports of `std` or of foreign crates; the libraries of the
 //!   window (`opengl32.dll`, `dwmapi.dll` and others from winit, glutin, accesskit and windows-sys) come into the list from the
 //!   measured import table, not from part (a).
 //! - Part (b) reads the import tables (normal and delayed) of every shipped `.exe` of the Windows list in the folder
@@ -29,7 +31,7 @@
 //! until the attrappe block shows its proof.
 #![allow(clippy::print_stderr, clippy::print_stdout)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -250,20 +252,417 @@ fn pfad_abhaengigkeiten(cargo_toml: &str) -> Vec<String> {
     aus
 }
 
-/// Every `#[link(name = "<x>"` of a source text, as `<x>.dll` in lower case. Whitespace does not count.
-fn link_namen(text: &str) -> BTreeSet<String> {
-    let k: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    k.split("#[link(name=\"")
-        .skip(1)
-        .filter_map(|rest| rest.split('"').next())
-        .map(|n| {
-            let n = n.to_ascii_lowercase();
-            if Path::new(&n).extension().is_some_and(|x| x == "dll") {
-                n
-            } else {
-                format!("{n}.dll")
+/// The tokens of a source text without comments: identifiers and numbers, string literals (with their quotes), char
+/// literals and single punctuation characters. Enough for attributes and `mod` declarations, not a Rust lexer.
+fn zeichen(text: &str) -> Vec<String> {
+    let z: Vec<char> = text.chars().collect();
+    let mut aus = Vec::new();
+    let mut i = 0;
+    while i < z.len() {
+        let c = z[i];
+        if c.is_whitespace() {
+            i += 1;
+        } else if c == '/' && z.get(i + 1) == Some(&'/') {
+            while i < z.len() && z[i] != '\n' {
+                i += 1;
             }
+        } else if c == '/' && z.get(i + 1) == Some(&'*') {
+            let mut tiefe = 0usize;
+            while i < z.len() {
+                if z[i] == '/' && z.get(i + 1) == Some(&'*') {
+                    tiefe += 1;
+                    i += 2;
+                } else if z[i] == '*' && z.get(i + 1) == Some(&'/') {
+                    tiefe -= 1;
+                    i += 2;
+                    if tiefe == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        } else if c == '"' {
+            let start = i;
+            i += 1;
+            while i < z.len() && z[i] != '"' {
+                i += if z[i] == '\\' { 2 } else { 1 };
+            }
+            i += 1;
+            aus.push(z[start..i.min(z.len())].iter().collect());
+        } else if c == '\'' {
+            // a char literal ('a', '"', '\n'); otherwise a lifetime, which stays a single character
+            let ende = if z.get(i + 1) == Some(&'\\') {
+                (i + 2..z.len()).find(|&j| z[j] == '\'')
+            } else if z.get(i + 2) == Some(&'\'') {
+                Some(i + 2)
+            } else {
+                None
+            };
+            let ende = ende.unwrap_or(i);
+            aus.push(z[i..=ende].iter().collect());
+            i = ende + 1;
+        } else if c.is_alphanumeric() || c == '_' {
+            let start = i;
+            while i < z.len() && (z[i].is_alphanumeric() || z[i] == '_') {
+                i += 1;
+            }
+            let wort: String = z[start..i].iter().collect();
+            // a raw string: r"...", r#"..."#, br"..."
+            let roh = (wort == "r" || wort == "br") && matches!(z.get(i), Some('"' | '#'));
+            if roh {
+                let mut zaun = 0;
+                while z.get(i) == Some(&'#') {
+                    zaun += 1;
+                    i += 1;
+                }
+                if z.get(i) == Some(&'"') {
+                    let schluss: String = std::iter::once('"')
+                        .chain(std::iter::repeat_n('#', zaun))
+                        .collect();
+                    let rest: String = z[i + 1..].iter().collect();
+                    let laenge = rest
+                        .find(&schluss)
+                        .map_or(rest.len(), |p| p + schluss.len());
+                    let inhalt: String = rest.chars().take(laenge).collect();
+                    i += 1 + inhalt.chars().count();
+                    aus.push(format!("r\"{inhalt}"));
+                    continue;
+                }
+                aus.push(wort);
+                for _ in 0..zaun {
+                    aus.push("#".to_owned());
+                }
+                continue;
+            }
+            aus.push(wort);
+        } else {
+            aus.push(c.to_string());
+            i += 1;
+        }
+    }
+    aus
+}
+
+/// The index after the bracket that closes the one at `t[i]` (`(` or `[`).
+fn schliesst(t: &[String], i: usize) -> usize {
+    let (auf, zu) = if t[i] == "(" { ("(", ")") } else { ("[", "]") };
+    let mut tiefe = 0usize;
+    for (j, s) in t.iter().enumerate().skip(i) {
+        if s == auf {
+            tiefe += 1;
+        } else if s == zu {
+            tiefe -= 1;
+            if tiefe == 0 {
+                return j + 1;
+            }
+        }
+    }
+    t.len()
+}
+
+/// A `cfg` predicate at `t[i..]` for a Windows target, and the index after it: `Some(false)` only if it can never hold
+/// under Windows, `Some(true)` if it always holds there, `None` if it depends on something else (a feature, `test`).
+fn cfg_unter_windows(t: &[String], i: usize) -> (Option<bool>, usize) {
+    let Some(name) = t.get(i) else {
+        return (None, i);
+    };
+    if t.get(i + 1).is_some_and(|s| s == "=") {
+        let wert = t.get(i + 2).map_or("", |s| s.trim_matches('"'));
+        let urteil = match name.as_str() {
+            "target_os" | "target_family" => Some(wert == "windows"),
+            "target_vendor" if wert == "apple" => Some(false),
+            _ => None,
+        };
+        return (urteil, i + 3);
+    }
+    if t.get(i + 1).is_some_and(|s| s == "(") {
+        let ende = schliesst(t, i + 1);
+        let mut werte = Vec::new();
+        let mut j = i + 2;
+        while j + 1 < ende {
+            let (w, weiter) = cfg_unter_windows(t, j);
+            werte.push(w);
+            j = weiter;
+            if t.get(j).is_some_and(|s| s == ",") {
+                j += 1;
+            }
+        }
+        let urteil = match name.as_str() {
+            "not" => werte.first().copied().flatten().map(|w| !w),
+            "all" if werte.contains(&Some(false)) => Some(false),
+            "all" if werte.iter().all(|w| *w == Some(true)) => Some(true),
+            "any" if werte.contains(&Some(true)) => Some(true),
+            "any" if werte.iter().all(|w| *w == Some(false)) => Some(false),
+            _ => None,
+        };
+        return (urteil, ende);
+    }
+    let urteil = match name.as_str() {
+        "windows" => Some(true),
+        "unix" => Some(false),
+        _ => None,
+    };
+    (urteil, i + 1)
+}
+
+/// Whether the attribute `t[i..ende]` (the tokens inside `#[` and `]`) is a `cfg` that can never hold under Windows.
+fn cfg_nie_windows(t: &[String], i: usize) -> bool {
+    t.get(i).is_some_and(|s| s == "cfg")
+        && t.get(i + 1).is_some_and(|s| s == "(")
+        && cfg_unter_windows(t, i + 2).0 == Some(false)
+}
+
+/// The index of the bracket that opens the one at `t[zu]` (`)` or `]`).
+fn oeffnet(t: &[String], zu: usize) -> Option<usize> {
+    let (auf, schluss) = if t[zu] == ")" { ("(", ")") } else { ("[", "]") };
+    let mut tiefe = 0usize;
+    for k in (0..=zu).rev() {
+        if t[k] == schluss {
+            tiefe += 1;
+        } else if t[k] == auf {
+            tiefe -= 1;
+            if tiefe == 0 {
+                return Some(k);
+            }
+        }
+    }
+    None
+}
+
+/// The outer attributes right before `t[ende]`: the index of the first token inside each `#[`.
+fn attribute_davor(t: &[String], ende: usize) -> Vec<usize> {
+    let mut aus = Vec::new();
+    let mut j = ende;
+    while j > 0 && t[j - 1] == "]" {
+        let Some(auf) = oeffnet(t, j - 1) else {
+            break;
+        };
+        if auf == 0 || t[auf - 1] != "#" {
+            break;
+        }
+        aus.push(auf + 1);
+        j = auf - 1;
+    }
+    aus
+}
+
+/// The outer attributes right after `t[start..]`, as in [`attribute_davor`].
+fn attribute_danach(t: &[String], start: usize) -> Vec<usize> {
+    let mut aus = Vec::new();
+    let mut j = start;
+    while t.get(j).is_some_and(|s| s == "#") && t.get(j + 1).is_some_and(|s| s == "[") {
+        aus.push(j + 2);
+        j = schliesst(t, j + 1);
+    }
+    aus
+}
+
+/// The name of a `link` attribute at `t[i..]` (`link ( name = "x"`), as `x.dll` in lower case.
+fn link_name_bei(t: &[String], i: usize) -> Option<String> {
+    let teil = t.get(i..i + 5)?;
+    if teil[0] != "link"
+        || teil[1] != "("
+        || teil[2] != "name"
+        || teil[3] != "="
+        || !teil[4].starts_with('"')
+    {
+        return None;
+    }
+    let n = teil[4].trim_matches('"').to_ascii_lowercase();
+    Some(if Path::new(&n).extension().is_some_and(|x| x == "dll") {
+        n
+    } else {
+        format!("{n}.dll")
+    })
+}
+
+/// Every `#[link(name = "<x>")]` of a source text that a Windows build can see, as `<x>.dll` in lower case: one with a
+/// `cfg` beside it that never holds under Windows does not count; one inside `cfg_attr` counts unless its predicate never
+/// holds under Windows. Text in strings and comments does not count.
+fn link_namen(text: &str) -> BTreeSet<String> {
+    let t = zeichen(text);
+    let mut aus = BTreeSet::new();
+    for i in 0..t.len() {
+        if t[i] != "#" || t.get(i + 1).is_none_or(|s| s != "[") {
+            continue;
+        }
+        let ende = schliesst(&t, i + 1);
+        if let Some(n) = link_name_bei(&t, i + 2) {
+            let nachbarn = attribute_davor(&t, i)
+                .into_iter()
+                .chain(attribute_danach(&t, ende));
+            if !nachbarn.into_iter().any(|a| cfg_nie_windows(&t, a)) {
+                aus.insert(n);
+            }
+        } else if t.get(i + 2).is_some_and(|s| s == "cfg_attr")
+            && t.get(i + 3).is_some_and(|s| s == "(")
+        {
+            let (wert, mut j) = cfg_unter_windows(&t, i + 4);
+            while j < ende {
+                if let Some(n) = link_name_bei(&t, j)
+                    && wert != Some(false)
+                {
+                    aus.insert(n);
+                }
+                j += 1;
+            }
+        }
+    }
+    aus
+}
+
+/// The `mod <name>;` declarations of a source text: name, the `#[path]` value if any, and whether a `cfg` beside it
+/// never holds under Windows.
+fn mod_deklarationen(text: &str) -> Vec<(String, Option<String>, bool)> {
+    let t = zeichen(text);
+    let mut aus = Vec::new();
+    for i in 0..t.len() {
+        if t[i] != "mod" || t.get(i + 2).is_none_or(|s| s != ";") {
+            continue;
+        }
+        // the visibility before `mod`: pub, pub(crate), pub(super), pub(in path)
+        let mut j = i;
+        if j > 0 && t[j - 1] == ")" {
+            if let Some(auf) = oeffnet(&t, j - 1)
+                && auf > 0
+                && t[auf - 1] == "pub"
+            {
+                j = auf - 1;
+            }
+        } else if j > 0 && t[j - 1] == "pub" {
+            j -= 1;
+        }
+        let attribute = attribute_davor(&t, j);
+        let pfad = attribute.iter().find_map(|&a| {
+            (t[a] == "path" && t.get(a + 1).is_some_and(|s| s == "="))
+                .then(|| t.get(a + 2).map(|s| s.trim_matches('"').to_owned()))
+                .flatten()
+        });
+        let nie = attribute.iter().any(|&a| cfg_nie_windows(&t, a));
+        aus.push((t[i + 1].clone(), pfad, nie));
+    }
+    aus
+}
+
+/// Whether the source text says `#![cfg(...)]` with a predicate that never holds under Windows.
+fn datei_nie_windows(text: &str) -> bool {
+    let t = zeichen(text);
+    (0..t.len()).any(|i| {
+        t[i] == "#"
+            && t.get(i + 1).is_some_and(|s| s == "!")
+            && t.get(i + 2).is_some_and(|s| s == "[")
+            && cfg_nie_windows(&t, i + 3)
+    })
+}
+
+/// A path without `.` and `..`, by text.
+fn normal(p: &Path) -> PathBuf {
+    let mut aus = PathBuf::new();
+    for k in p.components() {
+        match k {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                aus.pop();
+            }
+            andere => aus.push(andere),
+        }
+    }
+    aus
+}
+
+/// One source file, read once: its text, its `mod <name>;` declarations ([`mod_deklarationen`]) and whether it says
+/// `#![cfg(...)]` with a predicate that never holds under Windows.
+struct Quelle {
+    text: String,
+    mods: Vec<(String, Option<String>, bool)>,
+    nie: bool,
+}
+
+/// Whether a Windows build compiles `datei` of the crate with the sources `quellen` under `src`. A file
+/// does not count only if every `mod` that loads it has a `cfg` that never holds under Windows, if it says so itself with
+/// `#![cfg(...)]`, or if the module that loads it does not count. A file that no `mod` loads counts (closed side).
+fn unter_windows_gebaut(
+    quellen: &BTreeMap<PathBuf, Quelle>,
+    src: &Path,
+    datei: &Path,
+    tiefe: usize,
+) -> bool {
+    let Some(quelle) = quellen.get(datei) else {
+        return true;
+    };
+    if quelle.nie {
+        return false;
+    }
+    let wurzel = datei.parent() == Some(src)
+        && matches!(
+            datei.file_name().and_then(|n| n.to_str()),
+            Some("lib.rs" | "main.rs")
+        )
+        || datei.parent() == Some(&src.join("bin"));
+    if wurzel || tiefe > 32 {
+        return true;
+    }
+    // every place that loads the file: `mod <name>;` in the parent module, or a `#[path]` that points at it
+    let (ordner, modname) = if datei.file_name().is_some_and(|n| n == "mod.rs") {
+        (
+            datei.parent().and_then(Path::parent),
+            datei.parent().and_then(Path::file_name),
+        )
+    } else {
+        (datei.parent(), datei.file_stem())
+    };
+    let (Some(ordner), Some(modname)) = (ordner, modname.and_then(|n| n.to_str())) else {
+        return true;
+    };
+    let mut eltern = vec![
+        ordner.join("mod.rs"),
+        ordner.join("lib.rs"),
+        ordner.join("main.rs"),
+    ];
+    if ordner != src
+        && let (Some(oben), Some(n)) = (ordner.parent(), ordner.file_name())
+    {
+        eltern.push(oben.join(n).with_extension("rs"));
+    }
+    let mut lader = Vec::new();
+    for (p, q) in quellen {
+        for (name, pfad, nie) in &q.mods {
+            let trifft = match pfad {
+                Some(x) => p
+                    .parent()
+                    .is_some_and(|o| normal(&o.join(x)) == normal(datei)),
+                None => name == modname && eltern.contains(p),
+            };
+            if trifft {
+                lader.push((p.clone(), *nie));
+            }
+        }
+    }
+    if lader.is_empty() {
+        return true;
+    }
+    lader
+        .iter()
+        .any(|(p, nie)| !nie && unter_windows_gebaut(quellen, src, p, tiefe + 1))
+}
+
+/// The libraries that the sources of one crate under `src` name in `#[link]` and that a Windows build compiles.
+fn windows_links(quellen: &BTreeMap<PathBuf, String>, src: &Path) -> BTreeSet<String> {
+    let baum: BTreeMap<PathBuf, Quelle> = quellen
+        .iter()
+        .map(|(p, t)| {
+            let q = Quelle {
+                text: t.clone(),
+                mods: mod_deklarationen(t),
+                nie: datei_nie_windows(t),
+            };
+            (p.clone(), q)
         })
+        .collect();
+    baum.iter()
+        .filter(|(p, _)| unter_windows_gebaut(&baum, src, p, 0))
+        .flat_map(|(_, q)| link_namen(&q.text))
         .collect()
 }
 
@@ -281,7 +680,8 @@ fn rs_dateien(dir: &Path, aus: &mut Vec<PathBuf>) {
     }
 }
 
-/// The libraries the sources of `krate` and of its path dependencies name in `#[link]`.
+/// The libraries the sources of `krate` and of its path dependencies name in `#[link]`, from the files a Windows build
+/// compiles ([`windows_links`]).
 fn quelltext_importe(crates: &Path, krate: &str) -> BTreeSet<String> {
     let mut offen = vec![krate.to_owned()];
     let mut besucht = BTreeSet::new();
@@ -293,10 +693,16 @@ fn quelltext_importe(crates: &Path, krate: &str) -> BTreeSet<String> {
         let dir = crates.join(&k);
         offen.extend(pfad_abhaengigkeiten(&lese(&dir.join("Cargo.toml"))));
         let mut dateien = Vec::new();
-        rs_dateien(&dir.join("src"), &mut dateien);
-        for d in dateien {
-            dlls.extend(link_namen(&lese(&d)));
-        }
+        let src = dir.join("src");
+        rs_dateien(&src, &mut dateien);
+        let quellen: BTreeMap<PathBuf, String> = dateien
+            .into_iter()
+            .map(|d| {
+                let t = lese(&d);
+                (d, t)
+            })
+            .collect();
+        dlls.extend(windows_links(&quellen, &src));
     }
     dlls
 }
@@ -366,6 +772,88 @@ fn gegenprobe_teil_a_ein_raw_dylib_import_einer_fremden_dll_ist_rot() {
     // only the Windows sections count as dependencies
     let toml = "[dependencies]\na = { path = \"../a\" }\n[dev-dependencies]\nb = { path = \"../b\" }\n[target.'cfg(windows)'.dependencies]\nc = { path = \"../c\" }\n[target.'cfg(unix)'.dependencies]\nd = { path = \"../d\" }\n";
     assert_eq!(pfad_abhaengigkeiten(toml), ["a", "c"]);
+}
+
+/// A crate in memory under `/k/src`: path below `src` and text.
+fn krate(dateien: &[(&str, &str)]) -> (BTreeMap<PathBuf, String>, PathBuf) {
+    let src = PathBuf::from("/k/src");
+    let quellen = dateien
+        .iter()
+        .map(|(p, t)| (src.join(p), (*t).to_owned()))
+        .collect();
+    (quellen, src)
+}
+
+fn namen(m: &BTreeSet<String>) -> Vec<&str> {
+    m.iter().map(String::as_str).collect()
+}
+
+/// Part (a): a module behind a `cfg` that never holds under Windows (`target_os = "macos"`, `unix`, `not(windows)`) is not
+/// compiled there, so its `#[link]` does not count; also not a file below it or one that says `#![cfg(unix)]`. In the same
+/// crate a `#[link]` of the Windows module, of a module without `cfg`, of one behind a feature or `any(windows, ...)`, and of
+/// a file that no `mod` loads still counts.
+#[test]
+fn teil_a_ein_macos_modul_zaehlt_nicht_und_ein_windows_modul_weiter() {
+    let link = |n: &str| format!("#[link(name = \"{n}\")]\nextern \"C\" {{}}\n");
+    let (quellen, src) = krate(&[
+        (
+            "lib.rs",
+            "mod sys;\n#[cfg(feature = \"extra\")]\nmod extra;\n#[path = \"weg/mac_pfad.rs\"]\n#[cfg(target_os = \"macos\")]\nmod mac_pfad;\n",
+        ),
+        (
+            "sys/mod.rs",
+            "#[cfg(windows)]\n#[allow(unsafe_code)]\nmod windows;\n\n#[cfg(target_os = \"macos\")]\n#[allow(unsafe_code)]\npub(crate) mod macos;\n#[cfg(unix)] pub mod unix;\n#[cfg(not(windows))]\nmod nicht;\n#[cfg(any(windows, target_os = \"macos\"))]\nmod beide;\nmod immer;\nmod eigen;\n",
+        ),
+        ("sys/windows.rs", &link("fwbase")),
+        (
+            "sys/macos.rs",
+            &(link("bsm")
+                + "#[link(name = \"Security\", kind = \"framework\")]\nextern \"C\" {}\nmod tief;\n"),
+        ),
+        ("sys/macos/tief.rs", &link("tief_mac")),
+        ("sys/unix.rs", &link("unix_lib")),
+        ("sys/nicht.rs", &link("nicht_lib")),
+        ("sys/beide.rs", &link("beide_lib")),
+        ("sys/immer.rs", &link("kernel32")),
+        (
+            "sys/eigen.rs",
+            &("#![cfg(unix)]\n".to_owned() + &link("eigen_lib")),
+        ),
+        ("extra.rs", &link("extra_lib")),
+        ("weg/mac_pfad.rs", &link("pfad_mac")),
+        ("lose.rs", &link("lose_lib")),
+    ]);
+    assert_eq!(
+        namen(&windows_links(&quellen, &src)),
+        [
+            "beide_lib.dll",
+            "extra_lib.dll",
+            "fwbase.dll",
+            "kernel32.dll",
+            "lose_lib.dll"
+        ]
+    );
+    // the same files without the cfg of the macOS module: its links count again
+    let mut ohne = quellen.clone();
+    ohne.insert(src.join("sys/mod.rs"), "mod macos;\n".to_owned());
+    let alle = windows_links(&ohne, &src);
+    assert!(
+        alle.contains("bsm.dll") && alle.contains("security.dll") && alle.contains("tief_mac.dll"),
+        "{alle:?}"
+    );
+}
+
+/// Part (a) at the item: a `cfg` beside the `#[link]` that never holds under Windows hides it, before or after it; a
+/// `cfg_attr` with `link` counts unless its predicate never holds under Windows; text in strings and comments is no link.
+#[test]
+fn teil_a_cfg_am_link_und_cfg_attr() {
+    let quelle = "#[cfg(target_os = \"macos\")]\n#[link(name = \"CoreFoundation\", kind = \"framework\")]\nextern \"C\" {}\n\
+                  #[link(name = \"ole32\")]\n#[cfg(unix)]\nextern \"system\" {}\n\
+                  #[cfg(windows)]\n#[link(name = \"advapi32\")]\nextern \"system\" {}\n\
+                  #[cfg_attr(windows, link(name = \"fwbase\", kind = \"raw-dylib\"))]\nextern \"system\" {}\n\
+                  #[cfg_attr(target_os = \"macos\", link(name = \"bsm\"))]\nextern \"C\" {}\n\
+                  // #[link(name = \"kommentar\")]\nconst S: &str = \"#[link(name = \\\"text\\\")]\";\n";
+    assert_eq!(namen(&link_namen(quelle)), ["advapi32.dll", "fwbase.dll"]);
 }
 
 #[test]

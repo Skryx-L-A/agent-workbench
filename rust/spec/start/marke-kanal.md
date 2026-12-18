@@ -1,6 +1,7 @@
 # Nachtrag zu Vertrag 1: Kanal der Marke
 
-Stand: **Entscheid des Orchestrators, 10.12.2026. Nur Vertrag, nicht gebaut.** Dieser Nachtrag gehört zu Vertrag 1 (`start`,
+Stand: **Entscheid des Orchestrators, 10.12.2026. Gebaut unter Linux; unter Windows gebaut am 15.12.2026, die Messung des ganzen
+Startwegs in der VM steht aus (Abschnitt 10).** alt: „Nur Vertrag, nicht gebaut.“ Dieser Nachtrag gehört zu Vertrag 1 (`start`,
 `rust/spec/start/README.md`) und berührt die Verträge `dienst` (Abschnitt 21a, Starter unter Windows) und `gate` (Abschnitt 9,
 Hüllen). Bis zum Bau gilt dort der heutige Text. Fundstellen nennen den Stand des Zweigs `development` beim Schreiben dieses
 Nachtrags; Zeilennummern wandern mit dem Code, die Namen der Funktionen bleiben maßgeblich.
@@ -148,7 +149,7 @@ Soll:
 
    Lädt der Vorlader trotzdem nicht, kann späterer Code im Agenten den Kanal lesen und die Marke legen. Das ist ein Fall der
    Grenze aus Abschnitt 2. Die Ergänzungen 1 und 2 in Abschnitt 9 (Punkte 6 und 7) engen ihn ein.
-4. **Lesen in Bun (offen, zu messen).** Node und Bun lesen mit `fs.readSync` einen Deskriptor der C-Laufzeit, keinen Griff von
+4. **Lesen in Bun (entschieden: Weg (a); gemessen mit Bun 1.4.4, Abschnitt 10).** alt: „offen, zu messen“. Node und Bun lesen mit `fs.readSync` einen Deskriptor der C-Laufzeit, keinen Griff von
    Windows. Hergeleitete Wege, keiner gemessen:
    - (a) `bun:ffi` mit `ReadFile` und `CloseHandle` aus `kernel32.dll` auf dem Wert des Griffs.
    - (b) Der Starter legt den Griff zusätzlich als Deskriptor 3 in den Vererbungsblock der C-Laufzeit (`lpReserved2` in
@@ -197,7 +198,8 @@ die Windows-VM; W1 und W2 als Fälle des Starters (Vertrag `dienst`, Abschnitt 2
    vor der Hülle lesen und die Marke legen; die echte Hülle läse dann 0 Byte. Ob pi vor den Erweiterungen ein Kind startet, misst
    der Bau (Linux: Prozessbaum des Vorlaufs; Windows: Prozessliste des Jobs bis zur Marke). Dasselbe gilt für Code, der vor der
    Hülle im selben Prozess läuft; das ist der Ersatz aus Abschnitt 2.
-2. **Lesen in Bun unter Windows** (Abschnitt 5, Punkt 4).
+2. **Lesen in Bun unter Windows** (Abschnitt 5, Punkt 4). Geschlossen: Weg (a), Abschnitt 10. Offen bleibt die Messung von W1, W2
+   und W4 über den ganzen Startweg.
 3. **Prozess 1 im Einschluss (Linux).** `bwrap` hält als Prozess 1 eine Kopie des Leseendes (Abschnitt 4, Punkt 6). Vor dem
    Lesen der Hülle erreicht ein Prozess im Einschluss sie über `/proc/1/fd/<MARKE_FD>`, soweit `bwrap` das zulässt. Das ist ein
    Fall von Punkt 1. Gemessen ist es nicht.
@@ -225,10 +227,14 @@ unter Linux. Die Grenze aus Abschnitt 2 gilt unverändert.
    diesen Werten zu, sonst `Verboten`. Ein `NODE_OPTIONS` des Aufrufers erreicht den Einschluss nie (`--clearenv`).
 3. **Prüfung des Vorladers.** „Lauf starten“ startet `pi` nur, wenn der Vorlader neben der Hülle eine reguläre Datei ohne Verweis
    ist und seine sha256 `PI_VORLADER_SHA256` ist (`rust/crates/lauf/src/gate.rs`), wie bei der Hülle. Der Vorlader steht mit
-   sha256 in der Positivliste des Pakets (Vertrag `paket`); unter Windows erst, wenn der Leseweg gemessen ist.
+   sha256 in der Positivliste des Pakets (Vertrag `paket`); unter Windows erst, wenn der Leseweg gemessen ist. Unter Windows
+   verlangt „Lauf starten“ den Vorlader seit dem 15.12.2026 (Punkt 7). Die Zeile der Positivliste von Windows kommt mit diesem
+   Stand; gemergt wird sie erst nach grüner Messung in der VM.
 4. **Deskriptor.** `MARKE_FD` ist 8 (`rust/crates/einschluss/src/profil.rs`), über den Deskriptoren der Daten (6 und 7). Der
    Starter prüft mit `marke_vorlader`, dass 8 eine Pipe ist, sonst Exit 3 mit dem Teilwort `marke-kein-rohr`.
-5. **Windows.** `--preload` steht nur in der geschützten `bunfig` im Konfigurationsordner; den Leseweg misst W5.
+5. **Windows.** `--preload` steht nur in der geschützten `bunfig` im Konfigurationsordner; den Leseweg misst W5. Die Datei hat genau
+   eine Zeile, `preload = ["<Vorlader>"]`, mit dem vollen Pfad des Vorladers im Produktordner und `/` als Trenner
+   (`ablauf_win::uebergabe::pi_bunfig`). Im argv steht kein `--preload`.
 6. **Ergänzung 1: Die Hülle schließt den Kanal ohne Vorlader (beide Plattformen).** Findet die Hülle keine Abholfunktion
    (`Symbol.for("wb.gate.marke")`), wohl aber `WB_GATE_KANAL`, schließt sie den Kanal ungelesen.
    - Unter Linux schließt sie nur bei genau `8` (`MARKE_FD`) den Deskriptor 8 mit `closeSync`. Bei jedem anderen Wert schließt
@@ -247,11 +253,13 @@ unter Linux. Die Grenze aus Abschnitt 2 gilt unverändert.
      Prüfungen am Kind nach der Hülle (kein Deskriptor über 2, keine Variable) bleiben.
    - Fall mit falschem Wert unter Linux: `WB_GATE_KANAL=2` ohne Vorlader. stderr von pi bleibt offen, Deskriptor 8 bleibt, wie
      er war, die Variablen sind weg, und der Start endet mit 69.
-   - Unter Windows wird Ergänzung 1 mit dem Leseweg dort gebaut. Die neue sha256 der Hülle steht in beiden Paketen.
+   - Unter Windows wird Ergänzung 1 mit dem Leseweg dort gebaut. Die neue sha256 der Hülle steht in beiden Paketen. Gebaut mit
+     Fassung 6 der Hülle (Abschnitt 10).
 7. **Ergänzung 2: Prüfung vor dem Start unter Windows.** Vor jedem Start von pi prüft „Lauf starten“ die sha256 des Vorladers
    und den Inhalt von `bunfig.toml` nach dem Anlegen; weicht eines ab, endet der Start wie bei fehlendem Gate. Fall mit
    abweichender sha256 und mit abweichendem `bunfig.toml`. Unter Linux prüft `gate_bereit` die sha256 des Vorladers schon
-   (`PI_VORLADER_SHA256`).
+   (`PI_VORLADER_SHA256`). Gebaut am 15.12.2026: `pi_gate_pruefen` prüft den Vorlader vor jeder Datei, `pi_bunfig_pruefen` liest
+   `bunfig.toml` nach dem Anlegen zurück und räumt bei einer Abweichung die Dateien des Starts.
 8. **Kein Deskriptor des Starters als Kanal.** Der Kanal nennt nie einen Griff oder Deskriptor, den der Starter selbst
    benutzt. Sonst würde ein falscher Aufruf den Starter seine eigene Ausgabe schließen lassen oder einen Schreibweg zum
    Kanal machen.
@@ -281,6 +289,29 @@ in `src/profil/tests.rs` und `src/eingabe/tests.rs`, `tests/starter_programm.rs`
 | Punkt 8, Linux | Deskriptor 8 ist eine Kopie von stderr des Starters (`8>&2`): Exit 3, `marke-kein-rohr`; `MARKE_FD` liegt außerhalb von 0 bis 5 und der Daten | das Leseende einer Pipe: Start 0 mit dem Wert |
 | Punkt 8, Windows | `WB_GATE_KANAL` nennt stdin, stdout oder stderr des Starters: 69 | ein eigener Pipe-Griff: der Agent erbt ihn |
 
+## 10. Nachtrag: der Leseweg unter Windows (15.12.2026)
+
+Stand: **gebaut; unter Linux mit Attrappen geprüft; der ganze Startweg ist in der VM noch nicht gemessen.**
+
+1. **Gemessen in der VM, vor dem Bau, mit einer Vorform des Vorladers** (Bun 1.4.4, AppContainer): `ReadFile` und `CloseHandle`
+   über `bun:ffi` lesen den geerbten Griff, und `preload` in der mit `--config=` genannten `bunfig.toml` lädt den Vorlader vor dem
+   Programm. Am Ende der Pipe gibt `ReadFile` 0 mit dem Fehler 109. Im AppContainer beendet jeder Aufruf mit einem geschlossenen
+   oder fremden Griff den Prozess mit `0xC0000008`; kein `catch` hält das auf.
+2. **„Lauf starten“** (`winsys::im_job_starten_mit_kanal`): neue anonyme Pipe, genau die 32 Zeichen, das Schreibende zu, dann
+   `CreateProcessW` angehalten mit `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` aus dem Leseende und vererbbaren Kopien der vorhandenen
+   Standardgriffe. Danach schließt es seine Kopien, legt den Starter in seinen Job und lässt ihn laufen. Die Umgebung nennt den Griff
+   in `WB_GATE_KANAL`. Der Wert steht in keiner Umgebung. Nur `pi` nimmt diesen Weg; die anderen Harnesses starten wie vorher
+   über `winsys::im_job_starten`.
+3. **Vorlader, Fassung 2.** Unter Windows liest er nur einen Wert der Form von Linux (`[1-9][0-9]{0,8}`), der ein Vielfaches von 4
+   ist. Er liest bis zum Fehler 109, höchstens 33 Byte. Jeder andere Fehler, ein Lesen von 0 Byte oder ein misslungenes Schließen
+   gibt keinen Wert. Er ruft `CloseHandle` genau einmal, prüft die Rückgabe und fasst den Griff danach nicht mehr an.
+4. **Hülle, Fassung 6.** Die Marke unter Windows kommt nur vom Vorlader. `WB_GATE_MARKE` löscht sie, ohne sie zu lesen. Fehlt der
+   Vorlader, schließt sie den Griff ungelesen mit genau einem `CloseHandle`.
+5. **Grenze.** Ein Wert der richtigen Form, der keinen offenen Griff nennt, beendet Bun im AppContainer. Das erreicht kein Start über
+   den Starter: Er prüft den Griff vorher und endet mit 69, `schritt=8a.kanal`.
+6. **Fälle.** Unter Linux: `rust/huellen/test/vorlader.mjs` und `marke.mjs` (Attrappe von `bun:ffi`), `ablauf_win/tests.rs`
+   (Vorlader fehlt oder weicht ab, `bunfig.toml` weicht ab, der Wert steht nicht in der Umgebung), `winsys/src/befehl.rs`. Unter
+   Windows: `kanal_mit_gegenprobe` (`winsys`) und `vm_starter_mit_kanal_endet_mit_lauf` (`lauf`).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

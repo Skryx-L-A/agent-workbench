@@ -496,7 +496,8 @@ def profil_code(fall):
 # Nur, was im Einschluss oder unter dem Profil des Starters läuft (Entscheidung vom 21.11.2026). `werkbank-lauf`, `werkbank-lauf-kind` und
 # `werkbank-ordnermarke` laufen außerhalb des Einschlusses und ohne Profil: dynamisch, gegen das OpenSSL der Distribution (`libssl3t64` aus `dpkg-shlibdeps`).
 STATISCH = {"usr/lib/werkbank/werkbank-einschluss": ("einschluss", "werkbank-einschluss"),
-            "usr/lib/werkbank/einschluss-weiter": ("einschluss", "einschluss-weiter")}
+            "usr/lib/werkbank/einschluss-weiter": ("einschluss", "einschluss-weiter"),
+            "usr/lib/werkbank/werkbank-zelle": ("einschluss", "werkbank-zelle")}
 
 # such-mcp läuft im Einschluss mit der Umgebung des Agenten; statisch, damit `LD_PRELOAD`, `LD_LIBRARY_PATH` und Verwandte nichts laden
 # (Entscheid des Orchestrators, 10.12.2026, R1 (a); Vertrag, „Statischer Bau“).
@@ -518,6 +519,8 @@ def statisch_code(fall):
 
 LAUF_JSON = "etc/werkbank/lauf.json"
 LAUF_DATEN = "/var/lib/werkbank"
+# The data area of the agents (postinst step 2, third part): outside LAUF_DATEN, because the enclosure protects LAUF_DATEN.
+LAUF_AGENTEN = "/var/lib/werkbank-agenten"
 LAUF_PFAD_ZEICHEN = re.compile(r"^[A-Za-z0-9._/+@-]+$")
 LAUF_HARNESS = ("copilot", "pi", "opencode")  # opencode: Entscheid des Betreibers, 27.11.2026
 LAUF_PATH_FEST = "/usr/local/bin:/usr/bin:/bin"
@@ -634,6 +637,8 @@ def laufkonfig(fall):
 
 
 KERN_JSON, BRUECKE_JSON = "etc/werkbank/kern.json", "etc/werkbank/bruecke.json"
+LOKAL_KANAL = "fenster"  # `lokal.kanal` of kern.json (contract dienst, DI-L11; Entscheid des Orchestrators, 16.12.2026)
+LOKAL_KANAL_FORM = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")  # the form of a channel name of `peerkanal`
 SOCKET_PFAD_MAX = 100  # `dienst`: der Socket-Pfad, und `bruecke`: `dienst.socket` (absoluter Pfad, höchstens 100 Byte)
 
 
@@ -673,7 +678,9 @@ def dienstkonfig(fall):
     "Aufruf Lauf starten"). `lauf.sitzungen` of kern.json is the same value as `sitzungen` of lauf.json (`laufkonfig`): the core service hands out no
     session id whose folder still exists there (a missing field is an error of the package). `lauf.marker_datei` is `<run>/werkbank-probelauf/marker.json` (the file of the
     trial run, only for it) and `lauf.marker_ordner` is `/var/lib/werkbank/z/<uid>` (the count folder, created by postinst); both fields belong to the package. `lauf.ziellisten` is the folder of the target lists of the sessions, `<zustand>/sitzungen` of lauf.json (`/var/lib/werkbank/<nutzer>/sitzungen`): the core service skips every session number whose `<ziellisten>/s-<n>.zielliste.json` exists. `lauf.laufzeit` is `laufzeit` of lauf.json (`/var/lib/werkbank/l/<uid>`). `lauf.bestand` is `/var/lib/werkbank/<nutzer>/dienst/bestand.json` (by the name like `lauf.einstellungen`; the folder `dienst` is made by postinst, the file only by the core service). `lauf.gespraeche` is `/var/lib/werkbank/<nutzer>/gespraeche` (by the name like `lauf.ziellisten`) and exactly `gespraeche` of lauf.json (`laufkonfig`): the core service counts `<gespraeche>/s-<n>` as taken; the folder is made by postinst, what lies in it only by werkbank-lauf. Both files carry `deflate` true: the bridge sends the value of the service as X-Deflate (contract bruecke, BR1).
-    The state of protection (decision of the orchestrator, 27.11.2026) comes from `schutz` of the case (see `dienst_schutz`): up to three optional keys of `lauf`."""
+    The state of protection (decision of the orchestrator, 27.11.2026) comes from `schutz` of the case (see `dienst_schutz`): up to three optional keys of `lauf`.
+    kern.json carries the fixed key `lokal` = {"kanal": "fenster"} (contract dienst, DI-L11; Entscheid des Orchestrators, 16.12.2026): the local way of
+    the app window, the socket `<run>/werkbank/fenster.sock` next to `dienst.sock`; no admin field."""
     nutzer, uid = fall.get("nutzer"), fall.get("uid")
     if not nutzer or not isinstance(uid, int) or uid < 0:
         return None
@@ -682,11 +689,13 @@ def dienstkonfig(fall):
     d = {
         "kern": {"socket": {"ordner": f"{run}/werkbank", "name": "dienst.sock"},
                  "betrachter": {"person": nutzer, "raum": "werkbank", "ansicht": "browser"}, "deflate": True,
+                 "lokal": {"kanal": LOKAL_KANAL},
                  "lauf": {"programm": "/usr/lib/werkbank/werkbank-lauf", "env": {"TERM": "xterm-256color"}, "groesse": groesse,
                           "einstellungen": f"{LAUF_DATEN}/{nutzer}/einstellungen.json", "sitzungen": f"{LAUF_DATEN}/s/{uid}",
                           "marker_datei": f"{run}/werkbank-probelauf/marker.json", "marker_ordner": f"{LAUF_DATEN}/z/{uid}",
                           "ziellisten": f"{LAUF_DATEN}/{nutzer}/sitzungen", "laufzeit": f"{LAUF_DATEN}/l/{uid}",
-                          "bestand": f"{LAUF_DATEN}/{nutzer}/dienst/bestand.json", "gespraeche": f"{LAUF_DATEN}/{nutzer}/gespraeche"},
+                          "bestand": f"{LAUF_DATEN}/{nutzer}/dienst/bestand.json", "gespraeche": f"{LAUF_DATEN}/{nutzer}/gespraeche",
+                          "agenten": f"{LAUF_AGENTEN}/{nutzer}"},
                  "anfang": {"personen": {nutzer: {"art": "mensch", "rolle": "nutzer"}}, "sitzungen": []}},
         "bruecke": {"dienst": {"socket": f"{run}/werkbank/dienst.sock"}, "port": port, "token_datei": f"{run}/werkbank/bruecke.token",
                     "port_datei": f"{run}/werkbank/bruecke.port", "deflate": True},
@@ -784,6 +793,11 @@ def kern_einheit_code(fall):
 
 def dienstkonfig_socket_laenge(uid):
     return len(f"/run/user/{uid}/werkbank/dienst.sock")
+
+
+def dienstkonfig_lokal_laenge(uid):
+    """The length of the socket of the local way (contract dienst, DI-L11 point 1: `<socket.ordner>/<kanal>.sock`, at most 100 bytes)."""
+    return len(f"/run/user/{uid}/werkbank/{LOKAL_KANAL}.sock")
 
 
 def laufzeit_socket_laenge(uid):
@@ -1154,6 +1168,8 @@ SCHLUESSEL_SATZ = {
 }
 
 
+# Windows: was die Pruefung `wfp` nicht sieht; Hinweis, kein Befund (Entscheid des Orchestrators, 16.12.2026).
+WFP_GRENZE = "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht."
 HINWEIS_SUDO = "pruef.hinweis_sudo: Ohne root waren nicht alle Pruefungen moeglich; fuer diese Pruefungen mit sudo aufrufen."
 
 
@@ -1273,6 +1289,8 @@ def pruefbefehl(aufruf, lage):
                 hinweis.append(HARNESS_HINWEIS[lage["harness"][n]].format(n=n))
     if linux and lage.get("ohne_root") and _nicht_pruefbar(lage):
         hinweis.append(HINWEIS_SUDO)
+    if plattform == "windows" and lage["wfp"] == "ok":
+        hinweis.append(WFP_GRENZE)
     if befunde:
         return 1, "stdout", befunde + hinweis + [f"pruef.rot: {len(befunde)} Befunde."]
     if lage["stelle"] == "fehlt" and lage["konten"] >= 2:

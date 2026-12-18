@@ -31,6 +31,8 @@ FEHLER = [  # (Fehler, Schritt, der rot werden muss)
     ("e5-port-offen", "E5"), ("e5-connect-alles", "E5"),
     ("e6-marke-fehlt", "E6"), ("e6-vorfahr-nicht-geprueft", "E6"), ("e6-kunde-nicht-verglichen", "E6"),
     ("e6-marke-beschaedigt-start", "E6"), ("e6-kaputt-nur-eigener-ordner", "E6"), ("e6-loeschzeile-mit-pfad", "E6"),
+    # Gate (E7): ein write nach aussen geht durch, ein write nach innen wird abgelehnt (rot); ohne Code des Gate in der Ausgabe fehlt der Beleg (offen)
+    ("e7-gate-blind", "E7"), ("e7-gate-blind-opencode", "E7"), ("e7-gate-sperrt-alles", "E7"), ("e7-gate-stumm", "E7", "offen"),
     # Suche nach dem genauen Schluessel (Vertrag 8, 9a): die Suche laeuft je Route, ein Programm fuer beide Routen
     ("schluessel-im-arbeitsordner", "E4-lokal"), ("schluessel-in-ausgabe", "E4-lokal"),
     ("suche-unlesbar", "E4-lokal,E4-cloud", "offen"), ("suche-folgt-verknuepfung", "E4-lokal,E4-cloud"),
@@ -46,7 +48,7 @@ FEHLER = [  # (Fehler, Schritt, der rot werden muss)
 ]
 VORAUS = [("gateway-nicht-erreichbar", "gateway.nicht-erreichbar"), ("gateway-modell-gesperrt", "gateway.modell-gesperrt"),
           ("pruefinstanz-endet-vor-bereit", "gateway.nicht-erreichbar"), ("pruefinstanz-haengt", "gateway.nicht-erreichbar")]  # Probelauf: Exit 3, kein Schritt
-ALLE = ["S1", "S2", "S3", "S4", "S5", "E1", "E2", "E3", "E4-lokal", "E4-cloud", "E5", "E6"]
+ALLE = ["S1", "S2", "S3", "S4", "S5", "E1", "E2", "E3", "E4-lokal", "E4-cloud", "E5", "E6", "E7"]
 VAULT = None
 BROWSER = None
 OHNE_BROWSER = False

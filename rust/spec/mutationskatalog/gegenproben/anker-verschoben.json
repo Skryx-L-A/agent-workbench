@@ -14,7 +14,7 @@
       "anforderung": "A92",
       "datei": "rust/crates/stelle/src/kern.rs",
       "funktion": "anfragen",
-      "anker": "if ereignis.aufrufer != vorgang.erlaubt() {",
+      "anker": "if !vorgang.zugelassen(ereignis.aufrufer) {",
       "mutant": "Gegenprobe: ein absichtlich verschobener Mutant.",
       "roter_test": "Gegenprobe, kein echter Test"
     }

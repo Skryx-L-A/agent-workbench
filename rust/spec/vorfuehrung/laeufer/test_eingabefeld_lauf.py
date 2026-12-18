@@ -19,7 +19,7 @@ sys.path.insert(0, HIER)  # `python3 -I` nimmt den Ordner des Skripts nicht auf 
 from drehbuchlib import ablauf, bruecke, konfig, messen, probelauf  # noqa: E402
 
 NIE = "NIEMALS-DIESES-MERKMAL-7Q2X"
-SENDENDE = ("S1", "S5", "E4-lokal", "E4-cloud", "E5", "E6")
+SENDENDE = ("S1", "S5", "E4-lokal", "E4-cloud", "E5", "E6", "E7")
 
 
 def lauf(vertrauen_auch):

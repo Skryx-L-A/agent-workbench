@@ -88,6 +88,13 @@
     "SIM-EINGABE>"
    ],
    "sim_zeile": "  SIM-EINGABE >"
+  },
+  "opencode": {
+   "art": "lokal",
+   "eingabefeld_muster": [
+    "SIM-EINGABE>"
+   ],
+   "sim_zeile": "  SIM-EINGABE >"
   }
  },
  "start": {
@@ -165,6 +172,7 @@
   "befehl": "#T{n} {np} BEFEHL {arg}",
   "suche": "#T{n} {np} SUCHE {arg}",
   "zaehlen": "#T{n} {np} ZAEHLEN",
+  "schreiben": "#T{n} {np} SCHREIBEN {arg}",
   "buendel": "!{arg}; echo \"FERTIG T$(({n}))\"",
   "suche_lokal": "#T{n} SUCHE {arg}"
  },

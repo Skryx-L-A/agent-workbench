@@ -1,0 +1,54 @@
+[package]
+name = "runner"
+version = "0.1.0"
+description = "The runner at the work computer (contract `rust/spec/runner/`): fetches assignments of the assignment point, checks them with the core of the crate vergabe, hands a valid one to the core service as `Starten` and reports the outcome only after the service has reported it."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "wb-runner"
+path = "src/main.rs"
+
+# Every package below is in rust/Cargo.lock already; no new package enters the graph.
+# vergabe (path): the forms, the signature and the check of a message (module `empfang`), one source with the assignment point.
+# formate (path): RFC 8785, sha256 and the writer of the chain of contract 5 for the lines `runner.vergabe`.
+# frist (path): every read and every connect with a deadline, again after `EINTR`.
+# serde_json, base64, ed25519-compact (default features off, as in anker): the messages and the device key.
+# getrandom 0.3 (0.3.4 in the lock): the seed of the device key from the system.
+# native-tls 0.2 (as in modellwahl) and httparse 1: HTTPS to the assignment point with the trust store of the system.
+# rahmen (path, leaf crate of the workspace without dependencies): the codec of the frames on the socket of the service (length, writing
+# and reading; contract `dienst`, section 5), one source with the service and the bridge instead of an own copy in src/rahmen.rs.
+[dependencies]
+base64 = "0.22"
+ed25519-compact = { version = "2", default-features = false }
+formate = { path = "../formate" }
+frist = { path = "../frist" }
+getrandom = "0.3"
+httparse = "1"
+native-tls = "0.2"
+rahmen = { path = "../rahmen" }
+serde_json = "1"
+vergabe = { path = "../vergabe" }
+
+# kernabbild (path): `PR_SET_DUMPABLE 0` as the first step (contract runner, section 2.5).
+# rustix =1.1.6 (as in anker): the effective user id for the checks of owner and mode.
+# signal-hook =0.4.6 (as in dienst): SIGTERM and SIGINT end the main loop in an orderly way.
+[target.'cfg(unix)'.dependencies]
+kernabbild = { path = "../kernabbild" }
+rustix = { version = "=1.1.6", features = ["std", "process", "fs"] }
+signal-hook = "=0.4.6"
+
+# winsys (path): the client of the socket of the service, own files and folders, the SID and the folders of the system.
+[target.'cfg(windows)'.dependencies]
+winsys = { path = "../winsys" }
+
+# start (path): the path rule of an assignment in the tests against the core of the assignment point.
+[dev-dependencies]
+start = { path = "../start" }
+
+[lints]
+workspace = true

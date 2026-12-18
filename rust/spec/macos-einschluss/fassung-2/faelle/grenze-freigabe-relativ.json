@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "beschreibung": "relativer Pfad ist kein aufgelöster Pfad",
+ "form": "grenze",
+ "richtung": "freigabe",
+ "oben": "/Users/beispiel/Projekte",
+ "pfad": "Projekte/x"
+}

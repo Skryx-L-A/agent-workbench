@@ -1,5 +1,17 @@
 # Vertrag 2: Einstellungsdatei (Fassung 1 bis 3)
 
+Nachtrag 17.12.2026: Fassung 3 mit dem optionalen Block `schreiben` der Admins und der optionalen Liste `orte` der Ortsklassen
+(Abschnitt „Fassung 3: Block `schreiben` und Liste `orte`“; Entscheid 4 des Werkbank-Orchestrators vom 17.12.2026; A32, A36, A37).
+Der Block hat die Form, in der das Schreibtor ihn liest (`rust/spec/schreibtor/VERTRAG.md`, Abschnitt 7). Neue Stufen 46
+(`einst.vorbelegung_unbekannt`) und 47 (`einst.ordner_form`). Keine Erwartung eines bestehenden Falls ändert sich.
+
+Nachtrag 16.12.2026: Fassung 3 mit den optionalen Feldern `rollen` und `gruppen` (Abschnitt „Fassung 3“, Felder `rollen` und `gruppen`;
+Stufen 42 bis 45). Die Felder tragen die Admins, die Rollen und die Gruppen mit den Pseudonymen des Dienstes (Art `kern`) und sind für den Dienst
+bestimmt. `braind` liest sie nicht: Es liest die Firmenvorgabe selbst und bildet seine Pseudonyme mit der Art `brain_mensch`. Beide Felder
+spiegeln die Firmendatei von `regelebenen` (Abschnitt 3.1) und gehören damit zu demselben Gesetz; der Lader von `regelebenen` schreibt
+sie, wie `leseklassen` und `herabstufen`. Ohne die Felder gibt es keinen Admin und keine Gruppe (fail closed). Keine Erwartung eines
+bestehenden Falls ändert sich.
+
 Nachtrag 10.12.2026: Fassung 3 mit dem Admin-Schalter `protokoll_pfad_voll` an jeder Route (Abschnitt „Fassung 3“, Schalter
 `protokoll_pfad_voll`; Entscheid des Vertragsinhabers vom 10.12.2026 zu Vertrag 8 OPEN 26). Ort an der Route, Erweiterung der Fassung 3,
 kein eigener Code.
@@ -160,7 +172,7 @@ ausdrücklich in `pfade` (Projektentscheid).
 **Nur genaue Pfade am Modell-Host (Nachtrag N1, Entscheid der Leitung, 25.11.2026).** An `api.individual.githubcopilot.com`
 stehen nur noch genaue Pfade, kein Teilbaum. Grund: Ein Pfad, der ein Token ausgibt, steht nie in einer Regel eines gebundenen
 Ziels (Halter-Vertrag, Abschnitt 4, „Abgeleitete Tokens“); ein Teilbaum `/*` kann das nicht halten. alt: `GET /*` und `POST /*`
-dazu. Die Liste und die Herkunft jedes Pfads, alle gemessen mit der Copilot CLI 1.0.88 am Wert von `endpoints.api`:
+dazu. Die Liste und die Herkunft jedes Pfads, am Wert von `endpoints.api` gemessen: alle außer `GET /meta` mit der Copilot CLI 1.0.88, `GET /meta` mit 1.0.117 (alt: „Die Liste und die Herkunft jedes Pfads, alle gemessen mit der Copilot CLI 1.0.88 am Wert von `endpoints.api`:“):
 
 | Methode und Pfad | Zweck | Herkunft |
 |---|---|---|
@@ -169,6 +181,7 @@ dazu. Die Liste und die Herkunft jedes Pfads, alle gemessen mit der Copilot CLI 
 | `POST /auto`, `POST /models/session`, `POST /models/session/intent` | Modellwahl und Sitzung | gemessen (Messung zum Token der CLI, per `CONNECT` am Proxy) |
 | `POST /chat/completions` | Chat | gemessen (ebenda und im zweiten Start) |
 | `POST /agents/sessions` | Sitzung des Agenten | gemessen (Messung zum Token der CLI) |
+| `GET /meta` | erster Abruf der Copilot CLI ab 1.0.117 | gemessen in der Windows-VM (M9, 12.12.2026) und lokal mit 1.0.117 (15.12.2026), Entscheid des Orchestrators 15.12.2026 |
 
 Nicht aufgenommen, weil die Methode nicht gemessen oder nur ein Teilbaum bekannt ist: `/mcp/readonly` (entfällt mit
 `--disable-builtin-mcps`) und `/.well-known/*` (Vertrag 8). Ein öffentlicher Endpunkt kam nicht dazu: Keiner ist für diesen
@@ -176,13 +189,21 @@ Host belegt, der über die gemessenen hinausgeht. Einen Pfad außerhalb der List
 und schreibt eine Kettenzeile mit Methode und Pfad, nie Inhalt (Halter-Vertrag, Abschnitt 9). Die Leitung entscheidet beim
 ersten Start jede fehlende Regel einzeln anhand der Kette. `pruefen.py` prüft: kein Teilbaum an einem Ziel mit Schlüssel,
 jeder gemessene Pfad geht durch, und Pfade außerhalb der Liste (`GET /copilot_internal/v2/token` an beiden Hosts,
-`POST /v1/fremd`, der Unterpfad `GET /models/x`, die falsche Methode `POST /models` und `GET /chat/completions`) gehen nicht
+`POST /v1/fremd`, der Unterpfad `GET /models/x`, die falsche Methode `POST /models` und `GET /chat/completions`; seit 15.12.2026
+an den drei Hosts `POST /meta`, `GET /meta/x` und `GET /metax`) gehen nicht
 durch. Gegenprobe gemessen: Mit der alten Liste meldet `pruefen.py` 7 Fehler.
 
 ### Erststart-Profil (Entscheid der Leitung, 25.11.2026)
 
 **Die Leitung hat für den ersten echten Start mit Token entschieden: Am gebundenen Ziel `api.individual.githubcopilot.com`
-gelten zuerst nur `GET /models` und `POST /chat/completions`, und das Modell ist fest gewählt, nie `auto`.**
+gelten zuerst nur `GET /models`, `POST /chat/completions` und `GET /meta` (Entscheid des Orchestrators, 15.12.2026; alt: nur
+`GET /models` und `POST /chat/completions`), und das Modell ist fest gewählt, nie `auto`.**
+
+**`GET /meta` im Erststart (Entscheid des Orchestrators, 15.12.2026).** Die Copilot CLI 1.0.117 ruft `GET /meta` als ersten
+Modellabruf auf; ohne Antwort endet der Start mit „Access denied by policy settings“ (Lage des Orchestrators, Windows-VM, M9,
+12.12.2026). Der Pfad steht in `erststart.json` an allen drei Hosts. Der Schalter `erststart_antwortform` des Postinst bleibt bei
+`GET /models` und `POST /chat/completions`: Die Antwortform von `GET /meta` ist nicht gemessen, und der Postinst leitet die Regel
+ohne diese Prüfung in `halter.json` ab. Offen: Entscheid des the maintainers, ob `GET /meta` den Schalter bekommt.
 
 **„Fest gewählt“ heißt ab dem Entscheid des Orchestrators, 29.11.2026: Die Werkbank übergibt immer ein bestimmtes Modell mit
 `--model <id>`, aus der Liste des Halters (Vertrag `modellwahl`).** Die Route `copilot` des Profils trägt dafür kein festes
@@ -211,7 +232,7 @@ fügt den Block `effort` hinzu (alt: „ändert genau zwei Stellen“, mit `mode
 
 | Stelle | Vorführdatei | Erststart-Profil |
 |---|---|---|
-| `pfade` am Ziel `api.individual.githubcopilot.com` | die sieben Pfade des Nachtrags N1 | nur `GET /models` und `POST /chat/completions` |
+| `pfade` am Ziel `api.individual.githubcopilot.com` | die acht Pfade: die sieben des Nachtrags N1 und `GET /meta` (alt: „die sieben Pfade des Nachtrags N1“) | nur `GET /models`, `POST /chat/completions` und `GET /meta` (alt: „nur `GET /models` und `POST /chat/completions`“) |
 | `modell` der Route | fehlt | fehlt (Entscheid des Orchestrators, 29.11.2026; alt: `gpt-6-luna`); das Modell kommt aus der Liste des Halters |
 | Block `effort` | fehlt (kein Effort wählbar) | eine Grenze: `copilot`, Klasse `internal`, Modell `gpt-6-luna`, erlaubt `none` und `low` |
 
@@ -616,7 +637,8 @@ ausdrücklich“).
 
 **Entscheidung: neue Fassung (Entscheid des Orchestrators E3, 03.12.2026).** Fassung 3 ist Fassung 2 mit vier optionalen Feldern
 der Admins; das dritte ist `herabstufen` (unten, Entscheid des Orchestrators, 04.12.2026), das vierte der Schalter
-`protokoll_pfad_voll` an einer Route (unten, Nachtrag 10.12.2026). alt: „mit drei optionalen Feldern der Admins“; davor „mit zwei
+`protokoll_pfad_voll` an einer Route (unten, Nachtrag 10.12.2026); dazu kommen die Felder `rollen` und `gruppen` (unten, Nachtrag
+16.12.2026). alt: „mit drei optionalen Feldern der Admins“; davor „mit zwei
 optionalen Feldern der Admins.“ Jede Regel der Fassung 2 gilt unverändert, auch die Blöcke `mcp`, `harness` und `effort`. Eine Datei der Fassung 3 ohne
 diese Felder wirkt wie dieselbe Datei mit `fassung: 2`. In Fassung 1 und 2 ist jedes dieser Felder ein unbekannter Schlüssel
 (`einst.schluessel_unbekannt`). alt: „ohne beide Felder … sind beide Felder ein unbekannter Schlüssel“. Grund: Eine Leserin der Fassung 2 meldet für eine Datei mit Leseklassen `einst.fassung_unbekannt`, nie
@@ -723,6 +745,68 @@ Wert der Option `optionen.herabstufen` (`rust/spec/regelebenen/README.md`, Katal
   `herabstufen-fassung-2` (`einst.schluessel_unbekannt`); `herabstufen-null` und `herabstufen-an-text` (`einst.typ_falsch`);
   `herabstufen-ohne-an` (`einst.schluessel_fehlt`); `herabstufen-feld-fremd` (`einst.schluessel_unbekannt`).
 
+**Felder `rollen` und `gruppen`** (oberste Ebene, beide optional; Nachtrag 16.12.2026, Entscheid „ein Gesetz an einer Stelle“): die
+Rollen je Person und die Gruppen mit ihren Mitgliedern, in der Form der Firmendatei von `regelebenen`
+(`rust/spec/regelebenen/README.md`, Abschnitt 3.1, Zeilen `rollen` und `gruppen`; Beschluss B09, die einzige Quelle der Admins).
+
+```json
+"rollen": {"ps_0123456789abcdef0123456789abcdef": ["admin", "einsicht"],
+           "ps_fedcba9876543210fedcba9876543210": ["einsicht"]},
+"gruppen": [{"schluessel": "g-a", "mitglieder": ["ps_fedcba9876543210fedcba9876543210"]}]
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `rollen` | Objekt, 1 bis 1024 Einträge | Schlüssel ist das Pseudonym `^ps_[0-9a-f]{32}$` der Person, nie ein Konto; Wert ist die Liste ihrer Rollen. Mindestens eine Person ist `admin` (Stufe 44). |
+| Wert einer Person | Liste mit einer oder zwei Rollen | `admin` oder `einsicht`, byte-genau, keine Rolle doppelt |
+| `gruppen` | Liste, 0 bis 256 Einträge | je Eintrag eine Gruppe; die leere Liste ist gültig |
+| Eintrag `schluessel` | Kennung, Pflicht | der Schlüssel der Gruppe; derselbe Schlüssel steht nur einmal (Stufe 10) |
+| Eintrag `mitglieder` | Liste, Pflicht, 0 bis 4096 Pseudonyme `^ps_[0-9a-f]{32}$` | die Mitglieder; ein Pseudonym steht in höchstens einer Gruppe und dort nur einmal (Stufe 45) |
+
+- Die Form ist geschlossen, auf jeder Ebene; `null` ist für kein Feld gültig. Die Grenzen sind die von `regelebenen`; der Weg von der
+  Firmendatei in diese Datei ist ein Schreiben ohne Umformen.
+- **Fehlt das Feld, gilt der leere Zustand** (fail closed): ohne `rollen` ist niemand Admin und niemand hat die Rolle `einsicht`, ohne
+  `gruppen` gibt es keine Gruppe. `rollen: {}` ist kein leerer Zustand, sondern Stufe 8: die Firmendatei kennt keinen Stand ohne Admin.
+- **Grenze der Mitglieder.** Die Datei hat höchstens 65536 Byte (Stufe 1). Ein Pseudonym mit Anführungszeichen und Komma braucht ohne
+  Leerzeichen 38 Byte; 4096 Mitglieder wären etwa 155 KB. Die Grenze 4096 ist darum für eine einzelne Datei nie erreichbar und wird nicht
+  mit einem Fall belegt (anders als bei `leseklassen` ist sie hier nicht gesenkt, damit die Zahl die von `regelebenen` bleibt). Die
+  Grenzen 1024 Personen und 256 Gruppen teilen sich ebenso die 65536 Byte. Fälle: `gueltig-rollen-1024`, `gueltig-gruppen-256` und
+  `gueltig-gruppe-1500-mitglieder`. Offen: OPEN 22.
+- **Wer die Felder schreibt:** nur der Lader von `regelebenen`, wie `leseklassen` und `herabstufen`. Er schreibt sie nur in eine
+  Datei der Fassung 3; in eine Datei der Fassung 2 schreibt er sie nicht (OPEN 19). Dieser Vertrag legt nur die Form fest; die
+  Ableitung steht in `regelebenen`.
+- **Die Felder spiegeln nur, sie sind keine zweite Quelle** (Bedingung des Vertragsinhabers, 16.12.2026). Die einzige Quelle der Admins
+  bleibt die Liste `admins` der Firmenvorgabe, so auch für die Admin-Konsole. Der Lader leitet `rollen` nur aus dieser Liste ab (und
+  die Rolle `einsicht` aus der Firmendatei, wie dort beschrieben). Gibt es einen Unterschied zwischen der Datei und der Firmenvorgabe,
+  gilt die Firmenvorgabe. Wird die Firmenvorgabe neu geladen, schreibt der Lader die Spiegelung neu. Kein Leser und keine Oberfläche
+  ändert `rollen` oder `gruppen` in dieser Datei.
+- **Wer die Felder liest:** der Dienst (Art `kern`), aus der Datei, die der Lader schreibt, und nie aus der Arbeitskopie eines Nutzers.
+  `braind` liest diese Felder nicht; es liest die Firmenvorgabe selbst, und jeder Nutzer bildet sein Pseudonym aus der Kontenliste `admins`
+  der Firmenvorgabe mit der Art `brain_mensch`. Wer die
+  Arbeitskopie ändern darf, könnte sonst `rollen` ergänzen und Admin werden (E5: Die Datei des Nutzers darf nur verengen). Dieser
+  Vertrag prüft nur die Form einer Datei. **Bedingung (Vertragsinhaber, 16.12.2026):** Bevor ein Leser `rollen` oder `gruppen`
+  auswertet, prüft er die Herkunft der Datei: Eigner ist root oder das Dienstkonto, und der Nutzer hat kein Schreibrecht an der Datei
+  und ihrem Ordner (wie bei der Prüfung von `vorgabe.json`). Besteht die Prüfung nicht oder fehlt sie, wertet der Leser beide Felder
+  nicht aus: niemand ist Admin, es gibt keine Gruppe (fail closed). Die Bedingung gilt für jeden Leser dieser Felder. Die Gegenprobe
+  „Eine Arbeitskopie mit `rollen` ergibt keinen Admin" steht im Vertrag des jeweiligen Lesers (für `braind` in dessen Vertrag; OPEN 22).
+- **`gruppen` und `leseklassen`:** Ein Eintrag mit `ebene: gruppe` in `leseklassen` nennt den Schlüssel einer Gruppe (Teilvertrag
+  `datentor person`, Abschnitt 3). Ob der Schlüssel in `gruppen` steht, prüft dieser Vertrag nicht (keine neue Stufe, damit sich kein
+  bestehender Fall ändert); eine Gruppe ohne Mitglieder gibt niemandem eine Klasse.
+- Typisierte Sicht (Crate `einstellungen`): `Einstellungen::rollen()` gibt die Personen mit ihren Rollen in der Reihenfolge der Datei,
+  `admins()` die Pseudonyme mit der Rolle `admin`, `ist_admin(pseudonym)` und `hat_rolle(pseudonym, rolle)` beantworten die Frage für eine
+  Person, `gruppen()` gibt die Gruppen, `gruppen_von(pseudonym)` die Schlüssel der Gruppen, in denen das Pseudonym steht. Ohne das Feld
+  und in Fassung 1 und 2 sind alle leer oder `false`. Das sind die Admins und die Gruppen für den Dienst (Art `kern`), nicht die Lage von `braind`.
+- Fälle (in `faelle/`): `gueltig-rollen-*`, `gueltig-gruppe*`, `gueltig-gruppen*`; `rollen-in-fassung-1`, `-2`, `gruppen-in-fassung-1`,
+  `-2` und `gruppen-eintrag-feld-fremd` (Stufe 3); `gruppen-ohne-schluessel` und `gruppen-ohne-mitglieder` (Stufe 5); `rollen-null`,
+  `-liste`, `-wert-text`, `-rolle-zahl`, `-rolle-null`, `-typ-vor-anzahl` und die `gruppen-*` zu Typen (Stufe 6); `rollen-leer`, `-1025`,
+  `-liste-leer`, `-drei-rollen` und `gruppen-257` (Stufe 8); `gruppen-schluessel-gross` und `-leer` (Stufe 9);
+  `gruppen-schluessel-doppelt`, `rollen-rolle-doppelt` und `-vor-unbekannt` (Stufe 10); `rollen-pseudonym-*`, `gruppen-mitglied-konto`
+  und `-kurz` (Stufe 42); `rollen-rolle-unbekannt`, `-gross` und `-leer` (Stufe 43); `rollen-ohne-admin` (Stufe 44);
+  `gruppen-mitglied-zwei-gruppen` und `-zweimal` (Stufe 45); dazu die Fälle der Reihenfolge (`rollen-pseudonym-vor-rolle`,
+  `rollen-rolle-vor-admin`, `rollen-admin-vor-mitglied`, `gruppen-pseudonym-vor-mitglied-doppel`, `rollen-typ-vor-pseudonym`,
+  `leseklasse-pseudonym-vor-rollen`, `oeffentlich-vor-rollen`, `klasse-vor-admin`). Das Crate besteht sie alle (`tests/faelle.rs`;
+  Randfälle in `tests/rollen.rs`).
+
 **Codes.** In den vorhandenen Stufen:
 - `einst.schluessel_unbekannt` (3): eines der Felder in Fassung 1 oder 2, ein unbekanntes Feld eines Eintrags oder von `herabstufen`.
 - `einst.schluessel_fehlt` (5): ein Feld eines Eintrags fehlt, oder `an` fehlt in `herabstufen`.
@@ -738,6 +822,10 @@ Neu stehen nach allen anderen Stufen:
 - 39 `einst.leseklasse_pseudonym`: `wer` eines Eintrags mit `ebene: nutzer` ist eine Kennung, aber kein Pseudonym.
 - 40 `einst.oeffentlich_ohne_name`: `ziel_oeffentlich: true` an einer Cloud-Route oder an einer lokalen Route mit IPv4-Ziel.
 
+Mit den Feldern `rollen` und `gruppen` (Nachtrag 16.12.2026) gelten die vorhandenen Stufen 3, 5, 6, 8, 9 und 10 auch für sie, und es
+kommen nach Stufe 41 vier Stufen hinzu (42 bis 45, Tabelle unten). Das Doppel der Stufe 10 gilt für den Schlüssel einer Gruppe und
+für ein Wort der Rollen einer Person, verglichen als Text (`["boss","boss"]` ist Stufe 10, nicht 43).
+
 - **Bezugsfassung für die Stufen 3 und 5:** die Form der Fassung 3, wenn `fassung` eine JSON-Zahl mit dem Wert 3 ist (auch `3.0`),
   die der Fassung 2 beim Wert 2, sonst die der Fassung 1. Eine Datei in der Form der Fassung 1 mit `fassung: 3` ist darum
   `einst.schluessel_fehlt` (die Netzziele fehlen), nicht mehr `einst.fassung_unbekannt`. alt: Fall `fassung-3` mit
@@ -748,6 +836,95 @@ Neu stehen nach allen anderen Stufen:
 - Fälle: `faelle/` (`gueltig-fassung-3*`, `gueltig-leseklassen*`, `gueltig-ziel-oeffentlich*`, `fassung-*`, `leseklassen-*`,
   `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle, dazu die sieben Fälle zu `herabstufen` und die zwölf Fälle zu
   `protokoll_pfad_voll` (Nachtrag 10.12.2026). Das Crate besteht sie alle (`tests/faelle.rs`). alt: „`faelle-ausstehend/` … Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.“
+
+## Fassung 3: Block `schreiben` und Liste `orte` (Nachtrag 17.12.2026)
+
+**Entscheid 4 des Werkbank-Orchestrators (17.12.2026):** Der Block `schreiben` der Admins und die Ortsklassen nach A32 kommen in
+Vertrag 2. Bis dahin las `braind` beide nicht: Für das Schreibtor galt der fehlende Block, und kein Ort hatte eine Klasse.
+
+**Fassung 3, keine Fassung 2 und keine Fassung 4.** Gründe:
+
+- Der einzige Leser ist `braind` (Vertrag `braind`, Abschnitt 7 und 10.3). Er braucht ohnehin Fassung 3, denn ohne `leseklassen`
+  liest niemand (Regel P2); eine Datei der Fassung 2 gibt in `braind` niemandem Zugang, also auch kein Schreiben.
+- Fassung 3 ist gebaut (Crate `einstellungen`, Fälle in `faelle/`). Neue Felder der Admins kamen bisher dort hinein: `herabstufen`,
+  `protokoll_pfad_voll`, `rollen`, `gruppen`. Eine Datei der Fassung 3 ohne die beiden Felder wirkt unverändert.
+- In Fassung 2 stünden die Felder im Erststart-Profil und in der Vorführdatei, die kein Schreibtor kennen. Eine Fassung 4 erreichte
+  `braind` nicht ohne neuen Leser und deutete den Fall `fassung-4` um.
+- In Fassung 1 und 2 sind beide Felder ein unbekannter Schlüssel (`einst.schluessel_unbekannt`, Stufe 3). Eine Leserin der
+  Fassung 3 ohne diesen Nachtrag lehnt eine Datei mit einem der Felder darum mit Stufe 3 ab, nie still ohne Regeln.
+
+**Block `schreiben`** (oberste Ebene, optional): genau die Form von `rust/spec/schreibtor/VERTRAG.md`, Abschnitt 7.
+
+```json
+"schreiben": {"vorbelegung_mensch": "auto",
+              "regeln": [{"schluessel": "r-kunden-o", "ordner": "kunden/o", "kennzeichen": "k-markt", "klasse": "kundendaten"}]}
+```
+
+| Feld | Form | Fehlt | Bedeutung |
+|---|---|---|---|
+| `vorbelegung_mensch` | Text `auto` oder `keine` | `auto` | ob eine Person, die ohne Klasse schreibt, die Klasse des Orts bekommt (`auto`) oder eine wählen muss (`keine`, A37) |
+| `regeln` | Liste, 0 bis 1024 Objekte | leer | die Regeln der Admins (A36) |
+| Regel `schluessel` | Kennung, Pflicht, ohne Doppel in `regeln` | – | Name der Regel |
+| Regel `ordner` | Ordner (unten), Pflicht | – | ein Ordner eines Raums; die Regel trifft das Ziel, wenn `ordner` ein Ordner des Ziels ist, ganze Segmente |
+| Regel `kennzeichen` | Kennung, optional | jedes Kennzeichen | das Kennzeichen, das die neue Notiz tragen muss |
+| Regel `klasse` | Kennung, Pflicht, aus `klassen`, byte-genau | – | die Klasse, die die Regel mindestens verlangt; eine Regel hebt nur |
+
+- **Fehlt der Block, gilt der Block, den das Schreibtor für einen fehlenden Block nimmt:** `vorbelegung_mensch` `auto`, keine Regel.
+  Dasselbe gilt für `{}`. `null` ist für kein Feld gültig.
+- **Keine Pflichten im Block (E7 des Schreibtors).** `freigabe_modell` und `senken_zweite_person` sind unbekannte Schlüssel (Stufe 3).
+  Die Pflichten führt die Stelle (Vertrag 6, Fassung 2, `mcp.brain.freigabe` und `senken_zweite_person`).
+- Die Regel gilt im Schreibtor für jedes Ziel, gleich in welchem Raum. Ein Raum steht darum nicht in der Regel; dafür gibt es `orte`.
+
+**Liste `orte`** (oberste Ebene, optional; A32): die Klasse eines Raums oder eines Ordners in einem Raum.
+
+```json
+"orte": [{"schluessel": "o-team", "raum": "r-team", "klasse": "intern"},
+         {"schluessel": "o-team-kunden", "raum": "r-team", "ordner": "kunden", "klasse": "kundendaten"}]
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `orte` | Liste, 0 bis 1024 Objekte | die Orte mit Klasse; die leere Liste ist gültig |
+| Eintrag `schluessel` | Kennung, Pflicht, ohne Doppel in `orte` | Name des Eintrags |
+| Eintrag `raum` | Kennung, Pflicht | der Raum (in `braind` ein Repository in Forgejo, Vertrag `braind`, Abschnitt 6) |
+| Eintrag `ordner` | Ordner (unten), optional | fehlt er, gilt der Eintrag für den ganzen Raum |
+| Eintrag `klasse` | Kennung, Pflicht, aus `klassen`, byte-genau | die Klasse des Orts |
+
+- Dasselbe Paar aus `raum` und `ordner` (auch zweimal ohne `ordner`) steht nur einmal (Stufe 10).
+- **Pfadmuster:** Ein Eintrag trifft ein Ziel, wenn `raum` byte-genau der Raum des Ziels ist und `ordner` fehlt oder ein Ordner des Ziels
+  ist, ganze Segmente: `kunden/o` trifft `kunden/o/x.md` und `kunden/o/a/x.md`, nicht `kunden/ox/x.md` und nicht `kunden/o.md`. Es gibt
+  keine Platzhalter; dieselbe Regel gilt für `ordner` einer Regel im Schreibtor (Abschnitt 5, Punkt 2).
+- **Ortsklasse:** die höchste Klasse (nach Position in `klassen`) aller Einträge, die das Ziel treffen; trifft keiner, ist die Ortsklasse
+  `null`. Das ist `lage.ort` des Schreibtors (Abschnitt 3.3). Grund für das Maximum statt des nächsten Ordners: Ein Ort hebt nur, wie
+  eine Regel der Admins, und die Reihenfolge der Liste zählt nicht. Ein Ordner mit niedrigerer Klasse in einem Raum mit Klasse bekommt
+  darum nie die niedrigere; wer das will, gibt dem Raum keine Klasse und den Ordnern je eine.
+- **Fehlt die Liste, hat kein Ort eine Klasse:** `lage.ort` ist `null`, und `auto` ergibt im Schreibtor die Vorgabestufe, wie bisher.
+
+**Ordner** (für `regeln[].ordner` und `orte[].ordner`, Form des Schreibtors, Abschnitt 7): ein Text, nicht leer, ohne `/` am Anfang
+und am Ende, ohne `//`, ohne ein Segment `..`, ohne Steuerzeichen (U+0000 bis U+001F, U+007F). Groß- und Kleinschreibung bleiben.
+Ein Text, der diese Form bricht, ist Stufe 47; ein Wert, der kein Text ist, Stufe 6.
+
+**Codes.** In den vorhandenen Stufen: 3 (ein Feld in Fassung 1 oder 2, ein unbekanntes Feld im Block, in einer Regel oder in einem
+Eintrag von `orte`), 5 (ein Pflichtfeld einer Regel oder eines Eintrags fehlt), 6 (falscher Typ, auch `null`, etwa `schreiben` kein
+Objekt, `regeln` oder `orte` keine Liste, `kennzeichen: null`), 8 (mehr als 1024 Regeln oder Einträge), 9 (Kennungsform von
+`schluessel`, `kennzeichen`, `raum`, `klasse`), 10 (Doppel nach den Punkten oben), 12 (`klasse` nicht in `klassen`). Neu nach Stufe 45:
+
+- 46 `einst.vorbelegung_unbekannt`: `vorbelegung_mensch` ist ein Text, aber weder `auto` noch `keine`.
+- 47 `einst.ordner_form`: `ordner` einer Regel oder eines Eintrags ist ein Text, der die Form eines Ordners bricht.
+
+**Wer die Felder schreibt (Betreiberfrage, Empfehlung gebaut; Ergebnis vom 17.12.2026):** Nur die Admins. Die Werte gehören zur Ebene
+`firma`, wie `herabstufen` und `rollen`. Der Leser `braind` liest nur seine eigene Einstellungsdatei und prüft vorher ihre Herkunft
+(Eigner root oder das Dienstkonto, kein Schreibrecht für Gruppe und andere; Vertrag `braind`, Abschnitt 10.3). Eine Arbeitskopie einer
+Person erreicht `braind` also nie. Bis der Lader von `regelebenen` die Felder aus der Firmenvorgabe spiegelt (offen, OPEN 23),
+pflegt der Betreiber sie in der Einstellungsdatei von `braind`. Eine Gruppe oder ein Nutzer setzt keine Regel und keinen Ort.
+
+- **Wer die Felder liest:** `braind` bei jedem Schreibaufruf aus dem Stand der Einstellungen dieses Aufrufs (Vertrag `braind`,
+  Abschnitt 7). Ändert sich die Datei, gilt der neue Block ab dem nächsten Aufruf; eine ungültige Datei schaltet `braind` auf `aus`.
+- Typisierte Sicht (Crate `einstellungen`): `Einstellungen::vorbelegung_mensch()`, `schreibregeln()`, `orte()` und
+  `ortsklasse(raum, pfad)`; dazu die freie Funktion `einstellungen::ortsklasse(orte, raum, pfad)` für einen Leser, der nur die Liste hält.
+  Ohne die Felder und in Fassung 1 und 2: `Vorbelegung::Auto`, keine Regel, kein Ort.
+- Fälle (in `faelle/`, erzeugt von `bau-faelle.py`): `gueltig-schreiben-*`, `gueltig-orte-*`, `schreiben-*` und `orte-*`. Das Crate
+  besteht sie (`tests/faelle.rs`; Randfälle und die Grenzen 1024 in `tests/schreiben.rs`).
 
 ## Block `gate` (Nachtrag 04.12.2026, Entscheid des Orchestrators E1 zu G7)
 
@@ -1032,6 +1209,42 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   (Schritt 4b).
 
 
+## Fassung 3: Feld `llm_sortierung` (Nachtrag 18.12.2026, A138)
+
+Projektentscheid vom 17.12.2026: Die Option „LLM-Sortierung“ der Brain-Suche steht in dieser Datei,
+Vorgabe aus. Was die Option bewirkt und welches Tor vor dem Aufruf steht, sagt der Vertrag `braind`, Abschnitt 9.1.
+
+```json
+"llm_sortierung": {"an": true, "route": "cloud-a", "tiefe": 30, "frist_ms": 8000}
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `llm_sortierung` | Objekt, optional, oberste Ebene | fehlt das Feld, ist die Option aus |
+| `an` | Wahrheitswert, Pflicht | `true` schaltet die Sortierung ein; `false` lässt sie aus |
+| `route` | Kennung, Pflicht, muss in `routen` stehen | die Route der Registry, die ordnet; das Modell kommt aus der Registry des Dienstes, nie aus dieser Datei (A13, A29) |
+| `tiefe` | Ganzzahl, optional, 2 bis 50, Vorgabe 30 | so viele freie Treffer nach der Mischung gehen höchstens an die Route |
+| `frist_ms` | Ganzzahl, optional, 500 bis 60000, Vorgabe 8000 | so lange wartet eine Suche höchstens auf die Reihenfolge |
+
+- **Fassung 3, keine Fassung 4.** Vorbild ist `herabstufen`: ein optionales Feld, und eine Datei der Fassung 3 ohne das Feld wirkt
+  unverändert. In Fassung 1 und 2 ist das Feld ein unbekannter Schlüssel (`einst.schluessel_unbekannt`, Stufe 3), auch mit
+  `an: false`. Eine Leserin der Fassung 3 ohne dieses Feld lehnt eine Datei mit dem Feld mit Stufe 3 ab; sie sortiert also nie
+  still. Das Erststart-Profil und die Vorführdatei bleiben Fassung 2: Nach einer frischen Installation ist die Option aus.
+  Gewählt wurde Fassung 3 und keine eigene Fassung, weil der Nachtrag vom 17.12.2026 (`schreiben` und `orte`) dieselbe Fassung
+  erweitert und alle drei Felder optional sind; sie stehen zusammen in einer Datei. Fassung 3 ist also die Fassung 3 mit
+  `schreiben` und `orte` und dazu `llm_sortierung`.
+- **Keine eigene Stufe.** Jede Verletzung fällt in eine Stufe, die es schon gibt: ein fremder Schlüssel im Objekt Stufe 3, `an`
+  oder `route` fehlt Stufe 5, ein falscher Typ (auch `null`, `1.0` oder ein Text für eine Zahl) Stufe 6, `route` keine Kennung
+  Stufe 9, `route` nicht in `routen` Stufe 14 (`einst.route_unbekannt`), `tiefe` außerhalb 2 bis 50 Stufe 8 (`einst.anzahl`:
+  `tiefe` ist die Zahl der Kandidaten), `frist_ms` außerhalb 500 bis 60000 Stufe 32 (`einst.frist_bereich`). Darum braucht das Feld
+  keine Stufe nach 47.
+- **Werte.** Tiefe 30 und Frist 8000 ms sind die Werte der Messung vom 19.11.2026: Haiku 4.5 brauchte im Median 1,97 bis 2,15 s
+  je Frage, 0 von 240 Aufrufen lagen über 8 s; Tiefe 40 fiel am 20.11.2026 durch (Vertrag `braind`, Abschnitt 9.1).
+- **Wer es setzt.** Der Betreiber des Dienstes in der Datei, die `braind` liest. Für Kundendaten bleibt die Option aus; das Tor
+  in `braind` ruft die Route für einen Kandidaten eines Kunden ohnehin nie (A50, A128). Ob eine Arbeitskopie des Nutzers das Feld
+  nur ausschalten darf (E5), regelt der Vergleich der Arbeitskopie; er kennt das Feld noch nicht (offen).
+- **Fälle.** `gueltig-llm-sortierung-*` und `llm-sortierung-*` in `faelle/` und `erwartet/`.
+
 ## Fehlercodes und Prüfreihenfolge
 
 Die Prüfung meldet genau einen Code: den der ersten verletzten Stufe in dieser Reihenfolge. Innerhalb einer Stufe ist
@@ -1042,7 +1255,7 @@ sie unverändert an die Ansicht durch.
 |---|---|---|---|
 | 1 | `einst.zu_gross` | mehr als 65536 Byte | `Einstellungsdatei zu gross` |
 | 2 | `einst.json_ungueltig` | kein UTF-8, BOM, Syntaxfehler, doppelter Schlüssel in einem Objekt, oberste Ebene kein Objekt, Text nach dem Objekt, mehr als 127 Verschachtelungsebenen | `kein gueltiges JSON` |
-| 3 | `einst.schluessel_unbekannt` | ein Schlüssel außerhalb der Form der Bezugsfassung, auf jeder Ebene (in Fassung 1 auch `ziel`, `modell` und `netzziele` einer Route; in Fassung 1 und 2 auch `leseklassen`, `ziel_oeffentlich` und `protokoll_pfad_voll`; alt: „`leseklassen` und `ziel_oeffentlich`“) | `unbekannter Schluessel` |
+| 3 | `einst.schluessel_unbekannt` | ein Schlüssel außerhalb der Form der Bezugsfassung, auf jeder Ebene (in Fassung 1 auch `ziel`, `modell` und `netzziele` einer Route; in Fassung 1 und 2 auch `leseklassen`, `herabstufen`, `rollen`, `gruppen`, `schreiben`, `orte`, `llm_sortierung`, `ziel_oeffentlich` und `protokoll_pfad_voll`; alt: ohne `llm_sortierung`, davor ohne `schreiben` und `orte`, davor „`leseklassen` und `ziel_oeffentlich`“) | `unbekannter Schluessel` |
 | 4 | `einst.route_ohne_klasse` | eine Route ohne `klasse` oder mit `klasse: null` | `Route ohne Klasse` |
 | 5 | `einst.schluessel_fehlt` | ein Pflichtschlüssel der Bezugsfassung fehlt (in beiden Fassungen `fassung`, `klassen`, `routen`, `kunden`, `kundendaten_an_cloud`, dazu `vorgabe` und `freigaben` darin, `route` und `kunde` einer Freigabe, `schluessel` und `art` einer Route, `schluessel` eines Kunden; in Fassung 2 `netzziele` einer Route, `host`, `port` oder `zugriff` eines Netzziels, `methode` oder `pfad` eines Pfadeintrags; `ziel` und `modell` der lokalen Route siehe Stufe 18) | `Pflichtfeld fehlt` |
 | 6 | `einst.typ_falsch` | falscher JSON-Typ (etwa `fassung` als Text oder `1.0`, `kundendaten_an_cloud` als Text, `ziel` oder `modell` kein Text, `schluessel` kein Wahrheitswert, `port` kein Zahlwort einer Ganzzahl) | `falscher Typ` |
@@ -1081,8 +1294,16 @@ sie unverändert an die Ansicht durch.
 | 39 | `einst.leseklasse_pseudonym` | Fassung 3: `wer` eines Eintrags mit `ebene: nutzer` ist kein Pseudonym `^ps_[0-9a-f]{32}$` | `Nutzer der Leseklasse ohne Pseudonym` |
 | 40 | `einst.oeffentlich_ohne_name` | Fassung 3: `ziel_oeffentlich: true` an einer Cloud-Route oder an einer lokalen Route mit IPv4-Ziel | `oeffentliches Ziel ohne Namen` |
 | 41 | `einst.verbinden_git_host` | Fassung 2 (Nachtrag 08.12.2026): ein Ziel mit `verbinden` hat Port 22, 2222, 7999 oder 29418, einen Host der Liste der Git-Hosts oder eine Unterdomäne davon, oder einen Namen mit `git` als erstem Teil | `Tunnel zu einem Git-Host` |
+| 42 | `einst.pseudonym_form` | Fassung 3 (Nachtrag 16.12.2026): ein Schlüssel von `rollen` oder ein Mitglied in `gruppen` ist kein Pseudonym `^ps_[0-9a-f]{32}$` | `Pseudonym hat falsche Form` |
+| 43 | `einst.rolle_unbekannt` | Fassung 3: eine Rolle in `rollen` ist ein Text, aber nicht `admin` oder `einsicht` | `Rolle unbekannt` |
+| 44 | `einst.admin_fehlt` | Fassung 3: `rollen` hat Einträge, aber keine Person mit der Rolle `admin` | `kein Admin in den Rollen` |
+| 45 | `einst.mitglied_doppelt` | Fassung 3: ein Pseudonym steht in `gruppen` mehr als einmal (in zwei Gruppen oder zweimal in einer) | `Mitglied mehrfach in den Gruppen` |
+| 46 | `einst.vorbelegung_unbekannt` | Fassung 3 (Nachtrag 17.12.2026): `schreiben.vorbelegung_mensch` ist ein Text, aber weder `auto` noch `keine` | `Vorbelegung unbekannt` |
+| 47 | `einst.ordner_form` | Fassung 3 (Nachtrag 17.12.2026): `ordner` einer Regel in `schreiben.regeln` oder eines Eintrags in `orte` bricht die Form eines Ordners | `Ordner hat falsche Form` |
 
-Die Stufen 8, 9, 10 und 12 gelten in Fassung 3 auch für `leseklassen` (Abschnitt „Fassung 3“).
+Die Stufen 8, 9, 10 und 12 gelten in Fassung 3 auch für `leseklassen` (Abschnitt „Fassung 3“); die Stufen 3, 5, 6, 8, 9 und 10 gelten
+auch für `rollen` und `gruppen`; die Stufen 3, 5, 6, 8, 9, 10 und 12 gelten auch für `schreiben` und `orte` (Nachtrag 17.12.2026); die
+Stufen 3, 5, 6, 8, 9, 14 und 32 gelten auch für `llm_sortierung` (Nachtrag 18.12.2026).
 
 Dazu kommt ein Code, den nur das Programm „Lauf starten“ meldet, weil er den Dateizugriff betrifft:
 `lauf.einst_unlesbar` (Datei fehlt oder ist nicht lesbar). Siehe Vertrag 1, Abschnitt „Aufruf“.
@@ -1093,7 +1314,7 @@ Eine Bibliothek (künftig Crate `einstellungen` unter `rust/crates/einstellungen
 Vertrag beschreibt nur die Schnittstelle; gebaut wird sie in einer späteren Fassung.
 
 - `lesen(bytes) -> Result<Einstellungen, Fehler>`: führt die Stufen 1 bis 34, 37 und 41 aus (mit dem Block `effort` 1 bis 37 und 41,
-  mit Fassung 3 1 bis 41). alt: ohne Stufe 41. Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
+  mit Fassung 3 1 bis 47). alt: „1 bis 45“, davor „1 bis 41“; davor ohne Stufe 41. Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
   `einst.fassung_unbekannt`; eine Leserin bis Fassung 2 meldet ihn für `fassung: 3`.
 - `Fehler::code() -> &'static str` gibt den Code aus der Tabelle; `Fehler::grund() -> &'static str` den festen
   Grund aus der Tabelle (ASCII, ohne Pfad und ohne Inhalt der Datei).
@@ -1116,8 +1337,9 @@ Form kennt keinen tief verschachtelten Wert; Fälle an der Grenze stehen darum u
 
 `pruefen.py` prüft heute: Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/`; Größe und JSON-Lesen (BOM,
 doppelter Schlüssel, UTF-8) stimmen mit dem erwarteten Code; das Schema nimmt jeden gültigen Fall an und lehnt jeden
-Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34 und 37 bis 40 ab; das gilt auch für die Fälle der Fassung 3 (alt: „die ausstehenden Fälle“).
-Für `leseklassen` erst mit dem Bau prüfbar (das Crate prüft sie, `tests/faelle.rs`): das Doppel (Stufe 10), die Klasse in `klassen` (Stufe 12) und `3.0` gegen `3`. Erst mit dem Bau prüfbar sind: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
+Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34, 37 bis 40, 42, 43, 46 und 47 ab; das gilt auch für die Fälle der Fassung 3 (alt: „die ausstehenden Fälle“; ohne 46 und 47 vor dem Nachtrag 17.12.2026).
+Für `schreiben` und `orte` (Nachtrag 17.12.2026) erst mit dem Bau prüfbar: das Doppel (Stufe 10) und die Klasse in `klassen` (Stufe 12).
+Für `leseklassen` erst mit dem Bau prüfbar (das Crate prüft sie, `tests/faelle.rs`): das Doppel (Stufe 10), die Klasse in `klassen` (Stufe 12) und `3.0` gegen `3`. Erst mit dem Bau prüfbar sind die Stufen 44 (ein Admin unter allen Personen) und 45 (ein Pseudonym nur einmal in allen Gruppen) und das Doppel der Stufe 10 bei den Schlüsseln der Gruppen und den Rollen einer Person. Erst mit dem Bau prüfbar sind außerdem: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
 vergleicht dort ganze Objekte), Stufen 12 bis 15 und 17 (Querverweise), Stufen 21 und 22 (Portwert und Hostregel des
 Ziels), Stufe 41 (Git-Host eines Tunnels, Fälle `verbinden-git-…`), IPv4-Teile über 255 (Fall `ziel-form-ipv4-256`), die Reihenfolge der Stufen und `1.0` gegen `1` (JSON Schema
 hält beide für gleich).
@@ -1276,9 +1498,32 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     `false`; sonst `lauf.vorgabe_admin_erweitert`), und es reicht `true` als `--protokoll-pfad-voll` an den Modellweg weiter. Beides
     ist nicht gebaut. Bis dahin reicht „Lauf starten“ die Option nie weiter, und der Modellweg schreibt den begrenzten Pfad (fail
     closed). Offen im Paketvertrag: eine Option von `werkbank-gateway`, die den Schalter in `vorgabe.json` setzt.
+22. **Felder `rollen` und `gruppen` (Nachtrag 16.12.2026).** Form, Stufen 42 bis 45 und die Lesezugriffe stehen hier und im Crate. Offen
+    sind drei Punkte. (a) **Schreiber:** Der Lader von `regelebenen` schreibt die Felder noch nicht; er muss sie aus dem Stand ableiten
+    (Admins der Firmenvorgabe, Einsichtsrechte, Gruppen) und nur in eine Datei der Fassung 3 schreiben. Bis dahin sind beide Felder leer,
+    und der Dienst bleibt ohne Admin und ohne Gruppe aus dieser Datei (fail closed). (b) **Herkunft (Bedingung, nicht Empfehlung):** Der Leser
+    muss die Datei lesen, die der Lader als Systemdatei schreibt, nie die Arbeitskopie eines Nutzers, und vor dem Auswerten die Herkunft
+    prüfen (Eigner root oder Dienstkonto, kein Schreibrecht des Nutzers). Bis diese Prüfung steht, wertet kein Leser die Felder aus.
+    Die Prüfung und ihre Gegenprobe stehen im Vertrag des jeweiligen Lesers, nicht in diesem Vertrag. Die Felder sind nur eine Spiegelung der
+    Firmenvorgabe, nie eine zweite Quelle; bei einem Unterschied gilt die Firmenvorgabe. (c) **Größe:** Die Grenze von 65536 Byte (Stufe 1) lässt höchstens etwa
+    1600 Mitglieder in `gruppen` oder 1300 Personen in `rollen` zu. Reicht das nicht, hebt ein späterer Nachtrag die Grenze für Fassung 3
+    an. Empfehlung: erst heben, wenn eine Firma mit mehr als 1000 Personen die Felder nutzt; bis dahin keine Änderung.
+    Entschieden (16.12.2026): Die Felder bleiben in dieser Datei und sind für den Dienst (Art `kern`) bestimmt.
+    `braind` liest die Firmenvorgabe selbst und bildet seine Pseudonyme mit der Art `brain_mensch`; es liest `rollen` und `gruppen`
+    dieser Datei nicht. alt: „braind liest genau diese Datei“.
+23. **Block `schreiben` und Liste `orte` (Nachtrag 17.12.2026).** Form, Stufen 46 und 47, Crate und Leser `braind` sind gebaut. Offen:
+    (a) **Schreiber:** Der Lader von `regelebenen` spiegelt die Felder noch nicht aus der Firmenvorgabe; dort fehlen die Schlüssel im
+    Katalog. Bis dahin pflegt der Betreiber sie in der Einstellungsdatei von `braind`, deren Herkunft `braind` prüft. (b) **Kennzeichen:**
+    `braind` gibt dem Schreibtor noch keine Kennzeichen (`lage.kennzeichen` ist leer, Vertrag `schreibtor` Offen 3); eine Regel mit
+    `kennzeichen` trifft darum in `braind` heute nie, eine Regel ohne `kennzeichen` wirkt. (c) **Der Such-Prozess** (`rangkern sitzung`,
+    Aufrufer `brain`) liest die Felder noch nicht; er hat heute keinen Schreibweg (Vertrag `schreibtor`, Abschnitt 10).
+
+**Nachtrag 16.12.2026 (A162): Ansicht je Person.** Die Wahl von Fenster, Browser oder beiden steht nicht in der Einstellungsdatei. Sie ist ein Feld der Admin-Datei
+(Vertrag `regelebenen`, Abschnitt 15.21); der Lader dieses Crates liest und schreibt sie nicht, und die Person setzt sie nie.
+
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

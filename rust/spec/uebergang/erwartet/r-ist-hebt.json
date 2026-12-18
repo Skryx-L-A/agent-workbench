@@ -1,0 +1,93 @@
+{
+ "befunde": [
+  {
+   "art": "ohne-eintrag",
+   "rel": "frei"
+  },
+  {
+   "art": "ohne-eintrag",
+   "rel": "projekte/rad"
+  }
+ ],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "intern",
+    "herkunft": "vorgabe",
+    "klasse": null,
+    "kunden": [],
+    "rel": "frei/x.md",
+    "sha256": "4f2b59d27e82af46900cbc5e0378c65271b679ef891d0bd9c96ed75283c35c92"
+   },
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/beet.md",
+    "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+   },
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "ist-stand",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/rad/kette.md",
+    "sha256": "6c967dc32de895da826c236a4a2a998e1160c4e525af7d4bb1f99dd76f6afbfc"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "c3f98842c68008387dc71901842a5f06f2d66ca02eba5def60fbcf3483e058c6"
+ },
+ "ordner": [
+  {
+   "herkunft": "vorgabe",
+   "ist": "oeffentlich",
+   "klasse": "intern",
+   "kunden": [],
+   "rel": "frei"
+  },
+  {
+   "herkunft": "zuordnung",
+   "ist": "intern",
+   "klasse": "vertraulich",
+   "kunden": [],
+   "rel": "projekte/garten"
+  },
+  {
+   "herkunft": "ist-stand",
+   "ist": "vertraulich",
+   "klasse": "vertraulich",
+   "kunden": [],
+   "rel": "projekte/rad"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "5a30798310bc6f14a1ffc021bdb9419365d90c19ae22f9231d4f230de3d7c852",
+  "ordner": {
+   "projekte/garten": {
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": []
+   },
+   "projekte/rad": {
+    "herkunft": "ist-stand",
+    "klasse": "vertraulich",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "c3f98842c68008387dc71901842a5f06f2d66ca02eba5def60fbcf3483e058c6",
+ "stand_sha256": "3f8dadee78a01aa861d232107fa1262ce8b76263f75618df2bbecf39f08df84d"
+}

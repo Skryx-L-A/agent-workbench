@@ -1,0 +1,11 @@
+{
+ "seite": "start",
+ "ergebnis": "ok",
+ "code": null,
+ "ereignisse": [],
+ "peer": null,
+ "gemessen": [
+  "Rückgabe ok",
+  "verbinden gelingt über die eigene Verbindung des Rollenprogramms"
+ ]
+}

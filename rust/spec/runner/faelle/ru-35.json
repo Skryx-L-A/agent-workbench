@@ -1,0 +1,23 @@
+{
+ "fall": "RU-35",
+ "titel": "abbrechen zu einer nie gesehenen Vergabe",
+ "lage": {
+  "uhr_ms": 1765843201000,
+  "kopplung": {
+   "person": "ps_0123456789abcdef0123456789abcdef",
+   "geraet": "0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b",
+   "server_schluessel": "g6Who/b7n1QjODOgbEf0AyY6DyRS8i5sAUa0+uFH8Zs="
+  },
+  "gesehen": [],
+  "dienst": "verbunden",
+  "dienst_antwort": {
+   "gestartet": "s-1"
+  }
+ },
+ "nachricht": "{\"art\":\"abbrechen\",\"ausgestellt_ms\":1765843201000,\"fassung\":1,\"geraet\":\"0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b\",\"signatur\":\"3jzqlEorY/bgQSbSFwuW5kXcYI6y91wGYmVrmulFcTB0uF+TpgFOPnUnsO9oQ0ThK/rjGcWkMKKBBGC5nUgYCw==\",\"vergabe\":\"vg-1765843200000-8\"}",
+ "erwartet": {
+  "code": "runner.vergabe_unbekannt",
+  "starten": null,
+  "ausgang": null
+ }
+}

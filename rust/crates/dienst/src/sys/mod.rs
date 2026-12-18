@@ -75,7 +75,7 @@ pub(crate) use windows::{
     kernabbild_abschirmen, kind_argv, kind_beenden, kind_mit_job, kind_nochmal_beenden,
     kinder_beenden, lauf_pfad, laufen, lokal_einschluss, lokal_erlaubnis, lokal_konto, lokal_ort,
     marker_lesen, meldung_binden, mit_job, nanosekunden, ordner_anlegen, ordner_lesen,
-    ordner_oeffnen, programm_urteil, sitzung_mit_job, socket_binden, systemroot_gut,
+    ordner_oeffnen, programm_urteil, sitzung_mit_job, socket_binden, systemroot_gut, zufall_16,
 };
 #[cfg(windows)]
 pub(crate) use windows::{
@@ -91,3 +91,12 @@ pub(crate) use windows::{
 
 #[cfg(windows)]
 pub(crate) use windows::{gespraeche_entfernen, gespraeche_ort_pruefen};
+
+/// DI-L11 point 4 under Windows: the identifier of an account of the Firmenvorgabe and the own account (`firmenvorgabe.rs`,
+/// `arbeitskopie.rs`).
+#[cfg(windows)]
+pub(crate) use windows::{eigenes_konto, konto_kennung};
+
+/// The fixed call `wb-dienst.exe --startdatei-der-person` (`lib.rs`).
+#[cfg(windows)]
+pub(crate) use windows::person_aufruf;

@@ -1,0 +1,12 @@
+# Evidence of the libuv version of Node releases (contract rust/spec/fremdlaufzeit, part A, "Belegliste"). Not in the package.
+# Checked by `python3 -I -B paket/fremdlaufzeit.py belege`; read by `libuv --fassung <a.b.c> --quelle kopf|index|alle`.
+# Only ASCII, only LF. Lines with "#" in front and empty lines do not count.
+#
+# One line per evidence file (eight fields, separated by "|", no field empty):
+#   B | <fassung> | <form> | <datei> | <sha256> | <herkunft> | <sha256 des Archivs> | <abgerufen TT.MM.JJJJ>
+#   <form>       kopf: uv/version.h from the source archive node-v<f>.tar.gz; index: a copy of the release list index.json
+#   <datei>      file name below paket/fremdlaufzeit/belege/, characters [a-z0-9._-]
+#   <herkunft>   kopf: https://nodejs.org/dist/v<f>/node-v<f>.tar.gz; index: https://nodejs.org/dist/index.json
+#   <sha256 des Archivs>  kopf: sha256 of node-v<f>.tar.gz as in SHASUMS256.txt of the release; index: -
+# New lines come only from `fremdlaufzeit.py holen --netz ...`, called by a human or an admin, who stores the file and copies the line.
+# No evidence is stored yet (contract, OPEN 4).

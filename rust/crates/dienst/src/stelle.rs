@@ -95,12 +95,14 @@ fn sha256_form(t: &str) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
-/// The account in the form of the measurement: `uid-<uid>` (decimal, no leading zero) under Unix, `sid-<SID>` under Windows.
+/// The account in the form of the measurement: `uid-<uid>` (decimal, no leading zero) under Unix, `sid-<SID in lower case>` under
+/// Windows (DI-L11 point 4, the form of an identifier of the decision point). The upper form `sid-S-…` is no account.
 fn konto_form(t: &str, windows: bool) -> bool {
     if windows {
-        return t
-            .strip_prefix("sid-")
-            .is_some_and(|sid| peerkanal::Sid::neu(sid).is_ok());
+        return t.strip_prefix("sid-").is_some_and(|sid| {
+            sid == sid.to_ascii_lowercase()
+                && peerkanal::Sid::neu(&sid.to_ascii_uppercase()).is_ok()
+        });
     }
     t.strip_prefix("uid-")
         .and_then(|n| n.parse::<u32>().ok().filter(|u| u.to_string() == n))
@@ -327,7 +329,10 @@ pub(crate) struct Offen {
     pub(crate) vorschau_sha256: Option<String>,
 }
 
-/// The form of the answer of `mcp.offene`; one entry out of form makes the whole answer invalid.
+/// The form of the answer of `mcp.offene`; one entry out of form makes the whole answer invalid. One exception: an entry with
+/// `sitzung` `null` (a request of `brain_mensch`, contract `stelle` 4.3) belongs to no session of this service, so no core takes it
+/// (DI-L6 point 3); the entry is read in full form like the others and then left out, the other entries stay. A `sitzung` that is
+/// no identifier and no `null` is out of form.
 pub(crate) fn offene_lesen(o: &Map<String, Value>) -> Option<Vec<Offen>> {
     if !genau(o, &["ok", "ergebnis", "offene"])
         || o.get("ok") != Some(&json!(true))
@@ -341,6 +346,11 @@ pub(crate) fn offene_lesen(o: &Map<String, Value>) -> Option<Vec<Offen>> {
         .map(|e| {
             let e = e.as_object()?;
             let text = |k: &str| e.get(k).and_then(Value::as_str).map(str::to_owned);
+            let ohne_sitzung = match e.get("sitzung")? {
+                Value::Null => true,
+                Value::String(s) if kennung_form(s) => false,
+                _ => return None,
+            };
             let vorschau = match e.get("vorschau")? {
                 Value::Null => None,
                 Value::String(t) => Some(t.clone()),
@@ -351,17 +361,19 @@ pub(crate) fn offene_lesen(o: &Map<String, Value>) -> Option<Vec<Offen>> {
                 Value::String(t) if sha256_form(t) => Some(t.clone()),
                 _ => return None,
             };
-            Some(Offen {
+            let offen = Offen {
                 anfrage: text("anfrage")?,
-                sitzung: text("sitzung").filter(|s| kennung_form(s))?,
+                sitzung: text("sitzung").unwrap_or_default(),
                 werkzeug: text("werkzeug")?,
                 vorschau,
                 frist_bis_ms: e.get("frist_bis_ms")?.as_i64()?,
                 digest: text("digest").filter(|d| sha256_form(d))?,
                 vorschau_sha256,
-            })
+            };
+            Some((!ohne_sitzung).then_some(offen))
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()
+        .map(|liste| liste.into_iter().flatten().collect())
 }
 
 /// `mcp.offene`.
@@ -542,7 +554,7 @@ pub(crate) const SCHLUESSEL_FEHLT: &str = "schluessel_fehlt";
 /// configuration, never from the view (DI-L11 point 7). Each is the error `feld_verboten`, as `t` and `betrachter` (DI3).
 pub(crate) const VERBOTEN: [&str; 6] = ["nachweis", "wer", "konto", "person", "uid", "sid"];
 
-/// The measured account of a viewer as `uid-<uid>` or `sid-<SID>`, from the account of the local way (DI-L11 point 2: the partner,
+/// The measured account of a viewer as `uid-<uid>` or `sid-<SID in lower case>`, from the account of the local way (DI-L11 point 2: the partner,
 /// measured by `peerkanal`; `lokal::Wer` in its form `{"system", "uid", "sid", "name"}`). Exactly one of `uid` and `sid` names
 /// the account; anything else is `None`, and the release ends with [`KONTO_OHNE_PERSON`]. Nothing of the event and nothing of the
 /// start file is an account, and a viewer of `dienst.sock` has none.
@@ -553,10 +565,17 @@ pub(crate) fn konto_aus(wer: &Value) -> Option<String> {
         (Some(u), None) => u32::try_from(u.as_u64()?).ok().map(|u| format!("uid-{u}")),
         (None, Some(s)) => {
             let s = s.as_str()?;
-            peerkanal::Sid::neu(s).ok().map(|_| format!("sid-{s}"))
+            peerkanal::Sid::neu(s).ok().map(|_| sid_kennung(s))
         }
         _ => None,
     }
+}
+
+/// The identifier of the person of a SID under Windows: `sid-` and the whole SID in lower case, the form of an identifier the
+/// decision point takes (DI-L11 point 4). `S-1-5-21-1-2-3-1001` gives `sid-s-1-5-21-1-2-3-1001`. The caller has checked the SID
+/// with `peerkanal::Sid::neu`.
+pub(crate) fn sid_kennung(sid: &str) -> String {
+    format!("sid-{}", sid.to_ascii_lowercase())
 }
 
 /// A release of the view in its form (DI-L6 point 4).

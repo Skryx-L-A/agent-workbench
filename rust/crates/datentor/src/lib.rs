@@ -10,6 +10,7 @@
 pub mod einst;
 pub mod klassen;
 pub mod person;
+pub mod umbau;
 pub mod zonen;
 
 /// The kind of a route: it decides only whether customer data need a release (rule D11).
@@ -342,6 +343,44 @@ impl Vorgabe {
     #[must_use]
     pub fn rang(&self, klasse: &str) -> Option<usize> {
         self.klassen.iter().position(|k| k == klasse)
+    }
+
+    /// The classes, the lowest first; never empty. Read only, the order is the rank of [`Vorgabe::rang`].
+    #[must_use]
+    pub fn klassen(&self) -> &[String] {
+        &self.klassen
+    }
+
+    /// The key of the class of a unit without a class (A35); the highest class if the settings name none.
+    #[must_use]
+    pub fn vorgabestufe(&self) -> &str {
+        self.klassen
+            .get(self.vorgabestufe)
+            .map_or("", String::as_str)
+    }
+
+    /// The routes in the order of the settings.
+    #[must_use]
+    pub fn routen(&self) -> &[Route] {
+        &self.routen
+    }
+
+    /// The customers in the order of the settings.
+    #[must_use]
+    pub fn kunden(&self) -> &[Kunde] {
+        &self.kunden
+    }
+
+    /// The route with this key, compared byte for byte; `None` if the settings have no such route.
+    #[must_use]
+    pub fn route(&self, schluessel: &str) -> Option<&Route> {
+        self.routen.iter().find(|r| r.schluessel == schluessel)
+    }
+
+    /// The customer with this key, compared byte for byte; `None` if the settings have no such customer.
+    #[must_use]
+    pub fn kunde(&self, schluessel: &str) -> Option<&Kunde> {
+        self.kunden.iter().find(|k| k.schluessel == schluessel)
     }
 
     /// The position of the highest class.

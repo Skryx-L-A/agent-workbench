@@ -504,6 +504,105 @@ pub fn fristen_lesen(n: &Value) -> Option<Vec<Frist>> {
         .collect()
 }
 
+// ---- budget warnings in operation: read only, page "Aufsicht und Meldungen" (contract `kosten-auswertung`, section 15.6) ----
+
+/// One warning of the message `Budgetwarnungen`: one budget over its limit in one month.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Budgetwarnung {
+    /// The project of a project budget; `None` for a customer budget.
+    pub projekt: Option<String>,
+    /// The customer of a customer budget; `None` for a project budget.
+    pub kunde: Option<String>,
+    /// The month `JJJJ-MM`.
+    pub monat: String,
+    /// The running sum as a decimal text ([`betrag_text`]).
+    pub summe: String,
+    /// The limit as a decimal text.
+    pub grenze: String,
+    /// The currency.
+    pub waehrung: String,
+    /// The time of the cost line that went over, as the chain has it (`JJJJ-MM-TTThh:mm:ss.mmmZ`).
+    pub zeit: String,
+}
+
+impl Budgetwarnung {
+    /// Whether `andere` is the same budget in the same month (the key of a warning, section 15.4).
+    #[must_use]
+    pub fn gleiches_budget(&self, andere: &Budgetwarnung) -> bool {
+        self.projekt == andere.projekt && self.kunde == andere.kunde && self.monat == andere.monat
+    }
+}
+
+/// The message `Budgetwarnungen` (contract `kosten-auswertung`, section 15.5); the service sends it only to admins:
+/// `{"art": "Budgetwarnungen", "von", "bis", "stoerung": null | {"code", ..}, "warnungen": [{"code", "datei", "einheit", "grenze",
+/// "kunde", "monat", "projekt", "summe", "waehrung", "zeile", "zeit"}]}`. Information only: the view sends nothing back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Budgetwarnungen {
+    /// The warnings in the order of the chain.
+    pub warnungen: Vec<Budgetwarnung>,
+    /// The code of the disturbance of the watch; `None` without one.
+    pub stoerung: Option<String>,
+}
+
+/// An amount of the message, an integer text in the unit `einheit`, as a decimal text with a point (`kosten-auswertung`, section 8):
+/// exact, with the zeros at the end cut down to two places after the point („11000000000“ in unit 9 gives „11.00“, „1234500000“ gives
+/// „1.2345“). Another form gives `None`.
+#[must_use]
+pub fn betrag_text(ganz: &str, einheit: u32) -> Option<String> {
+    if ganz.is_empty() || !ganz.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let stellen = usize::try_from(einheit).ok()?;
+    let ganz = ganz.trim_start_matches('0');
+    let voll = format!("{ganz:0>breite$}", breite = stellen + 1);
+    let (vorn, hinten) = voll.split_at(voll.len() - stellen);
+    let mindestens = stellen.min(2);
+    let mut hinten = hinten.to_owned();
+    while hinten.len() > mindestens && hinten.ends_with('0') {
+        hinten.pop();
+    }
+    Some(if hinten.is_empty() {
+        vorn.to_owned()
+    } else {
+        format!("{vorn}.{hinten}")
+    })
+}
+
+/// Reads `Budgetwarnungen`; a message in another form gives `None`, and the block stays as it was (OF8 point 3).
+#[must_use]
+pub fn budgetwarnungen_lesen(n: &Value) -> Option<Budgetwarnungen> {
+    let stoerung = match n.get("stoerung")? {
+        Value::Null => None,
+        s => Some(text(s, "code")?),
+    };
+    let warnungen = n
+        .get("warnungen")?
+        .as_array()?
+        .iter()
+        .map(|w| {
+            let einheit = u32::try_from(w.get("einheit")?.as_u64()?).ok()?;
+            let kennung = |k: &str| match w.get(k)? {
+                Value::Null => Some(None),
+                Value::String(s) if !s.is_empty() => Some(Some(s.clone())),
+                _ => None,
+            };
+            Some(Budgetwarnung {
+                projekt: kennung("projekt")?,
+                kunde: kennung("kunde")?,
+                monat: text(w, "monat")?,
+                summe: betrag_text(&text(w, "summe")?, einheit)?,
+                grenze: betrag_text(&text(w, "grenze")?, einheit)?,
+                waehrung: text(w, "waehrung")?,
+                zeit: text(w, "zeit")?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Budgetwarnungen {
+        warnungen,
+        stoerung,
+    })
+}
+
 // ---- L6: requests, decisions and the guard history (`zustandskern` R-L6, `dienst` DI-L6) ----
 
 /// The states that end a request (R-L6 point 5).
@@ -964,5 +1063,55 @@ mod tests {
             (&s["fassung"], &s["name"], &s["effort"]),
             (&json!(2), &Value::Null, &json!("high"))
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_budget {
+    use super::{betrag_text, budgetwarnungen_lesen};
+    use serde_json::json;
+
+    /// Amounts stay exact; only the zeros at the end go, down to two places.
+    #[test]
+    fn amounts_are_exact_with_two_places_at_least() {
+        assert_eq!(betrag_text("11000000000", 9).as_deref(), Some("11.00"));
+        assert_eq!(betrag_text("1234500000", 9).as_deref(), Some("1.2345"));
+        assert_eq!(betrag_text("1", 9).as_deref(), Some("0.000000001"));
+        assert_eq!(betrag_text("0", 9).as_deref(), Some("0.00"));
+        assert_eq!(betrag_text("17", 0).as_deref(), Some("17"));
+        assert_eq!(betrag_text("", 9), None);
+        assert_eq!(betrag_text("-1", 9), None);
+        assert_eq!(betrag_text("1.5", 9), None);
+    }
+
+    /// The form of section 15.5; a project or a customer, a disturbance by its code; another form gives `None`.
+    #[test]
+    fn the_budget_warnings_are_read_in_one_form_only() {
+        let n = json!({"art": "Budgetwarnungen", "bis": "2026-12", "von": "2026-11", "t": 1,
+            "stoerung": {"code": "ka.protokoll_fehlt"},
+            "warnungen": [{"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "einheit": 9,
+                "grenze": "10000000000", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "11000000000",
+                "waehrung": "EUR", "zeile": 4, "zeit": "2026-12-01T00:00:04.000Z"}]});
+        let b = budgetwarnungen_lesen(&n).expect("the form of section 15.5");
+        assert_eq!(b.stoerung.as_deref(), Some("ka.protokoll_fehlt"));
+        assert_eq!(b.warnungen.len(), 1);
+        let w = &b.warnungen[0];
+        assert_eq!(
+            (w.projekt.as_deref(), w.kunde.as_deref()),
+            (Some("p-eins"), None)
+        );
+        assert_eq!((w.summe.as_str(), w.grenze.as_str()), ("11.00", "10.00"));
+        assert!(w.gleiches_budget(&w.clone()));
+        let ohne = json!({"art": "Budgetwarnungen", "stoerung": null, "warnungen": []});
+        assert!(
+            budgetwarnungen_lesen(&ohne)
+                .is_some_and(|b| b.stoerung.is_none() && b.warnungen.is_empty())
+        );
+        assert!(
+            budgetwarnungen_lesen(&json!({"art": "Budgetwarnungen", "warnungen": []})).is_none()
+        );
+        let falsch = json!({"stoerung": null, "warnungen": [{"einheit": 9, "grenze": 10, "kunde": null, "monat": "2026-12",
+            "projekt": "p", "summe": "11", "waehrung": "EUR", "zeit": "z"}]});
+        assert!(budgetwarnungen_lesen(&falsch).is_none());
     }
 }

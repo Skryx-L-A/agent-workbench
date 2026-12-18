@@ -1,0 +1,23 @@
+{
+ "fassung": 2,
+ "beschreibung": "Modellweg: ad-hoc mit Hardened Runtime, cdhash in der Liste",
+ "form": "rolle",
+ "rolle": "modellweg",
+ "messung": {
+  "messbar": true,
+  "status": 570495761,
+  "sandbox": false,
+  "programm": "/Library/Application Support/Werkbank/bin/wb-modellweg",
+  "ordner_root": true,
+  "cdhash": "2e2e069132de6aaf42e0cea02ae6e5a84f05e15b"
+ },
+ "programmordner": "/Library/Application Support/Werkbank/bin",
+ "liste": {
+  "modellweg": [
+   "2e2e069132de6aaf42e0cea02ae6e5a84f05e15b"
+  ],
+  "halter": [
+   "9a70eeb94462f9556298b993137ef762b8e56152"
+  ]
+ }
+}

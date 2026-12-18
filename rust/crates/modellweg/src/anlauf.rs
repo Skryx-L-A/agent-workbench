@@ -82,6 +82,10 @@ pub enum Startfehler {
     Kernabbild,
     /// `mw.eltern_weg`, exit 69 (step 1: the parent ended before the death signal was set, so no signal comes).
     ElternWeg,
+    /// `mw.geerbter_socket`, exit 78 (pre-step before stage 0, macOS: `peerkanal::geerbte_sockets_pruefen` refuses,
+    /// because a descriptor from 3 on is a socket of the family `AF_UNIX` or the check cannot measure; contract
+    /// peerkanal, point 8).
+    GeerbterSocket,
 }
 
 impl Startfehler {
@@ -119,6 +123,7 @@ impl Startfehler {
             Self::KindVerboten => "mw.kind_verboten",
             Self::Kernabbild => "mw.kernabbild",
             Self::ElternWeg => "mw.eltern_weg",
+            Self::GeerbterSocket => "mw.geerbter_socket",
         }
     }
 
@@ -156,6 +161,7 @@ impl Startfehler {
             Self::KindVerboten => "Kindprozess verboten",
             Self::Kernabbild => "Kernabbild nicht abschirmbar",
             Self::ElternWeg => "Elternprozess beendet",
+            Self::GeerbterSocket => "Socket geerbt oder nicht pruefbar",
         }
     }
 
@@ -178,7 +184,8 @@ impl Startfehler {
             | Self::HalterFehler
             | Self::DienstteilUnecht
             | Self::DienstteilFehler
-            | Self::ProtokollFremd => 78,
+            | Self::ProtokollFremd
+            | Self::GeerbterSocket => 78,
             // The holder is missing or silent (section 5.1, table of the holder way): an exit of its own, so that "Lauf
             // starten" can name the holder without reading stderr (Projektentscheid, 27.11.2026).
             // The pipe of the service part is missing (section 17a.10, point 8): the same reason, the service may still start.

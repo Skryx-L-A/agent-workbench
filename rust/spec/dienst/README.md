@@ -12,6 +12,9 @@ Die Anforderungsnummern stammen aus der Anforderungsliste des Neubaus (außerhal
 - A118: Beide Ansichten kommen mit Schritt II in der Gestalt nach A157, jede mit derselben Liste der Bedienwege.
 - A120: Das Produkt bietet selbst keinen ungeschützten TCP-Dienst auf 127.0.0.1 an, auf allen Systemen.
 - A43: Die Route der Sitzung ist Pflichtangabe; eine Anfrage ohne Route wird abgelehnt. Der Dienst prüft dafür die Stufen von Vertrag `start`, darunter 6 `schluessel_fehlt` (`rust/spec/VERTRAEGE.md`, DI12, Absatz „Stufen, die der Dienst prüft“).
+- A147, Nachtrag 16.12.2026: Der Merkmal-Ordner des Wächters unter macOS ist festgeschrieben (`macos/README.md`, Abschnitt „Ordner“,
+  D6): `/private/var/db/werkbank/dienst/<uid>/merkmal/<sitzung>/` mit `kennung` und `gegen` (0400), angelegt von `wb-dienst`.
+- A147: Unter macOS starten Halter und Dienst als launchd-Daemons in `/Library/LaunchDaemons` (`root:wheel` 0644, `KeepAlive`), ohne Anmeldung der Person. Den Teil macOS führt `macos/README.md` (Entwurf vom 04.12.2026) mit eigenen Fällen `macos-*`; `wb-dienst` läuft dort weiter als die Person, aber vom System-launchd gestartet statt als Benutzerdienst.
 - A149: Der Pfad jedes Unix-Sockets ist unter macOS höchstens 103 Zeichen lang. Der Dienst nimmt für seinen Socket höchstens 100 Byte an (`rust/spec/VERTRAEGE.md`, Abschnitt 3 Startdatei, DI1: Grenze von `sun_path` am Mac).
 
 Abgleich mit der Anforderungsliste: 22.11.2026; die Zuordnung von A43 und A149 ist aus dem Vertragstext belegt.

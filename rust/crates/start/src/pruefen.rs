@@ -1,4 +1,4 @@
-use einstellungen::{Einstellungen, Routenart};
+use einstellungen::{Einstellungen, Route, Routenart, Zugriff};
 
 use crate::Fehler;
 use crate::form::{Startform, harness_art};
@@ -61,9 +61,9 @@ pub fn pruefen_mit<S: Startform>(
 /// [`pruefen_mit`] with the effective pairs of the admin for stage 15b (contract `modellwahl`, section 10.3).
 ///
 /// Stage 15b, after stage 15 and before stage 16a: a start with `berater` must pass rule 10.3 with its harness, the provider
-/// of its route, its model and its adviser. `claude` has no provider at its route yet (contract `modellwahl`, OPEN M18), so
-/// every start of `claude` with `berater` ends with `modellwahl.paar_ungueltig` (`anbieter_ohne_advisor`), and every other
-/// harness has no advisor (`advisor_nicht_ja`): today no start with `berater` passes. That is intended (fail closed).
+/// of its route, its model and its adviser. `claude` has the provider `anthropic` only at a route whose key is bound to
+/// [`ANTHROPIC_HOST`] (contract `modellwahl`, M18); at every other route its start with `berater` ends with
+/// `modellwahl.paar_ungueltig` (`anbieter_ohne_advisor`), and every other harness has no advisor (`advisor_nicht_ja`).
 ///
 /// # Errors
 /// As [`pruefen_mit`]; a pair that breaks rule 10.3 gives `modellwahl.paar_ungueltig` or `modellwahl.paar_nicht_erlaubt`.
@@ -86,7 +86,7 @@ pub fn pruefen_voll<S: Startform>(
         // without a provider the empty text stands for it; no advisor names it
         modellwahl::paar::pruefen(
             start.harness(),
-            anbieter(start.harness()).unwrap_or_default(),
+            anbieter(start.harness(), route).unwrap_or_default(),
             start.modell(),
             berater,
             modellpaare,
@@ -100,7 +100,7 @@ pub fn pruefen_voll<S: Startform>(
         return Err(Fehler::KundeUnbekannt);
     }
     if let Some(kunde) = start.kunde() {
-        kunde_route(start, einstellungen, route.art(), kunde, modellklassen)?;
+        kunde_route(start, einstellungen, route, kunde, modellklassen)?;
     }
     let art = harness_art(start.harness()).ok_or(Fehler::HarnessUnbekannt)?;
     if art != route.art() {
@@ -129,11 +129,16 @@ pub fn pruefen_voll<S: Startform>(
 fn kunde_route<S: Startform>(
     start: &S,
     einstellungen: &Einstellungen,
-    art: Routenart,
+    route: &Route,
     kunde: &str,
     modellklassen: Modellklassen<'_>,
 ) -> Result<(), Fehler> {
-    tor_urteil(tor_vorgabe(einstellungen, art, modellklassen), start, kunde)
+    tor_urteil(
+        tor_vorgabe(einstellungen, route.art(), modellklassen),
+        start,
+        kunde,
+        anbieter(start.harness(), route),
+    )
 }
 
 /// The settings of the gate for stage 16a: the translation of the settings file with the entries of `modellklassen`.
@@ -178,6 +183,7 @@ fn tor_urteil<S: Startform>(
     vorgabe: Result<datentor::Vorgabe, datentor::einst::EinstFehler>,
     start: &S,
     kunde: &str,
+    anbieter: Option<&str>,
 ) -> Result<(), Fehler> {
     let Ok(vorgabe) = vorgabe else {
         return Err(Fehler::KundeRouteGesperrt(datentor::Grund::RouteOhneKlasse));
@@ -185,13 +191,13 @@ fn tor_urteil<S: Startform>(
     // the recipients of the start: the working model and, with `berater`, the advising one (addendum A199; contract
     // `modellwahl`, section 10.5); the gate allows only if every recipient may see the class
     let mut empfaenger = vec![datentor::Modellbezug {
-        anbieter: anbieter(start.harness()),
+        anbieter,
         modell: (!start.modell_waehlt_cli()).then(|| start.modell()),
         rolle: datentor::Rolle::Arbeitet,
     }];
     if let Some(berater) = start.berater() {
         empfaenger.push(datentor::Modellbezug {
-            anbieter: anbieter(start.harness()),
+            anbieter,
             modell: Some(berater),
             rolle: datentor::Rolle::Beraet,
         });
@@ -210,13 +216,23 @@ fn tor_urteil<S: Startform>(
     }
 }
 
-/// The provider of a harness, with the names of contract `modellwahl` (section 1): `copilot` for the target of the
-/// holder, `wb-lokal` for the local server of the route; `None` where that contract names none (the gate then takes the
-/// strictest selection).
-fn anbieter(harness: &str) -> Option<&'static str> {
+/// The host of the provider `anthropic`: Claude Code sends every request to the model there (contract 1,
+/// "Konfigurationsorte von claude").
+pub const ANTHROPIC_HOST: &str = "api.anthropic.com";
+
+/// The provider of a harness at `route`, with the names of contract `modellwahl` (section 1): `copilot` for the target of
+/// the holder, `wb-lokal` for the local server of the route, `anthropic` for `claude` at a route that binds its key to
+/// [`ANTHROPIC_HOST`]; `None` where that contract names none (the gate then takes the strictest selection).
+fn anbieter(harness: &str, route: &Route) -> Option<&'static str> {
+    let anthropic = || {
+        route.netzziele().iter().any(|z| {
+            z.host() == ANTHROPIC_HOST && z.zugriff() == Zugriff::KopfEinsetzen && z.schluessel()
+        })
+    };
     match harness {
         "copilot" => Some("copilot"),
         "pi" | "opencode" => Some("wb-lokal"),
+        "claude" if anthropic() => Some("anthropic"),
         _ => None,
     }
 }
@@ -284,17 +300,25 @@ mod tests {
         "kunden":[{"schluessel":"k-beispiel","erlaubt":["lokal-beispiel"],"verboten":[]}],
         "kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
     const START: &[u8] = br#"{"fassung":1,"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"/home/beispiel/projekt"}"#;
+    // The working folder of the starts is a POSIX path; the gate does not look at it, so the starts are read with the POSIX
+    // rule on every host (under Windows the rule of the host refuses the path with `OrdnerUngueltig`).
+    const POSIX: crate::Pfadform = crate::Pfadform::Posix;
     const START_BERATER: &[u8] = br#"{"fassung":2,"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"/home/beispiel/projekt","effort":null,"name":null,"berater":"qwen3:32b"}"#;
 
     // Stage 16a, fail closed: settings the gate refuses block the start. No loadable settings file reaches this branch
     // today (the loader refuses what the gate refuses), so the test hands the refusal in directly.
     #[test]
     fn settings_the_gate_refuses_block_the_start() {
-        let start = crate::lesen_anfrage(START).expect("start");
+        let start = crate::lesen_anfrage_nach(START, POSIX).expect("start");
         let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings");
         // control: the same start passes with the gate built from these settings
         assert_eq!(
-            tor_urteil(datentor::einst::vorgabe_aus(&einst), &start, "k-beispiel"),
+            tor_urteil(
+                datentor::einst::vorgabe_aus(&einst),
+                &start,
+                "k-beispiel",
+                Some("wb-lokal")
+            ),
             Ok(())
         );
         for fehler in [
@@ -302,13 +326,13 @@ mod tests {
             datentor::einst::EinstFehler::Vorgabe(datentor::VorgabeFehler::KlassenLeer),
         ] {
             assert_eq!(
-                tor_urteil(Err(fehler), &start, "k-beispiel"),
+                tor_urteil(Err(fehler), &start, "k-beispiel", Some("wb-lokal")),
                 Err(Fehler::KundeRouteGesperrt(datentor::Grund::RouteOhneKlasse))
             );
         }
     }
     // Stage 16a with an adviser asks with two recipients: the adviser needs the class as well (contract `modellwahl`,
-    // section 10.5). Stage 15b blocks every such start today, so the test hands the start to the gate directly.
+    // section 10.5). Stage 15b blocks every such start of `pi`, so the test hands the start to the gate directly.
     #[test]
     fn the_adviser_is_a_second_recipient_of_the_gate() {
         let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings");
@@ -335,32 +359,82 @@ mod tests {
                 eintrag("qwen3:32b", &["kundendaten"]),
             ]
         };
-        let ohne = crate::lesen_anfrage(START).expect("start");
-        let mit = crate::lesen_anfrage(START_BERATER).expect("start with adviser");
+        let ohne = crate::lesen_anfrage_nach(START, POSIX).expect("start");
+        let mit = crate::lesen_anfrage_nach(START_BERATER, POSIX).expect("start with adviser");
         assert_eq!(
-            tor_urteil(vorgabe(nur_arbeitend()), &ohne, "k-beispiel"),
+            tor_urteil(
+                vorgabe(nur_arbeitend()),
+                &ohne,
+                "k-beispiel",
+                Some("wb-lokal")
+            ),
             Ok(())
         );
         assert_eq!(
-            tor_urteil(vorgabe(nur_arbeitend()), &mit, "k-beispiel"),
+            tor_urteil(
+                vorgabe(nur_arbeitend()),
+                &mit,
+                "k-beispiel",
+                Some("wb-lokal")
+            ),
             Err(Fehler::KundeRouteGesperrt(
                 datentor::Grund::KlasseNichtFuerModell
             ))
         );
-        assert_eq!(tor_urteil(vorgabe(beide()), &mit, "k-beispiel"), Ok(()));
+        assert_eq!(
+            tor_urteil(vorgabe(beide()), &mit, "k-beispiel", Some("wb-lokal")),
+            Ok(())
+        );
     }
 
-    // Stage 15b: no start with an adviser passes today (contract `modellwahl`, OPEN M18); without pairs of the admin even a
-    // pair the harness would carry is not allowed.
+    // The provider of `claude` comes from the target the key of the route is bound to, and only from this one host.
     #[test]
-    fn no_start_with_an_adviser_passes_stage_15b() {
+    fn claude_has_its_provider_only_at_the_bound_target_of_anthropic() {
+        let einst = |netzziele: &str| {
+            let text = format!(
+                r#"{{"fassung":2,"klassen":["a"],"vorgabestufe":"a","routen":[{{"schluessel":"c","art":"cloud","klasse":"a","netzziele":[{netzziele}]}}],"kunden":[],"kundendaten_an_cloud":{{"vorgabe":"nie","freigaben":[]}}}}"#
+            );
+            einstellungen::lesen(text.as_bytes()).expect("settings")
+        };
+        let ziel = |host: &str, schluessel: bool| {
+            format!(
+                r#"{{"host":"{host}","port":443,"zugriff":"kopf-einsetzen","schluessel":{schluessel},"pfade":[{{"methode":"POST","pfad":"/v1/messages"}}]}}"#
+            )
+        };
+        let anbieter = |harness: &str, netzziele: &str| {
+            super::anbieter(harness, einst(netzziele).route("c").expect("route"))
+        };
+        let echt = ziel("api.anthropic.com", true);
+        assert_eq!(anbieter("claude", &echt), Some("anthropic"));
+        let zwei = format!("{},{echt}", ziel("telemetry.cloud.example", false));
+        assert_eq!(anbieter("claude", &zwei), Some("anthropic"));
+        for falsch in [
+            ziel("api.cloud.example", true),
+            ziel("api.anthropic.com.cloud.example", true),
+            format!(
+                "{},{}",
+                ziel("api.cloud.example", true),
+                ziel("api.anthropic.com", false)
+            ),
+            String::new(),
+        ] {
+            assert_eq!(anbieter("claude", &falsch), None, "{falsch}");
+        }
+        assert_eq!(anbieter("copilot", &echt), Some("copilot"));
+        assert_eq!(anbieter("pi", &echt), Some("wb-lokal"));
+        assert_eq!(anbieter("codex", &echt), None);
+    }
+
+    // Stage 15b without pairs of the admin: not even a pair the harness would carry is allowed, and pi has no adviser.
+    #[test]
+    fn no_start_of_pi_with_an_adviser_passes_stage_15b() {
         let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings");
-        let mit = crate::lesen_anfrage(START_BERATER).expect("start with adviser");
+        let mit = crate::lesen_anfrage_nach(START_BERATER, POSIX).expect("start with adviser");
         assert_eq!(
             crate::pruefen(&mit, &einst),
             Err(Fehler::Paar(modellwahl::paar::Sperre::AdvisorNichtJa))
         );
-        let ohne = crate::lesen_anfrage(START).expect("start");
+        let ohne = crate::lesen_anfrage_nach(START, POSIX).expect("start");
         assert!(crate::pruefen(&ohne, &einst).is_ok());
     }
 }

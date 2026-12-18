@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_zeilenende: Einstellung zum Zeilenende unbekannt\nlauf.git_zeilenende grund=autocrlf",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
+}

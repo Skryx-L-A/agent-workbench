@@ -1,0 +1,83 @@
+{
+ "beschreibung": "Eine bekannte Person bekommt ihr Pseudonym, eine neue wird angelegt; dieselbe Kennung ergibt dasselbe Pseudonym; keine Antwort mit Pseudonym schreibt eine Zeile",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {
+   "bm-anna": "00000000000000000000000000000000000000000000000000000000000000a1"
+  }
+ },
+ "schritte": [
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d3ef5a960fbf27ade3680bcc77015373"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": "ben"
+   },
+   "zufall": "00000000000000000000000000000000000000000000000000000000000000b2",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d8b74f3a3868c25718f1cc68b0e4beb0"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "ben"
+   },
+   "zufall": "00000000000000000000000000000000000000000000000000000000000000ee",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d8b74f3a3868c25718f1cc68b0e4beb0"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_d3ef5a960fbf27ade3680bcc77015373"
+    },
+    "zeilen": []
+   }
+  }
+ ],
+ "ende": {
+  "personen": [
+   "bm-anna",
+   "bm-ben"
+  ],
+  "zeilen": 0,
+  "letzte": null
+ }
+}

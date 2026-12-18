@@ -284,7 +284,7 @@ pub const EINHEIT_SEKUNDEN: &str = "s";
 
 /// The reasons of `lauf` in plain text (contract `start`, table of the reasons), with today's word „Programm“ for the harness; a
 /// reason outside the table shows as it comes.
-pub const LAUF_GRUENDE: [(&str, &str); 34] = [
+pub const LAUF_GRUENDE: &[(&str, &str)] = &[
     ("lauf.tls_umgebung", "TLS-Umgebung gesetzt"),
     ("lauf.aufruf", "genau ein Pfad erwartet"),
     ("lauf.datei_unlesbar", "Startdatei nicht lesbar"),
@@ -303,6 +303,42 @@ pub const LAUF_GRUENDE: [(&str, &str); 34] = [
     ),
     ("lauf.einst_unlesbar", "Einstellungsdatei nicht lesbar"),
     ("lauf.ziel_fehlt", "Route ohne Ziel"),
+    ("lauf.vorgabe_fehlt", "Vorgabe der Firma fehlt"),
+    (
+        "lauf.vorgabe_unsicher",
+        "Vorgabe der Firma nicht sicher abgelegt (Besitzer oder Rechte stimmen nicht)",
+    ),
+    ("lauf.vorgabe_kaputt", "Vorgabe der Firma ungültig"),
+    (
+        "lauf.vorgabe_erweitert",
+        "Netzziel nicht in der Vorgabe der Firma",
+    ),
+    (
+        "lauf.vorgabe_route_fremd",
+        "Route nicht in der Vorgabe der Firma",
+    ),
+    (
+        "lauf.vorgabe_route_abweichend",
+        "Route weicht von der Vorgabe der Firma ab",
+    ),
+    (
+        "lauf.vorgabe_schalter",
+        "Schalter eingeschraenktes_token weicht von der Vorgabe der Firma ab",
+    ),
+    (
+        "lauf.vorgabe_admin_erweitert",
+        "Wert der Admins weiter als die Vorgabe der Firma",
+    ),
+    (
+        "lauf.modellwahl_nicht_geprueft",
+        "Modellliste nicht geprüft",
+    ),
+    ("lauf.modell_nicht_waehlbar", "Modell nicht wählbar"),
+    ("lauf.modell_auto", "Modell mit auto im Namen gesperrt"),
+    (
+        "lauf.effort_nicht_waehlbar",
+        "Effort für dieses Modell nicht wählbar",
+    ),
     (
         "lauf.ordner_fehlt",
         "Arbeitsordner fehlt oder ist kein Ordner",
@@ -346,18 +382,68 @@ pub const LAUF_GRUENDE: [(&str, &str); 34] = [
         "Gespräch gehört zu anderem Programm oder Ordner",
     ),
     ("lauf.einschluss_fehlt", "Einschluss nicht verfügbar"),
+    (
+        "lauf.programmordner_gesperrt",
+        "Programmordner für den Einschluss nicht freigegeben",
+    ),
+    (
+        "lauf.eltern_ohne_eintrag",
+        "Elternordner eines Projekts ohne Freigabe; Admin: wb laufordner anlegen erneut",
+    ),
     ("lauf.suche_fehlt", "Suche nicht startbar"),
     ("lauf.suche_nicht_bereit", "Suche nicht bereit"),
     ("lauf.zielliste", "Zielliste nicht schreibbar"),
     ("lauf.modellweg_fehlt", "Modellweg nicht startbar"),
     ("lauf.modellweg_nicht_bereit", "Modellweg nicht bereit"),
+    ("lauf.halter_fehlt", "Halter nicht erreichbar"),
     (
         "lauf.paket_form",
         "Paket des Programms unbekannt oder nicht lesbar",
     ),
     ("lauf.paket_cache", "Paketordner des Programms unbrauchbar"),
     ("lauf.paket_entpacken", "Paket des Programms nicht entpackt"),
+    (
+        "lauf.ausfuhrtor_windows",
+        "Ausfuhrtor unter Windows noch nicht gebaut",
+    ),
     ("lauf.harness_fehlt", "Programm nicht startbar"),
+    (
+        "lauf.harness_form_ungemessen",
+        "Paketform des Programms nicht gemessen",
+    ),
+    ("lauf.git_umgebung", "Git-Variable in der Umgebung gesetzt"),
+    (
+        "lauf.hookpfad_fehlt",
+        "Hookpfad der Sitzung nicht einrichtbar",
+    ),
+    ("lauf.git_aufbau", "Repo des Agenten nicht einrichtbar"),
+    (
+        "lauf.git_zustimmung_fehlt",
+        "Zustimmung zu refs/agenten fehlt",
+    ),
+    ("lauf.git_untermodul", "Repo mit Untermodulen"),
+    (
+        "lauf.git_zeilenende",
+        "Einstellung zum Zeilenende unbekannt",
+    ),
+    (
+        "lauf.git_anker_fehlt",
+        "Anker des Agenten fehlt oder ist bewegt",
+    ),
+    (
+        "lauf.git_name_belegt",
+        "Name des Agenten im Repo der Person schon vergeben",
+    ),
+    ("lauf.git_agent_kaputt", "Repo des Agenten unvollständig"),
+    (
+        "lauf.git_inneres_repo",
+        "Inneres Repo im Ordner des Agenten",
+    ),
+    ("lauf.git_buendel", "Arbeit des Agenten nicht geholt"),
+    (
+        "lauf.mensch_hookpfad_fehlt",
+        "Repo der Person ohne Hookpfad",
+    ),
     ("lauf.protokoll", "Protokollzeile nicht schreibbar"),
     ("lauf.meldung_fehlt", "Meldung an den Dienst nicht möglich"),
     ("lauf.intern", "interner Fehler"),
@@ -551,3 +637,25 @@ pub mod werte {
     /// The fixed choices of the deadline to redeem in milliseconds.
     pub const EINLOESEFRIST_WAHLEN: [u64; 4] = [60_000, 300_000, 3_600_000, 86_400_000];
 }
+
+// ---- Budgets on the page "Aufsicht und Meldungen" (`admin.aufsicht`; contract `kosten-auswertung`, section 15.6), own block ----
+
+/// The heading of the block of the budget warnings.
+pub const BUDGETS: &str = "Budgets";
+/// The short line under the heading: a warning only, no run stops.
+pub const BUDGETS_KURZ: &str =
+    "Budgets über ihrer Grenze in diesem und im letzten Monat. Kein Lauf wird angehalten.";
+/// No budget over its limit.
+pub const BUDGETS_KEINE: &str = "Kein Budget über seiner Grenze";
+/// Before the project of a project budget.
+pub const BUDGET_PROJEKT: &str = "Projekt";
+/// Before the customer of a customer budget.
+pub const BUDGET_KUNDE: &str = "Kunde";
+/// Between the sum and the limit: „11.00 EUR von 10.00 EUR“.
+pub const BUDGET_VON: &str = "von";
+/// The note when a budget goes over its limit.
+pub const BUDGET_UEBERSCHRITTEN: &str = "Budget überschritten";
+/// Before the time of the cost line that went over.
+pub const BUDGET_SEIT: &str = "seit";
+/// The name of the row of a disturbance of the watch, before its code.
+pub const BUDGET_STOERUNG: &str = "Störung der Kostenwache";

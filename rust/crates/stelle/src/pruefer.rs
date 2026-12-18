@@ -4,7 +4,7 @@
 use std::fmt;
 
 use formate::kette::{kanonisch, sha256_hex};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::form;
 
@@ -82,6 +82,34 @@ pub fn herausforderung(
         "digest": digest,
         "entscheidung": entscheidung,
         "vorschau_sha256": vorschau_sha256,
+    });
+    kanonisch(&wert).unwrap_or_default().into_bytes()
+}
+
+/// How far ahead `bis_ms` of a proof `mcp.handeln` may lie, in ms (version 2, section 5, addendum 17.12.2026). The point also
+/// refuses every `bis_ms` up to its load time plus this window: a proof made before a restart never holds again.
+pub const HANDELN_FENSTER_MS: i64 = 60_000;
+
+/// The challenge of `mcp.anfragen` of `brain_mensch` (version 2, section 5, addendum 17.12.2026) as bytes: RFC 8785 of
+/// `{"art": "mcp.handeln", "bis_ms", "digest", "frist_ms", "nonce", "sitzung", "vorschau_sha256", "zweite_person"}`, the fields
+/// taken from the frame `eingabe` (the arguments stand in `digest`; `vorschau_sha256` is sha256 hex of `vorschau` or `null`;
+/// `zweite_person` is `false` when the field is missing). The point builds it from the frame it got, `braind` from the frame it
+/// sends.
+#[must_use]
+pub fn herausforderung_handeln(eingabe: &Value, digest: &str) -> Vec<u8> {
+    let vorschau = eingabe
+        .get("vorschau")
+        .and_then(Value::as_str)
+        .map(|v| sha256_hex(v.as_bytes()));
+    let wert = json!({
+        "art": "mcp.handeln",
+        "bis_ms": eingabe.get("bis_ms"),
+        "digest": digest,
+        "frist_ms": eingabe.get("frist_ms"),
+        "nonce": eingabe.get("nonce"),
+        "sitzung": eingabe.get("sitzung"),
+        "vorschau_sha256": vorschau,
+        "zweite_person": eingabe.get("zweite_person") == Some(&Value::Bool(true)),
     });
     kanonisch(&wert).unwrap_or_default().into_bytes()
 }

@@ -110,10 +110,11 @@ fn dekoratoren(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// True when the text before an `@` makes it a citation key of Pandoc: directly after `[`, or after `; ` inside square brackets
-/// (contract 9.6, rule 1).
+/// True when the text before an `@` makes it a citation key of Pandoc: directly after `[`, or after `; ` while a square bracket
+/// is open (more `[` than `]` up to there; contract 9.6, rule 1).
 fn zitierschluessel(vorher: &str) -> bool {
-    vorher.ends_with('[') || (vorher.ends_with("; ") && vorher.rfind('[') > vorher.rfind(']'))
+    vorher.ends_with('[')
+        || (vorher.ends_with("; ") && vorher.matches('[').count() > vorher.matches(']').count())
 }
 
 /// Rule 1: an address `@name word` that is no tag, no citation key and no decorator of the file (`dekoratoren`).
@@ -559,6 +560,9 @@ mod tests {
         }
         // The known limit: after `; ` inside an open bracket every name counts as a key, an address included.
         assert!(!zeile_trifft("[@a2020; @anna bitte"));
+        // The brackets count, not the last one (contract 9.6): one `[` and one `]` close, two `[` and one `]` stay open.
+        assert!(zeile_trifft("x] [y; @anna schau mal"));
+        assert!(!zeile_trifft("[[a]; @he_etal2020 p. 3"));
     }
 
     #[test]

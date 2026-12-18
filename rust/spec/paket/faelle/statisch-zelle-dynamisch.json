@@ -1,0 +1,18 @@
+{
+ "beschreibung": "die Werkzeug-Zelle ist dynamisch gelinkt: im Einschluss läse sie LD_PRELOAD des Agenten vor der Sperre",
+ "form": "statisch",
+ "programme": [
+  {
+   "ziel": "usr/lib/werkbank/werkbank-einschluss",
+   "interp": false,
+   "needed": []
+  },
+  {
+   "ziel": "usr/lib/werkbank/werkbank-zelle",
+   "interp": true,
+   "needed": [
+    "libc.so.6"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,130 @@
+{
+ "beschreibung": "Konto _wbmakler fehlt nachher",
+ "form": "konto",
+ "nachher": {
+  "gruppen": [
+   {
+    "gid": 20,
+    "mitglieder": [],
+    "name": "staff"
+   },
+   {
+    "gid": 80,
+    "mitglieder": [
+     "p1"
+    ],
+    "name": "admin"
+   },
+   {
+    "gid": 470,
+    "mitglieder": [],
+    "name": "_wbmakler"
+   },
+   {
+    "gid": 441,
+    "mitglieder": [],
+    "name": "_oahd"
+   },
+   {
+    "gid": 499,
+    "mitglieder": [],
+    "name": "_wbhalter"
+   },
+   {
+    "gid": 498,
+    "mitglieder": [
+     "p1"
+    ],
+    "name": "_wbnutzer"
+   }
+  ],
+  "konten": [
+   {
+    "gid": 20,
+    "heim": "/Users/p1",
+    "name": "p1",
+    "passwort": "hash",
+    "shell": "/bin/zsh",
+    "uid": 501,
+    "versteckt": false
+   },
+   {
+    "gid": 441,
+    "heim": "/var/empty",
+    "name": "_oahd",
+    "passwort": "*",
+    "shell": "/usr/bin/false",
+    "uid": 441,
+    "versteckt": false
+   },
+   {
+    "gid": 499,
+    "heim": "/var/empty",
+    "name": "_wbhalter",
+    "passwort": "*",
+    "shell": "/usr/bin/false",
+    "uid": 499,
+    "versteckt": true
+   }
+  ]
+ },
+ "personen": [
+  "p1"
+ ],
+ "rc": 0,
+ "vorher": {
+  "gruppen": [
+   {
+    "gid": 20,
+    "mitglieder": [],
+    "name": "staff"
+   },
+   {
+    "gid": 80,
+    "mitglieder": [
+     "p1"
+    ],
+    "name": "admin"
+   },
+   {
+    "gid": 470,
+    "mitglieder": [],
+    "name": "_wbmakler"
+   },
+   {
+    "gid": 441,
+    "mitglieder": [],
+    "name": "_oahd"
+   }
+  ],
+  "konten": [
+   {
+    "gid": 20,
+    "heim": "/Users/p1",
+    "name": "p1",
+    "passwort": "hash",
+    "shell": "/bin/zsh",
+    "uid": 501,
+    "versteckt": false
+   },
+   {
+    "gid": 470,
+    "heim": "/var/empty",
+    "name": "_wbmakler",
+    "passwort": "*",
+    "shell": "/usr/bin/false",
+    "uid": 470,
+    "versteckt": true
+   },
+   {
+    "gid": 441,
+    "heim": "/var/empty",
+    "name": "_oahd",
+    "passwort": "*",
+    "shell": "/usr/bin/false",
+    "uid": 441,
+    "versteckt": false
+   }
+  ]
+ }
+}

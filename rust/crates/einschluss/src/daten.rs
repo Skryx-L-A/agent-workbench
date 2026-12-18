@@ -39,10 +39,51 @@ impl Profil {
     ///
     /// # Errors
     /// [`Fehler::QuelleUnbrauchbar`] when a source is missing, a link, not a plain file of root or the user, writable
-    /// for others or too large, or when a descriptor cannot be made or its number is taken;
+    /// for others or too large, when a source of a forbidden place of the cell cannot be read (`lstat` fails for another
+    /// reason than a missing path), or when a descriptor cannot be made or its number is taken;
     /// [`Fehler::NichtVerfuegbar`] with data files on every system but Linux.
     pub fn daten_legen(&self) -> Result<DatenGelegt, Fehler> {
-        daten_legen(&self.beschreibung.daten, self.beschreibung.system.uid)
+        let mut gelegt = daten_legen(&self.beschreibung.daten, self.beschreibung.system.uid)?;
+        // the list of the tool cell on the next descriptor (contract 1, "Werkzeug-Zelle")
+        if let Some(fd) = crate::profil_zelle::zelle_fd(&self.beschreibung) {
+            let orte = crate::profil_zelle::beschreibung_orte(&self.beschreibung);
+            // a source that cannot be read would have no line and nothing would forbid it (fail closed)
+            let mut fehler = None;
+            let text = crate::profil_zelle::liste_text(&orte, |q| match host_kennung(q) {
+                Ok(k) => k,
+                Err(f) => {
+                    fehler = Some(f);
+                    None
+                }
+            })?;
+            if let Some(f) = fehler {
+                return Err(f);
+            }
+            gelegt.0.push(inhalt_legen(text.as_bytes(), fd)?);
+        }
+        Ok(gelegt)
+    }
+}
+
+/// Device and inode of a source of the host by `lstat`, `Ok(None)` when it is missing.
+///
+/// # Errors
+/// [`Fehler::QuelleUnbrauchbar`] when `lstat` fails for another reason: the source may exist.
+#[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))]
+fn host_kennung(pfad: &Path) -> Result<Option<crate::zelle::Kennung>, Fehler> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match std::fs::symlink_metadata(pfad) {
+            Ok(m) => Ok(Some((m.dev(), m.ino()))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(Fehler::QuelleUnbrauchbar("list of the cell")),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pfad;
+        Ok(None)
     }
 }
 
@@ -53,6 +94,26 @@ pub(crate) fn daten_legen(daten: &[Daten], uid: u32) -> Result<DatenGelegt, Fehl
         gelegt.0.push(eins_legen(&d.quelle, uid, fd)?);
     }
     Ok(gelegt)
+}
+
+/// Lays `inhalt` (the list of the tool cell, [`crate::profil_zelle::liste_text`]) on descriptor `fd` without
+/// close-on-exec, as [`Profil::daten_legen`] lays a data file.
+///
+/// # Errors
+/// [`Fehler::QuelleUnbrauchbar`] when the descriptor cannot be made or its number is taken; [`Fehler::NichtVerfuegbar`]
+/// on every system but Linux.
+// One body with a `cfg` block per system: cargo-mutants reads the text and does not evaluate `cfg`.
+#[cfg_attr(not(target_os = "linux"), allow(clippy::unnecessary_wraps))]
+fn inhalt_legen(inhalt: &[u8], fd: i32) -> Result<std::fs::File, Fehler> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::aus_inhalt(inhalt, fd, Fehler::QuelleUnbrauchbar("list of the cell"))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (inhalt, fd);
+        Err(Fehler::NichtVerfuegbar)
+    }
 }
 
 // One body with a `cfg` block per system: cargo-mutants reads the text and does not evaluate `cfg`.
@@ -112,23 +173,31 @@ mod linux {
 
     pub(super) fn legen(quelle: &Path, uid: u32, fd: i32) -> Result<File, Fehler> {
         let inhalt = lesen(quelle, uid)?;
+        aus_inhalt(&inhalt, fd, UNBRAUCHBAR)
+    }
+
+    /// Puts `inhalt` in a `memfd` on `fd` without close-on-exec; every fault is `unbrauchbar`, a taken number too.
+    pub(super) fn aus_inhalt(inhalt: &[u8], fd: i32, unbrauchbar: Fehler) -> Result<File, Fehler> {
         let mem = rustix::fs::memfd_create("werkbank-daten", rustix::fs::MemfdFlags::CLOEXEC)
-            .map_err(|_| UNBRAUCHBAR)?;
+            .map_err(|_| unbrauchbar.clone())?;
         let mut datei = File::from(mem);
-        datei.write_all(&inhalt).map_err(|_| UNBRAUCHBAR)?;
-        datei.seek(SeekFrom::Start(0)).map_err(|_| UNBRAUCHBAR)?;
+        datei.write_all(inhalt).map_err(|_| unbrauchbar.clone())?;
+        datei
+            .seek(SeekFrom::Start(0))
+            .map_err(|_| unbrauchbar.clone())?;
         // the memfd got `fd` itself when it was the lowest free number (the test build of "Lauf starten" frees its
         // reservations right before); otherwise the lowest free number from `fd` on, and only `fd` itself, never another
         let neu = if datei.as_raw_fd() == fd {
             std::os::fd::OwnedFd::from(datei)
         } else {
-            let neu = rustix::io::fcntl_dupfd_cloexec(&datei, fd).map_err(|_| UNBRAUCHBAR)?;
+            let neu =
+                rustix::io::fcntl_dupfd_cloexec(&datei, fd).map_err(|_| unbrauchbar.clone())?;
             if neu.as_raw_fd() != fd {
                 return Err(Fehler::QuelleUnbrauchbar("descriptor of a data file taken"));
             }
             neu
         };
-        rustix::io::fcntl_setfd(&neu, FdFlags::empty()).map_err(|_| UNBRAUCHBAR)?;
+        rustix::io::fcntl_setfd(&neu, FdFlags::empty()).map_err(|_| unbrauchbar)?;
         Ok(File::from(neu))
     }
 }

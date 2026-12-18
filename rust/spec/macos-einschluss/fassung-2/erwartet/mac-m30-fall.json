@@ -1,0 +1,9 @@
+{
+ "fassung": 2,
+ "erwartet": "erster: laeuft nach NOTE_EXEC; zweiter: 69 lauf.harness_fehlt auf der Meldung und Exit 69, das Kind endet mit 71",
+ "messwerte": [
+  "Zeile der Meldung",
+  "Exit des Kindes",
+  "Ereignisse von kqueue"
+ ]
+}

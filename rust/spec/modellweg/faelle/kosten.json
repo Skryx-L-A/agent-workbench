@@ -1,6 +1,6 @@
 {
  "fassung": 1,
- "hinweis": "Vertrag 8, Abschnitt 8a (Kosten in Geld, A85). aufruf: argv nach dem Programmnamen wie in aufruf.json; erwartet_preis nennt die Werte, die der Aufruf traegt. zeilen und ungueltig: Felder von Modellweg der Betriebsart 1 mit projekt, startlast und preis (null: keine Kosten-Optionen); die Bibliothek rechnet kosten selbst. ketten: Folgen auf einen leeren Abschnitt mit rueckgaben, inhalt (Bytes mit LF), pruefe (Ausgabe von kette pruefe) und auswertung (Handrechnung; die Abfrage legt kosten-auswertung fest). Kosten in 10^-einheit der Waehrung, genau, ohne Rundung. Die Ketten laufen auch durch den Dienst: je Sitzung ein Dienst mit den Kosten-Optionen der Kette, die Antwort des Ziels traegt usage mit den Tokens des Aufrufs. weiterreichen ist ein Vorschlag an Vertrag 1 und kein Pruefgegenstand dieses Vertrags.",
+ "hinweis": "Vertrag 8, Abschnitt 8a (Kosten in Geld, A85). aufruf: argv nach dem Programmnamen wie in aufruf.json; erwartet_preis nennt die Werte, die der Aufruf traegt. zeilen und ungueltig: Felder von Modellweg der Betriebsart 1 mit projekt, startlast und preis (null: keine Kosten-Optionen); die Bibliothek rechnet kosten selbst. ketten: Folgen auf einen leeren Abschnitt mit rueckgaben, inhalt (Bytes mit LF), pruefe (Ausgabe von kette pruefe) und auswertung (Handrechnung; die Abfrage legt kosten-auswertung fest). Kosten in 10^-einheit der Waehrung, genau, ohne Rundung. Die Ketten laufen auch durch den Dienst: je Sitzung ein Dienst mit den Kosten-Optionen der Kette, die Antwort des Ziels traegt usage mit den Tokens des Aufrufs. mit_werkzeugen im Aufruf einer Kette sagt, ob die Anfrage eine nicht leere Liste tools traegt (Abschnitt 8a, Punkt 4); der Dienst bekommt dann eine Anfrage mit oder ohne tools, und das Merkmal steht nie in der Zeile. weiterreichen ist ein Vorschlag an Vertrag 1 und kein Pruefgegenstand dieses Vertrags.",
  "codes": {
   "mw.aufruf": [
    64,
@@ -1183,7 +1183,8 @@
      "preis_aus": 1000000,
      "waehrung": "EUR",
      "einheit": 0
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1215,7 +1216,8 @@
      "preis_aus": 15000,
      "waehrung": "EUR",
      "einheit": 9
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1244,7 +1246,8 @@
      "preis_aus": 15000,
      "waehrung": "EUR",
      "einheit": 9
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1273,7 +1276,8 @@
      "preis_aus": 15000,
      "waehrung": "EUR",
      "einheit": 9
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1302,7 +1306,8 @@
      "preis_aus": 15000,
      "waehrung": "EUR",
      "einheit": 9
-    }
+    },
+    "mit_werkzeugen": false
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1331,7 +1336,8 @@
      "preis_aus": 15000,
      "waehrung": "EUR",
      "einheit": 9
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1360,7 +1366,8 @@
      "preis_aus": 15000,
      "waehrung": "eur",
      "einheit": 9
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1389,7 +1396,8 @@
      "preis_aus": 15000,
      "waehrung": "EUR",
      "einheit": 10
-    }
+    },
+    "mit_werkzeugen": true
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -1424,7 +1432,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378401000,
@@ -1446,7 +1455,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378402000,
@@ -1468,7 +1478,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378403000,
@@ -1490,7 +1501,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378404000,
@@ -1512,7 +1524,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     }
    ],
    "erwartet": {
@@ -1663,7 +1676,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378401000,
@@ -1685,7 +1699,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378402000,
@@ -1707,7 +1722,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378403000,
@@ -1729,7 +1745,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378404000,
@@ -1751,7 +1768,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     }
    ],
    "erwartet": {
@@ -1911,7 +1929,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": false
     },
     {
      "zeit_ms": 1796378401000,
@@ -1933,7 +1952,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378402000,
@@ -1955,7 +1975,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378403000,
@@ -1977,7 +1998,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     }
    ],
    "erwartet": {
@@ -2082,7 +2104,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378401000,
@@ -2104,7 +2127,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     }
    ],
    "erwartet": {
@@ -2166,6 +2190,437 @@
    }
   },
   {
+   "name": "startlast_nach_titelaufruf",
+   "beschreibung": "der erste 2xx ist ein Aufruf ohne Werkzeuge (Titel, kurz), der zweite traegt Werkzeuge: nur der zweite ist die Startlast",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 617,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": false
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 7700,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": true
+    },
+    {
+     "zeit_ms": 1796378402000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 7725,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": true
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "4a15e3289e285cd8eedcce0402bebfa4f283d5f7d4ce5ad98788ec341702c1c2",
+     "9c1a3bd237064ae96e8ae880954bd51eb6632428393690da4e27169f26dca131",
+     "495267a75af6cf90029ec38c5aaa4f1a7afb69a5fcde52de763c5e46142878c5"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":1926000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":5,\"token_ein\":617,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":23175000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":5,\"token_ein\":7700,\"vorher\":\"4a15e3289e285cd8eedcce0402bebfa4f283d5f7d4ce5ad98788ec341702c1c2\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":23250000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":5,\"token_ein\":7725,\"vorher\":\"9c1a3bd237064ae96e8ae880954bd51eb6632428393690da4e27169f26dca131\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:02.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "495267a75af6cf90029ec38c5aaa4f1a7afb69a5fcde52de763c5e46142878c5",
+     "ok": true,
+     "zeilen": 3
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 0,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 1926000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 1,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": true,
+       "kosten": 23175000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 2,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 23250000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 3,
+       "start": 23175000,
+       "arbeit": 25176000,
+       "summe": 48351000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 3,
+       "start": 23175000,
+       "arbeit": 25176000,
+       "summe": 48351000
+      }
+     ],
+     "startlast": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "sitzungen": 1,
+       "summe": 23175000
+      }
+     ],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 48351000
+      }
+     ],
+     "ohne_kosten": 0
+    }
+   }
+  },
+  {
+   "name": "startlast_ohne_werkzeuge_nie",
+   "beschreibung": "kein Aufruf der Sitzung traegt Werkzeuge: keine Zeile ist die Startlast, die Auswertung zeigt keine Startlast",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 617,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": false
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 700,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": false
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "4a15e3289e285cd8eedcce0402bebfa4f283d5f7d4ce5ad98788ec341702c1c2",
+     "e58121018210d58b56e8b0bb8cc694e267e83a79aca38fbfd810c1391e80d5a0"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":1926000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":5,\"token_ein\":617,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":2175000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":5,\"token_ein\":700,\"vorher\":\"4a15e3289e285cd8eedcce0402bebfa4f283d5f7d4ce5ad98788ec341702c1c2\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "e58121018210d58b56e8b0bb8cc694e267e83a79aca38fbfd810c1391e80d5a0",
+     "ok": true,
+     "zeilen": 2
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 0,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 1926000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 1,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 2175000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 0,
+       "arbeit": 4101000,
+       "summe": 4101000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 0,
+       "arbeit": 4101000,
+       "summe": 4101000
+      }
+     ],
+     "startlast": [],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 4101000
+      }
+     ],
+     "ohne_kosten": 0
+    }
+   }
+  },
+  {
+   "name": "startlast_titel_dann_401_dann_wiederholt",
+   "beschreibung": "Titel 2xx ohne Werkzeuge, dann der Hauptaufruf mit 401, dann seine Wiederholung mit 2xx: erst die Wiederholung ist die Startlast",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 617,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": false
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 401,
+     "token_ein": null,
+     "token_aus": null,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": true
+    },
+    {
+     "zeit_ms": 1796378402000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 7700,
+     "token_aus": 5,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     },
+     "mit_werkzeugen": true
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "4a15e3289e285cd8eedcce0402bebfa4f283d5f7d4ce5ad98788ec341702c1c2",
+     "0ee751b342c4e8eaf7d02776bc86fceeec1c38ed9b036e5ad916264a4ebbe584",
+     "614ded0ced9248adfdace23d5e39999c474fb94313298d27db8df50499443633"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":1926000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":5,\"token_ein\":617,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":401,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"4a15e3289e285cd8eedcce0402bebfa4f283d5f7d4ce5ad98788ec341702c1c2\",\"waehrung\":null,\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":23175000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":5,\"token_ein\":7700,\"vorher\":\"0ee751b342c4e8eaf7d02776bc86fceeec1c38ed9b036e5ad916264a4ebbe584\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:02.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "614ded0ced9248adfdace23d5e39999c474fb94313298d27db8df50499443633",
+     "ok": true,
+     "zeilen": 3
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 0,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 1926000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 2,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": true,
+       "kosten": 23175000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 23175000,
+       "arbeit": 1926000,
+       "summe": 25101000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 23175000,
+       "arbeit": 1926000,
+       "summe": 25101000
+      }
+     ],
+     "startlast": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "sitzungen": 1,
+       "summe": 23175000
+      }
+     ],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 25101000
+      }
+     ],
+     "ohne_kosten": 1
+    }
+   }
+  },
+  {
    "name": "ohne_preis",
    "beschreibung": "ohne die Kosten-Optionen (kein Eintrag fuer Route und Modell oder kosten.mitschreiben false): Tokenfelder wie heute, kosten, waehrung und einheit null",
    "datei": "gateway-2026-12.jsonl",
@@ -2186,7 +2641,8 @@
      "host": null,
      "projekt": "p-1",
      "startlast": true,
-     "preis": null
+     "preis": null,
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378401000,
@@ -2203,7 +2659,8 @@
      "host": null,
      "projekt": "p-1",
      "startlast": false,
-     "preis": null
+     "preis": null,
+     "mit_werkzeugen": true
     }
    ],
    "erwartet": {
@@ -2254,7 +2711,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     },
     {
      "zeit_ms": 1796378401000,
@@ -2276,7 +2734,8 @@
       "preis_aus": 15000,
       "waehrung": "EUR",
       "einheit": 9
-     }
+     },
+     "mit_werkzeugen": true
     }
    ],
    "erwartet": {

@@ -16,6 +16,8 @@ Copied into the package by `paket.py`; it runs only under Windows. Standard libr
 - `lokal_verbinden`, `lokal_belegen`, `lokal_freigeben`, `lokal_entfernt`: the local way (DI-L11) is the named pipe `\\\\.\\pipe\\<kanal>` under
   Windows, not the socket `<ordner>/<kanal>.sock`. `lokal_verbinden` opens the pipe and returns the near end of a loopback socket pair
   whose far end a thread joins to the pipe (`pumpe`), so the check client reads, writes and selects as on a socket.
+- `systemroot_setzen`, `erwartung_systemroot` (contract `dienst`, section 21g): the check client puts `SystemRoot` of the system into `lauf.env` and
+  `kind.env`; the child reports it, so the expectation in Windows form names it too (the line `ENV=` gets the entry, `ANZAHL=` grows by one).
 - `start_fuer_windows`: `lauf.stelle` of a case is written in the Unix form (`ordner`, `erwartet.uid`); under Windows the service reads
   only `{"erwartet": {"sid": <SID of a virtual service account>}}` (contract `stelle`, section 16.11), so the copy gets the SID of
   `NT SERVICE\\wb-stelle` (`dienst_sid`, the rule of `RtlCreateServiceSid`, the same value as `peerkanal::Sid::dienst`).
@@ -32,6 +34,7 @@ import ctypes.wintypes as wt
 import hashlib
 import json
 import os
+import re
 import select
 import socket as _socket
 import struct
@@ -461,11 +464,36 @@ def pumpe(ea, sock):
         sock.close()
 
 
+def lokal_name(kanal):
+    """The name of the pipe for the channel `kanal` of a case: its first character and the process id in base 36. A pipe name holds for
+    the whole machine, the socket `<ordner>/<kanal>.sock` only for the folder of the case, so two lanes would take the same pipe from
+    each other. One check client is one process and runs one case. The name is no longer than `fenster`, so the length of the path that
+    the service checks does not grow."""
+    n, text = os.getpid(), ""
+    while n:
+        n, rest = divmod(n, 36)
+        text = "0123456789abcdefghijklmnopqrstuvwxyz"[rest] + text
+    return kanal[:1] + text
+
+
+def lokal_setzen(start):
+    """`lokal.kanal` of the start file gets the name of `lokal_name`. A name that the service must refuse stays as the case writes it:
+    one outside the form of a channel, and the one whose socket is the socket of the service (`dil11_lokal_gleich`)."""
+    lokal = start.get("lokal") if isinstance(start, dict) else None
+    kanal = lokal.get("kanal") if isinstance(lokal, dict) else None
+    if not isinstance(kanal, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", kanal):
+        return start
+    dienst = start.get("socket")
+    if isinstance(dienst, dict) and dienst.get("name") == kanal + ".sock":
+        return start
+    return dict(start, lokal=dict(lokal, kanal=lokal_name(kanal)))
+
+
 def lokal_verbinden(kanal):
-    """Opens the pipe `\\\\.\\pipe\\<kanal>` and returns the near end of a socket pair that the pipe is joined to. Raises
+    """Opens the pipe `\\\\.\\pipe\\<lokal_name(kanal)>` and returns the near end of a socket pair that the pipe is joined to. Raises
     `FileNotFoundError` when there is no such pipe and `ConnectionRefusedError` when every instance is taken: the check client
     tries again until its deadline, as it does for the socket."""
-    pfad = PIPE + kanal
+    pfad = PIPE + lokal_name(kanal)
     h = k32.CreateFileW(pfad, GENERIC_READ_WRITE, 0, None, OPEN_EXISTING, 0, None)
     if h is None or h == INVALID_HANDLE:
         code = ctypes.get_last_error()
@@ -486,9 +514,9 @@ def lokal_belegen(lokal, unter):
     kanal = lokal.get("kanal") if isinstance(lokal, dict) else None
     if not isinstance(kanal, str) or kanal + ".sock" not in unter:
         return
-    h = k32.CreateNamedPipeW(PIPE + kanal, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 4096, 4096, 0, None)
+    h = k32.CreateNamedPipeW(PIPE + lokal_name(kanal), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 4096, 4096, 0, None)
     if h is None or h == INVALID_HANDLE:
-        raise OSError(ctypes.get_last_error(), "CreateNamedPipeW " + PIPE + kanal)
+        raise OSError(ctypes.get_last_error(), "CreateNamedPipeW " + PIPE + lokal_name(kanal))
     _BELEGT[kanal] = h
 
 
@@ -510,7 +538,7 @@ def lokal_entfernt(kanal):
     itself stays; for any other the check waits a little, because the last handle may still be closing."""
     if kanal in _BELEGT:
         return False
-    pfad = PIPE + kanal
+    pfad = PIPE + lokal_name(kanal)
     ende = time.monotonic() + 3
     while time.monotonic() < ende:
         if not _pipe_da(pfad):
@@ -677,6 +705,33 @@ def systemroot_setzen(start, wert=None):
                 del env[name]
             env["SystemRoot"] = os.environ["SystemRoot"] if wert is None else wert
     return start
+
+
+def erwartung_systemroot(erw, wert=None):
+    """Contract `dienst` section 21g: the child reports the environment that `kind.env` gave it, and under Windows that holds `SystemRoot`
+    (`systemroot_setzen`). The expectations in the repo are the Unix form and do not know it. This is the expectation in Windows form: in
+    every line `ENV={...}` of the screen of a case the entry `"SystemRoot": <value>` joins the object (JSON as the child writes it: compact,
+    keys sorted), and every line `ANZAHL=<n>` of the child that counts its variables becomes `ANZAHL=<n + 1>`. The value is the one of
+    the system, from the same source as `systemroot_setzen` (`wert` for the self test). The check stays as strict as for any other entry:
+    a different value or a missing entry makes the case red. An `ENV` line that holds `SystemRoot` already is an error (a second
+    mapping would write the entry twice). Returns a new object; `erw` stays as it is."""
+    wert = os.environ["SystemRoot"] if wert is None else wert
+    if isinstance(erw, dict):
+        return {k: erwartung_systemroot(v, wert) for k, v in erw.items()}
+    if isinstance(erw, list):
+        return [erwartung_systemroot(v, wert) for v in erw]
+    if not isinstance(erw, str):
+        return erw
+    if erw.startswith("ENV={"):
+        env = json.loads(erw[len("ENV="):])
+        if any(n.lower() == "systemroot" for n in env):
+            raise ValueError("die Erwartung nennt SystemRoot schon: %r" % (erw,))
+        env["SystemRoot"] = wert
+        return "ENV=" + json.dumps(env, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    m = re.fullmatch(r"ANZAHL=(\d+)", erw)
+    if m:
+        return "ANZAHL=%d" % (int(m.group(1)) + 1)
+    return erw
 
 
 def start_fuer_windows(start):

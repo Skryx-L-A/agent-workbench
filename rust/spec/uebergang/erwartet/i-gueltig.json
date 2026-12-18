@@ -1,0 +1,21 @@
+{
+ "exit": 0,
+ "gelesen": {
+  "ordner": {
+   "kunden/brot": {
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-brot"
+    ]
+   },
+   "projekte/garten": {
+    "klasse": "vertraulich",
+    "kunden": []
+   }
+  },
+  "vorgabe": {
+   "klasse": "intern",
+   "kunden": []
+  }
+ }
+}

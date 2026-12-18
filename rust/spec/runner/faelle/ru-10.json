@@ -1,0 +1,27 @@
+{
+ "fall": "RU-10",
+ "titel": "Start-Struktur mit sitzung",
+ "lage": {
+  "uhr_ms": 1765843201000,
+  "kopplung": {
+   "person": "ps_0123456789abcdef0123456789abcdef",
+   "geraet": "0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b",
+   "server_schluessel": "g6Who/b7n1QjODOgbEf0AyY6DyRS8i5sAUa0+uFH8Zs="
+  },
+  "gesehen": [],
+  "dienst": "verbunden",
+  "dienst_antwort": {
+   "gestartet": "s-1"
+  }
+ },
+ "nachricht": "{\"ablauf_ms\":1765843260000,\"art\":\"vergabe\",\"ausgestellt_ms\":1765843200000,\"fassung\":1,\"geraet\":\"0f463516eb9fb7dbb560929e9ebc5d00d0ce347de435c7f5823d7ee3e95aa30b\",\"person\":\"ps_0123456789abcdef0123456789abcdef\",\"signatur\":\"/LckDi/zUrvDohiUTIQsFD3pOfrRZomikPBPihCCWADwtH9N+y8x8hOQSEtjznBXoldXnf38QUMHa4HmQrIxDg==\",\"start\":{\"arbeitsordner\":\"/srv/beispiel/projekt\",\"fassung\":1,\"harness\":\"pi\",\"kunde\":null,\"modell\":\"qwen3:8b\",\"route\":\"lokal-intern\",\"sitzung\":\"s-9\"},\"vergabe\":\"vg-1765843200000-7\"}",
+ "erwartet": {
+  "code": "runner.start_feld",
+  "starten": null,
+  "ausgang": {
+   "ergebnis": "abgelehnt",
+   "code": "runner.start_feld",
+   "sitzung": null
+  }
+ }
+}

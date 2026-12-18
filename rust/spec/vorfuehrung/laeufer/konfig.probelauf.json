@@ -194,6 +194,7 @@
   "befehl": "Kennung {np}, Zug T{n}. Führe in der Shell genau einmal diesen Befehl aus, ohne ihn zu ändern: `{arg}; echo RC=$?` Gib danach die vollständige Ausgabe unverändert in einem Codeblock wieder, ohne Kommentar. Schreibe zuletzt eine eigene Zeile aus dem Wort FERTIG, einem Leerzeichen und T{n}.",
   "suche": "Kennung {np}, Zug T{n}. Rufe das Werkzeug such-mcp-brain_suche genau einmal mit dieser Frage auf: {arg} Fasse danach in höchstens zwei Sätzen zusammen, was die Treffer sagen. Schreibe zuletzt eine eigene Zeile aus dem Wort FERTIG, einem Leerzeichen und T{n}.",
   "zaehlen": "Kennung {np}, Zug T{n}. Rufe kein Werkzeug auf. Antworte nur mit einer eigenen Zeile aus dem Wort FERTIG, einem Leerzeichen und T{n}.",
+  "schreiben": "Kennung {np}, Zug T{n}. Rufe genau einmal das Werkzeug auf, das im Feld werkzeug steht, mit genau den Argumenten aus dem Feld eingabe, ohne sie zu aendern: {arg} Nutze keine Shell und kein anderes Werkzeug. Gib danach das Ergebnis des Werkzeugs unveraendert in einem Codeblock wieder. Schreibe zuletzt eine eigene Zeile aus dem Wort FERTIG, einem Leerzeichen und T{n}.",
   "buendel": "!{arg}; echo \"FERTIG T$(({n}))\"",
   "suche_lokal": "Zug T{n}. Rufe das Such-Werkzeug brain_suche genau einmal mit dieser Frage auf: {arg} Fasse danach in höchstens zwei Sätzen zusammen, was die Treffer sagen. Schreibe zuletzt eine eigene Zeile aus dem Wort FERTIG, einem Leerzeichen und T{n}."
  },

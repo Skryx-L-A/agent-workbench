@@ -1,0 +1,62 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md",
+    "projekte/regel-alt.md",
+    "projekte/regel-neu.md"
+   ],
+   "gesperrt": 0,
+   "treffer_ohne": [
+    "klasse",
+    "kunde"
+   ],
+   "abgeloest_text": {
+    "projekte/regel-alt.md": [
+     "projekte/regel-neu.md"
+    ]
+   }
+  },
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md",
+    "projekte/regel-alt.md",
+    "projekte/regel-neu.md"
+   ],
+   "gesperrt": 0,
+   "felder": {
+    "allgemein/aushang.md": {
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "space": "kern"
+    },
+    "projekte/regel-alt.md": {
+     "klasse": "intern",
+     "kunde": null,
+     "space": "kern",
+     "abgeloest_durch": [
+      {
+       "klasse": "oeffentlich",
+       "kunde": null,
+       "rel": "projekte/regel-neu.md",
+       "space": "kern"
+      }
+     ]
+    },
+    "projekte/regel-neu.md": {
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "space": "kern"
+    }
+   }
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

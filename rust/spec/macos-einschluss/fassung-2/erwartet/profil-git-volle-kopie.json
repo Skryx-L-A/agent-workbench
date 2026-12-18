@@ -1,0 +1,10 @@
+{
+ "fassung": 2,
+ "gueltig": true,
+ "enthaelt": [
+  "(allow file-read* file-write* (subpath \"/Users/beispiel/Projekte/projekt\") (subpath \"/Users/beispiel/Library/Application Support/werkbank/heime/s-1\"))\n(allow network-outbound "
+ ],
+ "enthaelt_nicht": [
+  "/Users/beispiel/Code/repo"
+ ]
+}

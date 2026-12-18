@@ -12,6 +12,9 @@
     "ansicht": "browser"
    },
    "deflate": true,
+   "lokal": {
+    "kanal": "fenster"
+   },
    "lauf": {
     "programm": "/usr/lib/werkbank/werkbank-lauf",
     "env": {
@@ -29,6 +32,7 @@
     "laufzeit": "/var/lib/werkbank/l/1000",
     "bestand": "/var/lib/werkbank/nutzer1/dienst/bestand.json",
     "gespraeche": "/var/lib/werkbank/nutzer1/gespraeche",
+    "agenten": "/var/lib/werkbank-agenten/nutzer1",
     "einschluss_probelauf": "2026-11-27",
     "halter_eingerichtet": "2026-11-27",
     "firmendatei": "/etc/werkbank/vorgabe.json"

@@ -1,0 +1,103 @@
+{
+ "befunde": [
+  {
+   "art": "ohne-eintrag",
+   "rel": "f3"
+  }
+ ],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "f1/a.md",
+    "sha256": "e51256e91b333f74b01f950aa4be017477cf4529889b1f416bd40e5a08f64757"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "f1/b.md",
+    "sha256": "6541e5c1f17e71fbb830e4e439f8bc460515c29146b1a208d942327ee362d700"
+   },
+   {
+    "geerbt": "kundendaten",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [
+     "k-rad"
+    ],
+    "rel": "f2/c.md",
+    "sha256": "3f83149737e476e454921c98173615e92d663b943ba93c4d10158927dde67634"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "vorgabe",
+    "klasse": null,
+    "kunden": [],
+    "rel": "f3/d.md",
+    "sha256": "4fbc2cc189f8e09ffd09c0aaa776a7691d6eb78db6eeff4ae86f3b8502d94bbf"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "02f8e63b78d3f846b2d0d1d331c5546a0baa2e6e69504e7ce241b7384ad874f1"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "intern",
+   "kunden": [],
+   "rel": "f1"
+  },
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "kundendaten",
+   "kunden": [
+    "k-rad"
+   ],
+   "rel": "f2"
+  },
+  {
+   "herkunft": "vorgabe",
+   "ist": null,
+   "klasse": "intern",
+   "kunden": [],
+   "rel": "f3"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "4d80db65865e91c0d3929eb194dbde49c0f9341ece69bba129b918a9033fdbd7",
+  "ordner": {
+   "f1": {
+    "herkunft": "zuordnung",
+    "klasse": "intern",
+    "kunden": []
+   },
+   "f2": {
+    "herkunft": "zuordnung",
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-rad"
+    ]
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "02f8e63b78d3f846b2d0d1d331c5546a0baa2e6e69504e7ce241b7384ad874f1",
+ "stand_sha256": "6097da690f7b66e883d5ffed612b82b1cd0b45eafdd383205ad63d55f5d421c8"
+}

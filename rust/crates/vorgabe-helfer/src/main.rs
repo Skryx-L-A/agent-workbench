@@ -38,7 +38,8 @@ mod linux {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
-    use vorgabe_helfer::bedienen::bedienen;
+    use vorgabe_helfer::antrag::{self, Antraege};
+    use vorgabe_helfer::bedienen::bedienen_mit;
     use vorgabe_helfer::code::{EXIT_AUFRUF, EXIT_ENDE, EXIT_KONFIG};
     use vorgabe_helfer::helfer::Orte;
     use vorgabe_helfer::konten::System;
@@ -90,9 +91,19 @@ mod linux {
             );
         }
         let orte = Orte::fest(helfer_uid);
+        // the open requests of the second admin live in this process only; they end with it (contract 15.12.7)
+        let mut antraege = Antraege::neu(antrag::jetzt_ms());
         start::schleife(&hoerer, &halt, start::WARTEN, |strom| {
             let _ = strom.set_nonblocking(false);
-            zeile(&bedienen(strom, &orte, &Echt, &System).zeile());
+            let erg = bedienen_mit(
+                strom,
+                &orte,
+                &Echt,
+                &System,
+                &mut antraege,
+                antrag::jetzt_ms,
+            );
+            zeile(&erg.zeile());
         });
         ExitCode::from(EXIT_ENDE)
     }

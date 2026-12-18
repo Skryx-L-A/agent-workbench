@@ -23,10 +23,6 @@ use winsys::Sid;
 /// The longest account name that is passed to the system (`UNLEN` is 256; a domain prefix may stand before it).
 const KONTO_MAX: usize = 256;
 
-/// The lowest relative identifier of an account that a person or the domain made (`0x3E8`); below it stand the built-in
-/// accounts such as `Administrator` (500) and `Guest` (501).
-const RID_MIN: u32 = 1000;
-
 /// Whether `text` is a SID in its text form (it starts with `S-` or `s-`). Such an argument is never looked up as a name.
 #[must_use]
 pub fn ist_sid_text(text: &str) -> bool {
@@ -39,17 +35,14 @@ pub fn konto_form(konto: &str) -> bool {
     !konto.is_empty() && konto.len() <= KONTO_MAX && !konto.chars().any(char::is_control)
 }
 
-/// Whether `sid` has the form of the account of a person: `S-1-5-21-<a>-<b>-<c>-<rid>` with `rid` at least [`RID_MIN`]. The form
-/// does not tell a user from a group of the domain; the kind of the account comes from [`System::konto_person`] for a name and
-/// from [`System::sid_person`] for a SID, and this form is checked in addition (fail closed: the built-in account
-/// `Administrator` is no person).
+/// Whether `sid` has the form of the account of a person: `S-1-5-21-<a>-<b>-<c>-<rid>` with `rid` at least 1000, or an account
+/// of Entra ID `S-1-12-1-<a>-<b>-<c>-<d>` (the rule of [`super::person_form::ist_person`], decision of the orchestrator,
+/// 16.12.2026; alt: only the first form). The form does not tell a user from a group of the domain; the kind of the account comes
+/// from [`System::konto_person`] for a name and from [`System::sid_person`] for a SID, and this form is checked in addition (fail
+/// closed: the built-in account `Administrator` is no person).
 #[must_use]
 pub fn person_form(sid: &Sid) -> bool {
-    let unter = sid.unter();
-    sid.autoritaet() == 5
-        && unter.len() == 5
-        && unter.first() == Some(&21)
-        && unter.last().is_some_and(|rid| *rid >= RID_MIN)
+    super::person_form::ist_person(sid)
 }
 
 /// The level `<programmdaten>\agent-workbench` above the run folders. `None` when the result is not a Windows path of the
@@ -162,8 +155,9 @@ fn ordner(konto: &str, system: &impl System) -> Result<(Sid, String, bool), Ende
 ///    form of the template of `lauf.json`.
 /// 5. The file of the harnesses `admin\harness.json` ([`System::harness_datei`], [`laufdateien::harness_datei`]) and each folder
 ///    it names ([`laufdateien::harness_urteil`], else [`Ende::HarnessOrdner`]).
-/// 6. The bytes of the three files; only then `lauf.json`, `vorgabe.json` and `einschluss.json` are made, in this order. A file that
-///    exists is left as it is; the others are still made.
+/// 6. The bytes of the four files; only then `lauf.json`, `vorgabe.json`, `einschluss.json` and `kern.json` (the start file of the
+///    core service of the person, [`laufdateien::kern_json`]) are made, in this order. A file that exists is left as it is; the
+///    others are still made. alt: three files, without `kern.json`.
 ///
 /// 7. The entry `(RA,S)` of the capability on every parent of each project root outside `C:\`, `C:\Users` and the profile of
 ///    the person, only where it is missing ([`System::wurzel_eltern`]; contract windows-einschluss, addendum "Elternordner einer
@@ -171,7 +165,7 @@ fn ordner(konto: &str, system: &impl System) -> Result<(Sid, String, bool), Ende
 ///    it. A missing right ends the call with [`Ende::ElternGesperrt`] before any entry is changed; the files of step 6 stay, and
 ///    the next call writes the entries.
 ///
-/// So every end before step 6 leaves no file. The call ends with [`Ende::Besteht`] only when both folders and all three files
+/// So every end before step 6 leaves no file. The call ends with [`Ende::Besteht`] only when both folders and all four files
 /// existed already and every entry of step 7 stood already. On success it returns one line per parent of step 7
 /// ([`eltern_zeile`]).
 ///
@@ -214,6 +208,7 @@ pub fn anlegen_mit_dateien(argumente: &[&str], system: &impl System) -> Result<V
         laufdateien::lauf_json(&vorlage, aufruf.ca, &harness, &programmordner)?,
         laufdateien::vorgabe_json(&vorlagen[1])?,
         laufdateien::einschluss_json(&aufruf.projektwurzeln, &programmordner)?,
+        laufdateien::kern_json(&vorlage, &sid, &werte)?,
     ];
     let ziel = pfad(&basis, &sid).ok_or(Ende::OrtFremd)?;
     let mut alles_bestand = ordner_bestehen;
@@ -625,7 +620,7 @@ mod tests {
     }
 
     #[test]
-    fn the_three_files_are_made_after_the_folders_for_the_person() {
+    fn the_four_files_are_made_after_the_folders_for_the_person() {
         let s = Probe::gut();
         assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
         assert_eq!(
@@ -637,6 +632,7 @@ mod tests {
                 format!("datei {LAUF}\\lauf.json"),
                 format!("datei {LAUF}\\vorgabe.json"),
                 format!("datei {LAUF}\\einschluss.json"),
+                format!("datei {LAUF}\\kern.json"),
             ]
         );
         assert_eq!(
@@ -862,7 +858,7 @@ mod tests {
         // counter-check: the same call with the list of Program Files makes the files
         let s = Probe::gut();
         assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
-        assert_eq!(s.dateien.borrow().len(), 3);
+        assert_eq!(s.dateien.borrow().len(), 4);
     }
 
     /// Case "Harness ueber Junction": the folder is redirected, so `System::harness_ordner` refuses it; no file.
@@ -910,10 +906,10 @@ mod tests {
                 s.protokoll = Err(Ende::Besteht);
             }
             let e = anlegen_mit_dateien(&WURZEL, &s);
-            assert_eq!(s.dateien.borrow().len(), 3);
+            assert_eq!(s.dateien.borrow().len(), 4);
             e
         };
-        let alle = ["lauf.json", "vorgabe.json", "einschluss.json"];
+        let alle = ["lauf.json", "vorgabe.json", "einschluss.json", "kern.json"];
         assert_eq!(besteht(&alle, true), Err(Ende::Besteht));
         assert_eq!(besteht(&alle, false), Ok(Vec::new()));
         assert_eq!(besteht(&alle[..2], true), Ok(Vec::new()));
@@ -926,7 +922,7 @@ mod tests {
         assert_eq!(anlegen("beispiel", &s), Err(Ende::Besteht));
     }
 
-    /// Step 7: after the three files, the parents of the roots outside the profile, with the roots and the profile of the
+    /// Step 7: after the four files, the parents of the roots outside the profile, with the roots and the profile of the
     /// person; one line per parent on stdout, written or standing.
     #[test]
     fn the_parents_of_the_roots_come_after_the_files_with_one_line_each() {
@@ -954,10 +950,10 @@ mod tests {
             &[(
                 vec!["C:\\g3\\proj\\a".to_owned(), "C:\\Projekte\\b".to_owned()],
                 "C:\\Users\\beispiel".to_owned(),
-                5,
+                6,
             )]
         );
-        assert_eq!(s.dateien.borrow().len(), 3);
+        assert_eq!(s.dateien.borrow().len(), 4);
     }
 
     /// A missing right on a parent, a parent of another form or any other error ends the call with its own code after the
@@ -969,7 +965,7 @@ mod tests {
             s.eltern = Err(e);
             assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(e), "{e:?}");
             assert_eq!(e.rc(), if e == Ende::System { 70 } else { 69 });
-            assert_eq!(s.dateien.borrow().len(), 3, "{e:?}");
+            assert_eq!(s.dateien.borrow().len(), 4, "{e:?}");
             assert_eq!(s.eltern_gefragt.borrow().len(), 1, "{e:?}");
         }
         let mut s = Probe::gut();
@@ -978,14 +974,14 @@ mod tests {
         assert!(s.eltern_gefragt.borrow().is_empty());
     }
 
-    /// 73 only when the folders, the three files and every entry of a parent stood already; one entry written now is success.
+    /// 73 only when the folders, the four files and every entry of a parent stood already; one entry written now is success.
     #[test]
     fn a_new_entry_on_a_parent_is_no_repeat() {
         let alles_da = |eltern: Vec<(String, bool)>| {
             let mut s = Probe::gut();
             s.anlegen = Err(Ende::Besteht);
             s.protokoll = Err(Ende::Besteht);
-            s.datei = ["lauf.json", "vorgabe.json", "einschluss.json"]
+            s.datei = ["lauf.json", "vorgabe.json", "einschluss.json", "kern.json"]
                 .iter()
                 .map(|n| ((*n).to_owned(), Err(Ende::Besteht)))
                 .collect();
@@ -1017,5 +1013,97 @@ mod tests {
             assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(e), "{e:?}");
             assert_eq!(s.dateien.borrow().len(), 2, "{e:?}");
         }
+    }
+
+    // ---- kern.json, the start file of the core service of the person (contract dienst DI-L11; Entscheid des Orchestrators,
+    // 16.12.2026) --------------------------------------------------------------------------------------------------------------
+
+    /// The fourth file is made after the other three, for the person, with the same list (owner the administrators, the person
+    /// only reads, `verwaltet_anlegen_mit_leser`), and its paths are those of `lauf.json` in the form of the start file.
+    #[test]
+    fn kern_json_is_the_fourth_file_with_the_paths_of_lauf_json() {
+        let s = Probe::gut();
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
+        let d = s.dateien.borrow();
+        assert_eq!(d.len(), 4);
+        assert_eq!(d[3].0, format!("{LAUF}\\kern.json"));
+        assert_eq!(d[3].1, "S-1-5-21-1-2-3-1001");
+        let lauf = json(&d[0].2);
+        let kern = json(&d[3].2);
+        let form = |k: &str| {
+            laufdateien::startdatei_pfad(lauf[k].as_str().expect("text"), "C:\\Windows")
+                .expect("form")
+        };
+        for k in [
+            "einstellungen",
+            "sitzungen",
+            "laufzeit",
+            "gespraeche",
+            "protokoll",
+        ] {
+            assert_eq!(kern["lauf"][k], form(k).as_str(), "{k}");
+        }
+        assert_eq!(
+            kern["lauf"]["ziellisten"],
+            format!("{}/sitzungen", form("zustand")).as_str()
+        );
+        assert_eq!(kern["lokal"]["kanal"], "werkbank-fenster-c169ebe52e9c0ba4");
+        assert_eq!(kern["betrachter"]["person"], "sid-s-1-5-21-1-2-3-1001");
+    }
+
+    /// A SID given in lower case names the same person: the folder, the channel and the identifier come from the SID the system
+    /// confirmed, never from the text of the argument.
+    #[test]
+    fn a_sid_in_lower_case_gives_the_same_start_file() {
+        let gross = Probe::gut();
+        let a = ["S-1-5-21-1-2-3-1001", "--projektwurzel", "C:\\Projekte\\a"];
+        assert_eq!(anlegen_mit_dateien(&a, &gross), Ok(Vec::new()));
+        let klein = Probe::gut();
+        let b = ["s-1-5-21-1-2-3-1001", "--projektwurzel", "C:\\Projekte\\a"];
+        assert_eq!(anlegen_mit_dateien(&b, &klein), Ok(Vec::new()));
+        assert_eq!(*gross.dateien.borrow(), *klein.dateien.borrow());
+        assert_eq!(
+            klein.sid_gefragt.borrow().as_slice(),
+            &["S-1-5-21-1-2-3-1001".to_owned()]
+        );
+        assert_eq!(
+            json(&klein.dateien.borrow()[3].2)["lokal"]["kanal"],
+            "werkbank-fenster-c169ebe52e9c0ba4"
+        );
+    }
+
+    /// An existing kern.json is checked and left; one of another owner or with an open list ends the call (`wb.laufdatei_fremd`)
+    /// and nothing is written over. A missing kern.json next to three existing files is made alone, and the call ends with 0.
+    #[test]
+    fn an_existing_or_foreign_kern_json() {
+        let mut s = Probe::gut();
+        s.datei = vec![("kern.json".to_owned(), Err(Ende::Laufdatei))];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::Laufdatei));
+        assert_eq!(s.dateien.borrow().len(), 4);
+        assert!(s.eltern_gefragt.borrow().is_empty());
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        s.protokoll = Err(Ende::Besteht);
+        s.datei = ["lauf.json", "vorgabe.json", "einschluss.json"]
+            .iter()
+            .map(|n| ((*n).to_owned(), Err(Ende::Besteht)))
+            .collect();
+        assert_eq!(
+            anlegen_mit_dateien(&WURZEL, &s),
+            Ok(Vec::new()),
+            "kern.json was missing: no repeat"
+        );
+        let mut s = Probe::gut();
+        s.datei = vec![("kern.json".to_owned(), Err(Ende::Besteht))];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
+    }
+
+    /// A profile on another drive than Windows gives no file at all: kern.json is computed before the first file is made.
+    #[test]
+    fn a_profile_on_another_drive_makes_no_file() {
+        let mut s = Probe::gut();
+        s.profil = Ok("D:\\Users\\beispiel".to_owned());
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::OrtFremd));
+        assert!(s.dateien.borrow().is_empty());
     }
 }

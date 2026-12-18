@@ -1,0 +1,73 @@
+{
+ "schritte": [
+  {
+   "antwort": {
+    "code": "firmenvorgabe.lockerung_nicht_befugt",
+    "sha256": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "6b663441fa945aa2ffe353d56e3a43e3ea97f001a9c707496198e9e5c5725e17",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-dienst"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "antwort": {
+    "code": null,
+    "sha256": "5eac121bc64d752af0179d6ee0faf8bce9dbf91de17b0c7365df5649545042a3"
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "5eac121bc64d752af0179d6ee0faf8bce9dbf91de17b0c7365df5649545042a3",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei",
+      "konto-dienst"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer-zwei",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": false,
+   "temp_bleibt": false
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md",
+    "kunden/nord/ansprechpartner.md",
+    "kunden/nord/liefertermin.md",
+    "kunden/nord/notiz-ohne-klasse.md"
+   ],
+   "gesperrt": 0,
+   "felder": {
+    "allgemein/aushang.md": {
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "space": "kern"
+    },
+    "kunden/nord/ansprechpartner.md": {
+     "klasse": "intern",
+     "kunde": "k-nord",
+     "space": "p-nord"
+    },
+    "kunden/nord/liefertermin.md": {
+     "klasse": "kundendaten",
+     "kunde": "k-nord",
+     "space": "p-nord"
+    },
+    "kunden/nord/notiz-ohne-klasse.md": {
+     "klasse": "kundendaten",
+     "kunde": "k-nord",
+     "space": "p-nord"
+    }
+   }
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

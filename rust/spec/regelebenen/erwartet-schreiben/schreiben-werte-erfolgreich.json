@@ -1,0 +1,329 @@
+{
+ "schritte": [
+  {
+   "angenommen": true,
+   "code": null,
+   "zeile": {
+    "aktionsname": "regel.geaendert",
+    "alt": null,
+    "antrag": null,
+    "code": null,
+    "ebene": "firma",
+    "ergebnis": "geaendert",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "57c10a78482f3d578fe60556bdd90691fd3342a20c5548385f5965fdb28e3240",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "c808abdfd1d886ee069898271f8174ec2586f6a9f798f1676f3953bdf57b0b8b",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ],
+     "werte": {
+      "aufsicht.freigabefrist_ms": 30000
+     }
+    }
+   },
+   "unveraendert": false,
+   "temp_bleibt": false
+  },
+  {
+   "angenommen": true,
+   "code": null,
+   "zeile": {
+    "aktionsname": "regel.geaendert",
+    "alt": null,
+    "antrag": null,
+    "code": null,
+    "ebene": "firma",
+    "ergebnis": "geaendert",
+    "handelnd": "ps_00000000000000000000000000000b02",
+    "neu": "e431e32f5914906fab9a85e1ca838007bba90416eee8b3bf7caaeaa40dd31bf4",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "e12297f328ce55101669eb38c664e08192a7deb6073504d4bd867ec92052b352",
+    "inhalt": {
+     "admins": [
+      "konto-admin",
+      "konto-admin-zwei"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ],
+     "werte": {
+      "aufsicht.freigabefrist_ms": 30000,
+      "gate.sperrliste": [
+       "rm -rf /"
+      ]
+     }
+    }
+   },
+   "unveraendert": false,
+   "temp_bleibt": false
+  },
+  {
+   "einstellungen": {
+    "art": "Einstellungen",
+    "fassung": 2,
+    "admin": true,
+    "werte": {
+     "aussehen.thema": {
+      "wert": "system",
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "aussehen.farbsatz": {
+      "wert": "grau",
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "aussehen.terminal": {
+      "wert": "dunkel",
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "terminal.schriftgroesse": {
+      "wert": 13,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "sitzung.harness": {
+      "wert": null,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "sitzung.modell": {
+      "wert": null,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "sitzung.effort": {
+      "wert": null,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "harnesses": {
+      "wert": {},
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "modelle": {
+      "wert": {},
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "effort.grenzen": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.copilot_ohne_rueckfrage": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.herabstufen": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.lokale_ca": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.copilot_telemetrie": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.copilot_eingeschraenktes_token": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.herstellerzugang": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": false,
+      "grund": "fest"
+     },
+     "leseklassen": {
+      "wert": [
+       {
+        "ebene": "gruppe",
+        "wer": "g-eins",
+        "klasse": "intern"
+       },
+       {
+        "ebene": "nutzer",
+        "wer": "konto-nutzer",
+        "klasse": "oeffentlich"
+       }
+      ],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "aufsicht.freigabefrist_ms": {
+      "wert": 30000,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "aufsicht.einloesefrist_ms": {
+      "wert": 300000,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "gate.sperrliste": {
+      "wert": [
+       "rm -rf /"
+      ],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "gate.mcp": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.preise": {
+      "wert": {},
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.mitschreiben": {
+      "wert": true,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "modellklassen": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.auswertung": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.budgets": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.kunden": {
+      "wert": {},
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "modellwahl.stufen": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "modellwahl.nach_preis": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.ki_kennzeichnung": {
+      "wert": {},
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.entwurfsmarkierung": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "optionen.inventar": {
+      "wert": true,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "inventar.pflege": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "export_tor.entwurf_sperrt": {
+      "wert": true,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "protokoll.aufbewahrung_tage": {
+      "wert": 365,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     }
+    }
+   }
+  }
+ ]
+}

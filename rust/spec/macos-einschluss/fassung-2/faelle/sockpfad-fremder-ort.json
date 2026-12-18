@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "beschreibung": "Temp-Ordner außerhalb von /private/var/folders",
+ "form": "sockpfad",
+ "temp": "/Users/beispiel/.wbs/",
+ "sitzung": "s-1"
+}

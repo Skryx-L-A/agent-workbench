@@ -9,7 +9,7 @@ fn main() -> ExitCode {
     #[cfg(any(unix, windows))]
     {
         let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-        ExitCode::from(u8::try_from(dienst::programm(&args)).unwrap_or(1))
+        ExitCode::from(u8::try_from(dienst::aufruf(&args)).unwrap_or(1))
     }
     #[cfg(not(any(unix, windows)))]
     {

@@ -1,0 +1,26 @@
+[package]
+name = "schreibtor"
+version = "0.1.0"
+description = "The write gate: decides on a request to write into the knowledge store and names the class and the customer of the write."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "schreibtor"
+path = "src/main.rs"
+
+# The decision (`src/tor.rs`) has no input, no output, no clock, no randomness and no JSON. The module `json` and the program
+# read one case of the contract (section 7); serde (no derive) is there only for the reader that refuses a duplicate key in any
+# object. serde and serde_json are already in the graph: no new package.
+# datentor (path): `darf`, `wirksam` and the rank of a class; the gate keeps no list of classes of its own (contract, section 11).
+[dependencies]
+datentor = { path = "../datentor" }
+serde = "1"
+serde_json = "1"
+
+[lints]
+workspace = true

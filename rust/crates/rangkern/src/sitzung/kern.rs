@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::EXIT_CONFIG;
 use super::anfrage::{self, Op};
+use super::braind::Dienst;
 use super::einst::{self, Einstellungen};
 #[cfg(windows)]
 use super::konfig::Vektoren;
@@ -28,7 +29,7 @@ use crate::cli::hit_json;
 use crate::embed::Grund;
 use crate::serve::{Line, SearchRequest, Server, bad_request, next_line};
 use crate::stamp::now_ns;
-use crate::vault::contradiction_pairs;
+use crate::vault::{Manifest, contradiction_pairs};
 
 /// Everything a connection needs to answer.
 pub(crate) struct Sitzung {
@@ -43,6 +44,10 @@ pub(crate) struct Sitzung {
     /// connection reaches the session).
     #[cfg(unix)]
     pub(crate) peer: super::lauf::Peerpruefung,
+    /// The service mode for `braind` (addendum "Anfrage des Dienstes"), none without `--dienst`. Unix only: under Windows
+    /// `--dienst` is a usage error.
+    #[cfg(unix)]
+    pub(crate) dienst: Option<Dienst>,
 }
 
 /// The most connections the process serves at the same time. A fixed number, no option: a further connection is accepted
@@ -90,6 +95,13 @@ pub(crate) fn vor_dem_kanal<E: Write>(konfig: &Konfig, err: &mut E) -> Result<Ei
     };
     if !einst.routen.contains(&konfig.route) {
         let _ = writeln!(err, "rangkern sitzung: the route is not in the settings");
+        return Err(EXIT_CONFIG);
+    }
+    // The customer of the corpus (service mode): only a customer of the settings (addendum "Anfrage des Dienstes").
+    if let Some(kunde) = &konfig.kunde
+        && !einst.kunden.contains(kunde)
+    {
+        let _ = writeln!(err, "rangkern sitzung: the customer is not in the settings");
         return Err(EXIT_CONFIG);
     }
     if !konfig.protokoll.is_dir() {
@@ -207,8 +219,17 @@ impl Sitzung {
         self.server.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The answer to one line, as the buffer that goes to the socket: one JSON line with its line feed.
+    /// The answer to one line, as the buffer that goes to the socket: one JSON line with its line feed. The answer of
+    /// contract 4, for any peer that is not `braind`.
+    // The Unix socket answers through `antworten_fuer` with the measured peer.
+    #[cfg_attr(unix, allow(dead_code))]
     pub(crate) fn antworten(&self, zeile: &Line) -> Vec<u8> {
+        self.antworten_fuer(zeile, false)
+    }
+
+    /// The answer to one line for a peer: `braind` says whether the measurement of the connection found the peer `braind`.
+    /// Only then, and only in the service mode, the hits carry the fields of the addendum "Anfrage des Dienstes".
+    pub(crate) fn antworten_fuer(&self, zeile: &Line, braind: bool) -> Vec<u8> {
         if zeile.too_long {
             return zeile_von(&bad_request(None));
         }
@@ -218,7 +239,7 @@ impl Sitzung {
         };
         match anfrage.op {
             Op::Ping => zeile_von(&mit_id(json!({"ok": true}), anfrage.id)),
-            Op::Search { query, k, space } => self.suchen(query, k, space, anfrage.id),
+            Op::Search { query, k, space } => self.suchen(query, k, space, anfrage.id, braind),
         }
     }
 
@@ -226,7 +247,22 @@ impl Sitzung {
     /// blocked hits, then the line `suche.rueckfall` when the embedding of `--embed` failed, then the buffer of the answer.
     /// If the counting or a line of a blocked hit cannot be written, the answer is `{"error":"protokoll"}` with no hit; a
     /// failed counting writes no log line. A failed line `suche.rueckfall` changes nothing of the answer.
-    fn suchen(&self, query: String, k: usize, space: Option<String>, id: Option<Value>) -> Vec<u8> {
+    ///
+    /// In the service mode the notes outside the corpus leave the list, the contradictions and the successors before and
+    /// after the gate (addendum "Anfrage des Dienstes", section 3); the gate itself is the one of contract 4. The fields for
+    /// `braind` come only with `braind` set.
+    fn suchen(
+        &self,
+        query: String,
+        k: usize,
+        space: Option<String>,
+        id: Option<Value>,
+        braind: bool,
+    ) -> Vec<u8> {
+        #[cfg(unix)]
+        let dienst = self.dienst.as_ref();
+        #[cfg(not(unix))]
+        let dienst: Option<&Dienst> = None;
         let mut server = self.server();
         // The whole list: the prefix property makes `L[..k]` the answer of `rangkern serve` for `k`.
         let frage = SearchRequest {
@@ -238,13 +274,31 @@ impl Sitzung {
         };
         let (antwort, gruppen, ausfall) = match server.search_hits_ausfall(&frage, now_ns()) {
             Err(_) => (json!({"error": "unreadable"}), Vec::new(), None),
-            Ok((liste, fallback, ausfall)) => {
+            Ok((mut liste, fallback, ausfall)) => {
                 let notes: HashMap<_, _> = server.notes_by_rel();
-                let paare = contradiction_pairs(server.root());
-                let durch = self.tor.durchlassen(liste, k, &notes, &paare);
+                let mut paare = contradiction_pairs(server.root());
+                if let Some(dienst) = dienst {
+                    liste = dienst.liste(liste, &notes);
+                    paare = dienst.paare(paare, &notes);
+                }
+                let mut durch = self.tor.durchlassen(liste, k, &notes, &paare);
+                if let Some(dienst) = dienst {
+                    dienst.nachfolger_kuerzen(&mut durch.hits, &notes);
+                }
+                let hits: Vec<Value> = match dienst.filter(|_| braind) {
+                    Some(dienst) => {
+                        let manifest = Manifest::load(server.root());
+                        durch
+                            .hits
+                            .iter()
+                            .map(|hit| dienst.treffer_json(hit, &notes, &manifest))
+                            .collect()
+                    }
+                    None => durch.hits.iter().map(hit_json).collect(),
+                };
                 let antwort = json!({
                     "fallback": fallback,
-                    "hits": durch.hits.iter().map(hit_json).collect::<Vec<_>>(),
+                    "hits": hits,
                     "gesperrt": durch.gesperrt(),
                 });
                 (antwort, durch.gruppen, ausfall)
@@ -365,6 +419,8 @@ mod tests {
             zaehlung: None,
             #[cfg(unix)]
             peer: super::super::lauf::Peerpruefung::ohne_pruefung(),
+            #[cfg(unix)]
+            dienst: None,
         }
     }
 

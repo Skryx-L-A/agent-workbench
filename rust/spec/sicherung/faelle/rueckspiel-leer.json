@@ -1,0 +1,17 @@
+{
+ "fall": "rueckspiel-leer",
+ "anforderung": [
+  "A140"
+ ],
+ "ebene": "fall",
+ "beschreibung": "Der Ordner ist leer.",
+ "dienst": "stelle",
+ "dateien_b64": {},
+ "manifest": null,
+ "liste": "richtig",
+ "erwartet": {
+  "code": null,
+  "uebernommen": [],
+  "ordner_danach": "leer"
+ }
+}

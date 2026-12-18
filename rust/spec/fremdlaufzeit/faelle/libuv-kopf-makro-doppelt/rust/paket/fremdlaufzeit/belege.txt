@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-kopf-makro-doppelt
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | fcb383a8814c65879178f7f2701cc8a201411a77ca67049425c368b42c5b7703 | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026

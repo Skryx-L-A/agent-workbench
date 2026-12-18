@@ -788,6 +788,57 @@
       }
     },
     {
+      "fall": "fremde Art rueckspiel.uebernommen aus dem Register (Vertrag sicherung): gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"rueckspiel.uebernommen\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"fb03a2dbfaf988eeb5298e445e10b5059c53540c25ea356511ad475aae307ff6\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "fremde Art rueckspiel.abgelehnt aus dem Register (Vertrag sicherung): gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"rueckspiel.abgelehnt\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"1a2fb1da0295b1e577fb52dbd47e2d3c75f8154ed39643cccb1e602690791ecb\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "fremde Art sicherung.quarantaene aus dem Register (Vertrag sicherung): gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sicherung.quarantaene\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"1587d80f2b712090b7af286d1a24f68f681429437ae99d6e4721761eb1b43afd\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
       "fall": "Zeile lauf.harness in der Kette gateway: gruen",
       "dateien": [
         {
@@ -1261,6 +1312,975 @@
       "erwartet": {
         "exit": 64,
         "stdout": ""
+      }
+    },
+    {
+      "fall": "braind.zugriff: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"651d80260e7a26d9bfa43efe71896343252c3a552d202b0e59071563b21d663d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Sitzung (handelnd null) auf unbekanntem Weg: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":null,\"status\":404,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"unbekannt\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"4ef7655f99a7a9f4a44f42685b654c05f2046a6fac484db5d34c26e63eb7a441\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff abgelehnt 404 mit gesperrten Einheiten: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":2,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":404,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"notiz.lesen\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"0b67bd85439b27a81de06ee1375018ad2def8d92be7ee53b6be171a5be6cc052\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff geliefert 201 beim Hochladen: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":1,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":201,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"hochladen\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"3753d221cbce868bfddaa7e0048b02bdaa086a938156b140cec9eacf70d77fb9\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff geliefert 299 ohne Einheiten: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":299,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"ich\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"7ec8e8b1def88a50c4a54321a44fbbfe7566f1ebea6d52e0dc18552997b86b6f\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff abgelehnt mit Status 599: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":599,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"chat\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"88b1a4b4373bfad150e30346f94dc98f7e5903f1304d3a77833f669dcda13331\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff abgelehnt mit Status 100: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":100,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"d4be6b566c63d2dad46f1b5955bb242844f3c7b6f0c08858554e3d3d029a9c4f\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit beiden Zaehlern an der Grenze 4294967295: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":4294967295,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":4294967295,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"00352579aba56c24dc2f5dd40940d469e5b6666536f183aa40d6a9983b198cec\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Zusatzfeld raum: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"raum\":\"beispiel\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Zusatzfeld pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"pfad\":\"beispiel\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Zusatzfeld titel: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"titel\":\"beispiel\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Zusatzfeld kunde: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"kunde\":\"beispiel\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Zusatzfeld kennung: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"kennung\":\"beispiel\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Zusatzfeld anfrage: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anfrage\":\"beispiel\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Feld anzahl: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Feld ergebnis: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Feld gesperrt: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Feld handelnd: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Feld status: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne Feld weg: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff geliefert mit Status 404: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":404,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff geliefert mit Status 300: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":300,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff geliefert mit Status 199: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":199,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff abgelehnt mit Status 200: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff abgelehnt mit ausgegebenen Einheiten: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":1,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":404,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Status 99: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":99,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Status 600: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":600,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit Status als Text: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":\"200\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit anzahl ueber der Grenze: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":4294967296,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit gesperrt negativ: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":-1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit gesperrt gebrochen: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1.5,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit ergebnis ok: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"ok\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit handelnd als Name: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"anna\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit handelnd in Grossbuchstaben: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"PS_0123456789ABCDEF0123456789ABCDEF\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit weg als Pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"/notiz/raum-a/x.md\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit weg ausserhalb der Liste (gesund): Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"gesund\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit weg als Raum in Schluesselform: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"raum-beispiel\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Nachbarform braind.zugriffe ausserhalb des Registers: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriffe\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne fassung in einer brain-Datei: fassung fehlt",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"fassung_fehlt\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff ohne fassung in einer gateway-Datei (1g): Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff mit fassung 3: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":3,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kette aus ausgabe.gesperrt und zwei Zeilen braind.zugriff: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"braind.zugriff\",\"anzahl\":3,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"ac36b28e31b1c9d417190556941398f4842e6d413e7e8309264ce9c1a5a8c8d4\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":404,\"vorher\":\"0a994887cd1f702ea4e1e0b28b59640f32e43c87a41c985a32533b1636dab089\",\"weg\":\"notiz.lesen\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"ee251cb97531bd60a90ff188947c946a57beda2ff461f9c48aa653cd1b9118d5\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "braind.zugriff in Zeile 2 von Hand auf anzahl 0 gesetzt: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"geliefert\",\"fassung\":2,\"gesperrt\":1,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":200,\"vorher\":\"ac36b28e31b1c9d417190556941398f4842e6d413e7e8309264ce9c1a5a8c8d4\",\"weg\":\"suche\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"braind.zugriff\",\"anzahl\":0,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"gesperrt\":0,\"handelnd\":\"ps_0123456789abcdef0123456789abcdef\",\"status\":404,\"vorher\":\"0a994887cd1f702ea4e1e0b28b59640f32e43c87a41c985a32533b1636dab089\",\"weg\":\"notiz.lesen\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain_mensch an der Grenze der Pseudonyme: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6090102baff73528a7f05fbc9be1b801fdb347393e890b92bc2fd4f7371637c7\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain_mensch mit ungueltiger Eingabe: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"f0cc583e2d905b54c6188823ecf70d8bcd5422e1ae322c3d70e413975ceb3d24\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain bei person.pseudonym: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"d22bfb4882f302ffe6453a3af72d89fdf2f93f58f171c5eecb0cfd928ddf5e2d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von hersteller bei person.pseudonym: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"25a68cdded1dd9264bf2d7ffff752dbdba4cc558a68e7d77fdf37591facc0549\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain_mensch mit Anfragekennung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.stand\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"bb010bd9768941f821d856f8b55403e66e9899dc801c6efce79a8c60c9d22c27\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer brain-mensch: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain-mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer Brain_mensch: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"Brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer brainmensch: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brainmensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer braind: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"braind\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer hersteller.zugang: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hersteller.zugang\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer bm-anna: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"bm-anna\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain_mensch mit Zusatzfeld kennung: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"kennung\":\"anna\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kette aus Ablehnungen von kern, brain_mensch und hersteller: gruen",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"1366a4e634d46784933e73764682955f095d183d97b656f54b9a75dd6922029f\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"c098312a07313b49745111c807740df671b14e31cfb8d8bad1eab66e593df042\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"0faf8daf106d345df92262399906e3fa1f2898fd6a6a3482a19ed32d3c00801e\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "Aufrufer in Zeile 2 von Hand von brain_mensch auf kern gesetzt: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pseudonym_grenze\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"1366a4e634d46784933e73764682955f095d183d97b656f54b9a75dd6922029f\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"c098312a07313b49745111c807740df671b14e31cfb8d8bad1eab66e593df042\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
       }
     }
   ]

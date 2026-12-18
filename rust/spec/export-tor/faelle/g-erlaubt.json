@@ -78,6 +78,58 @@
   {
    "name": "b15",
    "befehl": "git commit -- -n"
+  },
+  {
+   "name": "b16",
+   "befehl": "git commit -m \"Text mit [x]\""
+  },
+  {
+   "name": "b17",
+   "befehl": "git commit -m \"$(cat datei)\""
+  },
+  {
+   "name": "b18",
+   "befehl": "git push origin 'feature/*'"
+  },
+  {
+   "name": "b19",
+   "befehl": "git config --remove-section user"
+  },
+  {
+   "name": "b20",
+   "befehl": "git update-ref refs/heads/x HEAD"
+  },
+  {
+   "name": "b21",
+   "befehl": "git -C x commit -m y"
+  },
+  {
+   "name": "b22",
+   "befehl": "GIT_AUTHOR_NAME=Beispiel git commit -m x"
+  },
+  {
+   "name": "b23",
+   "befehl": "git --exec-path"
+  },
+  {
+   "name": "b24",
+   "befehl": "git -c user.name=Beispiel commit -m x"
+  },
+  {
+   "name": "b25",
+   "befehl": "git commit -m \"$(cat <<'EOF'\nExplain \"why?\" here\nEOF\n)\""
+  },
+  {
+   "name": "b26",
+   "befehl": "git commit -m \"$(cat <<'EOF'\nIt's done (a) and b)\nEOF\n)\""
+  },
+  {
+   "name": "b27",
+   "befehl": "echo $GIT_DIR"
+  },
+  {
+   "name": "b28",
+   "befehl": "unset GIT_DIR"
   }
  ]
 }

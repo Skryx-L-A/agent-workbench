@@ -35,7 +35,7 @@ macro_rules! fall {
 /// The cases with the prefix `schreiben-` or `konto-`, built into the tests so that they run without the source folder (the test
 /// program alone in the VM of Windows). [`faelle_schreiben_teil_des_dienstes`] holds the list equal to the cases of this prefix that
 /// the generator `bau-faelle.py` writes (the gate `vertraege` holds the folder equal to the generator).
-const FAELLE: [(&str, &str, &str); 26] = [
+const FAELLE: [(&str, &str, &str); 32] = [
     fall!("konto-admin-sieht"),
     fall!("konto-nutzer-sieht-keins"),
     fall!("konto-zeile-ohne-konto"),
@@ -50,6 +50,10 @@ const FAELLE: [(&str, &str, &str); 26] = [
     fall!("schreiben-eltern-schreibbar"),
     fall!("schreiben-fsync-scheitert"),
     fall!("schreiben-helfer-nicht-erreichbar"),
+    fall!("schreiben-lockerung-ein-admin"),
+    fall!("schreiben-lockerung-leseklassen"),
+    fall!("schreiben-lockerung-leseklassen-ein-admin"),
+    fall!("schreiben-lockerung-ohne-bestaetigung"),
     fall!("schreiben-nach-fehler-erfolgreich"),
     fall!("schreiben-nichtadmin"),
     fall!("schreiben-ordner-fremder-eigentuemer"),
@@ -62,6 +66,8 @@ const FAELLE: [(&str, &str, &str); 26] = [
     fall!("schreiben-temp-scheitert"),
     fall!("schreiben-veraltet"),
     fall!("schreiben-wert-ungueltig"),
+    fall!("schreiben-werte-erfolgreich"),
+    fall!("schreiben-werte-ungueltig"),
 ];
 
 /// The generator of the cases, read for their names.
@@ -266,8 +272,13 @@ fn fall_laufen(name: &str) {
             .map(|x| x.as_str().expect("error"))
             .collect();
         let wer = fall.wer(&a["partner"]);
+        // without `schluessel` the step writes `leseklassen`, else a key of `werte` (contract `regelebenen` 15.12.6)
+        let schluessel = a
+            .get("schluessel")
+            .and_then(Value::as_str)
+            .unwrap_or("leseklassen");
         let mut ereignis = Map::new();
-        ereignis.insert("schluessel".into(), json!("leseklassen"));
+        ereignis.insert("schluessel".into(), json!(schluessel));
         ereignis.insert("bereich".into(), json!("admin"));
         ereignis.insert("ebene".into(), json!("firma"));
         ereignis.insert("wert".into(), a["wert"].clone());
@@ -327,11 +338,325 @@ fn faelle_schreiben_teil_des_dienstes() {
     assert_eq!(namen, aus_generator, "the cases are those of bau-faelle.py");
     assert_eq!(
         namen.len(),
-        26,
+        32,
         "the cases of the way through the service and of 15.13"
     );
     for n in &namen {
         fall_laufen(n);
+    }
+}
+
+/// An `EinstellungSetzen` of the level `firma` for `schluessel` with `wert`.
+fn firma_setzen(schluessel: &str, wert: Value) -> Map<String, Value> {
+    let mut e = Map::new();
+    e.insert("schluessel".into(), json!(schluessel));
+    e.insert("bereich".into(), json!("admin"));
+    e.insert("ebene".into(), json!("firma"));
+    e.insert("wert".into(), wert);
+    e
+}
+
+/// The file `inhalt` as the thread reads it again after a write, with the mapping of the case.
+fn neu_gelesen(fall: &Fall, inhalt: &Value) -> super::Neugeladen {
+    let fv = vorgabe::laden(&bytes_der(inhalt)).expect("form");
+    let zuordnung = fv
+        .konten()
+        .into_iter()
+        .filter_map(|k| fall.ps(k).map(|p| (k.to_owned(), p)))
+        .collect();
+    super::Neugeladen {
+        geprueft: Ok(fv),
+        zuordnung,
+        zuordnen: true,
+    }
+}
+
+/// The answer of the helper without a code for the bytes of `inhalt`.
+fn ersetzt(inhalt: &Value) -> Ausgang {
+    let sha = vorgabe::laden(&bytes_der(inhalt))
+        .expect("form")
+        .sha256
+        .expect("sha");
+    Ausgang::Antwort(json!({"code": null, "sha256": sha}))
+}
+
+#[test]
+fn der_schreibweg_nimmt_leseklassen_und_jeden_schluessel_von_werte() {
+    assert!(Ebenen::schreibweg(&firma_setzen("leseklassen", json!([]))));
+    assert!(Ebenen::schreibweg(&firma_setzen(
+        "aufsicht.freigabefrist_ms",
+        json!(1)
+    )));
+    assert!(Ebenen::schreibweg(&firma_setzen(
+        "gate.sperrliste",
+        json!([])
+    )));
+    // a key of a person, a fixed key and an unknown key stay in the service, as a value of a group
+    for k in ["aussehen.thema", "optionen.herstellerzugang", "unbekannt"] {
+        assert!(!Ebenen::schreibweg(&firma_setzen(k, json!(1))), "{k}");
+    }
+    let mut gruppe = firma_setzen("aufsicht.freigabefrist_ms", json!(1));
+    gruppe.insert("ebene".into(), json!("gruppe g-eins"));
+    assert!(!Ebenen::schreibweg(&gruppe));
+}
+
+/// A key of `werte` goes to the helper in the field `werte`; after the answer the service loads the file again and takes what the
+/// file says, also a value that the IT wrote in the meantime. Values of a person stay.
+#[test]
+fn ein_wert_der_firma_geht_ueber_den_helfer_und_das_neuladen_nimmt_die_datei() {
+    let roh: Value =
+        serde_json::from_str(fall_text("schreiben-admin-erfolgreich").0).expect("json");
+    let fall = Fall::neu(&roh);
+    let datei = roh["firmenvorgabe"]["inhalt"].clone();
+    let mut eb = fall.ebenen(&datei);
+    let wer = fall.ps("konto-admin");
+    let mut eigen = Map::new();
+    eigen.insert("schluessel".into(), json!("aussehen.thema"));
+    eigen.insert("bereich".into(), json!("nutzer"));
+    eigen.insert("ebene".into(), json!("nutzer"));
+    eigen.insert("wert".into(), json!("hell"));
+    let Schritt::Fertig(r) = eb.setzen(wer.as_deref(), &eigen, &Value::Null) else {
+        panic!("a value of the person stays in the service");
+    };
+    assert_eq!(r.grund, None);
+    let e = firma_setzen("aufsicht.freigabefrist_ms", json!(30000));
+    let Schritt::Helfer(x) = eb.setzen(wer.as_deref(), &e, &Value::Null) else {
+        panic!("a shorter deadline narrows and goes to the helper");
+    };
+    let anfrage: Value = serde_json::from_slice(&x.anfrage).expect("json");
+    assert_eq!(
+        anfrage["inhalt"]["werte"],
+        json!({"aufsicht.freigabefrist_ms": 30000})
+    );
+    assert_eq!(anfrage["inhalt"]["admins"], datei["admins"], "admins stay");
+    assert_eq!(anfrage["inhalt"]["leseklassen"], datei["leseklassen"]);
+    // the file after the write: the new value, and a value of the IT between the answer and the reload
+    let mut gelesen = anfrage["inhalt"].clone();
+    gelesen["werte"]["optionen.inventar"] = json!(false);
+    let r = eb.nach_dem_helfer(
+        *x,
+        &ersetzt(&anfrage["inhalt"]),
+        Some(neu_gelesen(&fall, &gelesen)),
+    );
+    assert_eq!(r.grund, None);
+    assert_eq!(
+        r.zeile.as_ref().map(|z| z["aktionsname"].clone()),
+        Some(json!("regel.geaendert"))
+    );
+    let basis = vorgabe::laden(&bytes_der(&gelesen)).expect("form").sha256;
+    assert_eq!(
+        eb.vorgabe.as_ref().and_then(|v| v.geladen.sha256.clone()),
+        basis,
+        "the basis is the file read again"
+    );
+    for w in [wer.as_deref(), fall.ps("konto-nutzer").as_deref()] {
+        let m = eb.nachricht(w);
+        assert_eq!(
+            m["werte"]["aufsicht.freigabefrist_ms"]["wert"],
+            json!(30000)
+        );
+        assert_eq!(
+            m["werte"]["aufsicht.freigabefrist_ms"]["herkunft"],
+            json!("firma")
+        );
+        assert_eq!(
+            m["werte"]["optionen.inventar"]["wert"],
+            json!(false),
+            "from the file"
+        );
+    }
+    assert_eq!(
+        eb.nachricht(wer.as_deref())["werte"]["aussehen.thema"]["wert"],
+        json!("hell"),
+        "the level of the person stays"
+    );
+    assert!(eb.ist_admin(wer.as_deref()));
+}
+
+/// A load error of the reload leaves the state of before the change and refuses with the code; the lock stays off.
+#[test]
+fn ein_ladefehler_beim_neuladen_laesst_den_alten_stand() {
+    let roh: Value =
+        serde_json::from_str(fall_text("schreiben-admin-erfolgreich").0).expect("json");
+    let fall = Fall::neu(&roh);
+    let datei = roh["firmenvorgabe"]["inhalt"].clone();
+    let wer = fall.ps("konto-admin");
+    // a file that no longer passes the check, and a file with a class the settings file does not know
+    let mut fremde_klasse = datei.clone();
+    fremde_klasse["werte"] =
+        json!({"effort.grenzen": [{"harness": "copilot", "klasse": "geheim", "erlaubt": ["low"]}]});
+    for (neu, code) in [
+        (
+            super::Neugeladen {
+                geprueft: Err(vorgabe::Vorgabefehler::DateiUnsicher),
+                zuordnung: Vec::new(),
+                zuordnen: true,
+            },
+            "firmenvorgabe.datei_unsicher",
+        ),
+        (
+            neu_gelesen(&fall, &fremde_klasse),
+            "firmenvorgabe.ladefehler",
+        ),
+    ] {
+        let mut eb = fall.ebenen(&datei);
+        let stand_vorher = eb.stand.clone();
+        let vorgabe_vorher = eb.vorgabe.clone();
+        let e = firma_setzen("aufsicht.freigabefrist_ms", json!(30000));
+        let Schritt::Helfer(x) = eb.setzen(wer.as_deref(), &e, &Value::Null) else {
+            panic!("to the helper");
+        };
+        let anfrage: Value = serde_json::from_slice(&x.anfrage).expect("json");
+        let r = eb.nach_dem_helfer(*x, &ersetzt(&anfrage["inhalt"]), Some(neu));
+        assert_eq!(r.grund.as_deref(), Some(code));
+        let z = r.zeile.expect("line");
+        assert_eq!(z["aktionsname"], json!("regel.abgelehnt"));
+        assert_eq!(z["code"], json!(code));
+        assert_eq!(eb.stand, stand_vorher, "{code}: the old state");
+        assert_eq!(eb.vorgabe, vorgabe_vorher, "{code}: the old basis");
+        assert_eq!(eb.zustand().expect("state")["gesperrt"], json!(false));
+        assert_eq!(
+            eb.nachricht(wer.as_deref())["werte"]["aufsicht.freigabefrist_ms"]["wert"],
+            json!(60000),
+            "{code}: the change does not count"
+        );
+    }
+}
+
+/// G4: a loosening from the view is refused before the helper; with one admin with the way of the IT, with two because the
+/// confirmation is not built. A narrowing goes to the helper.
+#[test]
+fn eine_lockerung_ohne_zweiten_admin_ist_abgelehnt() {
+    let roh: Value =
+        serde_json::from_str(fall_text("schreiben-admin-erfolgreich").0).expect("json");
+    let fall = Fall::neu(&roh);
+    let wer = fall.ps("konto-admin");
+    let ein_admin = json!({"admins": ["konto-admin"], "leseklassen": []});
+    let zwei = json!({"admins": ["konto-admin", "konto-admin-zwei"], "leseklassen": []});
+    for (datei, code) in [
+        (&ein_admin, super::LOCKERUNG_EIN_ADMIN),
+        (&zwei, super::LOCKERUNG_OHNE_BESTAETIGUNG),
+    ] {
+        let mut eb = fall.ebenen(datei);
+        let vorher = eb.stand.clone();
+        for (k, w) in [
+            ("optionen.lokale_ca", json!(true)),
+            ("aufsicht.freigabefrist_ms", json!(120_000)),
+            ("gate.mcp", json!(["s1"])),
+            (
+                "effort.grenzen",
+                json!([{"harness": "copilot", "erlaubt": ["low"]}]),
+            ),
+        ] {
+            let Schritt::Fertig(r) = eb.setzen(wer.as_deref(), &firma_setzen(k, w), &Value::Null)
+            else {
+                panic!("{k}: no request to the helper");
+            };
+            assert_eq!(r.grund.as_deref(), Some(code), "{k}");
+            let z = r.zeile.expect("line");
+            assert_eq!(z["aktionsname"], json!("regel.abgelehnt"), "{k}");
+            assert_eq!(z["code"], json!(code), "{k}");
+            assert_eq!(eb.stand, vorher, "{k}");
+        }
+        // narrowing and the same value need no second admin
+        for (k, w) in [
+            ("aufsicht.freigabefrist_ms", json!(30000)),
+            ("gate.sperrliste", json!(["rm -rf /"])),
+            ("optionen.lokale_ca", json!(false)),
+        ] {
+            assert!(
+                matches!(
+                    eb.setzen(wer.as_deref(), &firma_setzen(k, w), &Value::Null),
+                    Schritt::Helfer(_)
+                ),
+                "{k}"
+            );
+        }
+        // an invalid value stays `ebenen.wert_ungueltig` (stage 2 before 2a)
+        let Schritt::Fertig(r) = eb.setzen(
+            wer.as_deref(),
+            &firma_setzen("aufsicht.freigabefrist_ms", json!(0)),
+            &Value::Null,
+        ) else {
+            panic!("refused");
+        };
+        assert_eq!(r.grund.as_deref(), Some("ebenen.wert_ungueltig"));
+    }
+}
+
+/// Stage 2a for `leseklassen` (Nachtrag 16.12.2026): a new reader, a higher class and an entry of a person that goes while a group
+/// reads are refused before the helper, with one admin and with two; the narrowing of the same list goes to the helper. The rule
+/// compares the lists with pseudonyms, the form of the state.
+#[test]
+fn eine_lockerung_von_leseklassen_ohne_zweiten_admin_ist_abgelehnt() {
+    let roh: Value =
+        serde_json::from_str(fall_text("schreiben-admin-erfolgreich").0).expect("json");
+    let fall = Fall::neu(&roh);
+    let wer = fall.ps("konto-admin");
+    let le =
+        |ebene: &str, w: &str, klasse: &str| json!({"ebene": ebene, "wer": w, "klasse": klasse});
+    let liste = json!([
+        le("gruppe", "g-eins", "intern"),
+        le("nutzer", "konto-nutzer", "oeffentlich")
+    ]);
+    let ein_admin = json!({"admins": ["konto-admin"], "leseklassen": liste});
+    let zwei = json!({"admins": ["konto-admin", "konto-admin-zwei"], "leseklassen": liste});
+    for (datei, code) in [
+        (&ein_admin, super::LOCKERUNG_EIN_ADMIN),
+        (&zwei, super::LOCKERUNG_OHNE_BESTAETIGUNG),
+    ] {
+        let mut eb = fall.ebenen(datei);
+        let vorher = eb.stand.clone();
+        for (w, warum) in [
+            (
+                json!([
+                    le("gruppe", "g-eins", "intern"),
+                    le("nutzer", "konto-nutzer", "oeffentlich"),
+                    le("nutzer", "konto-nutzer-zwei", "oeffentlich")
+                ]),
+                "a new reader",
+            ),
+            (
+                json!([
+                    le("gruppe", "g-eins", "intern"),
+                    le("nutzer", "konto-nutzer", "kundendaten")
+                ]),
+                "a higher class",
+            ),
+            (
+                json!([le("gruppe", "g-eins", "intern")]),
+                "the person falls back to the group",
+            ),
+        ] {
+            let ps = Ebenen::wert_zuordnen(&w, |k| fall.ps(k));
+            let Schritt::Fertig(r) =
+                eb.setzen(wer.as_deref(), &firma_setzen("leseklassen", w), &ps)
+            else {
+                panic!("{warum}: no request to the helper");
+            };
+            assert_eq!(r.grund.as_deref(), Some(code), "{warum}");
+            let z = r.zeile.expect("line");
+            assert_eq!(z["aktionsname"], json!("regel.abgelehnt"), "{warum}");
+            assert_eq!(eb.stand, vorher, "{warum}");
+        }
+        // the counter-check: the group no longer reads, then nobody reads; the same list is no loosening either
+        for (w, warum) in [
+            (
+                json!([le("nutzer", "konto-nutzer", "oeffentlich")]),
+                "the group goes",
+            ),
+            (json!([]), "nobody reads"),
+            (liste.clone(), "the same list"),
+        ] {
+            let ps = Ebenen::wert_zuordnen(&w, |k| fall.ps(k));
+            assert!(
+                matches!(
+                    eb.setzen(wer.as_deref(), &firma_setzen("leseklassen", w), &ps),
+                    Schritt::Helfer(_)
+                ),
+                "{warum}"
+            );
+        }
     }
 }
 

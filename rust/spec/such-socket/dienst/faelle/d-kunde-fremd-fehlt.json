@@ -1,0 +1,53 @@
+{
+ "description": "Kundenprozess k-nord: nie k-sued, nie ein Kunde ohne Eintrag, als Zahl oder leer; nichts davon zaehlt in gesperrt",
+ "files": {
+  "vault/allgemein/aushang.md": "---\ntitle: \"Aushang\"\ntype: \"note\"\ndatenklasse: \"oeffentlich\"\n---\n\nAushang. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/nord/liefertermin.md": "---\ntitle: \"Liefertermin\"\ntype: \"note\"\ndatenklasse: \"kundendaten\"\nkunde: \"k-nord\"\n---\n\nLiefertermin. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/nord/ansprechpartner.md": "---\ntitle: \"Ansprechpartner\"\ntype: \"note\"\ndatenklasse: \"intern\"\nkunde: \"k-nord\"\n---\n\nAnsprechpartner. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/nord/notiz-ohne-klasse.md": "---\ntitle: \"Ohne Klasse Nord\"\ntype: \"note\"\nkunde: \"k-nord\"\n---\n\nOhne Klasse Nord. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/sued/qkx49-abnahme.md": "---\ntitle: \"Abnahme qkx49\"\ntype: \"note\"\ndatenklasse: \"kundendaten\"\nkunde: \"k-sued\"\n---\n\nAbnahme qkx49. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/west/qkx50-angebot.md": "---\ntitle: \"Angebot qkx50\"\ntype: \"note\"\ndatenklasse: \"kundendaten\"\nkunde: \"k-west\"\n---\n\nAngebot qkx50. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/qkx51-kunde-zahl.md": "---\ntitle: \"Kunde Zahl qkx51\"\ntype: \"note\"\ndatenklasse: \"intern\"\nkunde: 7\n---\n\nKunde Zahl qkx51. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/kunden/qkx52-kunde-leer.md": "---\ntitle: \"Kunde leer qkx52\"\ntype: \"note\"\ndatenklasse: \"intern\"\nkunde: \"\"\n---\n\nKunde leer qkx52. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/.brain/spaces.lock": "{\n \"spaces\": [\n  {\n   \"mount\": \"kunden/nord\",\n   \"space\": \"p-nord\"\n  },\n  {\n   \"mount\": \"wissen/team\",\n   \"space\": \"p-team\"\n  }\n ]\n}\n",
+  "aux/einstellungen.json": "{\n \"fassung\": 1,\n \"klassen\": [\n  \"oeffentlich\",\n  \"intern\",\n  \"vertraulich\",\n  \"kundendaten\"\n ],\n \"vorgabestufe\": \"kundendaten\",\n \"routen\": [\n  {\n   \"schluessel\": \"cloud\",\n   \"art\": \"cloud\",\n   \"klasse\": \"intern\"\n  },\n  {\n   \"schluessel\": \"lokal\",\n   \"art\": \"lokal\",\n   \"klasse\": \"kundendaten\"\n  }\n ],\n \"kunden\": [\n  {\n   \"schluessel\": \"k-nord\",\n   \"erlaubt\": [\n    \"lokal\"\n   ],\n   \"verboten\": []\n  },\n  {\n   \"schluessel\": \"k-sued\",\n   \"erlaubt\": [],\n   \"verboten\": []\n  }\n ],\n \"kundendaten_an_cloud\": {\n  \"vorgabe\": \"nie\",\n  \"freigaben\": []\n }\n}\n"
+ },
+ "dirs": [
+  "home",
+  "protokoll"
+ ],
+ "args": [
+  "sitzung",
+  "{root}/vault",
+  "--socket",
+  "{sock}",
+  "--route",
+  "lokal",
+  "--sitzung",
+  "s-dienst-1",
+  "--einstellungen",
+  "{root}/aux/einstellungen.json",
+  "--protokoll",
+  "{root}/protokoll",
+  "--dienst",
+  "braind",
+  "--kunde",
+  "k-nord"
+ ],
+ "steps": [
+  {
+   "request": {
+    "op": "search",
+    "query": "Pegelquell",
+    "k": 50,
+    "id": 1
+   }
+  }
+ ],
+ "verboten": [
+  "qkx49",
+  "qkx50",
+  "qkx51",
+  "qkx52"
+ ]
+}

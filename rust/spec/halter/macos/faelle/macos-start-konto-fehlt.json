@@ -1,0 +1,47 @@
+{
+ "andere_uids": [
+  0,
+  1,
+  70,
+  441,
+  501,
+  502
+ ],
+ "beschreibung": "Kein Eintrag _wbhalter im Verzeichnis",
+ "form": "start",
+ "gruppen": {
+  "_wbhalter": {
+   "gid": 470,
+   "mitglieder": []
+  },
+  "_wbnutzer": {
+   "gid": 471,
+   "mitglieder": [
+    "p1"
+   ]
+  },
+  "admin": {
+   "gid": 80,
+   "mitglieder": [
+    "root",
+    "verwalter"
+   ]
+  },
+  "wheel": {
+   "gid": 0,
+   "mitglieder": [
+    "root"
+   ]
+  }
+ },
+ "konten": [
+  501
+ ],
+ "konto": null,
+ "prozess": {
+  "egid": 470,
+  "euid": 470,
+  "gruppen": [],
+  "ruid": 470
+ }
+}

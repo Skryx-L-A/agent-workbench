@@ -11,7 +11,7 @@ use std::panic;
 use std::path::Path;
 use std::process;
 
-use crate::aufruf::{self, Aufruf, PushAufruf};
+use crate::aufruf::{self, Aufruf, PushAufruf, UmstellenAufruf};
 use crate::ausgabe::Ausgang;
 use crate::code::Code;
 use crate::eingabe::Eingabe;
@@ -26,8 +26,8 @@ pub const GRENZE: usize = 67_108_864;
 pub const DATEI_GRENZE: usize = 16 * 1024 * 1024;
 
 /// The calls that need the repository and the account: the hooks `pre-push` and `pre-commit` (contract section 13.3), the start
-/// check (section 13.4) and the command `push` (13.6). They are not part of the core; the program calls them through this
-/// interface.
+/// check (section 13.4), the command `push` (13.6) and the step `einrichtung-umstellen` (13.7). They are not part of the core;
+/// the program calls them through this interface.
 pub trait Anschluss {
     /// `hook pre-push <remote-name> <remote-url>`: builds the input from the repository and decides. `stdin` carries the refs.
     fn hook_pre_push(&self, remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Ausgang;
@@ -35,11 +35,23 @@ pub trait Anschluss {
     /// `hook pre-commit`: the marking of AI content (A77) over the staged files of the repository of the current folder.
     fn hook_pre_commit(&self) -> Ausgang;
 
-    /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`.
-    fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang;
+    /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`; under Windows also `--container <sid>`.
+    fn einrichtung_pruefen(
+        &self,
+        hookordner: &Path,
+        repo: &Path,
+        konto: &OsStr,
+        container: Option<&OsStr>,
+    ) -> Ausgang;
 
     /// `push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` (section 13.6).
     fn push(&self, aufruf: &PushAufruf) -> Ausgang;
+
+    /// `einrichtung-umstellen --hookordner <pfad> --repo <pfad> [--hookpfad-setzen]` (section 13.7). Without its own
+    /// implementation a connection refuses with `et.intern` (fail closed).
+    fn einrichtung_umstellen(&self, _aufruf: &UmstellenAufruf) -> Ausgang {
+        Ausgang::fehler(Code::Intern)
+    }
 }
 
 /// A connection without these calls, for the tests of the core: each refuses with `et.intern` (rc 70). The program uses
@@ -56,7 +68,13 @@ impl Anschluss for NichtGebaut {
         Ausgang::fehler(Code::Intern)
     }
 
-    fn einrichtung_pruefen(&self, _hookordner: &Path, _repo: &Path, _konto: &OsStr) -> Ausgang {
+    fn einrichtung_pruefen(
+        &self,
+        _hookordner: &Path,
+        _repo: &Path,
+        _konto: &OsStr,
+        _container: Option<&OsStr>,
+    ) -> Ausgang {
         Ausgang::fehler(Code::Intern)
     }
 
@@ -221,8 +239,10 @@ pub fn ausgang_von(
             hookordner,
             repo,
             konto,
-        } => anschluss.einrichtung_pruefen(&hookordner, &repo, &konto),
+            container,
+        } => anschluss.einrichtung_pruefen(&hookordner, &repo, &konto, container.as_deref()),
         Aufruf::Push(p) => anschluss.push(&p),
+        Aufruf::EinrichtungUmstellen(u) => anschluss.einrichtung_umstellen(&u),
     }
 }
 
@@ -573,7 +593,13 @@ mod tests {
             }
         }
 
-        fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang {
+        fn einrichtung_pruefen(
+            &self,
+            hookordner: &Path,
+            repo: &Path,
+            konto: &OsStr,
+            _container: Option<&OsStr>,
+        ) -> Ausgang {
             self.0.borrow_mut().push(format!(
                 "einrichtung {} {} {}",
                 hookordner.display(),
@@ -599,6 +625,20 @@ mod tests {
             Ausgang {
                 rc: 5,
                 stdout: "p\n".to_owned(),
+                stderr: String::new(),
+            }
+        }
+
+        fn einrichtung_umstellen(&self, aufruf: &UmstellenAufruf) -> Ausgang {
+            self.0.borrow_mut().push(format!(
+                "umstellen {} {} {}",
+                aufruf.hookordner.display(),
+                aufruf.repo.display(),
+                aufruf.hookpfad_setzen
+            ));
+            Ausgang {
+                rc: 6,
+                stdout: "u\n".to_owned(),
                 stderr: String::new(),
             }
         }
@@ -656,13 +696,27 @@ mod tests {
             &b"nie gelesen"[..],
         );
         assert_eq!((r.rc, r.stdout.as_str()), (6, "c\n"));
+        let r = ausgang_von(
+            &a(&[
+                OsStr::new("einrichtung-umstellen"),
+                OsStr::new("--hookpfad-setzen"),
+                OsStr::new("--repo"),
+                OsStr::new("/r"),
+                OsStr::new("--hookordner"),
+                OsStr::new("/h"),
+            ]),
+            &at,
+            &b"nie gelesen"[..],
+        );
+        assert_eq!((r.rc, r.stdout.as_str()), (6, "u\n"));
         assert_eq!(
             *at.0.borrow(),
             [
                 "hook origin u refs",
                 "einrichtung h r k",
                 "push /h /r https://h.example/x.git HEAD refs/heads/x",
-                "vor-commit"
+                "vor-commit",
+                "umstellen /h /r true"
             ]
         );
     }
@@ -698,6 +752,13 @@ mod tests {
                 OsStr::new("HEAD"),
                 OsStr::new("--ziel"),
                 OsStr::new("refs/heads/x"),
+            ]),
+            a(&[
+                OsStr::new("einrichtung-umstellen"),
+                OsStr::new("--hookordner"),
+                OsStr::new("/h"),
+                OsStr::new("--repo"),
+                OsStr::new("/r"),
             ]),
         ] {
             let r = ausgang_von(&args, &NichtGebaut, &b""[..]);

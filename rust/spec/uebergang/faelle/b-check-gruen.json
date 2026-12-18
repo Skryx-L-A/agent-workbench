@@ -1,0 +1,91 @@
+{
+ "baum": {
+  "00-sources/q1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "90-secrets/x.md": "geheim\n",
+  "projekte/garten/beet.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "projekte/garten/sessions/s1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: session\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n"
+ },
+ "beschreibung": "Nach apply ist check grün (Exit 0); nach Löschen einer Notiz rot (Exit 7).",
+ "form": "ablauf",
+ "gebaut": true,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "vertraulich"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "klassendatei_2": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "kundendaten"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U9"
+ ],
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "check"
+   ],
+   "ausgabe": {
+    "ok": true
+   },
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "check"
+   ],
+   "ausgabe": {
+    "fehlend": [
+     "projekte/garten/beet.md"
+    ]
+   },
+   "exit": 7,
+   "vorher": "notiz-loeschen"
+  }
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

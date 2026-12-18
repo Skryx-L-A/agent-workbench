@@ -1,0 +1,12 @@
+{
+  "stand": "1111111111111111111111111111111111111111",
+  "aussentests": "kennung\tergebnis\tlauf\tbeleg\tcommit\nA02\tgruen\tabnahme-schritt-i\tE7\t1111111111111111111111111111111111111111\nA07\trot\tabnahme-schritt-i\tE3\t1111111111111111111111111111111111111111\nA20\tnicht_gelaufen\tabnahme-schritt-i\t-\t1111111111111111111111111111111111111111\nA136\tgruen\tvm-lauf-1\tfall-3\t1111111111111111111111111111111111111111\n",
+  "alte_namen": [
+    "alt-werkzeug",
+    "alt_helfer",
+    "alt_helfer.py"
+  ],
+  "unterlagen": {
+    "konzept.md": "# Sicherheitskonzept\n\n**Schutz [A02]:** Weder ein Projekt noch eine Person schaltet das Gate ab.\n\n- **Schutz [A02, A136]:** Jede Aussage nennt ihren Lauf.\n- Ein Listenpunkt ohne Anspruch.\n\nEin Absatz ohne Anspruch\nueber zwei Zeilen.\n\n```text\nDas verhindert nichts, es ist ein Beispiel.\n```\n"
+  }
+}

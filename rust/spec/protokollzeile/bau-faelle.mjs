@@ -207,14 +207,18 @@ const ST_SCHREIB = ['aktionsname', 'anfrage', 'digest', 'entscheidend', 'ergebni
 const ST_SITZUNG = ['aktionsname', 'ergebnis', 'fassung', 'grund', 'harness', 'kunde', 'route', 'sitzung', 'vorher', 'zeit'];
 const ST_VORGANG = ['aktionsname', 'anfrage', 'aufrufer', 'ergebnis', 'fassung', 'grund', 'vorgang', 'vorher', 'zeit'];
 const ST_ERGEBNIS = ['eingeloest', 'abgelehnt', 'abgelaufen', 'ohne_freigabe'];
-const ST_AUFRUFER = ['kern', 'hub', 'mensch', 'agent', 'takt', 'unbekannt'];
+// Die Arten von Vertrag 6, Abschnitt 3, und seit dem 16.12.2026 die drei Arten der Fassung 2 (Abschnitt 6.8).
+const ST_AUFRUFER_1 = ['kern', 'hub', 'mensch', 'agent', 'takt', 'unbekannt'];
+const ST_AUFRUFER = [...ST_AUFRUFER_1, 'brain', 'brain_mensch', 'hersteller'];
 const ST_VORGAENGE = ['mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'person.pseudonym', 'worker.anfordern', 'entwurf.abnehmen'];
 const ST_SITZUNGSARTEN = ['sitzung.gestartet', 'sitzung.abgelehnt'];
 const ST_ANFRAGE = /^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$/;
 const ST_WERKZEUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 // Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable STELLE_MUTANT): S1 nimmt ein zusaetzliches Feld an,
 // S2 prueft die Kopplung von entscheidend und zeit_entscheidung nicht, S3 laesst jede Art der Fassung 2 durch
-// (kein Register). Ohne die Variable bleibt die Ausgabe gleich.
+// (kein Register), S4 kennt in aufrufer nur die sechs Arten von Fassung 1. Nachtrag 17.12.2026: S5 laesst ohne_freigabe mit
+// Entscheidendem bei jedem Server zu, S6 auch fuer eine andere Person, S7 zu einer anderen Zeit, S8 sitzung null bei jedem Server.
+// Ohne die Variable bleibt die Ausgabe gleich.
 const ST_MUTANT = process.env.STELLE_MUTANT ?? '';
 const felderGenau = (w, soll) => {
   if (ST_MUTANT === 'S1') return soll.every((f) => has(w, f));
@@ -230,13 +234,18 @@ function geschlossenSchreib(w) {
   if (!(w.zeit_entscheidung === null || zeit(w.zeit_entscheidung))) return false;
   const ent = w.entscheidend !== null;
   if (ST_MUTANT !== 'S2' && ent !== (w.zeit_entscheidung !== null)) return false;
-  // eingeloest und abgelehnt nennen den Entscheidenden, ohne_freigabe nennt keinen, abgelaufen beides.
-  const kopplung = ['eingeloest', 'abgelehnt'].includes(w.ergebnis) ? ent : (w.ergebnis === 'ohne_freigabe' ? !ent : w.ergebnis === 'abgelaufen');
+  // Nachtrag 17.12.2026: Die Zeile trennt brain und brain_mensch nicht (kein Feld fuer die Art). Engste Bindung: ohne_freigabe
+  // nennt einen Entscheidenden nur beim Server brain, nur die Person selbst und nur zur Zeit der Anfrage; sitzung null nur beim Server brain.
+  const brain = ST_MUTANT === 'S5' || w.server === 'brain';
+  const selbst = brain && ent && (ST_MUTANT === 'S6' || w.entscheidend === w.person) && (ST_MUTANT === 'S7' || w.zeit_entscheidung === w.zeit_anfrage);
+  // eingeloest und abgelehnt nennen den Entscheidenden, ohne_freigabe keinen oder die Person selbst (wie oben), abgelaufen beides.
+  const kopplung = ['eingeloest', 'abgelehnt'].includes(w.ergebnis) ? ent : (w.ergebnis === 'ohne_freigabe' ? (!ent || selbst) : w.ergebnis === 'abgelaufen');
+  const sitzungOk = w.sitzung === null ? (ST_MUTANT === 'S8' || w.server === 'brain') : typeof w.sitzung === 'string' && SCHLUESSEL.test(w.sitzung);
   return w.aktionsname === 'mcp.schreibaufruf' && w.fassung === 2 && ST_ERGEBNIS.includes(w.ergebnis) && kopplung
     && typeof w.anfrage === 'string' && ST_ANFRAGE.test(w.anfrage)
     && typeof w.digest === 'string' && HEX.test(w.digest) && ps(w.person)
     && typeof w.server === 'string' && SCHLUESSEL.test(w.server)
-    && typeof w.sitzung === 'string' && SCHLUESSEL.test(w.sitzung)
+    && sitzungOk
     && typeof w.werkzeug === 'string' && ST_WERKZEUG.test(w.werkzeug)
     && zeit(w.zeit_anfrage) && typeof w.vorher === 'string' && HEX.test(w.vorher) && zeit(w.zeit);
 }
@@ -252,7 +261,7 @@ function geschlossenVorgang(w) {
   if (!felderGenau(w, ST_VORGANG)) return false;
   return w.aktionsname === 'vorgang.abgelehnt' && w.ergebnis === 'abgelehnt' && w.fassung === 2
     && (w.anfrage === null || (typeof w.anfrage === 'string' && ST_ANFRAGE.test(w.anfrage)))
-    && ST_AUFRUFER.includes(w.aufrufer) && typeof w.grund === 'string' && SCHLUESSEL.test(w.grund)
+    && (ST_MUTANT === 'S4' ? ST_AUFRUFER_1 : ST_AUFRUFER).includes(w.aufrufer) && typeof w.grund === 'string' && SCHLUESSEL.test(w.grund)
     && ST_VORGAENGE.includes(w.vorgang)
     && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
 }
@@ -301,11 +310,13 @@ function geschlossenRegel(w) {
   const zweiterOk = (w.antrag === null && w.zweiter === null)
     || (txt(w.antrag, RG_ANTRAG) && txt(w.zweiter, PS) && w.zweiter !== w.handelnd);
   const zielOk = (re) => txt(w.ziel, re) || (!ge && w.ziel === null);
+  // handelnd ein Pseudonym; der feste Ersatz unbekannt nur bei abgelehnt und ohne Antrag (Abschnitt 6.6, A135)
+  const handelndRegel = txt(w.handelnd, PS) || (!ge && w.handelnd === 'unbekannt' && w.antrag === null);
   const ebeneOk = w.ebene === null ? (!ge && w.ziel === null)
     : (w.ebene === 'firma' ? w.ziel === null
       : (w.ebene === 'gruppe' ? zielOk(SCHLUESSEL) : (w.ebene === 'nutzer' ? zielOk(PS) : false)));
   return w.ergebnis === (ge ? 'geaendert' : 'abgelehnt') && w.fassung === 2
-    && (w.alt === null || txt(w.alt, HEX)) && neuOk && codeOk && txt(w.handelnd, PS) && zweiterOk && ebeneOk
+    && (w.alt === null || txt(w.alt, HEX)) && neuOk && codeOk && handelndRegel && zweiterOk && ebeneOk
     && (w.pflicht === null || txt(w.pflicht, SCHLUESSEL)) && txt(w.vorher, HEX) && txt(w.zeit, ZEIT);
 }
 // Die Zeile entwurf.abgenommen (Abschnitt 6.12): sieben Felder, handelnd ein Pseudonym, inhalt ein sha256.
@@ -362,13 +373,48 @@ function geschlossenAnker(w) {
   }
   return felder && art && gemeinsam;
 }
+// Die Zeile braind.zugriff (Abschnitt 6.15): zehn Felder, handelnd ein Pseudonym oder null, weg aus der geschlossenen Liste,
+// ergebnis geliefert genau bei status 200 bis 299, bei abgelehnt anzahl 0. Mutanten des Modells (nur zur Gegenprobe,
+// Umgebungsvariable ZUGRIFF_MUTANT): Z1 nimmt ein zusaetzliches Feld an, Z2 prueft die Kopplung von status und ergebnis
+// nicht, Z3 nimmt bei abgelehnt eine anzahl ueber 0 an, Z4 nimmt jeden Schluessel als weg an. Ohne die Variable bleibt die
+// Ausgabe gleich.
+const ZUGRIFF_MUTANT = process.env.ZUGRIFF_MUTANT ?? '';
+const ZG_FELDER = ['aktionsname', 'anzahl', 'ergebnis', 'fassung', 'gesperrt', 'handelnd', 'status', 'vorher', 'weg', 'zeit'];
+const ZG_WEGE = ['anmelden', 'abmelden', 'ereignis', 'ich', 'raeume', 'suche', 'notiz.lesen', 'datei.lesen', 'notiz.anlegen', 'notiz.aendern',
+  'klasse.setzen', 'hochladen', 'freigabe.stand', 'freigabe.einloesen', 'chat.routen', 'chat', 'vorschlag.bestaetigen', 'vorschlag.verwerfen',
+  'diagnose', 'unbekannt'];
+const ZG_MAX = 4294967295;
+function geschlossenZugriff(w) {
+  const felder = ZUGRIFF_MUTANT === 'Z1' ? ZG_FELDER.every((f) => has(w, f)) : felderGenau(w, ZG_FELDER);
+  if (!felder) return false;
+  const zaehler = (v) => Number.isSafeInteger(v) && v >= 0 && v <= ZG_MAX;
+  if (!Number.isSafeInteger(w.status) || w.status < 100 || w.status > 599) return false;
+  const geliefert = w.status >= 200 && w.status <= 299;
+  const ergebnisOk = ZUGRIFF_MUTANT === 'Z2' ? ['geliefert', 'abgelehnt'].includes(w.ergebnis)
+    : w.ergebnis === (geliefert ? 'geliefert' : 'abgelehnt');
+  const anzahlOk = zaehler(w.anzahl) && (w.ergebnis === 'geliefert' || w.anzahl === 0 || ZUGRIFF_MUTANT === 'Z3');
+  const wegOk = typeof w.weg === 'string' && (ZUGRIFF_MUTANT === 'Z4' ? SCHLUESSEL.test(w.weg) : ZG_WEGE.includes(w.weg));
+  return w.aktionsname === 'braind.zugriff' && w.fassung === 2 && ergebnisOk && anzahlOk && zaehler(w.gesperrt)
+    && handelndOk(w, true) && wegOk && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
 // Register (Abschnitt 3): Eine Zeile der Fassung 2 mit einem Aktionsnamen, den Vertrag 5 nicht nennt, ist form_falsch.
 // Gruppe "fremd": die Form steht in einem anderen Vertrag. Die Gruppe "angemeldet" ist seit dem Bau der Regelzeilen (6.6) leer.
 const REG_FREMD = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung', 'protokoll.einsicht', 'vorgang.gedrosselt',
   'modell.aufruf', 'fall.freitext', 'mcp.schein_abgelehnt', 'halter.leck_gesperrt', 'halter.pfad_verboten', 'halter.anmeldung_uebergeben', 'wissen.geschrieben', 'wissen.schreiben.abgelehnt',
-  'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet'];
+  'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet',
+  // Vertrag sicherung, Abschnitte 10.3 und 20 (Entscheid des Orchestrators, 17.12.2026)
+  'rueckspiel.uebernommen', 'rueckspiel.abgelehnt', 'sicherung.quarantaene'];
 const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'suche.rueckfall', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
-  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN, ...AK_ARTEN];
+  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN, ...AK_ARTEN, 'braind.zugriff', 'kette.gekuerzt'];
+// Die Zeile kette.gekuerzt (Abschnitt 5.8): genau acht Felder, ergebnis geloescht, bis_monat JJJJ-MM, anzahl ab 1, frist_tage 1 bis 36500.
+const GK_FELDER = ['aktionsname', 'anzahl', 'bis_monat', 'ergebnis', 'fassung', 'frist_tage', 'vorher', 'zeit'];
+const ganz = (v, von, bis) => Number.isInteger(v) && v >= von && v <= bis;
+function geschlossenGekuerzt(w) {
+  const k = Object.keys(w).sort();
+  return k.length === GK_FELDER.length && k.every((x, i) => x === GK_FELDER[i]) && w.ergebnis === 'geloescht'
+    && typeof w.bis_monat === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(w.bis_monat)
+    && ganz(w.anzahl, 1, 96360) && ganz(w.frist_tage, 1, 36500);
+}
 const imRegister = (art) => ST_MUTANT === 'S3' || REG_MIT_FORM.includes(art) || REG_FREMD.includes(art);
 // Die Zeilen ordnermarke.geloest und ordnermarke.gesenkt (Abschnitt 6.4): zehn Felder je Zeile, marke ist eine zufaellige Kennung.
 // Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable ORDNERMARKE_MUTANT): O1 nimmt ein zusaetzliches Feld an,
@@ -426,7 +472,7 @@ function sekunden(zeit) {
 
 // nach(datei, werte, index): wird nach jeder Datei gerufen; gibt null oder { datei, zeile, grund } zurueck (Abschnitt 5.4).
 // werte ist null fuer eine Datei ohne Zeile, sonst { erste_vorher, von, bis, letzte }.
-function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
+function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null, sicht = null, schluss = null } = {}) {
   let prev = vorher;
   let n = 0;
   let letzteDatei = dateien.length ? dateien[dateien.length - 1].name : null;
@@ -483,7 +529,10 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
       if (w.aktionsname === 'lauf.harness' && (fas !== '2' || !geschlossenHarness(w))) return rot(d.name, nr, 'form_falsch');
       if (RG_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenRegel(w))) return rot(d.name, nr, 'form_falsch');
       if (AK_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenAnker(w))) return rot(d.name, nr, 'form_falsch');
+      if (w.aktionsname === 'braind.zugriff' && (fas !== '2' || !geschlossenZugriff(w))) return rot(d.name, nr, 'form_falsch');
+      if (w.aktionsname === 'kette.gekuerzt' && (fas !== '2' || !geschlossenGekuerzt(w))) return rot(d.name, nr, 'form_falsch');
       if (fas === '2' && !imRegister(w.aktionsname)) return rot(d.name, nr, 'form_falsch');
+      sicht?.(w);
       prev = sha(roh);
       n += 1;
       inDatei += 1;
@@ -496,6 +545,8 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
     const b = nach?.(d, werte, index);
     if (b) return rot(b.datei, b.zeile, b.grund);
   }
+  const s = schluss?.();
+  if (s) return rot(s.datei, s.zeile, s.grund);
   if (letzte !== null && (n === 0 || prev !== letzte)) return rot(letzteDatei, letzteNr, 'letzte_falsch');
   return { bruch: null, letzte: n > 0 ? prev : null, ok: true, zeilen: n };
 }
@@ -636,6 +687,7 @@ function zeileAllgemein(objekt, ms, vorher) {
   if (o.aktionsname === 'lauf.harness' && !geschlossenHarness(o)) throw fehler('feld_ungueltig:zeile');
   if (RG_ARTEN.includes(o.aktionsname) && !geschlossenRegel(o)) throw fehler('feld_ungueltig:zeile');
   if (AK_ARTEN.includes(o.aktionsname) && !geschlossenAnker(o)) throw fehler('feld_ungueltig:zeile');
+  if (o.aktionsname === 'braind.zugriff' && !geschlossenZugriff(o)) throw fehler('feld_ungueltig:zeile');
   if (!imRegister(o.aktionsname)) throw fehler('feld_ungueltig:zeile');
   if (Buffer.byteLength(z) > ZEILE_MAX) throw fehler('feld_ungueltig:zeile');
   return z;
@@ -697,6 +749,7 @@ function pruefeQuelle(dateien, ordnerName, quelle, { vorher = NULL64, letzte = n
   const monate = vorhanden.filter((d) => muster.test(d.name)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const aname = ankerName(quelle);
   const anker = new Map();
+  const gekuerzt = new Map();
   const adatei = vorhanden.find((d) => d.name === aname);
   if (adatei) {
     const buf = bytesVon(adatei);
@@ -715,9 +768,11 @@ function pruefeQuelle(dateien, ordnerName, quelle, { vorher = NULL64, letzte = n
       try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(roh); w = JSON.parse(text); } catch { return rot(aname, nr, 'zeile_unlesbar'); }
       if (w === null || typeof w !== 'object' || Array.isArray(w) || einsamesSurrogat(w)) return rot(aname, nr, 'zeile_unlesbar');
       if (typeof w.abschnitt !== 'string' || !muster.test(w.abschnitt)) return rot(aname, nr, 'anker_falsch');
-      if (anker.has(w.abschnitt)) return rot(aname, nr, 'anker_doppelt');
-      if (!monate.some((m) => m.name === w.abschnitt)) return rot(aname, nr, 'anker_ohne_datei');
-      anker.set(w.abschnitt, { nr, w, text });
+      if (anker.has(w.abschnitt) || gekuerzt.has(w.abschnitt)) return rot(aname, nr, 'anker_doppelt');
+      if (monate.some((m) => m.name === w.abschnitt)) anker.set(w.abschnitt, { nr, w, text });
+      // Abschnitt 5.8: ein Monat vor der ersten vorhandenen Datei ging durch eine Pflege, wenn eine Zeile kette.gekuerzt das sagt
+      else if (monate.length > 0 && w.abschnitt < monate[0].name) gekuerzt.set(w.abschnitt, { nr, w, text });
+      else return rot(aname, nr, 'anker_ohne_datei');
     }
   }
   const nach = (d, werte, index) => {
@@ -733,7 +788,21 @@ function pruefeQuelle(dateien, ordnerName, quelle, { vorher = NULL64, letzte = n
     if (rest.length !== sollKeys.length || rest.some((k, i) => k !== sollKeys[i])) return schlecht;
     return sollKeys.every((k) => w[k] === soll[k]) ? null : schlecht;
   };
-  return pruefe(monate, { vorher, letzte, nach });
+  const weg = [...gekuerzt.keys()].sort();
+  const letzterWeg = weg.length ? gekuerzt.get(weg[weg.length - 1]) : null;
+  let start = vorher;
+  if (letzterWeg) {
+    if (typeof letzterWeg.w.letzte !== 'string' || !HEX.test(letzterWeg.w.letzte)) return rot(aname, letzterWeg.nr, 'anker_falsch');
+    start = letzterWeg.w.letzte;
+  }
+  let gedeckt = null;
+  const sicht = (w) => { if (w.aktionsname === 'kette.gekuerzt' && typeof w.bis_monat === 'string' && (gedeckt === null || w.bis_monat > gedeckt)) gedeckt = w.bis_monat; };
+  const schluss = () => {
+    if (!letzterWeg) return null;
+    const m = weg[weg.length - 1].match(muster)[1];
+    return gedeckt !== null && gedeckt >= m ? null : { datei: aname, zeile: letzterWeg.nr, grund: 'anker_ohne_datei' };
+  };
+  return pruefe(monate, { vorher: start, letzte, nach, sicht, schluss });
 }
 
 // Aufruf wie der Befehl `kette pruefe-quelle [--vorher H] [--letzte H] <ordner> <quelle>`; @@ ist der Ordner.
@@ -985,6 +1054,11 @@ pFall('kopf ausserhalb des Registers: Form falsch', [datei(GATE, [jcs({ ...JSON.
   for (const art of ['modell.aufruf', 'wissen.geschrieben', 'protokoll.einsicht']) {
     const z = frei(art);
     pFall(`fremde Art ${art} aus dem Register: gruen`, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], { ...ok(1), letzte: sha(z) });
+  }
+  // Die drei Arten des Vertrags sicherung (Abschnitte 10.3 und 20).
+  for (const art of ['rueckspiel.uebernommen', 'rueckspiel.abgelehnt', 'sicherung.quarantaene']) {
+    const z = frei(art);
+    pFall(`fremde Art ${art} aus dem Register (Vertrag sicherung): gruen`, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], { ...ok(1), letzte: sha(z) });
   }
   // Abschnitt 6.9: die Zeile lauf.harness in der Form ihres Schreibers, in der Kette gateway, mit geschlossener Form.
   const harnessZeile = frei('lauf.harness', {
@@ -1244,7 +1318,20 @@ function qFall(fall, dateien, aufruf, absicht) {
   const alt = JSON.parse(aNov); delete alt.fassung;
   qFall('Anker ohne fassung (Form 1g, Leerzeichen erlaubt): gilt', [datei(OKTD, oktZ.zeilen), datei(NOVD, novZ2.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt, JSON.stringify(alt, null, 0).replace(',"', ', "')])], q, gruen);
   qFall('Monat November geloescht, Anker bleibt', [datei(OKTD, oktZ.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt, aNov])], q, br(A, 2, 'anker_ohne_datei', 0));
-  qFall('Monat Oktober (zuerst) geloescht, Anker bleibt', [datei(NOVD, novZ2.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt, aNov])], q, br(A, 1, 'anker_ohne_datei', 0));
+  // seit Abschnitt 5.8 (17.12.2026): die Kette beginnt mit letzte des Ankers; ohne Zeile kette.gekuerzt ist das am Ende der Bruch
+  // alt: br(A, 1, 'anker_ohne_datei', 0)
+  qFall('Monat Oktober (zuerst) geloescht, Anker bleibt', [datei(NOVD, novZ2.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt, aNov])], q, br(A, 1, 'anker_ohne_datei', 4));
+  {
+    // Pflege nach Frist (Abschnitt 5.8): Oktober ging, im Dezember steht die Zeile kette.gekuerzt
+    const gk = (bis) => zeileAllgemein({ aktionsname: 'kette.gekuerzt', anzahl: 1, bis_monat: bis, ergebnis: 'geloescht', frist_tage: 30 }, DEZ + 2000, dezZ2.letzte);
+    const mitZeile = (bis) => [datei(NOVD, novZ2.zeilen), datei(DEZD, [...dezZ2.zeilen, gk(bis)]), datei(A, [aOkt, aNov])];
+    qFall('Pflege: Oktober nach Frist geloescht, Zeile kette.gekuerzt im Dezember: gruen', mitZeile('2026-10'), q, { exit: 0, ok: true, zeilen: 5, bruch: null, letzte: sha(gk('2026-10')) });
+    qFall('Pflege: die Zeile kette.gekuerzt reicht nur bis September', mitZeile('2026-09'), q, br(A, 1, 'anker_ohne_datei', 5));
+    const ohneLetzte = JSON.parse(aOkt); ohneLetzte.letzte = null;
+    qFall('Pflege: der Anker des geloeschten Monats ohne letzte', [datei(NOVD, novZ2.zeilen), datei(DEZD, [...dezZ2.zeilen, gk('2026-10')]), datei(A, [jcs(ohneLetzte), aNov])], q, br(A, 1, 'anker_falsch', 0));
+    const fremd = gk('2026-10').replace('"frist_tage":30', '"frist_tage":0');
+    qFall('Pflege: Zeile kette.gekuerzt ausserhalb ihrer Form', [datei(NOVD, novZ2.zeilen), datei(DEZD, [...dezZ2.zeilen, fremd]), datei(A, [aOkt, aNov])], q, br(DEZD, 3, 'form_falsch', 4));
+  }
   qFall('Anker ohne Datei: geloeschter Monat und kein Anker (die Kette zeigt es)', [datei(OKTD, oktZ.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt])], q, br(DEZD, 1, 'kette_gebrochen', 2));
   qFall('Monat November geloescht samt Anker: die Kette zeigt es', [datei(OKTD, oktZ.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt])], q, br(DEZD, 1, 'kette_gebrochen', 2));
   qFall('geschlossener Monat ohne Anker', [datei(OKTD, oktZ.zeilen), datei(NOVD, novZ2.zeilen), datei(DEZD, dezZ2.zeilen), datei(A, [aOkt])], q, br(NOVD, null, 'anker_fehlt', 4));
@@ -1955,13 +2042,27 @@ const stelleAnhaengen = [];
   einzeln('schreibaufruf abgelehnt mit Entscheidendem: gueltig', sch({ ergebnis: 'abgelehnt' }), null);
   einzeln('schreibaufruf abgelehnt ohne Entscheidenden: Form falsch', sch({ ergebnis: 'abgelehnt', entscheidend: null, zeit_entscheidung: null }), 'form_falsch');
   einzeln('schreibaufruf ohne_freigabe ohne Entscheidenden: gueltig', sch({ ergebnis: 'ohne_freigabe', entscheidend: null, zeit_entscheidung: null }), null);
-  einzeln('schreibaufruf ohne_freigabe mit Entscheidendem: Form falsch', sch({ ergebnis: 'ohne_freigabe' }), 'form_falsch');
+  einzeln('schreibaufruf ohne_freigabe mit fremdem Entscheidendem bei einem anderen Server: Form falsch', sch({ ergebnis: 'ohne_freigabe' }), 'form_falsch');
+  einzeln('schreibaufruf ohne_freigabe mit Entscheidendem beim Server brain: gueltig nur fuer die Person selbst zur Zeit der Anfrage', sch({ ergebnis: 'ohne_freigabe', server: 'brain', entscheidend: PSP, zeit_entscheidung: zeitText(T0 - 7000) }), null);
   einzeln('schreibaufruf abgelaufen nach Erteilung: gueltig', sch({ ergebnis: 'abgelaufen' }), null);
   einzeln('schreibaufruf abgelaufen ohne Entscheidung: gueltig', sch({ ergebnis: 'abgelaufen', entscheidend: null, zeit_entscheidung: null }), null);
   einzeln('schreibaufruf mit Entscheidendem ohne Zeit der Entscheidung: Form falsch', sch({ zeit_entscheidung: null }), 'form_falsch');
   einzeln('schreibaufruf mit Zeit der Entscheidung ohne Entscheidenden: Form falsch', sch({ entscheidend: null }), 'form_falsch');
   einzeln('schreibaufruf mit ergebnis ausserhalb der Liste: Form falsch', sch({ ergebnis: 'erteilt' }), 'form_falsch');
   einzeln('schreibaufruf mit Anfragekennung ohne Praefix: Form falsch', sch({ anfrage: '1795179540000-1' }), 'form_falsch');
+  // Nachtrag 17.12.2026: ohne_freigabe mit Entscheidendem nur beim Server brain, nur die Person selbst, nur zur Zeit der Anfrage;
+  // sitzung null nur beim Server brain, dann fuer jedes Ergebnis
+  const bm = (ueber = {}) => sch({ ergebnis: 'ohne_freigabe', entscheidend: PSP, server: 'brain', sitzung: null, werkzeug: 'brain_senken', zeit_entscheidung: zeitText(T0 - 7000), ...ueber });
+  einzeln('schreibaufruf ohne_freigabe beim Server brain mit der Person selbst ohne Sitzung: gueltig', bm(), null);
+  einzeln('schreibaufruf ohne_freigabe beim Server brain mit der Person selbst und Sitzung: gueltig', bm({ sitzung: 's-1' }), null);
+  einzeln('schreibaufruf ohne_freigabe mit Entscheidendem bei einem anderen Server: Form falsch', bm({ server: 'tickets', sitzung: 's-1' }), 'form_falsch');
+  einzeln('schreibaufruf ohne_freigabe beim Server brain mit einer anderen Person: Form falsch', bm({ entscheidend: PSE }), 'form_falsch');
+  einzeln('schreibaufruf ohne_freigabe beim Server brain zu einer anderen Zeit: Form falsch', bm({ zeit_entscheidung: zeitText(T0 - 3000) }), 'form_falsch');
+  einzeln('schreibaufruf ohne_freigabe beim Server brain ohne Zeit der Entscheidung: Form falsch', bm({ zeit_entscheidung: null }), 'form_falsch');
+  einzeln('schreibaufruf ohne_freigabe beim Server brain ohne Entscheidenden ohne Sitzung: gueltig', bm({ entscheidend: null, zeit_entscheidung: null }), null);
+  einzeln('schreibaufruf eingeloest beim Server brain ohne Sitzung: gueltig', bm({ ergebnis: 'eingeloest', entscheidend: PSE, zeit_entscheidung: zeitText(T0 - 3000) }), null);
+  einzeln('schreibaufruf mit sitzung null bei einem anderen Server: Form falsch', sch({ sitzung: null }), 'form_falsch');
+  einzeln('schreibaufruf mit sitzung als Nicht-Schluessel: Form falsch', sch({ sitzung: 'S 1' }), 'form_falsch');
   einzeln('schreibaufruf mit Anfragekennung null: Form falsch', sch({ anfrage: null }), 'form_falsch');
   einzeln('schreibaufruf mit digest in Grossbuchstaben: Form falsch', sch({ digest: 'D'.repeat(64) }), 'form_falsch');
   einzeln('schreibaufruf mit werkzeug als Pfad: Form falsch', sch({ werkzeug: '/srv/beispiel/werkzeug' }), 'form_falsch');
@@ -2080,6 +2181,9 @@ const regelAnhaengen = [];
   zF('abgelehnt: Gruppe ohne gueltiges Ziel', ab({ ziel: null }), true);
   zF('abgelehnt: Nutzer ohne gueltiges Ziel', ab({ ebene: 'nutzer', ziel: null }), true);
   zF('abgelehnt: Ebene firma', ab({ ebene: 'firma', ziel: null, code: 'ebenen.befugnis' }), true);
+  zF('abgelehnt: Versuch ohne Pseudonym, handelnd unbekannt (A135)', ab({ ebene: 'firma', ziel: null, code: 'ebenen.nicht_befugt', handelnd: 'unbekannt' }), true);
+  zF('geaendert mit handelnd unbekannt', ge({ handelnd: 'unbekannt' }), false);
+  zF('abgelehnt mit handelnd unbekannt und Antrag', ab({ handelnd: 'unbekannt', antrag: 'an-1795179540000-1', zweiter: PSZ }), false);
   // Form
   zF('Zusatzfeld wert (A104)', ge({ wert: true }), false);
   zF('Zusatzfeld pfad', ab({ pfad: '/srv/beispiel/regeln/gruppe.json' }), false);
@@ -2359,6 +2463,109 @@ function letzteZeile(dateien, ordnerName, quelle, filter, vorher) {
 
 if (abweichungen.length) throw new Error(abweichungen.join('\n'));
 
+// --- Fälle: braind.zugriff (Abschnitt 6.15, Nachtrag 16.12.2026), in pruefe.json und monate.json angehaengt ---
+{
+  const PSZ = `ps_${'0123456789abcdef'.repeat(2)}`;
+  const zg = (ueber = {}) => ({ aktionsname: 'braind.zugriff', anzahl: 3, ergebnis: 'geliefert', gesperrt: 1, handelnd: PSZ, status: 200, weg: 'suche', ...ueber });
+  const ab = (status, ueber = {}) => zg({ anzahl: 0, ergebnis: 'abgelehnt', gesperrt: 0, status, ...ueber });
+  const ohne = (objekt, feld) => { const o = { ...objekt }; delete o[feld]; return o; };
+  const einzeln = (fall, objekt, grund) => {
+    const z = jcs({ ...objekt, fassung: 2, vorher: NULL64, zeit: zeitText(T0) });
+    pFall(fall, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], grund === null ? { ...ok(1), letzte: sha(z) } : br(BRAIN, 1, grund, 0));
+  };
+  // gueltig
+  einzeln('braind.zugriff: gueltig', zg(), null);
+  einzeln('braind.zugriff ohne Sitzung (handelnd null) auf unbekanntem Weg: gueltig', ab(404, { handelnd: null, weg: 'unbekannt' }), null);
+  einzeln('braind.zugriff abgelehnt 404 mit gesperrten Einheiten: gueltig', ab(404, { gesperrt: 2, weg: 'notiz.lesen' }), null);
+  einzeln('braind.zugriff geliefert 201 beim Hochladen: gueltig', zg({ anzahl: 1, gesperrt: 0, status: 201, weg: 'hochladen' }), null);
+  einzeln('braind.zugriff geliefert 299 ohne Einheiten: gueltig', zg({ anzahl: 0, gesperrt: 0, status: 299, weg: 'ich' }), null);
+  einzeln('braind.zugriff abgelehnt mit Status 599: gueltig', ab(599, { weg: 'chat' }), null);
+  einzeln('braind.zugriff abgelehnt mit Status 100: gueltig', ab(100), null);
+  einzeln('braind.zugriff mit beiden Zaehlern an der Grenze 4294967295: gueltig', zg({ anzahl: ZG_MAX, gesperrt: ZG_MAX }), null);
+  // Zusatzfelder und fehlende Felder
+  for (const extra of ['raum', 'pfad', 'titel', 'kunde', 'kennung', 'anfrage']) {
+    einzeln(`braind.zugriff mit Zusatzfeld ${extra}: Form falsch`, { ...zg(), [extra]: 'beispiel' }, 'form_falsch');
+  }
+  for (const feld of ['anzahl', 'ergebnis', 'gesperrt', 'handelnd', 'status', 'weg']) {
+    einzeln(`braind.zugriff ohne Feld ${feld}: Form falsch`, ohne(zg(), feld), 'form_falsch');
+  }
+  // Kopplung von status und ergebnis, anzahl bei abgelehnt
+  einzeln('braind.zugriff geliefert mit Status 404: Form falsch', zg({ status: 404 }), 'form_falsch');
+  einzeln('braind.zugriff geliefert mit Status 300: Form falsch', zg({ status: 300 }), 'form_falsch');
+  einzeln('braind.zugriff geliefert mit Status 199: Form falsch', zg({ status: 199 }), 'form_falsch');
+  einzeln('braind.zugriff abgelehnt mit Status 200: Form falsch', ab(200), 'form_falsch');
+  einzeln('braind.zugriff abgelehnt mit ausgegebenen Einheiten: Form falsch', ab(404, { anzahl: 1 }), 'form_falsch');
+  // Werte
+  einzeln('braind.zugriff mit Status 99: Form falsch', ab(99), 'form_falsch');
+  einzeln('braind.zugriff mit Status 600: Form falsch', ab(600), 'form_falsch');
+  einzeln('braind.zugriff mit Status als Text: Form falsch', zg({ status: '200' }), 'form_falsch');
+  einzeln('braind.zugriff mit anzahl ueber der Grenze: Form falsch', zg({ anzahl: ZG_MAX + 1 }), 'form_falsch');
+  einzeln('braind.zugriff mit gesperrt negativ: Form falsch', zg({ gesperrt: -1 }), 'form_falsch');
+  einzeln('braind.zugriff mit gesperrt gebrochen: Form falsch', zg({ gesperrt: 1.5 }), 'form_falsch');
+  einzeln('braind.zugriff mit ergebnis ok: Form falsch', zg({ ergebnis: 'ok' }), 'form_falsch');
+  einzeln('braind.zugriff mit handelnd als Name: Form falsch', zg({ handelnd: 'anna' }), 'form_falsch');
+  einzeln('braind.zugriff mit handelnd in Grossbuchstaben: Form falsch', zg({ handelnd: PSZ.toUpperCase() }), 'form_falsch');
+  einzeln('braind.zugriff mit weg als Pfad: Form falsch', zg({ weg: '/notiz/raum-a/x.md' }), 'form_falsch');
+  einzeln('braind.zugriff mit weg ausserhalb der Liste (gesund): Form falsch', zg({ weg: 'gesund' }), 'form_falsch');
+  einzeln('braind.zugriff mit weg als Raum in Schluesselform: Form falsch', zg({ weg: 'raum-beispiel' }), 'form_falsch');
+  einzeln('Nachbarform braind.zugriffe ausserhalb des Registers: Form falsch', zg({ aktionsname: 'braind.zugriffe' }), 'form_falsch');
+  // Fassung und Kette
+  const zz = jcs({ ...zg(), fassung: 2, vorher: NULL64, zeit: zeitText(T0) });
+  const ohneF = (() => { const o = JSON.parse(zz); delete o.fassung; return jcs(o); })();
+  pFall('braind.zugriff ohne fassung in einer brain-Datei: fassung fehlt', [datei(BRAIN, [ohneF])], ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'fassung_fehlt', 0));
+  pFall('braind.zugriff ohne fassung in einer gateway-Datei (1g): Form falsch', [datei(GATE, [ohneF])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  pFall('braind.zugriff mit fassung 3: Form falsch', [datei(BRAIN, [jcs({ ...JSON.parse(zz), fassung: 3 })])], ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'form_falsch', 0));
+  const k1 = zeileGesperrt(E1, NULL64);
+  const k2 = zeileAllgemein(zg(), T0 + 1000, sha(k1));
+  const k3 = zeileAllgemein(ab(404, { weg: 'notiz.lesen' }), T0 + 2000, sha(k2));
+  pFall('Kette aus ausgabe.gesperrt und zwei Zeilen braind.zugriff: gruen', [datei(BRAIN, [k1, k2, k3])], ['pruefe', `@${BRAIN}`], { ...ok(3), letzte: sha(k3) });
+  pFall('braind.zugriff in Zeile 2 von Hand auf anzahl 0 gesetzt: rot in Zeile 3', [datei(BRAIN, [k1, k2.replace('"anzahl":3', '"anzahl":0'), k3])], ['pruefe', `@${BRAIN}`], br(BRAIN, 3, 'kette_gebrochen', 2));
+  // allgemeines Anhaengen in die Quelle brain
+  const zl = (objekt, absicht) => ({ art: 'zeile', quelle: 'brain', zeit_ms: NOV, objekt, absicht });
+  mFall('allgemeines Anhaengen: braind.zugriff nur in der geschlossenen Form', {}, [
+    zl({ ...zg(), raum: 'raum-beispiel' }, 'feld_ungueltig:zeile'),
+    zl(ohne(zg(), 'handelnd'), 'feld_ungueltig:zeile'),
+    zl(zg({ status: 404 }), 'feld_ungueltig:zeile'),
+    zl(ab(404, { anzahl: 2 }), 'feld_ungueltig:zeile'),
+    zl(zg({ weg: 'gesund' }), 'feld_ungueltig:zeile'),
+    zl(zg(), 'ok'),
+    zl(ab(401, { handelnd: null }), 'ok'),
+  ]);
+}
+
+// --- Fälle: vorgang.abgelehnt mit den Arten der Fassung 2 (Abschnitt 6.8, Nachtrag 16.12.2026), in pruefe.json angehaengt ---
+{
+  const SD = 'stelle-2026-11.jsonl';
+  const va = (ueber = {}) => ({ aktionsname: 'vorgang.abgelehnt', anfrage: null, aufrufer: 'brain_mensch', ergebnis: 'abgelehnt', grund: 'stelle.pseudonym_grenze', vorgang: 'person.pseudonym', ...ueber });
+  const zeilen = (objekte) => {
+    let vorher = NULL64;
+    return objekte.map((o, i) => {
+      const z = jcs({ ...o, fassung: 2, vorher, zeit: zeitText(T0 + i) });
+      vorher = sha(z);
+      return z;
+    });
+  };
+  const einzeln = (fall, objekt, grund) => {
+    const [z] = zeilen([objekt]);
+    pFall(fall, [datei(SD, [z])], ['pruefe', `@${SD}`], grund === null ? { ...ok(1), letzte: sha(z) } : br(SD, 1, grund, 0));
+  };
+  // gueltig: jede Art der Fassung 2
+  einzeln('vorgang.abgelehnt von brain_mensch an der Grenze der Pseudonyme: gueltig', va(), null);
+  einzeln('vorgang.abgelehnt von brain_mensch mit ungueltiger Eingabe: gueltig', va({ grund: 'stelle.eingabe_ungueltig' }), null);
+  einzeln('vorgang.abgelehnt von brain bei person.pseudonym: gueltig', va({ aufrufer: 'brain', grund: 'stelle.aufrufer_nicht_erlaubt' }), null);
+  einzeln('vorgang.abgelehnt von hersteller bei person.pseudonym: gueltig', va({ aufrufer: 'hersteller', grund: 'stelle.aufrufer_nicht_erlaubt' }), null);
+  einzeln('vorgang.abgelehnt von brain_mensch mit Anfragekennung: gueltig', va({ anfrage: 'mf-1795179540000-1', vorgang: 'mcp.stand', grund: 'stelle.aufrufer_nicht_erlaubt' }), null);
+  // Nachbarnamen der Arten bleiben falsch
+  for (const art of ['brain-mensch', 'Brain_mensch', 'brainmensch', 'braind', 'hersteller.zugang', 'bm-anna']) {
+    einzeln(`vorgang.abgelehnt mit Aufrufer ${art}: Form falsch`, va({ aufrufer: art }), 'form_falsch');
+  }
+  einzeln('vorgang.abgelehnt von brain_mensch mit Zusatzfeld kennung: Form falsch', { ...va(), kennung: 'anna' }, 'form_falsch');
+  // Kette aus Zeilen dreier Arten, dann dieselbe Kette mit geaendertem Aufrufer in Zeile 2
+  const k = zeilen([va({ aufrufer: 'kern', grund: 'stelle.eingabe_ungueltig' }), va(), va({ aufrufer: 'hersteller', grund: 'stelle.aufrufer_nicht_erlaubt' })]);
+  pFall('Kette aus Ablehnungen von kern, brain_mensch und hersteller: gruen', [datei(SD, k)], ['pruefe', `@${SD}`], { ...ok(3), letzte: sha(k[2]) });
+  pFall('Aufrufer in Zeile 2 von Hand von brain_mensch auf kern gesetzt: rot in Zeile 3', [datei(SD, [k[0], k[1].replace('"aufrufer":"brain_mensch"', '"aufrufer":"kern"'), k[2]])], ['pruefe', `@${SD}`], br(SD, 3, 'kette_gebrochen', 2));
+}
+
 // --- schreiben ---
 
 // Selbstprobe: was anhaengen schreibt, prueft gruen.
@@ -2380,6 +2587,12 @@ schreibe('probelauf.json', { zeile: probeZeile, pruefe: probePruefe, anhaengen: 
 schreibe('rueckfall.json', { zeile: rueckZeile, pruefe: rueckPruefe, anhaengen: rueckAnhaengen });
 schreibe('ordnermarke.json', { zeile: ordZeile, pruefe: ordPruefe, anhaengen: ordAnhaengen });
 schreibe('personenzeilen.json', { pruefe: persPruefe, anhaengen: persAnhaengen });
+// Nachtrag 17.12.2026: jeder Fallname der Zeilen der Stelle ist eindeutig, damit kein Name einen anderen Fall verdeckt.
+{
+  const namen = stellePruefe.map((f) => f.fall);
+  const doppelt = namen.filter((n, i) => namen.indexOf(n) !== i);
+  if (doppelt.length > 0) throw new Error(`stellezeilen: doppelter Fallname: ${doppelt.join(', ')}`);
+}
 schreibe('stellezeilen.json', { pruefe: stellePruefe, anhaengen: stelleAnhaengen });
 schreibe('regel.json', { zeile: regelZeile, pruefe: regelPruefe, anhaengen: regelAnhaengen });
 schreibe('letzte-zeile.json', { faelle: letzteFaelle });

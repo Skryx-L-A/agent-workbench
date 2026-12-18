@@ -1,0 +1,15 @@
+# Intake of the delivered foreign runtimes (contract rust/spec/fremdlaufzeit, part B, "Aufnahmeliste"). Not in the package.
+# Checked by `python3 -I -B paket/fremdlaufzeit.py aufnahme`. Only ASCII, only LF. Lines with "#" in front and empty lines do not count.
+#
+# The list carries only what laufzeiten.txt and the positive list do not: the input, the previous release, the evidence of the check,
+# the decision and the date. Version, sha256, licence and origin stand in laufzeiten.txt and in the line fremd:<name> of the positive
+# list; the check reads them there and compares. <nach> is the key: the release the line belongs to.
+#
+# One line per change (nine fields, separated by "|", no field empty), in the order of the changes:
+#   A | <name> | <plattform> | <von> | <nach> | <eingang> | <beleg> | <entscheid> | <datum>
+#   <von>        the previous release, or - for the first intake
+#   <eingang>    erstaufnahme, pflege, befund:<sentence> or advisory:<id>[,<id>...] (GHSA-xxxx-xxxx-xxxx or CVE-<year>-<number>)
+#   <beleg>      libuv:kopf (part A with evidence of form kopf; required for node) or satz:<sentence>
+#   <entscheid>  Entscheid des Orchestrators TT.MM.JJJJ
+#
+A | bun | windows-x64 | - | 1.4.4 | erstaufnahme | satz:sha256 von bun.exe und des Archivs gemessen am 01.12.2026, Archiv gleich SHASUMS256.txt der Veroeffentlichung | Entscheid des Orchestrators 30.11.2026 | 01.12.2026

@@ -36,13 +36,48 @@ serde_json = "1"
 # winsys (path, workspace crate, built on every system): the SID of an account, the folder %ProgramData% and the form of a
 # Windows path for `wb` (src/wb.rs). Outside Windows its calls fail (fail closed). No new package.
 winsys = { path = "../winsys" }
+# einstellungen (entered below for `wb vorgabe`) also serves `einstellungen::lesen`, which judges the settings file of the check
+# `einstellungen` of `wb pruefen` after contract 2 (`src/wb/sammeln_win.rs`).
+# dienstrahmen (path, workspace crate without a dependency): the read of one service and of a pipe name for the check `halter` and
+# `wfp` of `wb pruefen` (`dienstrahmen::sys::dienst_lesen`, `dienstrahmen::dienstlage`, `src/wb/sammeln_win.rs`). Built for every
+# target; outside Windows the read fails (fail closed). New edge `werkbank-pruefen -> dienstrahmen`; no new package.
+dienstrahmen = { path = "../dienstrahmen" }
 # plattform (path, workspace crate, every target): the load check of the C runtime for the check `laufzeit` of `wb pruefen`
 # (`plattform::sys::laufzeit_pruefen`, `plattform::ladepfad`; decision of the orchestrator, 03.12.2026). Built for every target, so the
 # pure translation is tested outside Windows; outside Windows the check is not possible (red). No new package.
 plattform = { path = "../plattform" }
+# peerkanal (path, workspace crate, every target; no new package): `kanal::fenster_windows`, the channel name of the app window that
+# `wb laufordner anlegen` writes into kern.json of the person (contract dienst DI-L11; Entscheid des Orchestrators, 16.12.2026).
+peerkanal = { path = "../peerkanal" }
+# vorgabe-leser, einstellungen, halter (path, workspace crates, already in the graph; decision of the orchestrator, 15.12.2026):
+# the readers of the product for `wb vorgabe` (src/wb/vorgabe.rs), so that `wb` has no second parser of the company default,
+# of `vorgabe.json` and of `halter.json`. No new package.
+vorgabe-leser = { path = "../vorgabe-leser" }
+einstellungen = { path = "../einstellungen" }
+halter = { path = "../halter" }
+# lauf without the feature `voll` (path, workspace crate; decision of the orchestrator, 15.12.2026): only the readers of its own
+# configuration `lauf.json` (`lauf::konfig`, `lauf::konfig_form`), the same code as "Lauf starten", so `wb vorgabe` has no second
+# parser of that file. Without `voll` none of its openssl or native-tls dependencies come in. No new package.
+lauf = { path = "../lauf", default-features = false }
+# exporttor (path, workspace crate, already in the graph; decision of the orchestrator, 16.12.2026): the normal form of a remote
+# (`exporttor::zielrepo`) and the reader of `optionen.json` (`exporttor::optionen::Optionen::laden`) for `wb vorgabe setzen zielrepo`,
+# so `wb` has no second rule for a target repository. Every package it brings is already in Cargo.lock; new in the build of this
+# crate are exporttor, regex, regex-automata, regex-syntax, aho-corasick, unicode-normalization and tinyvec. No new package.
+exporttor = { path = "../exporttor" }
+# sicherung (path, workspace crate; contract rust/spec/sicherung, decision of the orchestrator, 17.12.2026): `wb sichern`,
+# `wb wiederherstellen` and `wb sicherung ...` on every system. New packages through it: chacha20poly1305 and its RustCrypto
+# dependencies (named in rust/crates/sicherung/Cargo.toml).
+sicherung = { path = "../sicherung" }
+# regelebenen (path, workspace crate, already in the graph through vorgabe-leser; decision of the orchestrator, 17.12.2026): the
+# catalogue (`regelebenen::katalog`) and the pure function `sicht` for `wb vorgabe zeigen --alle` (src/wb/vorgabe/alle.rs), so `wb` has
+# no second list of the keys and no second merge of the levels. No new package.
+regelebenen = { path = "../regelebenen" }
 
 [lints]
 workspace = true
 
+# dllsuche (path, workspace crate, Windows only). halter is a dependency of every target above: `wb vorgabe` reads
+# `halter.json` on every system, and `wb halter einrichten` (src/wb/halter.rs) writes only a `halter.json` that
+# `konfig::lesen_als` takes, so one entry serves both and the tests. No new package.
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }

@@ -198,6 +198,7 @@ impl Stand {
             lese_frist: Duration::from_millis(10_000),
             verbindungen_max: 64,
             start_kennungen_max: 256,
+            browser_erlaubt: true,
         };
         aendern(&mut cfg);
         let protokoll = Arc::new(Mutex::new(Vec::new()));

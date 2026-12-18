@@ -1,5 +1,5 @@
 {
- "beschreibung": "Startdatei mit berater und erlaubtem Paar: lauf sperrt vor dem Kind (Stufe 15b, OPEN M18); der Berater wird nicht übergeben",
+ "beschreibung": "Startdatei mit berater und erlaubtem Paar: lauf sperrt vor dem Kind (Stufe 15b, M18, Route ohne api.anthropic.com); der Berater wird nicht übergeben",
  "form": "aufruf",
  "lage": {
   "argv": [

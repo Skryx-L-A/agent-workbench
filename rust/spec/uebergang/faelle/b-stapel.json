@@ -1,0 +1,108 @@
+{
+ "baum": {
+  "00-sources/q1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "90-secrets/x.md": "geheim\n",
+  "projekte/garten/beet.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "projekte/garten/sessions/s1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: session\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n"
+ },
+ "beschreibung": "apply, apply (andere Klassendatei), rollback, rollback, rollback: Stand vor dem ersten apply, der dritte ändert nichts.",
+ "form": "ablauf",
+ "gebaut": true,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "vertraulich"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "klassendatei_2": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "kundendaten"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U10",
+  "U11"
+ ],
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "apply",
+    "--klassen",
+    "<klassen-2>"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "exit": 0,
+   "zustand": {
+    "regeln": "wie-nach-1",
+    "stand": "wie-nach-1"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "exit": 0,
+   "zustand": {
+    "regeln": "wie-am-start",
+    "stand": "wie-am-start"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "geaendert": false
+   },
+   "exit": 0
+  }
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

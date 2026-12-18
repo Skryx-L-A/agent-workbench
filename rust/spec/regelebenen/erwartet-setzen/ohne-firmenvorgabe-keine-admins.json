@@ -257,6 +257,18 @@
      "aenderbar": false,
      "grund": "nur_admin"
     },
+    "modellwahl.stufen": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "modellwahl.nach_preis": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
     "optionen.ki_kennzeichnung": {
      "wert": {},
      "herkunft": "firma",
@@ -283,6 +295,12 @@
     },
     "export_tor.entwurf_sperrt": {
      "wert": true,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "protokoll.aufbewahrung_tage": {
+     "wert": 365,
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"
@@ -478,6 +496,18 @@
      "aenderbar": false,
      "grund": "nur_admin"
     },
+    "modellwahl.stufen": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "modellwahl.nach_preis": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
     "optionen.ki_kennzeichnung": {
      "wert": {},
      "herkunft": "firma",
@@ -504,6 +534,12 @@
     },
     "export_tor.entwurf_sperrt": {
      "wert": true,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "protokoll.aufbewahrung_tage": {
+     "wert": 365,
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"

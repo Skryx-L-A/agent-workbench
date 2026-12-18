@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-index-fassung-doppelt
+B | 26.20.0 | index | node-index-20261216.json | 77eecad7fdec39c800aab9a8afc5612632fdb3b67d6c489050ade6e5ae34f383 | https://nodejs.org/dist/index.json | - | 16.12.2026

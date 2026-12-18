@@ -175,7 +175,7 @@ Die Namen sind neutrale Beispiele, keine Produktvorgabe.
 | `waehrung` | Text | `^[A-Z]{3}$` (ISO 4217) | Währung aller Preise und Kosten |
 | `einheit` | Ganzzahl | 0 bis 9 | Preise und Kosten zählen in 10^-`einheit` der Währung; mit 9 also in Milliardsteln |
 | `optionen` | Objekt | drei Wahrheitswerte, alle Pflicht | `kosten_mitschreiben` (A85, Vorgabe an), `kostenauswertung` (A86, Vorgabe aus), `modellwahl_nach_preis` (A87, Vorgabe aus) |
-| `anbieter[]` | Liste | 1 bis 32 | `schluessel` (Kennung), `art` (`cloud`, `lokal`), `protokoll` (`messages`, `chat`), `ziel` und `halter` (siehe unten) |
+| `anbieter[]` | Liste | 1 bis 32 | `schluessel` (Kennung), `art` (`cloud`, `lokal`), `protokoll` (`messages`, `chat`), `ziel` und `halter` (siehe unten); dazu das freie Feld `attestiert` (Wahrheitswert, siehe unten) |
 | `routen[]` | Liste | 1 bis 64 | `route` (Kennung, Routenschlüssel aus Vertrag 2), `modelle` (1 bis 16) |
 | `modelle[]` | Objekt | | `modell` (Form wie `modell` in Vertrag 1), `anbieter` (Kennung eines Anbieters), `stufe` (Kennung), `preis_ein` und `preis_aus` (Ganzzahl 0 bis 1000000, je Token in 10^-`einheit` der Währung) |
 
@@ -184,6 +184,10 @@ Die Namen sind neutrale Beispiele, keine Produktvorgabe.
 - **Ein Cloud-Anbieter geht immer über den Halter.** Er braucht einen Schlüssel, und den hält nur der Halter.
 - **`ziel`** (nur direkter Weg) ist `https://<host>[:<port>]` ohne Pfad, Abfrage und Benutzerteil, oder `http://127.0.0.1[:<port>]` beziehungsweise `http://[::1][:<port>]` nur für `art` `lokal`. Der Port liegt zwischen 1 und 65535 ohne führende Null.
   Ein lokaler Anbieter mit Schlüssel (etwa ein selbst gehostetes Modell hinter einem Schlüssel) geht über den Halter.
+- **`attestiert` (V)** ist das einzige freie Feld der Registry: ein Wahrheitswert je Eintrag in `anbieter[]`. Fehlt das Feld, gilt `false`; alle anderen Schlüssel der Registry bleiben Pflicht.
+  Jeder andere Typ, auch `null`, ist `reg.typ_falsch`. `true` bei `art` `lokal` ist `reg.attestiert_lokal`; `false` bei `lokal` ist gültig.
+  Das Feld ändert keine Entscheidung des Kerns: Route, Zone, Klasse und Preis bleiben dieselben, auch wenn `attestiert` bei einem Anbieter wechselt. Der Lader prüft nur Typ und Art; was ein Leser mit dem Wert anfängt, legt dieser Vertrag nicht fest. Bedeutung und Anzeige legt der Vertrag modellwahl, Abschnitt 11, fest; die Werkbank prüft keine Attestierung selbst.
+  `fassung` bleibt `1`.
 - **Preisgrenze.** Mit Tokens bis 4294967295 und Preisen bis 1000000 bleiben die Kosten eines Aufrufs unter 2^53. Die Kostenzeile trägt sie deshalb exakt als JSON-Zahl.
 - Die Registry enthält nie einen Schlüssel. Ein Feld wie `api_key` ist ein unbekannter Schlüssel.
 
@@ -193,9 +197,9 @@ Die Namen sind neutrale Beispiele, keine Produktvorgabe.
 |---|---|---|
 | 1 | `reg.zu_gross` | mehr als 65536 Byte |
 | 2 | `reg.json_ungueltig` | kein UTF-8, BOM, Syntaxfehler, doppelter Schlüssel auf jeder Ebene, oberste Ebene kein Objekt |
-| 3 | `reg.schluessel_unbekannt` | ein Schlüssel außerhalb der Form, auf jeder Ebene |
-| 4 | `reg.schluessel_fehlt` | ein Pflichtschlüssel fehlt (alle Schlüssel sind Pflicht) |
-| 5 | `reg.typ_falsch` | falscher JSON-Typ; eine Ganzzahl nur als Zahlwort ohne Bruchteil und Exponent (`1.0`, `1e0` sind falsch) |
+| 3 | `reg.schluessel_unbekannt` | ein Schlüssel außerhalb der Form, auf jeder Ebene (`attestiert` in `anbieter[]` gehört zur Form) |
+| 4 | `reg.schluessel_fehlt` | ein Pflichtschlüssel fehlt (alle Schlüssel sind Pflicht, außer `attestiert` in `anbieter[]`) |
+| 5 | `reg.typ_falsch` | falscher JSON-Typ, auch ein `attestiert`, das kein Wahrheitswert ist (auch `null`); eine Ganzzahl nur als Zahlwort ohne Bruchteil und Exponent (`1.0`, `1e0` sind falsch) |
 | 6 | `reg.fassung_unbekannt` | `fassung` ist nicht `1` |
 | 7 | `reg.anzahl` | eine Liste außerhalb ihrer Grenzen |
 | 8 | `reg.kennung_form` | `schluessel`, `halter`, `route`, `anbieter` oder `stufe` verletzt die Kennungsform |
@@ -210,6 +214,7 @@ Die Namen sind neutrale Beispiele, keine Produktvorgabe.
 | 17 | `reg.preis_grenze` | ein Preis außerhalb von 0 bis 1000000 |
 | 18 | `reg.kennung_doppelt` | ein Anbieterschlüssel oder eine Route doppelt, oder ein Modell doppelt in einer Route |
 | 19 | `reg.anbieter_unbekannt` | ein Modelleintrag nennt einen Anbieter, der nicht in `anbieter` steht |
+| 20 | `reg.attestiert_lokal` | `attestiert` ist `true` bei einem Anbieter mit `art` `lokal` |
 
 Ob eine Route der Registry in der Einstellungsdatei steht, ob sie eine Zone hat und ob die Arten passen, prüft der Lader nicht. Die Dateien kann ein Admin getrennt ändern; der Kern prüft alles bei jedem Aufruf (Stufen 8 bis 12).
 
@@ -259,15 +264,17 @@ Vertrag 1 kennt den Schein heute nicht: Er setzt bei `pi` einen festen Text (`ap
 - Antwortet der Plattformdienst nicht binnen 500 ms, ist der Client schon fort oder hat die Pipe den falschen Besitzer, ist die Messung `{"art":"unbekannt"}` und der Aufruf `gw.peer_unbekannt` (gemessen in der Probe: angehalten und gestoppt abgelehnt).
 - Zwei Läufe derselben SID trennt allein der Modellweg über Schein und Job (gemessen, Frage 11: der fremde Schein je mindestens 42 von 42 abgelehnt).
 
-**macOS: Weiterreicher je Sitzung, Peer über libproc und Merkmal (V, nach A142 bis A145, A149 und `rust/spec/macos-einschluss/README.md`).** Pflicht für Schritt II (Projektentscheid, 20.11.2026).
+**macOS: Sitzungsport ohne Weiterreicher, Peer über libproc und Merkmal (V, nach A142 bis A145, A149, `rust/spec/macos-einschluss/README.md` und `fassung-2/README.md` dort).** Pflicht für Schritt II (Projektentscheid, 20.11.2026). alt (Überschrift): „macOS: Weiterreicher je Sitzung, Peer über libproc und Merkmal“.
+
+**Nachtrag 16.12.2026 (Abgleich mit Fassung 2 des Einschluss-Vertrags macOS, Abschnitt 2.2).** Den Weiterreicher je Sitzung gibt es unter macOS nicht mehr. Grund: Hinter einem Weiterreicher wäre der Peer jeder Verbindung der Weiterreicher, nie der Agent, und die Zuordnung über libproc liefe ins Leere; unter Windows gilt dasselbe seit Nachtrag E1 des Modellwegs. Neu gilt: Wer die Sitzung bedient, bindet den Sitzungsport selbst (Port 0 auf `127.0.0.1`, derselbe Port auf `[::1]`, eine Zeile `{"bereit":true,"port":<n>}`) und prüft jede Verbindung selbst nach Fassung 2, Abschnitt 4.3 (Zuordnung über libproc, `p_uniqueid`, Merkmal, Schein). Im Durchstich ist das der Modellweg nach Vertrag 8 (Abschnitt 17b dort). Bedient das Gateway eine Sitzung unter macOS, hat es dafür einen eigenen Eingang je Sitzung mit derselben Prüfung; sein Unix-Socket im Ordner des Dienstes bleibt für den Agenten unerreichbar (`deny default` des Profils). Die Peer-Messung unten bleibt in ihrer Form. Die Sätze unten mit „Weiterreicher“ gelten nur noch als alt.
 
 - **Seatbelt filtert keinen Rechnernamen.** Ein Lauf erreicht nach außen nur die **Sitzungsports** seines Profils (A145): `localhost:<modellweg>` und, bei Cloud-Zielen, `localhost:<ausgang>`. Jedes andere Ziel, DNS und jeder andere Unix-Socket sind verweigert. Der Modellweg-Port einer anderen Sitzung ist unerreichbar (gemessen, M5).
-- Das Gateway hört darum auf einem **Unix-Socket im 0700-Ordner des Dienstes** (Modus 0600), nicht auf dem Loopback des Rechners. Je Sitzung stellt ein **Weiterreicher** des Starters den Socket auf `127.0.0.1` und `[::1]` bereit: Port 0 binden, denselben Port auf beiden Adressen, dann genau eine Zeile `{"bereit":true,"port":<n>}` und LF auf stdout, Frist 10 s (`macos-einschluss`, Abschnitt „Weiterreicher und Sitzungsports“). Der Starter prüft mit libproc, dass beide Hörer dem Weiterreicher gehören, den er gestartet hat.
+- alt (bis 16.12.2026, ersetzt durch den Nachtrag oben): Das Gateway hört darum auf einem **Unix-Socket im 0700-Ordner des Dienstes** (Modus 0600), nicht auf dem Loopback des Rechners. Je Sitzung stellt ein **Weiterreicher** des Starters den Socket auf `127.0.0.1` und `[::1]` bereit: Port 0 binden, denselben Port auf beiden Adressen, dann genau eine Zeile `{"bereit":true,"port":<n>}` und LF auf stdout, Frist 10 s (`macos-einschluss`, Abschnitt „Weiterreicher und Sitzungsports“). Der Starter prüft mit libproc, dass beide Hörer dem Weiterreicher gehören, den er gestartet hat.
 - **Jeder Socketpfad ist höchstens 103 Zeichen lang** und liegt in einem kurzen Ordner (A149). Jede Pfadgrenze vergleicht den aufgelösten Pfad (`/var`, `/tmp`, `/etc` sind Verweise nach `/private/…`).
 - **Peer-Messung (A143).** Weil der Loopback des Rechners allen Prozessen offensteht, prüft das Gateway je Verbindung: Es ordnet die Verbindung über libproc einer PID zu und liest, ob diese PID das **Merkmal des Laufs** trägt (die Datei `kennung` im 0700-Ordner des Dienstes, die nur das Profil dieses Laufs beschreiben darf).
   Die Messung ist `{"art":"mac","pid":…,"merkmal":true|false,"sitzung":<sitzung des Merkmals>|null,"uid":<LOCAL_PEERCRED uid>}`.
   Der Lauf erwartet `merkmal` `true`, seine eigene `sitzung` und die eigene `uid`. Weicht etwas ab, gilt `gw.peer_falsch`; scheitert die Zuordnung oder ist der Client schon fort, gilt `{"art":"unbekannt"}` und `gw.peer_unbekannt`.
-  Gemessen (Messlauf 2c, Sonde über libproc): Eine Verbindung aus dem Lauf wird einer PID mit Merkmal zugeordnet (0,008 s), eine von außerhalb einer PID ohne Merkmal (0,007 s). Ein Weiterreicher, der das je Verbindung nutzt, ist nicht gebaut (`macos-einschluss` OPEN 1).
+  Gemessen (Messlauf 2c, Sonde über libproc): Eine Verbindung aus dem Lauf wird einer PID mit Merkmal zugeordnet (0,008 s), eine von außerhalb einer PID ohne Merkmal (0,007 s). alt: „Ein Weiterreicher, der das je Verbindung nutzt, ist nicht gebaut (`macos-einschluss` OPEN 1).“ neu (16.12.2026): Die Prüfung je Verbindung im Dienst der Sitzung ist nicht gebaut (Fassung 2, Abschnitt 4.3).
 - **Zwei Läufe derselben Person und desselben Projekts trennt allein der Modellweg** über Schein und Merkmal; das Profil trennt sie nicht (A145).
 - **Schlüssel (A144, Annahme M).** Das Gateway hält auch unter macOS keinen Schlüssel. Ein Cloud-Anbieter geht über den Halter, und der Halter läuft unter einem **eigenen, versteckten Dienstkonto** (Arbeitsname `_wbhalter`, ohne Anmeldung, ohne Shell) und hält das Geheimnis in einer Datei: Eigentümer das Dienstkonto, Modus 0600, Ordner 0700.
   Das ist Pflicht vor Schritt II (Pflicht M1 und M2, Stand 21.11.: „Der Schlüsselteil liegt beim Halter unter eigenem Dienstkonto“). Der Halter-Vertrag beschreibt in Fassung 1 dagegen einen launchd-Agenten **der Person** mit Schlüsselbund-Eintrag (Abschnitt 2.4) und nennt den Daemon unter eigenem Konto als spätere Fassung (dort OPEN 9). Dieser Vertrag arbeitet mit dem Dienstkonto; die Entscheidung gehört dem Halter-Vertrag (Annahme M, Abschnitt 11; Frage 2 in Abschnitt 13).
@@ -352,7 +359,7 @@ Je Aufruf, den die Hülle an einen Anbieter gesendet hat, entsteht genau eine Ze
 - **Scheitert das Anhängen,** beantwortet das Gateway jeden weiteren Aufruf aller Sitzungen mit `503` und `gw.protokoll_fehlt` („Protokoll nicht schreibbar“), bis der Kern-Dienst neu startet und `kette pruefe` über den laufenden Abschnitt grün ist. Grund: A85 verlangt Kosten ohne Lücke. Derselbe Fall heißt in Vertrag 8 `mw.protokoll_fehlt` mit Exit 74; die Angleichung der Codes gehört zu Befund B25 (Empfehlung: ein Code).
 - **Option „Kosten mitschreiben“** (Vorgabe an, A85): Ist sie aus, entsteht keine Zeile.
 - **Kosten je Worker und Projekt (A85) fehlen noch.** Die Zeile trägt `kunde`, aber kein Projekt und keinen Worker, weil der Start sie in Fassung 1 nicht kennt (Annahme K). A85 ist damit nur je Aufruf und je Kunde erfüllt; je Worker und je Projekt bleibt offen (OPEN 11).
-- **Auswertung und Budgets** (A86, Option „Kostenauswertung und Budgets“, Vorgabe aus) gehören nicht zu Fassung 1. Ist die Option an, lehnt der Lader nicht ab, aber das Gateway wertet nichts aus und meldet beim Start „Kostenauswertung nicht gebaut“. Abfragen je Worker, Projekt und Kunde rechnen später aus den Zeilen.
+- **Auswertung und Budgets** (A86, Option „Kostenauswertung und Budgets“, Vorgabe aus) gehören nicht zu Fassung 1. Ist die Option an, lehnt der Lader nicht ab, aber das Gateway wertet nichts aus; es meldet beim Start nichts. Die Auswertung ist gebaut und läuft offline über den Befehl `werkbank-kosten` (Vertrag `kosten-auswertung`, Abschnitt 14). Abfragen je Worker, Projekt und Kunde rechnen aus den Zeilen. alt: „… das Gateway wertet nichts aus und meldet beim Start „Kostenauswertung nicht gebaut“. Abfragen je Worker, Projekt und Kunde rechnen später aus den Zeilen.“
 - **Ein Schreiber je Quelle.** Altes und neues Gateway laufen nie gleichzeitig (`rust/spec/VERTRAEGE.md`, Quellen der Kette). Ein laufender Monat des alten Gateways (Fassung 1g) wird fortgesetzt; `faelle/kostenzeile.json` zeigt die gemischte Kette. Mehrere Schreiber derselben Quelle ordnen sich über die Sperre aus Vertrag 5; so laufen Zeilen des Weiterreichers (Vertrag 8) und des Gateways in einer Kette.
 - Abgelehnte Aufrufe (Stufen 1 bis 16) schreiben in Fassung 1 keine Zeile. Eine Zeilenart dafür folgt (OPEN 8). Eine abgewiesene **Verbindung** schreibt dagegen heute schon eine Zeile: `kanal.abgewiesen` mit `kanal` `weiterreicher` (Vertrag 5, Abschnitt 6.1).
 
@@ -408,7 +415,7 @@ Die Cloud-Route ist Copilot CLI mit dem Organisationskonto der Person, die lokal
 Damit hängt der Durchstich an keinem Teil dieses Vertrags. Die Fälle in `faelle/` bleiben rot, bis das Gateway gebaut wird.
 
 **Was nach der Vorführung zuerst echt wird (H):** der Kern mit allen Fällen, der Registry-Lader, die Kostenzeile in `formate`, die Hülle unter Linux mit Socket je Sitzung und Relais, der direkte Weg zum selbst gehosteten Modell.
-Danach: der Weg über den Halter, Windows über die Plattformschicht, macOS mit Weiterreicher und Merkmal (Abschnitt 4, Pflicht für Schritt II), Zonen (A127 bis A129), Auswertung (A86).
+Danach: der Weg über den Halter, Windows über die Plattformschicht, macOS mit eigenem Sitzungsport und Merkmal, ohne Weiterreicher (Abschnitt 4, Pflicht für Schritt II; Nachtrag 16.12.2026, alt: „macOS mit Weiterreicher und Merkmal“), Zonen (A127 bis A129), Auswertung (A86).
 
 ## 9a. Raum, Bescheinigung und Runner (A06, A08, A133)
 
@@ -428,8 +435,8 @@ Die Kostenzeile rechnet es zweimal: mit `jcs` und mit einer festen Feldfolge von
 
 | Datei | Inhalt |
 |---|---|
-| `faelle/entscheide.json` | Ausgangslagen (Einstellungen als Text samt erwartetem Code des Laders von Vertrag 2, Registry als Text, Zonensichten, Läufe, Scheine) und 48 Fälle (alt: 46): Anfrage und erwartete Weiterleitung oder Code |
-| `faelle/registry.json` | 28 Fälle für den Registry-Lader: Text und `gueltig` oder Code |
+| `faelle/entscheide.json` | Ausgangslagen (Einstellungen als Text samt erwartetem Code des Laders von Vertrag 2, Registry als Text, Zonensichten, Läufe, Scheine) und 49 Fälle (alt: 48): Anfrage und erwartete Weiterleitung oder Code |
+| `faelle/registry.json` | 34 Fälle für den Registry-Lader: Text und `gueltig` oder Code |
 | `faelle/zaehlung.json` | 10 Fälle für `tokens_aus`: Protokoll, Strom, Antworttext, erwartete Tokens oder `null` |
 | `faelle/kostenzeile.json` | 34 Fälle für `zeile_aufruf` (Zeile und sha256 oder Code) und 2 Ketten für `anhaengen_aufruf` mit erwartetem Inhalt und erwarteter Ausgabe von `kette pruefe` |
 
@@ -438,7 +445,8 @@ Route ohne Klasse in der Einstellungsdatei und Einstellungsdatei mit `klasse: nu
 **Zonen:** Option aus, Option an mit freier Laufprüfung, Route ohne Zone, gesperrte Zone, Klasse vor Zone, eine gesperrte Cloud-Route ohne Wirkung auf die lokale Sitzung;
 **Zielwahl:** der Admin stellt die Cloud-Route auf Anbieter B um, der Aufruf geht an B und nie an A, und ohne Eintrag für das Modell bei B fällt nichts auf A zurück;
 Preis aus und an (nie die tiefere Stufe); Kosten aus; ohne Schein, falsche Art, unbekannter Schein, Anbieterschlüssel statt Schein, beendeter Lauf, Schein am fremden Socket, fremde Kennung, fremder Job, nicht im Job, Peer unbekannt;
-**macOS:** Verbindung mit Merkmal, ohne Merkmal, mit dem Merkmal einer anderen Sitzung, mit fremder Kennung, ohne Zuordnung (libproc), Schein am Weiterreicher einer anderen Sitzung;
+**macOS:** Verbindung mit Merkmal, ohne Merkmal, mit dem Merkmal einer anderen Sitzung, mit fremder Kennung, ohne Zuordnung (libproc), Schein am Sitzungsport einer anderen Sitzung (Nachtrag 16.12.2026; alt: „Schein am Weiterreicher einer anderen Sitzung“);
+**`attestiert`:** `true` und `false` bei Cloud, `false` bei lokal (gültig), `true` bei lokal, `null` und Text (Code); die Beispiel-Registry trägt das Feld nicht (fehlt heißt `false`); die Ausgangslage `attestiert` trägt `true` beim Cloud-Anbieter, und der Fall `cloud_attestiert` hat dieselbe Weiterleitung wie `cloud_gueltig`;
 falsches Protokoll, doppelter Schlüssel tief im Körper, Körper kein Objekt, Körper 2 MiB und ein Byte, Feld außerhalb der Liste; die **Kostenzeile Byte für Byte** samt `status` und `grund`, Grenzen, Fehlerfolge und gemischter Kette 1g → 2.
 
 ## 11. Annahmen
@@ -452,14 +460,14 @@ falsches Protokoll, doppelter Schlüssel tief im Körper, Körper kein Objekt, K
 | K | Die Kostenzeile trägt `kunde` aus dem Start. Projekt und Worker fehlen, weil der Start sie in Fassung 1 nicht kennt. | **offen,** damit A85 nur teilweise erfüllt (OPEN 11). | Kern-Dienst, Start (Vertrag 1) |
 | Z | Die Zonen stehen in einer neuen Fassung der Einstellungsdatei, und der Kern-Dienst rechnet die Laufprüfung des Tors je Route (Abschnitt 4a). | **offen.** Der Teilvertrag Zonen steht auf `development`; Vertrag 2 hat die Liste `zonen` noch nicht (Teilvertrag, Abschnitt 9). | Tor, Einstellungen, Kern-Dienst |
 | M | Unter macOS hält der Halter die Schlüssel unter einem eigenen, versteckten Dienstkonto (`_wbhalter`, Datei 0600 im Ordner 0700), nicht im Schlüsselbund der Person. | **offen, aber Pflicht vor Schritt II** (Pflicht M1 und M2: Schlüsselteil unter eigenem Dienstkonto). Der Halter-Vertrag beschreibt in Fassung 1 den launchd-Agenten der Person mit Schlüsselbund. | Halter-Vertrag, Kern-Dienst |
-| W | Unter macOS stellt ein Weiterreicher je Sitzung den Socket des Gateways auf einem Sitzungsport bereit und misst den Peer über libproc und das Merkmal. | **offen.** Die Zuordnung ist gemessen (Messlauf 2c); der Weiterreicher ist nicht gebaut (`macos-einschluss` OPEN 1). | Kern-Dienst, Weiterreicher (Vertrag 8), Plattformschicht |
+| W | Unter macOS bindet, wer die Sitzung bedient (Modellweg oder ein Eingang des Gateways), den Sitzungsport selbst und misst den Peer über libproc und das Merkmal; es gibt keinen Weiterreicher (Nachtrag 16.12.2026; alt: „Unter macOS stellt ein Weiterreicher je Sitzung den Socket des Gateways auf einem Sitzungsport bereit und misst den Peer über libproc und das Merkmal.“) | **offen.** Die Zuordnung ist gemessen (Messlauf 2c; Messlauf 4, T1 bis T4); die Prüfung je Verbindung ist nicht gebaut (`macos-einschluss`, Fassung 2, Abschnitt 4.3). | Kern-Dienst, Modellweg (Vertrag 8), Plattformschicht |
 
 ## 12. OPEN
 
 1. **Prüfer für `modell.aufruf`.** `kette pruefe` (Vertrag 5) prüft die geschlossene Form für `ausgabe.gesperrt` und `kanal.abgewiesen`. Für `modell.aufruf` prüft er heute nur die allgemeinen Schritte der Fassung 2. Vorschlag: dieselbe Prüfung der geschlossenen Form aus Abschnitt 6 (Frage an Vertrag 5).
 2. **Startlast (A85).** Die Kosten des ersten Aufrufs einer Sitzung lassen sich aus der Kette ableiten (erste Zeile je `sitzung`). Ein eigenes Feld fehlt bewusst.
 3. **Relais im Einschluss** (Annahme P): Bau im Einschluss; Port und Start des Relais sind dort festzulegen.
-4. **macOS:** Weg festgelegt (Abschnitt 4), Weiterreicher und Merkmalsprüfung nicht gebaut und nicht gemessen (Annahme W). Die Frist des Wächters ist 5 s (A142, Ergänzung 22.11.).
+4. **macOS:** Weg festgelegt (Abschnitt 4), Sitzungsport und Merkmalsprüfung nicht gebaut und nicht gemessen (Annahme W; Nachtrag 16.12.2026, alt: „Weiterreicher und Merkmalsprüfung“). Die Frist des Wächters ist 5 s (A142, Ergänzung 22.11.).
 5. **Zonen (A127 bis A129):** Schnitt festgelegt (Abschnitt 4a). Offen bleiben die Liste `zonen` in Vertrag 2 und die Herkunft von Nutzer, Gruppen und `jetzt` (Teilvertrag Zonen, Abschnitt 9).
 6. **Tiefe Prüfung des Körpers** (`metadata`, Zusatzfelder je Anbieter, verbotene Felder in der Tiefe) wie im heutigen Gateway.
 7. **Cache-Tokens** mit eigenem Preis.
@@ -486,7 +494,7 @@ Jede Frage nennt den Baustein, der entscheidet. Sie gehören in die Abstimmung, 
 
 4. Relais und Socket unter Linux (Annahme P): Baut der Einschluss das Relais im Netz-Namensraum, oder bekommt das Gateway unter Linux denselben Weiterreicher wie unter macOS? Empfehlung: ein Weg für beide Systeme, der Weiterreicher.
 6. Wer rechnet die Laufprüfung der Zonen und gibt sie dem Gateway in die Lage (Abschnitt 4a)? Empfehlung: der Kern-Dienst beim Start der Sitzung und nach jeder Änderung der Einstellungsdatei.
-7. Weiterreicher unter macOS (Annahme W): Baut der Kern-Dienst ihn mit der Peer-Messung je Verbindung (libproc, Merkmal), und gilt derselbe Weiterreicher für Suche, Modellweg und Gateway?
+7. Weiterreicher unter macOS (Annahme W): Baut der Kern-Dienst ihn mit der Peer-Messung je Verbindung (libproc, Merkmal), und gilt derselbe Weiterreicher für Suche, Modellweg und Gateway? Nachtrag 16.12.2026: beantwortet durch Fassung 2 des Einschluss-Vertrags macOS, Abschnitt 2.2: Es gibt keinen Weiterreicher; der Dienst der Sitzung prüft selbst. Entschieden (Entscheid des Orchestrators, 16.12.2026): der Modellweg allein, wie im Durchstich. alt: „Offen bleibt nur, ob das Gateway unter macOS je Sitzung einen eigenen Eingang bekommt oder der Modellweg allein bleibt.“
 8. Nennt der Kern-Dienst in der Anmeldung eines Laufs Projekt und Worker (Annahme K, A85)?
 9. Übernimmt der Kern-Dienst die Zeile `kanal.abgewiesen` mit `kanal` `weiterreicher` für abgewiesene Verbindungen am Modellweg, oder braucht das Gateway dafür eine eigene Zeilenart (OPEN 8)?
 

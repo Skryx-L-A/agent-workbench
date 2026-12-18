@@ -35,16 +35,52 @@ pub(crate) fn leser_pruefen(leser: &Sid) -> Result<(), Fehler> {
     }
 }
 
+/// The entries of a file kept by the administrators for the readers `leser`, each in its bytes: the administrators and `SYSTEM` with
+/// full access, then every reader in the order of `leser` with reading only. `halter.json` carries this list with two readers
+/// (holder contract, section 2.2a): `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)(A;;FR;;;<modellweg>)`.
+pub(crate) fn datei_eintraege(leser: &[Sid]) -> Vec<Vec<u8>> {
+    let (ba, sy) = (Sid::administratoren(), Sid::system());
+    [&ba, &sy]
+        .into_iter()
+        .map(|s| liste::eintrag_bauen(s, ALLES, 0))
+        .chain(leser.iter().map(|l| liste::eintrag_bauen(l, LESEN, 0)))
+        .collect()
+}
+
+/// The descriptor of the creation of a file with the list of [`datei_eintraege`]: owner the group of the administrators, protected.
+pub(crate) fn datei_beschreibung(leser: &[Sid]) -> Vec<u8> {
+    liste::geschuetzte_beschreibung(&Sid::administratoren(), &datei_eintraege(leser))
+}
+
+/// The check that a file carries exactly the owner and the list of [`datei_beschreibung`]: the owner is the group of the
+/// administrators, the list is protected and holds the entries of [`datei_eintraege`], byte for byte and in this order.
+///
+/// # Errors
+/// [`Fehler::Form`] for a reader of [`leser_pruefen`]; [`Fehler::Fremd`] for another owner (also none); [`Fehler::Offen`] for every
+/// other difference, also for no reader or one named twice.
+pub(crate) fn datei_genau(s: &Sicherheit, leser: &[Sid]) -> Result<(), Fehler> {
+    leser.iter().try_for_each(leser_pruefen)?;
+    if s.besitzer.as_ref() != Some(&Sid::administratoren()) {
+        return Err(Fehler::Fremd);
+    }
+    let erwartet = datei_eintraege(leser);
+    let gleich = s.liste.as_ref().is_some_and(|l| {
+        l.eintraege.len() == erwartet.len()
+            && l.eintraege.iter().zip(&erwartet).all(|(e, w)| e.roh == *w)
+    });
+    if !gleich {
+        return Err(Fehler::Offen);
+    }
+    // the protection of the list and the rule for `leser` itself
+    liste::verwaltet_pruefen_leser(s, leser, Art::Datei)
+}
+
 /// The entries of an entry kept by the administrators for the reader `leser`, each in its bytes, in the order they stand in the
 /// list.
 pub(crate) fn eintraege(leser: &Sid, art: Art) -> Vec<Vec<u8>> {
     let (ba, sy) = (Sid::administratoren(), Sid::system());
     match art {
-        Art::Datei => vec![
-            liste::eintrag_bauen(&ba, ALLES, 0),
-            liste::eintrag_bauen(&sy, ALLES, 0),
-            liste::eintrag_bauen(leser, LESEN, 0),
-        ],
+        Art::Datei => datei_eintraege(std::slice::from_ref(leser)),
         Art::Ordner => vec![
             liste::eintrag_bauen(&ba, ALLES, VERERBEN),
             liste::eintrag_bauen(&sy, ALLES, VERERBEN),
@@ -286,6 +322,67 @@ mod tests {
             }
         }
         assert_eq!(leser_pruefen(&l), Ok(()));
+    }
+
+    /// The list of a file with two readers, field by field: the list of `halter.json` (holder contract, section 2.2a). Counter
+    /// probes: the former list with one reader, the readers in the other order, a right more, an entry more, another owner, no
+    /// protection, no reader, a reader named twice, and the administrators as a reader.
+    #[test]
+    fn datei_mit_zwei_lesern_genau() {
+        let (ba, sy) = (Sid::administratoren(), Sid::system());
+        let zwei = [nutzer(), fremd()];
+        let p = SE_DACL_PROTECTED;
+        let ueber = |besitzer: Option<&Sid>, st: u16, e: &[Vec<u8>]| {
+            lesen(&sd(besitzer, st, Some(&acl(e))))
+        };
+        let gut = lesen(&datei_beschreibung(&zwei));
+        assert_eq!(datei_genau(&gut, &zwei), Ok(()));
+        assert_eq!(
+            gut.liste
+                .as_ref()
+                .expect("list")
+                .eintraege
+                .iter()
+                .map(|e| (e.typ, e.flags, e.maske, e.sid.clone()))
+                .collect::<Vec<_>>(),
+            vec![
+                (ERLAUBT, 0, 0x001F_01FF, Some(ba.clone())),
+                (ERLAUBT, 0, 0x001F_01FF, Some(sy.clone())),
+                (ERLAUBT, 0, 0x0012_0089, Some(nutzer())),
+                (ERLAUBT, 0, 0x0012_0089, Some(fremd())),
+            ]
+        );
+        let einer = lesen(&datei_beschreibung(&zwei[..1]));
+        assert_eq!(datei_genau(&einer, &zwei), Err(Fehler::Offen));
+        assert_eq!(datei_genau(&gut, &zwei[..1]), Err(Fehler::Offen));
+        assert_eq!(datei_genau(&gut, &[fremd(), nutzer()]), Err(Fehler::Offen));
+        let soll = datei_eintraege(&zwei);
+        let mut mehr_recht = soll.clone();
+        mehr_recht[3] = eintrag(ERLAUBT, 0, LESEN | 0x2, &fremd());
+        let mut mehr = soll.clone();
+        mehr.push(eintrag(VERBOTEN, 0, LESEN, &fremd()));
+        for e in [&mehr_recht, &mehr] {
+            assert_eq!(
+                datei_genau(&ueber(Some(&ba), p, e), &zwei),
+                Err(Fehler::Offen)
+            );
+        }
+        assert_eq!(datei_genau(&ueber(Some(&ba), p, &soll), &zwei), Ok(()));
+        assert_eq!(
+            datei_genau(&ueber(Some(&ba), 0, &soll), &zwei),
+            Err(Fehler::Offen)
+        );
+        for besitzer in [Some(&sy), Some(&zwei[0]), None] {
+            assert_eq!(
+                datei_genau(&ueber(besitzer, p, &soll), &zwei),
+                Err(Fehler::Fremd)
+            );
+        }
+        for schlecht in [vec![], vec![nutzer(), nutzer()]] {
+            let s = lesen(&datei_beschreibung(&schlecht));
+            assert_eq!(datei_genau(&s, &schlecht), Err(Fehler::Offen));
+        }
+        assert_eq!(datei_genau(&gut, &[ba]), Err(Fehler::Form));
     }
 
     /// Only a user is a person: every other kind of `SID_NAME_USE` (group 2, domain 3, alias 4, well-known group 5, deleted 6,

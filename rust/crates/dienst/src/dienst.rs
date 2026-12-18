@@ -18,8 +18,8 @@ use std::io::{ErrorKind, Read, Write};
 #[cfg(unix)]
 use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use einstellungen::Einstellungen;
@@ -260,6 +260,15 @@ fn waehle(wert: &Value, namen: &[&str]) -> Value {
     Value::Object(aus)
 }
 
+/// A call `holen --buendel` of an agent that runs in its thread, and who waits for its end (OPEN 62, Nachtrag 15.12.2026, point 6).
+#[derive(Debug, Default)]
+pub(crate) struct HolenJob {
+    /// The session whose "Lauf starten" ended hard: a failed call sets its reason `lauf.git_buendel`.
+    pub(crate) ende: Option<String>,
+    /// The `Loeschen` that wait for the call: the viewer and the event; they are handled again when the call ended with 0.
+    pub(crate) loeschen: Vec<(u64, Map<String, Value>)>,
+}
+
 /// The service.
 pub struct Dienst {
     pub(crate) cfg: Startdatei,
@@ -278,8 +287,17 @@ pub struct Dienst {
     pub(crate) stelle: Option<crate::stelle::Faden>,
     /// The starts that wait for the answer of the authority to `sitzung.starten`, by identifier (stage 2, `anfordern.rs`).
     pub(crate) wartend: BTreeMap<String, Wartestart>,
+    /// The calls `holen --buendel` that run in a thread, by the folder of the agent (OPEN 62, Nachtrag 15.12.2026, point 6; `verwaltung.rs`).
+    pub(crate) holen: BTreeMap<String, HolenJob>,
+    /// The agents whose call ended with 0 while the `Loeschen` that waited for it is handled again (only during that turn).
+    pub(crate) holen_erledigt: BTreeSet<String>,
+    /// The pids of the running calls `holen --buendel`: own children of the service, which the hunt of the subreaper must not collect.
+    pub(crate) holen_kinder: Arc<Mutex<Vec<u32>>>,
     /// The starts that wait for the measurement of a local server in its thread, by the number of the measurement (`messung.rs`).
     pub(crate) messend: BTreeMap<u64, crate::messung::Messstart>,
+    /// The requests for a worker by stage that wait for a measurement of a local server, by the number of the measurement
+    /// (`stufenwahl.rs`; the numbers come from the same counter as `messend`).
+    pub(crate) stufen_messend: BTreeMap<u64, crate::stufenwahl::Wartend>,
     /// The numbers of the measurements handed out so far.
     pub(crate) messung_folge: u64,
     /// The measurements of the open local routes for `Startwahl` (`namen.rs`).
@@ -342,6 +360,8 @@ pub struct Dienst {
     pub(crate) starts: crate::startkennung::Starts,
     /// The code of the working copy of the start (Nachtrag "Arbeitskopie nach E4", `arbeitskopie.rs`); `None` without an error.
     pub(crate) einstellungsdatei: Option<&'static str>,
+    /// The cost watch in operation (Nachtrag "Kostenwache", `kostenwache.rs`): the last content of `Budgetwarnungen`.
+    pub(crate) kosten: crate::kostenwache::Kostenstand,
 }
 
 /// DI-E2 points 1 and 2: the Firmenvorgabe of `lauf.firmenvorgabe`, checked once at the start. The delivered build expects the helper
@@ -592,7 +612,11 @@ impl Dienst {
             lokal,
             stelle,
             wartend: BTreeMap::new(),
+            holen: BTreeMap::new(),
+            holen_erledigt: BTreeSet::new(),
+            holen_kinder: Arc::new(Mutex::new(Vec::new())),
             messend: BTreeMap::new(),
+            stufen_messend: BTreeMap::new(),
             messung_folge: 0,
             namen: crate::namen::Namen::default(),
             stelle_stand: crate::stelle::Stand::default(),
@@ -630,12 +654,14 @@ impl Dienst {
             starts: crate::startkennung::Starts::neu(cfg_lauf_kennungen)
                 .mit_frist(cfg_lauf_kennungen_frist),
             einstellungsdatei,
+            kosten: crate::kostenwache::Kostenstand::default(),
         };
         dienst.vorgabe_faden = dienst
             .cfg
             .lauf
             .as_ref()
             .map(|l| crate::ebenen::Faden::starten(l.stelle.clone(), l.vorgabe_helfer.clone()));
+        dienst.kostenwache_starten();
         dienst.bestand_beenden(aus_bestand);
         Ok(dienst)
     }
@@ -827,8 +853,10 @@ impl Dienst {
         for botschaft in self.post.abholen() {
             match botschaft {
                 Botschaft::Lokal(neu) => self.lokal_aufnehmen(neu),
+                Botschaft::Holen(agent, gut) => self.holen_da(&agent, gut),
                 Botschaft::Messung(nr, gemessen) => self.messung_da(nr, *gemessen),
                 Botschaft::Namen(paar, ziel, gemessen) => self.namen_da(paar, *ziel, *gemessen),
+                Botschaft::Kosten(inhalt) => self.kosten_da(inhalt.map(|m| *m)),
             }
         }
     }
@@ -906,7 +934,10 @@ impl Dienst {
                 self.waisen.jagen(sid, jetzt);
             }
         }
-        let eigene = self.eigene_kinder();
+        let mut eigene = self.eigene_kinder();
+        if let Ok(g) = self.holen_kinder.lock() {
+            eigene.extend(g.iter().copied());
+        }
         let laufende: Vec<u32> = self
             .sitzungen
             .iter()
@@ -1124,6 +1155,39 @@ impl Dienst {
                     .ende(s.sid.as_deref(), s.arbeitsordner.as_deref());
                 // SECURITY: every end of a session cleans up, before the list shows `beendet`
                 s.ende_aufraeumen(&eigene);
+                // OPEN 62 (Nachtrag 15.12.2026, point 9): "Lauf starten" ended hard (a signal: 128 plus its number). The bundle that it left
+                // between the bundle and the fetch is fetched by `holen --buendel` in a thread of its own (the loop goes on); a failure goes
+                // into the list as the code of "Lauf starten" when the thread ends (`holen_da`).
+                if code > 128 && s.grund.is_none() {
+                    let fassung = s
+                        .angaben
+                        .start
+                        .as_ref()
+                        .map_or(0, crate::git_feld::fassung_von);
+                    match crate::git_feld::nachholen_vorbereiten(
+                        &self.cfg,
+                        fassung,
+                        &s.angaben.ordner,
+                        false,
+                    ) {
+                        Ok(None) => {}
+                        Err(()) => s.grund = Some(crate::git_feld::BUENDEL.to_owned()),
+                        Ok(Some(h)) => {
+                            let agent = h.agent().to_owned();
+                            if !self.holen.contains_key(&agent)
+                                && !crate::verwaltung::holen_faden(
+                                    &self.wecker,
+                                    &self.holen_kinder,
+                                    h,
+                                )
+                            {
+                                s.grund = Some(crate::git_feld::BUENDEL.to_owned());
+                            } else {
+                                self.holen.entry(agent).or_default().ende.clone_from(&s.sid);
+                            }
+                        }
+                    }
+                }
                 // P26: the PTY and the threads of the carrier go back now; the entry, the core and the last picture stay
                 if let Some(kind) = s.kind.as_mut() {
                     kind.freigeben();
@@ -1369,6 +1433,8 @@ impl Dienst {
         // Nachtrag "Seite Aufsicht": the state of protection and the deadlines, before the last message of the connect set
         self.schutzstand_senden(Some(nr));
         self.fristen_senden(Some(nr));
+        // Nachtrag "Kostenwache": the budget warnings, only to an admin
+        self.budget_senden(Some(nr));
         // the last message of the connect set (DI12 point 10)
         self.startwahl_senden(Some(nr), false);
     }
@@ -2010,7 +2076,9 @@ impl Dienst {
                 }
                 // a failed fetch makes no new request; the known ones stay as the cores know them
                 Rueckmeldung::Offene(Err(_)) => {}
-                Rueckmeldung::Pseudonym { nr, pseudonym } => self.pseudonym_da(nr, pseudonym),
+                Rueckmeldung::Pseudonym { nr, pseudonym } => {
+                    self.pseudonym_mit_budget(nr, pseudonym);
+                }
                 Rueckmeldung::Angefordert {
                     fuer,
                     anforderung,
@@ -2187,6 +2255,18 @@ impl Dienst {
     /// The refusal of `Starten`: `grund`, `code` and `text` (DI12 point 3).
     pub(crate) fn start_ablehnen(&mut self, nr: u64, a: &Abgelehnt) {
         self.ablehnen(nr, &a.nutzlast());
+    }
+
+    /// Whether a session of the chosen folder `ordner` runs or rests, or a start of it waits for the authority. The key of this lock is
+    /// the chosen folder alone, never the name of the agent (that is new for every agent, `git_feld`).
+    fn agent_laeuft(&self, ordner: &str) -> bool {
+        self.sitzungen
+            .iter()
+            .any(|s| s.sid.is_some() && !s.ist_beendet() && s.angaben.ordner == ordner)
+            || self
+                .wartend
+                .values()
+                .any(|w| arbeitsordner_von(&w.anfrage) == ordner)
     }
 
     /// Sessions that run: not ended, and the starts that wait for the answer of the authority (stage 2, point 3).
@@ -2373,6 +2453,19 @@ impl Dienst {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("nummern_erschoepft"));
         };
         let kennung = format!("s-{n}");
+        // OPEN 62: the field `git` of the start file, only when step 6g of `lauf` runs; the service is its only writer
+        let git = match crate::git_feld::feld_bestimmen(
+            &self.cfg,
+            anfrage.fassung(),
+            arbeitsordner_von(&anfrage),
+        ) {
+            Ok(g) => g,
+            Err(a) => return self.ziel_ablehnen(&ziel, &a),
+        };
+        // a limit of the pilot: one agent per chosen folder at a time (the folder of the agent is the clone of that one agent)
+        if git.is_some() && self.agent_laeuft(arbeitsordner_von(&anfrage)) {
+            return self.ziel_ablehnen(&ziel, &Abgelehnt::fest(crate::git_feld::AGENT_LAEUFT));
+        }
         // DI-L3 point 2: the start file of a continued session names the old one (`fortsetzung_von`), written by the crate `start`
         let angelegt = ordner_anlegen(
             Path::new(&self.cfg.ordner),
@@ -2381,6 +2474,7 @@ impl Dienst {
             &anfrage,
             self.marker.as_ref(),
             alt,
+            git.as_ref(),
         );
         let Ok((ordner, datei)) = angelegt else {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("start_ordner"));
@@ -2396,6 +2490,7 @@ impl Dienst {
             worker,
             alt: alt.map(str::to_owned),
             rueckfall,
+            git,
         };
         if self.stelle.is_some() {
             return self.stelle_fragen(w, zusage);
@@ -2420,6 +2515,7 @@ impl Dienst {
             worker,
             alt,
             rueckfall,
+            git: _,
         } = w;
         let alt = alt.as_deref();
         // A78: the files of the working folder before the agent runs; without a usable state folder no start
@@ -3361,6 +3457,106 @@ mod tests {
             crate::startdatei::pruefen(&start).expect("start file"),
             ordner,
         )
+    }
+
+    /// A87 and A29 at the start of a worker: `stufe:<name>` stands for a model of that stage on the route of the orchestrator, chosen by
+    /// the rule a direct start of the worker passes. The switch off takes the first pair, the switch on the free pair; a stage without
+    /// a pair and an unknown stage refuse with their codes, never with a pair of another stage; a route with a fixed model offers only
+    /// that model; a harness with a measurement waits for it; a value outside the catalogue refuses.
+    #[test]
+    fn eine_stufe_steht_fuer_ein_modell_der_stufe() {
+        use crate::stelle::{Anforderung, Fuer};
+        use crate::stufenwahl::Aufloesung;
+        let (cfg, ordner) = probestart("stufe", |_| json!({}));
+        let einst = json!({"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+            "routen": [{"schluessel": "r-eins", "art": "lokal", "klasse": "kundendaten", "ziel": "http://127.0.0.1:11434/v1",
+                        "netzziele": []},
+                       {"schluessel": "r-fest", "art": "lokal", "klasse": "kundendaten", "ziel": "http://127.0.0.1:11435/v1",
+                        "modell": "m2", "netzziele": []}],
+            "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}});
+        let mut d = Dienst::neu_mit(cfg, &Optionen::default()).expect("service");
+        // written after the start of the service: its working copy of the settings is not under test here
+        std::fs::write(ordner.join("einst.json"), einst.to_string()).expect("settings");
+        let kern =
+            zustandskern::Sitzungskern::neu(&json!({"personen": {"anna": {}}, "sitzungen": []}))
+                .expect("core");
+        let mut s = Sitzung::raum(kern);
+        s.sid = Some("s-1".to_owned());
+        s.angaben.start = Some(
+            json!({"arbeitsordner": ordner.to_string_lossy(), "route": "r-eins", "kunde": null}),
+        );
+        d.sitzungen.push(s);
+        let fuer = |route: &str| Fuer {
+            sitzung: "s-1".to_owned(),
+            laufend: 0,
+            route: route.to_owned(),
+            kunde: None,
+        };
+        let anforderung = |harness: &str| Anforderung {
+            rolle: "pruefer".to_owned(),
+            harness: harness.to_owned(),
+            modell: "stufe:alpha".to_owned(),
+            effort: "low".to_owned(),
+        };
+        let paar = |r: &str, m: &str| json!({"route": r, "modell": m});
+        let firma = |nach_preis: bool| {
+            json!({"modellwahl.stufen": [
+                       {"name": "alpha", "eintraege": [paar("r-eins", "m1"), paar("r-eins", "m2"), paar("r-zwei", "m4")]},
+                       {"name": "beta", "eintraege": [paar("r-zwei", "m3")]},
+                       {"name": "delta", "eintraege": [paar("r-fest", "m1"), paar("r-fest", "m2")]}],
+                   "modellwahl.nach_preis": nach_preis,
+                   "kosten.preise": {"waehrung": "EUR", "einheit": 9, "routen": {"r-eins": [
+                       {"modell": "m1", "preis_ein": 30, "preis_aus": 150},
+                       {"modell": "m2", "preis_ein": 0, "preis_aus": 0}],
+                       "r-zwei": [{"modell": "m3", "preis_ein": 1, "preis_aus": 1}]}}})
+        };
+        let setzen = |d: &mut Dienst, werte: &Value| {
+            d.ebenen.stand.werte.firma.clear();
+            for (k, v) in werte.as_object().expect("object") {
+                d.ebenen.stand.werte.firma.insert(k.clone(), v.clone());
+            }
+        };
+        let modell = |d: &Dienst, name: &str, route: &str, harness: &str| {
+            d.stufe_aufloesen(name, &fuer(route), &anforderung(harness), None)
+                .map(|a| match a {
+                    Aufloesung::Modell(m) => m,
+                    Aufloesung::Messen(_) => "messen".to_owned(),
+                })
+        };
+        // no value: no stage
+        assert_eq!(
+            modell(&d, "alpha", "r-eins", "claude"),
+            Err("modellwahl.stufe_unbekannt")
+        );
+        setzen(&mut d, &firma(false));
+        assert_eq!(modell(&d, "alpha", "r-eins", "claude"), Ok("m1".to_owned()));
+        setzen(&mut d, &firma(true));
+        assert_eq!(modell(&d, "alpha", "r-eins", "claude"), Ok("m2".to_owned()));
+        // the worker runs on the route of its orchestrator: a stage with no pair of that route is empty, and "beta" is not tried
+        assert_eq!(
+            modell(&d, "alpha", "r-drei", "claude"),
+            Err("modellwahl.stufe_leer")
+        );
+        assert_eq!(
+            modell(&d, "beta", "r-eins", "claude"),
+            Err("modellwahl.stufe_leer")
+        );
+        assert_eq!(
+            modell(&d, "gamma", "r-eins", "claude"),
+            Err("modellwahl.stufe_unbekannt")
+        );
+        // a route with a fixed model offers only that model, as stage 15 of a direct start does
+        setzen(&mut d, &firma(false));
+        assert_eq!(modell(&d, "delta", "r-fest", "claude"), Ok("m2".to_owned()));
+        // `pi` on a local route with a target needs its measurement first; the loop never measures
+        assert_eq!(modell(&d, "alpha", "r-eins", "pi"), Ok("messen".to_owned()));
+        // a value outside the catalogue
+        setzen(&mut d, &json!({"modellwahl.nach_preis": "an"}));
+        assert_eq!(
+            modell(&d, "alpha", "r-eins", "claude"),
+            Err("ebenen.wert_ungueltig")
+        );
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 
     /// `Anhalter::runden` counts the turns of the loop: none before the first, then one per turn.

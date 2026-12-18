@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use crate::fehler::StartFehler;
+use crate::zugang;
 
 /// The start file has at most this many bytes.
 pub(crate) const MAX_STARTDATEI: u64 = 65_536;
@@ -36,6 +37,9 @@ pub struct Config {
     pub verbindungen_max: usize,
     /// The most start identifiers kept at once (contract section 19; lower only in the test mode).
     pub start_kennungen_max: usize,
+    /// Whether the person of this bridge may use the browser (contract section 21, `ansicht_zugang`): `false` for the value `fenster`.
+    /// Without the key, `true`: the bridge as it was before the key.
+    pub browser_erlaubt: bool,
 }
 
 fn ungueltig() -> StartFehler {
@@ -90,7 +94,7 @@ fn ganzzahl(v: &Value, lo: u64, hi: u64) -> Option<u64> {
 }
 
 fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
-    const ERLAUBT: [&str; 9] = [
+    const ERLAUBT: [&str; 10] = [
         "dienst",
         "port",
         "token_datei",
@@ -100,6 +104,7 @@ fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
         "lese_frist_ms",
         "verbindungen_max",
         "start_kennungen_max",
+        "ansicht_zugang",
     ];
     if obj.keys().any(|k| !ERLAUBT.contains(&k.as_str())) {
         return Err(ungueltig());
@@ -157,6 +162,11 @@ fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
             .ok_or_else(ungueltig)?;
         start_kennungen_max = usize::try_from(n).map_err(|_| ungueltig())?;
     }
+    let browser_erlaubt = match obj.get("ansicht_zugang") {
+        None => true,
+        Some(Value::String(s)) => zugang::browser_erlaubt(s).ok_or_else(ungueltig)?,
+        Some(_) => return Err(ungueltig()),
+    };
     Ok(Config {
         dienst,
         port,
@@ -166,6 +176,7 @@ fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
         lese_frist: Duration::from_millis(lese_frist_ms),
         verbindungen_max,
         start_kennungen_max,
+        browser_erlaubt,
     })
 }
 
@@ -197,6 +208,7 @@ mod tests {
                 lese_frist: Duration::from_millis(10_000),
                 verbindungen_max: 64,
                 start_kennungen_max: 256,
+                browser_erlaubt: true,
             }
         );
     }
@@ -233,6 +245,38 @@ mod tests {
             })
             .is_ok()
         );
+    }
+
+    #[test]
+    fn the_view_of_the_person_is_taken_and_only_the_window_refuses_the_browser() {
+        // without the key the bridge is as before the key
+        assert!(mit(|_| {}).expect("valid").browser_erlaubt);
+        for (wert, erlaubt) in [("fenster", false), ("browser", true), ("beide", true)] {
+            let c = mit(|o| {
+                o.insert("ansicht_zugang".into(), wert.into());
+            })
+            .expect("valid");
+            assert_eq!(c.browser_erlaubt, erlaubt, "{wert}");
+        }
+        // a value that is not one of the three, or not a text, stops the start (fail closed): exit code 2
+        for schlecht in [
+            Value::from(""),
+            Value::from("Fenster"),
+            Value::from("BEIDE"),
+            Value::from("alle"),
+            Value::from("beide "),
+            Value::from(1),
+            Value::from(true),
+            Value::Null,
+            serde_json::json!(["fenster"]),
+            serde_json::json!({"wert": "fenster"}),
+        ] {
+            let e = mit(|o| {
+                o.insert("ansicht_zugang".into(), schlecht.clone());
+            })
+            .expect_err("invalid");
+            assert_eq!(e.code, 2, "{schlecht}");
+        }
     }
 
     #[test]

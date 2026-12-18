@@ -6,7 +6,8 @@
 #   2 wasm-bindgen --target web --out-name ansicht (the version of wasm-bindgen in Cargo.lock)
 #   3 node buendeln.mjs: inline the snippets of wasm-bindgen into ansicht.js, start the module, write index.html
 # The tools come from the fixed tool folder (gates.sh): ~/.local/share/wb-rust-werkzeuge, wasm-bindgen from
-# ~/.local/share/wb-rust-werkzeuge/wasm-bindgen-<version>/bin. Paths of the build tree are remapped, so that the
+# ~/.local/share/wb-rust-werkzeuge/wasm-bindgen-<version>/bin. As in gates.sh, WB_RUST_WERKZEUGE_ORT moves the folder (an
+# absolute path) only while WB_TESTUMGEBUNG=1; without it the variable is not read. Paths of the build tree are remapped, so that the
 # output is the same byte for byte in every folder (test/gleichheit.sh).
 # Exit: 0 built; 1 a step failed; 64 usage; 127 a tool is missing.
 set -u
@@ -23,7 +24,17 @@ while [ $# -gt 0 ]; do
 done
 case "$AUS" in /*) ;; *) AUS="$PWD/$AUS" ;; esac
 
-W="${HOME:?}/.local/share/wb-rust-werkzeuge"
+# The tool folder is resolved as in gates.sh (tools_default_ort): WB_RUST_WERKZEUGE_ORT counts only while WB_TESTUMGEBUNG=1,
+# otherwise it is ignored and the fixed folder is used.
+if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_RUST_WERKZEUGE_ORT:-}" ]; then
+  W="$WB_RUST_WERKZEUGE_ORT"
+else
+  W="${HOME:?}/.local/share/wb-rust-werkzeuge"
+fi
+case "$W" in
+  /*) ;;
+  *) echo "bauen.sh: Werkzeugordner '$W' ist kein absoluter Pfad" >&2; exit 127 ;;
+esac
 [ -d "$W" ] || { echo "bauen.sh: Werkzeugordner $W fehlt (gates.sh tools)" >&2; exit 127; }
 unset RUSTUP_TOOLCHAIN CARGO RUSTC RUSTDOC RUSTFMT RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_INSTALL_ROOT CARGO_BUILD_RUSTC
 export RUSTUP_HOME="$W/rustup" CARGO_HOME="$W/cargo" RUSTUP_AUTO_INSTALL=0

@@ -92,7 +92,7 @@ The gates use these tools only from one folder per machine, `~/.local/share/wb-r
 Homebrew Rust or a rustup of the user stays untouched and is never used. If the folder, the toolchain or a
 tool of another version is missing, a gate stops with exit 127 and says which. `./gates.sh tools` makes only
 this check. A test seam moves the folder (`WB_RUST_WERKZEUGE_ORT`) and works only inside the test environment
-(`WB_TESTUMGEBUNG=1`).
+(`WB_TESTUMGEBUNG=1`); `ansicht/bauen.sh` resolves the folder the same way.
 
 `tools/werkzeuge-installieren.sh` makes the folder. Without arguments it is a dry run: it prints what it would do
 and writes nothing. `--install --target DIR` installs (DIR absolute; the real one is

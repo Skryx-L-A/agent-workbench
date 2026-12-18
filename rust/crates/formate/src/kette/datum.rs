@@ -50,9 +50,36 @@ fn tage_seit_1970(jahr: i64, monat: i64, tag: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// The milliseconds since 1970 of the end of the month `JJJJ-MM` (the first millisecond of the next month), or `None` when the text
+/// is no month from 1970-01 up to 9999-12 (contract 5, section 5.8).
+pub(super) fn monatsende_ms(monat: &str) -> Option<i64> {
+    let b = monat.as_bytes();
+    if b.len() != 7
+        || b[4] != b'-'
+        || !b
+            .iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || c.is_ascii_digit())
+    {
+        return None;
+    }
+    let jahr = monat.get(0..4)?.parse::<i64>().ok()?;
+    let m = monat.get(5..7)?.parse::<i64>().ok()?;
+    if !(1970..=9999).contains(&jahr) || !(1..=12).contains(&m) {
+        return None;
+    }
+    let (j, n) = if m == 12 {
+        (jahr + 1, 1)
+    } else {
+        (jahr, m + 1)
+    };
+    Some(tage_seit_1970(j, n, 1) * MS_JE_TAG)
+}
+
 /// The milliseconds since 1970 of a text `JJJJ-MM-TTThh:mm:ss.mmmZ`, or `None` when the text does not follow the
 /// pattern, is no date of the calendar (`2026-02-31`) or lies before 1970-01-01. The inverse of [`zeit_text`].
-pub(super) fn text_zeit(text: &str) -> Option<i64> {
+#[must_use]
+pub fn text_zeit(text: &str) -> Option<i64> {
     if !zeit_muster(text) {
         return None;
     }
@@ -68,7 +95,31 @@ pub(super) fn text_zeit(text: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fehler, text_zeit, zeit_text};
+    use super::{Fehler, monatsende_ms, text_zeit, zeit_text};
+
+    #[test]
+    fn the_end_of_a_month_is_the_first_millisecond_of_the_next() {
+        assert_eq!(monatsende_ms("1970-01"), Some(31 * 86_400_000));
+        assert_eq!(
+            monatsende_ms("2026-11"),
+            text_zeit("2026-12-01T00:00:00.000Z")
+        );
+        assert_eq!(
+            monatsende_ms("2026-12"),
+            text_zeit("2027-01-01T00:00:00.000Z")
+        );
+        assert_eq!(
+            monatsende_ms("2028-02"),
+            text_zeit("2028-03-01T00:00:00.000Z")
+        );
+        assert_eq!(monatsende_ms("9999-12"), Some(253_402_300_800_000));
+        for schlecht in [
+            "1969-12", "2026-00", "2026-13", "2026-1", "2026_11", "20261-1", "+026-11", "2026-+1",
+            "",
+        ] {
+            assert_eq!(monatsende_ms(schlecht), None, "{schlecht}");
+        }
+    }
 
     #[test]
     fn dates_around_leap_days_and_ends() {

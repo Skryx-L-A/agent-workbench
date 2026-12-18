@@ -23,3 +23,9 @@ gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::
 # treffer: 2 the pattern names both replacements of the body, Ok(0) and Ok(1), and both are equivalent for the same reason
 gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Write for UnixStream>::write -> io::Result<usize> with Ok\((0|1)\)
 gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Write for UnixStream>::flush -> io::Result<\(\)> with Ok\(\(\)\)
+
+# einschluss, `daten_je_harness_hoechstens` (Entscheid des Orchestrators, 18.12.2026): the running maximum takes the count
+# of a harness when it is larger than the maximum so far. With `>=` it also takes an equal count, which is the same number,
+# so the maximum and the constant `DATEN_JE_BESCHREIBUNG` stay the same for every list of places (equivalent). The test
+# `the_most_data_files_of_one_harness_are_counted_exactly` checks the value against a count at run time.
+gleichwertig re ^crates/einschluss/src/beschreibung.rs:{daten_hoechstens}:17: replace > with >= in daten_je_harness_hoechstens$

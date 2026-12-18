@@ -101,6 +101,7 @@ fn a_busy_port_leaves_no_file() {
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
         start_kennungen_max: 256,
+        browser_erlaubt: true,
     };
     let sink: Protokoll = Arc::new(|_| {});
     let e = server::starten(cfg, sink).err().expect("must fail");
@@ -121,6 +122,7 @@ fn a_bad_folder_stops_before_any_file_is_made() {
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
         start_kennungen_max: 256,
+        browser_erlaubt: true,
     };
     let sink: Protokoll = Arc::new(|_| {});
     let e = server::starten(cfg, sink).err().expect("must fail");
@@ -141,6 +143,7 @@ fn an_existing_token_file_stays_as_it_is() {
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
         start_kennungen_max: 256,
+        browser_erlaubt: true,
     };
     let e = server::starten(cfg, Arc::new(|_| {}))
         .err()
@@ -165,6 +168,7 @@ fn when_the_port_file_fails_the_token_file_made_here_goes_again() {
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
         start_kennungen_max: 256,
+        browser_erlaubt: true,
     };
     let e = server::dateien_anlegen(&cfg, b"tok", 1).expect_err("port file cannot be made");
     assert_eq!(e.code, 3);
@@ -689,6 +693,73 @@ fn without_a_valid_token_the_service_sees_nothing() {
     nichts_weitergereicht(&d);
     assert!(st.zeilen().iter().all(|z| z == "token"));
     assert_eq!(st.zeilen().len(), 9);
+}
+
+#[test]
+fn a_person_without_the_browser_gets_the_fixed_refusal_and_the_service_sees_nothing() {
+    let (st, d) = Stand::mit_dienst(stumm, |c| c.browser_erlaubt = false);
+    let h = st.host();
+    let anfragen: Vec<Vec<u8>> = vec![
+        format!("GET / HTTP/1.1\r\nHost: {h}\r\n\r\n").into_bytes(),
+        format!("GET /ansicht.js HTTP/1.1\r\nHost: {h}\r\n\r\n").into_bytes(),
+        format!("GET /ansicht_bg.wasm HTTP/1.1\r\nHost: {h}\r\n\r\n").into_bytes(),
+        st.text("GET", "/strom", &[], None),
+        st.text("POST", "/starten", &[], Some(&b"{}"[..])),
+        st.text(
+            "POST",
+            "/eingabe",
+            &[("X-Verbindung", "0123456789abcdef0123456789abcdef")],
+            Some(&b"{}"[..]),
+        ),
+    ];
+    for roh in &anfragen {
+        let g = st.senden(roh);
+        assert_eq!(g.status, 403, "{g:?}");
+        assert_eq!(g.kopf("content-type"), Some("application/json"));
+        assert_eq!(g.kopf("cache-control"), Some("no-store"));
+        assert_eq!(g.kopf("x-content-type-options"), Some("nosniff"));
+        assert_eq!(g.kopf("connection"), Some("close"));
+        assert_eq!(
+            g.kopf("content-length"),
+            Some(g.koerper.len().to_string().as_str())
+        );
+        assert!(g.kopf("content-security-policy").is_none());
+        ohne_cors(&g);
+        let v: Value = serde_json::from_slice(&g.koerper).expect("json");
+        assert_eq!(v["code"], "ansicht.browser_nicht_zugelassen");
+        assert_eq!(v["grund"], "ansicht");
+        assert_eq!(
+            v["text"],
+            "Für Ihr Konto ist der Browser nicht freigegeben. Öffnen Sie die Werkbank als App-Fenster."
+        );
+    }
+    nichts_weitergereicht(&d);
+    assert_eq!(st.zeilen(), vec!["ansicht"; anfragen.len()]);
+}
+
+#[test]
+fn the_view_check_comes_after_form_host_origin_token_and_route() {
+    let (st, d) = Stand::mit_dienst(stumm, |c| c.browser_erlaubt = false);
+    let h = st.host();
+    let g = st.senden(format!("GET /strom HTTP/1.1\r\nHost: {h}\r\n\r\n").as_bytes());
+    leer(&g, 401);
+    let g = st.senden(b"GET / HTTP/1.1\r\nHost: boese.example\r\n\r\n");
+    leer(&g, 403);
+    let g = st.senden(&st.text("GET", "/nichts", &[], None));
+    leer(&g, 404);
+    let g = st.senden(&st.text("GET", "/starten", &[], None));
+    leer(&g, 405);
+    nichts_weitergereicht(&d);
+    assert_eq!(st.zeilen(), vec!["token", "host", "route", "methode"]);
+}
+
+#[test]
+fn a_person_with_the_browser_is_served_as_before() {
+    let st = Stand::ohne_dienst(|c| c.browser_erlaubt = true);
+    let g = st.senden(format!("GET / HTTP/1.1\r\nHost: {}\r\n\r\n", st.host()).as_bytes());
+    assert_eq!(g.status, 200);
+    assert_eq!(g.koerper, crate::seite::HTML);
+    assert!(st.zeilen().is_empty());
 }
 
 #[test]

@@ -1,0 +1,123 @@
+{
+ "befunde": [
+  {
+   "art": "ohne-eintrag",
+   "rel": ""
+  },
+  {
+   "art": "ohne-eintrag",
+   "rel": "projekte/gartenzaun"
+  }
+ ],
+ "blockiert": false,
+ "exit": 0,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/beet.md",
+    "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+   },
+   {
+    "geerbt": "oeffentlich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/offen/samen.md",
+    "sha256": "d6c1079fa38ba2e1f99bac713cd9d7cee35964f719a37c8d2d37ccf3ef3e6da2"
+   },
+   {
+    "geerbt": "oeffentlich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/offen/tief/topf.md",
+    "sha256": "dc24a0bfdd25f8f6528ef717b00fe8ad4c5e79a5f5036ba705a59247cd3c4032"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "vorgabe",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/gartenzaun/latte.md",
+    "sha256": "7011af11a31cd3337a0a2378318665f8f07b77504220701dc46afa2ad95e186f"
+   },
+   {
+    "geerbt": "intern",
+    "herkunft": "vorgabe",
+    "klasse": null,
+    "kunden": [],
+    "rel": "wurzel.md",
+    "sha256": "e4f9026c1ef57594b2fdab22377fff433645cd331eb7732a92d31608def9d38c"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "05544c0333390e52b3e4501b75955fa42797fffb648584093cc5d3f6956c43ae"
+ },
+ "ordner": [
+  {
+   "herkunft": "vorgabe",
+   "ist": null,
+   "klasse": "intern",
+   "kunden": [],
+   "rel": ""
+  },
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "vertraulich",
+   "kunden": [],
+   "rel": "projekte/garten"
+  },
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "oeffentlich",
+   "kunden": [],
+   "rel": "projekte/garten/offen"
+  },
+  {
+   "herkunft": "zuordnung",
+   "ist": null,
+   "klasse": "oeffentlich",
+   "kunden": [],
+   "rel": "projekte/garten/offen/tief"
+  },
+  {
+   "herkunft": "vorgabe",
+   "ist": null,
+   "klasse": "intern",
+   "kunden": [],
+   "rel": "projekte/gartenzaun"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "080b251f1bd0a23fbd3f263ca38e6342b8a9a8d20f5d2e2ff8ea6b6e21b4d371",
+  "ordner": {
+   "projekte/garten": {
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": []
+   },
+   "projekte/garten/offen": {
+    "herkunft": "zuordnung",
+    "klasse": "oeffentlich",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "05544c0333390e52b3e4501b75955fa42797fffb648584093cc5d3f6956c43ae",
+ "stand_sha256": "fb0389c65e5571ec61cc3c9618aefe6c957f30434776bf4d9692e3a67b978d73"
+}

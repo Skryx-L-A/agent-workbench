@@ -102,6 +102,15 @@ V_DOPPEL = {
     "kunden": [kunde("k", erlaubt=["c1", "c1", "lokal"], verboten=["c2", "c2"])],
     "kundendaten_an_cloud": freigaben(("c1", "k"), ("c1", "k")),
 }
+V_ACHSEN = {
+    "klassen": KL3,
+    "routen": [route("c-oeff", "cloud", "oeffentlich"), route("l-intern", "lokal", "intern"),
+               route("l-kd", "lokal", "kundendaten"), route("c-kd", "cloud", "kundendaten")],
+    "kunden": [kunde("k-a", erlaubt=["c-oeff", "l-intern", "l-kd", "c-kd"]),
+               kunde("k-b", erlaubt=["l-kd", "l-intern"], verboten=["l-intern"])],
+    "vorgabestufe": "intern",
+    "kundendaten_an_cloud": freigaben(("c-kd", "k-a")),
+}
 V_REIHE = {
     "klassen": KL3,
     "routen": [route("c-intern", "cloud", "intern"), route("c1", "cloud", "kundendaten")],
@@ -244,6 +253,35 @@ FAELLE = [
          (anf("intern", "lokal", None), ("frei", "intern")),
          (anf("intern", "cloud", ""), ("klasse-ueber-route", "kundendaten")),
          (anf("intern", "lokal", ""), ("kunde-ohne-eintrag", "kundendaten")),
+     ]),
+    ("d5-fehlende-klasse-mit-kunde", ["D5", "A35", "D6", "D8"],
+     "Eine Einheit ohne Klasse hat die Vorgabestufe; mit Kunde gilt sie als höchste Klasse und braucht die Kundenregeln.",
+     V_ACHSEN, [
+         (anf(None, "l-intern"), ("frei", "intern")),
+         (anf(FEHLT, "l-kd"), ("frei", "intern")),
+         (anf(None, "c-oeff"), ("klasse-ueber-route", "intern")),
+         (anf(None, "l-intern", "k-a"), ("klasse-ueber-route", "kundendaten")),
+         (anf(None, "l-kd", "k-a"), ("frei", "kundendaten")),
+         (anf(None, "l-kd", "k-x"), ("kunde-ohne-eintrag", "kundendaten")),
+     ]),
+    ("d5-ein-kunde-drei-klassen", ["D5", "D6"],
+     "Drei Klassen und eine fehlende Klasse desselben Kunden entscheiden gleich: alle gelten als höchste Klasse.",
+     V_ACHSEN, [
+         (anf(k, r, "k-a"), (g, "kundendaten"))
+         for k in ["oeffentlich", "intern", "kundendaten", None]
+         for r, g in [("l-intern", "klasse-ueber-route"), ("l-kd", "frei"), ("c-oeff", "klasse-ueber-route")]
+     ]),
+    ("d5-kundenregel-gegen-klasse", ["D5", "D6", "D7", "D9", "D12", "D16"],
+     "Erlaubt der Kunde eine Route unter der höchsten Klasse, sperrt die Klasse; verbietet er sie, gilt das nur mit Kunde.",
+     V_ACHSEN, [
+         (anf("oeffentlich", "c-oeff", "k-a"), ("klasse-ueber-route", "kundendaten")),
+         (anf("oeffentlich", "c-oeff"), ("frei", "oeffentlich")),
+         (anf("intern", "l-intern"), ("frei", "intern")),
+         (anf("intern", "l-intern", "k-b"), ("klasse-ueber-route", "kundendaten")),
+         (anf("kundendaten", "l-kd", "k-b"), ("frei", "kundendaten")),
+         (anf("kundendaten", "l-kd"), ("kunde-fehlt", "kundendaten")),
+         (anf("kundendaten", "c-kd", "k-a"), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("intern", "c-kd", "k-b"), ("klasse-nicht-fuer-modell", "kundendaten")),
      ]),
     ("d6-klassenordnung", ["D6", "D7", "A34"],
      "Die Klasse der Route ist die höchste, die sie sehen darf.",

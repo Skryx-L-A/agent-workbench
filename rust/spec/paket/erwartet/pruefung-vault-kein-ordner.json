@@ -3,6 +3,7 @@
  "strom": "stdout",
  "zeilen": [
   "pruef.vault_kein_ordner: Der Vault-Pfad ist kein Ordner.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 1 Befunde."
  ]
 }

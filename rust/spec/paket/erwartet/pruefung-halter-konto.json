@@ -3,6 +3,7 @@
  "strom": "stdout",
  "zeilen": [
   "pruef.halter_konto: Der Dienst wb-halter laeuft nicht unter dem Konto NT SERVICE\\wb-halter.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 1 Befunde."
  ]
 }

@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "erwartet": "jeder Socket antwortet; der Test wird rot",
+ "messwerte": [
+  "Antwort je Socket"
+ ]
+}

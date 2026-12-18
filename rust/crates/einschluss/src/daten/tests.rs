@@ -120,3 +120,48 @@ mod linux {
         let _ = fs::remove_dir_all(&o);
     }
 }
+
+/// The identity of a source of the host is its device and inode by `lstat` (a link names itself, not its target), and
+/// `None` when it is missing.
+#[cfg(unix)]
+#[test]
+fn the_identity_of_a_host_source_is_device_and_inode_of_the_link_itself() {
+    use std::os::unix::fs::MetadataExt;
+    let o = std::env::temp_dir().join(format!("einschluss-kennung-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&o);
+    std::fs::create_dir_all(&o).expect("folder");
+    let datei = o.join("datei");
+    std::fs::write(&datei, b"x").expect("file");
+    let link = o.join("link");
+    std::os::unix::fs::symlink(&datei, &link).expect("link");
+    let m = std::fs::metadata(&datei).expect("meta");
+    assert_eq!(host_kennung(&datei), Ok(Some((m.dev(), m.ino()))));
+    let l = std::fs::symlink_metadata(&link).expect("meta");
+    assert_eq!(host_kennung(&link), Ok(Some((l.dev(), l.ino()))));
+    assert_ne!(host_kennung(&link), host_kennung(&datei));
+    assert_eq!(host_kennung(&o.join("fehlt")), Ok(None));
+    std::fs::remove_dir_all(&o).expect("clean");
+}
+
+/// A source the starter cannot `lstat` (its folder cannot be searched) ends the list (fail closed); alt: it had no line
+/// and nothing forbade it. Counter probe: the same folder searchable. Needs an account without `CAP_DAC_READ_SEARCH`.
+#[cfg(unix)]
+#[test]
+fn a_host_source_that_cannot_be_read_ends_the_list() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let o = std::env::temp_dir().join(format!("einschluss-kennung-zu-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&o);
+    let zu = o.join("zu");
+    std::fs::create_dir_all(&zu).expect("folder");
+    let datei = zu.join("datei");
+    std::fs::write(&datei, b"x").expect("file");
+    let modus =
+        |m: u32| std::fs::set_permissions(&zu, std::fs::Permissions::from_mode(m)).expect("mode");
+    modus(0o600);
+    let gesperrt = host_kennung(&datei);
+    modus(0o700);
+    assert_eq!(gesperrt, Err(Fehler::QuelleUnbrauchbar("list of the cell")));
+    let m = std::fs::symlink_metadata(&datei).expect("meta");
+    assert_eq!(host_kennung(&datei), Ok(Some((m.dev(), m.ino()))));
+    std::fs::remove_dir_all(&o).expect("clean");
+}

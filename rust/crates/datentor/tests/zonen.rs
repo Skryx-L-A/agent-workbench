@@ -650,6 +650,32 @@ fn kundendaten_in_zonen() {
 }
 
 #[test]
+fn kundendaten_an_cloud_stoppt_vor_der_a50_freigabe() {
+    // With a customer the unit has the highest class, and D16 (addendum A194) asks the model of the zone question, which
+    // names none: a cloud route never admits that class here. So D16 decides before D11 (the release of contract 3) and
+    // before the release of the zone, in every zone, with or without a release for this route and customer.
+    let z = zonen(true);
+    for (route, kunde, projekt) in [
+        ("c5", "k2", "p1"), // zone immer; no release of contract 3 for (c5, k2)
+        ("c5", "k", "p1"),  // zone immer; release of contract 3 for (c5, k)
+        ("c2", "k2", "p1"), // zone freigabe; release of contract 3 for (c2, k2), no zone release for k2
+        ("c2", "k", "p1"),  // zone freigabe; release of the zone for (c2, k, p1)
+    ] {
+        let mut x = a("c", route);
+        x.kunde = Some(kunde);
+        x.projekt = Some(projekt);
+        x.grund = Some("g");
+        let ant = frage(&z, &x);
+        assert_eq!(
+            ant.grund,
+            G::Tor(Grund::KlasseNichtFuerModell),
+            "{route} {kunde}"
+        );
+        assert!(!ant.darf(), "{route} {kunde}");
+    }
+}
+
+#[test]
 fn protokoll_steht_auch_bei_darf_nicht() {
     let z = zonen(true);
     let mut x = a("c", "c1");

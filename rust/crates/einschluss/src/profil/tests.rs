@@ -53,6 +53,7 @@ fn muster() -> Beschreibung {
         marke_vorlader: None,
         git: None,
         system: System::usr_merge(1000),
+        zelle_verboten: Vec::new(),
     }
 }
 
@@ -924,14 +925,160 @@ fn the_environment_of_a_plain_profile_has_the_five_variables_only() {
     assert_eq!(namen, ["HOME", "PATH", "TERM", "LANG", "TMPDIR"]);
 }
 
+/// The cloud exit of claude with its three files, as "Lauf starten" describes it.
+fn claude_cloud_muster(verteilung: Verteilung) -> Beschreibung {
+    let mut b = muster();
+    b.modell_socket = None;
+    b.cloud = cloud_muster(verteilung).cloud;
+    b.dateien = [crate::CLAUDE_MCP_ZIEL, crate::CLAUDE_EINSTELLUNGEN_ZIEL]
+        .into_iter()
+        .enumerate()
+        .map(|(i, ort)| crate::Datei {
+            quelle: PathBuf::from(format!("/var/tmp/d/s-1/{i}.json")),
+            ziel: gast_pfad(&b.heim, ort),
+        })
+        .collect();
+    b.daten = vec![crate::Daten {
+        quelle: PathBuf::from("/var/tmp/d/s-1/managed-settings.json"),
+        ziel: PathBuf::from(crate::CLAUDE_VERWALTET_ZIEL),
+    }];
+    b
+}
+
+/// claude gets the same exit as copilot, its own fixed variables and never one of copilot; it keeps the user of the person
+/// inside, and its settings and its MCP file are read-only.
 #[test]
-fn a_cloud_exit_needs_the_cloud_harness_and_no_second_model_socket() {
+fn claude_gets_the_cloud_exit_with_its_own_variables_and_read_only_settings() {
+    let b = claude_cloud_muster(Verteilung::Arch);
+    let a = bauen(&b).expect("valid").argumente();
+    let gesetzt: Vec<(&str, &str)> = a
+        .windows(3)
+        .filter(|w| w[0] == "--setenv")
+        .skip(5)
+        .map(|w| (w[1].as_str(), w[2].as_str()))
+        .collect();
+    assert_eq!(
+        gesetzt,
+        [
+            ("HTTPS_PROXY", "http://127.0.0.1:8402"),
+            ("ANTHROPIC_AUTH_TOKEN", "wb-ohne-schluessel"),
+            ("DISABLE_AUTOUPDATER", "1"),
+            ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
+        ]
+    );
+    for teil in [
+        "--ro-bind /var/tmp/k/s-1/relay.sock /run/brain/modell.sock",
+        "--ro-bind /var/tmp/k/s-1/bundle.pem /etc/ssl/certs/ca-certificates.crt",
+        "--ro-bind /var/tmp/k/s-1/bundle.pem /etc/ssl/cert.pem",
+        "--ro-bind /var/tmp/d/s-1/0.json /home/u/.claude/wb-mcp.json",
+        "--ro-bind /var/tmp/d/s-1/1.json /home/u/.claude/settings.json",
+        "--perms 0644 --ro-bind-data 6 /etc/claude-code/managed-settings.json",
+        "-- /run/brain/weiter 8402 /run/brain/modell.sock -- /home/u/.local/bin/claude",
+    ] {
+        assert!(folge(&a, teil).is_some(), "{teil}");
+    }
+    let zustand = folge(&a, "--bind /var/tmp/z/s-1 /home/u/.claude").expect("state");
+    let einstellungen = folge(
+        &a,
+        "--ro-bind /var/tmp/d/s-1/1.json /home/u/.claude/settings.json",
+    )
+    .expect("file");
+    assert!(zustand < einstellungen, "the file covers the state folder");
+    assert!(!a.iter().any(|x| x == "--uid" || x.starts_with("COPILOT_")));
+
+    // the check of the text: no other value, no variable of the other cloud harness, no other harness
+    let gut = kopf(&b);
+    assert_eq!(umgebung_pruefen(&gut, "claude"), Ok(()));
+    let fremd = Err(Fehler::Verboten("variable of another harness"));
+    for h in ["copilot", "pi", "opencode"] {
+        assert_eq!(umgebung_pruefen(&gut, h), fremd, "{h}");
+    }
+    let mit = |name: &str, wert: &str| {
+        let mut k = gut.clone();
+        let i = k.iter().position(|x| x == "--chdir").expect("--chdir");
+        k.splice(i..i, ["--setenv", name, wert].map(str::to_owned));
+        umgebung_pruefen(&k, "claude")
+    };
+    for (name, wert) in [
+        ("ANTHROPIC_AUTH_TOKEN", "sk-MARKE"),
+        ("DISABLE_AUTOUPDATER", "0"),
+        ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", ""),
+        ("HTTPS_PROXY", "http://example.org:8402"),
+    ] {
+        assert_eq!(
+            mit(name, wert),
+            Err(Fehler::Verboten("cloud variable with a value of its own")),
+            "{name}={wert}"
+        );
+    }
+    assert_eq!(mit("COPILOT_GITHUB_TOKEN", COPILOT_PLATZHALTER), fremd);
+    for name in [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "CLAUDE_CONFIG_DIR",
+    ] {
+        assert_eq!(
+            mit(name, "x"),
+            Err(Fehler::Verboten("variable outside the allow list")),
+            "{name}"
+        );
+    }
+}
+
+/// The short enclosure for the bundle is the description of the start with another argv and one more bind: claude keeps its exit,
+/// its placeholder and its read-only settings there. Counter probe: without the folder for the bundle the head is the one of the start.
+#[test]
+fn the_short_enclosure_for_the_bundle_keeps_the_exit_and_the_settings_of_claude() {
+    let ausgabe = "/srv/zustand/agenten/a/ausgabe";
+    let mut start = claude_cloud_muster(Verteilung::Ubuntu);
+    start.git = Some(crate::GitOrdner {
+        objekte: Some(PathBuf::from("/srv/repo/.git/objects")),
+        hookordner: PathBuf::from("/opt/werkbank/hooks"),
+        ausgabe: None,
+    });
+    let mut kurz = start.clone();
+    kurz.argv = ["/usr/bin/sh", "-c", "true"].map(str::to_owned).to_vec();
+    assert_eq!(kopf(&kurz), kopf(&start));
+    kurz.git.as_mut().expect("git").ausgabe = Some(PathBuf::from(ausgabe));
+    bauen(&kurz).expect("the whole check passes");
+    let mut k = kopf(&kurz);
+    for teil in [
+        "--setenv ANTHROPIC_AUTH_TOKEN wb-ohne-schluessel",
+        "--ro-bind /var/tmp/k/s-1/relay.sock /run/brain/modell.sock",
+        "--ro-bind /var/tmp/d/s-1/1.json /home/u/.claude/settings.json",
+    ] {
+        assert!(folge(&k, teil).is_some(), "{teil}");
+    }
+    let binden = folge(&k, &format!("--bind {ausgabe} {ausgabe}")).expect("the bind of the bundle");
+    k.drain(binden..binden + 3);
+    assert_eq!(k, kopf(&start));
+}
+
+/// The places of claude belong to claude only, and no other place of its state folder is bound.
+#[test]
+fn the_files_of_claude_have_fixed_places() {
+    let mut b = claude_cloud_muster(Verteilung::Ubuntu);
+    b.dateien[1].ziel = gast_pfad(&b.heim, ".claude/settings.local.json");
+    assert_eq!(
+        bauen(&b).expect_err("another place"),
+        Fehler::BeschreibungUngueltig("dateien.ziel (not a fixed place of the harness)")
+    );
+    let mut b = claude_cloud_muster(Verteilung::Ubuntu);
+    b.daten[0].ziel = PathBuf::from(crate::COPILOT_VERWALTET_ZIEL);
+    assert_eq!(
+        bauen(&b).expect_err("the place of copilot"),
+        Fehler::BeschreibungUngueltig("daten.ziel (not a fixed place of the harness)")
+    );
+}
+
+#[test]
+fn a_cloud_exit_needs_a_cloud_harness_and_no_second_model_socket() {
     let ungueltig = |name: &'static str| Fehler::BeschreibungUngueltig(name);
     let mut b = cloud_muster(Verteilung::Ubuntu);
-    b.harness = "claude".to_owned();
+    b.harness = "pi".to_owned();
     assert_eq!(
         bauen(&b).expect_err("refused"),
-        ungueltig("cloud (only for the cloud harness)")
+        ungueltig("cloud (only for a cloud harness)")
     );
     let mut b = cloud_muster(Verteilung::Ubuntu);
     b.modell_socket = Some(PathBuf::from("/var/tmp/k/s-1/modell.sock"));
@@ -1021,7 +1168,14 @@ fn the_check_of_the_environment_text_takes_only_the_allow_list_and_the_fixed_val
         "NODE_EXTRA_CA_CERTS",
         "HTTP_PROXY",
         "NO_PROXY",
-        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG",
+        "GIT_CONFIG_KEY_3",
+        "GIT_CONFIG_VALUE_3",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_DIR",
         "LD_PRELOAD",
         "COPILOT_HOME",
     ] {
@@ -1054,6 +1208,88 @@ fn the_check_of_the_environment_text_takes_only_the_allow_list_and_the_fixed_val
         umgebung_pruefen(&kurz, "copilot"),
         Err(Fehler::Verboten("variable without a value"))
     );
+}
+
+/// The eight variables of git pass only together, in their order and with their values; each deviation is refused, so
+/// `GIT_ALLOW_PROTOCOL` has the one value `https:ssh`.
+#[test]
+fn the_variables_of_git_pass_only_in_their_one_form() {
+    let basis = kopf(&muster());
+    let fest = [
+        ("GIT_CONFIG_COUNT", "3"),
+        ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+        ("GIT_CONFIG_VALUE_0", "/opt/hooks"),
+        ("GIT_CONFIG_KEY_1", "gc.auto"),
+        ("GIT_CONFIG_VALUE_1", "0"),
+        ("GIT_CONFIG_KEY_2", "maintenance.auto"),
+        ("GIT_CONFIG_VALUE_2", "false"),
+        ("GIT_ALLOW_PROTOCOL", "https:ssh"),
+    ];
+    let pruefen = |paare: &[(&str, &str)]| {
+        let mut k = basis.clone();
+        let i = k.iter().position(|a| a == "--chdir").expect("--chdir");
+        let w: Vec<String> = paare
+            .iter()
+            .flat_map(|(n, w)| ["--setenv", n, w].map(str::to_owned))
+            .collect();
+        k.splice(i..i, w);
+        umgebung_pruefen(&k, "claude")
+    };
+    let nein = Err(Fehler::Verboten("variables of git in another form"));
+    assert_eq!(pruefen(&fest), Ok(()));
+    for i in 0..fest.len() {
+        // one variable missing, one twice, one with another value
+        let mut ohne = fest.to_vec();
+        ohne.remove(i);
+        assert_eq!(pruefen(&ohne), nein, "without {}", fest[i].0);
+        let mut doppelt = fest.to_vec();
+        doppelt.push(fest[i]);
+        assert_eq!(pruefen(&doppelt), nein, "{} twice", fest[i].0);
+        for wert in [
+            "",
+            "1",
+            "4",
+            "hooks",
+            "core.hookspath",
+            "true",
+            "https:ssh:file",
+            "https",
+            "ssh:https",
+        ] {
+            let mut anders = fest.to_vec();
+            anders[i].1 = wert;
+            assert_eq!(pruefen(&anders), nein, "{}={wert}", fest[i].0);
+        }
+        // two neighbours in the other order
+        if i > 0 {
+            let mut vertauscht = fest.to_vec();
+            vertauscht.swap(i - 1, i);
+            assert_eq!(pruefen(&vertauscht), nein, "{} earlier", fest[i].0);
+        }
+    }
+    // the keys in another order, with their values
+    let mut schluessel = fest;
+    schluessel[3..7].rotate_left(2);
+    schluessel[3].0 = "GIT_CONFIG_KEY_1";
+    schluessel[4].0 = "GIT_CONFIG_VALUE_1";
+    schluessel[5].0 = "GIT_CONFIG_KEY_2";
+    schluessel[6].0 = "GIT_CONFIG_VALUE_2";
+    assert_eq!(pruefen(&schluessel), nein);
+    // one of them alone, and another variable of git beside the right form
+    assert_eq!(pruefen(&[("GIT_CONFIG_COUNT", "x")]), nein);
+    assert_eq!(pruefen(&[("GIT_ALLOW_PROTOCOL", "https:ssh")]), nein);
+    for fremd in [
+        "GIT_CONFIG_KEY_3",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_DIR",
+    ] {
+        let mut dazu = fest.to_vec();
+        dazu.push((fremd, "1"));
+        assert_eq!(pruefen(&dazu), nein, "{fremd}");
+    }
 }
 
 #[test]
@@ -2496,7 +2732,7 @@ fn a_data_file_is_bound_with_mode_0644_from_its_descriptor_before_the_read_only_
     let a = bauen(&mit_huelle()).expect("builds").argumente();
     assert!(folge(&a, &format!("--perms 0644 --ro-bind-data 6 {OC_KONFIG}")).is_some());
     // a second file takes the next descriptor
-    assert_eq!(DATEN_ZIELE.len(), 3);
+    assert_eq!(DATEN_ZIELE.len(), 4);
     assert_eq!(DATEN_FD, 6);
     let k = vec![
         "--perms".to_owned(),
@@ -2518,6 +2754,38 @@ fn a_data_file_is_bound_with_mode_0644_from_its_descriptor_before_the_read_only_
     assert_eq!(
         daten_text_pruefen(&k, "zwei"),
         Err(Fehler::Verboten("data file at another place"))
+    );
+}
+
+/// The list of the tool cell reads its own descriptor ([`crate::profil_zelle::ZELLE_FD`], above the channel of the mark)
+/// wherever it stands, and it takes no number of the data files: two data files of copilot keep 6 and 7 around it.
+#[test]
+fn the_list_of_the_cell_reads_its_own_descriptor_beside_the_data_files() {
+    let zelle = crate::profil_zelle::ZELLE_FD.to_string();
+    let teil = |fd: &str, ziel: &str| -> Vec<String> {
+        ["--perms", "0644", "--ro-bind-data", fd, ziel]
+            .iter()
+            .map(|t| (*t).to_owned())
+            .collect()
+    };
+    let liste = crate::zelle::ZELLE_VERBOTEN;
+    let k = [teil("6", POLICY), teil(&zelle, liste), teil("7", POLICY)].concat();
+    assert_eq!(daten_text_pruefen(&k, "copilot"), Ok(()));
+    assert_eq!(daten_text_pruefen(&teil(&zelle, liste), "claude"), Ok(()));
+    for falsch in ["6", "8"] {
+        assert_eq!(
+            daten_text_pruefen(
+                &[teil("6", POLICY), teil(falsch, liste)].concat(),
+                "copilot"
+            ),
+            Err(Fehler::Verboten("data file on another descriptor")),
+            "{falsch}"
+        );
+    }
+    // a data file of the harness does not take the descriptor of the list
+    assert_eq!(
+        daten_text_pruefen(&teil(&zelle, POLICY), "copilot"),
+        Err(Fehler::Verboten("data file on another descriptor"))
     );
 }
 
@@ -3480,4 +3748,39 @@ fn the_folder_of_versions_of_copilot_is_an_empty_read_only_mount_point() {
     let claude = kopf(&muster());
     assert!(!claude.iter().any(|a| a.contains(".copilot")));
     assert_eq!(copilot_pkg_pruefen(&claude, heim, "claude"), Ok(()));
+}
+
+/// N2: with the cell the package is forbidden at its place inside; a source below `/usr` or below a source of the system
+/// part would show it at a second path. Counter probes: the source of the measured place, and the same source without
+/// the cell.
+#[test]
+fn mit_der_zelle_liegt_das_paket_ausserhalb_der_systemordner() {
+    let mut b = muster();
+    b.system
+        .ro_binds
+        .push(("/opt/sys".to_owned(), "/opt/sys".to_owned()));
+    let ziel = crate::beschreibung::paket_ziel(&b.heim, "linux-x64", "1.0.116");
+    let gut = PathBuf::from("/home/u/.cache/copilot/pkg/linux-x64/1.0.116");
+    b.zelle_verboten = vec![ziel.clone()];
+    assert_eq!(paket_lage_pruefen(&b, &gut, &ziel), Ok(()));
+    let fehler = Err(Fehler::Ueberlappt(
+        "the package folder lies in a bound system folder",
+    ));
+    for quelle in [
+        "/usr/lib/copilot/pkg/linux-x64/1.0.116",
+        "/opt/sys/pkg",
+        "/opt",
+    ] {
+        let quelle = PathBuf::from(quelle);
+        assert_eq!(paket_lage_pruefen(&b, &quelle, &ziel), fehler, "{quelle:?}");
+    }
+    // without the cell the package is readable at its place anyway
+    b.zelle_verboten.clear();
+    for quelle in ["/usr/lib/copilot/pkg/linux-x64/1.0.116", "/opt/sys/pkg"] {
+        assert_eq!(
+            paket_lage_pruefen(&b, Path::new(quelle), &ziel),
+            Ok(()),
+            "{quelle}"
+        );
+    }
 }

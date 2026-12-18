@@ -1,0 +1,80 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "ohne-hookordner",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "repo-relativ",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "hookordner-relativ",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "schalter-doppelt",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "schalter-mit-wert",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "ohne-anker-allein",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "ohne-anker-doppelt",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "repo-doppelt",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "gueltig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "Kein Schritt mit et.aufruf aendert repo"
+ ]
+}

@@ -1,0 +1,116 @@
+{
+ "name": "betrieb-lesefehler",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "p-eins 11 warnt. Ein Lesefehler setzt ka.protokoll_fehlt, die Warnung bleibt. Gelingt das Lesen wieder, ist stoerung null.",
+ "einstellung": {
+  "an": true,
+  "budgets": [
+   {
+    "projekt": "p-eins",
+    "grenze": 10
+   }
+  ],
+  "kunden": {},
+  "waehrung": "EUR",
+  "einheit": 9
+ },
+ "fenster": {
+  "von": "2026-12",
+  "bis": "2026-12"
+ },
+ "schritte": [
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 11,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  },
+  {
+   "lesefehler": true
+  },
+  {
+   "lesefehler": false
+  }
+ ],
+ "erwartet_je_schritt": [
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": [
+    {
+     "code": "ka.budget_ueberschritten",
+     "datei": "gateway-2026-12.jsonl",
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "projekt": "p-eins",
+     "summe": "11",
+     "waehrung": "EUR",
+     "zeile": 1,
+     "zeit": "2026-12-01T00:00:01.000Z"
+    }
+   ]
+  },
+  {
+   "bis": "2026-12",
+   "stoerung": {
+    "code": "ka.protokoll_fehlt"
+   },
+   "von": "2026-12",
+   "warnungen": [
+    {
+     "code": "ka.budget_ueberschritten",
+     "datei": "gateway-2026-12.jsonl",
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "projekt": "p-eins",
+     "summe": "11",
+     "waehrung": "EUR",
+     "zeile": 1,
+     "zeit": "2026-12-01T00:00:01.000Z"
+    }
+   ]
+  },
+  {
+   "bis": "2026-12",
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": [
+    {
+     "code": "ka.budget_ueberschritten",
+     "datei": "gateway-2026-12.jsonl",
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "projekt": "p-eins",
+     "summe": "11",
+     "waehrung": "EUR",
+     "zeile": 1,
+     "zeit": "2026-12-01T00:00:01.000Z"
+    }
+   ]
+  }
+ ]
+}

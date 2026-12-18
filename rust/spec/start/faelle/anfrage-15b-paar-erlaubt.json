@@ -1,5 +1,5 @@
 {
- "beschreibung": "claude, Haiku arbeitet, Opus berät, Paar erlaubt: gesperrt, weil claude an der Route keinen Anbieter trägt (OPEN M18; Grund anbieter_ohne_advisor)",
+ "beschreibung": "claude, Haiku arbeitet, Opus berät, Paar erlaubt: gesperrt, weil claude an der Route keinen Anbieter trägt (M18; Grund anbieter_ohne_advisor)",
  "form": "anfrage",
  "text": "{\n \"fassung\": 2,\n \"harness\": \"claude\",\n \"modell\": \"claude-haiku-5-5\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": null,\n \"arbeitsordner\": \"/home/beispiel/projekt\",\n \"effort\": null,\n \"name\": null,\n \"berater\": \"claude-opus-5-5\"\n}\n",
  "einstellungen": {

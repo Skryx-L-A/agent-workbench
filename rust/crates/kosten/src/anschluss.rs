@@ -47,7 +47,16 @@ pub fn abbilden(
         },
         ..Stand::default()
     };
-    auswertung::kosten(&stand)
+    aus_stand(&stand)
+}
+
+/// The setting from a state of the levels that the caller loaded already, such as the service (contract section 15.3):
+/// the same loader and the same mapping as [`abbilden`], without reading a file.
+///
+/// # Errors
+/// The code of the loader (`ebenen.wert_ungueltig`).
+pub fn aus_stand(stand: &Stand) -> Result<Einstellung, String> {
+    auswertung::kosten(stand)
         .map(|k| umsetzen(&k))
         .map_err(|f| f.code().to_owned())
 }

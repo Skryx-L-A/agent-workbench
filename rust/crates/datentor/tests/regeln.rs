@@ -276,6 +276,124 @@ fn d5_wirksame_klasse() {
     );
 }
 
+/// The conditions of the contract for one allowed question, written out without the rules of the crate: the route has a
+/// class, the effective class (D5) lies at or below it (D6), and customer data (the highest effective class) have a
+/// customer with an entry that allows the route and does not forbid it, and on a cloud route a release of the pair and a
+/// model that sees the highest class (D7 to D11, D16). `modell_sieht_alles` says whether the question names a model whose
+/// entry holds every class.
+fn erlaubnis_haelt_den_vertrag(
+    v: &Vorgabe,
+    klasse: Option<&str>,
+    route: &str,
+    kunde: Option<&str>,
+    modell_sieht_alles: bool,
+    a: &Antwort,
+) -> Result<(), String> {
+    let hoechste = v.klassen().len() - 1;
+    let r = v.route(route).ok_or("unknown route")?;
+    let routenrang = r
+        .klasse
+        .as_deref()
+        .and_then(|k| v.rang(k))
+        .ok_or("route without a class")?;
+    let eigene = match klasse {
+        None => v.rang(v.vorgabestufe()).ok_or("no vorgabestufe")?,
+        Some(k) => v.rang(k).ok_or("unit with an unknown class")?,
+    };
+    let wirksam = if kunde.is_some() { hoechste } else { eigene };
+    if a.klasse.as_deref() != v.klassen().get(wirksam).map(String::as_str) {
+        return Err(format!("effective class {:?}", a.klasse));
+    }
+    if wirksam > routenrang {
+        return Err("class above the route".into());
+    }
+    if wirksam == hoechste {
+        let k = kunde.ok_or("customer data without a customer")?;
+        let eintrag = v.kunde(k).ok_or("customer without an entry")?;
+        if eintrag.verboten.iter().any(|x| x == route) {
+            return Err("route forbidden for the customer".into());
+        }
+        if !eintrag.erlaubt.iter().any(|x| x == route) {
+            return Err("route not allowed for the customer".into());
+        }
+        if r.art == Art::Cloud {
+            let freigegeben = [("c-kd", "k-a"), ("c-int", "k-a")].contains(&(route, k));
+            if !freigegeben || !modell_sieht_alles {
+                return Err("customer data on a cloud route".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every allowance over all units (each class, none, an unknown one), routes, customers (none, the empty text, each entry,
+/// an unknown one) and every vorgabestufe holds the conditions of the contract; with the bare `darf` (no model entry) and
+/// with a model that sees every class. D5 lifts a unit with a customer to the highest class, so a lower own class of the
+/// same customer, or a missing class, never gets an allowance the highest class would not get.
+#[test]
+fn jede_erlaubnis_haelt_den_vertrag() {
+    let einheiten = [
+        None,
+        Some("oeffentlich"),
+        Some("intern"),
+        Some("kundendaten"),
+        Some("geheim"),
+    ];
+    let mut wege: Vec<Option<&str>> = vec![None, Some("gibt-es-nicht")];
+    let routen = routen();
+    wege.extend(routen.iter().map(|r| Some(r.schluessel.as_str())));
+    let kunden = [
+        None,
+        Some(""),
+        Some("k-a"),
+        Some("k-b"),
+        Some("k-v"),
+        Some("k-vo"),
+        Some("k-leer"),
+        Some("k-c"),
+        Some("k-x"),
+    ];
+    let (mut mit_kunde, mut ohne_kunde) = (0, 0);
+    for stufe in [
+        None,
+        Some("oeffentlich"),
+        Some("intern"),
+        Some("kundendaten"),
+    ] {
+        let v = vorgabe_mit(stufe);
+        for klasse in einheiten {
+            for weg in &wege {
+                for kunde in kunden {
+                    for (a, alles) in [
+                        (darf(&v, &Einheit { klasse }, *weg, kunde), false),
+                        (frage(&v, klasse, *weg, kunde), true),
+                    ] {
+                        if !a.darf() {
+                            continue;
+                        }
+                        if kunde.is_some() {
+                            mit_kunde += 1;
+                        } else {
+                            ohne_kunde += 1;
+                        }
+                        let route = weg.expect("an allowance has a route");
+                        if let Err(e) =
+                            erlaubnis_haelt_den_vertrag(&v, klasse, route, kunde, alles, &a)
+                        {
+                            panic!("{e}: {stufe:?} {klasse:?} {route} {kunde:?} {alles} {a:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Positive control: the loop met allowances at all, with and without a customer.
+    assert!(
+        mit_kunde > 10 && ohne_kunde > 10,
+        "{mit_kunde} {ohne_kunde}"
+    );
+}
+
 #[test]
 fn d6_klassenordnung() {
     let v = vorgabe();
@@ -1210,4 +1328,43 @@ fn modellklassen_bis_zur_grenze() {
             .err(),
         Some(VorgabeFehler::ModellklassenZuViele)
     );
+}
+
+// The read accessors give back what `Vorgabe::neu` was built from, in the same order, and nothing else.
+#[test]
+fn lesezugriffe_geben_die_vorgabe_zurueck() {
+    let v = vorgabe();
+    assert_eq!(v.klassen(), klassen().as_slice());
+    assert_eq!(v.routen(), routen().as_slice());
+    assert_eq!(v.kunden(), kunden().as_slice());
+}
+
+// Without a named class the default class is the highest one (A35); a named one is given back by its key.
+#[test]
+fn vorgabestufe_als_schluessel() {
+    assert_eq!(vorgabe().vorgabestufe(), "kundendaten");
+    assert_eq!(vorgabe_mit(Some("intern")).vorgabestufe(), "intern");
+    assert_eq!(
+        vorgabe_mit(Some("oeffentlich")).vorgabestufe(),
+        "oeffentlich"
+    );
+}
+
+// A route or customer is found by its exact key only; an unknown key or a key of another case gives `None`.
+#[test]
+fn route_und_kunde_nach_schluessel() {
+    let v = vorgabe();
+    assert_eq!(
+        v.route("c-int"),
+        Some(&route("c-int", Art::Cloud, Some("intern")))
+    );
+    assert_eq!(v.route("l-ohne"), Some(&route("l-ohne", Art::Lokal, None)));
+    assert_eq!(v.route("fehlt"), None);
+    assert_eq!(v.route("C-INT"), None);
+    assert_eq!(
+        v.kunde("k-v"),
+        Some(&kunde("k-v", &["l-kd", "c-kd"], &["l-kd"]))
+    );
+    assert_eq!(v.kunde("k-a").map(|k| k.schluessel.as_str()), Some("k-a"));
+    assert_eq!(v.kunde("k-fehlt"), None);
 }

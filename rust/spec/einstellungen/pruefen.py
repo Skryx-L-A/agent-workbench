@@ -21,7 +21,8 @@ SCHEMA_CODES = {
     "zugriff_felder", "pfad_form", "verbinden_mit_schluessel", "schluessel_unterdomaene",
     "schluessel_unbekannt", "route_ohne_klasse", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt",
     "anzahl", "kennung_form", "art_unbekannt", "vorgabe_wert", "frist_bereich", "werkzeug_wert", "token_ohne_schluessel",
-    "leseklasse_ebene", "leseklasse_pseudonym", "oeffentlich_ohne_name",
+    "leseklasse_ebene", "leseklasse_pseudonym", "oeffentlich_ohne_name", "pseudonym_form", "rolle_unbekannt",
+    "vorbelegung_unbekannt", "ordner_form",  # Nachtrag 17.12.2026
 }
 # Fälle, die das Schema nicht trennen kann: JSON Schema hält 1.0 und 1 für gleich; IPv4-Teile über 255 sehen aus wie Namen.
 SCHEMA_BLIND = {"typ-fassung-bruch.json", "ziel-form-ipv4-256.json", "fassung-3-bruch.json"}
@@ -80,8 +81,10 @@ def pfad_trifft(muster, pfad):
 
 # Gemessene Pfade am Wert von endpoints.api (Copilot CLI 1.0.88): GET /models (Vertrag 8), GET /responses (zweiter
 # angemeldeter Start, WebSocket), die fünf POST-Pfade (Messung zum Token der CLI vom 20.11.2026, Vertrag 2).
+# GET /meta: erster Abruf der Copilot CLI ab 1.0.117 (Entscheid des Orchestrators, 15.12.2026); alt: die Liste ohne /meta.
 GEMESSEN_MODELL_HOST = [("GET", "/models"), ("GET", "/responses"), ("POST", "/auto"), ("POST", "/models/session"),
-                        ("POST", "/models/session/intent"), ("POST", "/chat/completions"), ("POST", "/agents/sessions")]
+                        ("POST", "/models/session/intent"), ("POST", "/chat/completions"), ("POST", "/agents/sessions"),
+                        ("GET", "/meta")]
 # Pfade außerhalb der Liste (Gegenprobe zu N1 und F1): das abgeleitete Token an api.github.com, ein beliebiger Pfad und ein
 # Unterpfad am Modell-Host, eine falsche Methode.
 # Die Modell-Hosts der Pläne individual und Business (Nachtrag Business, 26.11.2026): dieselben genauen Pfade, je mit Schlüssel.
@@ -89,6 +92,10 @@ MODELL_HOSTS = ("api.individual.githubcopilot.com", "api.business.githubcopilot.
 AUSSERHALB = [("api.github.com", "GET", "/copilot_internal/v2/token")] + [
     (h, m, q) for h in MODELL_HOSTS for m, q in [("GET", "/copilot_internal/v2/token"), ("POST", "/v1/fremd"), ("GET", "/models/x"),
                                                  ("POST", "/models"), ("GET", "/chat/completions")]]
+# Gegenprobe zu GET /meta (Entscheid des Orchestrators, 15.12.2026): an den drei Hosten der Route copilot gehen POST /meta,
+# GET /meta/x und GET /metax nicht durch. Nur genau GET /meta ist erlaubt.
+META_HOSTE = ("api.githubcopilot.com", *MODELL_HOSTS)
+AUSSERHALB += [(h, m, q) for h in META_HOSTE for m, q in [("POST", "/meta"), ("GET", "/meta/x"), ("GET", "/metax")]]
 # Ziele der Route copilot mit Schlüssel: genau diese Hosts. Jedes andere Ziel (Telemetrie, exp) trägt keinen Schlüssel.
 GEBUNDEN_ERWARTET = {"api.github.com", "api.githubcopilot.com", *MODELL_HOSTS}
 # Telemetrie beider Pläne: ohne Schlüssel, genau POST /telemetry (die Business-Telemetrie gemeldet aus dem Betrieb).
@@ -150,10 +157,12 @@ def vorfuehrung_pruefen(pruefer, fehler):
     plaene_pruefen("vorfuehrung.json", obj, fehler)
 
 
-# Erststart-Profil (Entscheid der Leitung, 25.11.2026): am Modell-Host genau diese zwei Pfade, die fünf übrigen gemessenen
+# Erststart-Profil (Entscheid der Leitung, 25.11.2026): am Modell-Host genau diese Pfade, die fünf übrigen gemessenen
 # Pfade gesperrt. Entscheid des Orchestrators, 29.11.2026: Die Route copilot trägt kein festes Modell; das Modell kommt aus der
 # Liste des Halters. alt: das Modell fest gewählt.
-ERSTSTART_FREI = [("GET", "/models"), ("POST", "/chat/completions")]
+# Entscheid des Orchestrators, 15.12.2026: GET /meta kommt dazu (Copilot CLI 1.0.117 ruft ihn als ersten Abruf). alt: nur die
+# zwei Pfade unten ohne /meta.
+ERSTSTART_FREI = [("GET", "/models"), ("POST", "/chat/completions"), ("GET", "/meta")]
 # Block effort des Erststart-Profils (Entscheid des Orchestrators, 28.11.2026): copilot mit gpt-6-luna an der Route copilot nur none und low
 ERSTSTART_EFFORT = {"grenzen": [{"harness": "copilot", "klasse": "internal", "modell": "gpt-6-luna", "erlaubt": ["none", "low"]}]}
 ERSTSTART_GESPERRT = [("GET", "/responses"), ("POST", "/auto"), ("POST", "/models/session"),
@@ -174,8 +183,8 @@ def erststart_pruefen(pruefer, fehler):
 
 
 def erststart_fehler(obj, vor, pruefer):
-    """Die Fehler des Erststart-Profils obj: Es besteht das Schema, lässt am Modell-Host genau GET /models und
-    POST /chat/completions zu, sperrt die fünf übrigen gemessenen Pfade, trägt an der Route copilot kein modell (Entscheid des
+    """Die Fehler des Erststart-Profils obj: Es besteht das Schema, lässt am Modell-Host genau GET /models,
+    POST /chat/completions und GET /meta zu, sperrt die fünf übrigen gemessenen Pfade, trägt an der Route copilot kein modell (Entscheid des
     Orchestrators, 29.11.2026; alt: ein festes Modell, nicht auto), trägt genau den Block effort ERSTSTART_EFFORT und gleicht sonst
     der Vorführdatei vor."""
     fehler = []

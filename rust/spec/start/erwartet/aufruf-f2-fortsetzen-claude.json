@@ -4,8 +4,13 @@
   "claude",
   "--model",
   "claude-sonnet-5-5",
+  "--mcp-config",
+  "<heim>/.claude/wb-mcp.json",
+  "--strict-mcp-config",
   "--resume",
-  "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"
+  "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b",
+  "--setting-sources",
+  "user"
  ],
  "stderr": "",
  "suche_gestartet": true,
@@ -22,7 +27,7 @@
  "zustandsordner_beim_start": "gespraech der vorgaengersitzung",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "claude --model claude-sonnet-5-5 --resume",
+  "argv": "claude --model claude-sonnet-5-5 --mcp-config --strict-mcp-config --resume --setting-sources",
   "effort": null,
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

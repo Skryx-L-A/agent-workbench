@@ -46,6 +46,7 @@ const ERLAUBT = {
   'mcp.offene': ['mensch'], 'mcp.stand': ['hub', 'brain', 'brain_mensch'], 'ablauf.pruefen': ['takt'], 'worker.anfordern': ['kern'],
   'einsicht.anfragen': ['mensch'], 'pflicht.aendern': ['mensch'], 'antrag.bestaetigen': ['mensch'], 'antrag.offene': ['mensch'], 'antrag.ergebnis': ['mensch'],
   'hersteller.gewaehren': ['mensch'], 'hersteller.beenden': ['mensch'], 'hersteller.zugriff': ['hersteller'],
+  'entwurf.abnehmen': ['mensch'],
 };
 const VORGAENGE = Object.keys(ERLAUBT);
 const QUELLEN = ['gateway', 'stelle', 'brain', 'halter'];
@@ -92,6 +93,7 @@ const GRUENDE = {
   'stelle.rolle_fehlt': 'Rolle fehlt',
   'stelle.zweck_ungueltig': 'Zweck fehlt oder unbekannt',
   'stelle.nonce_benutzt': 'Nachweis schon benutzt',
+  'stelle.handeln_grenze': 'Zu viele Anfragen von brain_mensch',
   'stelle.pflicht_unbekannt': 'Pflicht unbekannt',
   'stelle.pflicht_unveraendert': 'Wert schon gesetzt',
   'stelle.antrag_laeuft': 'Antrag laeuft schon',
@@ -117,6 +119,7 @@ const GRUENDE = {
   'start.harness_unbekannt': 'Harness unbekannt',
   'start.route_unbekannt': 'Route unbekannt',
   'start.kunde_unbekannt': 'Kunde unbekannt',
+  'start.kunde_route_gesperrt': 'Route fuer diesen Kunden gesperrt',
   'start.harness_route_unvertraeglich': 'Harness passt nicht zur Route',
   'einst.route_ohne_klasse': 'Route ohne Klasse',
   'einst.schluessel_unbekannt': 'unbekannter Schluessel',
@@ -243,10 +246,12 @@ function modellLaden(text, ladenMs, regelNeu = null, rollen = {}) {
   const klasse = Object.fromEntries(d.routen.map((r) => [r.schluessel, r.klasse]));
   const routeModell = Object.fromEntries(d.routen.filter((r) => typeof r.modell === 'string').map((r) => [r.schluessel, r.modell]));
   const grenzen = d.effort?.grenzen ?? null;
+  const kundeRouten = Object.fromEntries((d.kunden ?? []).map((k) => [k.schluessel, { erlaubt: k.erlaubt, verboten: k.verboten }]));
   return {
     z: {
       routen, kunden, mcp: m.mcp, st: m.st, pflichten, datei: d, ebene: 'firma', sitzungen: {}, anfragen: {}, zaehler: 0, laden_ms: ladenMs, zeit_max: ladenMs,
       klassen, klasse, routeModell, grenzen, zusagen: {}, zaehler_zusage: 0,
+      kundeRouten, freigaben: d.kundendaten_an_cloud?.freigaben ?? [], mk: [],
       antraege: {}, zaehler_antrag: 0, zugaenge: {}, zaehler_zugang: 0, nonces: {},
       flut: { fenster: 0, zeilen: {}, unterdrueckt: {} },
     },
@@ -257,20 +262,32 @@ function modellLaden(text, ladenMs, regelNeu = null, rollen = {}) {
 
 const digestVon = (server, werkzeug, argumente) => sha(jcs({ argumente, server, werkzeug }));
 const herausforderung = (anfrage, digest, entscheidung, vorschauSha) => jcs({ anfrage, art: 'mcp.entscheidung', digest, entscheidung, vorschau_sha256: vorschauSha });
+// Abschnitt 17 von Fassung 1 (Nachtrag 08.12.2026): die Herausforderung der Abnahme bindet nur den Inhalt.
+const H_ABNAHME = (inhalt) => jcs({ art: 'entwurf.abnahme', inhalt });
 const H_EINSICHT = (i) => jcs({ art: 'einsicht.anfragen', monat: i.monat, nonce: i.nonce, quelle: i.quelle, zweck: i.zweck });
 const H_PFLICHT = (i) => jcs({ art: 'pflicht.aendern', nonce: i.nonce, pflicht: i.pflicht, wert: i.wert });
 const H_BESTAETIGEN = (antrag, inhaltSha) => jcs({ antrag, art: 'antrag.bestaetigen', inhalt_sha256: inhaltSha });
-const H_HANDELN = (digest, nonce, sitzung) => jcs({ art: 'mcp.handeln', digest, nonce, sitzung });
+// Nachtrag 17.12.2026 (N1, N2): die Herausforderung bindet die Zeit bis_ms und alle Felder des Rahmens ausser den Argumenten,
+// die im digest stehen; zweite_person ist false, wenn das Feld fehlt.
+const H_HANDELN = (i, digest) => jcs({ art: 'mcp.handeln', bis_ms: i.bis_ms, digest, frist_ms: i.frist_ms, nonce: i.nonce, sitzung: i.sitzung, vorschau_sha256: vorschauHash(i.vorschau), zweite_person: i.zweite_person === true });
 const H_ERGEBNIS = (antrag) => jcs({ antrag, art: 'antrag.ergebnis' });
 const H_GEWAEHREN = (i) => jcs({ art: 'hersteller.gewaehren', frist_ms: i.frist_ms, nonce: i.nonce });
 const H_BEENDEN = (zugang) => jcs({ art: 'hersteller.beenden', zugang });
 const vorschauHash = (v) => (v === null ? null : sha(v));
 const SCHLUESSEL_1 = Buffer.alloc(32, 0x01);
 const SCHLUESSEL_2 = Buffer.alloc(32, 0x02);
+// Nachtrag 17.12.2026: eigener Schluessel fuer mcp.handeln von brain_mensch (schluessel_h1_bm); er gilt fuer nichts anderes.
+const SCHLUESSEL_BM = Buffer.alloc(32, 0x03);
+// Nachtrag 17.12.2026 (N1): ein Nachweis mcp.handeln gilt nur bis bis_ms, hoechstens so lange im Voraus, und nie, wenn er vor dem Laden entstanden sein kann.
+const HANDELN_FENSTER = 60000;
+// Nachtrag 17.12.2026 (M3): hoechstens so viele gueltige mcp.anfragen von brain_mensch je Fenster der Flutbegrenzung (Abschnitt 6.2),
+// und eine beendete Anfrage faellt so lange nach ihrer Frist ohne Zeile weg.
+const HANDELN_GRENZE = 64;
+const ENDE_HALTEN = 3600000;
 const h1Hex = (schluessel, person, herausf) => createHmac('sha256', schluessel).update(Buffer.concat([Buffer.from(`${person}\n`, 'utf8'), Buffer.from(herausf, 'utf8')])).digest('hex');
-function pruefer(herausf, nachweis) {
+function pruefer(herausf, nachweis, schluessel = SCHLUESSEL_1) {
   const m = /^h1:(ps_[0-9a-f]{32}):([0-9a-f]{64})$/.exec(nachweis);
-  return m && m[2] === h1Hex(SCHLUESSEL_1, m[1], herausf) ? m[1] : null;
+  return m && m[2] === h1Hex(schluessel, m[1], herausf) ? m[1] : null;
 }
 const signiere = (person, herausf, schluessel = SCHLUESSEL_1) => `h1:${person}:${h1Hex(schluessel, person, herausf)}`;
 const nachweisFuer = (person, anfrage, digest, entscheidung, vorschau, schluessel = SCHLUESSEL_1) => signiere(person, herausforderung(anfrage, digest, entscheidung, vorschauHash(vorschau)), schluessel);
@@ -280,7 +297,9 @@ const inhaltVon = (a) => (a.art === 'einsicht'
 
 // ---------- Start (Vertrag 1), unveraendert aus Fassung 1 ----------
 
-const HARNESS = { claude: 'cloud', pi: 'lokal' };
+const HARNESS = { claude: 'cloud', copilot: 'cloud', pi: 'lokal' };
+// Anbieter je Harness (Fassung 1, Stufe 16a); claude hat keinen.
+const ANBIETER = { copilot: 'copilot', pi: 'wb-lokal' };
 const EFFORT_WERTE = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], pi: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] };
 // Erlaubte Efforts eines Starts nach Vertrag 2, Block effort: die Werte des Harness, die in jedem passenden Eintrag stehen.
 function efforts(z, harness, route, modell) {
@@ -290,6 +309,35 @@ function efforts(z, harness, route, modell) {
   return EFFORT_WERTE[harness].filter((w) => passend.every((g) => g.erlaubt.includes(w)));
 }
 // Startdatei der Fassung 2 (Vertrag 1), wie im Modell von Fassung 1: nur gueltige Starts mit Effort; sonst bricht das Skript ab.
+// Stufe 16a (Fassung 1, Vertrag 1 Kundenachse; Entscheid 05.12.2026): Die Stelle prueft mit den Eintraegen modellklassen der Ebene
+// firma (z.mk). Eine unlesbare Quelle (z.mk kein Feld) sperrt jeden Start mit Kunde. Uebernommen aus Fassung 1, unveraendert.
+function gesperrt16a(z, d) {
+  if (!Array.isArray(z.mk)) return true;
+  const art = z.routen[d.route];
+  const k = z.kundeRouten[d.kunde];
+  if (!Array.isArray(k.erlaubt) || !Array.isArray(k.verboten)) throw new Error(`Kunde ${d.kunde} ohne erlaubt und verboten ausserhalb des Modells`);
+  if (d.modell === 'auto') throw new Error('Modell auto ausserhalb des Modells');
+  const hoechste = z.klassen[z.klassen.length - 1];
+  if (z.klasse[d.route] !== hoechste) return true;
+  const eintraege = z.mk.map((e) => ({ anbieter: e.anbieter, modell: e.modell ?? null,
+    klassen: e.klassen.filter((x) => !(e.sichere_vorgabe && art === 'cloud' && x === hoechste)) }));
+  const sicher = art === 'lokal';
+  const enthaelt = (e) => e.klassen.includes(hoechste);
+  const anbieter = ANBIETER[d.harness] ?? null;
+  let sieht;
+  if (anbieter === null) {
+    sieht = sicher && eintraege.every(enthaelt);
+  } else {
+    const eigene = eintraege.filter((e) => e.anbieter === anbieter);
+    const ohneModell = eigene.find((e) => e.modell === null);
+    const vorgabe = ohneModell ? enthaelt(ohneModell) : sicher;
+    const fuerModell = eigene.find((e) => e.modell === d.modell);
+    sieht = fuerModell ? enthaelt(fuerModell) : vorgabe;
+  }
+  if (!sieht) return true;
+  if (k.verboten.includes(d.route) || !k.erlaubt.includes(d.route)) return true;
+  return art === 'cloud' && !z.freigaben.some((f) => f.route === d.route && f.kunde === d.kunde);
+}
 function start2Pruefen(d, z) {
   const ausserhalb = (warum) => { throw new Error(`Startdatei der Fassung 2 ausserhalb des Modells: ${warum}`); };
   const alle = ['fassung', 'sitzung', 'harness', 'modell', 'route', 'kunde', 'arbeitsordner', 'effort', 'name', 'fortsetzung_von'];
@@ -298,6 +346,7 @@ function start2Pruefen(d, z) {
   if (![d.sitzung, d.harness, d.route].every((v) => typeof v === 'string' && SCHLUESSEL.test(v)) || (d.kunde !== null && !(typeof d.kunde === 'string' && SCHLUESSEL.test(d.kunde)))) ausserhalb('Kennung');
   if (typeof d.modell !== 'string' || !MODELL.test(d.modell) || d.arbeitsordner !== '/home/beispiel/projekt') ausserhalb('Modell oder Ordner');
   if (!(d.harness in HARNESS) || !(d.route in z.routen) || (d.kunde !== null && !z.kunden.includes(d.kunde)) || HARNESS[d.harness] !== z.routen[d.route]) ausserhalb('Harness, Route oder Kunde');
+  if (d.kunde !== null && gesperrt16a(z, d)) ausserhalb('Stufe 16a');
   if (d.route in z.routeModell && z.routeModell[d.route] !== d.modell) ausserhalb('Modell der Route');
   if (typeof d.effort !== 'string' || !/^[a-z]{1,16}$/.test(d.effort) || !efforts(z, d.harness, d.route, d.modell).includes(d.effort)) ausserhalb('Effort');
   return { ok: true, d, art: z.routen[d.route] };
@@ -322,6 +371,7 @@ function startPruefen(bytes, z) {
   if (!(d.harness in HARNESS)) return nein('start.harness_unbekannt', d);
   if (!(d.route in z.routen)) return nein('start.route_unbekannt', d);
   if (d.kunde !== null && !z.kunden.includes(d.kunde)) return nein('start.kunde_unbekannt', d);
+  if (d.kunde !== null && gesperrt16a(z, d)) return nein('start.kunde_route_gesperrt', d);
   if (HARNESS[d.harness] !== z.routen[d.route]) return nein('start.harness_route_unvertraeglich', d);
   return { ok: true, d, art: z.routen[d.route] };
 }
@@ -358,8 +408,8 @@ const FORM = {
   'mcp.anfragen': [{
     argumente: P.argumente, frist_ms: (v) => ganzIn(v, 1, 86400000), person: (v) => stellenText(v) && PSEUDONYM.test(v), server: P.server,
     sitzung: (v) => v === null || P.server(v), vorschau: (v) => v === null || (stellenText(v) && bytesLaenge(v) <= 65536), werkzeug: P.werkzeug, zweite_person: (v) => typeof v === 'boolean',
-    nachweis: P.nachweis, nonce: P.nonce,
-  }, ['zweite_person', 'nachweis', 'nonce']],
+    nachweis: P.nachweis, nonce: P.nonce, bis_ms: (v) => ganzIn(v, 0, MAX_MS),
+  }, ['zweite_person', 'nachweis', 'nonce', 'bis_ms']],
   'mcp.entscheiden': [{ anfrage: P.anfrage, entscheidung: (v) => v === 'erteilen' || v === 'ablehnen', nachweis: P.nachweis }],
   'mcp.einloesen': [{ anfrage: P.anfrage, argumente: P.argumente, server: P.server, werkzeug: P.werkzeug }],
   'mcp.offene': [{}],
@@ -374,6 +424,7 @@ const FORM = {
   'hersteller.gewaehren': [{ frist_ms: (v) => v === null || ganzIn(v, 0, 2592000000), nachweis: P.nachweis, nonce: P.nonce }],
   'hersteller.beenden': [{ nachweis: P.nachweis, zugang: P.zugang }],
   'hersteller.zugriff': [{ zugang: P.zugang }],
+  'entwurf.abnehmen': [{ inhalt: (v) => stellenText(v) && /^[0-9a-f]{64}$/.test(v), nachweis: P.nachweis }],
 };
 
 // ---------- Zeilen ----------
@@ -414,11 +465,14 @@ function entscheide(z0, e, jetzt) {
   }
   // Stufe 1b: Fristen. Anfragen, dann Antraege, dann Zugaenge, je aufsteigend nach Kennung.
   let abgelaufen = 0;
-  const ids = Object.keys(z.anfragen).sort(nachZahl);
+  let ids = Object.keys(z.anfragen).sort(nachZahl);
   for (const id of ids) {
     const r = z.anfragen[id];
     if (['offen', 'erste_freigabe', 'erteilt'].includes(r.zustand) && eff >= r.bis) { r.zustand = 'abgelaufen'; r.vorschau = null; zeilen.push(endzeile(r, 'abgelaufen')); abgelaufen += 1; }
   }
+  // Nachtrag 17.12.2026 (M3): eine beendete Anfrage faellt ENDE_HALTEN nach ihrer Frist weg, ohne Zeile; danach ist sie unbekannt.
+  for (const id of ids) if (['abgelaufen', 'abgelehnt', 'eingeloest'].includes(z.anfragen[id].zustand) && eff >= z.anfragen[id].bis + ENDE_HALTEN) delete z.anfragen[id];
+  ids = ids.filter((id) => id in z.anfragen);
   for (const id of Object.keys(z.antraege).sort(nachZahl)) {
     const a = z.antraege[id];
     if (a.zustand === 'offen' && eff >= a.bis) { a.zustand = 'abgelaufen'; zeilen.push(a.art === 'einsicht' ? einsichtZeile('abgelaufen', a) : pflichtZeile('abgelaufen', a)); abgelaufen += 1; }
@@ -463,7 +517,8 @@ function entscheide(z0, e, jetzt) {
   const form = e.vorgang === 'sitzung.starten' ? startForm(ein) : formPruefen(ein, ...FORM[e.vorgang]);
   if (!form) return nein('stelle.eingabe_ungueltig');
   // Nachtrag 7: Mensch gegen Modell folgt aus dem Kanal, nie aus einem Feld. Nur brain_mensch traegt nachweis und nonce (beide zusammen) und darf ohne Sitzung fragen.
-  if (e.vorgang === 'mcp.anfragen' && (('nachweis' in ein) !== ('nonce' in ein) || (e.aufrufer !== 'brain_mensch' && ('nachweis' in ein || ein.sitzung === null)))) return nein('stelle.eingabe_ungueltig');
+  // Nachtrag 17.12.2026: bis_ms gehoert zu nachweis und nonce (alle drei oder keins).
+  if (e.vorgang === 'mcp.anfragen' && (('nachweis' in ein) !== ('nonce' in ein) || ('nachweis' in ein) !== ('bis_ms' in ein) || (e.aufrufer !== 'brain_mensch' && ('nachweis' in ein || ein.sitzung === null)))) return nein('stelle.eingabe_ungueltig');
 
   if (e.vorgang === 'ablauf.pruefen') return aus({ ok: true, ergebnis: 'geprueft', abgelaufen });
   if (e.vorgang === 'mcp.offene') {
@@ -537,18 +592,26 @@ function entscheide(z0, e, jetzt) {
     if ((e.aufrufer === 'brain' || e.aufrufer === 'brain_mensch') !== istBrain) return nein('stelle.server_nicht_erlaubt');
     const s = z.mcp[i.server];
     if (!s) return nein('stelle.server_unbekannt');
-    if (i.sitzung !== null && !(i.sitzung in z.sitzungen)) return nein('stelle.sitzung_unbekannt');
-    if (s.lesen.includes(i.werkzeug)) return aus({ ok: true, ergebnis: 'lesend' });
-    const zweite = i.zweite_person === true || (z.pflichten.senken_zweite_person && s.zweite_person.includes(i.werkzeug));
     const digest = digestVon(i.server, i.werkzeug, i.argumente);
-    const r = { art: e.aufrufer, server: i.server, werkzeug: i.werkzeug, sitzung: i.sitzung, person: i.person, digest, vorschau: i.vorschau, vorschau_sha256: vorschauHash(i.vorschau), zeit_anfrage: eff, entscheidend: null, zeit_entscheidung: null };
     const mensch = e.aufrufer === 'brain_mensch';
     if (mensch) {
       // Nachtrag 7: Der Mensch handelt selbst. Gueltiger Nachweis ueber genau diesen Aufruf, Pseudonym gleich person, Nonce einmal.
-      const h = 'nachweis' in i ? pruefer(H_HANDELN(digest, i.nonce, i.sitzung), i.nachweis) : null;
+      // Nachtrag 17.12.2026: Der Nachweis kommt vor der Sitzung und vor lesend; ohne Schluessel erfaehrt der Aufrufer nichts ueber beide.
+      // Nachtrag 17.12.2026 (N1): nur mit dem Schluessel von brain_mensch, und nur im Fenster: bis_ms liegt nach jetzt, hoechstens
+      // HANDELN_FENSTER im Voraus und mehr als HANDELN_FENSTER nach dem Laden. Ein Nachweis von vor dem Laden gilt so nie wieder.
+      const fenster = 'bis_ms' in i && i.bis_ms > eff && i.bis_ms <= eff + HANDELN_FENSTER && i.bis_ms > z.laden_ms + HANDELN_FENSTER;
+      const h = 'nachweis' in i && fenster ? pruefer(H_HANDELN(i, digest), i.nachweis, SCHLUESSEL_BM) : null;
       if (h === null || h !== i.person) return nein('stelle.nachweis_ungueltig');
-      if (!nonceNehmen()) return nein('stelle.nonce_benutzt');
+      if (z.nonces[i.nonce]) return nein('stelle.nonce_benutzt');
+      // Nachtrag 17.12.2026 (M3): hoechstens HANDELN_GRENZE gueltige Anfragen je Fenster; eine abgelehnte verbraucht keine Nonce.
+      if ((z.flut.handeln ?? 0) >= HANDELN_GRENZE) return nein('stelle.handeln_grenze');
+      z.flut.handeln = (z.flut.handeln ?? 0) + 1;
+      nonceNehmen();
     }
+    if (i.sitzung !== null && !(i.sitzung in z.sitzungen)) return nein('stelle.sitzung_unbekannt');
+    if (s.lesen.includes(i.werkzeug)) return aus({ ok: true, ergebnis: 'lesend' });
+    const zweite = i.zweite_person === true || (z.pflichten.senken_zweite_person && s.zweite_person.includes(i.werkzeug));
+    const r = { art: e.aufrufer, server: i.server, werkzeug: i.werkzeug, sitzung: i.sitzung, person: i.person, digest, vorschau: i.vorschau, vorschau_sha256: vorschauHash(i.vorschau), zeit_anfrage: eff, entscheidend: null, zeit_entscheidung: null };
     // Modellweg (Nachtrag 10, feste Regel): Art brain mit Server brain und Werkzeug brain_senken ist immer offen (A38),
     // unabhaengig von freigabe und von zweite_person; sonst folgt der Modellweg der Freigabe des Servers.
     // Mensch: ohne Pflicht zur zweiten Person ohne Freigabe; mit Pflicht offen fuer eine andere Person.
@@ -671,6 +734,13 @@ function entscheide(z0, e, jetzt) {
     return aus({ ok: true, ergebnis: 'einsicht_erlaubt', antrag: a.id, monat: a.monat, quelle: a.quelle });
   }
 
+  if (e.vorgang === 'entwurf.abnehmen') {
+    // Abschnitt 17 von Fassung 1: der Nachweis fuer genau diesen Inhalt; das Pseudonym kommt aus dem Nachweis. Keine Sitzung, kein Zustand.
+    const p = person(H_ABNAHME(i.inhalt));
+    if (p === null) return nein('stelle.nachweis_ungueltig');
+    zeilen.push({ aktionsname: 'entwurf.abgenommen', ergebnis: 'abgenommen', handelnd: p, inhalt: i.inhalt });
+    return aus({ ok: true, ergebnis: 'abgenommen', inhalt: i.inhalt });
+  }
   if (e.vorgang === 'hersteller.gewaehren') {
     const h = z.st.hersteller;
     if (h.fall === 'kein') return nein('stelle.hersteller_aus');
@@ -720,6 +790,7 @@ const SCHREIB = {
   werkzeug: (v) => typeof v === 'string' && WERKZEUG.test(v), zeit_anfrage: (v) => ZEIT.test(v), zeit_entscheidung: Z0,
 };
 const FORMEN = {
+  'entwurf.abgenommen': { ergebnis: (v) => v === 'abgenommen', handelnd: PS, inhalt: (v) => /^[0-9a-f]{64}$/.test(v) },
   'sitzung.gestartet': { ergebnis: (v) => v === 'gestartet', grund: (v) => v === null, harness: SCHL0, kunde: SCHL0, route: SCHL0, sitzung: SCHL0 },
   'sitzung.abgelehnt': { ergebnis: (v) => v === 'abgelehnt', grund: SCHL, harness: SCHL0, kunde: SCHL0, route: SCHL0, sitzung: SCHL0 },
   'vorgang.abgelehnt': { anfrage: KENNUNG0, aufrufer: (v) => ARTEN.includes(v), ergebnis: (v) => v === 'abgelehnt', grund: SCHL, vorgang: (v) => VORGAENGE.includes(v) },
@@ -796,11 +867,13 @@ for (const datei of readdirSync(F1_FAELLE).filter((f) => f.endsWith('.json')).so
   if (geladen.fehler) throw new Error(`${wo0}: laedt nicht (${geladen.fehler})`);
   // Die Regeln fuer Worker eines Falls (Fassung 1, Abschnitt 14.5) sind dort schon geprueft; hier nur uebernommen.
   const worker = f.worker_regeln ? JSON.parse(f.worker_regeln.text).worker : null;
-  let z = { ...geladen.z, worker };
+  // Stufe 16a: die Eintraege modellklassen des Falls (fehlt das Feld, gibt es keine); wie in Fassung 1.
+  const mk = f.modellklassen === undefined ? [] : f.modellklassen;
+  let z = { ...geladen.z, worker, mk };
   let vorher = NULL64;
   let zeilen = 0;
   for (const [n, s] of f.schritte.entries()) {
-    if (s.neustart) { z = { ...modellLaden(f.einstellungen.text, s.neustart.laden_ms).z, worker }; continue; }
+    if (s.neustart) { z = { ...modellLaden(f.einstellungen.text, s.neustart.laden_ms).z, worker, mk }; continue; }
     const r = entscheide(z, { aufrufer: s.aufrufer, vorgang: s.vorgang, eingabe: s.eingabe }, s.jetzt_ms);
     const antwort = { ...r.antwort };
     if (['mcp.anfragen', 'mcp.stand', 'mcp.einloesen'].includes(s.vorgang) && antwort.ok) { delete antwort.entscheidend; delete antwort.zweite_person; delete antwort.mitentscheidend; delete antwort.werkzeug; }
@@ -847,12 +920,15 @@ const E_BASIS = {
 // B09: Rollen der Firmendatei (Regelebenen); die Huelle uebergibt sie an laden.
 const ROLLEN_BASIS = { [A1]: ['admin'], [A2]: ['admin'], [E1]: ['einsicht'], [E2]: ['einsicht'] };
 const einst = (stelle = {}, mcp = null) => JSON.stringify({ ...E_BASIS, ...(mcp ? { mcp } : {}), stelle: { ...E_BASIS.stelle, ...stelle } });
-const S_CLOUD = { fassung: 1, sitzung: 's-1', harness: 'claude', modell: 'claude-sonnet-5-5', route: 'cloud-beispiel', kunde: 'k-beispiel', arbeitsordner: '/srv/beispiel/projekt' };
+// Vorbedingung nach Stufe 16a (Fassung 1, Entscheid 05.12.2026): Ein Cloud-Start mit Kunde ist auf cloud-beispiel (Klasse intern)
+// gesperrt, auch mit Eintraegen in modellklassen (Harness claude hat keinen Anbieter; die Route ist nicht kundendaten). Darum
+// starten die Faelle ohne Kunden. Die Kundenliste der Einstellungen bleibt unveraendert.
+const S_CLOUD = { fassung: 1, sitzung: 's-1', harness: 'claude', modell: 'claude-sonnet-5-5', route: 'cloud-beispiel', kunde: null, arbeitsordner: '/srv/beispiel/projekt' };
 const startE = (obj) => ({ start: { text: JSON.stringify(obj) } });
 const anfr = (o = {}) => ({ argumente: ARG, frist_ms: 60000, person: P1, server: 'tickets', sitzung: 's-1', vorschau: VOR, werkzeug: 'update', ...o });
-const ent = (anfrage, entscheidung, person = H1, o = {}) => {
+const ent = (anfrage, entscheidung, person = H1, o = {}, schluessel = SCHLUESSEL_1) => {
   const a = { server: 'tickets', werkzeug: 'update', argumente: ARG, vorschau: VOR, ...o };
-  return { anfrage, entscheidung, nachweis: nachweisFuer(person, anfrage, digestVon(a.server, a.werkzeug, a.argumente), entscheidung, a.vorschau) };
+  return { anfrage, entscheidung, nachweis: nachweisFuer(person, anfrage, digestVon(a.server, a.werkzeug, a.argumente), entscheidung, a.vorschau, schluessel) };
 };
 const loes = (anfrage, o = {}) => ({ anfrage, argumente: ARG, server: 'tickets', werkzeug: 'update', ...o });
 const BR = { server: 'brain', werkzeug: 'brain_senken', argumente: { einheit: 'GEHEIM-ARG-7Q', stufe: 'intern' }, vorschau: 'Klasse kundendaten nach intern VORSCHAU-5K' };
@@ -949,7 +1025,7 @@ fall('vier-augen-ablehnen-und-ablauf', ['A105', 'A91'], 'Vier Augen an: Eine Per
 
 // ----- 2b. Zweite Person je Werkzeug (Nachtrag 1 und 2, Vault E6) -----
 const BRN = (o = {}) => anfr({ server: 'brain', werkzeug: 'brain_senken', argumente: BR.argumente, vorschau: BR.vorschau, ...o });
-const entB = (anfrage, entscheidung, person, o = {}) => ent(anfrage, entscheidung, person, { server: 'brain', werkzeug: 'brain_senken', argumente: BR.argumente, vorschau: BR.vorschau, ...o });
+const entB = (anfrage, entscheidung, person, o = {}, schluessel = SCHLUESSEL_1) => ent(anfrage, entscheidung, person, { server: 'brain', werkzeug: 'brain_senken', argumente: BR.argumente, vorschau: BR.vorschau, ...o }, schluessel);
 const loesB = (anfrage, o = {}) => loes(anfrage, { server: 'brain', werkzeug: 'brain_senken', argumente: BR.argumente, ...o });
 fall('zweite-person-senken', ['Nachtrag 1', 'Vault E6', 'A105'], 'Option senken_zweite_person an: brain_senken braucht die Freigabe einer anderen Person als der Person der Anfrage. Dieselbe Person erteilt: stelle.selbe_person, die Anfrage bleibt offen; eine zweite Person erteilt; stand und einloesen nennen den Entscheidenden.',
   einst({ senken_zweite_person: true }), [START1(), st('brain', 'mcp.anfragen', 1000, BRN(), OFFEN(mf(1))),
@@ -986,10 +1062,12 @@ fall('zweite-person-feld-bei-option-aus', ['Nachtrag 1', 'fail closed'], 'Option
 
 // ----- 2b2. Mensch gegen Modell aus dem Kanal (Nachtrag 6, 7, 8) -----
 const MCP_BRAIN_AUS = { ...E_BASIS.mcp, brain: { ...E_BASIS.mcp.brain, freigabe: false } };
-const handeln = (person, n, o = {}) => {
-  const i = BRN({ person, ...o });
+// Nachtrag 17.12.2026: bis_ms gilt fuer Schritte von t 1000 bis unter 61000; signiert mit dem Schluessel von brain_mensch.
+const BIS_HANDELN = T0 + 1000 + HANDELN_FENSTER;
+const handeln = (person, n, o = {}, schluessel = SCHLUESSEL_BM) => {
+  const i = { ...BRN({ person, ...o }), nonce: nonce(n), bis_ms: o.bis_ms ?? BIS_HANDELN };
   const digest = digestVon(i.server, i.werkzeug, i.argumente);
-  return { ...i, nonce: nonce(n), nachweis: signiere(person, H_HANDELN(digest, nonce(n), i.sitzung)) };
+  return { ...i, nachweis: signiere(person, H_HANDELN(i, digest), schluessel) };
 };
 const OHNE = (id, entscheidend) => ({ ok: true, ergebnis: 'ohne_freigabe', anfrage: id, entscheidend, zweite_person: false, zeilen: [ZU('ohne_freigabe')] });
 fall('mensch-senkt-pflicht-aus', ['Nachtrag 7', 'Vault E7', 'A91'], 'brain_mensch senkt mit gueltigem Nachweis, Pflicht zur zweiten Person aus: ohne Freigabe, auch bei Freigabe des Servers an; entscheidend ist der Mensch aus dem Nachweis; ohne Sitzung erlaubt.',
@@ -1031,6 +1109,44 @@ fall('mensch-und-modell-gruende', ['Nachtrag 7', 'A92'], 'Mensch gegen Modell fo
     st('brain_mensch', 'mcp.anfragen', 1008, anfr({ person: H1 }), ABG('stelle.server_nicht_erlaubt')),
     st('hub', 'mcp.anfragen', 1009, handeln(H1, 6), ABG('stelle.eingabe_ungueltig')),
     st('brain_mensch', 'mcp.entscheiden', 1010, entB(mf(1), 'erteilen', H1), ABG('stelle.aufrufer_nicht_erlaubt'))],
+  E0({ zaehler: 1 }));
+fall('mensch-nachweis-bindet-zeit-und-rahmen', ['Nachtrag 17.12.2026', 'N1', 'N2'], 'Der Nachweis mcp.handeln bindet bis_ms, frist_ms, vorschau und zweite_person und gilt nur mit dem Schluessel von brain_mensch: abgelaufen, zu weit im Voraus, vor dem Laden, ein geaendertes Feld, der Schluessel der Bruecke oder ein fehlendes bis_ms machen ihn ungueltig; ein Nachweis mit dem Schluessel von brain_mensch gilt nicht fuer mensch.',
+  einst(), [START1(),
+    st('brain_mensch', 'mcp.anfragen', 1000, handeln(H1, 1, { bis_ms: T0 + 1000 }), ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1001, handeln(H1, 2, { bis_ms: T0 + 1002 + HANDELN_FENSTER }), ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1002, handeln(H1, 3, { bis_ms: T0 }), ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1003, { ...handeln(H1, 4), frist_ms: 30000 }, ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1004, { ...handeln(H1, 5), vorschau: 'andere Vorschau' }, ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1005, { ...handeln(H1, 6), zweite_person: true }, ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1006, handeln(H1, 7, {}, SCHLUESSEL_1), ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1007, (({ bis_ms: _b, ...x }) => x)(handeln(H1, 8)), ABG('stelle.eingabe_ungueltig')),
+    st('hub', 'mcp.anfragen', 1008, { ...anfr({ person: H1 }), bis_ms: BIS_HANDELN }, ABG('stelle.eingabe_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 1009, handeln(H1, 9, { bis_ms: T0 + 1001 + HANDELN_FENSTER }), OHNE(mf(1), H1)),
+    st('brain_mensch', 'mcp.anfragen', 1010, handeln(H1, 10, { zweite_person: true }), { ...OFFEN(mf(2)), zweite_person: true, entscheidend: null }),
+    st('mensch', 'mcp.entscheiden', 1011, entB(mf(2), 'erteilen', H2, {}, SCHLUESSEL_BM), ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'mcp.entscheiden', 1012, entB(mf(2), 'erteilen', H2), ERTEILT)],
+  E0({ anfragen: { [mf(2)]: 'erteilt' }, zaehler: 2 }));
+fall('mensch-nachweis-nach-neustart', ['Nachtrag 17.12.2026', 'N1', 'E1'], 'Ein angenommener Nachweis mcp.handeln gilt nach einem Neustart der Stelle nicht wieder, obwohl die Nonces mit dem Neustart verloren gehen: er ist vor dem Laden entstanden. Ein neuer Nachweis nach dem Laden gilt.',
+  einst(), [START1(),
+    st('brain_mensch', 'mcp.anfragen', 1000, handeln(H1, 1, { sitzung: null }), OHNE(mf(1), H1)),
+    { neustart: { laden_ms: LADEN2 } },
+    st('brain_mensch', 'mcp.anfragen', 3000, handeln(H1, 1, { sitzung: null }), ABG('stelle.nachweis_ungueltig')),
+    st('brain_mensch', 'mcp.anfragen', 3001, handeln(H1, 2, { sitzung: null, bis_ms: T0 + 3001 + HANDELN_FENSTER }), OHNE(mf(1, LADEN2), H1))],
+  { sitzungen: [], anfragen: {}, zaehler: 1, antraege: {}, zugaenge: {}, pflichten: PF() });
+fall('mensch-handeln-grenze', ['Nachtrag 17.12.2026', 'M3'], 'Hoechstens 64 gueltige mcp.anfragen von brain_mensch je Fenster der Flutbegrenzung: die 65. ergibt stelle.handeln_grenze und verbraucht keine Nonce; im naechsten Fenster zaehlt die Stelle von vorn.',
+  einst(), [START1(),
+    ...Array.from({ length: HANDELN_GRENZE }, (_, k) => st('brain_mensch', 'mcp.anfragen', 1000, handeln(H1, k + 1), OHNE(mf(k + 1), H1))),
+    st('brain_mensch', 'mcp.anfragen', 1000, handeln(H1, HANDELN_GRENZE + 1), ABG('stelle.handeln_grenze')),
+    st('brain_mensch', 'mcp.anfragen', 60000, handeln(H1, HANDELN_GRENZE + 1, { bis_ms: T0 + 60000 + HANDELN_FENSTER }), OHNE(mf(HANDELN_GRENZE + 1), H1))],
+  E0({ zaehler: HANDELN_GRENZE + 1 }));
+fall('mensch-anfrage-faellt-nach-haltezeit', ['Nachtrag 17.12.2026', 'M3'], 'Eine beendete Anfrage beantwortet mcp.stand und mcp.einloesen bis eine Stunde nach ihrer Frist wie vorher; danach faellt sie ohne Zeile weg und ist unbekannt.',
+  einst(), [START1(),
+    st('brain_mensch', 'mcp.anfragen', 1000, handeln(H1, 1, { zweite_person: true }), { ...OFFEN(mf(1)), zweite_person: true, entscheidend: null }),
+    st('brain_mensch', 'mcp.stand', 61000, { anfrage: mf(1) }, { ok: true, ergebnis: 'stand', zustand: 'abgelaufen', entscheidend: null, zweite_person: true, zeilen: [ZU('abgelaufen')] }),
+    st('brain_mensch', 'mcp.stand', 61000 + ENDE_HALTEN - 1, { anfrage: mf(1) }, { ok: true, ergebnis: 'stand', zustand: 'abgelaufen', entscheidend: null, zweite_person: true, zeilen: [] }),
+    st('brain_mensch', 'mcp.einloesen', 61000 + ENDE_HALTEN - 1, { anfrage: mf(1), server: 'brain', werkzeug: 'brain_senken', argumente: BR.argumente }, ABG('stelle.anfrage_abgelaufen')),
+    st('brain_mensch', 'mcp.stand', 61000 + ENDE_HALTEN, { anfrage: mf(1) }, ABG('stelle.anfrage_unbekannt')),
+    st('brain_mensch', 'mcp.einloesen', 61000 + ENDE_HALTEN, { anfrage: mf(1), server: 'brain', werkzeug: 'brain_senken', argumente: BR.argumente }, ABG('stelle.anfrage_unbekannt'))],
   E0({ zaehler: 1 }));
 fall('verschaerfen-wirkt-sofort', ['Nachtrag 6', 'A09', 'Nachtrag 5'], 'Ein Admin schaltet senken_zweite_person zur Laufzeit ein; die Stelle schreibt die Regeldatei, und die naechste Anfrage des Menschen folgt sofort der neuen Pflicht (offen statt ohne Freigabe). Kein Tor haelt eine Kopie.',
   einst(), [START1(),
@@ -1253,7 +1369,7 @@ for (const f of FAELLE) {
   namen.add(f.name);
   const text = f.laden ? f.laden.text : f.einstellungen;
   const rollen = f.laden ? f.laden.rollen : (f.rollen ?? ROLLEN_BASIS);
-  const ausgabe = { beschreibung: f.beschreibung, laden_ms: LADEN, regeln: f.regeln, einstellungen: { text, rollen }, pruefer: { art: 'h1', schluessel_hex: SCHLUESSEL_1.toString('hex') } };
+  const ausgabe = { beschreibung: f.beschreibung, laden_ms: LADEN, regeln: f.regeln, einstellungen: { text, rollen }, pruefer: { art: 'h1', schluessel_hex: SCHLUESSEL_1.toString('hex'), schluessel_bm_hex: SCHLUESSEL_BM.toString('hex') } };
   if (f.laden) {
     const r = modellLaden(text, LADEN, f.laden.regelNeu, rollen);
     if (f.laden.regelNeu !== null) ausgabe.regel_neu = f.laden.regelNeu;

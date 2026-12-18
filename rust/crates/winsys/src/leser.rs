@@ -105,6 +105,31 @@ pub(crate) fn eintraege_mit_schreiber(eigen: &Sid, leser: &Sid) -> Vec<Vec<u8>> 
     ]
 }
 
+/// Where an entry of a tree lies whose lists are written one by one ([`eintraege_baum`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stelle {
+    /// The folder at the top.
+    Oben,
+    /// A folder below.
+    Ordner,
+    /// A file below.
+    Datei,
+}
+
+/// The entries of one entry of a tree: without `schreiber` the own user alone with full access (the form of an own entry, handed
+/// down by a folder); with one the top as [`eintraege_mit_schreiber`], and below it also "Modify" for the writer on the entry
+/// itself, as the top would hand it down to a new entry. The writer never holds `FILE_DELETE_CHILD` on the top, `WRITE_DAC` or
+/// `WRITE_OWNER`.
+pub(crate) fn eintraege_baum(eigen: &Sid, schreiber: Option<&Sid>, stelle: Stelle) -> Vec<Vec<u8>> {
+    let flags = if stelle == Stelle::Datei { 0 } else { VERERBEN };
+    match schreiber {
+        Some(w) if stelle == Stelle::Oben => eintraege_mit_schreiber(eigen, w),
+        _ => std::iter::once(liste::eintrag_bauen(eigen, ALLES, flags))
+            .chain(schreiber.map(|w| liste::eintrag_bauen(w, AENDERN, flags)))
+            .collect(),
+    }
+}
+
 /// The self-relative descriptor of [`eintraege_mit_schreiber`]: owner `eigen`, protected, no group and no SACL.
 pub(crate) fn beschreibung_mit_schreiber(eigen: &Sid, leser: &Sid) -> Vec<u8> {
     liste::geschuetzte_beschreibung(eigen, &eintraege_mit_schreiber(eigen, leser))
@@ -383,6 +408,59 @@ mod tests {
         }
         assert_eq!(genau_mit_schreiber(&s, &d, &d), Err(Fehler::Form));
         assert_eq!(genau_mit_schreiber(&s, &l, &d), Err(Fehler::Fremd));
+    }
+
+    /// The lists of a tree: with a writer the top has the form of [`eintraege_mit_schreiber`], an entry below "Modify" for the
+    /// writer beside the own user; without one only the own user stands in every list. Counter probe: no entry of the writer holds
+    /// `WRITE_DAC` or `WRITE_OWNER`, and none on the top itself `DELETE` or `FILE_DELETE_CHILD`.
+    #[test]
+    fn lists_of_a_tree() {
+        let (d, l) = (dienst(), nutzer());
+        let form = |schreiber: Option<&Sid>, stelle| -> Vec<(u8, u32, Option<Sid>)> {
+            lesen(&liste::geschuetzte_beschreibung(
+                &d,
+                &eintraege_baum(&d, schreiber, stelle),
+            ))
+            .liste
+            .expect("list")
+            .eintraege
+            .iter()
+            .map(|e| (e.flags, e.maske, e.sid.clone()))
+            .collect()
+        };
+        let (wir, sie) = (Some(d.clone()), Some(l.clone()));
+        for (stelle, flags) in [
+            (Stelle::Oben, 0x03),
+            (Stelle::Ordner, 0x03),
+            (Stelle::Datei, 0x00),
+        ] {
+            assert_eq!(
+                form(None, stelle),
+                [(flags, 0x001F_01FF, wir.clone())],
+                "{stelle:?}"
+            );
+            for (_, maske, sid) in form(Some(&l), stelle) {
+                assert!(sid == wir || maske & 0x000C_0000 == 0, "{stelle:?}");
+            }
+        }
+        assert_eq!(
+            eintraege_baum(&d, Some(&l), Stelle::Oben),
+            eintraege_mit_schreiber(&d, &l)
+        );
+        for (flags, maske, sid) in form(Some(&l), Stelle::Oben) {
+            assert!(sid == wir || flags & NUR_VERERBEN != 0 || maske & 0x0001_0040 == 0);
+        }
+        assert_eq!(
+            form(Some(&l), Stelle::Ordner),
+            [
+                (0x03, 0x001F_01FF, wir.clone()),
+                (0x03, 0x0013_01BF, sie.clone())
+            ]
+        );
+        assert_eq!(
+            form(Some(&l), Stelle::Datei),
+            [(0x00, 0x001F_01FF, wir), (0x00, 0x0013_01BF, sie)]
+        );
     }
 
     /// The built list passes the check of the maker and the judgement of the reader, for a folder and a file.

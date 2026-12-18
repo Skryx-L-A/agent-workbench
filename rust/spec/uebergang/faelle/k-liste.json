@@ -1,0 +1,26 @@
+{
+ "beschreibung": "Eine Liste statt eines Objekts ist unlesbar.",
+ "form": "klassendatei",
+ "regel": [
+  "U1"
+ ],
+ "text": "[]",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

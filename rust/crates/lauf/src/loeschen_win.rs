@@ -9,7 +9,8 @@
 //!   Only the grant on the working folder is taken out, with the entries on the certificate stores of the person; the program
 //!   folders carry no grant of a project (the package gives them to all app containers, read and execute).
 //! - `einschluss-loeschen --schluessel <64 lower-case hex>`: the key itself, for a project whose folder no longer exists; no
-//!   grants on folders are taken out in this form, since there is no folder (K2); the entries on the certificate stores of the
+//!   grants on folders are taken out in this form, since there is no folder (K2), so the entry on the objects of the person of an
+//!   agent stays too; the entries on the certificate stores of the
 //!   person are (`winsys::zertifikatspeicher_entfernen`, contract windows-einschluss, addendum "Zertifikatsspeicher der
 //!   Person").
 //!
@@ -247,6 +248,10 @@ pub trait LoeschSystem {
     /// `winsys::freigaben_entfernen` for `sid` on the working folder alone, with the certificate stores of the person; `false`
     /// for every error.
     fn freigaben_entfernen(&self, sid: &str, arbeitsordner: &str) -> bool;
+    /// Takes the entry of `sid` back from the object folder of the person that the record of the agent in `arbeitsordner` names
+    /// (contract windows-einschluss, addendum "Eigener Git-Ordner des Agenten", point 1); `true` when there is none, `false` for
+    /// every error.
+    fn objekte_entziehen(&self, sid: &str, arbeitsordner: &str) -> bool;
     /// The second form: `winsys::zertifikatspeicher_entfernen` for `sid`, the entries on the certificate stores of the person
     /// alone; `false` for every error.
     fn speicher_entfernen(&self, sid: &str) -> bool;
@@ -319,7 +324,11 @@ pub fn loeschen<S: LoeschSystem>(sys: &S, args: &[OsString]) -> Result<(), Loesc
         .ok_or(Loeschfehler::DienstFehlt)?;
     urteil(&antwort)?;
     let freigaben_weg = match &ordner {
-        Some(o) => sys.freigaben_entfernen(&container.sid, &o.endpfad),
+        // both also when the first fails, as the stores inside the first
+        Some(o) => {
+            let ordner = sys.freigaben_entfernen(&container.sid, &o.endpfad);
+            sys.objekte_entziehen(&container.sid, &o.endpfad) && ordner
+        }
         None => sys.speicher_entfernen(&container.sid),
     };
     if !freigaben_weg {

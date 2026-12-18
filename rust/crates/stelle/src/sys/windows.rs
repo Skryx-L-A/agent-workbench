@@ -28,7 +28,7 @@ use crate::huelle::speicher::{Ablage, SpeicherAuf, Zufall, fehler};
 use crate::huelle::windows::start::{self, Abbruch, Geladen, INSTANZEN, Orte, System};
 use crate::huelle::windows::{DIENST, KonfigWindows};
 use crate::huelle::{
-    Nachricht, RAHMEN_FRIST, Stelle, abweisung_zeile, jetzt_ms, schleife_bis,
+    Nachricht, RAHMEN_FRIST, Stelle, abweisung_zeile, jetzt_ms, pflegen_beim_start, schleife_bis,
     verbindung_bedienen_mit,
 };
 use crate::{Aufrufer, Personenspeicher};
@@ -361,10 +361,22 @@ fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
     // %ProgramData% as the system names it, never from the environment
     let programmdaten = winsys::programmdaten().map_err(|_| (78, "konfig_unsicher"))?;
     let orte = Orte::unter(&programmdaten.to_string_lossy());
+    // The restore folder (contract sicherung, section 20): before the first read of the data and before the first line.
+    rueckspiel_schritt(&programmdaten, &orte)?;
     // steps 4 to 11
     let Geladen { konfig, zustand } = start::starten(&Echt, &orte, jetzt_ms())?;
+    // the pruning of the chain before its check (contract 5, section 5.8), with the retention of the company default
+    let tage = start::aufbewahrung_aus(vorgabe_leser::pruefen_oder_fehlt(
+        &orte.firmenvorgabe().to_string_lossy(),
+        vorgabe_leser::Eigner::helfer(),
+    ));
+    let heute = pflegen_beim_start(&konfig.protokoll, tage, jetzt_ms());
     // step 11, the chain itself (`pruefe_quelle`)
-    let stelle = Mutex::new(Stelle::neu(zustand, &konfig.protokoll).map_err(|c| (78, c))?);
+    let stelle = Mutex::new(
+        Stelle::neu(zustand, &konfig.protokoll)
+            .map_err(|c| (78, c))?
+            .mit_aufbewahrung(tage, heute),
+    );
     let halt = lauf.halt();
     // step 12: the start form serves nobody and waits for the stop
     if konfig.startform() {
@@ -399,6 +411,63 @@ fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
         Ok(())
     } else {
         Err((70, "schleife_beendet"))
+    }
+}
+
+/// The service side of the restore folder (contract sicherung, section 20.2) through `winsys` only.
+struct Rueckspiel {
+    eigen: Sid,
+}
+
+impl sicherung::rueckspiel::Dienst for Rueckspiel {
+    // Step 2: folder, `manifest.json` and every file carry the class `verwaltet` with the own SID as the one reader.
+    fn liste_ok(&self, pfad: &Path) -> bool {
+        let art = if pfad.is_dir() {
+            Art::Ordner
+        } else {
+            Art::Datei
+        };
+        winsys::verwaltet_oeffnen(pfad, art, &self.eigen).is_ok()
+    }
+
+    // Step 5: each file new in the own class (`winsys::eigen_anlegen`), written and flushed.
+    fn anlegen(&self, pfad: &Path, bytes: &[u8]) -> Result<(), ()> {
+        let mut griff = winsys::eigen_anlegen(pfad, Art::Datei).map_err(drop)?;
+        griff.write_all(bytes).map_err(drop)?;
+        griff.sync_all().map_err(drop)
+    }
+
+    // Step 6: the reconciliation with the deletion marks runs right after, in `start::starten` (the store reconciles at
+    // `oeffnen`, contract personenbezug, section 6); the marks of a chain in the quarantine are already applied by stage 8 of
+    // the restore, which wrote `zuordnung.json` into this folder.
+    fn abgleich(&self) -> Result<(), ()> {
+        Ok(())
+    }
+}
+
+/// Takes over `%ProgramData%\agent-workbench\rueckspiel\stelle\` when it holds a finished restore. A refusal stops the start
+/// (exit 78) with an event; the folder stays for the IT.
+fn rueckspiel_schritt(programmdaten: &Path, orte: &Orte) -> Result<(), Abbruch> {
+    let ordner = programmdaten
+        .join("agent-workbench")
+        .join("rueckspiel")
+        .join("stelle");
+    if std::fs::symlink_metadata(ordner.join("manifest.json")).is_err() {
+        return Ok(());
+    }
+    let eigen = winsys::eigene_sid().map_err(|_| (78, "rueckspiel.liste"))?;
+    match sicherung::rueckspiel::uebernehmen(&ordner, "stelle", &orte.stelle, &Rueckspiel { eigen })
+    {
+        Ok(dateien) => {
+            if !dateien.is_empty() {
+                melden(Ereignistyp::Warnung, "rueckspiel.uebernommen");
+            }
+            Ok(())
+        }
+        Err(c) => {
+            melden(Ereignistyp::Fehler, c.name());
+            Err((78, c.name()))
+        }
     }
 }
 
@@ -443,7 +512,7 @@ pub fn programm() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use winsys::Art;
@@ -452,7 +521,8 @@ mod tests {
     use crate::huelle::speicher::Zufall;
 
     /// An own folder in the temporary folder, made by `winsys::eigen_anlegen` as the installer makes the data folders of the point,
-    /// removed with its files at the end.
+    /// removed with its files at the end. The temporary folder is taken by its long path: `TEMP` may name it with a short 8.3 name,
+    /// and the store rightly refuses such a path as redirected (`winsys::nicht_umgelenkt`), as it refuses it in operation.
     struct Probeordner(PathBuf);
 
     impl Probeordner {
@@ -460,7 +530,12 @@ mod tests {
             let nanos = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos());
-            let pfad = std::env::temp_dir()
+            let tmp = std::env::temp_dir();
+            let tmp = Path::new(tmp.to_str().expect("text").trim_end_matches('\\'));
+            let griff = winsys::ordner_oeffnen(tmp).expect("temp folder");
+            let lang = winsys::kanonisch(&griff).expect("canonical temp folder");
+            drop(griff);
+            let pfad = PathBuf::from(lang.strip_prefix(r"\\?\").expect("prefix"))
                 .join(format!("stelle-speicher-{}-{nanos}", std::process::id()));
             drop(winsys::eigen_anlegen(&pfad, Art::Ordner).expect("own folder"));
             Self(pfad)

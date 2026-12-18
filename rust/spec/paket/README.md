@@ -153,7 +153,7 @@ Ergebnis in `--ausgabe`: `werkbank_<version>_amd64.deb`, `werkbank_<version>_amd
 
 ### Statischer Bau
 
-Zwei Programme des deb sind **statisch gelinkt** (`-C target-feature=+crt-static`, glibc, static-pie): der feste Starter `/usr/lib/werkbank/werkbank-einschluss` und der Weiterreicher `/usr/lib/werkbank/einschluss-weiter` (Quelle `bin:einschluss:einschluss-weiter`, `root`, 0755). Grund: Der Starter läuft unter einem AppArmor-Profil, das genau die Lesezeilen des Profils nennt; ein dynamisch gelinktes Programm lädt den Lader und Bibliotheken, die das Profil nicht kennt (gemessen: Starter und Attrappe statisch auf Ubuntu 26.04.1, OPEN 3; dynamisch nicht gemessen). Der Weiterreicher läuft im Einschluss, wo es keine Bibliotheken des Systems gibt.
+Drei Programme des deb sind **statisch gelinkt** (`-C target-feature=+crt-static`, glibc, static-pie): der feste Starter `/usr/lib/werkbank/werkbank-einschluss`, der Weiterreicher `/usr/lib/werkbank/einschluss-weiter` (Quelle `bin:einschluss:einschluss-weiter`, `root`, 0755) und die Werkzeug-Zelle `/usr/lib/werkbank/werkbank-zelle` (Quelle `bin:einschluss:werkbank-zelle`, `root`, 0755; Lösung (c) zu G9-4, Entscheid des Orchestrators 10.12.2026, Vertrag `start`, „Werkzeug-Zelle“). alt: „Zwei Programme …: der feste Starter … und der Weiterreicher …“. Grund: Der Starter läuft unter einem AppArmor-Profil, das genau die Lesezeilen des Profils nennt; ein dynamisch gelinktes Programm lädt den Lader und Bibliotheken, die das Profil nicht kennt (gemessen: Starter und Attrappe statisch auf Ubuntu 26.04.1, OPEN 3; dynamisch nicht gemessen). Der Weiterreicher läuft im Einschluss, wo es keine Bibliotheken des Systems gibt. Die Werkzeug-Zelle liegt im Einschluss über den Shells und startet mit der Umgebung des Agenten; ein dynamisch gelinktes Programm lüde vor der Sperre eine Bibliothek aus `LD_PRELOAD` oder `LD_LIBRARY_PATH` (hergeleitet; ein statisches Programm hat keinen Lader). Fälle `statisch-gueltig-mit-zelle` und `statisch-zelle-dynamisch`.
 
 **Projektentscheid, 21.11.2026 (Nachtrag 3 des Projekts):** `werkbank-lauf`, sein Trampolin `werkbank-lauf-kind` und `werkbank-ordnermarke` laufen **außerhalb des Einschlusses und ohne Profil**. Sie sind **dynamisch** gelinkt, gegen das OpenSSL der Distribution (Crate `openssl`, Bibliothek `libssl.so.3`); `dpkg-shlibdeps` trägt `libssl3t64` in `Depends` ein (die feste Liste führt es ohnehin). Der Truststore des Systems gilt. Ein Sicherheitsupdate von OpenSSL kommt darum über `apt`; das deb muss dafür nicht neu gebaut werden. Es gibt kein statisches OpenSSL im Paket, keine Zusatzbibliotheken (zstd, zlib, jitterentropy) und keinen Code `paket.openssl_statisch_fehlt`. Gemessen auf dem Bauhost: Ein statischer Bau von `werkbank-lauf` gegen die `libcrypto.a` von Ubuntu bricht das Linken ab (`undefined symbol` für `ZSTD_*` und `jent_*`); das war der Anlass, den Weg zu verwerfen. Ein Grund für statisch beim Trampolin ist nicht gemessen: es läuft nicht unter dem Profil des Starters (hergeleitet: das Profil `usr.lib.werkbank.werkbank-einschluss` hängt nur am Pfad des Starters).
 
@@ -163,6 +163,7 @@ Zwei Programme des deb sind **statisch gelinkt** (`-C target-feature=+crt-static
 |---|---|
 | `usr/lib/werkbank/werkbank-einschluss` | `bin:einschluss:werkbank-einschluss` |
 | `usr/lib/werkbank/einschluss-weiter` | `bin:einschluss:einschluss-weiter` |
+| `usr/lib/werkbank/werkbank-zelle` | `bin:einschluss:werkbank-zelle` |
 
 **such-mcp statisch (Nachtrag 10.12.2026; Entscheid des Orchestrators, 10.12.2026, R1 (a)).** Auch `usr/lib/werkbank/such-mcp` (Quelle
 `bin:such-mcp:such-mcp`) ist statisch gelinkt und steht in `referenz.STATISCH`. Grund: such-mcp läuft im Einschluss und startet mit der
@@ -203,6 +204,17 @@ Fälle `statisch-gueltig-mit-gate`, `statisch-gate-dynamisch` und `statisch-gate
 `usr/bin/werkbank-ca-zulassung` (Shell-Skript, `root`, 0755; Quelle `datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung`) ist ebenfalls **Pflichtdatei des Manifests** (Projektentscheid, 21.11.2026, Nachtrag 1 Punkt 3): Ohne ihn hat der Admin den zweiten Weg zur Zulassung der CA nicht, und die Meldungen des Pakets verweisen auf ihn. Ein Manifest ohne die Datei oder mit anderer `art` als `programm` endet mit `paket.pflichtdatei_fehlt`; `werkbank-pruefen` prüft sie mit (Pflichtdateien des Manifests: jetzt 31 statt 30 für Ubuntu; seit dem Nachtrag Halter 33 mit `werkbank-halter` und `wb-halter.service`). Fälle `manifest-pflichtdatei-linux-ca-zulassung` und `…-andere-art`.
 
 `usr/bin/werkbank-gateway` (Rust, `root`, 0755; Quelle `bin:lauf:werkbank-gateway`) ist **Pflichtdatei des Manifests** (Entscheid des Orchestrators, 29.11.2026): Ohne ihn kann der Admin die Adresse des Gateways nicht in beiden Dateien gleich setzen, und Schritt 2d fällt auf die Kopie des Profils zurück. Ein Manifest ohne die Datei oder mit anderer `art` als `programm` endet mit `paket.pflichtdatei_fehlt`; `werkbank-pruefen` prüft sie mit (Pflichtdateien des Manifests für Ubuntu: jetzt 34 statt 33). Fälle `manifest-pflichtdatei-linux-gateway` und `…-andere-art`. alt: „`werkbank-gateway` ist keine Pflichtdatei des Manifests; fehlt der Befehl, fällt `postinst` auf die Kopie zurück.“
+
+**Das Programm `werkbank-kosten` im Lieferumfang (Entscheid des Orchestrators, 15.12.2026; Vertrag `kosten-auswertung`, A86).** Beide
+Positivlisten tragen es: Ubuntu `programm usr/bin/werkbank-kosten bin:kosten:werkbank-kosten` (`root`, 0755, dynamisch wie
+`werkbank-pruefen`; nicht in `referenz.STATISCH`), Windows `programm bin/werkbank-kosten.exe bin:kosten:werkbank-kosten` (Ziel msvc, kein
+Eintrag in `PROGRAMM_ZIELE`). Es ist **keine Pflichtdatei des Manifests**: Die Option „Kostenauswertung und Budgets“ steht in der
+Vorgabe auf „aus“, und der Befehl endet dann mit Exit 2 vor jedem Lesen; die Lieferung ändert also für niemanden etwas. Der Befehl ist ein
+Werkzeug des Admins mit `--protokoll <ordner>`. Er hält kein Geheimnis und hat keine Startprüfung, also keine Zeile in `localdumps.txt`.
+Unter Windows ruft sein `main` zuerst `dllsuche::haerten("werkbank-kosten")` (Test `dll_suche_schutz`). Die Zahl der `.exe`-Zeilen, die
+`bau.py statische-importe` als `soll` erwartet, steigt um eins (sie wird aus der Liste gezählt, nicht fest geschrieben). Neue
+Fremdbibliotheken kommen nicht dazu. Wer den Ort der Kette und die Schlüssel `kosten.*` für den Admin festlegt, ist offen (Vertrag
+`kosten-auswertung`, Abschnitt 14 und OPEN).
 
 | Code | Verletzung | Grund (fest) |
 |---|---|---|
@@ -266,6 +278,7 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 | Halter (Nachtrag Halter; Halter-Vertrag 2.3): hält `anmeldung.copilot`, beantwortet die Brücke (`werkbank-modellweg`) über den festen Socket `/run/user/<uid>/wb-halter/halter.sock` (nie über `$XDG_RUNTIME_DIR`, Halter-Vertrag 2.3, Nachtrag 25.11.2026); liest `/etc/werkbank/halter.json` | `/usr/lib/werkbank/werkbank-halter` (`dienst`, root, 0755; Quelle `bin:halter:werkbank-halter`) | `wb-halter.service` | Halter |
 | Fester Starter des Einschlusses (Entscheidung V1, 20.11.): das einzige Programm, das bwrap unter aktiver Sperre startet; ein übersetztes Programm ohne Kindprogramme außer `/usr/bin/bwrap`, mit festem Argumentsatz, ohne `roh` | `/usr/lib/werkbank/werkbank-einschluss` (`programm`, root, 0755; Quelle `bin:einschluss:werkbank-einschluss`) | keine | Einschluss |
 | AppArmor-Profil **nur für den festen Starter** (Form A oder B, nie für `/usr/bin/bwrap`, nie für `werkbank-lauf`, nie `unconfined`) | Form A `/etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss` (Text `profile/v1.in`); Form B `/etc/apparmor.d/usr.lib.werkbank.bwrap` und die Kopie `/usr/lib/werkbank/bwrap` (von `postinst` angelegt) | keine (vom Kernel geladen) | Profil V1 |
+| Export-Tor und Vorlage des Hooks `pre-push` (Abschnitt „Hook `pre-push` und `wb-export-tor`“) | `/usr/lib/werkbank/wb-export-tor` (`programm`, root, 0755; Quelle `bin:exporttor:wb-export-tor`); `/usr/lib/werkbank/hook/pre-push` (`programm`, root, 0755; Quelle `datei:paket/ubuntu-26.04-x64/pre-push`) | keine (git startet den Hook beim Push) | Export-Tor, Paket |
 | Suche mit dem Tor (`darf`) und der Kette (Protokollzeile, Kettenprüfung) | `/usr/lib/werkbank/rangkern`; `datentor` und `formate` sind einkompiliert | keine (je Sitzung vom Lauf gestartet, außerhalb des Einschlusses) | `rangkern`, Tor, Kette |
 | Dünnes MCP-Werkzeug der Suche | `/usr/lib/werkbank/such-mcp` | keine (stdio-Server in der MCP-Konfiguration des Harness) | Vertrag 4 |
 | Weiterreicher (Modellweg) | `/usr/lib/werkbank/werkbank-modellweg`; im Archiv `root:root` 0755 wie jedes Programm, nach `postinst` `root:wb-bruecke` mit Modus 2755 über `dpkg-statoverride` (Rollenprogramm der Rolle `bruecke`, Halter-Vertrag 2.3; Nachtrag Rolle aus der Gruppe, alt: 0755 `root:root` auch nach der Installation) | keine Einheit; der Läufer startet ihn je Sitzung | Gateway |
@@ -274,6 +287,7 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 | Bibliothek des Läufers: das Paket `drehbuchlib` (`drehbuch.py` importiert es und läuft ohne es nicht), eine Datei je Modul: `ablauf.py`, `bericht.py`, `bruecke.py`, `fremd.py`, `konfig.py`, `lauf.py`, `messen.py`, `modell.py`, `probelauf.py`, `schritte.py`, `seite.py`, `weiterreicher.py`, `ziel.py` | `/usr/lib/werkbank/probelauf/drehbuchlib/<modul>.py` (je Datei `programm`) | keine | Vorführung |
 | Prüfbefehl der Kette (`kette pruefe [--vorher <hex>] [--letzte <hex>] <datei>...`, Exit 0 ganz, 1 Bruch, 64 Aufruffehler; Vertrag 5 Abschnitt 3, `rust/spec/protokollzeile/README.md`) | `/usr/lib/werkbank/kette` (`programm`, root, 0755; Quelle `bin:formate:kette`, das `[[bin]] kette` des Crates `formate`) | keine | Kette |
 | Prüfbefehl | `/usr/bin/werkbank-pruefen` | keine | Paket |
+| Programm `wb` des Admins (Rust; unter Ubuntu für `wb vorgabe setzen zielrepo`, nur erhöht; Entscheid des Orchestrators, 16.12.2026) | `/usr/bin/wb` (`programm`, root, 0755; Quelle `bin:werkbank-pruefen:wb`, dynamisch wie `werkbank-pruefen`); genau ein Ort | keine | Crate `werkbank-pruefen` |
 | Befehl für die Zulassung der CA (Shell-Skript, nur root; Abschnitt „Zulassung der CA“) | `/usr/bin/werkbank-ca-zulassung` (`programm`, root, 0755; Quelle `datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung`) | keine | Paket |
 | Befehl für das Gateway der Route `lokal` (Rust, nur root für `setzen` und `erneuern`; Abschnitt „werkbank-gateway“) | `/usr/bin/werkbank-gateway` (`programm`, root, 0755; Quelle `bin:lauf:werkbank-gateway`, dynamisch wie `werkbank-ordnermarke`) | keine | Crate `lauf` |
 | Vorführ-Einstellungen (Vorlage; Quelle ist `rust/spec/einstellungen/vorfuehrung.json`, die Vorführdatei von Vertrag 2) | `/usr/share/werkbank/probelauf/einstellungen.json` | – | Vertrag 2, Inhalt Vorführung |
@@ -297,6 +311,9 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 | `/var/lib/werkbank/<nutzer>/dienst/bestand.json` | 0600 | die Sitzungsliste des Kern-Dienstes; **nie im Paket**; `postinst` legt sie nie an und fasst sie nie an, ein Update lässt sie byte-gleich | Kern-Dienst |
 | `/var/lib/werkbank/<nutzer>/gespraeche/` | 0700 (Eigentümer und Gruppe der Nutzer, kein Symlink) | der Ordner der Gespräche der Sitzungen (`gespraeche` in `lauf.json`, `lauf.gespraeche` in `kern.json`; je Sitzung `gespraeche/<sitzung>/`); bei Abweichung endet `postinst` mit dem Code 30. Herkunft: Projektentscheid, 27.11.2026; Vertrag `start`, Fassung 2 | `postinst` |
 | `/var/lib/werkbank/<nutzer>/gespraeche/<sitzung>/` | 0700 | das Gespräch einer Sitzung (`gespraech.json` und, ab Fassung 2, `zustand/`); **nie im Paket**; `postinst` legt sie nie an und fasst sie nie an, ein Update lässt sie byte-gleich; `purge` entfernt sie mit dem Zustandsordner | „Lauf starten“, Schritt 8; der Kern-Dienst räumt sie beim Löschen der Sitzung |
+| `/var/lib/werkbank-agenten/` | 0755, `root:root`, kein Symlink | der Datenbereich der Agenten (Nachtrag 15.12.2026, „Eigener Ordner des Agenten“): **außerhalb** von `/var/lib/werkbank`, weil der Einschluss `/var/lib/werkbank` schützt; bei Abweichung endet `postinst` mit dem Code 31. `purge` entfernt ihn (ein Symlink an der Stelle geht selbst, nie sein Ziel). Herkunft: Auftrag des decision 2026-12-15; Vertrag `dienst`, „Nachtrag 15.12.2026: Eigener Ordner des Agenten“ | `postinst` |
+| `/var/lib/werkbank-agenten/<nutzer>/` | 0700 (Eigentümer und Gruppe der Nutzer, kein Symlink) | der Ordner der Agenten dieses Nutzers (`lauf.agenten` in `kern.json`); der Kern-Dienst legt darin je Agent einen leeren Arbeitsordner `<name>` (0700) an; bei Abweichung endet `postinst` mit dem Code 31 | `postinst` |
+| `/var/lib/werkbank-agenten/<nutzer>/<name>/` | 0700 | der Arbeitsordner eines Agenten (der Klon von „Lauf starten“); **nie im Paket**; `postinst` legt sie nie an und fasst sie nie an, ein Update lässt sie byte-gleich; `purge` entfernt sie mit dem Datenbereich | Kern-Dienst (leerer Ordner), „Lauf starten“ (Inhalt); der Kern-Dienst entfernt sie beim Löschen des Gesprächs |
 | `/var/lib/werkbank/<nutzer>/sitzungen/<sitzung>.zielliste.json` | 0600 | die Zielliste des Modellwegs der Sitzung; bleibt nach der Sitzung liegen, damit der Läufer `werkbank-modellweg suche --zielliste` aufrufen kann; **nie im Paket** | „Lauf starten“, je Cloud-Sitzung |
 
 **Im Heim, angelegt nicht vom Paket (Nachtrag Halter):**
@@ -453,6 +470,7 @@ Die Einheiten laufen unter der Kennung des Nutzers. Der Prüfbefehl liest ihren 
 | `kern.json` | `socket` | `{"ordner": "<run>/werkbank", "name": "dienst.sock"}` | der Ordner, den `RuntimeDirectory` anlegt (0700); der Pfad hat bei der größten uid 41 Byte (Grenze 100) |
 | | `betrachter` | `{"person": "<nutzer>", "raum": "werkbank", "ansicht": "browser"}` | Pflichtfeld des Dienstes (DI1); der Betrachter ist die Brücke des Nutzers |
 | | `deflate` | `true` | die Brücke sendet den Wert des Dienstes als `X-Deflate`; beide Dateien tragen denselben |
+| | `lokal` | `{"kanal": "fenster"}` | der lokale Weg des App-Fensters (Vertrag `dienst`, DI-L11): der Socket `<run>/werkbank/fenster.sock` neben `dienst.sock`, bei der größten uid 42 Byte (Grenze 100); fester Wert, kein Admin-Feld, bei jeder Installation neu geschrieben. Herkunft: Entscheid des Orchestrators, 16.12.2026. Referenz `dienstkonfig`, Prüfung in `pruefen.py` (Form des Kanals, nicht gleich `socket.name`, Länge), Tests in `test_bau.py` (Klasse `DienstJson`) |
 | | `lauf.programm` | `/usr/lib/werkbank/werkbank-lauf` | Vorgabe |
 | | `lauf.einstellungen` | `/var/lib/werkbank/<nutzer>/einstellungen.json` | der Ort, den `postinst` Schritt 2 anlegt (Vertrag 2) |
 | | `lauf.env` | `{"TERM": "xterm-256color"}` | Vertrag 1, „Aufruf Lauf starten“: Die Umgebung des Dienstes ist leer bis auf `TERM`, alles Weitere setzt `werkbank-lauf` selbst (es liest nur sein eigenes `TERM`); kein Geheimnis, nie `SSL_CERT_FILE`, `SSL_CERT_DIR` oder `OPENSSL_CONF` (Stufe 0 von `lauf` endet sonst mit 78) |
@@ -461,6 +479,7 @@ Die Einheiten laufen unter der Kennung des Nutzers. Der Prüfbefehl liest ihren 
 | | `lauf.laufzeit` | `/var/lib/werkbank/l/<uid>` (genau `laufzeit` aus `lauf.json` desselben Nutzers) | optionaler Schlüssel, Regeln wie `lauf.sitzungen` (absoluter Pfad, 1 bis 4096 Byte, kein NUL). Der Kern gibt eine Sitzungsnummer `n` nur frei, wenn keiner dieser Einträge besteht (`lstat`, nur `ENOENT` gibt frei): `<lauf.sitzungen>/s-<n>`, `<lauf.laufzeit>/s-<n>`, `<lauf.ziellisten>/s-<n>.zielliste.json`, `<lauf.marker_ordner>/s-<n>.suche.json` und `s-<n>.modellweg.json`; er legt dort nichts an und entfernt nichts. Gilt wie `lauf.ziellisten` erst mit dem Kern-Schritt |
 | | `lauf.bestand` | `/var/lib/werkbank/<nutzer>/dienst/bestand.json` (der Zustandsordner des Nutzers plus `/dienst/bestand.json`, nach dem Namen wie `lauf.einstellungen`; nicht nach der uid) | optionaler Schlüssel, ein absoluter Pfad (1 bis 4096 Byte, kein NUL; sonst Exitcode 2 des Kerns). Die Datei der Sitzungsliste des Dienstes; ihren Ordner `dienst` legt und prüft `postinst` (Eigentümer der Nutzer, Modus 0700, kein Verweis; bei Abweichung Code 29), die Datei legt nur der Dienst an. Ist der Ordner nicht so, startet der Dienst mit Exit 3. Fall `dienstkonfig-bestand-folgt-dem-nutzernamen`. Herkunft: Projektentscheid, 27.11.2026; Vertrag `dienst` DI-L5 |
 | | `lauf.gespraeche` | `/var/lib/werkbank/<nutzer>/gespraeche` (der Zustandsordner des Nutzers plus `/gespraeche`, nach dem Namen wie `lauf.einstellungen` und `lauf.ziellisten`; nicht nach der uid; genau `gespraeche` aus `lauf.json` desselben Nutzers) | optionaler Schlüssel, ein absoluter Pfad (1 bis 4096 Byte, kein NUL; sonst Exitcode 2 des Kerns). Der Ordner der Gespräche; der Kern zählt `<lauf.gespraeche>/s-<n>` als belegt (Vertrag `dienst`, DI12 Punkt 15, `lstat`, nur `ENOENT` gibt frei) und entfernt dort nur beim Löschen der Sitzung. Den Ordner legt und prüft `postinst` (Eigentümer der Nutzer, Modus 0700, kein Verweis; bei Abweichung Code 30), die Einträge darin legt nur „Lauf starten“ an. Gilt wie `lauf.bestand` erst mit dem Dienstteil. Fall `dienstkonfig-gespraeche-folgt-dem-nutzernamen`. Herkunft: Projektentscheid, 27.11.2026; Vertrag `start`, Fassung 2 |
+| | `lauf.agenten` | `/var/lib/werkbank-agenten/<nutzer>` (nach dem Namen wie `lauf.gespraeche`; nicht nach der uid; **außerhalb** von `/var/lib/werkbank`) | optionaler Schlüssel, ein absoluter Pfad (1 bis 4096 Byte, kein NUL; sonst Exitcode 2 des Kerns). Der Ordner der Agenten: Der Kern legt für einen Start in einem Repo der Person darunter `<name>` an (leer, 0700) und setzt ihn als `arbeitsordner` der Startdatei (Vertrag `dienst`, „Nachtrag 15.12.2026: Eigener Ordner des Agenten“). Den Ordner legt und prüft `postinst` (Eigentümer der Nutzer, Modus 0700, kein Verweis; `/var/lib/werkbank-agenten` selbst `root:root` 0755; bei Abweichung Code 31). Ohne den Schlüssel lehnt der Kern jeden Start in einem Repo mit `git_agentenordner` ab. Fall `dienstkonfig-agenten-folgt-dem-nutzernamen`. Herkunft: Auftrag des decision 2026-12-15 |
 | | `lauf.einschluss_probelauf` | das Datum des grünen Probelaufs in Schritt 3, `YYYY-MM-DD` in UTC (`date -u +%Y-%m-%d`); fehlt ohne Probelauf (Gerüst ohne Starter) | optionaler Schlüssel des Schutzstands. Scheitert der Probelauf, endet die Installation wie bisher mit Code 16 vor Schritt 3a, und `kern.json` bleibt in der Form von Schritt 2b ohne die drei Schlüssel. Ein Datum in anderer Form gibt keinen Schlüssel. Fälle `dienstkonfig-schutz-*`. Herkunft: Entscheid des Orchestrators, 27.11.2026 |
 | | `lauf.halter_eingerichtet` | das Datum (`YYYY-MM-DD`, UTC), an dem Schritt 2c `halter.json` geschrieben hat, wenn `wb-halter.service` im Paket liegt (`/usr/lib/systemd/user/wb-halter.service`); fehlt ohne `halter.json` (kein sudo-Nutzer, kein Erststart-Profil, ein Fehler beim Schreiben) oder ohne die Einheit | optionaler Schlüssel des Schutzstands: der eingerichtete Stand bei der Installation, nicht „läuft jetzt“; der Dienst prüft keinen Socket. Herkunft: Entscheid des Orchestrators, 27.11.2026 |
 | | `lauf.firmendatei` | `/etc/werkbank/vorgabe.json` (fester absoluter Pfad), wenn die Datei nach Schritt 2d als gewöhnliche Datei (kein Verweis) besteht; sonst fehlt der Schlüssel | optionaler Schlüssel des Schutzstands: die Vorgabe der Firma für die Netzziele, aus der der Dienst die Zahl der Herkunft `firma` zählt. Nicht `lauf.firmenvorgabe` (die Datei des Schreibhelfers unter `/etc/werkbank/vorgabe/`). Herkunft: Entscheid des Orchestrators, 27.11.2026 |
@@ -767,6 +786,9 @@ Jeder Schritt ist wiederholbar und bricht die Installation nicht ab. Eine Instal
 | 19 | **kein Abbruch** (Projektentscheid): ein Programmordner eines Harness (Schritt 2a) berührt den Anmeldespeicher oder enthält ein Geheimnissegment nach der Regel des Einschlusses; `postinst` endet mit **Exit 0**, trägt dieses Harness nicht ein und schreibt die Journalzeile `werkbank: Programmordner abgelehnt, Code 19, Harness <name>` (ohne Pfad, ohne Inhalt) und die Meldung `werkbank: ein Programmordner des Harness <name> …; das Harness ist nicht eingetragen (Code 19)` | `werkbank:` |
 | 29 | `/var/lib/werkbank/<nutzer>/dienst` hat fremden Eigentümer oder falschen Modus oder ist ein Symlink oder kein Ordner (Schritt 2, Ende); nichts wird geändert. Herkunft: Projektentscheid, 27.11.2026; Vertrag `dienst` DI-L5 | `werkbank-einschluss:` |
 | 30 | `/var/lib/werkbank/<nutzer>/gespraeche` hat fremden Eigentümer oder falschen Modus oder ist ein Symlink oder kein Ordner (Schritt 2, Ende); nichts wird geändert. Herkunft: Projektentscheid, 27.11.2026; Vertrag `start`, Fassung 2 | `werkbank-einschluss:` |
+| 31 | `/var/lib/werkbank-agenten` ist ein Symlink oder hat nicht `root:root` mit Modus 0755, oder `/var/lib/werkbank-agenten/<nutzer>` hat fremden Eigentümer oder falschen Modus oder ist ein Symlink oder kein Ordner (Schritt 2, Ende, dritter Teil); nichts wird geändert. Herkunft: Auftrag des decision 2026-12-15; Vertrag `dienst`, „Nachtrag 15.12.2026: Eigener Ordner des Agenten“ | `werkbank-einschluss:` |
+
+**Schritt 2, dritter Teil: der Ordner der Agenten (Auftrag des decision 2026-12-15).** Nach dem Ordner der Gespräche legt `postinst` `/var/lib/werkbank-agenten` (`root:root`, 0755) und `/var/lib/werkbank-agenten/<nutzer>` (der Nutzer, 0700) mit denselben Prüfungen wie bei den Ordnern von Schritt 1a an (Block `agentenordner`, fester Code 31: Eigentümer, Modus, Symlink, kein Ordner; nichts wird geändert, kein Symlink wird verfolgt). Er schreibt `lauf.agenten` in `kern.json` (Tabelle oben) und fasst nie einen Eintrag darin an; `purge` entfernt `/var/lib/werkbank-agenten` nach `/var/lib/werkbank` (Block `agenten` in `postrm`, ein Symlink geht selbst). Unter Windows gibt es nichts davon. Fälle: `dienstkonfig-agenten-folgt-dem-nutzernamen` (sichtbar) und die Klasse `Agentenordner` in `rust/paket/test_bau.py` (Ordner, Modi, Eigentümer, Gegenprobe ohne den Schritt, Aufruf an der richtigen Stelle, `purge`).
 
 Ohne aktive Sperre gelten 11 und 16 (der Probelauf muss auch ohne Profil gelingen), 12 bis 15 entfallen. Code 0 bei sauberem Lauf und beim erneuten Lauf (`upgrade`). Fehlt der Starter (nur im Gerüstbau), lädt `postinst` das Profil und überspringt den Probelauf; der Prüfbefehl meldet die fehlende Datei.
 
@@ -847,6 +869,7 @@ scheitert, genannt, rc 0“ (`neustart-gescheitert-start-scheitert`) und die Not
 | `schluessel` | `lokal`: `…/modellweg.schluessel`, `copilot`: `…/copilot.schluessel` | die Route nennt ihren Schlüssel in der Einstellungsdatei (`schluessel`: `copilot` für die Cloud-Route, `lokal` für die lokale); die Dateien nennt der Paketvertrag. **Nachtrag Halter:** Der Eintrag `copilot` bleibt in diesem Zug unverändert, weil `werkbank-lauf` (Vertrag 1) und der Modellweg (Vertrag 8) ihn heute lesen; an diesem Ort liegt nach dem Nachtrag kein Token mehr. Er entfällt mit dem Zug, der den Modellweg auf den Halterweg stellt (OPEN 28); bis dahin findet die Cloud-Route kein Token und scheitert sichtbar |
 | `laufzeit` | `/var/lib/werkbank/l/<uid>`, 0700, Eigentümer der Nutzer, von `postinst` angelegt | Der längste Socketpfad ist `laufzeit` + `/` + Sitzungskennung (höchstens 64 Byte) + `/modell.sock` (11 Byte). Mit der größten uid (10 Stellen) sind das 30 + 1 + 64 + 12 = 107 Byte, die Grenze von `lauf` (`SOCKET_MAX` 107; `sun_path` 108 mit dem Nullbyte). Die Länge hängt nur an der uid, nie am Nutzernamen (32 Zeichen wären zu lang); `/run` fiele nach dem Neustart weg |
 | `ca_zulassung` | `offen` (Vorgabe, fail closed). Er ändert sich nur durch einen ausdrücklichen Schritt eines Admins mit root: die wartende Antwort der Frage von `dpkg-reconfigure` oder der Befehl `werkbank-ca-zulassung` (Abschnitt „Zulassung der CA“). Ohne diesen Schritt bleibt der Wert der Datei, auch einer, den ein Admin von Hand eingetragen hat; ein anderer früherer Wert als `zugelassen`, `offen` oder `abgelehnt` wird nie übernommen | Die Antwort der Organisation auf die lokale CA (Vertrag 8, Abschnitt 12) liegt nicht vor; `offen` ist fail closed: die Cloud-Route startet nicht (der Modellweg endet mit `mw.ca_nicht_zugelassen`), die lokale Route ist nicht betroffen. Der Läufer liest die Datei bei jedem Start einer Sitzung (`rust/crates/lauf/src/ablauf.rs:145`): Ein neuer Wert gilt für die nächste Sitzung, ohne Neustart des Dienstes |
+| `ausfuhrtor` | `{"hookordner": "/var/lib/werkbank/ausfuhrtor/<uid>"}`, immer, als letztes Feld (Nachtrag 16.12.2026, Abschnitt „Hookordner des Ausfuhrtors“) | `lauf` legt mit dem Schlüssel den Agenten in einen eigenen Git-Ordner statt in das Repo der Person. Der Wert kommt jedes Mal aus `postinst`, nie aus der alten Datei, auch wenn der Hookordner nicht angelegt werden konnte: Dann endet ein Start in einem Repo mit 69 statt ohne Tor zu laufen (fail closed). |
 | `harness`, `programmordner`, `path` | je gefundenem Harness (`copilot`, `pi`, `opencode`) ein Eintrag, in dieser Reihenfolge; sonst fehlt er und `lauf` endet mit seinem festen Code | siehe unten |
 
 **opencode nur in der festen Fassung (Entscheid des Orchestrators, 27.11.2026).** `lk_suche opencode` sucht `opencode` an denselben Orten wie die anderen Harness. Eingetragen wird der echte Pfad nur, wenn seine sha256 gleich der festen Summe ist, die zur CPU passt. Es gibt zwei feste Summen, beide vom Hersteller: `LK_OPENCODE_SHA256` für eine CPU mit dem Merkmal `avx2` (das Programm `package/bin/opencode` von npm `opencode-linux-x64@1.19.5`) und `LK_OPENCODE_BASELINE_SHA256` für eine CPU ohne `avx2` (dieselbe Datei von npm `opencode-linux-x64-baseline@1.19.5`). Das `postinstall` von `opencode-ai@1.19.5` verlinkt die gewählte Datei als `bin/opencode.exe` (gemessen in einer Wegwerf-VM, harter Link). **Gemessen am 27.11.2026:** In 1.19.5 sind beide Dateien Byte für Byte gleich (je 214386864 Byte, `cmp` ohne Unterschied), darum sind auch die zwei Summen gleich, `7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c`. Die Tarballs unterscheiden sich nur in `package.json` (Name): `opencode-linux-x64-1.19.5.tgz` hat sha256 `2d7cfc303decc6cbbcdb22ff1be258b03ce2b5eae57583545afc8f12c01dd5e0`, `opencode-linux-x64-baseline-1.19.5.tgz` hat `2249989386aab6b4055d0e8b79fa09874e715c3b15805728543211514b872d88` (Quelle: Registry von npm, Prüfsumme `integrity` stimmt). Die Wahl nach der CPU ändert darum heute nichts am Ergebnis; sie bleibt, weil eine spätere Fassung abweichen kann. Ob die Datei auf einer CPU ohne `avx2` läuft, ist nicht gemessen.
@@ -930,12 +953,17 @@ ein Rechteaufstieg, und die Prüfung ist nur eine Warnung. Die Fassung kommt aus
    Zusatz ab dem ersten Zeichen, das weder Ziffer noch Punkt ist (`22.22.1+dfsg-1ubuntu2` ergibt `22.22.1`).
 
 Ergibt keine Quelle eine Fassung, schreibt `postinst` die Zeile „nicht ermittelt“ ohne Warnung. Verglichen wird als Zahl (`26.9.0` liegt unter
-`26.15.0`). Die verlässliche Prüfung soll der Start von pi machen, der ohnehin als Nutzer mit dieser Node läuft (OPEN 58). Die Node von copilot prüft
+`26.15.0`). Die zweite Prüfung macht der Start von pi, der ohnehin als Nutzer mit dieser Node läuft (OPEN 58, geschlossen; Absatz „Start von pi“).
+alt: „Die verlässliche Prüfung soll der Start von pi machen, der ohnehin als Nutzer mit dieser Node läuft (OPEN 58).“ Die Node von copilot prüft
 `postinst` nicht (PG-2; die Suche schreibt einem eigenständigen copilot sonst eine fremde Node zu).
 
-**Start von pi (offen, OPEN 58, Empfänger `lauf`).** Vorgesehen: Der Start von pi liest dieselbe Datei in derselben Form und warnt im
+**Start von pi (gebaut, OPEN 58 geschlossen am 15.12.2026; Empfänger `lauf`).** Der Start von pi liest dieselbe Datei in derselben Form und
+schreibt höchstens eine Zeile auf stderr, nach der Zeile `lauf.harness`: `crates/lauf/src/ablauf.rs` (Aufruf von `node_mindest::hinweis`,
+nur unter Linux) und `crates/lauf/src/node_mindest.rs` (nur für `pi`, nur wenn auf dem `PATH` des Harness eine Node liegt; Warnung, kein
+Tor). Eine zweite Liste gibt es nicht. Gelesen am Code; dieser Zweig hat den Lauf nicht wiederholt. Die Fälle des Moduls stehen in dessen
+Tests. alt: „**Start von pi (offen, OPEN 58, Empfänger `lauf`).** Vorgesehen: Der Start von pi liest dieselbe Datei in derselben Form und warnt im
 Lauf-Log; die Stelle beschreibt der Vertrag des Laufs. Eine zweite Liste gibt es nicht. Heute liest der Start von pi die Datei nicht; es
-warnt nur `postinst`.
+warnt nur `postinst`.“
 
 Fälle `nodemindest-*` (Form `nodemindest`, Referenz `referenz.node_mindest_zeilen` mit `referenz.node_fassung`; die erwarteten Zeilen
 ausgeschrieben in `bau-faelle.py`): darunter, gleich, darüber, unbekannte Linie, Datei fehlt, leer, sieben kaputte Formen und eine kaputte
@@ -1095,6 +1123,12 @@ Die Außentests AL-5 und AL-6 erzeugen die Listen auf einer echten VM (Dateilist
 
 Pflichtfelder: `Package`, `Version`, `Architecture`, `Depends`, `Description`. `Package` ist `werkbank`, `Architecture` ist `amd64`, `Version` gleicht der Version des Manifests; beim Gerüstbau (`--geruest`) lautet sie `<Version des Manifests>~geruest` (Fälle `steuerdatei-*geruest*`). `Depends` nennt mindestens `python3`, `bubblewrap`, `apparmor`, `ca-certificates`, `systemd` und `libssl3t64` (mit oder ohne Versionsangabe, auch mit Alternative) und dazu die Bibliotheken aus `dpkg-shlibdeps`. `libssl3t64` ist gemessen: In der Ubuntu-26.04.1-VM bindet `werkbank-modellweg` die Bibliotheken `libssl.so.3` und `libcrypto.so.3`, und `dpkg -S` nennt beide im Paket `libssl3t64` (Ergebnis). `dpkg-shlibdeps` trägt es selbst ein; die feste Liste macht es zur Pflicht, damit ein Bau ohne diese Zeile nie entsteht. Der Name ist genau: `libssl3` ist eine andere Zeile. Dazu trägt der Bau `debconf` ein (das Paket stellt eine Frage, und `postinst`, `config` und `postrm` laden den `confmodule`); die Referenz verlangt es nicht, der Test des Baus (`test_bau.py`) prüft es. Jede Abhängigkeit steht in Ubuntu `main`. Seit dem Zug zu OPEN 30 i (Entscheid des Orchestrators, 04.12.2026) schreibt der Bau in jedem Schritt `Pre-Depends: adduser` vor `Depends`: `preinst` ruft `adduser` vor dem Entpacken, in jedem Schritt für das Konto `werkbank-vorgabe` (Teil A3) und in Schritt II für `wb-halter` und die Rollengruppen (Teil A2, OPEN 30 d). Die Referenz verlangt das Feld nicht; `test_bau.py` prüft es (`test_adduser_is_a_pre_dependency`).
 
+**Abhängigkeit `git` (Nachtrag 16.12.2026, Entscheid des Orchestrators).** Der Bau trägt `git (>= 1:2.45)` in `Depends` ein (`bau.py`,
+`GIT_ABHAENGIGKEIT`). Grund: „Lauf starten“ und der Hook rufen `/usr/bin/git`; ohne git endet jeder Start in einem Repo mit 69
+`lauf.git_fassung`. Das Paket `git` von Debian und Ubuntu trägt die Epoche 1. Die Regel „nicht 2.54“ kann `Depends` nicht ausdrücken; sie
+bleibt in `lauf`. Steht git nicht genau einmal in genau dieser Form in `Depends`, endet der Bau mit `paket.steuer_abhaengigkeit`
+(`bau.py`, `git_abhaengigkeit_da`). Die Referenz verlangt git noch nicht; `test_bau.py` prüft es (Klasse `Ausfuhrtor`).
+
 | Stufe | Code | Verletzung | Grund (fest) |
 |---|---|---|---|
 | 1 | `paket.steuer_form` | Zeichen außerhalb ASCII oder Steuerzeichen, letzte Zeile ohne LF, Feld ohne Doppelpunkt, doppeltes Feld, Fortsetzungszeile ohne Feld | `Steuerdatei hat falsche Form` |
@@ -1198,7 +1232,7 @@ Datei `/usr/lib/systemd/system/wb-halter.service` (`daten`, root, 0644, Quelle `
 - `UMask=0077`, `Restart=on-failure`, `RestartPreventExitStatus=5 64 74 78`, `[Install] WantedBy=multi-user.target`.
 - Härtung, weil der Halter nichts startet: `NoNewPrivileges=yes`, `ProtectHome=yes`, `ProtectSystem=strict`, `PrivateTmp=yes`, `CapabilityBoundingSet=` (leer), `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`. Der Halter braucht Netz für seine Ziele. `ProtectHome=yes` sperrt das Heim der Person; den Umzug macht darum `postinst`, nie der Halter.
 - Keine Zeile `Environment`, `EnvironmentFile` oder `PassEnvironment`, keine Socket-Einheit (Teil A gilt).
-- **Socket je Rolle (Annahme A2-2, Zug 3):** Ordner `/run/wb-halter/` (`root:root`, 0755) und je Rolle `/run/wb-halter/<rolle>/` mit `wb-halter:wb-<rolle>` und **2750** (setgid am Ordner). Der Halter legt das Socket mit **0660** an; es erbt die Gruppe `wb-<rolle>` vom Ordner (Entscheid des Orchestrators, 04.12.2026, Form V2; gemessen in L-2). alt: „mit `wb-halter:wb-<rolle>` und 0750“. Mit 0750 und einem Socket 0660 gehört das Socket der Gruppe `wb-halter`, und auch das echte Rollenprogramm erhält `EACCES` (gemessen in L-2). Die Form V1 (Ordner 0750, Socket 0666) ist verworfen: Dann hinge der Schutz an einer einzigen Stelle. Der Halter prüft beim Start Besitzer, Gruppe und Modus jedes Rollenordners (`wb-halter:wb-<rolle>`, 2750) und nach `bind` das Socket (0660, Gruppe `wb-<rolle>`). Jede Abweichung ist ein fester Fehlercode, und der Halter startet nicht. Den Code und die Fälle dazu legt Zug 3 im Halter-Vertrag fest (OPEN 30 j). Sie legt `systemd-tmpfiles` an (`/usr/lib/tmpfiles.d/wb-halter.conf`, root, 0644), nicht `RuntimeDirectory`. Grund: `RuntimeDirectory` gehört nur dem Dienstnutzer, und der Halter darf die Gruppe nicht selbst setzen, weil er keine Rollengruppe hält. Die Form der Sockets legt Zug 3 fest (Halter 2.3 Fassung 2).
+- **Socket je Rolle (Annahme A2-2, Zug 3):** Ordner `/run/wb-halter/` (`root:root`, 0755) und je Rolle `/run/wb-halter/<rolle>/` mit `wb-halter:wb-<rolle>` und **2710** (setgid am Ordner; die Rolle darf den Ordner nur durchqueren, nicht lesen; Nachtrag 17.12.2026, Entscheid des Orchestrators, 17.12.2026, eine Form mit `peerkanal` Fassung 2; alt: „und **2750**“). Der Halter legt das Socket mit **0660** an; es erbt die Gruppe `wb-<rolle>` vom Ordner (Entscheid des Orchestrators, 04.12.2026, Form V2; gemessen in L-2). alt: „mit `wb-halter:wb-<rolle>` und 0750“. Mit 0750 und einem Socket 0660 gehört das Socket der Gruppe `wb-halter`, und auch das echte Rollenprogramm erhält `EACCES` (gemessen in L-2). Die Form V1 (Ordner 0750, Socket 0666) ist verworfen: Dann hinge der Schutz an einer einzigen Stelle. Der Halter prüft beim Start Besitzer, Gruppe und Modus jedes Rollenordners (`wb-halter:wb-<rolle>`, 2710; alt: 2750) und nach `bind` das Socket (0660, Gruppe `wb-<rolle>`). Jede Abweichung ist ein fester Fehlercode, und der Halter startet nicht. Den Code und die Fälle dazu legt Zug 3 im Halter-Vertrag fest (OPEN 30 j). Sie legt `systemd-tmpfiles` an (`/usr/lib/tmpfiles.d/wb-halter.conf`, root, 0644), nicht `RuntimeDirectory`. Grund: `RuntimeDirectory` gehört nur dem Dienstnutzer, und der Halter darf die Gruppe nicht selbst setzen, weil er keine Rollengruppe hält. Die Form der Sockets legt Zug 3 fest (Halter 2.3 Fassung 2).
 
 `postinst` (`configure`) ruft in Schritt 4 `systemctl enable --now wb-halter.service` statt `systemctl --global enable … wb-halter.service`. Die Notiz der Neustarts (Schritt 4b) führt nur Kern und Brücke; der Halter startet nach dem Umzug (unten). `werkbank-pruefen` liest die Einheit des Halters ohne `--user` (Folge im Prüfbefehl, OPEN 30 e).
 
@@ -1547,6 +1581,9 @@ außerhalb des Repositorys.
   0660 scheitert auch das echte Rollenprogramm, weil das Socket der Gruppe `wb-halter` gehört. Mit Ordner 2750 und Socket 0660
   (Gruppe geerbt) gelingt die eigene Rolle, und eine fremde Rolle erhält `EACCES`. Nach einem Neustart legt
   `systemd-tmpfiles-setup.service` die Ordner mit 2750 an, ohne weiteren Aufruf. Pflichtfall in der VM: dieser Neustartfall.
+  Nachtrag 17.12.2026: Die Form ist jetzt Ordner 2710 (oben, A2-2). Die Messung L-2 lief mit 2750; für 2710 ist sie unter
+  Linux im Test `messung_setgid_gibt_dem_socket_die_gruppe_des_ordners` von `peerkanal` wiederholt (setgid gibt dem Socket
+  die Gruppe des Ordners). Der Neustartfall mit 2710 ist nicht gemessen; er bleibt Pflichtfall in der VM.
 - **L-3 (A2-5): hält.** Ohne `NoNewPrivs` greift das setgid-Bit (`Gid: <person> <rolle> <rolle> <rolle>`, `AT_SECURE` 1), in
   einer System-Einheit wie im Benutzer-Manager. Unter `NoNewPrivileges=yes` greift es nicht, und das vererbt sich auf Kinder.
   Grenze: gemessen mit `systemd-run`-Einheiten derselben Eigenschaft, nicht mit `werkbank-kern.service` und
@@ -1766,7 +1803,7 @@ Quelle ist die Liste der bekannten Grenzen im Plan des Pilots; kommt dort eine Z
 |---|---|---|
 | PG-1 | Sperrliste, Identitäten und verbotene Trailer sind im Pilot für jedes Konto lesbar; die Trennung kommt mit dem Freigabe-Anker. | Der Freigabe-Anker prüft diese Listen in einem eigenen Dienst; Agenten bekommen dann nur das Urteil, nie die Werte. |
 | PG-2 | copilot läuft auf der Laufzeit seines Herstellers (Nachtrag 10.12.2026, Entscheid des Orchestrators). Das Paket liefert sie nicht, prüft ihre Fassung nicht und hebt sie nicht an; Sicherheitsupdates kommen mit den Updates von copilot. | Nichts im Pilot; die Firma hält copilot aktuell. |
-| PG-3 | pi läuft unter Linux auf der Node der Firma (Nachtrag 10.12.2026, Entscheid des Orchestrators; Z3: das Paket liefert keine Node). Liegt sie unter der Mindestfassung ihrer Linie, warnt `postinst` (der Start von pi erst mit OPEN 58); es sperrt nicht (Abschnitt „Mindestfassung von Node“). | Die Firma spielt die Sicherheitsupdates von Node ein; ein Update des Pakets hebt die Mindestfassungen an. |
+| PG-3 | pi läuft unter Linux auf der Node der Firma (Nachtrag 10.12.2026, Entscheid des Orchestrators; Z3: das Paket liefert keine Node). Liegt sie unter der Mindestfassung ihrer Linie, warnen `postinst` und der Start von pi (alt: „warnt `postinst` (der Start von pi erst mit OPEN 58)“); es sperrt nicht (Abschnitt „Mindestfassung von Node“). | Die Firma spielt die Sicherheitsupdates von Node ein; ein Update des Pakets hebt die Mindestfassungen an. |
 
 ### Ebene `firma` (Nachtrag; Entscheid des Orchestrators, 03.12.2026)
 
@@ -2141,7 +2178,7 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 - **Liste:** geschützt (das Flag `P`, nichts von oben), Besitzer `BA`; in dieser Reihenfolge `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<SID der Person>)(A;OICI;0x1301bf;;;<Dienst-SID>)` (Entscheid des Orchestrators, 05.12.2026: der vierte Eintrag gehört dem Dienst `NT SERVICE\wb-modellweg`; `<Dienst-SID>` ist seine feste SID `S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873` (aus dem Namen des Dienstes abgeleitet, kein Konto und nicht `LocalSystem`; die Liste als Text: `O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<SID der Person>)(A;OICI;0x1301bf;;;S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873)`, in `winsys` `protokoll_sddl`); Besitzer bleibt `BA`; die Maske `0x1301bf` gilt für Person und Dienst. Die Liste wird nur in `winsys` gebaut und geprüft; `wb` trägt keinen eigenen SDDL-Text). alt: „drei Einträge, `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<SID der Person>)`“. Die Maske `0x1301bf` ist „ändern“ ohne `WRITE_DAC` (`0x40000`) und ohne `WRITE_OWNER` (`0x80000`); sie enthält auch nicht `FILE_DELETE_CHILD` (`0x40`), wohl aber `DELETE` (`0x10000`). Hergeleitet, nicht gemessen: Mit `DELETE` auf einer Datei und auf dem Ordner kann die Person eine Protokolldatei löschen, die sie selbst schreibt, oder den leeren Ordner. Die Kette erkennt das über ihren Anker (Vertrag 5: eine fehlende oder gekürzte Datei bricht die Kette); verhindert wird es hier nicht. Wer es verhindern will, nimmt `DELETE` aus der Maske und schreibt die Zeilen mit `FILE_APPEND_DATA`; das ändert die Maske und gehört zu einer neuen Entscheidung.
 - **Konto des Dienstes (hergeleitet, nicht gemessen):** Teil B nennt nur die Dienste `wb-halter` und `wb-plattform`; `wb-dienst.exe` hat dort kein Konto und steht als `programm` in der Positivliste. Er läuft also unter der Person, die ihn startet. Das ist das Konto, dem die Maske `0x1301bf` gehört.
 - **Anlegen:** `wb laufordner anlegen <konto>` legt den Ordner im selben erhöhten Lauf an, nach dem Laufordner der Person (Abschnitt „Laufordner einer Person“, Schritt 5b): ohne ein zweites Konto, ohne Eingabe, mit dem Mechanismus des Laufordners (Besitzer `BA`, der Deskriptor geht an die Anlage selbst, die Liste wird am offenen Griff zurückgelesen, nie überschrieben). Der Ordner `protokoll\` darüber legt `--einrichten` wie `lauf\` an, mit der Liste `LAUF_SDDL` (die Nutzer durchqueren ihn nur), auch bei einem Update ohne `--erst`, wenn er fehlt (`plattform`, Teil `Protokoll`). alt: „legt die MSI wie `lauf\` an (`--einrichten --erst`; offen)“. Fehlt `protokoll\` oder weicht die zurückgelesene Liste ab, endet der Befehl mit `wb.protokollordner` (69) und lässt nichts stehen, was die Liste verfehlt.
-- **Wer schreibt die Startdatei:** Der Paketvertrag legt keine Startdatei des Dienstes unter Windows fest (kein Gegenstück zu `kern.json`; die Positivliste liefert nur `bin\wb-dienst.exe`). Der Schlüssel steht darum nur im Prüfpaket des Dienstes (`rust/spec/dienst/windows/paket.py`: der Platzhalter `@protokoll`, Pfad in der Form der Startdatei; der Prüfclient legt seinen Ordner im Wegwerf-Ordner mit der Liste Person und `SYSTEM` an) und in diesem Abschnitt. Sobald das Windows-Paket eine Startdatei schreibt, muss sie `lauf.protokoll` mit dem Pfad dieses Ordners für die Person tragen.
+- **Wer schreibt die Startdatei (Entscheid des Orchestrators, 16.12.2026):** `wb laufordner anlegen` schreibt sie je Person als vierte Datei `%ProgramData%\agent-workbench\lauf\<SID>\kern.json` (Abschnitt „Laufordner einer Person“, Schritt 6f). Sie trägt `lauf.protokoll` mit dem Pfad dieses Ordners für die Person. alt: „Der Paketvertrag legt keine Startdatei des Dienstes unter Windows fest (kein Gegenstück zu `kern.json`; die Positivliste liefert nur `bin\wb-dienst.exe`). Der Schlüssel steht darum nur im Prüfpaket des Dienstes (`rust/spec/dienst/windows/paket.py`: der Platzhalter `@protokoll`, Pfad in der Form der Startdatei; der Prüfclient legt seinen Ordner im Wegwerf-Ordner mit der Liste Person und `SYSTEM` an) und in diesem Abschnitt. Sobald das Windows-Paket eine Startdatei schreibt, muss sie `lauf.protokoll` mit dem Pfad dieses Ordners für die Person tragen.“
 - **Folge für die Reihenfolge:** Wie unter Linux lehnt ein Dienst ohne das Feld `protokoll` eine Startdatei mit dem Schlüssel ab; das Windows-Paket darf ihn erst schreiben, wenn der Dienst im Paket das Feld `protokoll` kennt (Vertrag `dienst`, DI-P3).
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
@@ -2150,6 +2187,22 @@ Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter`, `wb-plattform`, `wb-
 `wb-modellweg`; älter: ohne `wb-stelle`) unter ihren virtuellen Konten und den Admin-Helfer `wb-helfer` als einzigen Dienst unter LocalSystem (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; alt: nur `wb-halter` und `wb-plattform`); sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
+
+**Nachtrag Teil C2 (04.12.2026, Entwurf; A144, A146, A147, A149).** Das pkg für Schritt II beschreibt `macos/README.md` (Teil C2) mit
+Positivliste der Nutzlast, Paketinfo, Dienstkonto `_wbhalter` und Gruppe `_wbnutzer` (`preinstall`), `postinstall`, Gatekeeper mit
+Fundstellen, Hintergrundobjekten, Entfernen und eigenen Fällen `macos-*`. Diese Sätze von Teil C gelten danach nicht mehr:
+alt (Entscheidung 5): „Der Schlüssel geht in den Schlüsselbund, nicht in eine Datei.“ neu: kein Schlüsselbund; der Schlüssel geht über den
+Socket an den Halter (Teil C2, Entscheidung 7).
+alt (Der Warndialog): „Zweitens per Doppelklick: die Warnung schließen, die Systemeinstellungen öffnen, „Datenschutz & Sicherheit“ wählen,
+unten bei der Meldung zum Paket „Trotzdem öffnen“ wählen und das Administratorkennwort eingeben.“ neu: Der Doppelklick ist kein Weg der
+Anleitung; er öffnete den Installer unter macOS 26.5 nicht (gemessen 29.10.2026). Der Text der Anleitung steht in Teil C2, „Gatekeeper und
+Quarantäne“.
+alt (Prüfbefehl, `schluesselbund`): „Der Schlüsselbund-Eintrag des Modellwegs ist vorhanden“. neu: Prüfung `ablage` (Teil C2, „Prüfbefehl
+unter macOS“).
+alt (Entfernen): „entfernt Programme, Dienst, Daten und den Schlüsselbund-Eintrag“. neu: Teil C2, „Entfernen“, mit und ohne `--purge`.
+Nachtrag 16.12.2026 (Entscheid des Orchestrators, 16.12.2026, E2): Die Rolle eines Programms unter macOS folgt aus einer cdhash-Liste je
+Rolle, die der Bau in die Nutzlast schreibt (Teil C2, Entscheidung 8). Die Programme sind ad hoc mit Hardened Runtime signiert; eine
+Team-Kennung prüft niemand.
 
 Der Abschnitt hält den deb-Teil nicht auf; er beschreibt das macOS-Paket nur so weit, wie es das gleiche Manifest und den gleichen Prüfbefehl braucht.
 
@@ -2185,6 +2238,7 @@ Alle Dateien gehören `root:wheel`; Programme 0755, übrige Dateien 0644; für G
 | „Lauf starten“ mit Einschluss | `/Library/Werkbank/lib/werkbank-lauf` | keine | Vertrag 1, Einschluss laut macOS-Einschluss-Vertrag |
 | Einrichtung | `/Library/Werkbank/bin/werkbank-einrichten` | keine | Paket |
 | Prüfbefehl | `/Library/Werkbank/bin/werkbank-pruefen` | keine | Paket |
+| Export-Tor und Vorlage des Hooks `pre-push` (Abschnitt „Hook `pre-push` und `wb-export-tor`“) | `/Library/Werkbank/lib/wb-export-tor`, `/Library/Werkbank/lib/hook/pre-push` | keine | Export-Tor, Paket |
 | Stückliste, Manifest | `/Library/Werkbank/sbom.cdx.json`, `/Library/Werkbank/manifest.json` | – | Paket |
 
 Alles Weitere (Suche, Tor, Kette, Vorführ-Vault, Einstellungen, Läufer) folgt dem Teil A, wenn das macOS-Paket diese Teile mitbringt; die Liste legt das Projekt mit den Bausteinen fest (OPEN 22).
@@ -2222,7 +2276,8 @@ Der Mac für die Messung ist offen; das Projekt legt ihn fest. Der Vertrag start
 ### Offen vor der macOS-Fassung
 
 1. Unter macOS startet ein Produktprogramm Kinder nur aus einem Thread, oder es schließt im `pre_exec` alle Deskriptoren über 2
-   (Entscheid des Orchestrators, 10.12.2026; derselbe Satz kommt mit dem Zweig der Werkzeug-Zelle in den Vertrag `gate`, Abschnitt 13a.8).
+   (Entscheid des Orchestrators, 10.12.2026; derselbe Satz steht im Vertrag `gate`, Abschnitt 13a.8, Absatz „Kinder unter macOS“;
+   alt: „derselbe Satz kommt mit dem Zweig der Werkzeug-Zelle in den Vertrag `gate`, Abschnitt 13a.8“).
 2. `fenster`, `akzent.rs:38` (eframe und AppKit): nicht geprüft, offen.
 
 ## Gemeinsam: Manifest, Lieferumfang und Stückliste
@@ -2388,6 +2443,16 @@ laufen ohne sie. Tests: `rust/paket/test_bau.py`, Klassen `Kreuzbau` (Graph je Z
 
 **Tor für msvc neben gnu** (Entscheid des Orchestrators, 01.12.2026; Abschnitt „Kreuzbau für msvc und C-Laufzeit“). Neben dem Tor für `x86_64-pc-windows-gnu` läuft ein zweites Tor für `x86_64-pc-windows-msvc` mit derselben Crate-Liste: `cargo-xwin clippy --locked --target x86_64-pc-windows-msvc --all-targets -p <crate> ... -- -D warnings`. Fehlen das Ziel oder der Werkzeugordner von `xwin`, oder ist dessen Prüfung rot, ist das Tor rot (fail closed). Das Tor für gnu bleibt, bis das Tor für msvc zweimal grün war; danach entscheidet der Orchestrator über das Tor für gnu. Seit dem Entscheid des Orchestrators vom 02.12.2026 ist das Tor für msvc bindend; das Tor für gnu läuft als zweite Probe weiter, über sein Ende entscheidet der Orchestrator. Der Leser `kreuzbau-crates.py` filtert für `x86_64-pc-windows-msvc` (Absatz „Der Leser“); das Tor für gnu nimmt dieselbe Liste. Gemessen am 02.12.2026 ist die Liste für beide Ziele gleich (28 Crates). alt: „Der Leser `kreuzbau-crates.py` filtert bis dahin für `x86_64-pc-windows-gnu`; gemessen am 01.12.2026 ist die Liste für beide Ziele gleich (27 Crates).“ Beide Tore liegen im Bauablauf des Linux-Bauhosts, nicht in diesem Vertrag.
 
+### Leere git-Konfiguration unter Windows (Nachtrag 16.12.2026)
+
+Das MSI liefert eine leere Datei `leer.gitconfig` (0 Byte) in der Wurzel des Produktordners, nicht in `bin\` und nicht in `lib\`; Zeile
+`daten leer.gitconfig datei:paket/windows-x64/leer.gitconfig` in `lieferumfang.txt`. Sie erbt Besitzer und Liste des Produktordners wie
+die Programme: Besitzer die Administratoren, geschützte Liste `ORDNER_RECHTE` (`bau.py`), Schreiben nur für SYSTEM und die Administratoren, alle anderen nur Lesen und Ausführen; eine eigene Liste an der Datei gibt es nicht. `lauf` prüft das mit `winsys::gitordner::nur_verwaltung_schreibt`. `lauf` setzt sie unter Windows für jeden git-Aufruf des Hosts als `GIT_CONFIG_GLOBAL` und prüft vorher: die Datei ist da,
+ist kein Reparse-Punkt, ist eine reguläre Datei mit Größe 0, Besitzer und Liste wie bei den Programmen; sonst startet git nicht, mit einem
+Code (Vertrag `start`, Zweig des git-Netzes unter Windows). Den Produktordner bildet `lauf` zwei Ebenen über seinem Programm, wie für
+`lib\bun\bun.exe`. Unter Linux tritt `/dev/null` an ihre Stelle; das deb liefert dafür nichts (Entscheid des Orchestrators, 16.12.2026).
+Fälle: `test_bau.py`, Klasse `LeereGitKonfig`; in der Windows-VM nach der Installation `Get-Acl` auf `<Produktordner>\leer.gitconfig`: Besitzer Administratoren oder SYSTEM, Größe 0, kein Reparse-Punkt, Schreiben nur für SYSTEM und die Administratoren (nicht gemessen).
+
 ### Ort des Halterprogramms unter Windows (Nachtrag W10, 01.12.2026)
 
 Herkunft: Entscheid des Orchestrators, 01.12.2026, W10 (Plan „Halter unter Windows“, Schritt H-W1). Das Programm des Halters liegt im
@@ -2421,7 +2486,8 @@ Programm `wb` des Crates `werkbank-pruefen` (`[[bin]] name = "wb"`, Quelle `src/
 in `src/wb.rs` und `src/wb/`). Zeile der Positivliste: `programm bin/wb.exe bin:werkbank-pruefen:wb`. alt: „kein Crate hat ein Programm
 `wb`“ (Frage 1 in `rust/paket/windows-x64/lieferumfang.txt`). Das Programm `werkbank-pruefen` bleibt das Programm für Ubuntu; unter
 Windows endet es weiter mit 2. Außerhalb von Windows endet `wb` bei jedem Aufruf mit 2 und der Zeile `wb: nicht verfuegbar: only on
-Windows` auf stderr.
+Windows` auf stderr, außer `wb vorgabe …` (Teil „wb vorgabe“ unten; Projektentscheid, 15.12.2026). alt: „bei jedem Aufruf
+mit 2“. Ob das Ubuntu-Paket `wb` ausliefert, ist offen (Inhaber paket).
 
 `wb` ist kein Sammelprogramm (Entscheid des Orchestrators, 03.12.2026): Es trägt nur die Unterbefehle der Tabelle unten, keine für Hooks
 und Brain, und es ist nicht der Prüfpunkt der Fassung in den Außentests. AT-4 und AT-13 rufen `werkbank-kern --version` (OPEN 50 bis 52).
@@ -2442,6 +2508,16 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 | `wb lizenzen` | rc 0, die Stückliste nach Abschnitt „Stückliste (A75)“ auf stdout, gelesen aus `lizenzen\sbom.cdx.json` des Produktordners (der Ordner über `bin\`) |
 | `wb stelle einrichten` | rc 69, `wb.baustein_fehlt` mit `(stelle)`: das Programm der Stelle wird für Windows nicht gebaut |
 | `wb laufordner anlegen <konto>` | der Laufordner einer Person und, daneben, ihr Protokollordner (unten) |
+| `wb vorgabe pruefen [<konto>]` | rc 0 oder 1, je Datei der Admins eine Zeile `wb.vorgabe_*` und eine Schlusszeile auf stdout (Teil „wb vorgabe“); `<konto>` nur unter Windows |
+| `wb vorgabe zeigen [<konto>]` | rc 0 oder 1, die Werte der Dateien der Admins ohne Geheimnisse auf stdout (Teil „wb vorgabe“); `<konto>` nur unter Windows |
+| `wb vorgabe zeigen --alle` | rc 0 oder 1, je Schlüssel des Katalogs von `regelebenen` eine Zeile mit Vorgabe, Wert der Firma, wirksamem Wert, Herkunft und dem Wert des Dienstes, dann eine Schlusszeile (Teil „wb vorgabe“; A30, A134; Entscheid des Orchestrators, 17.12.2026); ohne `<konto>`, unter Windows und Linux |
+| `wb vorgabe setzen harness <name> <programm> [--ordner <pfad>]…` | nur Windows: trägt eine Harness in `admin\harness.json` ein, rc 0 `wb.vorgabe_gesetzt` (Teil „wb vorgabe“) |
+| `wb vorgabe setzen route-lokal <konto> --ziel <url> --modell <name>` | nur Windows: setzt die Route `lokal` in `lauf\<SID>\vorgabe.json` der Person, rc 0 `wb.vorgabe_gesetzt` (Teil „wb vorgabe“; Nachtrag 16.12.2026) |
+| `wb vorgabe setzen schluessel <konto> <route> <pfad>` | nur Windows: setzt den Pfad der Schlüsseldatei `schluessel.<route>` in `lauf\<SID>\lauf.json` der Person, ohne die Schlüsseldatei zu öffnen, rc 0 `wb.vorgabe_gesetzt` (Teil „wb vorgabe“; Nachtrag 16.12.2026) |
+| `wb vorgabe setzen zielrepo <konto> <url>` | nur Linux: trägt die Normalform von `<url>` in `push_tor.zielrepos` von `/var/lib/werkbank/ausfuhrtor/<uid>/optionen.json` der Person ein, rc 0 `wb.vorgabe_gesetzt` oder `wb.vorgabe_schon_eingetragen` (Teil „wb vorgabe“; Nachtrag 16.12.2026) |
+| `wb vorgabe setzen repo-projekt <konto> <url> <projekt>` | nur Linux: ordnet die Normalform von `<url>` in `push_tor.repo_projekte` derselben `optionen.json` der Person dem Projekt `<projekt>` zu, rc 0 `wb.vorgabe_gesetzt` oder `wb.vorgabe_schon_eingetragen`, dazu wahlweise `wb.vorgabe_ersetzt` und `wb.vorgabe_ziel_fehlt` (Teil „wb vorgabe“; Nachtrag 16.12.2026) |
+| `wb vorgabe` mit jedem anderen Argument, unter Linux auch mit `<konto>` oder einem anderen `setzen` als `setzen zielrepo` und `setzen repo-projekt`, unter Windows auch mit `setzen zielrepo` oder `setzen repo-projekt` | rc 64, stderr `wb.aufruf`. alt: „`wb vorgabe` mit jedem anderen Argument, unter Linux auch mit `<konto>` oder einem anderen `setzen` als `setzen zielrepo`, unter Windows auch mit `setzen zielrepo`“. Älter: „`wb vorgabe` mit jedem anderen Argument, unter Linux auch mit `<konto>` oder `setzen`“ |
+| `wb halter einrichten <konto>` | eine Person in `halter.json` eintragen und beide Dienste neu starten (Abschnitt „Halter einrichten“) |
 | jeder andere Aufruf, auch ohne Argument | rc 64, stderr `wb.aufruf` |
 
 | Code | rc | Satz (fest, ASCII, stderr) |
@@ -2478,6 +2554,646 @@ Prüfungen ist umgesetzt […] Bis dahin meldet jede der fünf Prüfungen `nicht
 `pruef.rot: 5 Befunde.`“. Der
 `paketstand` wird heute nur auf der Ebene des Manifests bewertet; die Zeilen `testbau`, `version` und je Datei folgen mit dem Leser.
 
+**wb vorgabe** (Nachtrag 15.12.2026, Projektentscheid: zuerst nur lesend; Abstimmung mit dem Inhaber paket offen). Die
+Konsole der Admins für Pilot und Team-Test. `wb vorgabe pruefen` und `wb vorgabe zeigen` ändern nichts am Rechner und laufen unter
+Windows und unter Linux (auch macOS, dort mit der Liste von Linux). Sie verlangen keine erhöhten Rechte; eine Datei, die das Konto
+nicht lesen darf, ergibt ihren Code (`wb.vorgabe_unsicher` oder `wb.vorgabe_system`). Schreibende Unterbefehle sind
+`wb vorgabe setzen harness` (unten; Projektentscheid, 15.12.2026), `wb vorgabe setzen route-lokal` und
+`wb vorgabe setzen schluessel` (beide unten; Nachtrag 16.12.2026) unter Windows sowie `wb vorgabe setzen zielrepo` und
+`wb vorgabe setzen repo-projekt` (beide unten; Nachtrag 16.12.2026) unter Linux. alt: „… sowie `wb vorgabe setzen zielrepo` (unten;
+Nachtrag 16.12.2026) unter Linux.“ Älter: „`wb vorgabe setzen harness` (unten; Projektentscheid, 15.12.2026), `wb vorgabe setzen route-lokal` und
+`wb vorgabe setzen schluessel` (beide unten; Nachtrag 16.12.2026).“ Noch älter: „`wb vorgabe setzen harness` (unten; Projektentscheid,
+15.12.2026) und `wb vorgabe setzen route-lokal` (unten; Nachtrag 16.12.2026).“
+`setzen` für `firmenvorgabe` und `effort` ist offen (Vorschlag für nach dem Pilot). alt: „Der einzige schreibende Unterbefehl ist
+`wb vorgabe setzen harness` (unten; Projektentscheid, 15.12.2026). `setzen` für `route-lokal`, `firmenvorgabe` und `effort` ist offen
+(Vorschlag für nach dem Pilot).“
+
+Jede Form prüft der Leser des Produkts, kein zweiter Parser in `wb` (Quelle `src/wb/vorgabe.rs`). Die Dateien in fester Reihenfolge:
+
+| Datei (Name in den Zeilen) | Windows | Linux | Nötig | Leser |
+|---|---|---|---|---|
+| `firmenvorgabe` | `%ProgramData%\agent-workbench\admin\firmenvorgabe.json` | `/etc/werkbank/vorgabe/firmenvorgabe.json` | nein | `vorgabe_leser::pruefen_oder_fehlt` mit `Eigner::helfer()` (Eigner, Liste, Form) |
+| `harness` | `%ProgramData%\agent-workbench\admin\harness.json` | — | ja | `laufdateien::harness_datei`, geöffnet mit `winsys::verwaltet_oeffnen_leser` und den Benutzern als einzigem Leser (die Liste von `admin\`; ein Eintrag einer Person ergibt `wb.vorgabe_unsicher`) |
+| `halter` | `%ProgramData%\agent-workbench\halter\halter.json` | `/etc/werkbank/halter.json` | ja | `halter::konfig::lesen_als` (Form 2.2a oder 2.3a); Windows geöffnet mit `winsys::verwaltet_oeffnen_leser` und den Lesern von `halter::start_windows::leser` |
+| `anker` | — | `/etc/werkbank/anker/stamm.json` | nein | nicht eingebunden: `wb.vorgabe_leser_fehlt` |
+| `lauf` | `lauf\<SID>\lauf.json`, nur mit `<konto>` | `/etc/werkbank/lauf.json` | ja | `lauf::konfig_form::lesen_text_windows` (Windows, geöffnet mit `winsys::verwaltet_oeffnen` und der Person als Leser) bzw. `lauf::konfig::lesen_text` (Linux, Regel wie bei `vorgabe`); höchstens `lauf::konfig_form::KONFIG_MAX` Byte. Eine falsche Form ist `wb.vorgabe_form` mit dem Code `lauf.konfig_kaputt`, weil der Leser keinen eigenen Code gibt; Crate `lauf` ohne `voll` (Vorgabe 15.12.2026). alt: „nicht eingebunden (der Leser liegt im Crate `lauf`): `wb.vorgabe_leser_fehlt`“ |
+| `vorgabe` | `lauf\<SID>\vorgabe.json`, nur mit `<konto>` | `/etc/werkbank/vorgabe.json` | ja | `einstellungen::lesen` (Vertrag 2), höchstens 65536 Byte; Windows geöffnet mit `winsys::verwaltet_oeffnen` und der Person als Leser |
+| `einschluss` | `lauf\<SID>\einschluss.json`, nur mit `<konto>` | — | ja | `einschluss::konfig_windows::lesen` (Stufen 1 bis 9; die Stufen 10 bis 13 prüft erst „Lauf starten“) |
+
+Unter Linux öffnet `wb` `halter.json`, `lauf.json` und `vorgabe.json` erst, wenn Ordner und Datei nach `lstat` kein Link sind, root gehören und
+nicht für Gruppe und andere schreibbar sind; sonst `wb.vorgabe_unsicher`. `<konto>` wird wie in Schritt 3 von `wb laufordner
+anlegen` aufgelöst. Ist es keine Person oder nicht prüfbar, steht statt der Dateien der Person die Zeile `wb.vorgabe_konto` und zählt als
+Befund.
+
+`wb vorgabe pruefen`: je Datei eine Zeile `<code>: <satz> (<datei>).`, bei `wb.vorgabe_form` mit dem Code des Lesers, wo er einen hat
+(`(<datei>, <code des lesers>)`). Jede Zeile ist ASCII, höchstens 200 Byte, ohne Pfad, SID, Namen und Inhalt. Danach genau eine
+Schlusszeile.
+
+| Code | rc-Beitrag | Satz (fest, ASCII, stdout) |
+|---|---|---|
+| `wb.vorgabe_gut` | 0 | `Die Datei hat die Form ihres Vertrags (<datei>).` |
+| `wb.vorgabe_fehlt_erlaubt` | 0 | `Die Datei fehlt; sie ist nicht noetig (<datei>).` |
+| `wb.vorgabe_fehlt` | 1 | `Die Datei fehlt; sie ist noetig (<datei>).` |
+| `wb.vorgabe_unsicher` | 1 | `Die Datei ist umgelenkt oder nicht in der Hand der Administratoren (<datei>).` |
+| `wb.vorgabe_form` | 1 | `Die Datei hat eine falsche Form (<datei>).` oder `(<datei>, <code des lesers>)` |
+| `wb.vorgabe_leser_fehlt` | 1 | `Der Leser des Produkts ist in wb noch nicht eingebunden (<datei>).` (rot, nie still grün) |
+| `wb.vorgabe_system` | 1 | `Ein Aufruf des Systems scheiterte (<datei>).` |
+| `wb.vorgabe_konto` | 1 | `Das Konto ist keine Person dieses Rechners oder nicht pruefbar.` |
+| `wb.vorgabe_gruen` | rc 0 | `Jede Datei ist gut.` (Schlusszeile) |
+| `wb.vorgabe_rot` | rc 1 | `<n> Befunde.` (Schlusszeile) |
+
+`wb vorgabe zeigen`: je gute Datei ihre Werte als Zeilen `<datei>.<schluessel> = <wert>` (verschachtelte Schlüssel mit `.`, Listen mit
+`[i]`, leere mit `{}` oder `[]`), in der Reihenfolge der Liste und des Lesers; je andere Datei eine Zeile `<datei> = <code>`; mit
+`wb.vorgabe_konto` diese Zeile am Ende. Jedes Zeichen außerhalb von `0x20` bis `0x7e` steht als `\u{<hex>}`; diese Zeilen dürfen Pfade
+enthalten und länger als 200 Byte sein. Ein Schlüssel, der (ohne Groß- und Kleinschreibung) `schluessel`, `token`, `geheim`,
+`passwort`, `secret`, `kid`, `admins` oder `konten` enthält, steht einmal als `(verborgen)`, ohne seinen Wert und ohne Unterschlüssel
+(im Zweifel nicht zeigen; Konten der Admins und des Halters nennt `zeigen` nicht). rc 0, wenn jede Datei gut ist oder fehlen darf,
+sonst rc 1.
+
+`wb vorgabe zeigen --alle` (A30, A134; Entscheid des Orchestrators, 17.12.2026). Je Schlüssel des Katalogs des Produkts
+(`regelebenen::katalog::KATALOG`, Vertrag `regelebenen` Abschnitt 15.1; keine zweite Liste in `wb`) genau eine Zeile, in der Reihenfolge
+des Katalogs:
+
+```
+<schluessel> vorgabe=<json> firma=<json|-> wirksam=<json> herkunft=<vorgabe|firma|fest> dienst=<json|code>
+```
+
+- `vorgabe` ist die Vorgabe des Katalogs; sie bleibt sichtbar, auch wenn die Firma einen Wert setzt (A30).
+- `firma` ist der Wert der Ebene `firma` aus der Firmenvorgabe (`werte`, für `leseklassen` das eigene Feld), gelesen wie die Zeile
+  `firmenvorgabe` oben; `-`, wenn sie keinen hat. Hat ein Wert nicht die Form seiner Zeile im Katalog (`katalog::wert_der_form`), steht
+  `(ungueltig)` und zählt als Befund; er wirkt nie.
+- `wirksam` ist der Wert der Firma, sonst die Vorgabe; `herkunft` sagt welcher. Ein Schlüssel der Richtung `fest` hat immer seine
+  Vorgabe und die Herkunft `fest`. Gruppen und Personen engen nur ein; ihre Werte stehen nicht in der Firmenvorgabe und nicht hier.
+- `dienst` ist der Wert des Schlüssels in `sicht` des Dienstes (Feld `werte` der Nachricht `Einstellungen`, Vertrag `regelebenen` 15.10),
+  wo `wb` ihn erreicht; sonst der feste Code `wb.dienst_nicht_erreichbar`. `wb` hat keinen Client des Kanals des Dienstes, der nur das
+  Konto seiner Person annimmt; jede Zeile trägt darum diesen Code, und so bleibt es (Entscheid des Orchestrators, 17.12.2026): Die wirksamen
+  Werte je Person zeigt der Admin-Bereich im Fenster (A134). alt: „(offen, siehe Ergebnis des Auftrags)“.
+- Ist die Firmenvorgabe nicht lesbar, steht zuerst `firmenvorgabe = <code>` (Codes wie bei `wb vorgabe pruefen`), und in jeder Zeile
+  stehen `firma` und `wirksam` als dieser Code.
+- Werte als kompaktes JSON, ASCII wie bei `zeigen` (`\u{<hex>}`); ein Schlüssel nach der Regel der verborgenen Schlüssel steht als
+  `(verborgen)`. Schlusszeile `wb.vorgabe_alle: <n> Schluessel.` (rc 0) oder `wb.vorgabe_alle_rot: <n> Schluessel, <m> Befunde.` (rc 1).
+- Ändert nichts. `wb vorgabe zeigen --alle` mit einem weiteren Argument ist `wb.aufruf` (64).
+
+**Ablehnungen von `wb vorgabe setzen` im Protokoll des Rechners (A135; Entscheid des Orchestrators, 17.12.2026).** Verweigert
+`wb vorgabe setzen …` eine Änderung wegen fehlender Befugnis, schreibt `wb` genau eine Zeile in das Protokoll des Rechners. Das sind genau
+die Codes `wb.nicht_erhoeht` (keine Rechte eines Administrators), `wb.harness_unsicher`, `wb.paketordner_unsicher` und
+`wb.vorgabe_datei_unsicher` (Datei oder Ordner nicht in der Hand der Administratoren) sowie `wb.laufdatei_fremd` (Laufdatei der Person weicht
+von ihrer Liste ab); Liste `BEFUGNIS_CODES` in `src/wb/vorgabe.rs`. Ein Aufruffehler (rc 64, `wb.aufruf`), ein Formfehler des Werts und ein
+Fehler des Systems schreiben nichts. Grund der Abgrenzung: Tests dürfen das Protokoll des Rechners nicht beschreiben, und ein Aufruffehler
+ist kein Versuch einer Änderung. Fälle in `src/wb/vorgabe/tests.rs`, darunter „Aufruffehler schreibt nichts“
+(`a_wrong_call_and_a_failure_of_the_system_write_nothing`). alt: „Endet ein Aufruf `wb vorgabe setzen …` mit einem rc ungleich 0, auch
+mit `wb.aufruf`, schreibt `wb` genau eine Zeile“.
+
+```
+wb vorgabe setzen <befehl> abgelehnt: <code> (konto uid <n>|konto sid <SID>|konto unbekannt)
+```
+
+- `<befehl>` ist `harness`, `route-lokal`, `schluessel`, `zielrepo` oder `repo-projekt`, jedes andere Wort `unbekannt`; `<code>` der Code
+  der ersten Zeile des Ergebnisses, einer der fünf oben. Kein Pfad, kein Wert, keine Eingabe des Aufrufers.
+- Das Konto steht als Zahl, nie als Name: unter Linux die reale uid (`/proc/self/status`), unter Windows die SID des Prozesses
+  (`winsys::eigene_sid`). Grund: Das Anwendungsprotokoll von Windows liest jeder angemeldete Benutzer (Regel von `protokoll_ereignis`), und
+  ein Kontoname wäre ein Name im Klartext (A12). Wer die Zahl einem Konto zuordnet, ist der Admin des Rechners.
+- Linux: `/usr/bin/logger -t wb-vorgabe -p auth.warning -- <zeile>` (Journal über syslog; kein neues Paket, keine Shell). Windows:
+  Anwendungsprotokoll, Quelle `wb`, Typ Warnung, Kennung 135 (`dienstrahmen::sys::protokoll_ereignis_von`). Scheitert das Schreiben, ändert
+  das nichts am Ergebnis des Aufrufs.
+- Lesende Aufrufe (`pruefen`, `zeigen`) und ein angenommenes `setzen` schreiben keine Zeile. Einen Schalter, der das Schreiben abstellt,
+  gibt es nicht.
+
+`wb vorgabe setzen harness <name> <programm> [--ordner <pfad>]…` (nur Windows) trägt die Harness `<name>` mit dem Programm `<programm>`
+in `%ProgramData%\agent-workbench\admin\harness.json` ein und hängt jeden Ordner von `--ordner` an `programmordner` an, der dort noch
+nicht steht (ohne Groß- und Kleinschreibung). Schritte in fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
+
+1. Form des Aufrufs: zwei Argumente, danach nur Paare `--ordner <pfad>`, sonst `wb.aufruf` (64).
+2. Erhöhte Rechte (`winsys::erhoeht`), sonst `wb.nicht_erhoeht` (77); scheitert die Abfrage, `wb.system` (70).
+3. Der Ordner der Installation und `%ProgramData%` wie bei `wb laufordner anlegen`.
+4. Eine bestehende Datei wird gelesen wie bei `wb vorgabe pruefen` (`winsys::verwaltet_oeffnen_leser` mit den Benutzern als einzigem
+   Leser) und mit `laufdateien::harness_datei` geprüft. Ist sie unsicher, `wb.harness_unsicher` (69); hat sie eine falsche Form,
+   `wb.harness_form` (69). Eine solche Datei wird nie überschrieben.
+5. Der neue Inhalt (bestehende Harnesse und Ordner, `<name>` gesetzt oder ersetzt) wird mit demselben Leser geprüft; verletzt er die
+   Form, `wb.vorgabe_wert` (65), nichts ist geschrieben. Eine Harness außerhalb von `claude`, `copilot`, `pi`, `opencode`, ein
+   Programm außerhalb seiner Ordner, ein Ordner in der Installation und eine neue Datei ohne `--ordner` fallen hierunter.
+6. Der Inhalt wird als neue Datei `admin\harness.json.neu` geschrieben, über `winsys::verwaltet_anlegen_mit_leser` mit den Benutzern
+   (`S-1-5-32-545`) als Leser: Besitzer die Administratoren, geschützte Liste `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;BU)`. Besteht sie schon
+   (Rest eines früheren Aufrufs), `wb.vorgabe_rest` (69), nichts ist geschrieben; fehlt `admin\`, `wb.paketordner_fehlt`; ist der Ordner
+   umgelenkt oder nicht in der Hand der Administratoren, `wb.paketordner_unsicher`; anderes Volume `wb.ort_fremd`; sonst `wb.system`.
+7. Eine Umbenennung ersetzt `harness.json` durch die neue Datei (`MoveFileExW` mit Ersetzen); die neue Datei behält ihre Liste.
+   Scheitert sie, wird die neue Datei entfernt, die alte bleibt, `wb.system` (70).
+8. Die Datei wird wie in Schritt 4 neu gelesen und geprüft; besteht sie nicht, `wb.vorgabe_nachpruefung` (70).
+
+| Code | rc | Satz (fest, ASCII) |
+|---|---|---|
+| `wb.vorgabe_gesetzt` | 0 | `Die Datei ist geschrieben und hat die Form ihres Vertrags (harness).` (stdout) |
+| `wb.vorgabe_wert` | 65 | `Der neue Inhalt verletzt die Form des Vertrags; nichts ist geschrieben (harness).` |
+| `wb.vorgabe_rest` | 69 | `Eine neue Datei eines frueheren Aufrufs liegt noch im Ordner; nichts ist geschrieben (harness).` |
+| `wb.vorgabe_nachpruefung` | 70 | `Die geschriebene Datei besteht die Pruefung nicht (harness).` |
+
+`wb vorgabe setzen route-lokal <konto> --ziel <url> --modell <name>` (nur Windows; Nachtrag 16.12.2026) setzt in
+`%ProgramData%\agent-workbench\lauf\<SID>\vorgabe.json` der Person `<konto>` die Route mit `schluessel` `lokal`: `art` `lokal`,
+`ziel` gleich `<url>`, `modell` gleich `<name>`. Es ist das Gegenstück zu `sudo werkbank-gateway setzen` unter Linux (Abschnitt
+„werkbank-gateway“), aber nur für `vorgabe.json`. Quelle: `src/wb/vorgabe/setzen/route.rs`. „Lauf starten“ liest die Route in
+Schritt 4a (`ablauf_win::vorgabe_lesen`) und startet in Schritt 7b den Modellweg `openai-lokal` mit `--ziel` und `--modell`
+(Vertrag `start`, Punkt „Schritt 7b als Baustein“).
+
+Die Form des Aufrufs und ihre Gründe:
+
+- `--ziel` nimmt genau den Text, den Vertrag 2 als `ziel` kennt: Schema `http` oder `https`, Host, Port und `/v1` am Ende (Vertrag 2,
+  Tabelle „Route in Fassung 2“, Stufen 19 bis 22). Eine Form `host:port` gibt es nicht. Grund: Vertrag 2 kennt sie nicht, und `wb`
+  müsste Schema und Pfad selbst ergänzen. Das wäre eine zweite Formregel neben dem Leser. Ob das Ziel gültig ist, entscheidet allein
+  `einstellungen::lesen` am neuen Inhalt.
+- `--modell` ist Pflicht. Vertrag 2 erlaubt eine lokale Route ohne `modell` (Abschnitt „Lokale Route ohne Modell“), dieser Befehl
+  setzt aber keine. Grund: Mit festem Modell gibt Schritt 7b genau das Modell des Admins an den Modellweg, und Vertrag 1 verlangt es im
+  Start (`start.modell_route`). Ein Setzen ohne Modell ist offen (Vorschlag: eine eigene Option `--ohne-modell`).
+- Es gibt keine Option `--schluessel-datei`. Grund: Vertrag 2 nennt die Schlüsseldatei nie in dieser Datei (Punkt `schluessel` der
+  Netzziele). Schritt 7b nimmt ihren Pfad aus `schluessel.lokal` in `lauf.json` (`lauf::konfig_form`, `ablauf_win::modellweg`), und
+  der Modellweg öffnet sie als Datei der Person (Vertrag `modellweg`, 17a.7, Nachtrag E2). Ohne diesen Eintrag endet Schritt 7b mit 69
+  `lauf.einschluss_fehlt`. Den Eintrag setzt `wb vorgabe setzen schluessel` (unten; Nachtrag 16.12.2026). alt: „Ein Befehl, der ihn
+  in `lauf.json` setzt, ist offen.“
+- `<konto>` wie in den Schritten 1 und 3 von `wb laufordner anlegen`.
+
+Schritte in fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code. Bei jedem Fehler bleibt `vorgabe.json` byte-gleich.
+
+1. Form des Aufrufs: `<konto>`, danach genau die beiden Paare `--ziel <url>` und `--modell <name>` in beliebiger Reihenfolge, jedes
+   einmal, kein Wert mit `--` am Anfang. Sonst `wb.aufruf` (64), auch wenn `--ziel` oder `--modell` fehlt. Nichts ist gelesen.
+2. Erhöhte Rechte (`winsys::erhoeht`), sonst `wb.nicht_erhoeht` (77); scheitert die Abfrage, `wb.system` (70). Nichts ist gelesen.
+3. Die SID der Person wie in Schritt 3 von `wb laufordner anlegen`, mit dessen Codes.
+4. `%ProgramData%` und der Pfad `<ProgramData>\agent-workbench\lauf\<SID>\vorgabe.json` wie in Schritt 4 von `wb laufordner anlegen`
+   (`wb.system`, `wb.ort_fremd`).
+5. Die alte Datei über `winsys::verwaltet_lesen_genau` mit der Person als einzigem Leser, höchstens 65536 Byte. Dabei prüft `winsys`
+   den Ordner `lauf\` wie `winsys::eltern_oeffnen`, den Laufordner wie `winsys::verwaltet_oeffnen_leser` und die Datei ohne Umlenkung,
+   mit dem Besitzer Administratoren und genau der geschützten Liste `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)`. Das ist die Liste, mit
+   der `wb laufordner anlegen` die Datei anlegt (`winsys::verwaltet_anlegen_mit_leser`). Fehlt der Laufordner oder die Datei,
+   `wb.vorgabe_datei_fehlt` (69). Ist ein Eintrag umgelenkt, von falscher Art, hat er einen anderen Besitzer oder eine andere Liste,
+   `wb.vorgabe_datei_unsicher` (69). Anderes Volume oder ein Pfad ohne Form: `wb.ort_fremd`. Mehr als 65536 Byte:
+   `wb.vorgabe_datei_form` (69). Jeder andere Fehler: `wb.system`. Die Prüfung ist strenger als in Schritt 4a
+   (`winsys::verwaltet_oeffnen`), weil Schritt 10 nur eine Datei mit genau dieser Liste ersetzt.
+6. Die alte Datei prüft `einstellungen::lesen`, derselbe Leser wie in Schritt 4a. Verletzt sie Vertrag 2, endet der Befehl mit
+   `wb.vorgabe_datei_form` (69) und dem Code des Lesers; eine solche Datei wird nie überschrieben. Ist die Route `lokal` keine lokale
+   Route, endet er mit `wb.vorgabe_route_art` (65).
+7. Der neue Inhalt entsteht aus den Bytes der alten Datei:
+   - Trägt die Route `lokal` `ziel` und `modell`, werden nur die Bytes dieser beiden Werte ersetzt.
+   - Fehlt `modell`, kommt `, "modell": <name>` direkt hinter den Wert von `ziel`.
+   - Fehlt die Route, kommt am Ende von `routen` die Route `{"schluessel": "lokal", "art": "lokal", "klasse": <k>, "ziel": <url>,
+     "modell": <name>, "netzziele": []}` dazu. `<k>` ist die höchste Klasse, der letzte Eintrag von `klassen`, wie die Route `lokal`
+     des Erststart-Profils. Kein Kunde und keine Freigabe ändert sich. Die neue Route sieht darum keine Daten eines Kunden, solange
+     kein Kunde sie in `erlaubt` nennt.
+   - Jede Stelle wird gesucht wie bei `werkbank-gateway setzen` (`lauf::gateway`): Jede passende Byteposition wird probiert, und
+     genau eine muss den Wertebaum ergeben, der sich vom alten nur in diesen Feldern unterscheidet. Alle anderen Bytes bleiben gleich.
+   - Findet sich keine oder mehr als eine solche Stelle, etwa bei einem alten Wert in anderer Schreibweise der Escapes, schreibt der
+     Befehl die Datei aus dem neuen Wertebaum neu, mit einem Leerzeichen Einzug je Ebene wie die Vorlage. Die übrigen Felder bleiben
+     dann inhaltlich gleich, in derselben Reihenfolge, aber nicht byte-gleich. Der Erfolg hat dann eine zweite Zeile
+     `wb.vorgabe_neu_geschrieben`. Grund: Ein Wert, der nicht an genau einer Stelle steht, lässt sich nicht byte-genau ersetzen; der
+     Befehl soll trotzdem setzen und das sagen, statt still zu scheitern.
+8. Der neue Inhalt muss `einstellungen::lesen` bestehen und höchstens 65536 Byte haben. Die Route `lokal` muss lokal sein, ihr `ziel`
+   muss genau `<url>` und ihr `modell` genau `<name>` sein. Sonst endet der Befehl mit `wb.vorgabe_wert` (65), mit dem Code des
+   Lesers, wo er einen hat, etwa `(vorgabe, einst.ziel_host)`. Nichts ist geschrieben.
+9. Gleicht der neue Inhalt dem alten byte für byte, schreibt der Befehl nicht und geht zu Schritt 11.
+10. `winsys::verwaltet_ersetzen` mit der Person als Leser und den alten und neuen Bytes: `vorgabe.json.neu` entsteht mit `CREATE_NEW`
+    und demselben Besitzer und derselben Liste, wird zurückgelesen und auf die Platte geschrieben; dann wird die alte Datei noch einmal
+    geprüft und verglichen; dann ersetzt eine Umbenennung am gehaltenen Ordner die alte Datei. Ein Leser sieht die alte oder die neue
+    Datei, nie einen Teil. Hat sich die alte Datei inzwischen geändert, `wb.vorgabe_veraendert` (75). Läuft ein zweiter Aufruf
+    (Fehler 32 des Systems), `wb.vorgabe_belegt` (75). Die Fehler der Prüfungen wie in Schritt 5. Eine andere zurückgelesene Liste der
+    neuen Datei und jeder andere Fehler: `wb.system` (70). In jedem dieser Fälle ist die neue Datei entfernt, und die alte bleibt
+    (Zusage von `winsys::verwaltet_ersetzen`). Einen Rest `vorgabe.json.neu` eines abgebrochenen Aufrufs entfernt `winsys` vorher.
+11. Gegenprobe mit dem Weg von Schritt 4a: Die Datei wird mit `winsys::verwaltet_oeffnen` und der Person als Leser geöffnet, höchstens
+    65536 Byte und eines mehr gelesen und mit `einstellungen::lesen` geprüft. Die Route `lokal` muss lokal sein und genau `<url>` und
+    `<name>` tragen. Sonst `wb.vorgabe_nachpruefung` (70).
+
+| Code | rc | Satz (fest, ASCII) |
+|---|---|---|
+| `wb.vorgabe_gesetzt` | 0 | `Die Datei ist geschrieben und hat die Form ihres Vertrags (vorgabe).` (stdout) |
+| `wb.vorgabe_neu_geschrieben` | 0 | `Die Datei ist aus ihrem Inhalt neu geschrieben; die anderen Felder sind inhaltlich gleich, nicht byte-gleich (vorgabe).` (stdout, zweite Zeile nach `wb.vorgabe_gesetzt`) |
+| `wb.vorgabe_datei_fehlt` | 69 | `Der Laufordner oder die Datei vorgabe.json der Person fehlt; nichts ist geschrieben (vorgabe).` |
+| `wb.vorgabe_datei_unsicher` | 69 | `Die Datei ist umgelenkt oder hat nicht Besitzer und Liste des Vertrags; nichts ist geschrieben (vorgabe).` |
+| `wb.vorgabe_datei_form` | 69 | `Die alte Datei hat eine falsche Form; nichts ist geschrieben (vorgabe).` oder `(vorgabe, <code des lesers>)` |
+| `wb.vorgabe_route_art` | 65 | `Die Route lokal ist keine lokale Route; nichts ist geschrieben (vorgabe).` |
+| `wb.vorgabe_wert` | 65 | `Der neue Inhalt verletzt die Form des Vertrags; nichts ist geschrieben (vorgabe).` oder `(vorgabe, <code des lesers>)` |
+| `wb.vorgabe_veraendert` | 75 | `Die Datei hat sich waehrend des Aufrufs geaendert; nichts ist geschrieben (vorgabe).` |
+| `wb.vorgabe_belegt` | 75 | `Ein anderer Aufruf schreibt die Datei gerade; nichts ist geschrieben (vorgabe).` |
+| `wb.vorgabe_nachpruefung` | 70 | `Die geschriebene Datei besteht die Pruefung nicht (vorgabe).` |
+
+Was der Befehl nicht tut:
+
+- Er ändert die Arbeitskopie der Person nicht (die Datei `einstellungen` aus `lauf.json`, nach der Vorlage
+  `<LocalAppData>\agent-workbench\einstellungen.json`). Schritt 4b von „Lauf starten“ vergleicht `ziel` jeder Route der Arbeitskopie
+  mit `vorgabe.json` (Vertrag 2, Abschnitt „Vorgabe der Firma für die Netzziele“). Trägt die Arbeitskopie ein anderes Ziel, endet der
+  Start mit `lauf.vorgabe_route_abweichend` (hergeleitet aus Vertrag 2, nicht gemessen). Wie die Arbeitskopie unter Windows nachzieht,
+  ist offen.
+- Er setzt keinen Pfad einer Schlüsseldatei (oben).
+- Er sperrt nur zwei Aufrufe dieses Befehls gegeneinander (das offene `vorgabe.json.neu`), nicht einen Schreiber von Hand.
+
+Fälle für die Abnahme (Windows-VM, ein erhöhtes Konto, eine Testperson mit Laufordner aus `wb laufordner anlegen`; vor und nach jedem
+Fall `Get-FileHash` von `vorgabe.json`):
+
+| Nr. | Fall | Erwartet |
+|---|---|---|
+| RL1 | `wb vorgabe setzen route-lokal <konto> --ziel https://llm.firma.example:8443/v1 --modell qwen3:14b` auf der Datei aus der Vorlage | rc 0, genau `wb.vorgabe_gesetzt`; SHA-256 gleich dem Prüfwert unten; `wb vorgabe zeigen <konto>` zeigt `vorgabe.routen[1].ziel = https://llm.firma.example:8443/v1` und `vorgabe.routen[1].modell = qwen3:14b` |
+| RL2 | derselbe Aufruf noch einmal | rc 0, Hash unverändert |
+| RL3 | `--ziel http://10.0.0.5:8000/v1` (http nicht zu `127.0.0.1`), `--ziel http://127.0.0.1:11434` (ohne `/v1`), `--ziel http://127.0.0.1:0/v1` (die Ziele der Fälle `ziel-host-http-privat`, `ziel-form-ohne-v1` und `ziel-port-0` von Vertrag 2) | rc 65 `wb.vorgabe_wert` mit `einst.ziel_host`, `einst.ziel_form`, `einst.ziel_port`; Hash unverändert |
+| RL4 | ohne `--modell`; `--modell` zweimal; `--ziel` ohne Wert | rc 64 `wb.aufruf`; Hash unverändert |
+| RL5 | aus einer Konsole ohne Erhöhung | rc 77 `wb.nicht_erhoeht`; Hash unverändert |
+| RL6 | `icacls <vorgabe.json> /setowner <Testperson>` | rc 69 `wb.vorgabe_datei_unsicher`; Hash unverändert |
+| RL7 | `icacls <vorgabe.json> /grant *S-1-5-32-545:R` | rc 69 `wb.vorgabe_datei_unsicher`; Hash unverändert |
+| RL8 | `vorgabe.json` mit einem Text, der Vertrag 2 bricht (etwa `"fassung": 9`), mit der Liste des Vertrags | rc 69 `wb.vorgabe_datei_form` mit dem Code des Lesers; Hash unverändert |
+| RL9 | ein Rest `vorgabe.json.neu` mit der Liste des Vertrags liegt im Laufordner | rc 0 wie RL1; der Rest ist danach weg |
+| RL10 | die Route `lokal` aus der Datei entfernt (von Hand, Liste erhalten) | rc 0; die Route steht am Ende von `routen` mit `klasse` `customer` |
+| RL11 | Gegenprobe: nach RL1 „Lauf starten“ der Testperson auf der Route `lokal` mit gleicher Arbeitskopie | Schritt 4a besteht; Schritt 7b ruft den Modellweg mit `--ziel https://llm.firma.example:8443/v1` und `--modell qwen3:14b` |
+
+Prüfwert für die Anleitung der Team-Tests: Aus `rust/paket/windows-x64/vorgabe-vorlage.json` (3256 Byte, SHA-256
+`cede15011eb8b425a213f3bbebd03bcbd644758a64a058444ece796ced6d1ec3`) wird mit dem Aufruf von RL1 eine Datei von 3265 Byte mit SHA-256
+`e29020ce427ec79ee94d0da87fc053ebcaf929ea3d9ff4719cc1e55501f38b3d`. Nur dieser Ausschnitt ändert sich (Werte nach der Erweiterung
+der Vorlage um `GET /meta` der Copilot-Hosts; alt: Vorlage 3061 Byte, SHA-256
+`38b90aaa8a32f5d3107ef7eb2f4eb1c51462d6052d3489dd8b5bf8db71262197`, Ergebnis 3070 Byte, SHA-256
+`7f04c9046ac10953bc81b04cb87d9f7c3a172effb71099763e2a11b6715d52e3`):
+
+```json
+  {
+   "schluessel": "lokal",
+   "art": "lokal",
+   "klasse": "customer",
+   "ziel": "https://llm.firma.example:8443/v1",
+   "modell": "qwen3:14b",
+   "netzziele": []
+  }
+```
+
+Der Test `the_template_gives_the_check_value_of_the_guide` (`src/wb/vorgabe/setzen/route/tests.rs`) hält diesen Prüfwert fest. Ändert
+sich die Vorlage, ändern sich beide Werte.
+
+`wb vorgabe setzen schluessel <konto> <route> <pfad>` (nur Windows; Nachtrag 16.12.2026, Entscheid des Orchestrators zu OPEN 2 von
+`setzen route-lokal`) setzt in `%ProgramData%\agent-workbench\lauf\<SID>\lauf.json` der Person `<konto>` den Eintrag
+`schluessel.<route>` auf `<pfad>`, den Pfad der Schlüsseldatei einer lokalen Route. Quelle: `src/wb/vorgabe/setzen/schluessel.rs`.
+„Lauf starten“ liest die Datei in Schritt 3 (`ablauf_win::konfig_lesen` mit `lauf::konfig_form::lesen_text_windows`) und gibt den
+Pfad in Schritt 7b als `--schluessel-datei` an den Modellweg `openai-lokal` (Vertrag `start`, Punkt „Schritt 7b als Baustein“). Ohne
+den Eintrag endet Schritt 7b mit 69 `lauf.einschluss_fehlt`. Der Befehl ist der zweite Teil des Setzens einer lokalen Route:
+`setzen route-lokal` setzt Ziel und Modell in `vorgabe.json`, dieser Befehl den Pfad in `lauf.json`. Grund für zwei Befehle: Es sind
+zwei Dateien mit zwei Lesern, und ein Aufruf, der beide schreibt, wäre nicht atomar.
+
+Die Form des Aufrufs und ihre Gründe:
+
+- Drei Werte in fester Reihenfolge, keine Option. Kein Wert beginnt mit `--`.
+- `<route>` hat die Form eines Schlüssels von Vertrag 2 (`einstellungen::ist_kennung`; dieselbe Regel legt der Leser von `lauf.json`
+  an jeden Schlüssel in `schluessel`). Die Route muss außerdem in `vorgabe.json` der Person eine lokale Route sein. Grund: Unter
+  Windows startet nur eine lokale Route einen Modellweg mit Schlüsseldatei (Schritt 7b); der Eintrag einer Cloud-Route oder einer
+  fehlenden Route würde nie gelesen. Der Admin setzt darum zuerst die Route (`setzen route-lokal`), dann ihren Schlüssel.
+- `<pfad>` hat die Form von `winsys::windows_pfad`: Laufwerksbuchstabe, Doppelpunkt, Backslash und mindestens ein Segment; kein
+  Datenstrom, keine Freigabe (UNC), kein Gerätepfad, kein Gerätename, keine Laufwerkswurzel allein, höchstens 1024 Byte. Das ist die
+  eine Regel `winpfad::ist_windows_pfad`, die `lesen_text_windows` an jeden Pfad von `lauf.json` legt und die der Modellweg vor dem
+  Öffnen prüft (Vertrag `modellweg`, 17a.7, Nachtrag E2, `pfad_ok`). Ein Pfad ohne diese Form erreicht die Maschine nicht.
+- Der Befehl öffnet die Schlüsseldatei nie. Er liest sie nicht, nennt ihren Inhalt nicht und prüft weder, ob sie besteht, noch ihren
+  Besitzer oder ihre Liste. Er prüft nur die Form des Pfads, so wie der Leser von `lauf.json` sie verlangt. Grund: Die Datei hält das
+  Geheimnis der Person für den Modellserver; ein erhöhter Prozess der Admins braucht ihren Inhalt nicht. Besitzer, Liste und Form des
+  Inhalts prüft der Modellweg bei jedem Start (17a.7, Nachtrag E2). Eine fehlende oder falsch geschützte Datei zeigt sich darum erst
+  im Start, in Schritt 7b.
+
+Ort und Form der Schlüsseldatei (Vertrag `modellweg`, 17a.7, Nachtrag E2; die Herstellung ist die des Falls VM-S1). Die Datei ist eine
+Datei der Person: Besitzer ist die Person, die Liste ist geschützt (ohne Vererbung) und erlaubt nur der Person Lesen und Schreiben und
+`SYSTEM` vollen Zugriff. Sie liegt im Profil der Person, auf einem Weg ohne Link, Junction, Einhängepunkt und 8.3-Namen. Sie liegt nicht
+im Laufordner und nicht unter `%ProgramData%\agent-workbench`: Dort ist der Besitzer die Gruppe der Administratoren, und der Modellweg
+lehnt eine solche Datei ab (`Fremd`, hergeleitet aus 17a.7). Ihr Inhalt ist eine Zeile `^[\x21-\x7e]{1,4096}$`, mit oder ohne
+abschließendes LF. Herstellung durch die IT, als Administrator, danach der Befehl:
+
+```
+icacls <datei> /inheritance:r
+icacls <datei> /grant:r <konto>:(R,W)
+icacls <datei> /grant:r SYSTEM:(F)
+icacls <datei> /setowner <konto>
+wb vorgabe setzen schluessel <konto> lokal <datei>
+```
+
+Modellserver ohne Schlüssel (Entscheid des Orchestrators, 16.12.2026). Für einen Modellserver ohne Schlüssel, etwa
+`http://127.0.0.1:11434/v1`, legt die IT trotzdem eine Schlüsseldatei an, mit beliebigem Inhalt in der Form oben, etwa die Zeile
+`ohne-schluessel`. Einen Weg ohne Schlüssel gibt es in Schritt 7b nicht. Der Modellweg schickt den Inhalt als Kopf `Authorization` an
+den Server (Fall VM-S1 von 17a.7); dass ein Server ohne Schlüssel den Kopf übergeht, ist hergeleitet, nicht gemessen.
+
+Schritte in fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code. Bei jedem Fehler bleibt `lauf.json` byte-gleich;
+`vorgabe.json` liest der Befehl nur.
+
+1. Form des Aufrufs: genau drei Werte, keiner mit `--` am Anfang, sonst `wb.aufruf` (64). Eine Route ohne die Form eines Schlüssels:
+   `wb.vorgabe_route_unbekannt` (65). Ein Pfad ohne die Form von `winsys::windows_pfad`: `wb.vorgabe_pfad` (65). Nichts ist gelesen.
+2. Erhöhte Rechte (`winsys::erhoeht`), sonst `wb.nicht_erhoeht` (77); scheitert die Abfrage, `wb.system` (70). Nichts ist gelesen.
+3. Die SID der Person wie in Schritt 3 von `wb laufordner anlegen`, mit dessen Codes.
+4. `%ProgramData%` und die Pfade `<ProgramData>\agent-workbench\lauf\<SID>\vorgabe.json` und `…\lauf.json` daneben, wie in Schritt 4
+   von `setzen route-lokal` (`wb.system`, `wb.ort_fremd`).
+5. `vorgabe.json` genau wie in den Schritten 5 und 6 von `setzen route-lokal`: `winsys::verwaltet_lesen_genau` mit Besitzer und Liste
+   des Vertrags, dann `einstellungen::lesen`. Die Codes sind dieselben, mit `(vorgabe)` am Ende der Zeile (`wb.vorgabe_datei_fehlt`,
+   `wb.vorgabe_datei_unsicher`, `wb.vorgabe_datei_form` mit dem Code des Lesers, alle 69). Ist `<route>` dort keine lokale Route, oder
+   fehlt sie, endet der Befehl mit `wb.vorgabe_route_unbekannt` (65). `lauf.json` ist dann nicht gelesen.
+6. Die alte `lauf.json` über `winsys::verwaltet_lesen_genau` mit der Person als einzigem Leser, höchstens 65536 Byte
+   (`lauf::konfig_form::KONFIG_MAX`). `winsys` prüft dabei wie in Schritt 5 von `setzen route-lokal` den Ordner `lauf\`, den Laufordner
+   und die Datei ohne Umlenkung, mit dem Besitzer Administratoren und genau der geschützten Liste
+   `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)`. Mit dieser Liste legt `wb laufordner anlegen` alle drei Laufdateien an. Fehlt der
+   Laufordner oder die Datei: `wb.vorgabe_datei_fehlt` (69). Umgelenkt, falsche Art, anderer Besitzer, andere Liste:
+   `wb.vorgabe_datei_unsicher` (69). Mehr als 65536 Byte: `wb.vorgabe_datei_form` (69). Anderes Volume oder Pfad ohne Form:
+   `wb.ort_fremd`. Jeder andere Fehler: `wb.system`. Jede dieser Zeilen endet auf `(lauf).`.
+7. Die alte Datei prüft `lauf::konfig_form::lesen_text_windows`, derselbe Leser wie Schritt 3 von „Lauf starten“. Lehnt er sie ab,
+   endet der Befehl mit `wb.vorgabe_datei_form` (69, `(lauf)`); eine solche Datei wird nie überschrieben. Der Leser gibt keinen eigenen
+   Code (wie bei `wb vorgabe pruefen`, dort `lauf.konfig_kaputt`).
+8. Der neue Inhalt entsteht aus den Bytes der alten Datei:
+   - Steht `schluessel.<route>` schon mit genau `<pfad>`, bleibt der Inhalt gleich.
+   - Steht er mit einem anderen Pfad, werden nur die Bytes dieses Werts ersetzt.
+   - Fehlt er, kommt `"<route>": "<pfad>"` als letzter Eintrag in das Objekt `schluessel`, direkt vor seine schließende Klammer und ohne
+     Zeilenumbruch, mit `, ` davor, außer das Objekt ist leer. Aus `"schluessel": {}` der Vorlage wird so
+     `"schluessel": {"lokal": "<pfad>"}`.
+   - Jede Stelle wird gesucht wie in Schritt 7 von `setzen route-lokal`: Jede passende Byteposition wird probiert, und genau eine muss
+     den Wertebaum ergeben, der sich vom alten nur in diesem Eintrag unterscheidet. Alle anderen Bytes bleiben gleich.
+   - Findet sich keine oder mehr als eine solche Stelle, etwa bei einem alten Pfad in anderer Schreibweise der Escapes, schreibt der
+     Befehl die Datei neu, in der Form von `wb laufordner anlegen` (`serde_json::to_vec_pretty`, zwei Leerzeichen Einzug, Schlüssel
+     sortiert, LF am Ende). Die übrigen Felder bleiben dann inhaltlich gleich, aber nicht byte-gleich. Der Erfolg hat dann eine zweite
+     Zeile `wb.vorgabe_neu_geschrieben`. Grund wie bei `setzen route-lokal`.
+9. Der neue Inhalt muss höchstens 65536 Byte haben und `lesen_text_windows` bestehen. Die gelesene Konfiguration muss der alten
+   gleichen, mit genau einer Änderung: `schluessel.<route>` ist `<pfad>`. Alle anderen Schlüssel, alle anderen Einträge von `schluessel`
+   und alle Pfade bleiben gleich. Sonst endet der Befehl mit `wb.vorgabe_wert` (65, `(lauf)`). Nichts ist geschrieben.
+10. Gleicht der neue Inhalt dem alten byte für byte, schreibt der Befehl nicht und geht zu Schritt 12.
+11. `winsys::verwaltet_ersetzen` mit der Person als Leser und den alten und neuen Bytes, wie in Schritt 10 von `setzen route-lokal`, mit
+    der neuen Datei `lauf.json.neu`. Hat sich die alte Datei inzwischen geändert: `wb.vorgabe_veraendert` (75). Läuft ein zweiter
+    Aufruf (Fehler 32 des Systems): `wb.vorgabe_belegt` (75). Die Fehler der Prüfungen wie in Schritt 6. Eine andere zurückgelesene
+    Liste und jeder andere Fehler: `wb.system` (70). In jedem dieser Fälle bleibt die alte Datei.
+12. Gegenprobe mit dem Weg von Schritt 3: Die Datei wird mit `winsys::verwaltet_oeffnen` und der Person als Leser geöffnet, wie
+    `ablauf_win::konfig_lesen` sie öffnet, höchstens 65536 Byte und eines mehr gelesen und mit `lesen_text_windows` geprüft wie in
+    Schritt 9. Sonst `wb.vorgabe_nachpruefung` (70, `(lauf)`).
+
+| Code | rc | Satz (fest, ASCII) |
+|---|---|---|
+| `wb.vorgabe_gesetzt` | 0 | `Die Datei ist geschrieben und hat die Form ihres Vertrags; die Schluesseldatei ist nicht gelesen (lauf).` (stdout) |
+| `wb.vorgabe_neu_geschrieben` | 0 | `Die Datei ist aus ihrem Inhalt neu geschrieben; die anderen Felder sind inhaltlich gleich, nicht byte-gleich (lauf).` (stdout, zweite Zeile) |
+| `wb.vorgabe_route_unbekannt` | 65 | `Die Route ist keine lokale Route in vorgabe.json der Person; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_pfad` | 65 | `Der Pfad der Schluesseldatei hat nicht die Form eines Windows-Pfads; nichts ist gelesen (lauf).` |
+| `wb.vorgabe_datei_fehlt` | 69 | `Der Laufordner oder die Datei lauf.json der Person fehlt; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_datei_unsicher` | 69 | `Die Datei ist umgelenkt oder hat nicht Besitzer und Liste des Vertrags; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_datei_form` | 69 | `Die alte Datei hat eine falsche Form; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_wert` | 65 | `Der neue Inhalt verletzt die Form des Vertrags; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_veraendert` | 75 | `Die Datei hat sich waehrend des Aufrufs geaendert; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_belegt` | 75 | `Ein anderer Aufruf schreibt die Datei gerade; nichts ist geschrieben (lauf).` |
+| `wb.vorgabe_nachpruefung` | 70 | `Die geschriebene Datei besteht die Pruefung nicht (lauf).` |
+
+Für `vorgabe.json` gelten in Schritt 5 die Zeilen von `setzen route-lokal` mit `(vorgabe)`. Keine Zeile nennt Pfad, SID, Route oder den
+Inhalt einer Datei.
+
+Was der Befehl nicht tut:
+
+- Er öffnet die Schlüsseldatei nie (oben), legt sie nicht an und setzt ihre Liste nicht.
+- Er ändert `vorgabe.json` nicht und die Arbeitskopie der Person nicht. `schluessel` steht nur in `lauf.json`.
+- Er entfernt keinen Eintrag von `schluessel`. Ein Befehl zum Entfernen ist offen.
+- Er sperrt nur zwei Aufrufe dieses Befehls gegeneinander (das offene `lauf.json.neu`), nicht einen Schreiber von Hand.
+
+Fälle für die Abnahme (Windows-VM, ein erhöhtes Konto, eine Testperson mit Laufordner aus `wb laufordner anlegen`; vor und nach jedem
+Fall `Get-FileHash` von `lauf.json`):
+
+| Nr. | Fall | Erwartet |
+|---|---|---|
+| SL1 | `wb vorgabe setzen schluessel <konto> lokal C:\Users\<konto>\schluessel-lokal.txt` auf der Datei aus der Vorlage | rc 0, genau `wb.vorgabe_gesetzt`; `lauf.json` unterscheidet sich von vorher nur in der Zeile von `schluessel` (`fc.exe` vorher und nachher), dort steht `"schluessel": {"lokal": "C:\\Users\\<konto>\\schluessel-lokal.txt"}`; `wb vorgabe pruefen <konto>` meldet `lauf` gut; `wb vorgabe zeigen <konto>` zeigt `lauf.schluessel = (verborgen)` |
+| SL2 | derselbe Aufruf noch einmal | rc 0, Hash unverändert |
+| SL3 | SL1 mit einem anderen Pfad | rc 0; nur die Bytes des Pfads ändern sich |
+| SL4 | Route `Lokal` (ohne Form), Route `copilot` (Cloud-Route der Vorlage), Route `fehlt` | rc 65 `wb.vorgabe_route_unbekannt`; Hash unverändert |
+| SL5 | Pfad `schluessel.txt`, `\\beispiel\freigabe\key`, `C:\Users\<konto>\k.txt:strom`, `\\.\pipe\beispiel`, `C:\` | rc 65 `wb.vorgabe_pfad`; Hash unverändert |
+| SL6 | aus einer Konsole ohne Erhöhung | rc 77 `wb.nicht_erhoeht`; Hash unverändert |
+| SL7 | `icacls <lauf.json> /setowner <Testperson>` | rc 69 `wb.vorgabe_datei_unsicher` mit `(lauf)`; Hash unverändert |
+| SL8 | `icacls <lauf.json> /grant *S-1-5-32-545:R` | rc 69 `wb.vorgabe_datei_unsicher` mit `(lauf)`; Hash unverändert |
+| SL9 | `lauf.json` mit `"fassung": 2`, Liste erhalten | rc 69 `wb.vorgabe_datei_form` mit `(lauf)`; Hash unverändert |
+| SL10 | ein Rest `lauf.json.neu` mit der Liste des Vertrags liegt im Laufordner | rc 0 wie SL1; der Rest ist danach weg |
+| SL11 | SL1, ohne dass die Schlüsseldatei besteht | rc 0 wie SL1: Der Befehl öffnet sie nicht. Der Start der Person endet danach in Schritt 7b |
+| SL12 | Gegenprobe: nach `setzen route-lokal … --ziel http://127.0.0.1:11434/v1 --modell qwen3:8b` und SL1, Schlüsseldatei mit der Zeile `ohne-schluessel` nach der Herstellung oben, Modellserver ohne Schlüssel auf `127.0.0.1:11434`; „Lauf starten“ der Testperson auf der Route `lokal` mit gleicher Arbeitskopie | Schritt 3 besteht; Schritt 7b ruft den Modellweg mit `--schluessel-datei C:\Users\<konto>\schluessel-lokal.txt`; der Modellweg meldet sich bereit |
+
+Den Fall „die Datei ändert sich vor dem Ersetzen“ prüft der Test `a_file_changed_before_the_replacement_is_not_written`; in der VM ist er
+ohne einen zweiten Schreiber zur rechten Zeit nicht herstellbar.
+
+Prüfwert für die Anleitung der Team-Tests: Aus `rust/paket/windows-x64/lauf-vorlage.json` macht `wb laufordner anlegen` mit den Werten
+der Tests eine `lauf.json` von 1500 Byte mit SHA-256 `5095afa6f947f0911b6af79123ba83b6723929e1c96e29940aee31a810d99bc6`. Die Werte der
+Tests: Profil `C:\Users\beispiel`, Installation `C:\Program Files\agent-workbench`, SID `S-1-5-21-1-2-3-1001`, Windows `C:\Windows`,
+die Harness `copilot` unter `C:\Program Files\nodejs\node_modules\@github\copilot`, `ca_zulassung` `offen`. Mit dem Aufruf
+`wb vorgabe setzen schluessel <konto> lokal C:\Users\beispiel\schluessel-lokal.txt` wird daraus eine Datei von 1552 Byte mit SHA-256
+`abec9f72ab79aaf65422b5785860ffbcfc098d06c4f0fdf4aefc1c898ec7f020`. Nur diese Zeile ändert sich:
+
+```json
+  "schluessel": {"lokal": "C:\\Users\\beispiel\\schluessel-lokal.txt"},
+```
+
+Vorher stand dort `  "schluessel": {},`. In der VM hat `lauf.json` andere Werte (Profil, Installation, SID, Harness) und darum einen
+anderen Hash. Dort gilt: Die Datei wächst um genau die Länge von `"lokal": ` und dem Pfad als JSON-Text, und nur diese Zeile ändert
+sich. Der Test `the_template_gives_the_check_value_of_the_guide` (`src/wb/vorgabe/setzen/schluessel/tests.rs`) hält beide Prüfwerte
+fest. Ändert sich die Vorlage oder `laufdateien::lauf_json`, ändern sich beide Werte.
+
+`wb vorgabe setzen zielrepo <konto> <url>` (nur Linux; Nachtrag 16.12.2026, Entscheid des Orchestrators) trägt ein Zielrepo in die
+Optionen des Ausfuhrtors einer Person ein. Ein Push der Person geht nur an ein eingetragenes Zielrepo. Nach der Installation ist die
+Liste leer, und der Hook lehnt jeden Push ab (Abschnitt „Hookordner des Ausfuhrtors“; Vertrag `export-tor`, Abschnitt 13.3, ohne
+`fremde_ziele`). Unter Weg G steht der Hook im Repo der Person, also sperrt die leere Liste auch ihren eigenen Push. Darum braucht die IT
+diesen Befehl.
+
+- **Form.** Genau zwei Werte, keine Option und kein Wert mit `--`. `<konto>` ist der Name eines Kontos aus `/etc/passwd` oder eine uid
+  als Dezimalzahl ohne führende Null. `<url>` ist ein Remote, wie git ihn pusht: `https://…`, `ssh://…` oder `nutzer@host:pfad`.
+- **Regel für die URL.** Es gibt genau eine Regel, die des Tors beim Push: `exporttor::zielrepo::normalform` (Vertrag `export-tor`,
+  Abschnitt 7) und danach `exporttor::zielrepo::eintrag_gueltig` (Abschnitt 5). Eingetragen wird die Normalform `<host>/<pfad>`, nie die
+  URL. Beide Funktionen waren schon öffentlich; `wb` hat keine eigene Regel.
+- **Ort.** Die Datei ist genau `/var/lib/werkbank/ausfuhrtor/<uid>/optionen.json` aus dem Abschnitt „Hookordner des Ausfuhrtors“. Der
+  Befehl liest zuerst `hook.json` desselben Ordners mit dem Leser des Hooks. Diese Datei muss das Konto `<uid>` und genau diesen Pfad als
+  `optionen` nennen. Grund: Der Hook liest die Optionen über `hook.json`; ein zweiter Ort wäre eine zweite Quelle. Für den Leser von
+  `hook.json` ist in `rust/crates/exporttor/src/hook.rs` die Funktion `optionen_pfad` neu öffentlich. Sie ruft nur `HookDatei::aus_bytes`
+  und vergleicht das Konto; `HookDatei` selbst bleibt intern (kleinste Öffnung).
+- **Programm.** Unter Linux läuft `wb` heute nur als `wb vorgabe …`. Ob das deb `wb` ausliefert, ist offen (Inhaber paket, oben);
+  die Fälle ZR1 bis ZR10 setzen es voraus.
+- **Unter Windows** endet der Aufruf mit 64 `wb.aufruf`. Grund: Weder Vertrag `export-tor` noch dieser Vertrag legt dort einen Ort für
+  Hookordner und `optionen.json` fest (offen).
+
+Schritte; jeder endet mit seinem Code, und die Datei bleibt dann Byte für Byte, wie sie war:
+
+1. Form des Aufrufs (64 `wb.aufruf`), dann die URL nach der Regel oben (65 `wb.vorgabe_url`). Bis hier liest der Befehl nichts.
+2. Die effektive uid ist 0, gelesen aus der Zeile `Uid:` von `/proc/self/status` (77 `wb.nicht_erhoeht`; 70 `wb.system`, wenn das nicht
+   lesbar ist).
+3. Die uid der Person aus `<konto>` (67 `wb.konto_unbekannt`; 69 `wb.konto_nicht_pruefbar`, wenn `/etc/passwd` nicht lesbar ist).
+4. `hook.json` lesen: jeder Ordner von `/` bis zum Hookordner und die Datei nach `lstat` kein Verweis, Besitzer root, nicht schreibbar
+   für Gruppe und andere. Danach öffnen; `fstat` muss dasselbe Gerät und denselben Inode zeigen. Höchstens 16 MiB
+   (`exporttor::programm::DATEI_GRENZE`). Fehlt etwas: 69 `wb.vorgabe_datei_fehlt` mit `(hook)`; sonst 69 `wb.vorgabe_datei_unsicher` mit
+   `(hook)`.
+5. `hook.json` mit dem Leser des Hooks prüfen (Konto gleich `<uid>`, `optionen` genau der Pfad oben). Sonst 69 `wb.vorgabe_datei_form` mit
+   `(hook)`.
+6. `optionen.json` lesen wie in Schritt 4, aber strenger: der Hookordner `root:root` und genau 0755, die Datei `root:root` und genau 0644
+   (keine Sonderbits), wie `postinst` sie schreibt. Fehler wie Schritt 4 mit `(optionen)`.
+7. Die alte Datei mit `exporttor::optionen::Optionen::laden` prüfen, dem Leser des Hooks. Sonst 69 `wb.vorgabe_datei_form` mit
+   `(optionen, et.vorgabe_ungueltig)`.
+8. Steht die Normalform schon in `push_tor.zielrepos`, ohne Groß- und Kleinschreibung verglichen wie in Stufe 8, schreibt der Befehl
+   nichts und geht zu Schritt 12. Die Zeile ist dann `wb.vorgabe_schon_eingetragen`.
+9. Der neue Inhalt entsteht aus den alten Bytes. Die Normalform kommt als letzter Eintrag in `push_tor.zielrepos`. Fehlt die Liste, kommt
+   `"zielrepos": [...]` als letzter Schlüssel in `push_tor`. Fehlt `push_tor`, kommt `"push_tor": {"zielrepos": [...]}` als letzter
+   Schlüssel der Wurzel. Vor dem Einschub steht `, `, außer der Behälter ist leer. Der Einschub kommt vor den Leerraum vor der schließenden
+   Klammer. Gewählt wird die eine Stelle, deren Ergebnis den gewünschten Wertebaum gibt. Gibt es keine oder mehr als eine solche Stelle,
+   oder mehr als 4096 Klammern zum Probieren, schreibt der Befehl den Wertebaum neu (`serde_json::to_vec_pretty`, Zeilenende) und gibt eine
+   zweite Zeile `wb.vorgabe_neu_geschrieben`.
+10. Der neue Inhalt muss `Optionen::laden` bestehen, und die URL muss danach ein Zielrepo nach dem Vergleich von Stufe 8 sein
+    (`normalform(url)` gleich einem Eintrag ohne Groß- und Kleinschreibung). Sonst 65 `wb.vorgabe_wert`, etwa bei 65 Einträgen mit
+    `(optionen, et.vorgabe_ungueltig)`.
+11. Ersetzen: Die Datei wird nach der Regel von Schritt 6 erneut gelesen; sind die Bytes anders, 75 `wb.vorgabe_veraendert`. Dann entsteht
+    `optionen.json.neu` mit `O_EXCL` und Modus 0644. Besteht sie schon, endet der Aufruf mit 75 `wb.vorgabe_belegt`. Danach: Modus genau
+    0644 setzen (gegen die umask), `root:root` per `fstat` prüfen, schreiben, `fsync`, die alte Datei ein drittes Mal vergleichen, dann
+    `rename` und `fsync` des Ordners. Scheitert ein Schritt, wird `optionen.json.neu` entfernt (70 `wb.system` oder 75).
+12. Gegenprobe auf dem Weg des Hooks: `hook.json` neu lesen und prüfen wie in Schritt 4 und 5. Dann `optionen.json` öffnen wie
+    `datei_lesen` des Tors, mit `Optionen::laden` prüfen und den Vergleich von Stufe 8 wiederholen. Sonst 70 `wb.vorgabe_nachpruefung`.
+
+Zeilen (je eine, ASCII, höchstens 200 Byte, ohne Pfad, uid, Name, URL oder Eintrag):
+
+| Code | rc | Satz |
+|---|---|---|
+| `wb.vorgabe_gesetzt` | 0 | `Die Datei ist geschrieben und hat die Form ihres Vertrags (optionen).` |
+| `wb.vorgabe_neu_geschrieben` | 0 | zweite Zeile: `Die Datei ist aus ihrem Inhalt neu geschrieben; die anderen Felder sind inhaltlich gleich, nicht byte-gleich (optionen).` |
+| `wb.vorgabe_schon_eingetragen` | 0 | `Das Zielrepo steht schon in der Datei; nichts ist geschrieben (optionen).` |
+| `wb.vorgabe_url` | 65 | `Die URL hat keine Normalform des Ausfuhrtors; nichts ist gelesen oder geschrieben (optionen).` |
+| `wb.vorgabe_datei_fehlt` | 69 | `Der Hookordner oder die Datei fehlt; nichts ist geschrieben (hook).` oder `(optionen).` |
+| `wb.vorgabe_datei_unsicher` | 69 | `Die Datei oder ein Ordner darueber ist eine Verknuepfung oder hat nicht Besitzer und Modus des Vertrags; nichts ist geschrieben (hook).` oder `(optionen).` |
+| `wb.vorgabe_datei_form` | 69 | `Die alte Datei hat eine falsche Form; nichts ist geschrieben (hook).` oder `(optionen, <code des tors>).` |
+| `wb.vorgabe_wert` | 65 | `Der neue Inhalt verletzt die Form des Vertrags; nichts ist geschrieben (optionen[, <code des tors>]).` |
+| `wb.vorgabe_veraendert` | 75 | `Die Datei hat sich waehrend des Aufrufs geaendert; nichts ist geschrieben (optionen).` |
+| `wb.vorgabe_belegt` | 75 | `Ein anderer Aufruf schreibt die Datei gerade, oder seine neue Datei liegt noch im Ordner; nichts ist geschrieben (optionen).` |
+| `wb.vorgabe_nachpruefung` | 70 | `Die geschriebene Datei besteht die Pruefung nicht (optionen).` |
+
+Übernommen: `wb.aufruf` 64, `wb.nicht_erhoeht` 77, `wb.system` 70, `wb.konto_unbekannt` 67, `wb.konto_nicht_pruefbar` 69.
+
+Was der Befehl nicht tut:
+
+- Er entfernt kein Zielrepo. Ein Befehl zum Entfernen ist offen.
+- Er setzt weder `push_tor.repo_projekte` noch eine Sitzung. **Folge (hergeleitet aus `rust/crates/exporttor/src/entscheid.rs`, Stufe 4):**
+  Sobald die Liste nicht leer ist, lehnt der Hook einen Push ohne Projekt mit `et.projekt_unbekannt` ab. Ohne Sitzungsdatei kommt das
+  Projekt nur aus `push_tor.repo_projekte`. Für den eigenen Push der Person reicht der Eintrag allein darum nicht. Die Zuordnung setzt
+  `wb vorgabe setzen repo-projekt` (unten; Nachtrag 16.12.2026). alt: „… reicht der Eintrag allein darum nicht (offen).“
+- Er ändert `hook.json` und `pflichten.json` nicht. Mit einem Eintrag laufen für dieses Ziel die Inhaltsstufen ab Stufe 9 (Pflichtendatei,
+  Sperrliste, Geheimnisse).
+- Er räumt einen Rest `optionen.json.neu` nach einem Absturz nicht weg. Bis root ihn entfernt, endet jeder Aufruf mit 75
+  `wb.vorgabe_belegt`.
+- Er sperrt nur zwei Aufrufe dieses Befehls gegeneinander, nicht einen Schreiber von Hand. `postinst` schreibt die Datei nur, wenn sie
+  fehlt oder nicht `root:root` 0644 ist.
+
+Fälle für die Abnahme (Linux-VM mit dem deb, ein Konto mit `sudo`, eine Testperson mit Hookordner aus `postinst`; vor und nach jedem Fall
+`sha256sum /var/lib/werkbank/ausfuhrtor/<uid>/optionen.json`):
+
+| Nr. | Fall | Erwartet |
+|---|---|---|
+| ZR1 | `sudo wb vorgabe setzen zielrepo <konto> https://git.firma.example/team/produkt.git` auf der Vorgabe von `postinst` | rc 0, genau `wb.vorgabe_gesetzt`; Hash gleich dem Prüfwert unten; `stat -c '%U:%G %a'` gibt `root:root 644` |
+| ZR2 | derselbe Aufruf noch einmal, und mit `ssh://git@GIT.firma.example:22/team/produkt` | rc 0, `wb.vorgabe_schon_eingetragen`; Hash unverändert |
+| ZR3 | URL `file:///srv/git/produkt`, `/srv/git/produkt`, `git://git.firma.example/team/produkt`, `https://10.0.0.1/team/produkt`, `https://gitserver/team/produkt`, `https://git.firma.example/team/produkt.git.git` | rc 65 `wb.vorgabe_url`; Hash unverändert |
+| ZR4 | ZR1 ohne `sudo` | rc 77 `wb.nicht_erhoeht`; Hash unverändert |
+| ZR5 | `chmod 0664 optionen.json`, dann ZR1; danach `chmod 0644`. Ebenso `chown <konto> optionen.json`, `chmod 0775` des Hookordners und `optionen.json` als Verweis auf eine Kopie | rc 69 `wb.vorgabe_datei_unsicher` mit `(optionen)`; Inhalt unverändert |
+| ZR6 | `hook.json` nennt eine andere uid oder einen anderen Pfad für `optionen` (von Hand als root geschrieben) | rc 69 `wb.vorgabe_datei_form` mit `(hook)`; Hash unverändert |
+| ZR7 | `optionen.json` mit `{"push_tor":{"zielrepo":[]}}` | rc 69 `wb.vorgabe_datei_form` mit `(optionen, et.vorgabe_ungueltig)`; Hash unverändert |
+| ZR8 | ein Rest `optionen.json.neu` liegt im Hookordner | rc 75 `wb.vorgabe_belegt`; Hash unverändert; der Rest bleibt |
+| ZR9 | Gegenprobe vor ZR1: ein Push der Testperson aus ihrem umgestellten Repo an das Ziel | abgelehnt (`et.ziel_nicht_eingetragen`) |
+| ZR10 | Gegenprobe nach ZR1: derselbe Push | nicht mehr `et.ziel_nicht_eingetragen`. Ohne `push_tor.repo_projekte` und ohne Sitzung `et.projekt_unbekannt` (siehe oben); nach RP1 geht er durch (Fall RP9) |
+
+Den Fall „die Datei ändert sich vor dem Ersetzen“ prüft der Test `a_file_changed_before_the_replacement_is_not_written`; in der VM ist er
+ohne einen zweiten Schreiber zur rechten Zeit nicht herstellbar. Den Fall „eine leere Liste sperrt weiter, wenn der Aufruf scheitert“
+prüft `an_empty_list_still_locks_when_the_call_fails`.
+
+Prüfwert für die Anleitung der Team-Tests: Die Vorgabe von `postinst` ist `{"push_tor":{"zielrepos":[]}}` ohne Zeilenende, 29 Byte,
+SHA-256 `f3577b767ab175e0040e648f642e4ebd107f417e473c4e9f273dbfcc019a339b`. Nach
+`wb vorgabe setzen zielrepo <konto> https://git.firma.example/team/produkt.git` hat die Datei 61 Byte, SHA-256
+`ad02330c5d0d5854100a97cc75afa4834cb48fe9b804e3e63d36348ee34bc9b6`, und genau diesen Inhalt:
+
+```json
+{"push_tor":{"zielrepos":["git.firma.example/team/produkt"]}}
+```
+
+Der Hash hängt nicht von Konto oder uid ab. Der Test `the_template_gives_the_check_value_of_the_guide`
+(`src/wb/vorgabe/setzen/zielrepo/tests.rs`) hält beide Prüfwerte fest.
+
+`wb vorgabe setzen repo-projekt <konto> <url> <projekt>` (nur Linux; Nachtrag 16.12.2026, Entscheid des Orchestrators) ordnet ein Remote
+in den Optionen des Ausfuhrtors einer Person einem Projekt zu. Ohne Sitzung nimmt der Hook das Projekt eines Pushs nur aus
+`push_tor.repo_projekte` (`rust/crates/exporttor/src/hook.rs`, Zuordnung des Remotes; Vertrag `export-tor`, Abschnitt 13.3). Ohne
+Projekt lehnt Stufe 4 jeden Push ab, sobald `push_tor.zielrepos` nicht leer ist (`rust/crates/exporttor/src/entscheid.rs`,
+`et.projekt_unbekannt`). `hook.json` von `postinst` nennt keine `sitzung`. Unter Weg G öffnet darum erst dieser Befehl zusammen mit
+`setzen zielrepo` den eigenen Push der Person. Er schreibt dieselbe Datei auf derselben Schreibstrecke wie `setzen zielrepo`.
+
+- **Form.** Genau drei Werte, keine Option und kein Wert mit `--`. `<konto>` und `<url>` wie bei `setzen zielrepo`. `<projekt>` ist ein
+  Projektschlüssel.
+- **Regeln.** Der Schlüssel ist die Normalform der URL nach `exporttor::zielrepo::normalform` und `eintrag_gueltig`, wie bei
+  `setzen zielrepo`. Das Projekt prüft die Regel des Lesers, `schluessel_gueltig` (`^[a-z0-9][a-z0-9._-]{0,63}$`). Dafür ist sie als
+  `exporttor::optionen::schluessel_gueltig` neu öffentlich, als Wiederexport aus dem internen Modul `form` (kleinste Öffnung, keine zweite
+  Regel). Ein Projekt muss nicht in `push_tor.projekte` stehen; diese Einträge sind wahlweise (Stufen 6 und 7).
+- **Ort, Programm, Windows.** Wie bei `setzen zielrepo`: genau `/var/lib/werkbank/ausfuhrtor/<uid>/optionen.json`, über `hook.json`
+  geprüft. Unter Windows endet der Aufruf mit 64 `wb.aufruf` (offen wie dort).
+- **Geteilte Schreibstrecke.** `rust/crates/werkbank-pruefen/src/wb/vorgabe/setzen/zielrepo.rs` enthält die gemeinsame Funktion
+  `schreiben`: Erhöhung, uid, `hook.json`, Ort, alte Datei, Ersetzen, Gegenprobe. Beide Befehle rufen sie mit ihrem eigenen neuen Inhalt
+  und ihrer eigenen Prüfung auf.
+
+Schritte; jeder endet mit seinem Code, und die Datei bleibt dann Byte für Byte, wie sie war:
+
+1. Form des Aufrufs (64 `wb.aufruf`), dann die URL (65 `wb.vorgabe_url`), dann das Projekt (65 `wb.vorgabe_projekt`). Bis hier liest der
+   Befehl nichts.
+2. bis 7. Wie die Schritte 2 bis 7 von `setzen zielrepo`, mit denselben Codes.
+8. Ein Schlüssel von `push_tor.repo_projekte`, der ohne Groß- und Kleinschreibung gleich der Normalform ist, ist der bisherige Schlüssel.
+   Der Lader erlaubt höchstens einen. Hat er schon `<projekt>`, schreibt der Befehl nichts und geht zu Schritt 12. Die Zeile ist dann
+   `wb.vorgabe_schon_eingetragen`.
+9. Der neue Inhalt entsteht aus den alten Bytes.
+   - Mit bisherigem Schlüssel bleibt dessen Schreibweise. Nur sein Wert wird ersetzt: Gewählt wird die eine Stelle des alten Werts als
+     JSON-Text, deren Ersetzung den gewünschten Wertebaum gibt.
+   - Ohne bisherigen Schlüssel kommt `"<normalform>": "<projekt>"` als letztes Glied in `push_tor.repo_projekte`. Fehlt die Zuordnung,
+     kommt `"repo_projekte": {...}` als letzter Schlüssel in `push_tor`. Fehlt `push_tor`, kommt `"push_tor": {"repo_projekte": {...}}`
+     als letzter Schlüssel der Wurzel. Einschub, Leerraum und Wahl der Stelle wie Schritt 9 von `setzen zielrepo`.
+   - Gibt es keine oder mehr als eine Stelle, oder mehr als 4096 zum Probieren, schreibt der Befehl den Wertebaum neu und gibt die Zeile
+     `wb.vorgabe_neu_geschrieben`.
+10. Der neue Inhalt muss `Optionen::laden` bestehen. Danach muss der Hook für die URL genau `<projekt>` finden: die Normalform gleich einem
+    Schlüssel ohne Groß- und Kleinschreibung, wie `hook.rs` sucht. Sonst 65 `wb.vorgabe_wert`, etwa bei 257 Gliedern mit
+    `(optionen, et.vorgabe_ungueltig)`.
+11. Ersetzen wie Schritt 11 von `setzen zielrepo`.
+12. Gegenprobe wie Schritt 12 von `setzen zielrepo`, aber mit der Prüfung von Schritt 10 statt des Vergleichs von Stufe 8.
+
+Zeilen (je eine, ASCII, höchstens 200 Byte, ohne Pfad, uid, Name, URL oder Schlüssel; nur `wb.vorgabe_ersetzt` nennt das alte Projekt).
+Auf `wb.vorgabe_gesetzt` folgen, wenn sie zutreffen, `wb.vorgabe_ersetzt`, dann `wb.vorgabe_neu_geschrieben`, zuletzt
+`wb.vorgabe_ziel_fehlt`. Auf `wb.vorgabe_schon_eingetragen` folgt nur `wb.vorgabe_ziel_fehlt`, wenn es zutrifft.
+
+| Code | rc | Satz |
+|---|---|---|
+| `wb.vorgabe_gesetzt` | 0 | wie bei `setzen zielrepo` |
+| `wb.vorgabe_schon_eingetragen` | 0 | `Das Remote steht schon mit diesem Projekt in der Datei; nichts ist geschrieben (optionen).` |
+| `wb.vorgabe_ersetzt` | 0 | weitere Zeile: `Das Remote war dem Projekt <altes projekt> zugeordnet; dieser Wert ist ersetzt (optionen).` |
+| `wb.vorgabe_ziel_fehlt` | 0 | weitere Zeile: `Das Remote steht nicht in push_tor.zielrepos; die Zuordnung wirkt erst mit diesem Zielrepo (optionen).` |
+| `wb.vorgabe_projekt` | 65 | `Das Projekt hat nicht die Form eines Schluessels des Ausfuhrtors; nichts ist gelesen oder geschrieben (optionen).` |
+
+Alle anderen Codes wie bei `setzen zielrepo`, mit demselben Satz.
+
+Entscheide (decision 2026-12-16):
+
+- Steht die URL nicht in `push_tor.zielrepos`, schreibt der Befehl trotzdem und meldet `wb.vorgabe_ziel_fehlt` (rc 0). Grund: Ohne
+  Zielrepo wirkt die Zuordnung nicht, schadet also nicht.
+- Ein anderes Projekt ersetzt den Wert und nennt den alten in `wb.vorgabe_ersetzt`.
+
+Was der Befehl nicht tut:
+
+- Er entfernt keine Zuordnung und trägt kein Zielrepo ein.
+- Er schreibt nichts nach `push_tor.projekte`, also kein Zweigmodell und kein Ticketmuster.
+- Er ändert `hook.json` nicht und legt keine Sitzung an. Läuft eine Sitzung, gilt ihr Projekt, nie die Zuordnung (Vertrag `export-tor`,
+  Abschnitt 13.3).
+- Er öffnet keinen anderen Remote. Ein Push an einen Remote ohne Zuordnung bleibt nach Stufe 4 abgelehnt, solange `push_tor.zielrepos`
+  nicht leer ist (Fall RP10).
+
+Fälle für die Abnahme (Aufbau wie ZR1 bis ZR10; `<url>` ist `https://git.firma.example/team/produkt.git`):
+
+| Nr. | Fall | Erwartet |
+|---|---|---|
+| RP1 | ZR1, danach `sudo wb vorgabe setzen repo-projekt <konto> <url> produkt` | rc 0, genau `wb.vorgabe_gesetzt`; Hash gleich dem Prüfwert unten; `stat -c '%U:%G %a'` gibt `root:root 644` |
+| RP2 | derselbe Aufruf noch einmal, und mit `ssh://git@GIT.firma.example:22/team/produkt` | rc 0, genau `wb.vorgabe_schon_eingetragen`; Hash unverändert |
+| RP3 | nach RP1 mit Projekt `produkt2`, danach RP1 noch einmal | erst rc 0 `wb.vorgabe_gesetzt` und `wb.vorgabe_ersetzt` mit `produkt`; dann rc 0 `wb.vorgabe_gesetzt` und `wb.vorgabe_ersetzt` mit `produkt2`, Hash wieder gleich dem Prüfwert |
+| RP4 | URL wie ZR3; Projekt `Produkt`, `team/produkt`, `-produkt` oder 65 Zeichen | rc 65 `wb.vorgabe_url` oder `wb.vorgabe_projekt`; Hash unverändert |
+| RP5 | RP1 ohne `sudo` | rc 77 `wb.nicht_erhoeht`; Hash unverändert |
+| RP6 | Rechte und Verweise wie ZR5 | rc 69 `wb.vorgabe_datei_unsicher` mit `(optionen)`; Inhalt unverändert |
+| RP7 | auf der Vorgabe von `postinst` ohne ZR1 | rc 0, `wb.vorgabe_gesetzt` und `wb.vorgabe_ziel_fehlt` |
+| RP8 | ein Rest `optionen.json.neu` liegt im Hookordner | rc 75 `wb.vorgabe_belegt`; Hash unverändert; der Rest bleibt |
+| RP9 | Gegenprobe: zielrepo und repo-projekt nacheinander (RP1), dann ein Push der Testperson ohne Sitzung aus ihrem umgestellten Repo an `<url>` | weder `et.projekt_unbekannt` (Stufe 4) noch `et.ziel_nicht_eingetragen` (Stufe 8); das Tor prüft den Inhalt ab Stufe 9. Vor RP1, nur nach ZR1: `et.projekt_unbekannt` (ZR10) |
+| RP10 | nach RP1 ein Push an einen anderen Remote, etwa `https://git.firma.example/team/anderes.git` | abgelehnt mit `et.projekt_unbekannt` |
+
+Die Fälle „Datei verändert“, „volle Zuordnung (256 Glieder)“, „Doppel nach Kleinschreibung“ und „ein Abbruch lässt Stufe 4 sperren“
+prüfen die Tests in `src/wb/vorgabe/setzen/repo_projekt/tests.rs`. Dort ist die Gegenprobe von RP9 ohne VM nachgebildet: Der Test
+`zielrepo_and_repo_projekt_one_after_the_other_open_the_push_of_the_person` ruft beide Befehle nacheinander. Danach ruft er
+`exporttor::entscheid::entscheide` für einen Push ohne Sitzung, mit dem Projekt aus der Zuordnung, wie der Hook es findet. Vorher endet
+der Push in Stufe 4 mit `et.projekt_unbekannt`. Danach endet er erst in Stufe 9, weil der Test keine Pflichtendatei gibt.
+
+Prüfwert für die Anleitung der Team-Tests: Ausgang ist die Vorgabe von `postinst` (29 Byte, Prüfwert oben). Nach ZR1 und RP1, in dieser
+Reihenfolge, hat die Datei 125 Byte, SHA-256 `f13f7d776a104225e767adec560f57f5eeeae8680da08985e224ac43f64f75ee`, und genau diesen
+Inhalt ohne Zeilenende:
+
+```json
+{"push_tor":{"zielrepos":["git.firma.example/team/produkt"], "repo_projekte": {"git.firma.example/team/produkt": "produkt"}}}
+```
+
+Der Hash hängt nicht von Konto oder uid ab. In der umgekehrten Reihenfolge entsteht derselbe Wertebaum mit anderen Bytes. Der Test
+`zielrepo_and_repo_projekt_one_after_the_other_open_the_push_of_the_person` hält den Prüfwert fest.
+
 **Laufordner einer Person** (Entscheid des Orchestrators, 01.12.2026, Punkt 4; Halter-Vertrag, OPEN 40). Die MSI legt nur
 `%ProgramData%\agent-workbench\lauf\` an. Den Ordner `%ProgramData%\agent-workbench\lauf\<SID>\` einer Person legt ein Administrator an:
 
@@ -2494,8 +3210,15 @@ fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
    Befehl hier mit `wb.baustein_fehlt` `(erhoeht)`, ohne ein Konto nachzuschlagen oder etwas anzulegen.“
 3. Die SID: ein Name über `winsys::konto_person` (`LookupAccountNameW`; unbekannt: `wb.konto_unbekannt`; ein Konto, das das System nicht
    als `SidTypeUser` meldet: `wb.keine_person`). Jede SID muss die Form eines Kontos einer Person haben: `S-1-5-21-<a>-<b>-<c>-<rid>` mit
-   `rid` ab 1000, sonst `wb.keine_person` (also auch `SYSTEM`, die Gruppe der Administratoren und die eingebauten Konten unter 1000,
-   darunter `Administrator`). Eine SID in Textform wird zuerst ohne System in dieser Form geprüft und danach über `winsys::sid_person`
+   `rid` ab 1000 oder `S-1-12-1-<a>-<b>-<c>-<d>` (ein Konto aus Entra ID: genau vier Dezimalteile nach `S-1-12-1-`, jeder ohne führende
+   Null und höchstens `4294967295`), sonst `wb.keine_person` (also auch `SYSTEM`, die Gruppe der Administratoren und die eingebauten
+   Konten unter 1000, darunter `Administrator`, ferner `S-1-12-2-…` und `S-1-12-1-…` mit drei oder fünf Teilen). Für die zweite Form
+   gilt keine untere Grenze des letzten Teils (Vorschlag: die vier Teile sind die Objektkennung des Kontos im
+   Verzeichnis, und dort gibt es kein eingebautes Konto mit festem Wert; hergeleitet, nicht gemessen). Beide Befehle, `wb laufordner
+   anlegen` und `wb halter einrichten`, prüfen dieselbe Regel (`wb::person_form::ist_person`), und sie ist dieselbe Form wie die
+   Schlüssel von `halter.json` (Halter-Vertrag, Abschnitt 2.2a) und der Dienstteil des Modellwegs. Entscheid des Orchestrators,
+   16.12.2026; alt: „Jede SID muss die Form eines Kontos einer Person haben: `S-1-5-21-<a>-<b>-<c>-<rid>` mit `rid` ab 1000, sonst
+   `wb.keine_person`.“ Eine SID in Textform wird zuerst ohne System in dieser Form geprüft und danach über `winsys::sid_person`
    (`LookupAccountSidW`): meldet das System sie nicht als `SidTypeUser`, endet der Befehl mit `wb.keine_person`; scheitert die Abfrage
    (jeder Fehler des Systems, auch 1332 für eine nicht auflösbare SID und eine Domäne außer Reichweite), mit `wb.konto_nicht_pruefbar`.
    In beiden Fällen ist nichts angelegt. alt: „Die SID: aus der Textform ohne System, nur in der Form geprüft“. Älter: „sonst über
@@ -2605,6 +3328,53 @@ fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
      alle drei Dateien schon bestehen. Jeder andere Fehler einer Datei beendet den Befehl mit den Codes von Schritt 5; die folgenden Dateien
      werden dann nicht versucht. Scheitert das Schreiben nach dem Anlegen, bleibt eine unvollständige Datei der Administratoren stehen
      (`wb.system`, 70); `lauf` lehnt sie beim Start ab, und ein Administrator entfernt sie (hergeleitet, nicht gemessen).
+   - 6g. **Die Startdatei des Kern-Dienstes `kern.json` (Nachtrag 16.12.2026; Entscheid des Orchestrators, 16.12.2026; Vertrag `dienst`,
+     DI-L11).** Nach `einschluss.json` legt `wb` als vierte Datei `kern.json` an, mit demselben Baustein, derselben Liste und denselben
+     Regeln wie die drei Laufdateien: nie überschreiben, eine bestehende Datei mit `verwaltet_oeffnen` prüfen, sonst `wb.laufdatei_fremd`.
+     `wb.laufordner_besteht` (73) gilt seither nur, wenn beide Ordner und alle vier Dateien schon bestehen. alt: „alle drei Dateien“. Fehlt
+     nur `kern.json`, legt `wb` sie allein an und endet mit 0. Den Inhalt berechnet `wb` vor der ersten Datei
+     (`laufdateien::kern_json`); ein Fehler darin lässt keine Datei zurück. `wb-dienst.exe --startdatei-der-person` liest sie bei der
+     Anmeldung der Person (Abschnitt „Start des Kern-Dienstes bei der Anmeldung“). Die Werte (von der Dienstseite angenommen, Entscheid
+     des Orchestrators, 16.12.2026) sind die von `lauf.json` in der Form der Startdatei (Vertrag `dienst`, Abschnitt 21 Punkt 10: ohne
+     Laufwerk, mit `/`, `<D>` ist `@daten@` in dieser Form):
+
+     | Schlüssel | Wert |
+     |---|---|
+     | `socket` | `{"ordner": "<D>/dienst", "name": "dienst.sock"}`; den Ordner legt der Dienst selbst an, nicht das Paket |
+     | `lokal` | `{"kanal": "werkbank-fenster-<h>"}`, `<h>` die ersten 16 Hexziffern (klein) von SHA-256 über den Text der SID, wie das System ihn liefert (großes `S`), unverändert (`peerkanal::kanal::fenster_windows`). Prüfwert: `S-1-5-21-1-2-3-1001` ergibt `werkbank-fenster-c169ebe52e9c0ba4` |
+     | `betrachter` | `{"person": "sid-<SID klein>", "raum": "werkbank", "ansicht": "browser"}`; Prüfwert: `S-1-5-21-1-2-3-1001` ergibt `sid-s-1-5-21-1-2-3-1001`. Die längste SID einer Person (`S-1-5-21` und vier Zahlen mit zehn Ziffern) ergibt 56 Zeichen, unter den 64 einer Kennung nach Vertrag 2 |
+     | `deflate` | `true` |
+     | `lauf.programm` | `<Installation>\bin\werkbank-lauf.exe` in der Form der Startdatei |
+     | `lauf.env` | `{"TERM": "xterm-256color", "SystemRoot": "<Windows-Ordner>"}` (Vertrag `dienst`, Abschnitt 21g; der Wert in Windows-Form) |
+     | `lauf.groesse` | `[120, 40]` |
+     | `lauf.einstellungen`, `lauf.sitzungen`, `lauf.laufzeit`, `lauf.gespraeche` | die Werte von `lauf.json` |
+     | `lauf.ziellisten` | `zustand` von `lauf.json` plus `/sitzungen` |
+     | `lauf.protokoll` | der Protokollordner der Person (Schritt 5b) |
+     | `anfang` | `{"personen": {"sid-<SID klein>": {"art": "mensch", "rolle": "nutzer"}}, "sitzungen": []}` |
+
+     Ohne `lauf.bestand` (der Dienst lehnt ihn unter Windows ab, Vertrag `dienst`, Abschnitt 21d Punkt 4) und ohne `lauf.marker_*`
+     (kein Probelauf unter Windows). Die SID kommt immer aus dem System, nie aus dem Text des Arguments: Ordner, Kanal und Kennung
+     entstehen aus `Sid::text` der geprüften SID (`winsys/src/sid.rs`, `Sid::text`). `%ProgramData%` kommt nur aus `winsys::programmdaten()` (Rohwert aus `ProfileList` mit dem Laufwerk von Windows,
+     `rust/crates/winsys/src/lib.rs:224-230`; `laufordner.rs`, Funktion `ordner`), nie aus der Umgebung und nie aus
+     `SHGetKnownFolderPath`; dasselbe gilt für den Dienst und das Fenster, die den Pfad selbst bilden. Liegen Daten, Protokollordner oder Installation
+     nicht auf dem Laufwerk von Windows, oder wäre der Pfad von `dienst.sock` länger als 100 Byte, endet der Befehl mit `wb.ort_fremd`
+     (69) und legt keine Datei an. `dienst.sock` bleibt unter Windows ein `AF_UNIX`-Pfad, und der Dienst prüft ihn nach DI1. Mit dem Profil
+     `C:\Users\<name>` ist der Pfad `/Users/<name>/AppData/Local/agent-workbench/dienst/dienst.sock` 56 Byte plus der Name; der längste
+     Name hätte darum 44 Byte. Enger sind die Sockets jeder Sitzung, `<socket.ordner>/s-<n>/meldung.sock` und `gate.sock` (Entscheid des
+     Orchestrators, 16.12.2026; Dienst: `startdatei.rs:19` und `:43`, `sys/windows.rs:4441`, `dienst.rs:2442`, `starten.rs:579-605`,
+     `meldung.rs:38`, `gatekanal.rs:36`): Länge von `socket.ordner` + 1 + (2 + d) + 1 + 12 höchstens 100 Byte, `d` die Ziffern von
+     `lauf.nummer_max`, ohne den Schlüssel von 255 (d = 3). Der Profilname hat also höchstens 40 − d Byte; `kern.json` schreibt kein
+     `nummer_max`, die Grenze ist 37 Byte. Ein längerer Name endet mit `wb.profil_lang` (69, fester Satz „Der Profilordner der Person ist
+     fuer die Sockets des Kern-Dienstes zu lang; keine Datei ist angelegt.“) und legt keine Datei an. `wb` rechnet mit der Länge von
+     `socket.ordner` in Byte (`laufdateien::sitzung_socket_laenge`, Konstanten `SOCKET_PFAD_MAX`, `SITZUNG_ANFANG`, `NUMMER_MAX`,
+     `SITZUNG_SOCKETS`). Ein Name außerhalb von ASCII zählt in UTF-8-Byte (18-mal `ä` geht, 19-mal nicht). alt: „der längste Name hat
+     darum 44 Byte, ein Name mit 45 Byte endet mit `wb.ort_fremd`. Ein Name außerhalb von ASCII zählt in UTF-8-Byte (22-mal `ä` geht,
+     23-mal nicht).“ Der lokale Weg hat unter Windows keine solche Grenze: Er ist eine Named Pipe, und der Dienst prüft nur die
+     Länge des Pipe-Namens (Entscheid des Orchestrators, 16.12.2026); ein Profilname an der Grenze (37 Byte) bekommt `kern.json` mit
+     `lokal`. alt: „ein Profilname mit 40 Zeichen bekommt `kern.json` mit `lokal`“.
+     alt: „oder wäre ein Socket-Pfad (`dienst.sock` oder `<kanal>.sock`) länger als 100 Byte, endet der Befehl mit `wb.ort_fremd` und legt
+     keine Datei an. Mit dem Profil `C:\Users\<name>` gilt das ab einem Namen mit 18 Zeichen (Grenze von DI-L11 Punkt 1, die der Dienst
+     auf jedem System prüft; siehe OPEN unten).“
    - Gegenprobe zu Bedingung 1: Die Person kann eine der Dateien nicht schreiben (`verwaltet_anlegen_mit_leser` gibt ihr nur `FR`); der
      VM-Fall versucht es als die Person und erwartet „Zugriff verweigert“.
    - Der VM-Fall ist zugleich die Abnahme von 6d: Ein Administrator ruft `wb laufordner anlegen`, danach startet die Person einen Lauf aus
@@ -2667,8 +3437,9 @@ und „`%ProgramData%` und `konto_person` (…)“ ohne `sid_person`. Älter: �
   `lauf\` geprüft wie `eltern_oeffnen`).“
 - b) **Konto der Person.** Ein Name wird mit `winsys::konto_person` aufgelöst. Er nimmt nur ein Konto an, das `LookupAccountNameW` als
   `SidTypeUser` meldet. Eine Gruppe, ein Alias (etwa die Administratoren), eine Domäne, ein bekanntes Konto (etwa `SYSTEM`) und ein
-  Computer enden mit `wb.keine_person` (65). Die Formregel `S-1-5-21-…-rid≥1000` bleibt als zusätzliche Prüfung (fail closed); das
-  eingebaute Konto `Administrator` ist damit keine Person. Eine SID in Textform prüft seit Antwort f dasselbe Urteil über die Art
+  Computer enden mit `wb.keine_person` (65). Die Formregel (`S-1-5-21-…-rid≥1000` oder `S-1-12-1-` mit vier Teilen, Schritt 3) bleibt als zusätzliche Prüfung (fail closed); das
+  eingebaute Konto `Administrator` ist damit keine Person. Entscheid des Orchestrators, 16.12.2026; alt: „Die Formregel
+  `S-1-5-21-…-rid≥1000` bleibt als zusätzliche Prüfung (fail closed).“ Eine SID in Textform prüft seit Antwort f dasselbe Urteil über die Art
   (alt: „Eine SID in Textform wird nur in der Form geprüft.“). Älter: „`winsys::konto_sid`
   gibt die Art des Kontos (`SID_NAME_USE`) nicht zurück; die Form in Schritt 3 trennt eine Person nicht von einer Gruppe der Domäne mit
   `rid` ab 1000. Vorschlag: eine Form von `konto_sid`, die nur `SidTypeUser` annimmt, und für eine SID in Textform `LookupAccountSidW`.“
@@ -2680,7 +3451,9 @@ und „`%ProgramData%` und `konto_person` (…)“ ohne `sid_person`. Älter: �
   nimmt nur `SidTypeUser` an, jede andere Art ist `Fehler::Form` (`wb.keine_person`), ein Fehler der Abfrage ist `Fehler::Os`
   (`wb.konto_nicht_pruefbar`, 69). Scheitert die Abfrage, etwa weil die Domäne nicht erreichbar ist, legt `wb` nichts an. Grund: Eine
   Gruppe der Domäne hat dieselbe Form wie ein Nutzer; gäbe ein Administrator ihre SID ein, erhielten alle Mitglieder Leserechte am
-  Laufordner. Die Formregel mit `rid` ab 1000 bleibt zusätzlich und wird vor der Abfrage geprüft. alt: „Ob eine SID in Textform über
+  Laufordner. Die Formregel (Schritt 3, mit `rid` ab 1000 für `S-1-5-21-…`, ohne untere Grenze für `S-1-12-1-…`) bleibt zusätzlich und wird vor der
+  Abfrage geprüft. Entscheid des Orchestrators, 16.12.2026; alt: „Die Formregel mit `rid` ab 1000 bleibt zusätzlich und wird vor der
+  Abfrage geprüft.“ Älter: „Ob eine SID in Textform über
   `LookupAccountSidW` dieselbe Prüfung der Art braucht wie ein Name.“
 
 **Offen in diesem Abschnitt.**
@@ -2688,8 +3461,92 @@ und „`%ProgramData%` und `konto_person` (…)“ ohne `sid_person`. Älter: �
   `werkbank-kern --version`): `wb --version` ist kein Prüfpunkt eines Außentests mehr und darf die Fassung des Crates nennen. Die Frage
   der Fassung des Pakets gilt jetzt für `werkbank-kern --version` und steht in OPEN 52. alt: „`wb --version` nennt die Fassung des
   Crates, nicht die des Pakets (AT-13 verlangt die des Pakets).“
-- d) Das Sammeln für `wb pruefen` unter Windows (`src/sys/windows.rs` nach dem Plan Teil B). Die Unterbefehle für Hooks und Brain aus
-  AT-4 gehören nicht in `wb` (kein Sammelprogramm) und stehen in OPEN 51. alt: „und die Unterbefehle für Hooks und Brain aus AT-4.“
+- d) Das Sammeln für `wb pruefen` unter Windows steht im Abschnitt „Leser unter Windows“ (Nachtrag 16.12.2026) und in
+  `werkbank-pruefen`, `src/wb/sammeln_win.rs`: drei Prüfungen (`einstellungen`, `vault`, `paketstand` bis auf die Version) haben
+  einen Leser; für `halter`, `wfp` und die installierte Version fehlen Lesefunktionen im System (dort genannt), bis dahin sind sie
+  `nicht_pruefbar`. Die Unterbefehle für Hooks und Brain aus AT-4 gehören nicht in `wb` (kein Sammelprogramm) und stehen in OPEN 51.
+  alt: „Das Sammeln für `wb pruefen` unter Windows (`src/sys/windows.rs` nach dem Plan Teil B). Die Unterbefehle für Hooks und Brain
+  aus AT-4 gehören nicht in `wb` (kein Sammelprogramm) und stehen in OPEN 51.“ älter: „und die Unterbefehle für Hooks und Brain aus AT-4.“
+
+### Halter einrichten (Nachtrag 15.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 15.12.2026. Die Einrichtung schreibt `halter.json` unter Windows nur in der Startform
+(Halter-Vertrag, Abschnitt 2.2a), und der Halter bedient damit niemanden. Dieser Befehl ist der dort genannte Befehl der Administratoren:
+
+```
+wb halter einrichten <konto>
+```
+
+`<konto>` ist ein Kontoname oder eine SID in Textform, wie bei `wb laufordner anlegen`. Eine weitere Angabe nimmt der Befehl nicht:
+Ziele, Pfade und Rollen gibt niemand ein.
+
+**Vorgabe.** Die Ziele kommen aus `<Installation>\vorlage\lauf\vorgabe.json`, der Vorlage, aus der auch die `vorgabe.json` der Person
+entsteht (Zeile `daten` in `rust/paket/windows-x64/lieferumfang.txt`, ihr sha256 steht im Manifest). Halter und Lauf nennen so dieselben
+Pfade; eine zweite Datei im Paket gibt es dafür nicht. Die Regel ist die von `postinst` (Abschnitt „halter.json“): je Netzziel mit
+`schluessel: true` einer Route `art: cloud` ein Ziel mit dem Host als Namen, `tls` `true`, `kopf` `authorization`, `vorsatz` `Bearer `,
+`schluessel` `anmeldung.<route>` (mit `eingeschraenktes_token: true` die Endung `.eingeschraenkt`) und nur die Methoden `GET` und `POST`.
+Der Befehl trägt keinen Host und keinen Pfad selbst: Ein neuer Pfad in der Vorlage kommt ohne Änderung an ihm in `halter.json` an. Darum
+schreibt er auch den Schalter `erststart_antwortform` nicht, dessen Hosts `postinst` selbst nennt; er ist eine Diagnose des Erststarts und
+öffnet keinen Pfad (Halter-Vertrag, Abschnitt 2.3a). Anders als dort fällt kein Netzziel still weg: Ein Netzziel mit Schlüssel ohne
+gültiges Ziel, ein doppelter Host, ein `eingeschraenktes_token`, das kein Wahrheitswert ist, und eine Vorlage ohne Ziel enden mit
+`wb.vorlage_form`, denn die Vorlage gehört dem Paket. Die Rolle ist fest: `{"bruecke":"NT SERVICE\\wb-modellweg"}`.
+
+**Schritte** in fester Reihenfolge; jeder endet bei einem Fehler mit seinem Code, und bis Schritt 7 ist dann nichts geändert:
+
+1. Form des Arguments, sonst `wb.aufruf`.
+2. Erhöhte Rechte (`winsys::erhoeht`), sonst `wb.nicht_erhoeht`, ohne ein Konto nachzuschlagen.
+3. Die SID der Person, genau wie Schritt 3 von `wb laufordner anlegen` (nie aus der Umgebung; Form `S-1-5-21-…` mit `rid` ab 1000).
+4. `%ProgramData%` und die Ebene `agent-workbench`, wie dort die Schritte 4 und 4b.
+5. Der Ordner der Installation und die Vorlage mit ihrem Urteil, wie dort 6b und 6c; daraus die Ziele.
+6. `halter\halter.json` lesen (`winsys::verwaltet_lesen_genau`). Besitzer und Liste müssen genau die der Einrichtung sein:
+   `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)(A;;FR;;;<modellweg>)`. Fehlt die Datei oder ihr Ordner, `wb.halterdatei_fehlt`;
+   weicht Besitzer oder Liste ab (auch die ältere Liste mit nur einem Leser) oder ist sie umgelenkt, `wb.halterdatei_unsicher`. Der
+   Leser des Halters (`halter::konfig::lesen_als`, Plattform Windows) muss sie annehmen, sonst `wb.halterdatei_form`.
+7. Zusammenführen und ersetzen. Jedes Konto bleibt mit seinem Pseudonym, ebenso `server` und `kids`; die neue Person bekommt
+   `{"person":null}`. `rollen` und `ziele` sind danach genau die der Vorgabe. Wichen sie in einer Datei mit Konten ab, steht eine Zeile
+   `wb.halter_vorgabe_ersetzt` vor der Schlusszeile. Ein 63. Konto endet mit `wb.halter_voll`. Die neuen Bytes (RFC 8785 mit LF) prüft
+   derselbe Leser vor dem Schreiben. `winsys::verwaltet_ersetzen` legt sie mit derselben Liste als `halter.json.neu` daneben an, liest
+   die Liste zurück, schreibt bis auf den Datenträger, vergleicht die alte Datei noch einmal und benennt dann über sie um: Ein Leser sieht
+   die alte oder die neue Datei, nie einen Teil. Hat sich die Datei inzwischen geändert oder hält sie ein anderer Aufruf,
+   `wb.halterdatei_belegt`. Sagt die Datei schon dasselbe, wird sie nicht geschrieben und bleibt byte-gleich.
+8. Die Dienste: `wb-modellweg` anhalten, `wb-halter` anhalten, `wb-halter` starten, `wb-modellweg` starten (er hängt an `wb-halter` und
+   braucht beim Start dessen Pipe). Nach jedem Schritt wartet der Befehl auf `SERVICE_STOPPED` oder `SERVICE_RUNNING`, je Schritt 120
+   Blicke im Abstand von 250 ms (etwa 30 Sekunden). Steht ein Dienst nach seinem Start wieder, wartet der Befehl nicht weiter. Ein
+   Fehler oder der Ablauf der Frist endet mit `wb.dienst_halter` oder `wb.dienst_modellweg`; `halter.json` bleibt geschrieben, und die
+   folgenden Dienstschritte entfallen. Die Dienste starten auch dann neu, wenn die Datei gleich blieb: Derselbe Befehl noch einmal heilt
+   einen gescheiterten Neustart. Offene Anfragen an den Halter enden beim Anhalten (Halter-Vertrag, „Dienstlauf“).
+
+| Code | rc | Satz (fest, ASCII) |
+|---|---|---|
+| `wb.halter_eingerichtet` | 0 | `Die Person ist im Halter eingetragen; beide Dienste laufen.` (stdout) |
+| `wb.halter_bestand` | 0 | `Die Person war im Halter schon eingetragen; beide Dienste laufen.` (stdout) |
+| `wb.halter_vorgabe_ersetzt` | 0 | `Ziele oder Rollen wichen von der Vorgabe des Pakets ab und sind ersetzt.` (stdout, vor einer der beiden Zeilen) |
+| `wb.halterdatei_fehlt` | 69 | `Die Datei halter.json fehlt; MSI reparieren. Nichts ist geschrieben.` |
+| `wb.halterdatei_unsicher` | 69 | `Besitzer oder Liste von halter.json oder ihrem Ordner weichen ab; MSI reparieren. Nichts ist geschrieben.` |
+| `wb.halterdatei_form` | 69 | `Die bestehende halter.json hat eine falsche Form. Nichts ist geschrieben.` |
+| `wb.halterdatei_belegt` | 69 | `Die halter.json wird gerade geaendert; den Befehl wiederholen. Nichts ist geschrieben.` |
+| `wb.halter_voll` | 69 | `Im Halter stehen schon 62 Konten, mehr nimmt er nicht. Nichts ist geschrieben.` |
+| `wb.dienst_halter` | 69 | `Die halter.json steht, aber wb-halter haelt nicht an oder laeuft nicht wieder; den Befehl wiederholen.` |
+| `wb.dienst_modellweg` | 69 | `Die halter.json steht, aber wb-modellweg haelt nicht an oder laeuft nicht wieder; den Befehl wiederholen.` |
+
+Alle anderen Enden sind die der Codetabelle im Abschnitt „Das Programm wb unter Windows“, mit demselben Satz.
+
+**Bau.** `rust/crates/werkbank-pruefen/src/wb/halter.rs`; in `winsys` `verwaltet_lesen_genau`, `verwaltet_ersetzen`, `dienst_zustand`,
+`dienst_anhalten` und `dienst_starten`. Den Leser des Halters trägt nur das Windows-Programm `wb`; die Ubuntu-Programme des Crates binden
+das Crate `halter` nicht ein.
+
+**Tests.** Mit der Attrappe der Systemschicht in `src/wb/halter.rs`: erste Person mit Reihenfolge der Dienste, die Ziele gleich der
+echten Vorlage (auch mit einem Pfad mehr), eingeschränktes Token ohne Rückfall, falsche Vorlagen, zweite Person (Pseudonym und `server` bleiben), dieselbe Person
+zweimal (byte-gleich), abweichende Ziele und Rollen, das 62. und 63. Konto, falsche Form, fremde Liste, jeder Schritt vor der Datei mit
+seinem Code, jeder Dienstschritt mit Fehler, Hängen und sofortigem Ende, Zustände eines Dienstes, Codes und Zeilen. In `winsys`:
+`datei_mit_zwei_lesern_genau` und `nur_eins_und_vier_sind_fest` auf jedem System, `halter_datei_lesen_und_ersetzen` und
+`dienst_zustand_nennt_laufend_und_fehlend` nur unter Windows. Der Befehl selbst und die zwei Windows-Tests sind in der VM nicht gemessen.
+
+**Offen in diesem Abschnitt.**
+- a) Ein Konto aus Entra ID (`S-1-12-1-…`) nimmt der Halter, aber weder Schritt 3 noch der Dienstteil des Modellwegs. Steht eines schon in
+  der Datei, bleibt es stehen, und `wb-modellweg` läuft nicht an (hergeleitet): `wb.dienst_modellweg`.
+- b) Einen Befehl, der eine Person wieder austrägt, gibt es nicht.
+- c) Ein Update der Vorgabe im Paket ändert `halter.json` nicht. Ein Administrator wiederholt den Befehl für eine eingetragene Person.
 
 ### Ausschlussliste und LocalDumps des Windows-Pakets (Nachtrag 01.12.2026)
 
@@ -3449,6 +4306,52 @@ Bedingung, Liste auf einem Unterordner, Komponente mit Bedingung, dieselbe Liste
 die grünen Tabellen des Baus als Gegenprobe). Die Tabellen der Tests folgen der Form, die WiX aus der Quelldatei schreiben würde; ob WiX sie
 so schreibt, misst erst der Lauf im Klon.
 
+#### Start des Kern-Dienstes bei der Anmeldung (Nachtrag 16.12.2026; Entscheid des Orchestrators, 16.12.2026)
+
+Der Kern-Dienst `bin\wb-dienst.exe` ist kein Dienst der MSI; er läuft je Person unter ihrem Konto. Die MSI trägt seinen Start bei der
+Anmeldung über die Tabelle `Registry` ein, ohne eigene Aktion:
+
+| Wurzel | Schlüssel | Name | Typ | Wert |
+|---|---|---|---|---|
+| `HKLM` | `SOFTWARE\Microsoft\Windows\CurrentVersion\Run` | `agent-workbench-dienst` | `REG_SZ` | `"[#<Datei bin/wb-dienst.exe>]" --startdatei-der-person` |
+
+- Der Wert nennt das Programm im Produktordner in Anführungszeichen (`Program Files` hat ein Leerzeichen) und genau ein festes
+  Argument. Der Dienst bildet daraus selbst den Pfad `<ProgramData>\agent-workbench\lauf\<eigene SID>\kern.json` (die SID in der Form
+  von `ConvertSidToStringSidW`, großes `S`); die Datei schreibt `wb laufordner anlegen` (Schritt 6g). Den Teil im Dienst baut die
+  Dienstseite.
+- Unter `HKLM` schreiben nur Administratoren und `SYSTEM` (hergeleitet aus den Standardrechten von `HKLM\SOFTWARE`, nicht gemessen);
+  die Person ändert weder den Wert noch das Programm (Liste des Produktordners, `ORDNER_RECHTE`). Ein Wert unter `HKCU` wäre in der
+  Hand der Person und ist rot.
+- Den Socket-Ordner legt der Dienst selbst an; das App-Fenster startet keinen Dienst.
+
+#### Version des Pakets in der Registry (Nachtrag 16.12.2026; Entscheid des Orchestrators, 16.12.2026)
+
+| Wurzel | Schlüssel | Name | Typ | Wert |
+|---|---|---|---|---|
+| `HKLM` | `SOFTWARE\agent-workbench` | `Version` | `REG_SZ` | `[ProductVersion]` der MSI |
+
+- Die MSI schreibt den Wert über die Tabelle `Registry`, ohne eigene Aktion, in einer eigenen 64-Bit-Komponente im Produktordner. Beim
+  Entfernen geht er mit der Komponente. `wb pruefen` liest ihn als Paketstand; den Leser baut die Prüfseite.
+- Das Paket setzt keine eigene Liste. Der Schlüssel erbt die Liste von `HKLM\SOFTWARE`: Benutzer lesen, nur Administratoren und
+  `SYSTEM` schreiben (hergeleitet aus den Standardrechten von Windows, im Repo nicht belegt). **OPEN:** Liste in der VM messen. Ist ein
+  Schreibrecht für Benutzer darin, meldet der Leser `nicht_pruefbar`.
+- Gebaut in `rust/paket/bau.py` (`VERSION_*`, Komponente `registry:version`). Das Tabellentor verlangt genau diese Zeile unter `HKLM` und
+  meldet jede Abweichung als `msi_version`: fehlt, unter `HKCU`, eine feste Fassung statt `[ProductVersion]`, ein anderer Schlüssel,
+  doppelt. Fälle in `test_bau.py` (`MsiBau`).
+- Gebaut in `rust/paket/bau.py` (`ANMELDUNG_*`, `anmeldung_wert`, Komponente `registry:anmeldung` im Produktordner, nur wenn
+  `bin/wb-dienst.exe` im Baum liegt). Das Tabellentor (`registry_pruefen`) verlangt genau diese Zeile unter `HKLM` und meldet jede
+  Abweichung als `msi_anmeldung`: fehlt, unter `HKCU`, unter `RunOnce`, ein anderes Programm, ohne Argument, doppelt. Fälle in
+  `test_bau.py` (`MsiBau`).
+- **OPEN (Nachtrag 16.12.2026):** Endet der Dienst (Absturz oder Ende), gibt es keinen Dienst und keinen lokalen Weg bis zur nächsten
+  Anmeldung der Person. Kein Wiederanlauf ist gebaut; das Fenster meldet den fehlenden Dienst mit Code.
+- **Länge unter Windows (Entscheid des Orchestrators, 16.12.2026):** Die Grenze von 100 Byte für `<socket.ordner>/<kanal>.sock` gilt
+  unter Windows nicht; der Dienst prüft dort nur die Länge des Pipe-Namens. `wb` prüft `dienst.sock` und die Sockets der Sitzungen
+  (längster Profilname 37 Byte, `wb.profil_lang`, Schritt 6g). alt: „`wb` prüft nur noch `dienst.sock` (längster Profilname 44 Byte,
+  Schritt 6g).“ alt: „OPEN: Die Grenze von 100 Byte für `<socket.ordner>/<kanal>.sock` (DI-L11 Punkt 1) gilt auch unter Windows,
+  obwohl der lokale Weg dort eine Named Pipe ist. Mit `socket.ordner` `/Users/<name>/AppData/Local/agent-workbench/dienst` und einem
+  Kanal mit 33 Zeichen passt ein Profilname bis 17 Zeichen; ab 18 endet `wb laufordner anlegen` mit `wb.ort_fremd`. Empfehlung: Die
+  Dienstseite prüft unter Windows statt dieser Länge die Länge des Pipe-Namens; dann entfällt die Prüfung in `wb`.“
+
 ### Rollback der Erstinstallation (Teil B4, Nachtrag 03.12.2026)
 
 Herkunft: Entscheid des Orchestrators, 03.12.2026 (OPEN 42 ist vor jedem MSI an Dritte Pflicht). Gebaut sind der reine Teil in
@@ -4020,6 +4923,15 @@ Verhalten des Windows Installer ist hergeleitet.
    Ordner, der bleibt, ist kein Fehler (Exit 0). Danach bricht eine neue Erstinstallation an `LaunchCondition` ab, bis ein Administrator
    die Ebene entfernt oder `PURGE=1` nutzt; `EBENE_MELDUNG` sagt das seit dem 03.12.2026 (Punkt 9). alt: „(`EBENE_MELDUNG` sagt das)“,
    obwohl der Satz den Weg `PURGE=1` damals nicht nannte.
+   Der leere Produktordner `Program Files\agent-workbench` geht beim Entfernen mit (Entscheid des Orchestrators, 16.12.2026): Die
+   Komponente der Liste des Produktordners trägt `RemoveFolder` mit `On="uninstall"`, also eine Zeile der Tabelle `RemoveFile` mit
+   leerem `FileName`, `DirProperty` `INSTALLFOLDER` und `InstallMode` 2, ohne eigene Aktion (`rust/paket/bau.py`, `wxs_text`). Der
+   Windows Installer entfernt den Ordner nur, wenn er leer ist (hergeleitet aus der Dokumentation). Das Tabellentor prüft die Zeile
+   (`msi_ordner_entfernen`). Fehlt die Tabelle im Text, auch als `#fehlt<TAB>RemoveFile`, ist das Tor rot (Entscheid des
+   Orchestrators, 16.12.2026); `msi-tabellen.ps1` gibt die Tabelle dafür aus. Tabellen aus früheren
+   VM-Läufen ohne `RemoveFile` sind damit rot, und das ist gewollt. alt: „Das Tabellentor prüft die Zeile (`msi_ordner_entfernen`),
+   sobald `msi-tabellen.ps1` die Tabelle `RemoveFile` ausgibt; bis dahin prüft es sie nicht.“ alt: Der leere
+   Produktordner blieb nach dem Entfernen stehen (gemessen in der Windows-VM).
 5. **Wirkung von `--entfernen --alles`**: Nach den Einträgen der Filter-Engine (Punkt 10) wird die Ebene wie in Punkt 3.7 des
    Plattform-Vertrags geprüft, bevor ein Ordner oder eine Datei geht; eine Umlenkung ist 71 mit `ebene_entfernen`. alt: „Zuerst wird
    die Ebene […] geprüft, bevor etwas geht“. Nur in einer eigenen Ebene gehen zusätzlich zu Punkt 4, vor `halter\`: `halter.json` mit der
@@ -4505,13 +5417,15 @@ in der Positivliste und in der Ausschlussliste; keine bestehende Zeile ändert s
 
 | Datei im Arbeitsbaum | Ziel Ubuntu | Ziel Windows | sha256 |
 |---|---|---|---|
-| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989` |
+| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `9c71a103dc4febb4c830685d54c51ec9f3030ca0a46f0d20d97c4cf7c08dbacf` |
 | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
 
 Herkunft: eigene Dateien des Projekts, pi in Fassung 4, opencode in Fassung 1 (Kopf der Datei). Fassung 2 der Hülle von pi schreibt
 die Zeile für den Vorlauf des Starts (Vertrag `start`, „Ladebeleg der Hülle von `pi`“). alt: „Fassung 1 (Kopf der Datei)“, sha256 von
 pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`. Fassung 3 legt unter Windows die Marke des Ladens (Vertrag gate,
-Abschnitt 9). alt: „pi in Fassung 2“, sha256 von pi `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832`. Fassung 4 sperrt `bash`, solange die Einstellungen von pi `shellCommandPrefix` oder `shellPath` nennen (Vertrag gate, Abschnitt 9). alt: sha256 von pi in Fassung 3 `87b52e19a20fc60233a99fc053586f34f26ba1df703dae286b752e36d614d201`. Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
+Abschnitt 9). alt: „pi in Fassung 2“, sha256 von pi `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832`. Fassung 4 sperrt `bash`, solange die Einstellungen von pi `shellCommandPrefix` oder `shellPath` nennen (Vertrag gate, Abschnitt 9). alt: sha256 von pi in Fassung 3 `87b52e19a20fc60233a99fc053586f34f26ba1df703dae286b752e36d614d201`. Fassung 6 nimmt den Wert der Marke
+unter Windows vom Vorlader (Vertrag gate, Abschnitt 9). alt: sha256 von pi in Fassung 5
+`08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989`. Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
 die Zeile der Positivliste, und der Prüfer vergleicht sie mit der Datei. Ändert sich eine Hülle, ändern sich ihre Zeilen in beiden
 Positivlisten und diese Tabelle.
 
@@ -4541,6 +5455,80 @@ Stufentest von `MsiBau` und die Klasse `Huellen` (G-21 und G-22 gegen die echten
 
 **Startform.** Was „Lauf starten“ unter Windows für pi startet, steht in Vertrag 1, Abschnitt „Plattformen in Fassung 1“, Nachtrag
 „pi unter Windows: Start mit Bun“.
+
+### Fremdlaufzeiten (A193; Nachtrag 15.12.2026)
+
+A193 verlangt für jede Laufzeit, die das Paket liefert oder voraussetzt, die Fassung, die sha256, die Lizenz, die Herkunft und den Updateweg.
+Eine Liste führt sie, ein Tor gleicht sie mit den Stellen ab, die dieselben Tatsachen schon nennen, und ein Skript sagt, wann eine Fassung von
+Node die Sperre der Werkzeuge von copilot lösen könnte. Die Liste liegt nicht im Lieferumfang.
+
+**Datei.** `rust/paket/laufzeiten.txt`. Nur ASCII und LF; `#` am Zeilenanfang und Leerzeilen zählen nicht. Eine Zeile je Laufzeit und Plattform,
+neun Felder, getrennt durch `|`, kein Feld leer, kein `|` im Feld:
+
+`L | <name> | <plattform> | <art> | <fassung> | <sha256> | <lizenz> | <herkunft> | <updateweg>`
+
+| Feld | Inhalt |
+|---|---|
+| `<plattform>` | `windows-x64` oder `ubuntu-26.04-x64` |
+| `<art>` | `geliefert` (das Paket trägt die Datei; heute nur `bun`) oder `vorausgesetzt` (die Maschine hat sie) |
+| `<sha256>` | 64 kleine Hexziffern, oder das feste Wort `nicht-festgelegt` |
+
+**Das feste Wort (Entscheid des Orchestrators, 15.12.2026, Variante (a)).** Für die Node der Firma, die Node im Paket von copilot und
+`python3` legt das Paket keine Datei fest. Dort steht `nicht-festgelegt`, und zwar nur bei `node`, `node-copilot` und `python3` mit der Art
+`vorausgesetzt`. Als Fassung steht das Wort nur bei `node-copilot` und `python3`; bei `node` steht die Mindestfassung der Linie. Gewählt ist (a),
+weil eine feste sha256 jedes Update der Firma, des Herstellers oder der Distribution als Sperre des Starts behandelte, entgegen PG-2 und PG-3.
+Verworfen: (b) die sha256 einer geprüften Fassung (sie sagte nichts über die Datei auf dem Rechner der Firma) und (c) ein Start, der eine feste
+sha256 prüft.
+
+**Die Zeilen heute.**
+
+| Name | Plattform | Art | Fassung | Pflege |
+|---|---|---|---|---|
+| `bun` | windows-x64 | geliefert | 1.4.4, sha256 der Zeile `fremd:bun:` | neues Paket: Zeile `fremd:bun`, Verzeichnis und Lizenztexte erneuern, dann diese Zeile angleichen |
+| `node` | ubuntu-26.04-x64 | vorausgesetzt | je Linie die Mindestfassung aus `node-mindest.txt` (22.24.0, 24.24.0, 26.15.0), eine Zeile je Linie | die Firma spielt Sicherheitsupdates ein; ein neues Paket hebt die Mindestfassung in `node-mindest.txt` und hier an (PG-3) |
+| `node-copilot` | beide | vorausgesetzt | nicht-festgelegt; zuletzt gemessen Node 24.22.3 in copilot 1.0.117 | der Hersteller mit den Updates von copilot; das Paket prüft und hebt sie nicht an (PG-2) |
+| `opencode` | beide | vorausgesetzt | 1.19.5, sha256 der Konstanten `OPENCODE_SHA256` und `OPENCODE_WINDOWS_SHA256` in `crates/lauf/src/gate.rs`; das Programm bringt Bun 1.4.4 mit | neue Konstante in `gate.rs`, neues Paket, diese Zeile; der Start vergleicht die Summe (Vertrag `start`, Abschnitt opencode) |
+| `python3` | ubuntu-26.04-x64 | vorausgesetzt | nicht-festgelegt; das Paket `python3` steht in `Depends` | die Distribution über `apt` |
+
+`ripgrep` steht mit seiner Zeile `fremd:ripgrep:` in der Positivliste des Windows-Pakets und nicht in dieser Liste; das ist die feste Ausnahme des
+Tors. Es ist ein Suchprogramm und keine Laufzeit; seine Summe und Lizenzen hält `bau.py fremd` (Abschnitt „Geliefertes Suchprogramm ripgrep“).
+
+**Herkunft der Werte.** Lizenz, Herkunft und die Bun-Fassung in opencode sind an den Quellen gelesen, nicht aus einem Plan übernommen. Die
+Lizenz von opencode (MIT) steht im npm-Paket `opencode-ai` 1.19.5; die Plattformpakete tragen kein Lizenzfeld. Die beiden Programme aus den
+npm-Paketen `opencode-linux-x64` und `opencode-windows-x64` 1.19.5 tragen genau die sha256 der Konstanten und enthalten die Zeichenfolge
+„Bun v1.4.4“ (gemessen am 15.12.2026 an den entpackten Paketen; die Programme liefen nicht). Die Lizenz von Node steht im Kopf der
+`LICENSE` des Projekts (MIT-Text), die von copilot in `LICENSE.md` des Projekts („GitHub Copilot CLI License“, eine eigene Lizenz, im npm-Feld
+„SEE LICENSE IN LICENSE.md“). Für CPython ist `PSF-2.0` hergeleitet: Die `LICENSE` des Projekts beschreibt die Lizenzen der PSF; ihren
+Text habe ich nicht Zeile für Zeile gelesen.
+
+**Das Tor.** `bau.py lieferliste` ruft die Funktion `laufzeiten_pruefen` nach `lieferliste_pruefen`; `./gates.sh paket` ruft den Befehl
+einmal je Lauf und bleibt unverändert. Die Funktion steht nicht in `lieferliste_pruefen`, damit deren Testbäume gelten. Codes
+(Ausgabe `paket.<code>`, Exit 65):
+
+| Code | Rot, wenn |
+|---|---|
+| `laufzeit_fehlt` | die Datei fehlt oder eine Pflichtzeile fehlt (`bun` unter Windows, `node-copilot`, `opencode` und `python3` je Plattform nach der Tabelle) |
+| `laufzeit_form` | Feldzahl, leeres Feld, unbekannte Plattform oder Art, Art passt nicht zum Namen, doppelte Zeile, sha256 oder das feste Wort an falscher Stelle, CR oder Nicht-ASCII |
+| `laufzeit_bun` | Fassung oder sha256 weicht von der Zeile `fremd:bun:` in `lieferumfang.txt` ab, oder diese Zeile ist nicht genau einmal da |
+| `laufzeit_opencode` | die sha256 weicht von `OPENCODE_SHA256` oder `OPENCODE_WINDOWS_SHA256` ab, oder die Konstante steht nicht genau einmal in `gate.rs` |
+| `laufzeit_node` | die Linien und Fassungen von `node` weichen von `node-mindest.txt` ab |
+| `laufzeit_unbekannt` | eine Zeile `programm … fremd:<name>:` in einer Positivliste hat weder eine Laufzeitzeile für diese Plattform noch steht `<name>` in der festen Ausnahme `ripgrep` |
+
+Wer opencode oder Bun anhebt, muss künftig auch die Liste ändern; das ist gewollt. Kein Crate ist berührt: Das Tor liest `gate.rs` nur.
+
+**Prüfung auf libuv (`rust/paket/node-libuv.py`).** Kein Teil des Tors, nicht im Paket, nur Standardbibliothek. Aufruf:
+`python3 -I node-libuv.py <index.json>` mit einer gespeicherten Kopie von `https://nodejs.org/dist/index.json`. Es nennt je Linie von Node die erste
+Fassung mit libuv ab 1.53.0 und vergleicht Fassungen als Zahlen, nicht als Text. Es lädt nichts und startet nichts. Exit 0: mindestens eine
+Fassung; 1: keine; 64: falscher Aufruf; 65: falsche Form der Datei. Das Feld heißt `uv`. An einer echten Kopie gelesen (15.12.2026): 890 Einträge,
+65 ohne `uv` (die ältesten Fassungen), 89 mit zweiteiligem `uv` (`0.10`), die Fassungen `v27.0.0-alpha.*` mit Zusatz; darum überspringt das Skript
+Einträge ohne `uv` und Vorabfassungen und liest `1.53` als 1.53.0. Das höchste `uv` der Kopie war 1.52.1; das Skript endete mit 1. Das ist der
+Stand, der OPEN 9 des Vertrags `windows-einschluss` stützt: Keine Fassung von Node löst die Sperre. Grenze: Die Node im Paket von copilot sieht
+das Skript nicht. Ihre libuv misst erst ein Lauf mit der neuen Fassung. Heute weist nur der Hinweis der Plattform (`crates/lauf/src/plattform.rs`) darauf hin, dass
+copilot unter Windows nur für Gespräch und Planung taugt.
+
+**Fälle.** `test_bau.py`: Klasse `Laufzeiten` (die echten Dateien grün; je Code mindestens ein roter Fall in einem Wegwerfbaum, danach wieder
+grün; der Befehl `lieferliste` endet ohne die Datei mit 65) und Klasse `NodeLibuv` (1.52.1 zählt nicht, 1.53.0 und 1.100.0 zählen; Zahlen statt
+Text; zweiteiliges `uv`; Eintrag ohne `uv`; Vorabfassung; leere Liste, kaputtes JSON, fehlende oder falsche Felder; falscher Aufruf).
 
 ### Geliefertes Suchprogramm ripgrep (Windows, Nachtrag 10.12.2026)
 
@@ -4603,6 +5591,191 @@ Agenten, und `lib\rg\` ist für Benutzer nur lesbar (hergeleitet, nicht gemessen
 **Stückliste und Manifest** wie bei Bun: `lib/rg/rg.exe` steht mit Größe und sha256 in `dateien` des Manifests; die Herkunft
 `github.com/BurntSushi/ripgrep` braucht dieselbe Ausnahme der Referenz wie Bun (OPEN 35 b).
 
+### Hook `pre-push` und `wb-export-tor` (Nachtrag 15.12.2026)
+
+Herkunft: Antrag zum Vertrag `export-tor`, vom Orchestrator am 15.12.2026 angenommen.
+
+**Stand vor diesem Nachtrag (gemessen, `git grep` auf dem Stand des Zweigs).** Kein Paket lieferte `wb-export-tor` oder eine Datei
+`pre-push`: Die Positivlisten unter `rust/paket/` und dieser Vertrag nannten beide nicht. Eine Datei `pre-push` entstand nur in den
+Fällen des Crates `exporttor` (`rust/crates/exporttor/tests/faelle.rs`, Hookordner der Fälle). Das Tor selbst schreibt keine Datei
+`pre-push`, und kein Baustein legt den Hookordner einer Sitzung an.
+
+**Regel.** Die Datei `pre-push` ruft `wb-export-tor` nur über den absoluten Pfad am festen Ort. Vor dem Aufruf setzt sie `PATH` fest auf
+Systemordner. Argumente und stdin reicht sie unverändert durch, und der rc von `wb-export-tor` ist ihr rc (`exec`). Fehlt das Programm am
+festen Ort, ist es keine Datei oder nicht ausführbar, endet sie mit rc 1 und genau der Zeile `wb-export-tor: et.hook_fehlt` auf stderr
+(fail closed). Grund: git reicht dem Hook das `PATH` des Pushs. Ruft ein Agent `PATH=<eigener Ordner>:$PATH git push` auf, nähme ein
+Aufruf über den Namen das falsche `wb-export-tor` aus dem eigenen Ordner; meldet es „erlaubt“, läuft der Push ohne Tor durch (fail open).
+Das feste `PATH` gilt auch für die Kindprogramme: `wb-export-tor` startet `git` über `PATH` (`rust/crates/exporttor/src/hook.rs`, Funktion
+`git_befehl`). alt: Vertrag `export-tor`, Abschnitt 13.3: „die nur `wb-export-tor hook pre-push "$@"` aufruft“, ohne Ort und ohne `PATH`.
+
+**`WB_PUSH_PATH`.** Vor dem Setzen hebt die Datei das `PATH` des Pushs in `WB_PUSH_PATH` auf und exportiert es. Sie setzt den Wert immer
+selbst; ein Wert aus der Umgebung des Agenten wird überschrieben. Grund: Eine Prüfung des Tors braucht das `PATH` des Pushs. Ohne
+`GIT_SSH_COMMAND`, `core.sshCommand` und `GIT_SSH` prüft das Tor das erste `ssh` in `PATH`, weil git dieses `ssh` für den Push startet
+(Vertrag `export-tor`, Abschnitt 13.3, „Host über ssh“). Mit dem festen `PATH` fände die Prüfung `/usr/bin/ssh`, obwohl git das `ssh` des
+Agenten startete. Mit `"fremde_ziele": "erlauben"` in `hook.json` ginge der Push dann ohne Inhaltsprüfung durch. Dass `wb-export-tor` für
+diese Prüfung `WB_PUSH_PATH` statt `PATH` liest und ohne die Variable das Ziel als nicht abbildbar nimmt (fail closed), ist ein Vorschlag
+an den Vertrag `export-tor` (OPEN 62). Bis dahin liest das Tor das feste `PATH`; das Paket ist erst mit diesem Schritt ohne die Lücke.
+
+**Orte.**
+
+| Plattform | Programm | Vorlage der Datei `pre-push` | `PATH` in `pre-push` |
+|---|---|---|---|
+| Linux (deb) | `/usr/lib/werkbank/wb-export-tor` (`programm`, `root:root`, 0755; Quelle `bin:exporttor:wb-export-tor`) | `/usr/lib/werkbank/hook/pre-push` (`programm`, `root:root`, 0755; Quelle `datei:paket/ubuntu-26.04-x64/pre-push`) | `/usr/sbin:/usr/bin:/sbin:/bin` |
+| macOS (pkg) | `/Library/Werkbank/lib/wb-export-tor` (`root:wheel`, 0755) | `/Library/Werkbank/lib/hook/pre-push` (`root:wheel`, 0755) | `/usr/sbin:/usr/bin:/sbin:/bin` |
+| Windows (MSI) | `%ProgramFiles%\agent-workbench\bin\wb-export-tor.exe` | `%ProgramFiles%\agent-workbench\lib\hook\pre-push` | offen (OPEN 63) |
+
+Die Orte schreibt weder die Person noch der Container; sie folgen den übrigen Programmen des Pakets (Teil A, Teil C, Teil B „Installation
+und Orte“). Nur das deb trägt die zwei Zeilen schon in seiner Positivliste. Teil C hat noch keinen Bau und keine Liste (OPEN 22). Unter
+Windows kommen die Zeilen erst nach der Messung von OPEN 63 in die Liste.
+
+**Der Inhalt unter Linux** (wörtlich die Datei `rust/paket/ubuntu-26.04-x64/pre-push` ohne ihre Kommentarzeilen nach der ersten Zeile):
+
+```
+#!/bin/sh
+WB_PUSH_PATH="${PATH-}"
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH WB_PUSH_PATH
+p=/usr/lib/werkbank/wb-export-tor
+if [ ! -f "$p" ] || [ ! -x "$p" ]; then
+    echo 'wb-export-tor: et.hook_fehlt' >&2
+    exit 1
+fi
+exec "$p" hook pre-push "$@"
+```
+
+Unter macOS ist die Datei wortgleich bis auf `p=/Library/Werkbank/lib/wb-export-tor`. Der feste Pfad steht genau einmal in der Datei. Der
+rc 1 und die Zeile folgen dem Code `et.hook_fehlt` des Vertrags `export-tor` (Abschnitt 6.4, „Hook fehlt“, rc 1).
+
+**Windows (offen, OPEN 63).** git für Windows startet Hooks mit seiner sh. Vorschlag für den Pfad:
+`p='/c/Program Files/agent-workbench/bin/wb-export-tor.exe'`. Nicht gemessen sind: (a) ob git für Windows `pre-push` aus `core.hooksPath`
+startet und den rc weitergibt (Vertrag `export-tor`, OPEN 14); (b) die Pfadform, wenn `%ProgramFiles%` nicht auf `C:` liegt; (c) das feste
+`PATH`. Hergeleitet liegt `git.exe` von git für Windows unter `/mingw64/bin` und `/cmd`, nicht unter `/usr/bin`. Mit
+`/usr/sbin:/usr/bin:/sbin:/bin` fände `wb-export-tor` dort kein git und endete mit `et.intern`: fail closed, aber jeder Push wäre abgelehnt.
+Vorschlag: `PATH=/mingw64/bin:/usr/bin:/c/Windows/System32`. Die Messung gehört in den VM-Fall 12, vor jede Zeile der Positivliste.
+
+**Hookordner.** Die Vorlage ist nicht der Hookordner. Der Hookordner einer Sitzung trägt neben `pre-push` die Datei `hook.json` mit dem
+Konto und den Dateien der Sitzung (Vertrag `export-tor`, Abschnitt 13.3). Die Kopie der Vorlage dort ist byte-gleich, hat den Modus 0755
+und gehört nicht dem Konto des Agenten (Startprüfung, Abschnitt 13.4). Unter Linux legt `postinst` den Ordner an und kopiert die
+Vorlagen hinein (Abschnitt „Hookordner des Ausfuhrtors“). alt: Wer den Ordner anlegt und die Vorlage hineinkopiert, ist offen
+(OPEN 62; Empfänger `start`, Annahme T1 des Vertrags `export-tor`).
+
+**Grenzen (hergeleitet, nicht gemessen).** Das feste `PATH` schließt nur den Weg über `PATH`. `LD_PRELOAD` und verwandte Variablen erreichen
+`/bin/sh` und ein dynamisch gelinktes `wb-export-tor` weiter. Sie erreichen aber schon den `git push` des Agenten, der den Hook startet; ein
+statisches `wb-export-tor` allein schlösse diesen Weg darum nicht. Ein `GIT_EXEC_PATH` des Agenten erreicht die git-Aufrufe des Tors, weil
+`git_befehl` die Variable nicht entfernt; `ls-remote` über https startet dann `git-remote-https` aus dem Ordner des Agenten. Ob der
+Einschluss `wb-export-tor` und die Vorlage an ihrem Ort ausführen lässt (Profil, Bindungen von bwrap), legt der Vertrag des Einschlusses
+fest. Alle drei Punkte stehen in OPEN 62.
+
+**Fälle.** `rust/paket/test_bau.py`, Klasse `PrePushHook`: ein echter `git push` in ein bares Repo mit `core.hooksPath` auf einem Ordner
+mit der Vorlage. Die einzige Testnaht verlegt den festen Pfad unter eine Wegwerfwurzel; dort steht ein Ersatz, der Argumente, stdin und
+`PATH` festhält und mit einem gewählten rc endet. Im Ordner des Agenten vor `PATH` liegen ein falsches `wb-export-tor`, ein falsches `git`
+und `wb-probe`, je mit rc 0 und einer Marke.
+
+| Test | Erwartung |
+|---|---|
+| `test_the_hook_calls_only_the_program_at_the_fixed_path` | Push grün, keine Marke des Agenten, der Ersatz bekommt `hook pre-push <remote> <url>` und die Zeile von stdin, `PATH` ist fest, `git` liegt in einem Systemordner, `WB_PUSH_PATH` enthält den Ordner des Agenten |
+| `test_a_refusal_of_the_program_stops_the_push` | Ersatz rc 1: Push rot, das Ziel hat keinen Zweig |
+| `test_rc_args_and_stdin_go_through_unchanged` | rc 0, 1, 65 und 70 kommen unverändert heraus; Argumente mit Leerzeichen und stdin bleiben gleich |
+| `test_a_missing_program_refuses_the_push` | Programm fehlt, ist nicht ausführbar oder ein Ordner: Push rot, rc 1, stdout leer, stderr genau `wb-export-tor: et.hook_fehlt` |
+| `test_counter_check_a_call_by_name_runs_the_false_program` | Gegenprobe: die alte Form `exec wb-export-tor hook pre-push "$@"` ruft das falsche Programm, der Push geht ohne Tor durch |
+| `test_counter_check_without_the_path_line_the_program_runs_programs_of_the_agent` | Gegenprobe: ohne die Zeile `PATH=…` startet das Programm `wb-probe` aus dem Ordner des Agenten |
+
+Dazu prüft `test_echte_listen_sind_gueltig` die zwei Zeilen der Positivliste und `sh -n` der Datei.
+
+### Hookordner des Ausfuhrtors (Nachtrag 16.12.2026, Entscheid des Orchestrators)
+
+Herkunft: Entscheid des Orchestrators vom 16.12.2026 zum Weg G (Vertrag `start`, Punkt 6, „Eigener Git-Ordner des Agenten“). Der
+Abschnitt gilt unter Linux (deb). Unter Linux haben die Person, „Lauf starten“ und der Agent dasselbe Konto. Darum gehören der
+Hookordner und jede Datei darin root; nur so ist der Ordner für das Konto nicht schreibbar (Vertrag `export-tor`, Abschnitt 13.4).
+
+**Ort.** `/var/lib/werkbank/ausfuhrtor/<uid>`, `<uid>` ist die uid des Nutzers aus Schritt 1 (`id -u`), wie bei `laufzeit` und
+`sitzungen`. `/var/lib/werkbank/ausfuhrtor` und `/var/lib/werkbank/ausfuhrtor/<uid>` sind je `root:root` 0755. `/var/lib/werkbank` ist
+nach Schritt 1a `root:root` 0755. Damit ist kein Ordner auf dem Weg für das Konto schreibbar. Der Ordner liegt neben den
+Zustandsordnern `/var/lib/werkbank/<nutzer>`, wie `s`, `l` und `z`. Heißt der Nutzer selbst `ausfuhrtor`, gehört dieser Ordner ihm; dann
+ist er nicht `root:root` 0755, `postinst` schreibt nichts hinein, und ein Start in einem Repo endet mit 69 (fail closed, hergeleitet).
+`lauf.json` nennt den Ordner im Feld `ausfuhrtor` (Abschnitt „lauf.json“).
+
+**Inhalt.**
+
+| Datei | Inhalt | Rechte | Schreiber |
+|---|---|---|---|
+| `pre-push` | byte-gleiche Kopie von `/usr/lib/werkbank/hook/pre-push` | `root:root` 0755 | `postinst`, bei jedem `configure` neu |
+| `pre-commit` | byte-gleiche Kopie von `/usr/lib/werkbank/hook/pre-commit`: dieselbe Form wie `pre-push`, ruft nur `/usr/lib/werkbank/wb-export-tor hook pre-commit` ohne Argument und mit stdin `/dev/null` | `root:root` 0755 | `postinst`, bei jedem `configure` neu |
+| `hook.json` | `{"fassung":1,"konto":"<uid>","optionen":"<h>/optionen.json","pflichten":"<h>/pflichten.json"}` ohne Zeilenende; `<h>` ist der Hookordner. Kein `fremde_ziele`: Ein Push an ein Ziel, das kein Zielrepo ist, bleibt abgelehnt. | `root:root` 0644 | `postinst`, bei jedem `configure` neu |
+| `pflichten.json` | `{"entwurf_sperrt":true,"entwurfsmarkierung":false,"fassung":1,"ki_kennzeichnung":{}}` ohne Zeilenende (RFC 8785, die Vorgaben von Vertrag `export-tor`, Abschnitt 5) | `root:root` 0644 | `postinst`, bei jedem `configure` neu |
+| `optionen.json` | Vorgabe `{"push_tor":{"zielrepos":[]}}` ohne Zeilenende; Form: die Optionen des Tors (Vertrag `export-tor`, Abschnitt 5; Leser `rust/crates/exporttor/src/optionen.rs`) | `root:root` 0644 | `postinst` nur, wenn die Datei fehlt oder keine gewöhnliche Datei mit `root:root` 0644 ist; sonst der erhöhte Befehl für Zielrepos (unten) |
+
+Jede Datei schreibt `postinst` atomar: temporäre Datei im Hookordner, `chmod`, `chown root:root`, `mv -f`. Ein Verweis an der Stelle
+einer Datei wird zuerst entfernt, nie verfolgt; sonst schöbe `mv` die Datei in einen Ordner, auf den der Verweis zeigt. Ein Ordner an der Stelle einer Datei bleibt, und die Datei fehlt dann.
+
+**Zielrepos und `optionen.json`.** Ein Push der Person geht nur an ein eingetragenes Zielrepo. Die Liste `push_tor.zielrepos` ist nach der
+Installation leer; dann lehnt der Hook jeden Push ab (fail closed; `rust/crates/exporttor/src/hook.rs`, `HookDatei`, ohne
+`fremde_ziele`). Ein Zielrepo trägt nur ein erhöhter Befehl des Admins ein. Diesen Befehl baut das Paket nicht; er gehört zu `wb vorgabe`
+(Unterbefehl `setzen zielrepo <konto> <url>`, Spur des Befehls). Er liest und schreibt genau die Datei
+`/var/lib/werkbank/ausfuhrtor/<uid>/optionen.json` dieses Abschnitts, prüft den Ordner wie `postinst` (kein Verweis, `root:root` 0755) und
+ersetzt die Datei atomar mit `root:root` 0644. Die Form eines Eintrags prüft er mit der Regel des Tors beim Push
+(`rust/crates/exporttor/src/zielrepo.rs`, `eintrag_gueltig`; höchstens 64 Einträge, keiner doppelt nach ASCII-Kleinschreibung). Das
+Paket hat keine zweite Regel für Zielrepos. Ein Update und `dpkg-reconfigure` lassen eine gültige Datei unverändert, auch ihren Inhalt;
+`postinst` liest den Inhalt nie. Ist der Inhalt kaputt, lehnt der Hook jeden Push mit `et.vorgabe_ungueltig` ab (fail closed). Die
+Zielrepos kommen später aus der Firmenvorgabe (OPEN 64).
+
+**Fehler.** Ist `/var/lib/werkbank/ausfuhrtor` oder der Hookordner ein Verweis, kein Ordner oder nicht `root:root` 0755, schreibt
+`postinst` dort nichts und die feste Journalzeile `werkbank: Hookordner des Ausfuhrtors unsicher, nichts geschrieben`. Fehlt eine Vorlage
+oder misslingt eine Datei, steht `werkbank: Hookordner des Ausfuhrtors unvollstaendig` im Journal. Keine Zeile nennt einen Pfad. Der
+Schritt hält die Installation nie an, und `lauf.json` trägt `ausfuhrtor` trotzdem. „Lauf starten“ prüft den Ordner selbst (Schritt 6g des
+Vertrags `start`) und endet bei einem Fehler mit 69, nie ohne Tor.
+
+**Kein Abschalten.** Es gibt keinen Schalter, mit dem ein Admin den Schlüssel `ausfuhrtor` weglässt. Ohne ihn arbeitete der Agent im Repo
+der Person.
+
+**Programm im `PATH`.** Die Meldung `lauf.git_einrichtung` nennt `wb-export-tor` ohne Pfad. Das deb liefert darum den Verweis
+`/usr/bin/wb-export-tor` → `/usr/lib/werkbank/wb-export-tor`; im Archiv gehört er `root:root`. Der Bau legt ihn an (`bau.py`, `VERWEISE`),
+nur wenn das Ziel im gestuften Baum liegt. Ein Verweis ist keine Zeile der Positivliste und keine Datei des Manifests; die Prüfung der
+Modi in Stufe 9 lässt genau die Verweise von `VERWEISE` aus, jeder andere Verweis bleibt rot. Liegt an der Stelle schon ein Eintrag, endet
+der Bau mit `paket.verweis_belegt`. Die Hooks rufen weiter nur den festen Pfad `/usr/lib/werkbank/wb-export-tor`.
+
+**Repos der Person.** Das Paket schreibt nie in ein Repo der Person. Den Hookpfad setzt die Person selbst mit
+`wb-export-tor einrichtung-umstellen` (Vertrag `export-tor`, Abschnitt 13.4). Nach `apt remove` fehlt das Programm am festen Pfad, und
+jeder Push aus einem umgestellten Repo endet mit `et.hook_fehlt` (fail closed). `postrm purge` löscht `/var/lib/werkbank` samt Hookordner;
+danach zeigt `core.hooksPath` eines umgestellten Repos ins Leere, und git pusht ohne Hook (hergeleitet). `postrm` fasst keine Repos der
+Person an; der Hinweis gehört in die Anleitung (OPEN 64).
+
+**Fälle.** `rust/paket/test_bau.py`. Klasse `Ausfuhrtor`: der echte Block `ausfuhrtor` und das echte `log` von `postinst` in einer
+Wegwerfwurzel; `install`, `chown`, `id`, `logger` und `so_stat` sind Stummel wie in den Klassen `Sitzungsordner` und `Dienstordner`.
+Klasse `PreCommitHook`: echte Commits von git mit der Vorlage `pre-commit`, die einzige Naht verlegt den festen Pfad wie in `PrePushHook`.
+Klassen `LaufJson` und `Bau`: `lauf.json`, `Depends` und der Verweis.
+
+| Test | Erwartung | Gegenprobe |
+|---|---|---|
+| `test_a_fresh_install_writes_the_five_files` | Ordner 0755, `pre-push` und `pre-commit` byte-gleich zur Vorlage und 0755, `hook.json`, `pflichten.json` und `optionen.json` 0644 mit genau dem Inhalt oben; keine temporäre Datei | — |
+| `test_the_files_are_read_by_the_rules_of_the_gate` | `hook.json` hat genau die Felder des Lesers, `pflichten.json` ist RFC 8785, `optionen.json` hat nur `push_tor.zielrepos` | — |
+| `test_a_second_run_keeps_the_target_repositories` | `optionen.json` mit einem Zielrepo bleibt byte-gleich; `hook.json` ist wieder die Vorgabe | `optionen.json` mit Modus 0666, mit fremdem Besitzer oder als Verweis: die Vorgabe ersetzt sie, das Ziel des Verweises bleibt |
+| `test_a_link_for_a_folder_is_not_followed` | `ausfuhrtor` oder `ausfuhrtor/<uid>` als Verweis: im Ziel nichts, Journalzeile „unsicher“ | — |
+| `test_a_wrong_owner_or_mode_of_a_folder_writes_nothing` | Ordner 0775, fremder Besitzer oder eine Datei statt des Ordners: nichts geschrieben, Journalzeile „unsicher“ | — |
+| `test_a_link_for_a_file_is_replaced_not_followed` | `hook.json` und `pre-push` als Verweis auf eine fremde Datei, `pflichten.json` als Verweis auf einen fremden Ordner: die fremde Datei bleibt, der fremde Ordner bleibt leer, alle drei sind Dateien | — |
+| `test_a_folder_at_the_place_of_a_file_stays_and_the_step_goes_on` | Ordner `hook.json`: bleibt leer, die übrigen Dateien entstehen, Journalzeile „unvollstaendig“ | — |
+| `test_a_missing_template_leaves_the_hook_out` | Vorlage `pre-commit` fehlt oder ist ein Verweis: `pre-commit` fehlt im Ordner, Journalzeile „unvollstaendig“, rc 0 | — |
+| `test_no_journal_line_names_a_path` | keine Journalzeile enthält `/` | — |
+| `test_postinst_calls_the_step_for_the_user_before_lauf_json` | Aufruf nach Schritt 1a und vor Schritt 2a, nur mit Nutzer; im Block kein `exit` und kein `fail` mit Code | — |
+| `test_postrm_touches_no_repository_of_the_person` | `postrm` und der Block nennen weder `hooksPath` noch `git config` noch `werkbank.agentenrefs` | — |
+| `test_lauf_json_names_the_hook_folder_always` (Klasse `LaufJson`) | `ausfuhrtor.hookordner` ist `/var/lib/werkbank/ausfuhrtor/<uid>` und das letzte Feld, für jede uid, ohne einen Ordner anzulegen | eine alte Datei mit anderem Hookordner: der Wert kommt aus dem Skript |
+| `test_the_control_file_names_git` (Klasse `Bau`) | `Depends` nennt `git (>= 1:2.45)` genau einmal | `git_abhaengigkeit_da` ist falsch ohne git, mit `git`, mit `git (>= 1:2.44)`, ohne Epoche, mit Alternative und doppelt |
+| `test_the_link_of_wb_export_tor` (Klasse `Bau`) | `usr/bin/wb-export-tor` ist im gestuften Baum ein Verweis auf `/usr/lib/werkbank/wb-export-tor`, nicht im Manifest, im Bericht unter `verweise`, im `data.tar` ein Verweis von `root/root`; das Tor nach `dpkg-deb` ist grün | derselbe Verweis mit uid 1000: das Tor ist rot (`paket.deb_setgid`) |
+| `test_without_the_program_there_is_no_link`, `test_an_entry_at_the_place_of_the_link_stops_the_build`, `test_a_foreign_link_in_the_tree_stays_red_at_stage_9` (Klasse `Bau`) | ohne das Programm kein Verweis; ein Eintrag an der Stelle beendet den Bau mit dem Code aus Absatz „Programm im `PATH`“; nur die Verweise von `VERWEISE` verlassen die Prüfung der Modi | — |
+| Klasse `PreCommitHook` | ruft nur das Programm am festen Pfad mit genau `hook pre-commit`, festes `PATH`, stdin leer, rc 0, 1, 65 und 70 durch; rc 1 hält den Commit an; fehlt das Programm: rc 1, stdout leer, stderr genau `wb-export-tor: et.hook_fehlt` | Aufruf über den Namen ruft das falsche Programm aus dem Ordner des Agenten |
+
+Die Prüfung im Archiv nutzt das Abbild `wie_dpkg_deb` von `test_bau.py`. Dass das echte `dpkg-deb --root-owner-group` den Verweis
+`root/root` schreibt, misst M1.
+
+Die Fälle `laufkonfig-*` und die Referenz `laufkonfig` kennen `ausfuhrtor` noch nicht; `test_bau.py` vergleicht die übrigen Felder mit
+ihnen und prüft `ausfuhrtor` getrennt (OPEN 64).
+
+**Messungen auf einer Wegwerf-VM Ubuntu 26.04 (offen, OPEN 64).** M1 `dpkg -i` mit `apt`: git wird mitinstalliert, Ordner und Dateien wie
+oben, `lauf.json` mit dem Feld. M2 `wb-export-tor einrichtung-pruefen` nach `einrichtung-umstellen --hookpfad-setzen`: rc 0; vorher
+`et.hookpfad_falsch`. M3 Start in einem Repo ohne Feld `git` der Startdatei: 69. M4 Start mit Feld `git`: Klon des Agenten, `.git` der
+Person für ihn nicht schreibbar. M5 Push der Person: mit leerer Liste abgelehnt, mit eingetragenem Zielrepo durch. M6 Push mit
+`PATH=<ordner>:$PATH`: der Hook ruft das echte Programm. M7 `apt remove`: Push endet mit `et.hook_fehlt`; nach `purge` fehlt der Ordner.
+
 ### Stückliste (A75)
 
 `wb lizenzen` schreibt die Stückliste aus `lizenzen/sbom.cdx.json`. Eine Zeile je Bibliothek: `<name>TAB<version>TAB<lizenz>TAB<herkunft>LF`. ASCII, LF, kein CR. Sortiert nach `name`, dann `version`, bytegenau. `name`: `[A-Za-z0-9_.-]`, 1 bis 64 Zeichen. `version`: `[0-9A-Za-z.+-]`, 1 bis 64 Zeichen. `lizenz`: ein SPDX-Ausdruck aus `[A-Za-z0-9.+() -]`, 1 bis 128 Zeichen. `herkunft`: genau `crates.io` (jede andere Quelle verbietet `deny.toml`); Ausnahme nur `ubuntu-archiv` für `bubblewrap` (Form B des Profils). Kein Feld ist leer. Jede Bibliothek im Paket steht in der Liste; dieselbe Bibliothek in zwei Versionen darf zweimal stehen. `rustls-webpki` (prüft Ketten, enthält keine Wurzeln) ist erlaubt.
@@ -4660,7 +5833,7 @@ Jede Einzelprüfung meldet einen Zustand. Jeder Zustand außer `ok` ergibt genau
 
 | Prüfung | Zustände | Was geprüft wird |
 |---|---|---|
-| `halter` | `ok`, `fehlt`, `konto`, `gestoppt`, `unkonfiguriert`, `nicht_pruefbar` | Der Dienst `wb-halter` ist eingetragen, läuft unter `NT SERVICE\wb-halter`, ist gestartet und läuft nicht mit der Startkonfiguration (Halter-Vertrag, Abschnitt 2.2a, „Startkonfiguration“). `unkonfiguriert` ist rot, nie grün: Der Dienst läuft, bedient aber niemanden (Entscheid des Orchestrators, 02.12.2026; alt: Zustände ohne `unkonfiguriert`, Prüfung ohne den letzten Teil). `werkbank-pruefen` kennt den Zustand und seine Zeile (`Halter::Unkonfiguriert`); einen Leser, der ihn erkennt, gibt es erst mit dem Dienstrahmen des Halters (ein laufender Dienst ohne Pipe; `halter.json` darf eine Person nicht lesen). Bis dahin kennen `referenz.py` und die Fälle den Zustand nicht, und `pruefen.py` führt den Code in `NOCH_OHNE_BAU` (ein Fall für ihn macht diesen Eintrag rot). alt: „Woran der Prüfbefehl die Startkonfiguration erkennt, legt der Bau in `werkbank-pruefen` mit Referenz und Fällen fest; bis dahin kennen `referenz.py`, die Fälle und der Bau den Zustand nicht“ |
+| `halter` | `ok`, `fehlt`, `konto`, `gestoppt`, `unkonfiguriert`, `nicht_pruefbar` | Der Dienst `wb-halter` ist eingetragen, läuft unter `NT SERVICE\wb-halter`, ist gestartet und läuft nicht mit der Startkonfiguration (Halter-Vertrag, Abschnitt 2.2a, „Startkonfiguration“). `unkonfiguriert` ist rot, nie grün: Der Dienst läuft, bedient aber niemanden (Entscheid des Orchestrators, 02.12.2026; alt: Zustände ohne `unkonfiguriert`, Prüfung ohne den letzten Teil). `werkbank-pruefen` kennt den Zustand und seine Zeile (`Halter::Unkonfiguriert`); einen Leser, der ihn erkennt, gibt es erst mit dem Dienstrahmen des Halters (ein laufender Dienst ohne Pipe; `halter.json` darf eine Person nicht lesen). Unter Windows erkennt ihn seit dem 16.12.2026 der Leser von `wb pruefen` (Abschnitt „Leser unter Windows“: ein laufender Dienst, in der Auflistung von `\\.\pipe\` kein `wb-halter`). Bis dahin kennen `referenz.py` und die Fälle den Zustand nicht, und `pruefen.py` führt den Code in `NOCH_OHNE_BAU` (ein Fall für ihn macht diesen Eintrag rot). alt: „Woran der Prüfbefehl die Startkonfiguration erkennt, legt der Bau in `werkbank-pruefen` mit Referenz und Fällen fest; bis dahin kennen `referenz.py`, die Fälle und der Bau den Zustand nicht“ |
 | `wfp` | `ok`, `dienst_fehlt`, `filter_fehlt`, `sperre_fehlt`, `nicht_pruefbar` | Der Filterdienst `wb-plattform` läuft, die Filtergruppe der Werkbank besteht, und jeder bekannte Agentencontainer hat sein Sperrpaar für jeden Loopback-Verkehr (Bedingung `FLAGS` mit `FWP_CONDITION_FLAG_IS_LOOPBACK`: 127.0.0.0/8, ::1 und jede eigene Adresse des Rechners; seit 10.12.2026, alt: „für 127.0.0.0/8 und ::1“) (A122) |
 | `einstellungen` | `ok`, `fehlt`, `ungueltig`, `nicht_pruefbar` | Die Einstellungsdatei ist lesbar und gültig nach Vertrag 2 (`einstellungen::lesen`); bei `ungueltig` gehört der `einst.*`-Code dazu |
 | `vault` | `ok`, `fehlt`, `kein_ordner`, `rechte`, `nicht_pruefbar` | Der Vault-Ordner besteht, ist ein Ordner und hat die Sollrechte (Annahme 4) |
@@ -4685,7 +5858,8 @@ Ausgabe auf stdout, eine Zeile je Befund, ASCII, höchstens 200 Byte, Zeilenende
 | `pruef.wfp_dienst_fehlt` | `Der Filterdienst wb-plattform laeuft nicht.` |
 | `pruef.wfp_filter_fehlt` | `Die Filtergruppe der Werkbank fehlt in der Filterplattform.` |
 | `pruef.wfp_sperre_fehlt` | `Fuer einen Agentencontainer fehlt die Sperre fuer 127.0.0.0/8 und ::1.` |
-| `pruef.wfp_nicht_pruefbar` | `Die Filter der Werkbank waren nicht pruefbar.` |
+| `pruef.wfp_nicht_pruefbar` | `Die Filter der Werkbank waren nicht pruefbar.` (auch, wenn die Engine keinen einzigen Agentencontainer nennt; Entscheid des Orchestrators, 16.12.2026) |
+| `pruef.wfp_grenze` | `Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.` (Windows, Hinweis, kein Befund: steht bei `wfp` `ok` direkt vor der letzten Zeile, zählt nicht mit und ändert keinen Exitcode; Entscheid des Orchestrators, 16.12.2026) |
 | `pruef.einstellungen_fehlt` | `Die Einstellungsdatei fehlt oder ist nicht lesbar.` |
 | `pruef.einstellungen_ungueltig` | `Die Einstellungsdatei ist ungueltig (<einst-code>).` |
 | `pruef.einstellungen_nicht_pruefbar` | `Die Einstellungsdatei war nicht pruefbar.` |
@@ -4828,6 +6002,57 @@ Kern und Brücke nach einem Upgrade mit gelöschter Datei weiter, und der Prüfb
 
 Der Befehl nennt den Satz und den Code, nicht mehr: Er sagt nicht, wie man den Fehler behebt. Der Grund ist die Zusage „keine Pfade und keine Inhalte“; eine Behebungsanleitung gehört in die Einrichtungsanleitung (A137).
 
+### Leser unter Windows (Nachtrag 16.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 16.12.2026 (Bau der Leser von `wb pruefen`; Code `werkbank-pruefen`, `src/wb/sammeln_win.rs`).
+
+**Regel, bindend: jeder Leser ist fail closed.** Was er nicht lesen kann (ein Recht fehlt, die Frist von 10 s verstreicht, eine Abfrage
+scheitert, ein Wert ist unbekannt oder die Form ist nicht die erwartete), bleibt `nicht_pruefbar`. Ein Grün entsteht nur aus einem
+positiven Beleg. Die fünf Prüfungen laufen nebeneinander; wer nach 10 s (gemeinsam, ab dem Start) nicht geantwortet hat oder dessen
+Lauf abbricht, ist `nicht_pruefbar`. Die Entscheidung (gelesene Werte zu Zustand) ist von den Systemabfragen getrennt und läuft auf
+jedem System.
+
+| Prüfung | Quelle | Recht | Stand |
+|---|---|---|---|
+| `halter` | Dienstverwaltung: Eintrag, Konto (`lpServiceStartName`) und Status von `wb-halter`; dazu die Pipe des Halters (ein laufender Dienst ohne Pipe ist `unkonfiguriert`) | Abfrage der Dienstverwaltung (Status und Konto eines Dienstes liest die Standardliste jedem angemeldeten Konto, hergeleitet); `halter.json` liest eine Person nie | gebaut: `dienstrahmen::sys::dienst_lesen("wb-halter")` und `dienstrahmen::dienstlage::pipe_da("wb-halter")` (Pipe `\\.\pipe\wb-halter`, Halter-Vertrag 2.2a, Schritt 4; die Auflistung von `\\.\pipe\`, keine Verbindung); Zustand zwischen gestartet und gestoppt: `nicht_pruefbar`. alt: „Entscheidung gebaut; Leser fehlt (OPEN 16.12.a), bis dahin `nicht_pruefbar`“ |
+| `wfp` | Dienstverwaltung: Status von `wb-plattform`; Filter-Engine: Filtergruppe und je bekanntem Agentencontainer die Sperren mit `FWP_CONDITION_FLAG_IS_LOOPBACK` auf beiden Schichten | Dienst: Person (wie bei `halter`); Filter-Engine: Administrator (hergeleitet); eine Person bekommt von der Engine den Code 5 und damit `nicht_pruefbar` | gebaut: `dienstrahmen::sys::dienst_lesen("wb-plattform")`, dann `plattform::sys::wfp_lesen()`; Container sind die SIDs mit einem Block des Dienstes im eigenen Sublayer (Nachtrag 16.12.2026 „Leser für `wb pruefen`“ im Vertrag `windows-einschluss`); ein Projekt, dem das ganze Sperrpaar fehlt, ist unsichtbar (OPEN 16.12.a). Dienst nicht eingetragen oder nicht gestartet: `dienst_fehlt` ohne Blick in die Engine. alt: „Entscheidung gebaut; Leser fehlt (OPEN 16.12.a), bis dahin `nicht_pruefbar`“ |
+| `einstellungen` | `lauf.json` der aufrufenden Person (`%ProgramData%\agent-workbench\lauf\<SID>\lauf.json`, geöffnet mit `winsys::verwaltet_oeffnen` für die eigene SID), Schlüssel `einstellungen`; die Datei mit `winsys::eigen_oeffnen`, dann `einstellungen::lesen` (Code `einst.*` bei `ungueltig`) | Person (Besitzerin der Datei) | gebaut. Fehlt `lauf.json` oder nennt es den Schlüssel nicht, ist die Prüfung `nicht_pruefbar` (der Ort ist unbekannt). Fehlt die Datei, ist sie nicht von der Person oder ist ihre Liste offen, ist sie `fehlt` (nicht lesbar) |
+| `vault` | `lauf.json`, Schlüssel `vault`; `winsys::eigen_oeffnen(…, Art::Ordner, …)` | Person | gebaut. `fehlt`: der Ordner fehlt; `kein_ordner`: eine Datei oder ein Verweis; `rechte`: anderer Besitzer oder eine Liste, die Dritte außer `SYSTEM` zulässt (Annahme 4: Ja-Nein-Prüfung, hier die Sollrechte eines eigenen Ordners der Person) |
+| `paketstand` | `manifest.json` im Produktordner (`manifest::pruefen_fuer` mit `windows-x64`), jede Datei mit Größe und `sha256` (`winsys::ungefolgt_oeffnen`, `winsys::sha256_strom`), jede Datei im Produktordner, die nicht im Manifest steht (ohne Rücksicht auf Groß- und Kleinschreibung), `bau` und `version`; Zeilen und Ordnung wie unter Ubuntu | Lesen im Produktordner (Person) | gebaut. Die Version steht als Text (`REG_SZ`) im Wert `Version` des Schlüssels `HKLM\SOFTWARE\agent-workbench` (Entscheid des Orchestrators, 16.12.2026; alt: „`ProductVersion` der MSI“, dafür gab es keinen Leser und keinen festen Ort); den Wert schreibt die MSI (eine andere Spur). Der Leser liest zuerst die Zugriffsliste des Schlüssels (`winsys::registry_deskriptor`): Besitzer und jeder erlaubende Eintrag, der für den Schlüssel selbst gilt, mit einem Recht zum Ändern (`KEY_SET_VALUE`, `KEY_CREATE_SUB_KEY`, `KEY_CREATE_LINK`, `DELETE`, `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_WRITE`, `GENERIC_ALL`, `MAXIMUM_ALLOWED`) müssen `SYSTEM`, die Administratoren oder `TrustedInstaller` sein; ein nur vererbter Eintrag (`INHERIT_ONLY_ACE`, etwa `CREATOR OWNER` des Elternschlüssels) und ein verbietender Eintrag zählen nicht. Dann den Wert (`winsys::registry_wert`): nur `REG_SZ`, Ziffern und Punkte, höchstens 32 Zeichen. Fehlender Schlüssel, nicht lesbare Liste, fremder Schreiber, fehlender Wert, andere Art oder Form: `nicht_pruefbar` (ein gültiges Manifest allein ist nie grün). Die Version prüft `produktversion_aus` in `sammeln_win.rs`; Liste und Wert werden nacheinander gelesen (kein gemeinsamer Griff) |
+
+Die Eingaben `konten` und `stelle` sagt der Vertrag für Windows nicht (Annahme 3 nennt nur den Befehl `wb stelle einrichten`); sie
+bleiben `1` und `fehlt` und der Code 20 kommt unter Windows noch nicht (OPEN 16.12.c).
+
+**Offen (16.12.2026).**
+- a) `halter` und `wfp` (gebaut am 16.12.2026, ungemessen): Der Leser der Dienste steht in `dienstrahmen`, der der Engine in `plattform`.
+  Offen bleibt, ob eine Person Status und Konto von `wb-halter` und `wb-plattform` lesen darf (Standardliste, hergeleitet), ob die
+  Engine einer Person den Code 5 gibt (hergeleitet), und die Grenze der Container: ein Projekt, dem das ganze Sperrpaar fehlt, ist
+  für `wfp` nicht zu sehen, weil die Engine die einzige Liste ist. Wer das schließen will, braucht eine Liste der Projekte außerhalb der
+  Engine (die Projektliste der Stelle, im Vertrag `windows-einschluss` „später“). Entscheid des Orchestrators, 16.12.2026: `wfp` ist
+  `ok` nur, wenn die Engine mindestens einen Container nennt und jeder sein Sperrpaar hat; ohne Container `nicht_pruefbar`; bei `ok`
+  nennt die Ausgabe die Grenze mit `pruef.wfp_grenze`. Offen: die Liste der erwarteten Container aus den Projektwurzeln, die
+  `wb laufordner anlegen` in `einschluss.json` des Laufordners der Person schreibt (Schlüssel `projektwurzeln`); dann wird auch ein
+  einzelnes fehlendes Projekt rot. alt: „a) `halter` und `wfp`: Es fehlt eine
+  Lesefunktion für den Status und das Konto eines Dienstes […] und für die Filter der Engine je `AppContainer`-SID.“
+- b) `paketstand` (gebaut am 16.12.2026, ungemessen): Der Ort der Version ist `HKLM\SOFTWARE\agent-workbench`, Wert `Version`; die MSI muss
+  ihn schreiben (andere Spur) und der Schlüssel darf nur von `SYSTEM`, den Administratoren und `TrustedInstaller` beschreibbar sein.
+  Bis die MSI den Wert schreibt, ist `paketstand` auf einer echten Maschine `nicht_pruefbar`. alt: „Der Ort der Version der MSI ist nicht
+  festgelegt (der `ProductCode` ist je Fassung ein anderer)“.
+- c) `konten` und `stelle` (siehe oben).
+- d) `einstellungen`: Annahme 2 nennt `firmenvorgabe.json` als Ort der Einstellungsdatei; Vertrag 2 (Abschnitt „Ort der Datei“, geschlossen am
+  03.12.2026) trennt sie von der Arbeitskopie der Person, die `einstellungen::lesen` prüft. Der Leser prüft die Arbeitskopie, den Ort
+  nennt `lauf.json`. Ob die Firmenvorgabe eine eigene Prüfung braucht, entscheidet der Betreiber. Hergeleitet, nicht entschieden.
+
+**Erwartung nach einer frischen Installation ohne Einrichtung (Stand mit den Lesern vom 16.12.2026).** `wb pruefen` ist rot (rc 1):
+`halter` ist `pruef.halter_unkonfiguriert`, wenn der Dienst mit der Startform läuft (läuft er nicht oder fehlt er, `pruef.halter_gestoppt`
+oder `pruef.halter_fehlt`), `wfp` ist `pruef.wfp_nicht_pruefbar`, solange noch kein Projekt besteht, und als Person ohne
+Administratorrecht immer (alt: „`ok`, wenn `wb-plattform` läuft, die Gruppe besteht und noch kein Projekt besteht“); `paketstand` ist `ok`, wenn die MSI den Wert `Version` schrieb und er dem Manifest
+gleicht, sonst `pruef.paketstand_nicht_pruefbar`; `einstellungen` und `vault` sind `nicht_pruefbar`, weil `lauf.json` der Person fehlt
+(der Ort ist unbekannt); `laufzeit` ist `ok`. Rot bleibt damit richtig für `halter` (Startform), `einstellungen` und `vault`, solange
+`wb laufordner anlegen` nicht lief. Nach der Einrichtung (Halter mit Konto und Pipe, `lauf.json`, Einstellungsdatei und Vault der
+Person) ist die Erwartung `pruef.ok` (rc 0), gemessen nicht. alt: „`halter` und `wfp` `nicht_pruefbar` (a), `paketstand`
+`nicht_pruefbar` (b) […] für `halter`, `wfp` und `paketstand` ist es ein Mangel des Lesers, nicht der Installation.“
+
 ### Exitcodes
 
 | rc | Bedeutung |
@@ -4846,9 +6071,288 @@ Regeln zu A108, mit ihren Gegenproben als Fälle:
 
 Frist: Eine Einzelprüfung dauert höchstens 10 s, dann gilt sie als `nicht_pruefbar`. Der ganze Lauf dauert höchstens 30 s (Zusage; die Messung folgt mit dem Bau).
 
+## Gemeinsam: Rückweg beim Update (A76; Entscheid des Orchestrators, 16.12.2026)
+
+Der Rückweg geht nie rückwärts. Er spielt den Stand der letzten guten Fassung mit einer höheren Fassungsnummer als normales Update ein:
+unter Windows als Hauptupgrade der MSI, unter Ubuntu als deb mit höherer `Version`. Grund: Die MSI lehnt ein älteres Paket über einem
+neueren ab (`DowngradeErrorMessage`, `rust/paket/bau.py` Befehl `wxs`), und eine Erstinstallation über einem vorhandenen
+`%ProgramData%\agent-workbench` bricht ab (Abschnitt „MSI-Bau mit WiX 5.0.2“, `LaunchCondition`). Deinstallieren mit `PURGE=1` löscht die
+Daten der Personen und gehört nie zum Rückweg. Vor dem Einspielen prüft der Rückweg die langlebigen Dateien. Trägt eine Datei eine
+Form, die der alte Stand nicht lesen kann, sagt er ab und ändert nichts (fail closed).
+
+Begriffe: **A** ist die letzte gute Fassung, **B** die installierte kaputte Fassung, **C** die Rückwegfassung. C hat den Stand von A
+und eine Nummer über B.
+
+Dateien: `rust/paket/rueckweg.py` (Bau), `rust/paket/rueckweg/formen.txt` (Formen, Orte, Leser),
+`rust/paket/rueckweg/ziel.py` (Prüf- und Einspielprogramm für Ubuntu, im Bündel `werkbank-rueckweg.py`),
+`rust/paket/rueckweg/rueckweg.ps1` (dasselbe für Windows PowerShell 5.1, nur ASCII) und die Fälle `rust/paket/test_rueckweg.py`.
+
+### Aufruf
+
+Zwei Schritte, getrennt nach Ort:
+
+```
+python3 -I -B rust/paket/rueckweg.py bauen --ziel windows|deb --alt <commit> --ueber <B> --version <C> --ausgabe <ordner>
+    [--schritt 1|2] [--bauschritt <befehl>] [--repo <ordner>] [--formen <datei>]
+```
+
+Der Bau läuft auf dem Bauhost (deb: Ubuntu 26.04; Windows: dort, wo heute die MSI entsteht, OPEN 4). Er schreibt ein
+**Rückwegbündel** in `--ausgabe`: das Paket (`werkbank_<C>_amd64.deb` bzw. `wb-<C>-windows-x64-unsigniert.msi`), das Prüf- und
+Einspielprogramm (`werkbank-rueckweg.sh` mit `werkbank-rueckweg.py` bzw. `rueckweg.ps1`), die Herkunftsdatei `rueckweg.json` und
+`SHA256SUMS`. `--ausgabe` darf noch nicht bestehen (sonst 64).
+
+Auf dem Zielrechner, als Administrator bzw. root, im Ordner des Bündels:
+
+```
+sudo sh werkbank-rueckweg.sh [--nur-pruefen]                                     (Ubuntu)
+powershell -NoProfile -ExecutionPolicy Bypass -File rueckweg.ps1 [-NurPruefen]   (Windows)
+```
+
+Ablauf des Programms in dieser Reihenfolge:
+
+1. **Prüfen, ohne etwas zu ändern:** die Rechte, die Summen des Bündels, die installierte Fassung, die langlebigen Dateien. Ein roter
+   Befund gibt 10 bis 14 (Tabelle unten). Mit `--nur-pruefen` endet das Programm nach einer grünen Prüfung mit 0.
+2. **Dienste von B anhalten.** Ubuntu: jede laufende Einheit `werkbank-*` und `wb-*` (Dienst und Socket) des Systems und jedes Nutzers
+   mit aktivem Nutzer-Manager (`loginctl list-users`, Namen geprüft wie im Abschnitt „Upgrade und laufende Dienste“), Sockets zuerst,
+   die Einheiten der Nutzer vor denen des Systems. Windows: jeder laufende Dienst, dessen Programm im Produktordner
+   `%ProgramFiles%\agent-workbench\` liegt (so führt die MSI von B ihre Dienste, also auch `wb-dienst`, `wb-halter`, `wb-modellweg` und
+   `wb-helfer`). Scheitert ein Anhalten: Code 16, die schon angehaltenen starten wieder.
+3. **Die Dateien ein zweites Mal prüfen.** Jetzt schreibt B nicht mehr. Ist die zweite Prüfung rot: Code 15, die angehaltenen
+   Dienste starten wieder.
+4. **Nur bei grün einspielen:** `apt-get install --yes <bündel>/werkbank_<C>_amd64.deb` bzw.
+   `msiexec /i <bündel>\wb-<C>-windows-x64-unsigniert.msi /qn /l*v <bündel>\rueckweg-<C>.log`. Scheitert es: Code 20, die angehaltenen
+   Dienste starten wieder (dann laufen sie als B, denn der Installer hat zurückgerollt).
+5. **Danach** startet das Programm die angehaltenen Dienste wieder, jetzt als C. Eine Einheit, die C nicht mehr hat oder die nicht
+   startet, nennt es mit `rueckweg.dienst_start <name>`; der Code bleibt 0, denn C ist eingespielt.
+
+Der Rückweg ändert `bau.py` und die Paketvorlagen nicht. Der Bau nutzt die Bauschritte des alten Stands, so wie A damals gebaut wurde.
+Die Prüfung liegt darum neben dem Paket, nicht im Paket (Grund: Ein Stand vor diesem Abschnitt kennt keine Prüfung; ein Eingriff in
+seine MSI oder sein `preinst` wäre ein anderer Stand als A). Die Prüfung im Paket selbst ist Frage (b) in OPEN 61.
+
+### Herkunft des alten Stands
+
+- `--alt` ist ein Commit (voller Hash oder ein Name, den `git rev-parse --verify <alt>^{commit}` auflöst; sonst 64). Der Bau schreibt
+  den vollen Hash und den Hash des Baums nach `rueckweg.json`.
+- Der Bau holt den Stand mit `git archive <alt>` in einen leeren Arbeitsordner `<ausgabe>.arbeit`, nie aus dem Arbeitsbaum. Ein
+  schmutziger Arbeitsbaum stört darum nicht. Den Arbeitsordner löscht der Bau am Ende, auch bei einem Fehler.
+- Er ändert genau zwei Stellen: `version` im Abschnitt `[package]` von `rust/crates/dienst/Cargo.toml` und `version` im Eintrag
+  `name = "dienst"` von `rust/Cargo.lock`, beide von der Fassung bei A auf C. Steht die Fassung bei A als `version.workspace = true`,
+  ändert er statt der ersten Stelle `[workspace.package]` in `rust/Cargo.toml`. Jede Stelle muss genau einmal vorkommen und genau eine
+  Zeile ändern; zusammen sind das 2 Dateien und 4 Diff-Zeilen (wie im Bau des Blocks „Rückweg“ vom 15.12.2026). Sonst 65,
+  `rueckweg.stand_abweichung <datei>`. Die Liste der geänderten Dateien steht in `rueckweg.json` unter `geaendert`.
+- Dann ruft er die Bauschritte des alten Stands im Arbeitsordner auf. deb: `rust/paket.sh deb --version <C> --ausgabe <paketordner>`,
+  mit `--schritt`, wenn es gesetzt ist und `paket.sh` von A die Option kennt (sonst 64). Windows: `--bauschritt` ist Pflicht (sonst 64),
+  denn `paket.sh windows` ist nicht gebaut; der Befehl läuft mit `sh -c` im Arbeitsordner und bekommt `WB_RUECKWEG_VERSION`,
+  `WB_RUECKWEG_AUSGABE` und, wenn gesetzt, `WB_RUECKWEG_SCHRITT`. `--bauschritt` gilt auch für das deb, wenn er gesetzt ist. Die
+  Prüfung `version_dienst` von `bau.py msi` bleibt so grün. Endet der Bauschritt mit 65 oder 127, gibt der Bau denselben Code, bei
+  jedem anderen Code ungleich 0 70; die Zeile ist `rueckweg.bauschritt rc=<n>`. Fehlt danach das Paket: 70, `rueckweg.paket_fehlt`.
+- Reproduzierbar heißt: Derselbe Aufruf mit denselben Werkzeugen gibt dieselbe Herkunft (Commit, Baum, geänderte Dateien). Mit einem
+  festen Bauschritt sind auch Paket, `rueckweg.json` und `SHA256SUMS` byte-gleich (Fall RW-B9). Ob ein echter Bau des deb oder der MSI
+  byte-gleich ist, ist nicht gemessen.
+
+### Fassungsschema
+
+Die Nummer C gibt die Person, die baut, mit `--version` an. Der Bau prüft sie und schlägt nichts selbst vor:
+
+1. Form `a.b.c` wie im Manifest (ohne führende Null, `a` und `b` höchstens 255, `c` höchstens 65535); sonst 64. Dasselbe gilt für
+   `--ueber`.
+2. C liegt über B (`--ueber`) und über der Fassung des Crates `dienst` bei A, verglichen Feld für Feld als Zahl; sonst 65,
+   `rueckweg.fassung_nicht_hoeher`. Die MSI vergleicht nur die ersten drei Felder, darum gibt es kein viertes.
+3. **Keine Kollision:** Keine Fassung des Crates `dienst` in einem Commit eines Zweigs oder Tags des Repos ist gleich C (der Bau liest
+   die Fassung in jedem Commit von `git log --all`, der `rust/crates/dienst/Cargo.toml` oder `rust/Cargo.toml` ändert), und es gibt
+   keinen Tag `v<C>`. Sonst 65, `rueckweg.fassung_vergeben`.
+4. Die Nummer C ist danach vergeben. Die nächste echte Fassung liegt über C. Der Bau schreibt diese Regel als Zeile in die Ausgabe. Einen
+   Tag setzt er nicht; das tut, wer das Bündel ablegt (OPEN 61 c).
+
+Beispiel: A = 0.1.4, B = 0.1.5. Dann ist C = 0.1.6, die nächste echte Fassung mit dem Fix 0.1.7.
+
+### Langlebige Dateiformen, Leser und Absage
+
+Eine langlebige Datei lebt länger als ein Start und trägt eine Formnummer `fassung` (eine Ganzzahl auf oberster Ebene). Für jede Form
+ermittelt der Bau aus dem **alten** Stand die Menge der Nummern, die der Leser annimmt. `rust/paket/rueckweg/formen.txt` nennt je Form
+die Orte und je Leser die Datei und ein Muster mit einer Gruppe. Der Bau liest die Datei des Lesers mit `git show <alt>:<pfad>`; das
+Muster muss genau einmal treffen, die Zahlen in der Gruppe sind die Menge. Haben mehrere Leser dieselbe Form, gilt nur, was jeder
+annimmt (Schnitt). Trifft ein Muster nicht genau einmal, fehlt eine von mehreren Leserdateien einer Form bei A, ist der Pfad bei A
+keine Datei, ist der Schnitt leer oder hat eine Form keinen Leser (oder den Leser `-`), endet der Bau mit 65,
+`rueckweg.leser_unbekannt <form>` (fail closed: ein Leser, den der Bau nicht versteht, gibt kein Bündel). alt: „Trifft ein Muster nicht
+genau einmal, fehlt die Datei bei A, ist der Schnitt leer oder hat eine Form keinen Leser (oder den Leser `-`), endet der Bau mit 65“.
+Die Mengen stehen danach in `rueckweg.json`, je Leser mit `Datei:Zeile` bei A unter `leser`.
+
+**Form bei A unbekannt** (Entscheid des Orchestrators, 16.12.2026, OPEN 61 j): Nennt `formen.txt` für eine Form genau eine Leserdatei
+und gibt es diesen Pfad im Baum von A gar nicht (`git ls-tree <alt> -- <pfad>` ist leer), liest A diese Form nicht; Dateien dieser Form
+sind für A tote Reste. Dann ist das kein Fehler des Baus: Die Form steht in `rueckweg.json` unter `unbekannt` (und nicht unter `formen`
+und `leser`), das Prüfprogramm prüft ihre Dateien nicht und schreibt je Form die Zeile `rueckweg.form_bei_alt_unbekannt <form>` auf
+stderr. Das ist ein Hinweis; der Code bleibt, wie er ohne die Form wäre. Liegt die Form bei A in einer anderen Datei, als `formen.txt`
+nennt, gilt das nicht: Dann braucht `formen.txt` eine zweite Leserzeile, und eine fehlende von mehreren Dateien bleibt 65.
+
+Stand der Leser am 16.12.2026 (development, gelesen mit `git grep`; die Muster von `formen.txt` gegen diese Dateien prüft Fall RW-L):
+
+| Form | Ort (`formen.txt`) | Leser (Datei:Zeile, Stand 16.12.2026) | angenommen | Absage-Code |
+|---|---|---|---|---|
+| `lauf` | jede Datei `lauf.json` unter den Datenwurzeln (Windows `%ProgramData%\agent-workbench\lauf\<SID>\lauf.json`; Ubuntu `/etc/werkbank/lauf.json`, `rust/crates/lauf/src/konfig.rs:46`) | `rust/crates/lauf/src/konfig_form.rs:315` | 1 | `rueckweg.form_neuer lauf` |
+| `einschluss` | jede Datei `einschluss.json` (Windows `…\lauf\<SID>\einschluss.json`) | `rust/crates/einschluss/src/konfig_windows.rs:144` | 1 | `rueckweg.form_neuer einschluss` |
+| `harness` | jede Datei `harness.json` (Windows `%ProgramData%\agent-workbench\admin\harness.json`) | `rust/crates/werkbank-pruefen/src/wb/laufdateien.rs:384` | 1 | `rueckweg.form_neuer harness` |
+| `einstellungen` | jede Datei `firmenvorgabe.json` und die Datei aus dem Schlüssel `einstellungen` jeder `lauf.json` | `rust/crates/einstellungen/src/aufbau.rs:378` | 1, 2, 3 | `rueckweg.form_neuer einstellungen` |
+| `halter` | jede Datei `halter.json` (Windows `…\halter\halter.json`; Ubuntu `/etc/werkbank/halter.json`) | `rust/crates/halter/src/konfig.rs:460` | 1 | `rueckweg.form_neuer halter` |
+| `bestand` | jede Datei `lauf.bestand` | `rust/crates/dienst/src/bestand.rs:75` | 1 | `rueckweg.form_neuer bestand` |
+| `marken` | jede Datei `ordnermarken.json` und `ordnermarken.json` im Ordner aus dem Schlüssel `zustand` jeder `lauf.json` | `rust/crates/lauf/src/marke_regel.rs:132` | 1 | `rueckweg.form_neuer marken` |
+| `entwurf` | jede Datei `s-*.json` direkt in einem Ordner namens `entwurf` unter den Datenwurzeln (der Ordner aus `lauf.entwurf` der Startdatei des Dienstes, `rust/crates/dienst/src/startdatei.rs:590`; Beispiel im Code `/var/lib/werkbank/entwurf`, `startdatei.rs:1780`) | `rust/crates/dienst/src/dienst/entwurf/zustand.rs:56` | 1 | `rueckweg.form_neuer entwurf` |
+
+Datenwurzeln: Ubuntu `/etc/werkbank` und `/var/lib/werkbank`, Windows `%ProgramData%\agent-workbench`. Das Programm sucht dort bis
+zur Tiefe 4 nach den Namen (`name:`) und nach Ordnern eines Namens (`ordner:<ordner>/<muster>`, dann die passenden Einträge direkt
+darin) und folgt keinem Verweis. Ein Ort aus einem Schlüssel von `lauf.json` gilt nur, wenn der Wert ein absoluter
+Pfad ist. Jeder Pfad wird je Form einmal geprüft.
+
+Nicht geprüft, mit Grund:
+
+- Die Startdatei des Dienstes und die Startdateien der Anforderung (`rust/crates/dienst/src/anfordern.rs`): Der Dienst schreibt sie bei
+  jedem Start neu, in der Form seiner eigenen Fassung.
+- Protokoll- und Auditzeilen: Kein Leser des Produkts liest sie beim Start.
+- Die Zielliste je Sitzung `<zustand>/sitzungen/<kennung>.zielliste.json` (`fassung` 1, `rust/crates/lauf/src/ziele.rs:73`): Sie bleibt nach
+  der Sitzung stehen (`rust/crates/lauf/src/ablauf.rs:966`). Der Dienst prüft beim Vergeben einer Nummer nur, ob sie da ist
+  (`rust/crates/dienst/src/dienst.rs:2356`), nicht ihre Form. Ob ein anderer Leser eine alte Zielliste beim Start liest, ist nicht bis
+  zum Code verfolgt (hergeleitet: der Modellweg liest die Liste seiner eigenen Sitzung; OPEN 61 d).
+
+**Die Zustandsdatei je Sitzung** ist die Datei `<kennung>.json` der Entwurfsmarkierung (Vertrag `dienst`, Nachtrag 08.12.2026,
+Punkt 1a, `rust/spec/dienst/VERTRAG.md` um Zeile 3147). Sie gehört zu den langlebigen Formen (gelesen am Code von development, Stand 16.12.2026):
+Der Dienst schreibt sie (`rust/crates/dienst/src/dienst/entwurf/zustand.rs:35`), sie bleibt mit `offen` über das Ende des Dienstes
+hinaus stehen, und beim Start liest der Dienst jede Datei des Ordners (`rust/crates/dienst/src/dienst/entwurf.rs:474` bis `:480`). Die
+Annahmestelle ist `zustand.rs:56` (`fassung` genau 1). Eine Datei in anderer Form gilt dort als `offen` mit `nicht_lesbar` und
+sperrt das Tor der Sitzung (fail closed beim Leser, kein Absturz); der Rückweg sagt vorher ab. Die Datei gibt es nur unter Unix
+(`zustand.rs:198` bis `:220`: unter Windows schreibt und liest der Dienst nichts). Der Ordner ist Modus 0711 und gehört dem Konto des
+Dienstes; root sieht ihn. Ein Ordner `entwurf` außerhalb der Datenwurzeln wird nicht gefunden (OPEN 61 d). alt: „Die Zustandsdatei je
+Sitzung ist nicht ausgenommen: Ihr Leser ist nicht bis zum Code verfolgt (OPEN 61 d). Bis er in `formen.txt` steht, endet **jeder**
+Bau eines Bündels mit 65, `rueckweg.leser_unbekannt sitzung` (Entscheid des Orchestrators, 16.12.2026: rot bis belegt).“ Die alte Zeile
+`sitzung` der Tabelle nannte als Ort den Ordner `sitzungen` von `lauf.json`; das war falsch: Dort legt der Läufer je Start einen neuen
+Ordner an (`rust/crates/lauf/src/ablauf.rs:1169`, `AlreadyExists` endet mit `SitzungBelegt`). alt: „| `sitzung` | jede `*.json` im Ordner
+aus dem Schlüssel `sitzungen` jeder `lauf.json` | **Leser fehlt** (`-`) | – | Bau rot: `rueckweg.leser_unbekannt sitzung` |“
+
+Absage-Regel des Prüfprogramms je Datei:
+
+- Datei fehlt: grün (der alte Stand legt sie an oder braucht sie nicht).
+- Datei ist kein JSON-Objekt, größer als 1 MiB, `fassung` fehlt oder ist keine Ganzzahl (auch `true`, `1.0` oder `"1"`): Absage
+  `rueckweg.form_unlesbar <form> <pfad>`.
+- `fassung` liegt nicht in der Menge des alten Stands: Absage `rueckweg.form_neuer <form> <pfad> fassung=<n> alt_liest=<menge>`.
+- Ein Verweis, ein Ordner oder eine Datei, die das Programm nicht öffnen kann: Absage `rueckweg.datei_gesperrt <form> <pfad>`.
+
+Das Prüfprogramm liest nur. Es schreibt keine dieser Dateien, auch nicht zur Probe.
+
+### Ausgabe und Exitcodes
+
+Bau (`rueckweg.py bauen`): 0 Bündel fertig; 64 Aufruf; 65 ein `rueckweg.*`-Code oder Code 65 der Bauschritte des alten Stands; 70 ein
+Bauschritt scheitert oder liefert kein Paket; 127 Werkzeug fehlt. Bei jedem Code ungleich 0 gibt es kein `--ausgabe` (der Bau schreibt in
+`<ausgabe>.neu` und benennt erst am Ende um; `.neu` und `.arbeit` löscht er bei einem Fehler).
+
+Prüf- und Einspielprogramm auf dem Ziel:
+
+| Code | Bedeutung | Zeile auf stderr |
+|---|---|---|
+| 0 | nur nach gelungenem Einspielen, oder mit `--nur-pruefen` nach grüner Prüfung | `rueckweg: ok <C>` bzw. `rueckweg: ok <C> geprueft`; davor je Form bei A unbekannt `rueckweg.form_bei_alt_unbekannt <form>` (Hinweis, auch vor einem anderen Code) |
+| 10 | mindestens eine Datei trägt eine neuere Form | je Datei `rueckweg.form_neuer …`, dann `rueckweg: abgesagt, nichts geaendert` |
+| 11 | eine Datei ist unlesbar oder gesperrt, keine neuer | je Datei `rueckweg.form_unlesbar …` bzw. `rueckweg.datei_gesperrt …`, dann dieselbe Schlusszeile |
+| 12 | nicht als Administrator bzw. root | `rueckweg.rechte` |
+| 13 | `rueckweg.json` fehlt oder hat das falsche Ziel, eine Summe in `SHA256SUMS` stimmt nicht oder eine Datei fehlt | `rueckweg.buendel <datei>` |
+| 14 | die installierte Fassung ist nicht kleiner als C, oder kein Paket ist installiert | `rueckweg.fassung_installiert <fassung>` bzw. `… keine` |
+| 15 | die zweite Prüfung nach dem Anhalten ist rot | je Datei `rueckweg.form_neuer_nach_halt …` bzw. `rueckweg.form_unlesbar …`, dann `rueckweg: abgesagt, Dienste wieder gestartet` |
+| 16 | ein Dienst hält nicht an | `rueckweg.dienst_halt <name>`, dann `rueckweg: abgesagt, Dienste wieder gestartet` |
+| 20 | das Einspielen ist gescheitert; der Code von `msiexec` bzw. `apt-get` steht in der Zeile | `rueckweg.einspielen rc=<n> log=<pfad>` |
+| 64 | Aufruf (Ubuntu) | `usage: …` |
+| 127 | `python3` fehlt (Ubuntu) | `rueckweg.python3_fehlt` |
+
+Die Codes 10 bis 16 und 20 sind eindeutig und nie 2, 3 oder 5. Bei 10 bis 14 hat das Programm nichts geändert, nichts angehalten und
+nichts gestartet. Bei 15 und 16 hat es nur Dienste angehalten und wieder gestartet. Die Prüfung gibt alle Befunde aus, nicht nur den
+ersten; 10 geht vor 11. Der Text nennt Pfade und Nummern, nie Inhalte der Dateien. Unter Windows gilt `msiexec` 3010 (Neustart nötig)
+als gescheitert (Code 20), bis OPEN 61 h entschieden ist.
+
+### Verhalten bei Abbruch
+
+- Absage (10 bis 14): Kein Paket wird eingespielt, kein Dienst angehalten, keine Datei geändert. B bleibt installiert und läuft weiter.
+- Absage nach dem Anhalten (15, 16): Die angehaltenen Dienste starten in umgekehrter Reihenfolge wieder. Startet einer nicht, steht
+  `rueckweg.dienst_start <name>` in der Ausgabe. B bleibt installiert.
+- Scheitert das Einspielen (20): Es gilt das Rollback des Installers. Die MSI rollt das Hauptupgrade zurück, B bleibt (Abschnitt
+  „Rollback der Erstinstallation“ für die Aktionen, die Teil B4 zurücknimmt). Bei `apt-get` gilt das Verhalten von `dpkg`: scheitert
+  `preinst` von C, bleibt B; scheitert `postinst`, ist C entpackt und `half-configured` (Teil A, „Upgrade und laufende Dienste“).
+  Danach startet das Programm die angehaltenen Dienste wieder.
+- Das Fenster zwischen Prüfung und Einspielen ist geschlossen: Die zweite Prüfung läuft, wenn B angehalten ist. Ein Programm außerhalb
+  der Dienste (etwa `wb laufordner anlegen` durch einen Administrator) kann danach noch schreiben; dann lehnt der Leser von C die
+  Datei beim Start ab, denn jeder Leser der Tabelle nimmt nur seine Nummern an (fail closed, hergeleitet).
+
+### Was der Admin tut
+
+1. Das Bündel über einen zweiten Weg prüfen (die sha256 von `SHA256SUMS`, wie A71).
+2. **Das Paket im Bündel nie allein mit `msiexec` oder `apt-get` einspielen, immer über das Prüfprogramm.** Der Handweg umgeht die
+   Prüfung der Dateien (OPEN 61 b).
+3. Auf jedem betroffenen Rechner zuerst `--nur-pruefen`, dann das Programm ohne die Option.
+4. Bei 10, 11 oder 15: Die genannten Dateien nie von Hand umschreiben. Der Rückweg auf diesen Stand ist nicht möglich. Es bleiben eine
+   Fassung über B mit dem Fix (vorwärts) oder der Notweg ohne Daten (`PURGE=1`, dann A; die IT richtet jede Person neu ein). Die Wahl
+   trifft die IT.
+5. Bei 16: Den genannten Dienst prüfen (`systemctl status` bzw. `sc.exe query`), dann neu starten.
+6. Bei 14: Die installierte Fassung prüfen; ein zweiter Rückweg braucht ein neues Bündel mit einer höheren Nummer.
+7. Bei 20: Das Protokoll aus der Zeile lesen; B ist installiert.
+8. Nach 0: `wb-dienst.exe --version` bzw. `werkbank-kern --version` zeigt C; die Dateien der Personen sind da (Außentest AT-13).
+
+### Fälle
+
+`rust/paket/test_rueckweg.py`, nur Standardbibliothek, ohne Netz, alles in Wegwerf-Ordnern. Die Fälle laufen noch nicht im Tor
+`paket` (OPEN 61 i).
+
+Bau (Wegwerf-Repo, Stellvertreter für die Bauschritte des alten Stands):
+
+| Fall | Lage | Soll |
+|---|---|---|
+| RW-B1 | gültiger Aufruf, A = 0.1.4, B = 0.1.5, C = 0.1.6 | 0; Bündel mit Paket, Prüfprogramm, `rueckweg.json` (Commit, Baum, A, B, C, Mengen, Leser mit Zeile), `SHA256SUMS`; Diff gegen das Archiv genau 4 Zeilen in 2 Dateien; ein anderer Eintrag gleicher Fassung im Lock bleibt |
+| RW-B2 | C = B | 65, `rueckweg.fassung_nicht_hoeher`; kein Bündel |
+| RW-B3 | C unter der Fassung bei A | 65, `rueckweg.fassung_nicht_hoeher` |
+| RW-B4 | C steht als Fassung von `dienst` in einem Commit eines anderen Zweigs | 65, `rueckweg.fassung_vergeben`; mit einer freien Nummer 0 |
+| RW-B5 | Tag `v<C>` besteht | 65, `rueckweg.fassung_vergeben` |
+| RW-B6 | die Leserdatei ist bei A da, aber das Muster trifft nicht oder zweimal; Leser `-`; eine von zwei Leserdateien einer Form fehlt bei A; der Leserpfad ist bei A ein Ordner | 65, `rueckweg.leser_unbekannt <form>`; kein Bündel. alt: „Leserstelle einer Form fehlt bei A oder steht zweimal; Leser `-`; `formen.txt` dieses Baums gegen ein A ohne diese Leser“ |
+| RW-B7 | `--alt` löst nicht auf | 64 |
+| RW-B8 | der Bauschritt endet mit 65, 1 oder 127; er liefert kein Paket | 65, 70, 127; 70 `paket_fehlt`; kein `--ausgabe`, kein `.neu`, kein `.arbeit` |
+| RW-B9 | zwei Bauten aus demselben Aufruf | Paket, `rueckweg.json` und `SHA256SUMS` byte-gleich |
+| RW-B10 | ein Leser bei A nimmt `fassung` 1 und 2; zwei Leser einer Form | die Menge `1,2`; der Schnitt |
+| RW-B11 | `version.workspace = true` bei A | `[workspace.package]` geändert; `geaendert` nennt `rust/Cargo.toml` und `rust/Cargo.lock` |
+| RW-B14 | falsche Aufrufe (Fassung mit führender Null, über 255, Ziel `pkg`, Windows ohne `--bauschritt`, `--schritt 3`, `--ausgabe` besteht) | 64; kein Bündel |
+| RW-B12 | die eine Leserdatei einer Form fehlt bei A; `formen.txt` dieses Baums gegen ein A ohne jede dieser Dateien | 0; die Form steht unter `unbekannt`, nicht unter `formen` und `leser`; im zweiten Fall alle acht Formen unter `unbekannt` |
+| RW-B13 | Windows mit `--bauschritt`; deb mit `--schritt 1` | 0; Bündel mit `rueckweg.ps1`; `--schritt 1` erreicht den Bauschritt |
+
+Prüfprogramm Ubuntu (`ziel.py` mit einem Stellvertreter des Systems: Rechte, installierte Fassung, Dienste, Anhalten, Starten und
+`apt-get` schreiben ihren Aufruf in eine Liste) und Windows (`rueckweg.ps1`, in PowerShell geladen; dieselben Funktionen sind durch
+Stellvertreter ersetzt; RW-W\* mit der Nummer des passenden RW-P):
+
+| Fall | Lage | Soll |
+|---|---|---|
+| RW-P1, RW-W1 | alle Dateien in der Form des alten Stands, zwei Dienste | 0; anhalten, einspielen, in umgekehrter Folge starten |
+| RW-P2, RW-W2 | `lauf.json` mit `fassung` 2, alter Stand liest 1 (**Gegenprobe der Absage**) | 10; Zeile mit `form_neuer lauf`, Pfad, `fassung=2`, `alt_liest=1`; nichts angehalten, nie eingespielt; alle Dateien byte-gleich (sha256 vorher und nachher) |
+| RW-P3 | zwei Dateien neuer, eine davon über zwei Orte gefunden | 10; beide Zeilen; jeder Pfad einmal |
+| RW-P4 | `ordnermarken.json` kein JSON | 11, `form_unlesbar marken` |
+| RW-P5, RW-W3 | `fassung` als `"1"`, `true`, `1.0`, `null`; ein Array; ein Verweis an der Stelle der Datei | 11; beim Verweis `datei_gesperrt` |
+| RW-P6 | Dateien fehlen | 0 |
+| RW-P7, RW-W7 | `--nur-pruefen`, alles gut | 0; nichts angehalten, nie eingespielt |
+| RW-P8, RW-W8 | Paket, `rueckweg.json` oder Programm im Bündel verändert; `SHA256SUMS` fehlt | 13; nie eingespielt |
+| RW-P9, RW-W9 | installiert ist C, höher oder nichts | 14 |
+| RW-P10, RW-W10 | `apt-get` endet mit 100 bzw. `msiexec` mit 1603 | 20, `rc=100` bzw. `rc=1603`; der angehaltene Dienst startet wieder |
+| RW-P11, RW-W11 | ohne Rechte | 12; das Bündel wird nicht gelesen |
+| RW-P12 | Inhalt einer Datei enthält einen Geheimnistext | keine Zeile der Ausgabe enthält ihn |
+| RW-P13, RW-W13 | B schreibt beim Anhalten eine neuere Form (zweite Prüfung rot) | 15; Zeile `form_neuer_nach_halt`; die Dienste laufen danach wieder (in umgekehrter Folge gestartet); nie eingespielt |
+| RW-P14, RW-W14 | der zweite von drei Diensten hält nicht an | 16, `dienst_halt <name>`; nur der erste startet wieder; nie eingespielt |
+| RW-P16, RW-W16 | `rueckweg.json` führt eine Form unter `unbekannt`, eine Datei dieser Form liegt da | 0 (auch mit `--nur-pruefen`); genau eine Zeile `rueckweg.form_bei_alt_unbekannt <form>`; eingespielt |
+| RW-P15, RW-W15 | im Ordner `entwurf` eine Datei `s-3.json` mit `fassung` 2 und eine mit 1; eine `s-5.json` in einem anderen Ordner, eine `anders.json` im Ordner `entwurf` | 10; genau eine Zeile `form_neuer entwurf` mit dem Pfad von `s-3.json`; nichts angehalten, nie eingespielt |
+
+Dazu: die Codes sind 10 bis 16 und 20, nie 2, 3 oder 5; `rueckweg.ps1` ist nur ASCII und ohne Schreibweisen, die erst PowerShell 7
+kennt; **RW-L** prüft die Muster von `formen.txt` gegen die Leser dieses Baums (Mengen wie in der Tabelle; alt: „`sitzung` rot“). Die Fälle
+RW-W\* brauchen PowerShell (`WB_PWSH` oder `pwsh` im PATH) und sind ohne sie rot, nie übersprungen. Unter PowerShell 7 auf Linux
+gemessen ist nicht dasselbe wie Windows PowerShell 5.1: Den echten Weg mit Diensten und `msiexec` misst der Außentest „Rückweg“ in
+der Windows-VM (Schritte R1 bis R5), dazu dann RW-P1, RW-P2 und RW-P13 mit einem gebauten Bündel (OPEN 61 e).
+
+### OPEN des Abschnitts
+
+Siehe OPEN 61.
+
 ## Gemeinsam: Sicherung und Wiederherstellung (A19), nur Schnittstelle und Zusage
 
 Gebaut wird später. Dieser Vertrag legt nur fest, was der Bau einhalten muss.
+
+**Nachtrag (Entscheid des Orchestrators, 17.12.2026):** Den vollständigen Vertrag für Sicherung und Wiederherstellung hat `rust/spec/sicherung/README.md` (A19, A140, A151). Er übernimmt die Befehle, S1 bis S6 und die Codes dieses Abschnitts und präzisiert sie; wo er abweicht, gilt er. OPEN 13 ist dort geschlossen.
 
 ```
 wb sichern <zielordner>          schreibt genau eine Sicherungsdatei in den Zielordner, Pfad auf stdout
@@ -5031,11 +6535,13 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
 6. **Version.** Die Obergrenzen 255.255.65535 stammen vom Windows Installer. Wie die Version aus Git-Ständen entsteht, ist offen.
 7. **Installationsprotokoll.** Der Aufruf von `wb pruefen` am Ende der MSI ändert den Rückgabewert von `msiexec` nicht. Ob die IT ein eigenes kleines Startprogramm will, das beides verbindet, hängt von ihrer Softwareverteilung ab.
 8. **Deinstallation und `%ProgramData%\agent-workbench\`** (alt: `%ProgramData%\Werkbank\`; Name nach Teil A2 Punkt 3). Ob Einstellungen, Protokoll und die Datei des Halters bleiben oder gehen, ist offen. Geheimnisse dürfen nicht unbemerkt bleiben, Nutzerdaten nicht ohne Wunsch verschwinden (A76).
-9. **Update und Rückweg (A76).** Die MSI nutzt ein Hauptupgrade; der Rückweg auf die vorige Version ist nicht entworfen. Das ist Teil des Betriebs (Betrieb), nicht dieses Vertrags.
+9. **Update und Rückweg (A76).** Der Rückweg ist als Update mit höherer Fassung entworfen (Abschnitt „Gemeinsam: Rückweg beim Update“,
+   Entscheid des Orchestrators, 16.12.2026); offen ist OPEN 61. alt: „Die MSI nutzt ein Hauptupgrade; der Rückweg auf die vorige Version
+   ist nicht entworfen. Das ist Teil des Betriebs (Betrieb), nicht dieses Vertrags.“
 10. **Linux-Server.** Das deb dieses Vertrags ist für einen Ubuntu-Laptop mit einer Person (M1). Ein Linux-Server (A70, A71) mit Systemdiensten unter eigenen Konten ist eine spätere Fassung; die Prüfungen `halter` und `wfp` gelten dort anders.
 11. **Rechte des Prüfbefehls.** Die Einzelprüfungen brauchen unter Windows teils Administratorrechte (Filter-Engine, ACL des Vaults). Läuft der Befehl ohne sie, meldet er `nicht_pruefbar` und rc 1. Ob ein Lauf als normaler Nutzer erwünscht ist, ist offen.
 12. **Werte statt Zustände** (A134): Konsole und Prüfbefehl sollen denselben Wert zeigen. Fassung 1 gibt nur Zustände aus.
-13. **Umfang der Sicherung.** Ob das Geheimnisfach des Halters in die Sicherung gehört (verschlüsselt) oder nach der Wiederherstellung neu angelegt wird (A07), entscheidet eine spätere Fassung mit dem Baustein Halter.
+13. **Umfang der Sicherung.** Geschlossen (Entscheid des Orchestrators, 17.12.2026): Das Geheimnisfach des Halters kommt verschlüsselt in die Sicherung; siehe `rust/spec/sicherung/README.md`, Abschnitt 2, Entscheid 2. alt: „Ob das Geheimnisfach des Halters in die Sicherung gehört (verschlüsselt) oder nach der Wiederherstellung neu angelegt wird (A07), entscheidet eine spätere Fassung mit dem Baustein Halter.“
 14. **Eingabe `konten`.** Was ein „menschliches Konto“ ist (Profil vorhanden, nicht gesperrt, keine Dienstkonten), legt der Baustein Stelle fest.
 15. **Ubuntu 26.04.1 ist in Wegwerf-VMs gemessen, nicht auf einem Betriebsrechner.** Kernel, AppArmor-Fassung, Sperre der Namensräume, bwrap- und Python-Fassung, das Profil V1, der Probelauf, die Installation, der Bau und der Lauf mit `pi` sind dort gemessen (siehe „Was gemessen ist und was nicht“); aus dieser Liste ist nichts mehr hergeleitet. Offen bleibt der echte Betriebsrechner: Kernel, Richtlinien einer Organisation und Secure Boot können abweichen, und die Außentests AL-1 bis AL-10 laufen dort noch nicht.
 16. **Abhängigkeiten ohne Netz.** `python3`, `bubblewrap`, `apparmor`, `ca-certificates`, `systemd` und `libssl3t64` müssen auf dem Laptop schon installiert sein, sonst braucht `apt` ein Netz. Ob `bubblewrap` zur Standardinstallation gehört, ist nicht belegt; der Betreiber prüft vorher `dpkg -s` (Anleitung, Schritt 2). Alternative: die fehlenden `.deb`-Dateien aus dem Ubuntu-Archiv mitliefern.
@@ -5104,7 +6610,7 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     gebaut. (i-6) `shellcheck` meldet in `postinst` SC2010 und drei Hinweise an Stellen, die schon auf development stehen. alt: „(i)
     Code, Positivliste, `preinst`, `tmpfiles.d` und die Einheit folgen in eigenen Zügen; Halter 2.3 Fassung 2 folgt mit Zug 3.“ (der
     Satz davor bleibt gültig für alles außer `preinst`).
-    (j) Die Startprüfung des Halters für Rollenordner (2750) und Socket (0660, Gruppe `wb-<rolle>`): fester Fehlercode, Fälle
+    (j) Die Startprüfung des Halters für Rollenordner (2710, Nachtrag 17.12.2026; alt: 2750) und Socket (0660, Gruppe `wb-<rolle>`): fester Fehlercode, Fälle
     für beides und der Neustartfall aus L-2 als Fall in der VM; mit Zug 3 im Halter-Vertrag (Entscheid des Orchestrators,
     04.12.2026). (k) **Gebaut und am deb gemessen (Zug zu OPEN 30 i, Entscheid des Orchestrators, 04.12.2026; alt: „Gebaut, nicht am deb installiert gemessen:“):** Schritt 7a (`bau.py deb-setgid`) schreibt nach `dpkg-deb` Modus 2755, `root`, Gruppennamen und
     gid jeder setgid-Datei in ihren tar-Kopf; Schritt 7b (`bau.py deb-tor`, Code `paket.deb_setgid`) prüft im fertigen deb Name, Modus
@@ -5556,9 +7062,10 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `DependentLoadFlags` 0x800 nur aus System32 (Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `PATH` wirkt also erst, wenn das Gate ein
     Programm mit bloßem Namen startet. Zu messen dann: ob `env` aus den Einstellungen des Agenten den Hook unter Windows erreicht und ob der
     eigene Block davor gilt, wie unter Linux.
-58. **Warnung beim Start von pi (Nachtrag 10.12.2026), offen; Empfänger `lauf`.** Der Start von pi soll `node-mindest.txt` lesen und
-    unter der Mindestfassung im Lauf-Log warnen (Abschnitt „Mindestfassung von Node“, PG-3). Heute warnt nur `postinst`; der Code von
-    `lauf` liest die Datei nicht. Form und Pfad: `/usr/share/werkbank/node-mindest.txt`, Zeilen `<linie> <linie>.<minor>.<patch>`.
+58. **Warnung beim Start von pi (Nachtrag 10.12.2026), geschlossen am 15.12.2026; Empfänger `lauf`.** Der Start von pi liest
+    `node-mindest.txt` und warnt unter der Mindestfassung auf stderr (Abschnitt „Mindestfassung von Node“, PG-3): `crates/lauf/src/ablauf.rs`
+    ruft `node_mindest::hinweis`, das Modul ist `crates/lauf/src/node_mindest.rs`. Form und Pfad: `/usr/share/werkbank/node-mindest.txt`,
+    Zeilen `<linie> <linie>.<minor>.<patch>`. alt: „offen. Heute warnt nur `postinst`; der Code von `lauf` liest die Datei nicht.“
 59. **PATH für `rg.exe` (Nachtrag 10.12.2026), offen; Empfänger `lauf`.** Der Startablauf soll `lib\rg\` vorn in den PATH des
     Einschlusses unter Windows setzen (Abschnitt „Geliefertes Suchprogramm ripgrep (Windows)“). Bis dahin liefert das Paket `rg.exe`
     ungenutzt aus.
@@ -5566,6 +7073,48 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     der Linux-Vorlage (Vertrag `gate`, Abschnitt 10) und `test_bau.py` stützen sich auf die Fälle `heim-env-exec`,
     `heim-env-exec-preload` und `heim-env-exec-schicht` von `rust/spec/start/konfigorte-copilot.py`. Dieses Programm liegt noch nicht in
     diesem Baum; bis zu seinem Merge ist die Messung hier nicht nachvollziehbar.
+61. **Rückweg beim Update (Nachtrag 16.12.2026), offen.** (a) Geschlossen: Der Entwurf ist freigegeben (Entscheid des Orchestrators,
+    16.12.2026, mit dem Anhalten der Dienste vor der zweiten Prüfung und den Codes 15 und 16); gebaut sind `rust/paket/rueckweg.py` und
+    `rust/paket/rueckweg/`. Der Bau ändert `bau.py` und `test_bau.py` nicht. alt: „Freigabe des Entwurfs […] durch den Orchestrator;
+    erst danach entsteht `rust/paket/rueckweg.py`.“ (b) Prüfung im Paket statt daneben: im `preinst` des deb von C und als Aktion der
+    MSI vor `InstallFiles`. **Risiko heute: Der Handweg umgeht die Prüfung.** Wer das Paket des Bündels allein mit `msiexec` oder
+    `apt-get` einspielt, prüft keine Datei. Vorteil im Paket: Die Prüfung gilt auf jedem Weg. Nachteil: C ist dann nicht mehr der Stand
+    von A plus Fassung, und unter Windows braucht es eine Änderung der MSI des alten Stands. Vorschlag: zuerst daneben, die Prüfung im
+    Paket erst für Fassungen nach diesem Abschnitt. (c) Wer den Tag `v<C>` setzt und wo die vergebenen Rückwegnummern stehen; Vorschlag:
+    wer das Bündel ablegt. (d) Geschlossen für die Zustandsdatei je Sitzung (Entscheid des Orchestrators, 16.12.2026; Form `entwurf`,
+    Leser `rust/crates/dienst/src/dienst/entwurf/zustand.rs:56`). alt: „Den Leser der Zustandsdatei je Sitzung aus dem Code belegen
+    und in `formen.txt` eintragen; bis dahin ist jeder Bau rot.“ Offen bleibt: Ein Ordner aus `lauf.entwurf`, der nicht `entwurf`
+    heißt oder außerhalb der Datenwurzeln liegt, wird nicht gefunden, denn die Startdatei des Dienstes ist keine langlebige Datei; und
+    ob ein Leser eine alte Zielliste beim Start liest. (j) Geschlossen (Entscheid des Orchestrators, 16.12.2026): Fehlt die eine
+    Leserdatei einer Form bei A ganz, gilt die Form als „bei A unbekannt“ (Abschnitt „Langlebige Dateiformen, Leser und Absage“, Fall
+    RW-B12). alt: „Ein alter Stand vor dem Nachtrag 08.12.2026 hat `zustand.rs` nicht; dann ist sein Bau rot
+    (`rueckweg.leser_unbekannt entwurf`), obwohl er die Datei gar nicht liest. Ob ein fehlender Leser bei A als „liest die Datei nicht“
+    gelten darf, entscheidet der Orchestrator; heute bleibt es fail closed.“ Die Arbeitskopie der Einstellungen findet das Programm über den Schlüssel `einstellungen` von `lauf.json`; ob es je
+    Plattform weitere Orte gibt, ist nicht geprüft. (e) `rueckweg.ps1` ist ein Skript neben der MSI, nicht in ihr (AT-8 bleibt gültig);
+    es ist unsigniert wie die MSI (OPEN 2), darum `-ExecutionPolicy Bypass`. Unter Windows PowerShell 5.1 und mit echten Diensten misst
+    erst die VM das Programm. (f) Ein Rückweg kann einen Sicherheitsfix von B zurücknehmen. Eine Mindestfassung nach OPEN 38 hält C nicht
+    auf, denn C hat eine höhere Nummer; ob der Bau dafür eine Bestätigung der IT verlangt, entscheidet der Orchestrator. (g) Ubuntu: Das
+    Prüfprogramm braucht `python3`; fehlt es, endet es mit 127 ohne Änderung. (h) `msiexec` 3010 (Neustart nötig) gilt heute als
+    gescheitert (20); ob es als Erfolg mit Hinweis gelten soll, ist offen. (i) Die Fälle von `test_rueckweg.py` laufen noch nicht im Tor
+    `paket` von `rust/gates.sh`; die Zeile dort folgt nach dem Zug, der `gates.sh` gerade ändert.
+62. **Hook `pre-push` (Nachtrag 15.12.2026), offen; Empfänger `export-tor`, `start` und Einschluss.** (a) `wb-export-tor` soll für die
+    Prüfung des ersten `ssh` in `PATH` die Variable `WB_PUSH_PATH` lesen und ohne sie das Ziel als nicht abbildbar nehmen (Abschnitt „Hook
+    `pre-push` und `wb-export-tor`“). Bis dahin prüft es das feste `PATH`. (b) Abschnitt 13.3 des Vertrags `export-tor` soll den festen
+    Ort und das feste `PATH` nennen. (c) `git_befehl` soll `GIT_EXEC_PATH` entfernen. (d) Wer den Hookordner einer Sitzung anlegt und die
+    Vorlage hineinkopiert, legt der Vertrag `start` fest (Annahme T1 des Vertrags `export-tor`). (e) Der Einschluss muss
+    `/usr/lib/werkbank/wb-export-tor` und `/bin/sh` für den Hook ausführen lassen.
+63. **Hook `pre-push` unter Windows (Nachtrag 15.12.2026), offen bis zum VM-Fall 12.** Gemessen werden sollen: ob git für Windows
+    `pre-push` aus `core.hooksPath` startet und den rc weitergibt, die Pfadform des Programms (Vorschlag
+    `/c/Program Files/agent-workbench/bin/wb-export-tor.exe`) und ein festes `PATH`, in dem `wb-export-tor.exe` ein git findet (Vorschlag
+    `/mingw64/bin:/usr/bin:/c/Windows/System32`). Erst danach kommen `bin/wb-export-tor.exe` und `lib/hook/pre-push` in die Positivliste
+    des Windows-Pakets.
+64. **Hookordner des Ausfuhrtors (Nachtrag 16.12.2026), offen; Empfänger Referenz des Vertrags, Befehl `wb vorgabe`, Anleitung und
+    VM-Messung.** (a) `referenz.laufkonfig`, die Fälle `laufkonfig-*` und `referenz.STEUER_ABHAENGIGKEITEN` sollen `ausfuhrtor` und
+    `git` kennen; bis dahin prüft `test_bau.py` beides getrennt. (b) Der erhöhte Befehl `wb vorgabe setzen zielrepo <konto> <url>` schreibt
+    `optionen.json` (Abschnitt „Hookordner des Ausfuhrtors“); bis er gemergt ist, lehnt der Hook jeden Push der Person ab. Später kommen
+    die Zielrepos aus der Firmenvorgabe. (c) Die Anleitung soll sagen, dass ein umgestelltes Repo nach `apt purge` ohne Hook pusht.
+    (d) Die Messungen M1 bis M7 des Abschnitts in einer Wegwerf-VM Ubuntu 26.04. (e) Ob der Einschluss den Hookordner sieht, ist für die
+    Grenze ohne Belang: Hooks im Repo des Agenten sind nur Hinweise, die Grenze ist der Push der Person (Vertrag `start`).
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

@@ -1,0 +1,104 @@
+{
+ "beschreibung": "Die Liste admins nennt Konten: der Dienst (kern) und braind (brain_mensch) bilden je Konto ein eigenes Pseudonym; ein Name ohne Konto ergibt keine Anfrage und keinen Admin",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {}
+ },
+ "schritte": [
+  {
+   "aufrufer": "kern",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "uid-1001"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000300",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_6e12e2d9b2a4b7b16b04d9a793692b56"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "kern",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": "sid-s-1-5-21-1000-2000-3000-1104"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000301",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_63c772d0cf93631a267f4fdbb9903bad"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "uid-1001"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000302",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_2be08f04f50f0d53e4d028797e7cd493"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "sid-s-1-5-21-1000-2000-3000-1104"
+   },
+   "zufall": "0000000000000000000000000000000000000000000000000000000000000303",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_c025ad3cc0c880003a82da3eeabb3150"
+    },
+    "zeilen": []
+   }
+  }
+ ],
+ "admins": {
+  "liste": [
+   "anna",
+   "ben",
+   "zoe"
+  ],
+  "konten": {
+   "anna": "uid-1001",
+   "ben": "sid-s-1-5-21-1000-2000-3000-1104"
+  },
+  "dienst": [
+   "ps_6e12e2d9b2a4b7b16b04d9a793692b56",
+   "ps_63c772d0cf93631a267f4fdbb9903bad"
+  ],
+  "braind": [
+   "ps_2be08f04f50f0d53e4d028797e7cd493",
+   "ps_c025ad3cc0c880003a82da3eeabb3150"
+  ]
+ },
+ "ende": {
+  "personen": [
+   "bm-sid-s-1-5-21-1000-2000-3000-1104",
+   "bm-uid-1001",
+   "sid-s-1-5-21-1000-2000-3000-1104",
+   "uid-1001"
+  ],
+  "zeilen": 0,
+  "letzte": null
+ }
+}

@@ -18,7 +18,7 @@ SCHEMA_DATEI = HIER / "start.schema.json"
 # Codes, die das Schema allein erkennt; die übrigen prüft erst die Umsetzung.
 SCHEMA_CODES = {
     "sitzung_nicht_erlaubt", "marker_nicht_erlaubt", "marker_form", "schluessel_unbekannt", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt",
-    "kennung_form", "modell_form", "ordner_ungueltig", "fortsetzung_nicht_erlaubt", "name_form", "effort_form",
+    "kennung_form", "modell_form", "ordner_ungueltig", "fortsetzung_nicht_erlaubt", "name_form", "effort_form", "git_form",
 }
 # Codes anderer Verträge, die eine Stufe dieses Vertrags unverändert führt: Stufe 15b (Vertrag modellwahl, Abschnitt 10.3).
 FREMDE_CODES = {"modellwahl.paar_ungueltig", "modellwahl.paar_nicht_erlaubt"}

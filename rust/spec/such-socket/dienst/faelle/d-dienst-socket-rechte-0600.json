@@ -1,0 +1,42 @@
+{
+ "description": "--socket-rechte 0600 mit --dienst ist erlaubt",
+ "files": {
+  "vault/allgemein/aushang.md": "---\ntitle: \"Aushang\"\ntype: \"note\"\ndatenklasse: \"oeffentlich\"\n---\n\nAushang. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/betrieb/schichtplan.md": "---\ntitle: \"Schichtplan\"\ntype: \"note\"\ndatenklasse: \"intern\"\n---\n\nSchichtplan. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/.brain/spaces.lock": "{\n \"spaces\": [\n  {\n   \"mount\": \"kunden/nord\",\n   \"space\": \"p-nord\"\n  },\n  {\n   \"mount\": \"wissen/team\",\n   \"space\": \"p-team\"\n  }\n ]\n}\n",
+  "aux/einstellungen.json": "{\n \"fassung\": 1,\n \"klassen\": [\n  \"oeffentlich\",\n  \"intern\",\n  \"vertraulich\",\n  \"kundendaten\"\n ],\n \"vorgabestufe\": \"kundendaten\",\n \"routen\": [\n  {\n   \"schluessel\": \"cloud\",\n   \"art\": \"cloud\",\n   \"klasse\": \"intern\"\n  },\n  {\n   \"schluessel\": \"lokal\",\n   \"art\": \"lokal\",\n   \"klasse\": \"kundendaten\"\n  }\n ],\n \"kunden\": [\n  {\n   \"schluessel\": \"k-nord\",\n   \"erlaubt\": [\n    \"lokal\"\n   ],\n   \"verboten\": []\n  },\n  {\n   \"schluessel\": \"k-sued\",\n   \"erlaubt\": [],\n   \"verboten\": []\n  }\n ],\n \"kundendaten_an_cloud\": {\n  \"vorgabe\": \"nie\",\n  \"freigaben\": []\n }\n}\n"
+ },
+ "dirs": [
+  "home",
+  "protokoll"
+ ],
+ "args": [
+  "sitzung",
+  "{root}/vault",
+  "--socket",
+  "{sock}",
+  "--route",
+  "cloud",
+  "--sitzung",
+  "s-dienst-1",
+  "--einstellungen",
+  "{root}/aux/einstellungen.json",
+  "--protokoll",
+  "{root}/protokoll",
+  "--dienst",
+  "braind",
+  "--socket-rechte",
+  "0600"
+ ],
+ "steps": [
+  {
+   "request": {
+    "op": "search",
+    "query": "Pegelquell",
+    "k": 50,
+    "id": 1
+   }
+  }
+ ],
+ "verboten": []
+}

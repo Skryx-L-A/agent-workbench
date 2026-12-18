@@ -64,3 +64,24 @@ pub fn laufzeit_pruefen() -> Result<(), crate::ladepfad::Befund> {
         code: 0,
     })
 }
+
+/// Reads the filter engine for `wb pruefen`: the provider, the sublayer and the filters of the own sublayer
+/// ([`crate::wfp::lesen_mit`]). It opens a session without a flag and starts no transaction, so it changes no filter. The
+/// engine gives the list to an administrator only; another caller gets a code (never "missing").
+///
+/// # Errors
+/// The code of `FwpmEngineOpen0` or of a read call.
+#[cfg(windows)]
+pub fn wfp_lesen() -> Result<crate::wfp::Gelesen, u32> {
+    let mut engine = wfp_windows::Filterengine::oeffnen(crate::wfp::Lebensdauer::Dauerhaft)?;
+    crate::wfp::lesen_mit(&mut engine)
+}
+
+/// Outside Windows there is no engine: the read is not possible (fail closed, never green).
+///
+/// # Errors
+/// Always the code 0.
+#[cfg(not(windows))]
+pub fn wfp_lesen() -> Result<crate::wfp::Gelesen, u32> {
+    Err(0)
+}

@@ -88,6 +88,10 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 D7 bis D11 gelten nur für Kundendaten, also für Einheiten mit Kunde oder mit der höchsten Klasse.
 
 - **D5, wirksame Klasse:** Hat die Einheit einen Kunden, ist ihre wirksame Klasse die höchste Klasse (V; wie `kundeHebtAufCustomer` mit Vorgabe an im alten Stack). Sonst ist es ihre eigene Klasse; fehlt sie, die Vorgabestufe (A35). Beispiel: `intern` mit Kunde `k-a` ergibt `kundendaten`, ohne Kunde `intern`.
+  Die Fälle `d5-fehlende-klasse-mit-kunde`, `d5-ein-kunde-drei-klassen` und `d5-kundenregel-gegen-klasse` zeigen D5 bei fehlender
+  Klasse, bei mehreren Klassen desselben Kunden und bei einer Kundenregel gegen die Klassenregel; mit Kunde gewinnt stets die
+  strengere Seite (Nachtrag 18.12.2026). Klasse und Kunde werden künftig getrennt geprüft, und eine fehlende oder unbekannte
+  Klasse sperrt immer (Entscheid des Betreibers, 18.12.2026); das regelt ein eigener Nachtrag, bis dahin gilt D5 wie oben.
 - **D11, die Freigabe hebt die Klasse nicht:** Eine Cloud-Route bekommt Kundendaten nur, wenn alle drei Bedingungen gelten: Sie hat die höchste Klasse, sie steht beim Kunden in `erlaubt`, und es gibt die Freigabe. Es gilt der strengere Wert (H, A34). Der Schalter verlangt keinen Beleg zu einem Vertrag (A50).
 - **D14, Schlüssel byte-genau:** Route, Kunde und Klasse werden byte-genau verglichen, ohne Umwandlung von Groß- und Kleinschreibung, ohne Normalisierung und ohne Kürzen von Leerraum. `K-A` ist nicht `k-a`. Ein leerer Text als Kunde ist ein Kunde und kein Sonderfall (Nachtrag 20.11.2026): Die wirksame Klasse ist die höchste (D5), und weil kein Schlüssel in `kunden` leer ist, folgt höchstens D8 `kunde-ohne-eintrag`. Vertrag 4 reicht für ein Feld `kunde`, das kein Text ist, einen leeren Text weiter; so bleibt die Einheit sicher gesperrt.
 - **D15, Bibliothek:** `darf` ist eine reine Funktion. Bei gleicher Vorgabe und gleicher Eingabe gibt sie immer dieselbe Antwort. Sie löst bei keiner Eingabe eine Panik aus.
@@ -349,3 +353,160 @@ Tors so, dass sie ohne Umbau dazukommen.
   `a199-u-beide-formen`.
 - **Nicht in diesem Vertrag:** welche Paare aus arbeitendem und beratendem Modell ein Worker wählt und welche der Admin je Anbieter
   erlaubt (`modellwahl`), und wie der Modellweg beide Modelle anspricht (`modellweg`).
+
+## Nachtrag A158: Umbau-Modus (Vormerkung nach dem Pilot)
+
+Herkunft: A158 der Anforderungsliste (der Nutzer, 16.11.2026; Wunsch der Firma RF:84 und Issue #16; Entscheid des Betreibers,
+26.11.2026: nach dem Pilot). Wortlaut: „Daten über der Klasse des Modells werden vor der Ausgabe umgebaut statt gesperrt. Option
+mit Vorgabe aus; nie als Freigabe gewertet; umgebaut wird nie durch das Zielmodell; die Grenzen werden angezeigt.“
+Der Nachtrag ändert keinen Text der Abschnitte 1 bis 7 und keinen Nachtrag davor. `darf` und `darf_modell` bleiben unverändert.
+Gebaut ist die Entscheidung im Crate `datentor` (`datentor::umbau`, Tests `crates/datentor/tests/umbau.rs`). Nicht gebaut sind
+der Lader der Option, die Anzeige, die Protokollzeile und das Ausführen eines Modell-Umbauers (Punkt 9).
+
+### 1. Schnitt: die dritte Antwort
+
+Neben „darf“ und „darf nicht“ gibt das Tor eine dritte Antwort: **„umbauen“**. Sie entsteht nur in der neuen reinen Funktion
+`darf_umbau`. Das Tor baut selbst nichts um, außer mit dem Regel-Umbauer (Punkt 6). Es entscheidet, **ob** umgebaut wird,
+**wer** umbaut und **für welche Klasse**. Ausführen und Ausliefern ist Sache des Aufrufers (heute die Wissenssuche).
+
+Antwort von `darf_umbau` (Form für Außentests und Protokoll; Rust-Form in Punkt 8):
+
+```json
+{"darf": false, "grund": "umbauen", "klasse": "kundendaten", "anlass": "klasse-ueber-route",
+ "auftrag": {"umbauer": "regeln", "zielklasse": "oeffentlich"}, "meldung": "Einheit wird für Route cloud-a umgebaut"}
+```
+
+- `grund`: ein Code aus Vertrag 3 (Abschnitt 4 und Nachtrag A194), oder `umbauen` (U1), oder `umbau-ohne-umbauer` (U2).
+- `darf`: `true` genau bei `frei`. Bei `umbauen` ist `darf` **immer `false`**: Das Original geht nie hinaus.
+- `klasse`: die wirksame Klasse der Einheit (D5), wie in Abschnitt 3.
+- `anlass`: der Code aus Vertrag 3, der zum Umbau führte (`klasse-ueber-route` oder `klasse-nicht-fuer-modell`); sonst `null`.
+- `auftrag`: nur bei `umbauen`, sonst `null`. `umbauer` ist der gewählte Umbauer (Punkt 3), `zielklasse` die Klasse der umgebauten
+  Fassung. Die Zielklasse liegt immer unter der wirksamen Klasse.
+- `meldung`: fester Text; bei U1 `Einheit wird für Route {route} umgebaut`, bei U2 `Kein Umbauer für die Einheit auf Route {route}`.
+  Die Meldung nennt nie Inhalt, Titel, Pfad, Kunde, Anbieter oder Modell.
+
+Der Aufrufer gibt dem Modell bei `umbauen` nur die umgebaute Fassung weiter, nie `grund`, `klasse`, `anlass`, `auftrag` oder
+`meldung` (wie A49 in Abschnitt 3). Bei `umbau-ohne-umbauer` gilt Abschnitt 3 für `darf: false`.
+
+### 2. Option `optionen.umbau`
+
+- **Name:** Katalogschlüssel `optionen.umbau` von `regelebenen` (Abschnitt 15.1), Bereich `admin`. Er gehört in den Katalog, nicht
+  in die Einstellungsdatei; Grund wie bei `modellklassen` (Nachtrag A194, Punkt 7): ein Feld in Vertrag 2 bräuchte eine neue Fassung.
+- **Werte:** `true` (an) oder `false` (aus). **Vorgabe: `false`.**
+- **Ebene:** Feldart `aus_strenger` auf allen Ebenen, wie `optionen.herabstufen`: Die Firma schaltet an; ein Admin kann ihn für
+  eine Gruppe oder eine Person wieder ausschalten; wirksam ist er nur, wenn keine Ebene `false` sagt. Eine Person ohne Adminrecht
+  ändert ihn nie (Bereich `admin`).
+- **Sicht des Tors:** `{"an": false, "umbauer": ["regeln"]}`. `an` ist der wirksame Wert für die Person der Sitzung. `umbauer` ist
+  die Liste der Umbauer in Vorrangfolge, höchstens 8, keiner doppelt. Ein Modell-Umbauer hat die Form
+  `{"route", "anbieter", "modell"}` (Route aus der Vorgabe, Anbieter in Schlüsselform, Modell nach der Namensregel von Vertrag 1).
+  Der Katalog trägt in dieser Fassung nur den Schalter; die Liste ist fest `["regeln"]`, bis ein Modell-Umbauer gemessen ist
+  (Punkt 9). Auch bei ausgeschalteter Option muss die Liste gültig sein; sonst entsteht keine Sicht (fail closed, wie die
+  Modellzonen).
+- Fehlt der Wert, gilt aus. Der Katalogschlüssel ist noch nicht im Katalog (Punkt 9).
+
+### 3. Regeln
+
+`darf_umbau` rechnet zuerst `darf_modell` mit derselben Frage. Danach:
+
+| Regel | Wann | Antwort |
+|---|---|---|
+| U0 | Die Option ist aus. | genau die Antwort von `darf_modell`, mit Grund, Klasse und Meldung |
+| U4 | Die Option ist an, und der Grund ist weder D6 `klasse-ueber-route` noch D16 `klasse-nicht-fuer-modell`. | genau die Antwort von `darf_modell`; `frei` bleibt `frei`, jede andere Sperre bleibt |
+| U1 | Die Option ist an, der Grund ist D6 oder D16, und ein Umbauer der Liste ist zulässig. | `umbauen` mit dem ersten zulässigen Umbauer der Liste |
+| U2 | wie U1, aber kein Umbauer ist zulässig | `umbau-ohne-umbauer`, gesperrt |
+
+- **U3, zulässiger Umbauer.** Die umgebaute Fassung ist eine Einheit **ohne Kunde** mit der Zielklasse. Sie muss für dieselbe Route
+  und **jeden** Empfänger der Frage (Nachtrag A194, Punkt 10) `frei` ergeben. Dazu:
+  - **Regel-Umbauer:** Die Zielklasse ist die niedrigste Klasse. Er ist zulässig, wenn sie unter der wirksamen Klasse liegt und
+    die Fassung `frei` ist.
+  - **Modell-Umbauer:** Er ist **nie das Zielmodell**: Jeder Empfänger der Frage, auch ein beratender, muss Anbieter und Modell
+    nennen, und eines davon muss sich byte-genau unterscheiden. Ein Empfänger ohne Anbieter oder Modell kann jedes Modell sein;
+    dann ist kein Modell-Umbauer zulässig. Der Umbauer muss **das Original selbst sehen dürfen**: `darf_modell` mit derselben
+    Einheit, demselben Kunden, seiner Route und ihm als einzigem Empfänger ergibt `frei`. Damit baut nie ein Modell mit niedrigerer
+    Klasse als die Daten um, und die Regeln des Kunden (D7 bis D11) gelten auch für ihn. Die Zielklasse ist die höchste Klasse unter
+    der wirksamen, für die die Fassung `frei` ist; gibt es keine, ist er nicht zulässig.
+- **Nie Freigabe.** `umbauen` ist kein Fall von D1. Kein Wert der Option und kein Umbauer macht aus einer Sperre ein `frei`.
+- **Kein stiller Durchlass.** Ohne zulässigen Umbauer gilt U2 mit eigenem Code. Eine leere Liste der Umbauer oder der Empfänger
+  gibt nie `umbauen`.
+- **Nur Klassengründe.** D2, D3, D4 (fehlende Route oder Klasse) und die Regeln des Kunden D7 bis D11 bleiben Sperren. Grund: Sie
+  sind keine Frage der Klasse des Modells, sondern fehlende Angaben oder die Entscheidung des Kunden.
+- D14 und D15 gelten unverändert: Vergleich byte-genau, reine Funktion, keine Panik.
+
+### 4. Protokoll: Umbau, nie Freigabe
+
+Für jede Einheit mit `umbauen` schreibt der Aufrufer eine Zeile `ausgabe.umgebaut` (Form in Vertrag 5, Abschnitt 6.14). Sie trägt
+`ergebnis: "umgebaut"`, den Anlass, die wirksame Klasse, die Zielklasse und den Umbauer, nie `frei`. Für `umbau-ohne-umbauer`
+schreibt er die bestehende Zeile `ausgabe.gesperrt` mit `grund: "umbau-ohne-umbauer"` (Vertrag 5, Abschnitt 1; der Code hat die
+Schlüsselform). Schlägt das Schreiben einer Zeile `ausgabe.umgebaut` fehl, liefert der Aufrufer auch die umgebaute Fassung nicht
+aus, wie bei `ausgabe.gesperrt`.
+
+### 5. Angezeigte Grenzen
+
+Jeder Umbauer hat einen festen Text seiner Grenze (`Umbauer::grenze`):
+
+- Regel-Umbauer: „Umbau nach Regeln: Das Modell erfährt nur, dass eine Einheit getroffen wurde. Inhalt, Titel, Pfad, Klasse und
+  Kunde der Einheit sieht es nicht.“
+- Modell-Umbauer: „Umbau durch ein Modell: Ein anderes Modell, das die Einheit sehen darf, schreibt eine Fassung für die Klasse des
+  Zielmodells. Dass diese Fassung nichts aus dem Original verrät, ist nicht gemessen.“
+
+Angezeigt wird der Text an zwei Stellen: in den Einstellungen der Admins neben `optionen.umbau`, und in der Sitzung bei der Zahl der
+umgebauten Einheiten, getrennt von der Zahl der gesperrten. Die Anzeige baut die Oberfläche, nicht das Tor (Punkt 9).
+
+### 6. Der erste Umbauer: nur Regeln
+
+Der Regel-Umbauer gibt dem Modell statt der Einheit einen festen Text (`datentor::umbau::REGELTEXT`):
+„[Einheit umgebaut: Der Inhalt liegt über der Klasse dieses Modells. Inhalt, Titel, Pfad, Klasse und Kunde sind entfernt.]“
+
+**Begründung.** Nur eine Ausgabe, die von der Einheit gar nicht abhängt, enthält für jede Eingabe nachweislich keinen Marker
+des Originals. Schon der Titel kann einen Kundennamen tragen; Länge, Gliederung oder Schlüsselwörter tragen ebenfalls Teile des
+Inhalts. Abschnitt 3 verbietet darum schon heute, dass die Meldung Inhalt, Titel oder Pfad nennt. Eine Schwärzung „nur Titel und
+Klasse“ wäre nicht dicht, und die Klasse darf das Modell nach A49 nicht sehen. Was der Regel-Umbauer dem Modell gibt: dass eine
+passende Einheit existiert. So kann es dem Menschen sagen, dass es dazu etwas gibt, das es nicht lesen darf, statt zu raten. Ein
+nützlicherer Umbauer (ein lokales Modell, das zusammenfasst) folgt erst mit einer Messung der Dichtheit (Punkt 9).
+Die Zielklasse des Regel-Umbauers ist die niedrigste Klasse, weil der Text nichts aus der Einheit trägt.
+
+### 7. Fälle der Abnahme
+
+Gebaut als Tests in `crates/datentor/tests/umbau.rs` (Klassen `oeffentlich`, `intern`, `kundendaten`; alle Daten erfunden):
+
+| Test | Ausgangslage | Erwartet |
+|---|---|---|
+| `a158_abnahme_kundennotiz_an_interne_route` | Notiz der höchsten Klasse mit Kunde, Route der Klasse `intern`, Option an, Regel-Umbauer | `umbauen`, Anlass D6, Zielklasse `oeffentlich`, `darf` falsch; Ausgabe an das Modell gleich `REGELTEXT`; Marker der Notiz in der Ausgabe: 0 von 8 |
+| `u0_option_aus_aendert_nichts` | Option aus (Vorgabe, `Default`, und aus mit Modell-Umbauer in der Liste); alle Klassen, Routen, Kunden und vier Empfängerlisten | Grund, Klasse, Meldung und `darf` genau wie `darf_modell` |
+| `u1_nach_d16` | Klasse passt zur Route, nicht zur Auswahl des Modells | `umbauen` mit Anlass D16; ohne die niedrigste Klasse in der Auswahl: `umbau-ohne-umbauer` |
+| `u2_ohne_umbauer_gesperrt` | leere Liste der Umbauer; leere Liste der Empfänger | `umbau-ohne-umbauer` |
+| `u3_nie_das_zielmodell` | Modell-Umbauer gleich dem Zielmodell oder gleich dem Berater | nicht zulässig; der nächste der Liste gilt |
+| `u3_unbekannter_empfaenger` | Empfänger ohne Modell oder mit leerem Modell | kein Modell-Umbauer zulässig |
+| `u3_umbauer_braucht_die_klasse_der_daten` | Umbauer auf Route unter der Klasse, mit zu enger Auswahl, auf verbotener Route des Kunden | nicht zulässig; mit passender Route: Zielklasse die höchste erlaubte |
+| `u4_andere_gruende_bleiben` | Option an; D1, D2, D3, D4, D7, D8, D9, D11 | Antwort von `darf_modell` unverändert |
+| `u5_regelumbauer_haengt_nicht_von_der_einheit_ab` | zwei verschiedene Originale | gleicher Text, kein Marker; Modell-Umbauer: keine Ausgabe der Bibliothek |
+| `umbau_neu_prueft_die_liste`, `codes_grenzen_und_meldungen` | Form der Sicht, Codes, Grenzen, Meldungen | Fehler je Verletzung, auch bei Option aus; Texte ohne Kunde, Modell und Klasse |
+
+Außentests mit einem Unterbefehl `datentor umbau` gibt es noch nicht (Punkt 9).
+
+### 8. Bau (Rust)
+
+```rust
+pub mod umbau {
+    pub enum Umbauer { Regeln, Modell { route: String, anbieter: String, modell: String } }
+    pub struct Umbau { /* privat */ }
+    impl Umbau { pub fn aus() -> Umbau; pub fn neu(v: &Vorgabe, an: bool, umbauer: Vec<Umbauer>) -> Result<Umbau, UmbauFehler>; }
+    pub enum UmbauGrund { Tor(Grund), Umbauen, OhneUmbauer }
+    pub struct Auftrag { pub umbauer: Umbauer, pub zielklasse: String }
+    pub struct UmbauAntwort { pub grund: UmbauGrund, pub klasse: Option<String>, pub anlass: Option<Grund>, pub auftrag: Option<Auftrag> }
+    pub fn darf_umbau(v: &Vorgabe, u: &Umbau, einheit: &Einheit<'_>, route: Option<&str>, kunde: Option<&str>,
+                      empfaenger: &[Modellbezug<'_>]) -> UmbauAntwort;
+    pub fn umbauen(auftrag: &Auftrag, original: &str) -> Option<String>;   // Regeln: REGELTEXT; Modell: None
+}
+```
+
+### 9. Offen
+
+- Katalogschlüssel `optionen.umbau` in `regelebenen` (Abschnitt 15.1) und der Lader, der `Umbau` füllt. Nicht in diesem Stand,
+  weil jeder neue Schlüssel alle Erwartungen der Sicht in `rust/spec/regelebenen/erwartet-setzen/` ändert (50 Dateien).
+- Der Aufrufer (Wissenssuche, Vertrag 4) ruft `darf_umbau` statt `darf_modell`, liefert die Fassung aus und schreibt die Zeile.
+- Anzeige der Grenzen (Punkt 5) in Ansicht und Einstellungen.
+- Modell-Umbauer: Messung der Dichtheit (Marker des Originals in der Fassung) und Rückübersetzung der Antwort (the requirements list). Bis dahin
+  nimmt der Katalog keinen Modell-Umbauer an.
+- Zusammenspiel mit Modellzonen (`zonen/`) und Leseklassen der Person (`person/`): `darf_umbau` baut heute nur auf `darf_modell` auf.
+- Außentests `datentor umbau` mit Fällen in `umbau/sichtbar/`.

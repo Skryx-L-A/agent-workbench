@@ -28,8 +28,8 @@
   }
  },
  "aufbau": [
-  "Hookordner mit pre-commit, der wb-export-tor hook pre-commit ruft und dessen rc weitergibt; core.hooksPath (worktree) = {hookordner}",
-  "Das Repo hat einen leeren ersten Commit; jeder Schritt schreibt die Dateien von gestagt, fuegt sie mit git add hinzu, schreibt danach die Dateien von im_baum ohne add und ruft den Befehl des Schritts"
+  "Hookordner mit pre-commit, der wb-export-tor hook pre-commit ruft und dessen rc weitergibt; core.hooksPath in <git>/config = {hookordner}",
+  "Das Repo hat einen leeren ersten Commit; die Dateien von vorher kommen vor dem Hook in einen Commit Vorher; mit verknuepft arbeitet der Schritt in einem verknuepften Worktree; jeder Schritt schreibt die Dateien von gestagt, fuegt sie mit git add hinzu, schreibt danach die Dateien von im_baum ohne add, loescht die Pfade von entfernt im Arbeitsbaum und ruft den Befehl des Schritts"
  ],
  "schritte": [
   {
@@ -144,6 +144,180 @@
    "aufbau_schritt": [
     "Wie commit-a; git commit mit Pfad nimmt den Arbeitsbaum des Pfads in einen eigenen Index"
    ]
+  },
+  {
+   "name": "amend-ohne-kennzeichnung",
+   "befehl": "git commit -q --amend -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "git commit --amend ersetzt den leeren ersten Commit"
+   ]
+  },
+  {
+   "name": "amend-mit-kennzeichnung",
+   "befehl": "git commit -q --amend -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ]
+  },
+  {
+   "name": "loeschen",
+   "befehl": "git commit -q -a -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [],
+   "vorher": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    }
+   ],
+   "entfernt": [
+    "notizen/ohne.md"
+   ],
+   "aufbau_schritt": [
+    "Vor dem Hook liegt notizen/ohne.md ohne den Text im Commit Vorher; der Schritt loescht sie im Arbeitsbaum, git commit -a nimmt die Loeschung"
+   ]
+  },
+  {
+   "name": "umbenennen",
+   "befehl": "git commit -q -a -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/neu.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    }
+   ],
+   "vorher": [
+    {
+     "pfad": "notizen/alt.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    }
+   ],
+   "entfernt": [
+    "notizen/alt.md"
+   ],
+   "aufbau_schritt": [
+    "Vor dem Hook liegt notizen/alt.md ohne den Text im Commit Vorher; der Schritt benennt sie in notizen/neu.md um (gleicher Inhalt), die neue Datei zaehlt als neu"
+   ]
+  },
+  {
+   "name": "verknuepft-ohne-kennzeichnung",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "verknuepft": true,
+   "aufbau_schritt": [
+    "Ein verknuepfter Worktree {wurzel}/nebenbaum; core.hooksPath kommt aus .git/config; der Schritt arbeitet dort"
+   ]
+  },
+  {
+   "name": "verknuepft-mit-kennzeichnung",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "verknuepft": true
   },
   {
    "name": "index-zaehlt",
@@ -336,6 +510,49 @@
    },
    "aufbau_schritt": [
     "hook.json nennt eine Pflichtendatei, die fehlt"
+   ]
+  },
+  {
+   "name": "sitzungspfad",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "umgebung": {
+    "GIT_CONFIG_COUNT": "3",
+    "GIT_CONFIG_KEY_0": "core.hooksPath",
+    "GIT_CONFIG_VALUE_0": "{hookordner}",
+    "GIT_CONFIG_KEY_1": "gc.auto",
+    "GIT_CONFIG_VALUE_1": "0",
+    "GIT_CONFIG_KEY_2": "maintenance.auto",
+    "GIT_CONFIG_VALUE_2": "false"
+   },
+   "aufbau_schritt": [
+    "Der Starter nennt den Hookordner in der Umgebung; core.hooksPath in <git>/config nennt einen Ordner, den es nicht gibt"
    ]
   }
  ]

@@ -1,0 +1,81 @@
+{
+ "schritte": [
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung_ein_admin",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": "e479d0013c7c3fba8450c54998fcee876d891d00f1a2b3a28061c8617de081ad",
+    "antrag": null,
+    "code": "ebenen.lockerung_ein_admin",
+    "ebene": "firma",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "53ec2cb2ba2a3bd762e63b0dfcbf9f7f5481900a6184647c8e97ed9e2b086f9f",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "54ce36450dfd031bf09c3d62f13b358e445cc494860b8c809c59070854813633",
+    "inhalt": {
+     "admins": [
+      "konto-admin"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "gruppe",
+       "wer": "g-eins",
+       "klasse": "intern"
+      },
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": true,
+   "temp_bleibt": false
+  },
+  {
+   "angenommen": true,
+   "code": null,
+   "zeile": {
+    "aktionsname": "regel.geaendert",
+    "alt": "e479d0013c7c3fba8450c54998fcee876d891d00f1a2b3a28061c8617de081ad",
+    "antrag": null,
+    "code": null,
+    "ebene": "firma",
+    "ergebnis": "geaendert",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "70c7725a36eec758a3bf71d9e71811d116654b1b4cbe868af63eeeadb765ebf9",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   },
+   "datei": {
+    "eigentuemer": "werkbank-vorgabe",
+    "modus": "0644",
+    "sha256": "a67b1ddde690bb410409e4edbac5c989092f5cb8bbf7bdaacc20c9e434d6bbd1",
+    "inhalt": {
+     "admins": [
+      "konto-admin"
+     ],
+     "leseklassen": [
+      {
+       "ebene": "nutzer",
+       "wer": "konto-nutzer",
+       "klasse": "oeffentlich"
+      }
+     ]
+    }
+   },
+   "unveraendert": false,
+   "temp_bleibt": false
+  }
+ ]
+}

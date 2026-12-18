@@ -563,3 +563,253 @@ fn the_enclosure_file_names_roots_and_folders() {
     let b = einschluss_json(&lang[..10], &ordner).expect("bytes");
     assert!(b.len() <= EINSCHLUSS_MAX);
 }
+
+// ---- the start file of the core service (kern.json, contract dienst DI-L11; Entscheid des Orchestrators, 16.12.2026) -----------
+
+/// The channel name comes from the text of the SID of the system, hashed unchanged (test values of the addendum DI-L11), and has the
+/// form of a channel of `peerkanal`.
+#[test]
+fn the_channel_comes_from_the_sid_of_the_person() {
+    let k = kanal(&sid("S-1-5-21-1-2-3-1001"));
+    assert_eq!(k, "werkbank-fenster-c169ebe52e9c0ba4");
+    assert_eq!(
+        kanal(&sid("S-1-5-21-1-2-3-1002")),
+        "werkbank-fenster-bf923dcfaa98b42d"
+    );
+    assert_eq!(k.len(), 33);
+    assert!(peerkanal::Kanalname::neu(&k).is_ok());
+    // a SID given in lower case is read into the same SID; its text is that of the system, so the name is the same
+    let klein = Sid::aus_text(&"s-1-5-21-1-2-3-1001".to_ascii_uppercase()).expect("sid");
+    assert_eq!(kanal(&klein), k);
+    // counter check: a hash over the text of the argument would differ
+    assert_ne!(peerkanal::kanal::fenster_windows("s-1-5-21-1-2-3-1001"), k);
+}
+
+/// The identifier of the person is `sid-` and the SID in lower case; the longest SID of a person gives 56 characters, an identifier
+/// of contract 2 (`^[a-z0-9][a-z0-9._-]{0,63}$`).
+#[test]
+fn the_person_is_the_sid_in_lower_case() {
+    assert_eq!(
+        person_kennung(&sid("S-1-5-21-1-2-3-1001")),
+        "sid-s-1-5-21-1-2-3-1001"
+    );
+    let laengste = person_kennung(&sid("S-1-5-21-4294967295-4294967295-4294967295-4294967295"));
+    assert_eq!(laengste.len(), 56);
+    let kennung = |t: &str| {
+        (1..=64).contains(&t.len())
+            && t.bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && t.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+    };
+    assert!(kennung(&laengste));
+    assert!(kennung(&person_kennung(&sid("S-1-5-21-1-2-3-1001"))));
+    // the identifier differs from the text the channel hashes
+    assert_ne!(
+        person_kennung(&sid("S-1-5-21-1-2-3-1001")),
+        "sid-S-1-5-21-1-2-3-1001"
+    );
+}
+
+/// A path on the drive of Windows in the form of the start file; any other drive, a bare drive or a path with `/` has none.
+#[test]
+fn a_path_of_the_start_file_drops_the_drive() {
+    let w = "C:\\Windows";
+    assert_eq!(
+        startdatei_pfad("C:\\Users\\b", w).as_deref(),
+        Some("/Users/b")
+    );
+    assert_eq!(
+        startdatei_pfad("c:\\Program Files\\x", w).as_deref(),
+        Some("/Program Files/x")
+    );
+    for falsch in [
+        "D:\\Users\\b",
+        "C:\\",
+        "C:",
+        "C:Users",
+        "C:\\a/b",
+        "",
+        "\\\\server\\f\\a",
+        "/Users/b",
+    ] {
+        assert_eq!(startdatei_pfad(falsch, w), None, "{falsch}");
+    }
+    assert_eq!(startdatei_pfad("C:\\Users\\b", ""), None);
+    assert_eq!(
+        startdatei_pfad("D:\\x", "D:\\Windows").as_deref(),
+        Some("/x")
+    );
+}
+
+/// The whole start file of the person, with the paths of `lauf.json` in the form of the start file.
+#[test]
+fn the_start_file_of_the_service_has_the_values_of_the_run_folder() {
+    let w = werte();
+    let v = lauf_vorlage(LAUF_VORLAGE.as_bytes(), &w).expect("template");
+    let k = json(&kern_json(&v, &sid("S-1-5-21-1-2-3-1001"), &w).expect("bytes"));
+    let d = "/Users/beispiel/AppData/Local/agent-workbench";
+    let person = "sid-s-1-5-21-1-2-3-1001";
+    assert_eq!(
+        k,
+        serde_json::json!({
+            "socket": {"ordner": format!("{d}/dienst"), "name": "dienst.sock"},
+            "betrachter": {"person": person, "raum": "werkbank", "ansicht": "browser"},
+            "deflate": true,
+            "lokal": {"kanal": "werkbank-fenster-c169ebe52e9c0ba4"},
+            "lauf": {
+                "programm": "/Program Files/agent-workbench/bin/werkbank-lauf.exe",
+                "env": {"TERM": "xterm-256color", "SystemRoot": "C:\\Windows"},
+                "groesse": [120, 40],
+                "einstellungen": format!("{d}/einstellungen.json"),
+                "sitzungen": format!("{d}/sitzungen"),
+                "ziellisten": format!("{d}/zustand/sitzungen"),
+                "laufzeit": format!("{d}/laufzeit"),
+                "gespraeche": format!("{d}/gespraeche"),
+                "protokoll": "/ProgramData/agent-workbench/protokoll/S-1-5-21-1-2-3-1001",
+            },
+            "anfang": {"personen": {person: {"art": "mensch", "rolle": "nutzer"}}, "sitzungen": []},
+        })
+    );
+    // no `bestand` (the service refuses it under Windows) and no marker of a trial run
+    for kein in ["bestand", "marker_datei", "marker_ordner"] {
+        assert!(k["lauf"].get(kein).is_none(), "{kein}");
+    }
+    // the socket of the local way is not the socket of the service
+    assert_ne!(
+        format!("{}.sock", k["lokal"]["kanal"].as_str().expect("kanal")),
+        "dienst.sock"
+    );
+}
+
+/// Case 13 of the addendum: data, log folder or installation on another drive than Windows give no file (`wb.ort_fremd`).
+#[test]
+fn a_path_on_another_drive_gives_no_start_file() {
+    let v = lauf_vorlage(LAUF_VORLAGE.as_bytes(), &werte()).expect("template");
+    let s = sid("S-1-5-21-1-2-3-1001");
+    for aendern in [
+        (|w: &mut Werte| {
+            w.daten = "D:\\Users\\beispiel\\AppData\\Local\\agent-workbench".to_owned();
+        }) as fn(&mut Werte),
+        |w: &mut Werte| {
+            w.protokoll =
+                "D:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001".to_owned();
+        },
+        |w: &mut Werte| w.installation = "D:\\Programme\\agent-workbench".to_owned(),
+    ] {
+        let mut w = werte();
+        aendern(&mut w);
+        assert_eq!(kern_json(&v, &s, &w), Err(Ende::OrtFremd));
+    }
+    // the paths of lauf.json come from the template with `@daten@`: on another drive no file either
+    let mut w = werte();
+    w.daten = "D:\\Daten".to_owned();
+    let v = lauf_vorlage(LAUF_VORLAGE.as_bytes(), &w).expect("template");
+    assert_eq!(kern_json(&v, &s, &werte()), Err(Ende::OrtFremd));
+}
+
+/// The sockets of the service have at most 100 bytes (DI1): a profile name of 37 bytes passes, one of 38 gives `wb.profil_lang`
+/// and no file, so the service never gets a start file it refuses (before: `dienst.sock` alone, 44 and 45 bytes).
+#[test]
+fn a_socket_path_over_the_limit_gives_no_start_file() {
+    let kennung = sid("S-1-5-21-1-2-3-1001");
+    let mit_name = |n: usize| {
+        let mut w = werte();
+        w.daten = format!(
+            "C:\\Users\\{}\\AppData\\Local\\agent-workbench",
+            "n".repeat(n)
+        );
+        let v = lauf_vorlage(LAUF_VORLAGE.as_bytes(), &w).expect("template");
+        kern_json(&v, &kennung, &w)
+    };
+    // the local way is a named pipe under Windows and has no limit of 100 bytes (Entscheid des Orchestrators, 16.12.2026; alt: 17
+    // characters were the longest name): the longest name, now 37 bytes for the sockets of the sessions, gets kern.json with lokal
+    // (alt: a name with 40 characters, before the limit of the sessions)
+    let kern = json(&mit_name(37).expect("37 characters"));
+    assert_eq!(kern["lokal"]["kanal"], "werkbank-fenster-c169ebe52e9c0ba4");
+    let ordner = kern["socket"]["ordner"].as_str().expect("ordner");
+    assert_eq!(sitzung_socket_laenge(ordner, NUMMER_MAX), SOCKET_PFAD_MAX);
+    assert_eq!(mit_name(38), Err(Ende::ProfilLang));
+    // dienst.sock stays an AF_UNIX path of at most 100 bytes (DI1): 44 bytes of the name would be its longest; the sessions are stricter
+    let dienst_laenge = |n: usize| {
+        format!(
+            "/Users/{}/AppData/Local/agent-workbench/dienst/dienst.sock",
+            "n".repeat(n)
+        )
+        .len()
+    };
+    assert_eq!(
+        (dienst_laenge(44), dienst_laenge(45)),
+        (SOCKET_PFAD_MAX, SOCKET_PFAD_MAX + 1)
+    );
+    assert_eq!(mit_name(45), Err(Ende::ProfilLang));
+    // a name outside ASCII counts in UTF-8 bytes: 18 times "ä" are 36 bytes, 19 times are 38 (alt: 22 and 23 for dienst.sock)
+    let mit_text = |n: &str| {
+        let mut w = werte();
+        w.daten = format!("C:\\Users\\{n}\\AppData\\Local\\agent-workbench");
+        let v = lauf_vorlage(LAUF_VORLAGE.as_bytes(), &w).expect("template");
+        kern_json(&v, &kennung, &w)
+    };
+    assert!(mit_text(&"ä".repeat(18)).is_ok());
+    assert_eq!(mit_text(&"ä".repeat(19)), Err(Ende::ProfilLang));
+}
+
+/// `kern_json` checks only the sockets of a session, because each of them is longer than `<ordner>/dienst.sock`: for every folder
+/// and the smallest `nummer_max` (one digit), so the check of the sessions holds `dienst.sock` to the limit as well (DI1).
+#[test]
+fn every_socket_of_a_session_is_longer_than_dienst_sock() {
+    for ordner in ["", "/Users/n/AppData/Local/agent-workbench/dienst"] {
+        assert!(
+            sitzung_socket_laenge(ordner, 1) > ordner.len() + "/dienst.sock".len(),
+            "{ordner}"
+        );
+    }
+}
+
+/// The rule of the sockets of a session pins the longest profile name at 40 - d bytes, d the digits of `nummer_max` (Entscheid des
+/// Orchestrators, 16.12.2026; the service side pins the same values): d = 1, 3, 9, and 37 without `nummer_max` (255).
+#[test]
+fn the_longest_profile_name_is_40_minus_the_digits_of_nummer_max() {
+    let ordner = |n: usize| {
+        format!(
+            "/Users/{}/AppData/Local/agent-workbench/dienst",
+            "n".repeat(n)
+        )
+    };
+    for (nummer_max, d) in [(9_u64, 1_usize), (255, 3), (999_999_999, 9)] {
+        assert_eq!(
+            sitzung_socket_laenge(&ordner(40 - d), nummer_max),
+            SOCKET_PFAD_MAX,
+            "d = {d}"
+        );
+        assert_eq!(
+            sitzung_socket_laenge(&ordner(41 - d), nummer_max),
+            SOCKET_PFAD_MAX + 1,
+            "d = {d}"
+        );
+    }
+    assert_eq!(
+        sitzung_socket_laenge(&ordner(37), NUMMER_MAX),
+        SOCKET_PFAD_MAX
+    );
+    assert_eq!(SITZUNG_SOCKETS.iter().map(|s| s.len()).max(), Some(12));
+}
+
+/// A template without one of the texts the start file takes gives no file.
+#[test]
+fn a_template_without_a_path_of_the_start_file_is_refused() {
+    let s = sid("S-1-5-21-1-2-3-1001");
+    for weg in [
+        "einstellungen",
+        "sitzungen",
+        "zustand",
+        "laufzeit",
+        "gespraeche",
+    ] {
+        let mut o: Map<String, Value> = serde_json::from_str(LAUF_VORLAGE).expect("json");
+        o.remove(weg);
+        let v = lauf_vorlage(&serde_json::to_vec(&o).expect("bytes"), &werte()).expect("template");
+        assert_eq!(kern_json(&v, &s, &werte()), Err(Ende::VorlageForm), "{weg}");
+    }
+}

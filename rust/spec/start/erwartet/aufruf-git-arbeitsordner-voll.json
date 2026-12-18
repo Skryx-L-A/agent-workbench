@@ -1,0 +1,9 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_aufbau: Repo des Agenten nicht einrichtbar\nlauf.git_aufbau grund=teilweise",
+ "suche_gestartet": false,
+ "arbeit": [
+  "fremd"
+ ],
+ "anker": false
+}

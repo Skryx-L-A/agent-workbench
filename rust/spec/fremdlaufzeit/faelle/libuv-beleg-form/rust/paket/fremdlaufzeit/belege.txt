@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-beleg-form
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | c0934f403c5ed9663d80a29943a428373aee8cf816a917e0293ae5c3fcca4d7e | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab

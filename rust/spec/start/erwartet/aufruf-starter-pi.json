@@ -37,6 +37,7 @@
    "PI_OFFLINE": "1",
    "PI_TELEMETRY": "0"
   },
-  "zustandsordner_beim_start": "leer"
+  "zustandsordner_beim_start": "leer",
+  "zelle_verboten": "<paketwurzel jedes harness der konfiguration>"
  }
 }

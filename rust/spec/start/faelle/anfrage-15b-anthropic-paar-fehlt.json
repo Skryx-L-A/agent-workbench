@@ -1,0 +1,57 @@
+{
+ "beschreibung": "dieselbe Route ohne Paar des Admins: modellwahl.paar_nicht_erlaubt",
+ "form": "anfrage",
+ "text": "{\n \"fassung\": 2,\n \"harness\": \"claude\",\n \"modell\": \"claude-haiku-5-5\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": null,\n \"arbeitsordner\": \"/home/beispiel/projekt\",\n \"effort\": null,\n \"name\": null,\n \"berater\": \"claude-opus-5-5\"\n}\n",
+ "einstellungen": {
+  "fassung": 2,
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "vorgabestufe": "kundendaten",
+  "routen": [
+   {
+    "schluessel": "cloud-beispiel",
+    "art": "cloud",
+    "klasse": "intern",
+    "netzziele": [
+     {
+      "host": "api.anthropic.com",
+      "port": 443,
+      "zugriff": "kopf-einsetzen",
+      "schluessel": true,
+      "pfade": [
+       {
+        "methode": "POST",
+        "pfad": "/v1/messages"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "schluessel": "lokal-beispiel",
+    "art": "lokal",
+    "klasse": "kundendaten",
+    "ziel": "http://127.0.0.1:11434/v1",
+    "modell": "qwen3:8b",
+    "netzziele": []
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-beispiel",
+    "erlaubt": [
+     "lokal-beispiel"
+    ],
+    "verboten": []
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": []
+  }
+ },
+ "modellpaare": []
+}

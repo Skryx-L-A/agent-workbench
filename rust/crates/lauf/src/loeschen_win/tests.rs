@@ -36,6 +36,7 @@ struct Welt {
     schluessel_da: bool,
     container_da: bool,
     freigaben: bool,
+    objekte: bool,
     fenster: bool,
     profil: bool,
     /// Taking out the grants panics (an unexpected state of the system layer).
@@ -55,6 +56,7 @@ impl Welt {
             schluessel_da: true,
             container_da: true,
             freigaben: true,
+            objekte: true,
             fenster: true,
             profil: true,
             panik: false,
@@ -130,6 +132,10 @@ impl LoeschSystem for Welt {
         assert!(!self.panik, "stand-in: panic in the grants");
         self.freigaben
     }
+    fn objekte_entziehen(&self, sid: &str, arbeitsordner: &str) -> bool {
+        self.schreib(format!("freigaben objekte {sid} {arbeitsordner}"));
+        self.objekte
+    }
     fn speicher_entfernen(&self, sid: &str) -> bool {
         self.schreib(format!("freigaben speicher {sid}"));
         assert!(!self.panik, "stand-in: panic in the stores");
@@ -182,6 +188,7 @@ fn gelingt_loescht_nach_ok_in_der_reihenfolge() {
             format!("container {s}"),
             format!(r#"anfrage {{"op":"projekt_loeschen","ordner":"{s}"}}"#),
             format!("freigaben {SID} {PROJEKT}"),
+            format!("freigaben objekte {SID} {PROJEKT}"),
             format!("fenster {SID}"),
             format!("profil {NAME}"),
         ]
@@ -298,12 +305,13 @@ fn schluessel_form_speicher_scheitert() {
 #[test]
 fn panik_ist_70_und_der_rest_bleibt() {
     let s = "ab".repeat(32);
-    for (a, erwartet) in [
+    for (a, erwartet, zahl) in [
         (
             args(&["--schluessel", &s]),
             format!("freigaben speicher {SID}"),
+            3,
         ),
-        (projekt_args(), format!("freigaben {SID} {PROJEKT}")),
+        (projekt_args(), format!("freigaben {SID} {PROJEKT}"), 4),
     ] {
         let mut w = Welt::neu();
         w.panik = true;
@@ -322,7 +330,7 @@ fn panik_ist_70_und_der_rest_bleibt() {
         w.panik = false;
         w.log.borrow_mut().clear();
         assert_eq!(loeschen_gefangen(&w, &a), Ok(()));
-        assert_eq!(aenderungen(&w.log()).len(), 3, "{:?}", w.log());
+        assert_eq!(aenderungen(&w.log()).len(), zahl, "{:?}", w.log());
     }
 }
 
@@ -539,13 +547,22 @@ fn andere_antwort_ist_70_und_alles_bleibt() {
 /// line names the removal that failed.
 #[test]
 fn entfernen_scheitert_ist_70() {
-    let mut w = Welt::neu();
-    w.freigaben = false;
-    assert_eq!(
-        loeschen(&w, &projekt_args()),
-        Err(Loeschfehler::Intern(Stelle::Freigaben))
-    );
-    assert_eq!(aenderungen(&w.log()).len(), 1);
+    // the entry on the objects of the person is tried also when the folders failed, and its own failure is the same fault
+    for objekte in [false, true] {
+        let mut w = Welt::neu();
+        (w.freigaben, w.objekte) = (!objekte, objekte);
+        assert_eq!(
+            loeschen(&w, &projekt_args()),
+            Err(Loeschfehler::Intern(Stelle::Freigaben))
+        );
+        assert_eq!(
+            aenderungen(&w.log()),
+            [
+                &format!("freigaben {SID} {PROJEKT}"),
+                &format!("freigaben objekte {SID} {PROJEKT}")
+            ]
+        );
+    }
 
     let mut w = Welt::neu();
     w.fenster = false;
@@ -553,7 +570,7 @@ fn entfernen_scheitert_ist_70() {
         loeschen(&w, &projekt_args()),
         Err(Loeschfehler::Intern(Stelle::Fenster))
     );
-    assert_eq!(aenderungen(&w.log()).len(), 2);
+    assert_eq!(aenderungen(&w.log()).len(), 3);
 
     let mut w = Welt::neu();
     w.profil = false;
@@ -561,7 +578,7 @@ fn entfernen_scheitert_ist_70() {
         loeschen(&w, &projekt_args()),
         Err(Loeschfehler::Intern(Stelle::Profil))
     );
-    assert_eq!(aenderungen(&w.log()).len(), 3);
+    assert_eq!(aenderungen(&w.log()).len(), 4);
 }
 
 /// Exit 70 before the request: the final path, the key or the container is missing. The line names the place; no request goes

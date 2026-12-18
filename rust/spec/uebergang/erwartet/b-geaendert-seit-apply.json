@@ -1,0 +1,21 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "fehler": "geaendert-seit-apply"
+   },
+   "exit": 5,
+   "vorher": "regeln-aendern"
+  }
+ ]
+}

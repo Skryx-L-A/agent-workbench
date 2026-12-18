@@ -215,7 +215,7 @@ class Form(unittest.TestCase):
 
     VERS = {"paket": "1", "laeufer": "1", "copilot_cli": "unbekannt", "ubuntu": "1", "kernel": "1"}
 
-    LAUFEN = probelauf.PI_SCHRITTE  # die Schritte, die im pi-Betrieb laufen und zaehlen (S5, E4-lokal, E5, E6)
+    LAUFEN = probelauf.PI_SCHRITTE  # die Schritte, die im pi-Betrieb laufen und zaehlen (S5, E4-lokal, E5, E6, E7)
 
     def datei(self, bestanden=True, voraus=None, roh=None):
         def code(s):
@@ -397,7 +397,8 @@ class Lauf(unittest.TestCase):
         self.assertIn("Probelauf: bestanden", aus)
         self.assertFalse(os.path.exists(os.path.join(self.heim, ".local")), "keine Liste des Halters, kein Halter")
         self.pruefe_ergebnis()
-        # jede Sitzung dieses Laufs (Startdatei der Attrappe der Bruecke): Harness pi und das feste Modell; kein copilot
+        # jede Sitzung dieses Laufs (Startdatei der Attrappe der Bruecke): Harness pi und das feste Modell, ausser der einen Sitzung mit
+        # opencode, die E7 fuer das Gate startet (Nachtrag 15.12.2026); kein copilot
         sitzungen = os.path.join(self.arbeit, "sitzungen")
         starts = []
         for n in sorted(os.listdir(sitzungen)):
@@ -405,7 +406,9 @@ class Lauf(unittest.TestCase):
                 starts.append(json.load(f))
         self.assertTrue(starts, "der Lauf hat Sitzungen gestartet")
         for st in starts:
-            self.assertEqual((st.get("harness"), st.get("modell")), ("pi", MODELL), st)
+            self.assertIn(st.get("harness"), ("pi", "opencode"), st)
+            self.assertEqual(st.get("modell"), MODELL, st)
+        self.assertEqual(len([st for st in starts if st.get("harness") == "opencode"]), 1, "nur E7 startet opencode, einmal")
         # S5 (DREHBUCH S5): genau eine Zeile ausgabe.gesperrt im Protokoll, route lokal, kunde k-sued, anzahl 1; in der Antwort der Suche an
         # diese Sitzung (Zaehldatei der Suche) MK-7Q2 > 0 und MS-3P8 = 0
         zeilen = []

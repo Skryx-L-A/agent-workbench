@@ -37,7 +37,7 @@ impl Dienst {
     /// [`SITZUNGEN_MAX`] measurements run at the same time: a further start is `zu_viele_sitzungen` (it could not start anyway, more
     /// sessions than that never run). A thread that cannot be made gives `programm_nicht_startbar`.
     pub(crate) fn messung_starten(&mut self, m: Messstart, messung: Messung) {
-        if self.messend.len() >= SITZUNGEN_MAX {
+        if self.messend.len() + self.stufen_messend.len() >= SITZUNGEN_MAX {
             return self.ziel_ablehnen(&m.ziel, &Abgelehnt::fest("zu_viele_sitzungen"));
         }
         self.messung_folge += 1;
@@ -59,6 +59,9 @@ impl Dienst {
     /// start file; a continued session that another start continued in the meantime is `schon_fortgesetzt` (DI-L3 point 2). Else the
     /// way of `Starten` goes on with the fallback.
     pub(crate) fn messung_da(&mut self, nr: u64, gemessen: Gemessen) {
+        if let Some(wartend) = self.stufen_messend.remove(&nr) {
+            return self.stufe_gemessen(wartend, &gemessen);
+        }
         let Some(mut m) = self.messend.remove(&nr) else {
             return;
         };

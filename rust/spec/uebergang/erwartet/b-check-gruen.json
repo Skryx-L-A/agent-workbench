@@ -1,0 +1,32 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "check"
+   ],
+   "ausgabe": {
+    "ok": true
+   },
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "check"
+   ],
+   "ausgabe": {
+    "fehlend": [
+     "projekte/garten/beet.md"
+    ]
+   },
+   "exit": 7,
+   "vorher": "notiz-loeschen"
+  }
+ ]
+}

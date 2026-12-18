@@ -760,6 +760,63 @@ pub fn veraltete_sperren(liste: &[Gefunden], sid: &Sid) -> Vec<Kennung> {
         .collect()
 }
 
+/// What a read of the engine says about the workbench: whether the provider and the sublayer stand and which filters the own
+/// sublayer holds. The read changes nothing ([`lesen_mit`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Gelesen {
+    /// The own provider stands.
+    pub provider: bool,
+    /// The own sublayer stands.
+    pub sublayer: bool,
+    /// Every filter of the own sublayer; empty when provider or sublayer is missing (nothing to list).
+    pub filter: Vec<Gefunden>,
+}
+
+impl Gelesen {
+    /// Whether the filter group of the workbench stands: the provider and the sublayer.
+    #[must_use]
+    pub const fn gruppe(&self) -> bool {
+        self.provider && self.sublayer
+    }
+}
+
+/// Reads the state of the engine for `wb pruefen` with the three read calls of [`Engine`] and no other: the provider, the sublayer
+/// and, when both stand, the filters of the sublayer. No transaction, no add, no delete; the engine is never changed.
+///
+/// # Errors
+/// The first code of a read call. A right that is missing (an administrator reads the engine) comes as a code, never as
+/// "missing", so the caller can only take the read as a refusal to answer.
+pub fn lesen_mit<E: Engine + ?Sized>(engine: &mut E) -> Result<Gelesen, u32> {
+    let provider = engine.provider_da()?;
+    let sublayer = engine.sublayer_da()?;
+    let filter = if provider && sublayer {
+        engine.filter_im_sublayer()?
+    } else {
+        Vec::new()
+    };
+    Ok(Gelesen {
+        provider,
+        sublayer,
+        filter,
+    })
+}
+
+/// The `AppContainer` SIDs that carry a block of this service in any form, in the order of the list, each once. This is the only
+/// list of containers that the engine itself gives: a container whose blocks were deleted all is not in it.
+#[must_use]
+pub fn sperr_container(liste: &[Gefunden]) -> Vec<Sid> {
+    let mut aus: Vec<Sid> = Vec::new();
+    for g in liste {
+        if let Some(sid) = &g.paket
+            && eigene_sperre(g, sid)
+            && !aus.contains(sid)
+        {
+            aus.push(sid.clone());
+        }
+    }
+    aus
+}
+
 /// One object the service lays.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Objekt {

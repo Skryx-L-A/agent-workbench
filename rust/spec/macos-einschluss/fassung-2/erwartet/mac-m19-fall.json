@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "/tmp/w/x und der Verweis werden abgelehnt (Ergebnis von F_GETPATH ungleich der Angabe); /private/tmp/w/x startet; der Such-Socket antwortet über beide Formen",
+ "messwerte": [
+  "Exitcode je Start",
+  "Antwort des Such-Sockets je Form"
+ ]
+}

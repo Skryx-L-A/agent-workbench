@@ -1,0 +1,384 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://werkbank.invalid/spec/macos-einschluss/fassung-2/einschluss-2.schema.json",
+ "title": "Einschluss unter macOS, Fassung 2: Fälle",
+ "$defs": {
+  "posixpfad": {
+   "type": "string",
+   "minLength": 2,
+   "maxLength": 1024,
+   "pattern": "^(?:/(?!\\.\\.?(?:/|$))[^/\\x00-\\x1f\\x7f-\\x9f\"\\\\]+)+$"
+  },
+  "kennung": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+  },
+  "anfrage_profil": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "eingabe"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "profil"
+    },
+    "eingabe": {
+     "type": "object"
+    }
+   }
+  },
+  "anfrage_grenze": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "richtung",
+    "oben",
+    "pfad"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "grenze"
+    },
+    "richtung": {
+     "enum": [
+      "freigabe",
+      "sperre"
+     ]
+    },
+    "oben": {
+     "type": "string",
+     "minLength": 1
+    },
+    "pfad": {
+     "type": "string",
+     "minLength": 1
+    }
+   }
+  },
+  "anfrage_sockpfad": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "temp",
+    "sitzung"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "sockpfad"
+    },
+    "temp": {
+     "type": "string",
+     "minLength": 1
+    },
+    "sitzung": {
+     "type": "string",
+     "minLength": 1
+    }
+   }
+  },
+  "anfrage_entscheid": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "zuordnung",
+    "koepfe",
+    "schein_lauf"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "entscheid"
+    },
+    "zuordnung": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "treffer",
+      "uniqueid_gleich",
+      "kennung",
+      "gegen",
+      "dauer_ms"
+     ],
+     "properties": {
+      "treffer": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "uniqueid_gleich": {
+       "type": "boolean"
+      },
+      "kennung": {
+       "type": "integer"
+      },
+      "gegen": {
+       "type": "integer"
+      },
+      "dauer_ms": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "koepfe": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "schein_lauf": {
+     "type": "string",
+     "pattern": "^wbs_[A-Za-z0-9_-]{43}$"
+    }
+   }
+  },
+  "anfrage_rolle": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "rolle",
+    "messung",
+    "programmordner",
+    "liste"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "rolle"
+    },
+    "rolle": {
+     "$ref": "#/$defs/kennung"
+    },
+    "messung": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "messbar",
+      "status",
+      "sandbox",
+      "programm",
+      "ordner_root",
+      "cdhash"
+     ],
+     "properties": {
+      "messbar": {
+       "type": "boolean"
+      },
+      "status": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "sandbox": {
+       "type": "boolean"
+      },
+      "programm": {
+       "type": "string"
+      },
+      "ordner_root": {
+       "type": "boolean"
+      },
+      "cdhash": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{40}$"
+      }
+     }
+    },
+    "programmordner": {
+     "$ref": "#/$defs/posixpfad"
+    },
+    "liste": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{40}$"
+      }
+     }
+    }
+   }
+  },
+  "anfrage_aufruf": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "lage"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "aufruf"
+    },
+    "lage": {
+     "type": "string",
+     "minLength": 1
+    }
+   }
+  },
+  "anfrage_mac": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "beschreibung",
+    "form",
+    "eigenschaft",
+    "anforderung",
+    "art",
+    "ausgangslage",
+    "handlung",
+    "beleg"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "form": {
+     "const": "mac"
+    },
+    "eigenschaft": {
+     "type": "string",
+     "pattern": "^M(1[89]|2[0-9]|3[01])$"
+    },
+    "anforderung": {
+     "enum": [
+      "A142",
+      "A143",
+      "A145",
+      "A149"
+     ]
+    },
+    "zusatz": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "A144",
+       "A146",
+       "A147"
+      ]
+     }
+    },
+    "art": {
+     "enum": [
+      "fall",
+      "gegenprobe"
+     ]
+    },
+    "ausgangslage": {
+     "type": "string",
+     "minLength": 1
+    },
+    "handlung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "beleg": {
+     "type": "string",
+     "pattern": "^(gemessen|hergeleitet|nicht gemessen)"
+    }
+   }
+  },
+  "anfrage": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/anfrage_profil"
+    },
+    {
+     "$ref": "#/$defs/anfrage_grenze"
+    },
+    {
+     "$ref": "#/$defs/anfrage_sockpfad"
+    },
+    {
+     "$ref": "#/$defs/anfrage_entscheid"
+    },
+    {
+     "$ref": "#/$defs/anfrage_rolle"
+    },
+    {
+     "$ref": "#/$defs/anfrage_aufruf"
+    },
+    {
+     "$ref": "#/$defs/anfrage_mac"
+    }
+   ]
+  },
+  "erwartung": {
+   "type": "object",
+   "required": [
+    "fassung"
+   ],
+   "properties": {
+    "fassung": {
+     "const": 2
+    }
+   }
+  }
+ }
+}

@@ -101,19 +101,23 @@ impl Regeln {
     }
 }
 
-/// The form of an account SID of a person: `S-1-5-21-` and four more decimal parts (as the holder under Windows).
+/// The form of an account SID of a person, the same rule as the holder under Windows (holder contract, section 2.2a):
+/// `S-1-5-21-` (a local or a domain account) or `S-1-12-1-` (an account of Entra ID), then exactly four decimal parts, each
+/// without a leading zero (but `0`), at most 10 digits and at most `u32::MAX`.
 #[must_use]
 pub fn person_sid(s: &str) -> bool {
-    s.strip_prefix("S-1-5-21-").is_some_and(|rest| {
-        let teile: Vec<&str> = rest.split('-').collect();
-        teile.len() == 4
-            && teile.iter().all(|t| {
-                (1..=10).contains(&t.len())
-                    && t.bytes().all(|c| c.is_ascii_digit())
-                    && t.parse::<u32>().is_ok()
-                    && (t.len() == 1 || !t.starts_with('0'))
-            })
-    })
+    s.strip_prefix("S-1-5-21-")
+        .or_else(|| s.strip_prefix("S-1-12-1-"))
+        .is_some_and(|rest| {
+            let teile: Vec<&str> = rest.split('-').collect();
+            teile.len() == 4
+                && teile.iter().all(|t| {
+                    (1..=10).contains(&t.len())
+                        && t.bytes().all(|c| c.is_ascii_digit())
+                        && t.parse::<u32>().is_ok()
+                        && (t.len() == 1 || !t.starts_with('0'))
+                })
+        })
 }
 
 fn objekt<'a>(o: &'a Map<String, Value>, k: &str) -> Option<&'a Map<String, Value>> {
@@ -313,6 +317,101 @@ mod tests {
         assert!(!person_sid("S-1-5-21-1-2-3"));
         assert!(!person_sid("S-1-5-21-1-2-3-01"));
         assert!(!person_sid("S-1-5-21-1-2-3-99999999999"));
+    }
+
+    /// The same cases as the holder checks in its `personen_sid` (both forms, exactly four parts, no leading zero, `u32`).
+    #[test]
+    fn person_sid_nimmt_beide_formen_wie_der_halter() {
+        for gut in [
+            "S-1-5-21-1-2-3-1001",
+            "S-1-12-1-1-2-3-4",
+            "S-1-12-1-0-0-0-0",
+            "S-1-12-1-4294967295-4294967295-4294967295-4294967295",
+            "S-1-12-1-1234567890-2345678901-3456789012-4123456789",
+        ] {
+            assert!(person_sid(gut), "{gut}");
+        }
+        for schlecht in [
+            "S-1-12-1-1-2-3",
+            "S-1-12-1-1-2-3-4-5",
+            "S-1-12-1-01-2-3-4",
+            "S-1-12-1-1-2-3-04",
+            "S-1-12-1-1-2-3-4294967296",
+            "S-1-12-1-1-2-3-12345678901",
+            "S-1-12-1-1-2-3-",
+            "S-1-12-1--2-3-4",
+            "S-1-12-1-1-2-3-+4",
+            "S-1-12-1-1-2-3-a",
+            "S-1-12-1-",
+            "S-1-12-2-1-2-3-4",
+            "S-1-12-1",
+            "s-1-12-1-1-2-3-4",
+            "S-1-5-80-1-2-3-4",
+            "S-1-5-80-1-2-3-4-5",
+            "S-1-5-32-545",
+            "S-1-5-21-1-2-3-4-5",
+            "",
+        ] {
+            assert!(!person_sid(schlecht), "{schlecht}");
+        }
+    }
+
+    /// The rule of the holder itself (a dev dependency under Linux) and this one give the same answer on the same cases.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn person_sid_gleich_der_regel_des_halters() {
+        for fall in [
+            "S-1-5-21-1-2-3-1001",
+            "S-1-5-21-1-2-3",
+            "S-1-5-21-1-2-3-4-5",
+            "S-1-5-21-1-2-3-01",
+            "S-1-5-21-1-2-3-4294967295",
+            "S-1-5-21-1-2-3-4294967296",
+            "S-1-12-1-1-2-3-4",
+            "S-1-12-1-0-0-0-0",
+            "S-1-12-1-1-2-3",
+            "S-1-12-1-1-2-3-4-5",
+            "S-1-12-1-01-2-3-4",
+            "S-1-12-1-1-2-3-12345678901",
+            "S-1-12-1-1-2-3-+4",
+            "S-1-12-1--1-2-3-4",
+            "S-1-12-2-1-2-3-4",
+            "S-1-5-80-1-2-3-4",
+            "S-1-5-32-545",
+            "S-1-5-18",
+            "S-1-12-1-",
+            "S-1-5-21-",
+            "s-1-12-1-1-2-3-4",
+            "",
+        ] {
+            assert_eq!(
+                person_sid(fall),
+                halter::konfig::personen_sid(fall),
+                "{fall}"
+            );
+        }
+    }
+
+    #[test]
+    fn halter_json_mit_entra_schluessel() {
+        let alt = r#""S-1-5-21-1000-1000-1000-1001":{"person":null}"#;
+        let entra = r#""S-1-12-1-1000-1000-1000-1001":{"person":null}"#;
+        let beide = format!("{alt},{entra}");
+        assert!(matches!(
+            mit(alt, entra),
+            Ok(Gelesen::Dienst(r)) if r.konten.len() == 1 && r.konten.contains("S-1-12-1-1000-1000-1000-1001")
+        ));
+        assert!(matches!(mit(alt, &beide), Ok(Gelesen::Dienst(r)) if r.konten.len() == 2));
+        for schlecht in [
+            r#""S-1-12-1-1000-1000-1000":{"person":null}"#,
+            r#""S-1-12-1-1000-1000-1000-1001-1":{"person":null}"#,
+            r#""S-1-12-1-1000-1000-1000-01":{"person":null}"#,
+            r#""S-1-12-2-1000-1000-1000-1001":{"person":null}"#,
+            r#""S-1-5-80-1000-1000-1000-1001":{"person":null}"#,
+            r#""S-1-5-32-545":{"person":null}"#,
+        ] {
+            assert_eq!(mit(alt, schlecht), Err(Ungueltig), "{schlecht}");
+        }
     }
 
     #[test]

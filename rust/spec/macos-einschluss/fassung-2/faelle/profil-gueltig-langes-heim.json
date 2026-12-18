@@ -1,0 +1,34 @@
+{
+ "fassung": 2,
+ "beschreibung": "Heim mit 60 Zeichen: der Socket bleibt bei 87 Byte (A149, Abschnitt 3.2)",
+ "form": "profil",
+ "eingabe": {
+  "harness": "claude",
+  "arbeitsordner": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Projekte/projekt",
+  "programmordner": [
+   "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/.local/share/claude"
+  ],
+  "zustand": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Library/Application Support/werkbank/heime/s-1",
+  "heim": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+  "such_socket": "/private/var/folders/km/q91vhlyd07g52zp_kk41t3740000gn/T/wbs/8f2d1c7e5a3b9046/such.sock",
+  "merkmal": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Library/Application Support/werkbank/dienst/merkmal/s-1/kennung",
+  "sitzungsports": {
+   "modellweg": 41001
+  },
+  "umgebung": {
+   "home": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Library/Application Support/werkbank/heime/s-1",
+   "path": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/.local/share/claude:/usr/bin:/bin",
+   "term": "xterm-256color",
+   "lang": "de_DE.UTF-8",
+   "tmpdir": "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Library/Application Support/werkbank/heime/s-1/tmp"
+  },
+  "geschuetzt": [
+   "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Knowledge",
+   "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Library/Application Support/werkbank/protokoll",
+   "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/Library/Application Support/werkbank/dienst"
+  ],
+  "argv": [
+   "/Users/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn/.local/share/claude/claude"
+  ]
+ }
+}

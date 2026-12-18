@@ -1,4 +1,4 @@
-//! Reads the settings file: stages 1 to 40 of contract 2.
+//! Reads the settings file: stages 1 to 47 of contract 2.
 //!
 //! Every check records the violation it finds. At the end the lowest stage wins, so the code is the
 //! one of the first stage in the order of the contract, whatever the position in the file.
@@ -12,9 +12,12 @@ use crate::fassung3;
 use crate::ist_kennung;
 use crate::json::{self, Wert, feld};
 use crate::netz;
+use crate::rollen;
+use crate::schreiben::{self, Ort, Schreibregel, Vorbelegung};
+use crate::sortierung::{self, LlmSortierung};
 use crate::typen::{
-    Einstellungen, Freigabe, Kunde, KundendatenAnCloud, Leseklasse, McpServer, Route, Routenart,
-    Werkzeug, Zugriff,
+    Einstellungen, Freigabe, Gruppe, Kunde, KundendatenAnCloud, Leseklasse, McpServer, Rollenzeile,
+    Route, Routenart, Werkzeug, Zugriff,
 };
 
 /// The default of `frist_ms` of a server (contract 2, block `mcp`).
@@ -42,7 +45,7 @@ const OBEN_2: [&str; 9] = [
     "harness",
     "effort",
 ];
-const OBEN_3: [&str; 11] = [
+const OBEN_3: [&str; 16] = [
     "fassung",
     "klassen",
     "vorgabestufe",
@@ -54,6 +57,11 @@ const OBEN_3: [&str; 11] = [
     "effort",
     "leseklassen",
     "herabstufen",
+    "rollen",
+    "gruppen",
+    "llm_sortierung",
+    "schreiben",
+    "orte",
 ];
 const MCP_SERVER: [&str; 5] = [
     "lesen",
@@ -141,6 +149,12 @@ struct Roh {
     effort: Vec<EffortGrenze>,
     leseklassen: Vec<Leseklasse>,
     herabstufen: bool,
+    rollen: Vec<Rollenzeile>,
+    gruppen: Vec<Gruppe>,
+    llm_sortierung: Option<LlmSortierung>,
+    vorbelegung_mensch: Vorbelegung,
+    schreibregeln: Vec<Schreibregel>,
+    orte: Vec<Ort>,
 }
 
 impl Roh {
@@ -165,6 +179,12 @@ impl Roh {
         let mut effort = Vec::new();
         let mut leseklassen = Vec::new();
         let mut herabstufen = false;
+        let mut rollen_zeilen = Vec::new();
+        let mut gruppen_liste = Vec::new();
+        let mut llm_sortierung = None;
+        let mut vorbelegung_mensch = Vorbelegung::Auto;
+        let mut schreibregeln = Vec::new();
+        let mut orte = Vec::new();
         if zwei {
             mcp_server = mcp(felder, befund);
             copilot_ohne_rueckfrage = harness(felder, befund);
@@ -173,6 +193,11 @@ impl Roh {
         if drei {
             leseklassen = fassung3::leseklassen(felder, befund);
             herabstufen = fassung3::herabstufen(felder, befund);
+            rollen_zeilen = rollen::rollen(felder, befund);
+            gruppen_liste = rollen::gruppen(felder, befund);
+            llm_sortierung = sortierung::feld_lesen(felder, befund);
+            (vorbelegung_mensch, schreibregeln) = schreiben::block(felder, befund);
+            orte = schreiben::orte(felder, befund);
         }
         Self {
             fassung: bezug,
@@ -186,6 +211,12 @@ impl Roh {
             effort,
             leseklassen,
             herabstufen,
+            rollen: rollen_zeilen,
+            gruppen: gruppen_liste,
+            llm_sortierung,
+            vorbelegung_mensch,
+            schreibregeln,
+            orte,
         }
     }
 
@@ -230,6 +261,8 @@ impl Roh {
         }
         effort::querverweise(&self.effort, &self.klassen, befund);
         fassung3::querverweise(&self.leseklassen, &self.klassen, befund);
+        sortierung::querverweise(self.llm_sortierung.as_ref(), &self.routen, befund);
+        schreiben::querverweise(&self.schreibregeln, &mut self.orte, &self.klassen, befund);
     }
 
     /// The typed view. Called only when no violation was recorded.
@@ -263,6 +296,12 @@ impl Roh {
             effort: self.effort,
             leseklassen: self.leseklassen,
             herabstufen: self.herabstufen,
+            rollen: self.rollen,
+            gruppen: self.gruppen,
+            llm_sortierung: self.llm_sortierung,
+            vorbelegung_mensch: self.vorbelegung_mensch,
+            schreibregeln: self.schreibregeln,
+            orte: self.orte,
         }
     }
 }

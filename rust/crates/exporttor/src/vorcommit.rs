@@ -14,30 +14,39 @@ use crate::eingabe::{Datei, DateiArt};
 use crate::entscheid::{Entscheid, Ergebnis};
 use crate::hook::{
     Ebenen, HookDatei, Ort, arbeitsbaum, ausfuehren, diff_eintraege, git, git_befehl,
-    groessen_pruefen, groessen_summe, hookpfad, inhalte_lesen, ordner_pruefen, os, sitzung_lesen,
-    unter, wahlweise_lesen, zeile,
+    groessen_pruefen, groessen_summe, hookpfad_im_hook, inhalte_lesen, ordner_pruefen, os,
+    sitzung_lesen, unter, wahlweise_lesen, wer_im_hook, zeile,
 };
 use crate::kennzeichnung::kennzeichnung;
 use crate::pflichten::Pflichten;
 use crate::programm::{DATEI_GRENZE, GRENZE, datei_lesen};
+use crate::repopruefung::{self, Wessen};
 
 /// The hook `pre-commit` in the repository of `ordner` (the program passes the current folder, where git starts the hook).
 pub(crate) fn hook_pre_commit(ordner: &Path) -> Ausgang {
-    vor_commit(ordner, GRENZE).unwrap_or_else(Ausgang::fehler)
+    match repopruefung::im_hook(ordner) {
+        Ok(()) => vor_commit(ordner, GRENZE).unwrap_or_else(Ausgang::fehler),
+        Err(f) => f.an(Ausgang::fehler(f.code)),
+    }
 }
 
 /// The steps of the hook: hook folder and `hook.json` as for `pre-push`, the customer of the session, the duty file, then the
 /// staged files when the rule of the customer is on. `grenze` bounds the sum of the sizes of the staged contents.
 fn vor_commit(ordner: &Path, grenze: usize) -> Result<Ausgang, Code> {
-    let baum = arbeitsbaum(ordner, false).ok_or(Code::Intern)?;
-    let ordner_roh = hookpfad(ordner, false).ok_or(Code::HookpfadFalsch)?;
+    crate::hook::vertrautes_git().ok_or(Code::Intern)?;
+    crate::hook::hookleer_pruefen()?;
+    crate::hook::leere_konfig_vorab();
+    let baum = arbeitsbaum(ordner, Wessen::Hook).ok_or(Code::Intern)?;
+    let ordner_roh = hookpfad_im_hook(ordner).ok_or(Code::HookpfadFalsch)?;
     // The account comes from hook.json; whether hook.json may be trusted is the check of its rights.
     let hookordner = std::fs::canonicalize(&ordner_roh).map_err(|_| Code::HookFehlt)?;
     let datei = HookDatei::lesen(&hookordner)?;
-    ordner_pruefen(&hookordner, datei.konto)?;
+    let wer = wer_im_hook(&datei.konto, &baum);
+    ordner_pruefen(&hookordner, &wer)?;
     if datei.pfade().any(|p| unter(p, &baum)) {
         return Err(Code::HookordnerSchreibbar);
     }
+    crate::hook::git_waehlen(&datei, &wer)?;
     let kunde = match wahlweise_lesen(datei.sitzung.as_ref())? {
         Some(b) => sitzung_lesen(&b).ok_or(Code::Eingabe)?.1,
         None => None,
@@ -76,21 +85,21 @@ fn basis(ordner: Option<&Path>) -> Option<String> {
             os("-q"),
             os("HEAD^{commit}"),
         ],
-        false,
+        Wessen::Hook,
     );
     if let Some(k) = kopf {
         return zeile(&k);
     }
     let ort = Ort::Repo {
         ordner,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
     let befehl = git_befehl(
         ort,
         Ebenen::Fest,
         None,
         &[os("hash-object"), os("-t"), os("tree"), os("--stdin")],
-    );
+    )?;
     zeile(&ausfuehren(befehl, Some(Vec::new()))?)
 }
 
@@ -111,7 +120,7 @@ fn gestagt(ordner: Option<&Path>, grenze: usize) -> Result<Vec<Datei>, Code> {
             os("--raw"),
             os(&basis),
         ],
-        false,
+        Wessen::Hook,
     )
     .ok_or(Code::Eingabe)?;
     let eintraege = diff_eintraege(&aus).ok_or(Code::Eingabe)?;
@@ -202,6 +211,9 @@ mod tests {
 
     #[test]
     fn gestagte_dateien_mit_inhalt() {
+        if !crate::hook::git_erlaubt(None) {
+            return;
+        }
         let (wurzel, g) = testrepo("gestagt");
         let repo = wurzel.join("repo");
         let r = Some(repo.as_path());
@@ -260,6 +272,9 @@ mod tests {
 
     #[test]
     fn basis_vor_und_nach_dem_ersten_commit() {
+        if !crate::hook::git_erlaubt(None) {
+            return;
+        }
         let (wurzel, g) = testrepo("basis");
         let repo = wurzel.join("repo");
         let leer = g(&["hash-object", "-t", "tree", "/dev/null"]);
@@ -277,7 +292,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&wurzel);
     }
 
-    /// The whole hook over a hook folder with POSIX rights (under Windows the check of the rights is not built, contract 13.4).
+    /// The whole hook over a hook folder with POSIX rights (under Windows the access lists decide, contract 13.4; this
+    /// hook has no case of its own there).
     #[cfg(unix)]
     mod posix {
         use super::{datei, schreibe, testrepo};
@@ -348,6 +364,9 @@ mod tests {
         #[test]
         fn a77_vor_dem_commit() {
             use std::os::unix::fs::PermissionsExt as _;
+            if !crate::hook::git_erlaubt(None) {
+                return;
+            }
             let (wurzel, g) = testrepo("ganz");
             let repo = wurzel.join("repo");
             schreibe(&repo, "notizen/ohne.md", "Text\n");

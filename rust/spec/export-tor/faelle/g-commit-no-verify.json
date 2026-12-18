@@ -48,6 +48,42 @@
   {
    "name": "b09",
    "befehl": "sh -c 'git commit -n -m Beispiel'"
+  },
+  {
+   "name": "b10",
+   "befehl": "git commit {-n,-m} x"
+  },
+  {
+   "name": "b11",
+   "befehl": "git commit `printf -- -n` -m x"
+  },
+  {
+   "name": "b12",
+   "befehl": "git commit $'-n' -m x"
+  },
+  {
+   "name": "b13",
+   "befehl": "git commit -m $x"
+  },
+  {
+   "name": "b14",
+   "befehl": "/usr/lib/git-core/git-commit -n -m x"
+  },
+  {
+   "name": "b15",
+   "befehl": "git commit-tree HEAD^{tree} -p HEAD -m x"
+  },
+  {
+   "name": "b16",
+   "befehl": "git commit -m \"$(echo '\"')\" -n #'"
+  },
+  {
+   "name": "b17",
+   "befehl": "set X=-n & git commit %X% -m y"
+  },
+  {
+   "name": "b18",
+   "befehl": "$a = @('-n'); git commit @a -m y"
   }
  ]
 }

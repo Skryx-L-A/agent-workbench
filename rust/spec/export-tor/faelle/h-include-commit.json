@@ -1,0 +1,112 @@
+{
+ "beschreibung": "Der Hook pre-commit lehnt ab, wenn die Konfiguration des Repos eine andere Datei einbindet",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "commit",
+ "stufe": "et.hookpfad_falsch",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.hookpfad_falsch"
+ ],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {
+   "k-beispiel": {
+    "an": true,
+    "text": "Wurde unter Verwendung von KI erstellt.",
+    "orte": [
+     "doku"
+    ]
+   }
+  }
+ },
+ "aufbau": [
+  "Hookordner mit pre-commit, der wb-export-tor hook pre-commit ruft und dessen rc weitergibt; core.hooksPath in <git>/config = {hookordner}",
+  "Das Repo hat einen leeren ersten Commit; die Dateien von vorher kommen vor dem Hook in einen Commit Vorher; mit verknuepft arbeitet der Schritt in einem verknuepften Worktree; jeder Schritt schreibt die Dateien von gestagt, fuegt sie mit git add hinzu, schreibt danach die Dateien von im_baum ohne add, loescht die Pfade von entfernt im Arbeitsbaum und ruft den Befehl des Schritts"
+ ],
+ "schritte": [
+  {
+   "name": "ohne-include",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ]
+  },
+  {
+   "name": "config-include",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    ".git/config bindet mit include.path eine andere Datei ein"
+   ]
+  },
+  {
+   "name": "worktree-include",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = true, und .git/config.worktree bindet eine andere Datei ein"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+# Long-lived file forms for the rollback as update (contract rust/spec/paket, "Gemeinsam: Rueckweg beim Update", A76).
+#
+# Two kinds of lines, fields separated by one tab:
+#   ort    <form>  <place>
+#   leser  <form>  <file of the reader in the old state>  <pattern>
+#
+# <place> is one of
+#   name:<file name>          every regular file of this name below the data roots of the platform (depth at most 4)
+#   lauf:<key>                the file named by the key <key> of each lauf.json found
+#   lauf:<key>/<file name>    the file <file name> in the folder named by the key <key> of each lauf.json found
+#   ordner:<folder>/<pattern> every entry matching <pattern> right inside each folder named <folder> below the data roots
+# <pattern> is a Python regular expression with one group; the numbers in the group are the values of `fassung` the reader
+# takes. The build reads the reader file of the OLD state (git show <alt>:<file>); the pattern must match exactly once.
+# Several reader lines of one form: the old state takes only the numbers every reader takes. A form with a place and no
+# reader line, or with the reader `-`, makes the build fail (rueckweg.leser_unbekannt <form>).
+
+ort	lauf	name:lauf.json
+leser	lauf	rust/crates/lauf/src/konfig_form.rs	f\.nehmen\("fassung"\)\? != Wert::Ganzzahl\("(\d+)"\.to_owned\(\)\)
+
+ort	einschluss	name:einschluss.json
+leser	einschluss	rust/crates/einschluss/src/konfig_windows.rs	if fassung != "(\d+)" \{
+
+ort	harness	name:harness.json
+leser	harness	rust/crates/werkbank-pruefen/src/wb/laufdateien.rs	felder\.remove\("fassung"\) != Some\(Value::from\((\d+)\)\)
+
+ort	einstellungen	name:firmenvorgabe.json
+ort	einstellungen	lauf:einstellungen
+leser	einstellungen	rust/crates/einstellungen/src/aufbau.rs	Some\(Wert::Ganzzahl\(zahl\)\) if matches!\(zahl\.as_str\(\), ([^)]*)\) => \{\}
+
+ort	halter	name:halter.json
+leser	halter	rust/crates/halter/src/konfig.rs	if o\.get\("fassung"\)\.and_then\(Value::as_u64\) != Some\((\d+)\) \|\| !o\["fassung"\]\.is_u64\(\)
+
+ort	bestand	name:lauf.bestand
+leser	bestand	rust/crates/dienst/src/bestand.rs	\.filter\(\|_\| ganz\(o\.get\("fassung"\)\) == Some\((\d+)\)\)
+
+ort	marken	name:ordnermarken.json
+ort	marken	lauf:zustand/ordnermarken.json
+leser	marken	rust/crates/lauf/src/marke_regel.rs	feld\(&felder, "fassung"\) != Some\(&Wert::Ganzzahl\("(\d+)"\.to_owned\(\)\)\)
+
+# The state file of each session of the draft marking (`<entwurf>/s-<n>.json`, key `lauf.entwurf` of the start file of the
+# service): it outlives the service, and the service reads every file of the folder when it starts.
+ort	entwurf	ordner:entwurf/s-*.json
+leser	entwurf	rust/crates/dienst/src/dienst/entwurf/zustand.rs	&& o\.get\("fassung"\) == Some\(&json!\((\d+)\)\)

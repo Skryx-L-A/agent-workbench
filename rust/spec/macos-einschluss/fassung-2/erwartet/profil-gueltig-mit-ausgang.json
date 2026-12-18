@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "gueltig": true,
+ "enthaelt": [
+  "(allow network-outbound (remote ip \"localhost:41001\") (remote ip \"localhost:41002\"))"
+ ],
+ "enthaelt_nicht": []
+}

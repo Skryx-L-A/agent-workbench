@@ -20,6 +20,12 @@ use crate::starten::Abgelehnt;
 pub(crate) const DATEI_UNSICHER: &str = "ebenen.datei_unsicher";
 /// Making, writing, `fsync` or `rename` of the side file or `fsync` of the folder failed.
 pub(crate) const DATEI_SCHREIBEN: &str = "ebenen.datei_schreiben";
+/// Windows only (point 2c, decision of the orchestrator, 16.12.2026): the settings file is missing, and `vorgabe.json` of the run folder
+/// of the person cannot be read as the administrators keep it; nothing was made.
+pub(crate) const VORGABE_UNLESBAR: &str = "ebenen.vorgabe_unlesbar";
+/// Windows only (decision of the orchestrator, 16.12.2026): a data folder of the person from `lauf.json` is missing and cannot be
+/// made, or its path holds a reparse point, a file or another entry that is no plain folder; nothing there was changed.
+pub(crate) const DATENORDNER_UNSICHER: &str = "ebenen.datenordner_unsicher";
 /// The fixed word of the refusal of every `Starten` after an error (point 6 of the Nachtrag).
 pub(crate) const GRUND: &str = "einstellungsdatei";
 
@@ -28,6 +34,8 @@ fn text_zu(code: &str) -> &'static str {
     match code {
         DATEI_UNSICHER => "Einstellungsdatei unsicher",
         DATEI_SCHREIBEN => "Einstellungsdatei nicht schreibbar",
+        VORGABE_UNLESBAR => "Vorgabe der Einstellungen nicht lesbar",
+        DATENORDNER_UNSICHER => "Datenordner der Person nicht anlegbar",
         _ => "Einstellungsdatei nicht übernommen",
     }
 }
@@ -44,16 +52,17 @@ pub(crate) fn ablehnung(code: &str) -> Abgelehnt {
 /// The account of the running process, the only source of the person of the file (point 5 of the Nachtrag; decision of the
 /// orchestrator, 04.12.2026, option A): under Unix the name of the effective uid from the user database (`getpwuid_r`). The service
 /// runs there as the person (a service of the user, never root). Never a file, a key of the start file or an environment variable.
-/// Under Windows `None`: the service runs as the person there too, but the way from an account to an identifier is not built
-/// (`kennung_von` is `None`, and no Firmenvorgabe loads); no account is guessed from a session.
+/// Under Windows `DOMAIN\name` of the SID of `TokenUser` of the own token (`peerkanal::eigene_sid`, then `LookupAccountSidW`;
+/// decision of the orchestrator, 16.12.2026, `sys::eigenes_konto`); `kennung_von` takes exactly this name back to the SID. No account
+/// is guessed from a session.
 pub(crate) fn eigenes_konto() -> Option<String> {
     #[cfg(unix)]
     {
         crate::lokal::konto_name(crate::sys::euid())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        None
+        crate::sys::eigenes_konto()
     }
 }
 
@@ -1326,6 +1335,14 @@ mod tests {
         for (code, text) in [
             (DATEI_UNSICHER, "Einstellungsdatei unsicher"),
             (DATEI_SCHREIBEN, "Einstellungsdatei nicht schreibbar"),
+            (
+                super::VORGABE_UNLESBAR,
+                "Vorgabe der Einstellungen nicht lesbar",
+            ),
+            (
+                super::DATENORDNER_UNSICHER,
+                "Datenordner der Person nicht anlegbar",
+            ),
             (
                 "ebenen.datei_nicht_tragbar",
                 "Einstellungsdatei nicht übernommen",

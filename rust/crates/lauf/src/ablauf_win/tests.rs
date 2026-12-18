@@ -12,6 +12,17 @@ use super::uebergabe::Ende;
 use super::{Meldeweg, Oeffnen, Verbindung, WinSystem, startdatei_lesen};
 use crate::fehler::Fehler;
 
+// The three parts stand in `faelle/` and not in `tests/`: the export takes a folder `tests` only as `crates/<crate>/tests`
+// or `crates/<crate>/src/tests` (gate 1 of `publish/baue-repo.sh`). A `#[path]` here is relative to the folder of this file.
+#[path = "faelle/ausfuhrtor.rs"]
+mod ausfuhrtor;
+/// Step 6d, a parent of a project root without the entry of the capability (`lauf.eltern_ohne_eintrag`).
+#[path = "faelle/eltern.rs"]
+mod eltern;
+#[cfg(unix)]
+#[path = "faelle/git.rs"]
+mod git;
+
 /// The program of [`super::lauf`] for every case that ends with a fault before the starter.
 fn lauf<I, N>(s: &Attrappe, args: &[OsString], namen: I) -> Fehler
 where
@@ -178,6 +189,9 @@ struct Attrappe {
     /// Step 6d: what the folder grants give. A refusal by default, so a valid start of the cases of steps 2 to 6d ends at the
     /// grants with 69, as before they were built.
     freigaben: Result<(), Fehler>,
+    /// After step 6d: the git folder of the agent that the step gives, taken once; `None` is a start without the gate.
+    #[cfg(unix)]
+    git: RefCell<Option<crate::git_ordner::Einrichtung>>,
     /// Step 6d: whether the grant of window station and desktop succeeds.
     fenster: bool,
     /// Steps 7a and 7b: what starting a helper gives, by its program; a program missing here is [`super::hilfe::Ausfall::Fehlt`].
@@ -202,6 +216,11 @@ struct Attrappe {
     pruefungen: Spur,
     /// Step 8, `pi`: the files other than the search tool that are not there ([`super::sitzung::SitzungSystem::programm_da`]).
     fehlt: Vec<String>,
+    /// Step 8: the files that are a reparse point. The stand-in answers for them as `sys::windows` does for a junction or a
+    /// symbolic link (cases `vm_such_mcp_a_regular_file_is_the_program_and_nothing_else` and
+    /// `vm_pi_summe_reads_a_regular_file_and_no_reparse_point` in `sys/windows/tests_vm.rs`): no regular file
+    /// ([`super::sitzung::SitzungSystem::programm_da`]) and no sum ([`super::sitzung::SitzungSystem::summe`]).
+    umgelenkt: Vec<String>,
     /// Step 8, `pi` and `opencode`: the sha256 of each file by its path; a path missing here has none.
     summen: BTreeMap<String, String>,
     /// Step 8, `opencode`: the opens of its program ([`super::sitzung::SitzungSystem::programm_oeffnen`]).
@@ -217,6 +236,8 @@ struct Attrappe {
     dateien: Spur,
     /// Step 8, `pi`: whether the mark of loading comes within its deadline.
     marke_da: bool,
+    /// The value each start of the starter got for the channel of the mark.
+    kanal: RefCell<Vec<Option<String>>>,
     /// Step 8, `pi`: whether the removal of the session folder succeeds.
     baum_weg: bool,
     /// Steps 7b and 8 of a cloud route: the call of [`super::modellweg::AusgangSystem`] that fails, by the word of its line in
@@ -291,6 +312,8 @@ impl Attrappe {
             dienst: true,
             sitzung: Spur::default(),
             freigaben: Err(Fehler::EinschlussFehlt),
+            #[cfg(unix)]
+            git: RefCell::default(),
             fenster: true,
             hilfen: BTreeMap::from([
                 (RANGKERN.to_owned(), Ok(br#"{"bereit":true}"#.to_vec())),
@@ -309,12 +332,29 @@ impl Attrappe {
             cache_bin_leer: true,
             pruefungen: Spur::default(),
             fehlt: Vec::new(),
+            umgelenkt: Vec::new(),
             summen: BTreeMap::from([
                 (HUELLE.to_owned(), crate::gate::PI_HUELLE_SHA256.to_owned()),
+                (
+                    VORLADER.to_owned(),
+                    crate::gate::PI_VORLADER_SHA256.to_owned(),
+                ),
+                (
+                    format!(r"{KONFIG_T}\bunfig.toml"),
+                    formate::kette::sha256_hex(BUNFIG.as_bytes()),
+                ),
                 (RECALL.to_owned(), crate::gate::PI_RECALL_SHA256.to_owned()),
                 (
                     OPENCODE.to_owned(),
                     crate::gate::OPENCODE_WINDOWS_SHA256.to_owned(),
+                ),
+                (
+                    gate_opencode::HUELLE_OC.to_owned(),
+                    super::uebergabe::OPENCODE_HUELLE_SHA256.to_owned(),
+                ),
+                (
+                    COPILOT_PROGRAMM.to_owned(),
+                    super::uebergabe::COPILOT_ATTRAPPEN_SUMME.to_owned(),
                 ),
             ]),
             griffe: Spur::default(),
@@ -323,6 +363,7 @@ impl Attrappe {
             konfig_freigabe: true,
             dateien: Spur::default(),
             marke_da: true,
+            kanal: RefCell::default(),
             baum_weg: true,
             ausgang: None,
             alte: BTreeMap::new(),
@@ -745,7 +786,7 @@ const EINST_PFAD: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\einste
 const EINST: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendaten"],"vorgabestufe":"kundendaten","routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","netzziele":[{"host":"api.cloud.example","port":443,"zugriff":"kopf-einsetzen","schluessel":true,"pfade":[{"methode":"GET","pfad":"/copilot_internal/*"}]},{"host":"telemetry.cloud.example","port":443,"zugriff":"kopf-einsetzen","schluessel":false,"pfade":[{"methode":"POST","pfad":"/telemetry"}]}]},{"schluessel":"lokal-beispiel","art":"lokal","klasse":"kundendaten","ziel":"http://127.0.0.1:11434/v1","modell":"qwen3:8b","netzziele":[]}],"kunden":[{"schluessel":"k-beispiel","erlaubt":["lokal-beispiel"],"verboten":[]}],"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
 
 /// A valid own configuration under Windows whose settings file is [`EINST_PFAD`].
-fn konfig_text() -> String {
+pub(super) fn konfig_text() -> String {
     let w = r"C:\\heim\\beispiel\\AppData\\Local\\agent-workbench";
     let p = r"C:\\Programme\\Werkbank";
     format!(
@@ -2396,36 +2437,35 @@ fn a_start_that_ends_before_step_8_makes_no_conversation() {
     assert_eq!(s.gespraeche.spur(), [format!("ordner {GESPRAECHE}")]);
 }
 
-/// Under Windows a continuation ends in step 5d.1 with 69 `lauf.fortsetzung_unmoeglich` for every harness with a form: after
-/// the mark of step 5b, before step 6a and before any helper, without a look at `gespraeche`, also when a conversation of the
-/// predecessor lies there. Nothing is renamed.
+/// Under Windows a continuation of `opencode` ends in step 5d.1 with 69 `lauf.fortsetzung_unmoeglich`, since it takes no key from
+/// outside: after the mark of step 5b, before step 6a and before any helper, without a look at `gespraeche`, also when a
+/// conversation of the predecessor lies there. Nothing is renamed.
 #[test]
 fn a_continuation_ends_in_step_5d_1_after_the_mark_and_before_6a() {
-    for harness in ["opencode", "pi"] {
-        let s = Attrappe::bis_zum_starter(&start_f2(harness, r#""s-0""#));
-        s.gespraeche.setzen(
-            GESPRAECHE,
-            crate::gespraech_win::tests::Eintrag::Ordner(Ok(())),
-        );
-        s.gespraeche.vorgaenger(
-            "s-0",
-            br#"{"fassung":1,"harness":"pi","arbeitsordner":"C:\\heim\\beispiel\\arbeit","route":"lokal-beispiel","kunde":"k-beispiel","kennung":"6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"}"#,
-        );
-        let f = lauf(&s, &os(&[START]), ["PATH"]);
-        assert_eq!(
-            (f.exitcode(), f.code()),
-            (69, "lauf.fortsetzung_unmoeglich"),
-            "{harness}"
-        );
-        let spur = s.spur();
-        assert!(spur.contains(&"marke".to_owned()), "{harness} {spur:?}");
-        assert!(
-            !spur.contains(&"einschluss".to_owned()),
-            "{harness} {spur:?}"
-        );
-        assert_eq!(s.sitzung(), Vec::<String>::new(), "{harness}");
-        assert_eq!(s.gespraeche.spur(), Vec::<String>::new(), "{harness}");
-    }
+    let harness = "opencode";
+    let s = Attrappe::bis_zum_starter(&start_f2(harness, r#""s-0""#));
+    s.gespraeche.setzen(
+        GESPRAECHE,
+        crate::gespraech_win::tests::Eintrag::Ordner(Ok(())),
+    );
+    s.gespraeche.vorgaenger(
+        "s-0",
+        br#"{"fassung":1,"harness":"pi","arbeitsordner":"C:\\heim\\beispiel\\arbeit","route":"lokal-beispiel","kunde":"k-beispiel","kennung":"6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"}"#,
+    );
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(
+        (f.exitcode(), f.code()),
+        (69, "lauf.fortsetzung_unmoeglich"),
+        "{harness}"
+    );
+    let spur = s.spur();
+    assert!(spur.contains(&"marke".to_owned()), "{harness} {spur:?}");
+    assert!(
+        !spur.contains(&"einschluss".to_owned()),
+        "{harness} {spur:?}"
+    );
+    assert_eq!(s.sitzung(), Vec::<String>::new(), "{harness}");
+    assert_eq!(s.gespraeche.spur(), Vec::<String>::new(), "{harness}");
 }
 
 /// When the process of the starter does not come into being, a conversation that step 8 renamed goes back to the predecessor;
@@ -2450,6 +2490,7 @@ fn a_renamed_conversation_goes_back_only_when_the_starter_does_not_start() {
             gespraeche: std::path::PathBuf::from(GESPRAECHE),
             neu: "s-1".to_owned(),
             alt: "s-0".to_owned(),
+            weg: None,
         };
         let (ende, _) = super::uebergeben_oder_zurueck(
             &s,
@@ -2490,6 +2531,374 @@ fn a_renamed_conversation_goes_back_only_when_the_starter_does_not_start() {
             None,
         );
         assert_eq!(s.gespraeche.spur(), Vec::<String>::new());
+    }
+}
+
+// ---- Steps 5d and 8: a conversation that continues ---------------------------------------------------------------------------
+
+/// The key of the predecessor `s-0` of the tests.
+const KENNUNG_ALT: &str = "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b";
+/// The key a new start draws from the randomness of the stand-in (32 times `a`).
+const KENNUNG_NEU: &str = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+
+/// A world that reaches the starter for a start `s-1` of version 2 of `harness`, with the conversation of `s-0` and the one of a
+/// stranger `s-9` at rest, and the place of the conversation below the session folder.
+fn welt_mit_vorgaenger(harness: &str, fortsetzung_von: &str) -> (Attrappe, String) {
+    use crate::gespraech_win::tests::Eintrag;
+    let cloud = harness == "copilot";
+    let (modell, route, kunde) = if cloud {
+        ("claude-sonnet-5.5", "cloud-beispiel", "null")
+    } else {
+        ("qwen3:8b", "lokal-beispiel", "\"k-beispiel\"")
+    };
+    let text = format!(
+        r#"{{"fassung":2,"sitzung":"s-1","fortsetzung_von":{fortsetzung_von},"harness":"{harness}","modell":"{modell}","route":"{route}","kunde":{kunde},"arbeitsordner":"C:\\heim\\beispiel\\arbeit","effort":null,"name":null}}"#
+    );
+    let mut s = Attrappe::bis_zum_starter(text.as_bytes());
+    if cloud {
+        mit_copilot(&mut s);
+    }
+    let g = &s.gespraeche;
+    g.setzen(GESPRAECHE, Eintrag::Ordner(Ok(())));
+    for alt in ["s-0", "s-9"] {
+        g.vorgaenger(
+            alt,
+            format!(
+                r#"{{"fassung":1,"harness":"{harness}","arbeitsordner":"C:\\heim\\beispiel\\arbeit","route":"{route}","kunde":{kunde},"kennung":"{KENNUNG_ALT}"}}"#
+            )
+            .as_bytes(),
+        );
+        g.setzen(&ruhe(alt), Eintrag::Ordner(Ok(())));
+        g.setzen(
+            &format!(r"{}\verlauf", ruhe(alt)),
+            Eintrag::Datei(Some(alt.as_bytes().to_vec())),
+        );
+    }
+    let ort = crate::gespraech_win::ort(harness).expect("place").gespraech;
+    (s, format!(r"{SITZUNG_T}\{ort}"))
+}
+
+/// The conversation of `sitzung` at rest.
+fn ruhe(sitzung: &str) -> String {
+    format!(r"{GESPRAECHE}\{sitzung}\zustand")
+}
+
+/// The history of the conversation below `zustand`.
+fn verlauf(s: &Attrappe, zustand: &str) -> Option<crate::gespraech_win::tests::Eintrag> {
+    s.gespraeche.eintrag(&format!(r"{zustand}\verlauf"))
+}
+
+/// The line of the starter, if it ran.
+fn starter_zeile(s: &Attrappe) -> Option<String> {
+    s.sitzung().into_iter().find(|z| z.starts_with("starter "))
+}
+
+/// `pi` and `copilot` continue: the conversation of the predecessor takes the name of the session, moves into its session folder,
+/// gets the rights of the container there, and after the starter loses them and moves back, before the session folder goes. The
+/// argv ends with the option to continue with the old key, the variable of the harness names the place, and `pi` runs without
+/// `--no-session`. The container gets a right on that one place only, and the conversation of the stranger is never touched.
+#[test]
+fn pi_and_copilot_continue_the_conversation_of_the_predecessor() {
+    for (harness, option, variable) in [
+        (
+            "pi",
+            format!("--session {KENNUNG_ALT}"),
+            format!(r"PI_CODING_AGENT_SESSION_DIR={SITZUNG_T}\gespraech"),
+        ),
+        (
+            "copilot",
+            format!("--resume={KENNUNG_ALT}"),
+            format!(r"COPILOT_HOME={SITZUNG_T}\heim"),
+        ),
+    ] {
+        let (s, ort) = welt_mit_vorgaenger(harness, r#""s-0""#);
+        let fremd = verlauf(&s, &ruhe("s-9"));
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        let starter = starter_zeile(&s).expect("a starter");
+        let (argv, umgebung) = starter.split_once(" mit ").expect("environment");
+        assert!(argv.contains(&format!(" {option} in ")), "{argv}");
+        assert!(!argv.contains("--no-session"), "{argv}");
+        assert!(!argv.contains("--session-id"), "{argv}");
+        assert!(umgebung.split(";;").any(|v| v == variable), "{umgebung}");
+        assert!(!starter.contains(GESPRAECHE), "{starter}");
+        let r = ruhe("s-1");
+        assert_eq!(
+            s.gespraeche.wege(),
+            [
+                format!("verschieben {r} nach {ort}"),
+                format!("freigeben {ort} {AC_SID}"),
+                format!("freigeben {ort} -"),
+                format!("verschieben {ort} nach {r}"),
+            ]
+        );
+        assert!(verlauf(&s, &r).is_some(), "{harness}");
+        assert_eq!(s.gespraeche.eintrag(&ort), None);
+        assert_eq!(s.gespraeche.eintrag(&format!(r"{GESPRAECHE}\s-0")), None);
+        assert_eq!(verlauf(&s, &ruhe("s-9")), fremd);
+        let text = gespraech_text(&s, &format!(r"{GESPRAECHE}\s-1\gespraech.json"));
+        assert!(text.contains(KENNUNG_ALT), "{text}");
+        assert!(
+            ohne_nach(s.dateien()).contains(&format!("baum {SITZUNG_T}")),
+            "{:?}",
+            s.dateien()
+        );
+    }
+}
+
+/// A new start of version 2 of `pi` and `copilot` draws a key: the same one stands in `gespraech.json` and in `--session-id`, and its
+/// empty conversation goes the same way. `copilot` gets a home in which the container writes, outside the folder of the
+/// container. Counter probe: version 1 has no key, no way and, for `pi`, `--no-session`.
+#[test]
+fn a_new_start_of_version_2_gets_a_key_and_a_place() {
+    for harness in ["pi", "copilot"] {
+        let (s, ort) = welt_mit_vorgaenger(harness, "null");
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        let starter = starter_zeile(&s).expect("a starter");
+        assert!(
+            starter.contains(&format!(" --session-id {KENNUNG_NEU} in ")),
+            "{starter}"
+        );
+        assert!(!starter.contains("--no-session"), "{starter}");
+        let text = gespraech_text(&s, &format!(r"{GESPRAECHE}\s-1\gespraech.json"));
+        assert!(
+            text.ends_with(&format!("\"kennung\":\"{KENNUNG_NEU}\"}}\n")),
+            "{text}"
+        );
+        assert_eq!(s.gespraeche.wege().len(), 4);
+        assert_eq!(s.gespraeche.eintrag(&ort), None);
+        assert!(s.gespraeche.eintrag(&ruhe("s-1")).is_some());
+        assert!(verlauf(&s, &ruhe("s-0")).is_some());
+        assert_eq!(
+            s.dateien()
+                .contains(&format!(r"schreiber {SITZUNG_T}\heim {AC_SID} ordner")),
+            harness == "copilot"
+        );
+    }
+    let s = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let starter = starter_zeile(&s).expect("a starter");
+    assert!(starter.contains(" --no-session "), "{starter}");
+    assert!(
+        !starter.contains("PI_CODING_AGENT_SESSION_DIR"),
+        "{starter}"
+    );
+    assert_eq!(s.gespraeche.wege(), Vec::<String>::new());
+    let text = gespraech_text(&s, &format!(r"{GESPRAECHE}\s-1\gespraech.json"));
+    assert!(text.ends_with("\"kennung\":null}\n"), "{text}");
+}
+
+/// `pi` gets the channel of its mark and its conversation in one start, new and continued: the value goes through the channel and
+/// stands in neither argv nor environment, Bun reads the `bunfig.toml` with the preloader, which was read back, and the same
+/// environment names the place of the conversation; the session option stands at the end, `--no-session` nowhere. Counter probe:
+/// version 1 keeps the channel and the preloader, with `--no-session` and without a place.
+#[test]
+fn pi_gets_the_channel_of_the_mark_and_its_conversation_in_one_start() {
+    let wert = "a".repeat(32);
+    let ort = format!(r"PI_CODING_AGENT_SESSION_DIR={SITZUNG_T}\gespraech");
+    let bunfig = format!(r"{KONFIG_T}\bunfig.toml");
+    for (s, option) in [
+        (
+            welt_mit_vorgaenger("pi", "null").0,
+            Some(format!("--session-id {KENNUNG_NEU}")),
+        ),
+        (
+            welt_mit_vorgaenger("pi", r#""s-0""#).0,
+            Some(format!("--session {KENNUNG_ALT}")),
+        ),
+        (Attrappe::bis_zum_starter(&pi()), None),
+    ] {
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        // the channel and its preloader
+        assert_eq!(*s.kanal.borrow(), [Some(wert.clone())], "{option:?}");
+        let dateien = s.dateien();
+        assert!(dateien.contains(&format!("leser {bunfig} {AC_SID} {BUNFIG}")));
+        assert!(s.pruefungen.borrow().contains(&format!("summe {bunfig}")));
+        let starter = starter_zeile(&s).expect("a starter");
+        let (argv, umgebung) = starter.split_once(" mit ").expect("environment");
+        assert!(argv.contains(&format!("--config={bunfig}")), "{argv}");
+        assert!(!starter.contains("WB_GATE"), "{starter}");
+        assert!(!starter.contains(&wert), "{starter}");
+        // the conversation
+        assert_eq!(
+            umgebung.split(";;").filter(|v| *v == ort).count(),
+            usize::from(option.is_some()),
+            "{umgebung}"
+        );
+        assert_eq!(argv.contains("--no-session"), option.is_none(), "{argv}");
+        match option {
+            Some(o) => assert!(argv.contains(&format!(" {o} in ")), "{argv}"),
+            None => assert!(!argv.contains("--session"), "{argv}"),
+        }
+    }
+}
+
+/// Every fault on the way into the session folder ends a continuation with 65 before the starter, never with a new conversation:
+/// a `zustand` that is missing, a reparse point or foreign, a refused move and refused rights. The conversation then stands
+/// under the name of the predecessor again, and the session folder goes. A new start ends with 70.
+#[test]
+fn a_fault_on_the_way_in_ends_with_65_and_everything_goes_back() {
+    use crate::gespraech_win::tests::Eintrag;
+    for harness in ["pi", "copilot"] {
+        for fall in ["fehlt", "verweis", "offen", "verschieben", "freigeben"] {
+            let (s, ort) = welt_mit_vorgaenger(harness, r#""s-0""#);
+            let alt = ruhe("s-0");
+            let g = &s.gespraeche;
+            match fall {
+                "fehlt" => {
+                    g.eintraege.borrow_mut().retain(|k, _| !k.starts_with(&alt));
+                }
+                "verweis" => g.setzen(&alt, Eintrag::Verweis),
+                "offen" => g.setzen(&alt, Eintrag::Ordner(Err(Oeffnen::Offen))),
+                "verschieben" => g
+                    .weg_scheitert
+                    .borrow_mut()
+                    .push(format!("verschieben {} nach {ort}", ruhe("s-1"))),
+                _ => g
+                    .weg_scheitert
+                    .borrow_mut()
+                    .push(format!("freigeben {ort} {AC_SID}")),
+            }
+            let vorher = g.eintraege.borrow().clone();
+            let f = lauf(&s, &os(&[START]), ["PATH"]);
+            assert_eq!(
+                (f.exitcode(), f.code()),
+                (65, "lauf.fortsetzung_kaputt"),
+                "{harness} {fall}"
+            );
+            assert_eq!(starter_zeile(&s), None, "{harness} {fall}");
+            assert_eq!(*g.eintraege.borrow(), vorher, "{harness} {fall}");
+            assert!(
+                ohne_nach(s.dateien()).contains(&format!("baum {SITZUNG_T}")),
+                "{harness} {fall}"
+            );
+        }
+        let (s, ort) = welt_mit_vorgaenger(harness, "null");
+        s.gespraeche
+            .weg_scheitert
+            .borrow_mut()
+            .push(format!("freigeben {ort} {AC_SID}"));
+        assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::Intern);
+        assert_eq!(starter_zeile(&s), None);
+        assert_eq!(s.gespraeche.eintrag(&ort), None);
+    }
+}
+
+/// A starter that does not come into being: the conversation leaves the session folder first and then takes the name of the
+/// predecessor again, whole.
+#[test]
+fn a_conversation_goes_back_whole_when_the_starter_does_not_start() {
+    for harness in ["pi", "copilot"] {
+        let (mut s, _) = welt_mit_vorgaenger(harness, r#""s-0""#);
+        s.starter = false;
+        let vorher = s.gespraeche.eintraege.borrow().clone();
+        assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::HarnessFehlt);
+        assert_eq!(*s.gespraeche.eintraege.borrow(), vorher, "{harness}");
+    }
+}
+
+/// A conversation that cannot leave the session folder after the run (a reparse point the agent made, a file still open) keeps
+/// that folder: nothing is deleted and a line names it. The code of the starter stays. Counter probe: without the fault the
+/// folder goes ([`pi_and_copilot_continue_the_conversation_of_the_predecessor`]).
+#[test]
+fn a_conversation_that_cannot_leave_keeps_the_session_folder() {
+    for harness in ["pi", "copilot"] {
+        for zurueck in [true, false] {
+            let (s, ort) = welt_mit_vorgaenger(harness, r#""s-0""#);
+            let zeile = if zurueck {
+                format!("verschieben {ort} nach {}", ruhe("s-1"))
+            } else {
+                format!("freigeben {ort} -")
+            };
+            s.gespraeche.weg_scheitert.borrow_mut().push(zeile);
+            assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+            assert!(verlauf(&s, &ort).is_some());
+            let dateien = ohne_nach(s.dateien());
+            assert_eq!(dateien.last(), Some(&format!("rest {SITZUNG_T}")));
+            assert!(
+                !dateien
+                    .iter()
+                    .any(|z| z.starts_with("entfernen ") || z.starts_with("baum ")),
+                "{dateien:?}"
+            );
+        }
+    }
+}
+
+/// After a hard end of `s-0` its conversation still lies in its session folder. The next start, a continuation of it, brings it
+/// back in the match of step 8, before that folder goes, and continues it. Counter probes: while `s-0` still runs its folder is
+/// held, so the continuation is 65 and nothing moves; when the way back fails, the folder stays and the answer is 65 too.
+#[test]
+fn a_conversation_survives_a_hard_end_and_continues() {
+    use super::sitzung::Haltezustand;
+    for harness in ["pi", "copilot"] {
+        for (halt, weg_frei) in [
+            (Haltezustand::Tot, true),
+            (Haltezustand::Tot, false),
+            (Haltezustand::Belegt, true),
+        ] {
+            let (mut s, ort) = welt_mit_vorgaenger(harness, r#""s-0""#);
+            s.alte = BTreeMap::from([("s-0".to_owned(), halt)]);
+            let ordner = format!(r"{SITZUNGEN_T}\s-0");
+            let dort = ort.replace(SITZUNG_T, &ordner);
+            let g = &s.gespraeche;
+            assert!(g.verschieben(&ruhe("s-0"), &dort));
+            if !weg_frei {
+                g.weg_scheitert
+                    .borrow_mut()
+                    .push(format!("freigeben {dort} -"));
+            }
+            let ende = super::lauf(&s, &os(&[START]), ["PATH"]);
+            let dateien = ohne_nach(s.dateien());
+            let fort = halt == Haltezustand::Tot && weg_frei;
+            assert_eq!(dateien.contains(&format!("baum {ordner}")), fort);
+            if fort {
+                assert_eq!(ende, Ende::Agent(0));
+                assert!(verlauf(&s, &ruhe("s-1")).is_some());
+            } else {
+                assert_eq!(ende, Ende::Fehler(Fehler::FortsetzungKaputt));
+                assert!(verlauf(&s, &dort).is_some());
+                assert_eq!(starter_zeile(&s), None);
+                assert!(g.eintrag(&format!(r"{GESPRAECHE}\s-0")).is_some());
+            }
+        }
+    }
+}
+
+/// The person deleted `s-0` after its hard end: the service removed its folder in `gespraeche`, and the rest in the session
+/// folder goes with that folder at the next start, never back. Counter probe: without `gespraeche` itself nothing is deleted.
+#[test]
+fn the_rest_of_a_deleted_conversation_goes_with_the_session_folder() {
+    use super::sitzung::{Haltezustand, gespraech_zurueckgeben, gespraechsweg};
+    for harness in ["pi", "copilot"] {
+        let (mut s, ort) = welt_mit_vorgaenger(harness, "null");
+        s.alte = BTreeMap::from([("s-0".to_owned(), Haltezustand::Tot)]);
+        let ordner = format!(r"{SITZUNGEN_T}\s-0");
+        let dort = ort.replace(SITZUNG_T, &ordner);
+        let g = &s.gespraeche;
+        assert!(g.verschieben(&ruhe("s-0"), &dort));
+        let weg_0 = format!(r"{GESPRAECHE}\s-0");
+        g.eintraege
+            .borrow_mut()
+            .retain(|k, _| !k.starts_with(&weg_0));
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        assert!(ohne_nach(s.dateien()).contains(&format!("baum {ordner}")));
+        assert_eq!(g.eintrag(&weg_0), None);
+        assert!(!g.wege().contains(&format!("freigeben {dort} -")));
+        // without `gespraeche`
+        let (s, ort) = welt_mit_vorgaenger(harness, "null");
+        let g = &s.gespraeche;
+        assert!(g.verschieben(&ruhe("s-0"), &ort));
+        g.eintraege
+            .borrow_mut()
+            .retain(|k, _| !k.starts_with(GESPRAECHE));
+        let o = crate::gespraech_win::ort(harness).expect("place");
+        let w =
+            gespraechsweg(Path::new(GESPRAECHE), Path::new(SITZUNGEN_T), "s-1", o).expect("way");
+        assert!(g.eintrag(&w.ort).is_some());
+        g.weg_scheitert
+            .borrow_mut()
+            .push(format!("verschieben {} nach {}", w.ort, w.ruhe));
+        assert!(!gespraech_zurueckgeben(&s, &w));
     }
 }
 
@@ -3152,6 +3561,11 @@ impl super::modellweg::AusgangSystem for Attrappe {
             .push(format!("eintraege {}", pfad.display()));
         Some(Vec::new())
     }
+
+    /// No copy of an earlier session stands in the container: a copy that cannot be made stays a fault of step 8.
+    fn bestand(&self, _pfad: &Path) -> super::modellweg::Bestand {
+        super::modellweg::Bestand::Keiner
+    }
 }
 
 impl super::sitzung::SitzungSystem for Attrappe {
@@ -3208,7 +3622,7 @@ impl super::sitzung::SitzungSystem for Attrappe {
         if p == SUCH_MCP {
             self.such_mcp
         } else {
-            !self.fehlt.contains(&p)
+            !self.fehlt.contains(&p) && !self.umgelenkt.contains(&p)
         }
     }
 
@@ -3222,6 +3636,9 @@ impl super::sitzung::SitzungSystem for Attrappe {
     fn summe(&self, pfad: &Path) -> Option<String> {
         let p = pfad.display().to_string();
         self.pruefungen.borrow_mut().push(format!("summe {p}"));
+        if self.umgelenkt.contains(&p) {
+            return None;
+        }
         self.summen.get(&p).cloned()
     }
 
@@ -3332,15 +3749,104 @@ impl super::sitzung::SitzungSystem for Attrappe {
             .borrow_mut()
             .push(format!("rest {} nach {n}", pfad.display()));
     }
+
+    fn gespraech_da(&self, pfad: &Path) -> bool {
+        self.gespraeche
+            .eintrag(&pfad.display().to_string())
+            .is_some()
+    }
+
+    fn gespraech_verschieben(&self, von: &Path, nach: &Path) -> bool {
+        self.gespraeche
+            .verschieben(&von.display().to_string(), &nach.display().to_string())
+    }
+
+    fn gespraech_freigeben(&self, pfad: &Path, sid: Option<&str>) -> bool {
+        self.gespraeche.freigeben(&pfad.display().to_string(), sid)
+    }
 }
 
 /// The product folder of the test: two parents above `programme.kind` of [`konfig_text`].
 const HUELLE: &str = r"C:\Programme\lib\gate\pi\wb-gate.js";
+const VORLADER: &str = r"C:\Programme\lib\gate\pi\wb-gate-vorlader.cjs";
+/// The `bunfig.toml` of a `pi` start of the test: the preloader of the product and nothing else.
+const BUNFIG: &str = "preload = [\"C:/Programme/lib/gate/pi/wb-gate-vorlader.cjs\"]\n";
 const RECALL: &str = r"C:\Programme\lib\brain\pi\wb-recall.js";
 const GATE: &str = r"C:\Programme\bin\wb-gate.exe";
 /// The session folder of `pi` of the test and the folder of its files.
 const SITZUNG_T: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen\s-1";
 const KONFIG_T: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen\s-1\konfig";
+
+impl super::git::GitSystem for Attrappe {
+    fn tor_offen(&self) -> bool {
+        false
+    }
+
+    /// Writes nothing for a start without a git folder, so the lines of the other cases stay.
+    fn git_einrichten(
+        &self,
+        e: &super::git::Eingabe<'_>,
+    ) -> Result<Option<crate::git_ordner::Einrichtung>, Fehler> {
+        #[cfg(unix)]
+        let g = self.git.take();
+        #[cfg(not(unix))]
+        let g = None;
+        if g.is_some() {
+            self.sitzung.borrow_mut().push(format!(
+                "git {} {} {}",
+                e.sid,
+                e.arbeitsordner.display(),
+                self.ordner()
+            ));
+        }
+        Ok(g)
+    }
+
+    fn objekte_freigeben(&self, sid: &str, _objekte: &Path, setzen: bool) -> bool {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("objekte {sid} {setzen}"));
+        true
+    }
+
+    fn git_programm(&self) -> Option<String> {
+        Some(r"C:\Programme\Git\cmd\git.exe".to_owned())
+    }
+
+    fn git_zufall(&self) -> Option<String> {
+        Some("b".repeat(32))
+    }
+
+    fn git_melden(&self, text: &str) {
+        if !text.is_empty() {
+            self.sitzung
+                .borrow_mut()
+                .push(format!("melden {}", text.trim_end()));
+        }
+    }
+
+    /// A repository without a gitlink and without a new commit.
+    fn kurz_starten(
+        &self,
+        argv: &[String],
+        ordner: &Path,
+        _umgebung: &[(String, String)],
+        _frist: std::time::Duration,
+        _ausgabe: crate::git_kurz::Ausgabe,
+    ) -> Option<crate::git_kurz::Lauf> {
+        self.sitzung.borrow_mut().push(format!(
+            "kurz {} {} in {}",
+            argv[6],
+            argv[10..].join(" "),
+            ordner.display()
+        ));
+        Some(crate::git_kurz::Lauf {
+            code: Some(0),
+            aus: if argv[10] == "rev-list" { "0\n" } else { "" }.into(),
+            fehler: Vec::new(),
+        })
+    }
+}
 
 impl super::uebergabe::StarterSystem for Attrappe {
     type Starter = ();
@@ -3350,7 +3856,9 @@ impl super::uebergabe::StarterSystem for Attrappe {
         argv: &[String],
         ordner: &Path,
         umgebung: &[(String, String)],
+        marke: Option<&str>,
     ) -> Option<()> {
+        self.kanal.borrow_mut().push(marke.map(str::to_owned));
         let mut v: Vec<String> = umgebung.iter().map(|(n, w)| format!("{n}={w}")).collect();
         v.sort();
         self.sitzung.borrow_mut().push(format!(
@@ -3505,7 +4013,8 @@ fn such_soll() -> Vec<String> {
 
 /// The environment of the starter of an `opencode` start of the test, sorted as the stand-in writes it: the environment of
 /// [`super::uebergabe::umgebung`], whose `PATH` begins with the folder [`RG`] of the delivered rg of the own installation
-/// (contract 1, "Suchprogramm rg unter Windows").
+/// (contract 1, "Suchprogramm rg unter Windows"), with the shell of the gate as the only plugin in `OPENCODE_CONFIG_CONTENT`
+/// ([`super::uebergabe::opencode_mit_plugin`]), as every start of `opencode` gets it.
 fn umgebung_soll(programme: &[String]) -> String {
     let mut v: Vec<String> = super::uebergabe::umgebung(
         "opencode",
@@ -3526,7 +4035,15 @@ fn umgebung_soll(programme: &[String]) -> String {
     )
     .expect("value of the test")
     .into_iter()
-    .map(|(n, w)| format!("{n}={w}"))
+    .map(|(n, w)| {
+        let w = if n == "OPENCODE_CONFIG_CONTENT" {
+            super::uebergabe::opencode_mit_plugin(&w, gate_opencode::PLUGIN_URL)
+                .expect("value of the test")
+        } else {
+            w
+        };
+        format!("{n}={w}")
+    })
     .collect();
     v.sort();
     v.join(";;")
@@ -3985,6 +4502,9 @@ fn opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server(
         s.pruefungen.borrow().clone(),
         [
             format!("programm {SUCH_MCP}"),
+            format!("programm {GATE}"),
+            format!("programm {}", gate_opencode::HUELLE_OC),
+            format!("summe {}", gate_opencode::HUELLE_OC),
             format!(r"eintrag {AC_ORDNER}\.opencode"),
             format!(r"leer {AC_ORDNER}\.cache\opencode\bin"),
         ]
@@ -4284,7 +4804,7 @@ fn pi_dateien_soll() -> Vec<String> {
         format!("konfig {KONFIG_T} {AC_SID}"),
         format!(r"leser {KONFIG_T}\models.json {AC_SID} {}", anbieter_soll()),
         format!(r"leser {KONFIG_T}\mcp.json {AC_SID} {}", mcp_soll()),
-        format!(r"leser {KONFIG_T}\bunfig.toml {AC_SID} "),
+        format!(r"leser {KONFIG_T}\bunfig.toml {AC_SID} {BUNFIG}"),
         format!(r"leser {KONFIG_T}\tsconfig.json {AC_SID} {{}}"),
     ];
     v.extend(PI_PLATZHALTER_ORDNER.map(|o| format!(r"leser {KONFIG_T}\{o} {AC_SID} ordner")));
@@ -4322,15 +4842,19 @@ fn pi_raeumen_soll(n: usize) -> Vec<String> {
     pi_raeumen_nach(pi_teile_soll().len(), n)
 }
 
-/// The checks of a valid `pi` start in step 8: the search tool, the gate program, the shell and the recall shell.
+/// The checks of a valid `pi` start in step 8: the search tool, the gate program, the shell, its preloader and the recall shell,
+/// then, once the files exist, the `bunfig.toml`.
 fn pi_pruefungen_soll() -> Vec<String> {
     vec![
         format!("programm {SUCH_MCP}"),
         format!("programm {GATE}"),
         format!("programm {HUELLE}"),
         format!("summe {HUELLE}"),
+        format!("programm {VORLADER}"),
+        format!("summe {VORLADER}"),
         format!("programm {RECALL}"),
         format!("summe {RECALL}"),
+        format!(r"summe {KONFIG_T}\bunfig.toml"),
     ]
 }
 
@@ -4344,7 +4868,7 @@ fn pi_starter(s: &Attrappe) -> String {
 
 /// A valid `pi` start under Windows: after the gate checks, its provider file and its MCP file in
 /// `<sitzungen>\<sitzung>\konfig`, each with the app container as its only reader; the grants once more with that folder; the
-/// argv with the options of the gate, the recall shell, `--no-skills` and `--no-session`; `PI_CODING_AGENT_DIR` on the folder;
+/// argv with the options of the gate, the recall shell, `--no-skills` and (version 1) `--no-session`; `PI_CODING_AGENT_DIR` on the folder;
 /// after the end of the starter everything made is removed, backwards.
 /// B6: pi looks for `rg.exe` and `fd.exe` in `<agent-dir>\bin` before `PATH`, and reads `shellPath` from
 /// `<agent-dir>\settings.json`. Under Windows the agent folder is `konfig`, which the start makes with the container as a reader
@@ -4485,11 +5009,13 @@ fn pi_gets_its_files_read_only_outside_the_container_and_the_options_of_the_gate
     soll.push(marke_soll());
     soll.extend(pi_raeumen_soll(8));
     assert_eq!(s.dateien(), soll);
-    // the one-time value of the mark goes to the shell, and no request goes to the service after step 6d
-    let mit_marke = pi_starter(&s);
+    // the one-time value of the mark goes into the channel of the starter, never into its argv or environment, and no request
+    // goes to the service after step 6d
+    assert_eq!(*s.kanal.borrow(), [Some("a".repeat(32))]);
+    let ohne_marke = pi_starter(&s);
     assert!(
-        mit_marke.contains(&format!(";;WB_GATE_MARKE={}", "a".repeat(32))),
-        "{mit_marke}"
+        !ohne_marke.contains("WB_GATE") && !ohne_marke.contains(&"a".repeat(32)),
+        "{ohne_marke}"
     );
     assert!(
         !s.steuer.borrow().iter().any(|z| z.contains("lauf_ende")),
@@ -4533,13 +5059,23 @@ fn pi_gets_its_files_read_only_outside_the_container_and_the_options_of_the_gate
     );
 }
 
-/// The gate of `pi`: without the gate program, without the shell, or with a shell of another sha256 the start ends in step 8
-/// with 69 `lauf.harness_fehlt` before the places and before any file; both helpers end.
+/// The gate of `pi`: without the gate program, the shell or its preloader, or with another sha256 of one of these two, the start
+/// ends in step 8 with 69 `lauf.harness_fehlt` before the places and before any file; both helpers end.
 #[test]
 fn pi_without_its_gate_ends_as_harness_missing_before_any_file() {
-    let faelle: [Fall<'_>; 4] = [
+    let faelle: [Fall<'_>; 7] = [
         ("gate", &|s| s.fehlt.push(GATE.to_owned())),
         ("huelle", &|s| s.fehlt.push(HUELLE.to_owned())),
+        ("vorlader", &|s| s.fehlt.push(VORLADER.to_owned())),
+        ("summe des vorladers fehlt", &|s| {
+            s.summen.remove(VORLADER);
+        }),
+        ("summe des vorladers anders", &|s| {
+            s.summen.insert(
+                VORLADER.to_owned(),
+                crate::gate::PI_HUELLE_SHA256.to_owned(),
+            );
+        }),
         ("summe fehlt", &|s| {
             s.summen.remove(HUELLE);
         }),
@@ -4566,6 +5102,43 @@ fn pi_without_its_gate_ends_as_harness_missing_before_any_file() {
         );
         assert_eq!(s.dateien(), Vec::<String>::new(), "{name}");
     }
+}
+
+/// The `bunfig.toml` is read back after it was made (addendum "Kanal der Marke", section 9 point 7): with another content, the empty
+/// file of before, or unreadable, the start ends with 69 `lauf.harness_fehlt`, removes what it made and starts no starter.
+#[test]
+fn pi_with_another_bunfig_ends_as_harness_missing_and_removes_its_files() {
+    let pfad = format!(r"{KONFIG_T}\bunfig.toml");
+    for (name, summe) in [
+        ("fehlt", None),
+        ("leer", Some(formate::kette::sha256_hex(b""))),
+        (
+            "anderer Vorlader",
+            Some(formate::kette::sha256_hex(b"preload = [\"C:/w/x.cjs\"]\n")),
+        ),
+    ] {
+        let mut s = Attrappe::bis_zum_starter(&pi());
+        match summe {
+            Some(x) => s.summen.insert(pfad.clone(), x),
+            None => s.summen.remove(&pfad),
+        };
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, Fehler::HarnessFehlt, "{name}");
+        assert_eq!(
+            s.dateien(),
+            mit(pi_dateien_soll(), &pi_raeumen_soll(6)),
+            "{name}"
+        );
+        assert_eq!(s.kanal.borrow().len(), 0, "{name}");
+    }
+}
+
+/// Only `pi` gets a channel: the start of `opencode` hands the starter no value.
+#[test]
+fn opencode_gets_no_channel_of_the_mark() {
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    assert_eq!(*s.kanal.borrow(), [None]);
 }
 
 /// The recall shell is fail-safe: missing, without a sum or with another sha256, the start runs without `-e <recall>`.
@@ -4999,6 +5572,7 @@ fn raeumen_closes_the_hold_of_the_session_folder() {
         konfig: KONFIG_T.to_owned(),
         teile: vec![SITZUNG_T.to_owned()],
         halter: RefCell::new(Some(super::sitzung::Haltegriff::attrappe())),
+        gespraech: Vec::new(),
     };
     super::sitzung::raeumen(&s, &h);
     assert!(h.halter.borrow().is_none());
@@ -5195,10 +5769,15 @@ fn a_full_bin_of_the_cache_of_opencode_in_the_container_ends_an_opencode_start()
     }
 }
 
-/// The other harnesses check no gate under Windows; `opencode` makes no file of `pi`, only its folder `konfig` with the
-/// empty `cache` (`opencode_gets_an_empty_read_only_cache_in_its_konfig`).
+/// `opencode` makes no file of `pi`, only its folder `konfig` with the empty `cache`
+/// (`opencode_gets_an_empty_read_only_cache_in_its_konfig`), and the gate of `pi` checks nothing for the other harnesses. Since
+/// 16.12.2026 (decision of the orchestrator) `opencode` checks its own gate: the gate program, its shell and the sum of the
+/// shell, before any file, and the shell stands as the only plugin in `OPENCODE_CONFIG_CONTENT`. Without the gate the start ends
+/// with 69 `lauf.harness_fehlt` before any file (`gate_opencode::opencode_without_its_gate_ends_as_harness_missing_before_any_file`,
+/// counter probe of the plugin `gate_opencode::the_check_of_the_plugin_is_red_without_the_plugin`). alt: name
+/// `opencode_makes_no_files_of_pi_and_checks_no_gate`, "The other harnesses check no gate under Windows".
 #[test]
-fn opencode_makes_no_files_of_pi_and_checks_no_gate() {
+fn opencode_makes_no_files_of_pi_and_checks_its_own_gate() {
     let s = Attrappe::bis_zum_starter(&opencode());
     assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
     for d in s.dateien() {
@@ -5216,6 +5795,25 @@ fn opencode_makes_no_files_of_pi_and_checks_no_gate() {
         );
         assert_eq!(s.pruefungen.borrow().len(), 0, "{h}");
     }
+    // the gate of opencode: checked in its order, before any file, and the shell as the only plugin
+    let pruefungen = s.pruefungen.borrow().clone();
+    let soll = gate_opencode::gate_pruefungen_soll();
+    let stelle = pruefungen
+        .iter()
+        .position(|z| *z == soll[0])
+        .expect("the check of the gate");
+    assert_eq!(pruefungen[stelle..stelle + soll.len()], soll[..]);
+    assert!(gate_opencode::plugin_gesetzt(&opencode_konfig_im_starter(
+        &s
+    )));
+    let f = {
+        let mut ohne = Attrappe::bis_zum_starter(&opencode());
+        ohne.fehlt.push(gate_opencode::HUELLE_OC.to_owned());
+        let f = lauf(&ohne, &os(&[START]), ["PATH"]);
+        assert_eq!(ohne.dateien(), Vec::<String>::new());
+        f
+    };
+    assert_eq!((f.exitcode(), f.code()), (69, "lauf.harness_fehlt"));
 }
 
 // ---- The cause of exit 69 on standard error (decision of the orchestrator, 11.12.2026) ----------------------------------------
@@ -5441,8 +6039,10 @@ fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
     let sitzung = s.sitzung();
     let kopie = format!(r"{AC_ORDNER}\wb-ca-s-1.pem");
     assert!(sitzung.contains(&ausgang_ruf()), "{sitzung:?}");
-    // the exit in its own folder `<sitzung>+ausgang`, never at the place of the session folder; copilot has no session folder
-    // of step 8, so nothing else comes into being below `sitzungen`
+    // the exit in its own folder `<sitzung>+ausgang`, never at the place of the session folder. Since 17.12.2026 copilot has its
+    // session folder of step 8 at every start, with its home and its cache (finding 3 of the review of 16.12.2026,
+    // `copilot_heim`); it goes after the starter. alt: "copilot has no session folder of step 8, so nothing else comes into
+    // being below `sitzungen`"
     assert_ne!(SITZUNGSORDNER, SITZUNG_T);
     assert!(
         sitzung.contains(&format!("ordner {SITZUNGSORDNER}")),
@@ -5453,13 +6053,24 @@ fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
         "{sitzung:?}"
     );
     let dateien = s.dateien();
-    assert!(
-        !dateien
-            .iter()
-            .any(|z| z.starts_with("sitzungsordner ")
-                || z.starts_with(&format!("baum {SITZUNG_T} "))),
-        "{dateien:?}"
-    );
+    let ordner = format!("sitzungsordner {SITZUNG_T}");
+    let neu: Vec<&String> = dateien
+        .iter()
+        .filter(|z| z.starts_with("sitzungsordner "))
+        .collect();
+    assert_eq!(neu, [&ordner], "{dateien:?}");
+    let starter_nach = sitzung
+        .iter()
+        .position(|z| z.starts_with("starter "))
+        .expect("a starter");
+    let baum = format!("baum {SITZUNG_T} nach ");
+    let nach: Vec<usize> = dateien
+        .iter()
+        .filter_map(|z| z.strip_prefix(&baum))
+        .filter_map(|n| n.parse().ok())
+        .collect();
+    assert_eq!(nach.len(), 1, "{dateien:?}");
+    assert!(nach[0] > starter_nach, "{dateien:?}");
     // the key only in the standard input of the exit, never as a file
     assert!(!sitzung.iter().any(|z| z.contains("ca.key")), "{sitzung:?}");
     assert!(
@@ -5473,8 +6084,9 @@ fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
     let port = 40001;
     assert!(
         starter.starts_with(&format!(
-            "starter {KIND} --starter geerbt --einschluss {AC_NAME} {} s-1 {port} -- {COPILOT_PROGRAMM} --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps in ",
-            ordnerschluessel_soll()
+            "starter {KIND} --starter geerbt --einschluss {AC_NAME} {} s-1 {port} -- {COPILOT_PROGRAMM} --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps --excluded-tools {} in ",
+            ordnerschluessel_soll(),
+            super::uebergabe::COPILOT_EINGEBAUTE_WERKZEUGE.join(" ")
         )),
         "{starter}"
     );
@@ -5493,6 +6105,17 @@ fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
         variablen.contains(&format!("NODE_EXTRA_CA_CERTS={kopie}").as_str()),
         "{umgebung}"
     );
+    // as under Unix: the placeholder of the crate `einschluss` (no key, the holder sets the real one) and no automatic update
+    assert!(
+        variablen.contains(
+            &format!("COPILOT_GITHUB_TOKEN={}", einschluss::COPILOT_PLATZHALTER).as_str()
+        ),
+        "{umgebung}"
+    );
+    assert!(
+        variablen.contains(&"COPILOT_AUTO_UPDATE=false"),
+        "{umgebung}"
+    );
     for v in &variablen {
         let name = v.split_once('=').map_or(*v, |(n, _)| n);
         assert!(
@@ -5500,7 +6123,6 @@ fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
                 "HTTP_PROXY",
                 "ALL_PROXY",
                 "WB_MODELLWEG_SCHEIN",
-                "COPILOT_GITHUB_TOKEN",
                 "GH_TOKEN",
                 "GITHUB_TOKEN"
             ]
@@ -5576,3 +6198,14 @@ fn copilot_without_its_copy_of_the_ca_ends_with_69_before_the_starter() {
     ende.push(format!("{RANGKERN} zu"));
     assert_eq!(sitzung[sitzung.len() - ende.len()..], ende, "{sitzung:?}");
 }
+
+// These parts stand in `faelle/` and not in `tests/`: the export takes a folder `tests` only as `crates/<crate>/tests`
+// or `crates/<crate>/src/tests` (gate 1 of `publish/baue-repo.sh`). A `#[path]` here is relative to the folder of this file.
+#[path = "faelle/copilot_heim.rs"]
+mod copilot_heim;
+#[path = "faelle/copilot_summe.rs"]
+mod copilot_summe;
+#[path = "faelle/copilot_werkzeuge.rs"]
+mod copilot_werkzeuge;
+#[path = "faelle/gate_opencode.rs"]
+mod gate_opencode;

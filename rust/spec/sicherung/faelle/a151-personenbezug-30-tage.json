@@ -1,0 +1,140 @@
+{
+ "fall": "a151-personenbezug-30-tage",
+ "anforderung": [
+  "A151",
+  "A12"
+ ],
+ "ebene": "fall",
+ "beschreibung": "Eine Sicherung mit zuordnung.json geht nach 30 Tagen, auch wenn die Aufbewahrung nach Anzahl mehr erlaubt.",
+ "ausgangslage": {
+  "system": "linux",
+  "schluessel": "wb-sicherung-schluessel-1 cfb6a973026c8ee7e21bd50a3fab86d36677f2b33d7dc40aeef0ab306e4c341d\n",
+  "jetzt_ms": 1797000000000,
+  "firmenvorgabe": {
+   "sicherung.ziel": "@ziel/lokal",
+   "sicherung.aufbewahrung": {
+    "anzahl": 10
+   }
+  },
+  "betrieb": [
+   {
+    "wurzel": "system.firmenvorgabe",
+    "person": null,
+    "pfad": "firmenvorgabe.json",
+    "text": "{\"fassung\":1,\"admins\":[\"anna-test\"],\"leseklassen\":[]}\n"
+   },
+   {
+    "wurzel": "system.halter_geheim",
+    "person": null,
+    "pfad": "test-geheimnis",
+    "text": "G-erfunden-d706a8e1f898fb816a87aea55ec9d624"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "einstellungen.json",
+    "text": "{\"fassung\":2,\"klassen\":[\"intern\"],\"vorgabestufe\":\"intern\"}\n"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "protokoll/vorgabe-2026-12.jsonl",
+    "kette": {
+     "quelle": "vorgabe",
+     "zeilen": 5
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/notiz.md",
+    "text": "# Wartungsfenster\n\nErfundene Notiz fuer den Test.\n"
+   },
+   {
+    "wurzel": "test.datenbank",
+    "person": null,
+    "pfad": "index.sqlite",
+    "sqlite": {
+     "tabelle": "notizen",
+     "zeilen": 250
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/gespraech.json",
+    "text": "{\"fassung\":1,\"nachrichten\":[]}\n"
+   }
+  ],
+  "ausserhalb": [
+   {
+    "ort": "agenten",
+    "person": "anna-test",
+    "pfad": "a-01/notiz.txt",
+    "text": "Arbeitsordner, nie in der Sicherung"
+   },
+   {
+    "ort": "person.daten",
+    "person": "anna-test",
+    "pfad": "sitzungen/s-0001.zielliste.json",
+    "text": "{}"
+   }
+  ],
+  "stelle": {
+   "personen": [
+    "p-a01"
+   ]
+  }
+ },
+ "schritte": [
+  {
+   "befehl": [
+    "wb",
+    "sichern",
+    "@ziel/lokal"
+   ],
+   "nonce": "67f35c6ffbdc49faafdbd210ff085cd0ceaa4d535b681b59",
+   "jetzt_ms": 1797000000000,
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "stdout": "@neue_datei"
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sicherung",
+    "aufraeumen"
+   ],
+   "jetzt_ms": 1799592000000,
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "geloescht": [],
+    "behalten": [
+     "@datei1"
+    ]
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sicherung",
+    "aufraeumen"
+   ],
+   "jetzt_ms": 1799592000001,
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "geloescht": [
+     "@datei1"
+    ],
+    "behalten": []
+   }
+  }
+ ],
+ "gemessen": [
+  "Datei nach genau 30 Tagen noch da, eine Millisekunde später fort"
+ ]
+}

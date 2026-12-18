@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "beschreibung": "andere Schreibweise nach F_GETPATH: ein anderer Ordner auf einem Volume mit Unterscheidung",
+ "form": "grenze",
+ "richtung": "freigabe",
+ "oben": "/Volumes/cs/Projekte",
+ "pfad": "/Volumes/cs/projekte/x"
+}

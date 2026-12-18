@@ -38,6 +38,30 @@ pub fn pi_huelle(kind: &Path) -> Option<String> {
     produktordner(kind).map(|p| format!(r"{p}\lib\gate\pi\wb-gate.js"))
 }
 
+/// The preloader of the shell of `pi` in the product: `<Produktordner>\lib\gate\pi\wb-gate-vorlader.cjs`, next to the shell
+/// ([`crate::gate::VORLADER_NAME`]). Its sha256 is `crate::gate::PI_VORLADER_SHA256`, as under Linux.
+#[must_use]
+pub fn pi_vorlader(kind: &Path) -> Option<String> {
+    produktordner(kind).map(|p| format!(r"{p}\lib\gate\pi\{}", crate::gate::VORLADER_NAME))
+}
+
+/// The name of the configuration of Bun in `konfig`, named by `--config=` ([`crate::harness::PI_KONFIGSCHUTZ`]).
+pub const PI_BUNFIG: &str = "bunfig.toml";
+
+/// The content of [`PI_BUNFIG`]: the one line `preload = ["<vorlader>"]`, so Bun runs the preloader before `cli.js`, which can start
+/// no child earlier (addendum "Kanal der Marke", `rust/spec/start/marke-kanal.md`, section 9 point 5). The path stands with `/`, the
+/// form measured in the VM with Bun 1.4.4. `None` unless `vorlader` is a path with a drive without a quote, a `/` or a control
+/// character, which no path of Windows holds and which would end the text of TOML.
+#[must_use]
+pub fn pi_bunfig(vorlader: &str) -> Option<String> {
+    let laufwerk = vorlader.as_bytes();
+    let gut = laufwerk.first().is_some_and(u8::is_ascii_alphabetic)
+        && laufwerk.get(1..3) == Some(br":\".as_slice())
+        && !vorlader.contains(['"', '/'])
+        && !vorlader.chars().any(char::is_control);
+    gut.then(|| format!("preload = [\"{}\"]\n", vorlader.replace('\\', "/")))
+}
+
 /// The recall shell of `pi` in the product: `<Produktordner>\lib\brain\pi\wb-recall.js` (contract `brain-hooks`, section 4.7).
 /// Its sha256 is `crate::gate::PI_RECALL_SHA256`.
 #[must_use]
@@ -51,11 +75,101 @@ pub fn gate_programm(kind: &Path) -> Option<String> {
     produktordner(kind).map(|p| format!(r"{p}\bin\wb-gate.exe"))
 }
 
+/// The shell of the gate for `opencode` in the product: `<Produktordner>\lib\gate\opencode\wb-gate.js` (contract `gate`,
+/// section 9; line `lib/gate/opencode/wb-gate.js` of `paket/windows-x64/lieferumfang.txt`). Its sha256 is
+/// [`OPENCODE_HUELLE_SHA256`] (decision of the orchestrator, 16.12.2026).
+#[must_use]
+pub fn opencode_huelle(kind: &Path) -> Option<String> {
+    produktordner(kind).map(|p| format!(r"{p}\lib\gate\opencode\wb-gate.js"))
+}
+
+/// The sha256 of the shell of `opencode` in lower-case hex: the one of its line in the positive list of the Windows package
+/// (`eigen:huellen/opencode/wb-gate.js:<sha256>`; a test compares both and the source file). A start of `opencode` under Windows
+/// follows only with a shell of this sha256 (decision of the orchestrator, 16.12.2026).
+pub const OPENCODE_HUELLE_SHA256: &str =
+    "a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d";
+
+/// The fixed sha256 of the program of copilot 1.0.117 under Windows, in lower-case hex (decision of the orchestrator,
+/// 16.12.2026): a start of copilot under Windows follows only with a program of exactly this sum
+/// ([`super::sitzung::copilot_fassung_pruefen`]), as for `opencode`. Any other program does not start (fail closed, 69
+/// `lauf.harness_fehlt`), and so does a missing sum (`None`). Origin of the sum: computed from the package of the pilot version
+/// (`copilot.exe` 1.0.117 Windows x64, 205378848 bytes), 16.12.2026; the start in the VM is not measured yet.
+#[cfg(not(test))]
+pub const COPILOT_WINDOWS_SHA256: Option<&str> = COPILOT_WINDOWS_SHA256_FEST;
+
+/// The same constant in the tests: the sum of the stand-in [`COPILOT_ATTRAPPEN_SUMME`], so the starts of copilot of the tests
+/// run through the check; the fixed value is [`COPILOT_WINDOWS_SHA256_FEST`] and has its own tests.
+#[cfg(test)]
+pub const COPILOT_WINDOWS_SHA256: Option<&str> = Some(COPILOT_ATTRAPPEN_SUMME);
+
+/// The fixed value of [`COPILOT_WINDOWS_SHA256`] (a test checks its form): the sha256 of `copilot.exe` 1.0.117 Windows x64,
+/// computed from the package of the pilot version, 16.12.2026 (decision of the orchestrator); the start in the VM is not
+/// measured yet.
+pub const COPILOT_WINDOWS_SHA256_FEST: Option<&str> =
+    Some("2cb31175c781ab41a46ae6916c7332d9f05dca3fe298aaa29c8b71b7e11b9734");
+
+/// The sum of the stand-in for the program of copilot in the tests; it is no sum of any file.
+#[cfg(test)]
+pub const COPILOT_ATTRAPPEN_SUMME: &str =
+    "c0911ac0c0911ac0c0911ac0c0911ac0c0911ac0c0911ac0c0911ac0c0911ac0";
+
+/// The `file` URL of the absolute Windows path `pfad` with a drive (`C:\a b\c.js` gives `file:///C:/a%20b/c.js`): `\` becomes
+/// `/`, and every byte of the UTF-8 form other than an ASCII letter, a digit, `-`, `.`, `_`, `~` and `/` is percent-encoded,
+/// except the `:` of the drive. `None` for any other form: no drive, a path that is not absolute, the forms `\\?\` and UNC, or a
+/// part `.` or `..`.
+#[must_use]
+pub fn datei_url(pfad: &str) -> Option<String> {
+    let b = pfad.as_bytes();
+    if b.len() < 4 || !b[0].is_ascii_alphabetic() || b[1] != b':' || b[2] != b'\\' {
+        return None;
+    }
+    let rest = &pfad[3..];
+    if rest
+        .split('\\')
+        .any(|t| t.is_empty() || t == "." || t == "..")
+    {
+        return None;
+    }
+    let mut url = format!("file:///{}:/", char::from(b[0]));
+    for &c in rest.as_bytes() {
+        match c {
+            b'\\' => url.push('/'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                url.push(char::from(c));
+            }
+            _ => {
+                const HEX: &[u8; 16] = b"0123456789ABCDEF";
+                url.push('%');
+                url.push(char::from(HEX[usize::from(c >> 4)]));
+                url.push(char::from(HEX[usize::from(c & 15)]));
+            }
+        }
+    }
+    Some(url)
+}
+
+/// The configuration of `opencode` (`OPENCODE_CONFIG_CONTENT`, [`opencode_konfig`]) with the shell of the gate as its only
+/// plugin, as under Linux (`crate::gate::Gate::opencode_konfig`, key `plugin`): `{"plugin":[<url>],` before the rest of the
+/// object. `url` is the `file` URL of the checked shell ([`datei_url`]). `None` unless `konfig` is an object that names no
+/// `plugin` yet.
+#[must_use]
+pub fn opencode_mit_plugin(konfig: &str, url: &str) -> Option<String> {
+    use einstellungen::json::text_schreiben;
+    let rest = konfig.strip_prefix("{\"")?;
+    if konfig.contains("\"plugin\"") {
+        return None;
+    }
+    Some(format!("{{\"plugin\":[{}],\"{rest}", text_schreiben(url)))
+}
+
 /// The options `pi` gets under Windows after those of the gate: `--no-skills`, because the home of the agent is the folder of
 /// the container, which stays from start to start of the project, and pi reads `~/.agents/skills` from it whatever the trust
-/// of the project; `--no-session`, because the conversations of `pi` have no place under Windows yet (contract 1, "pi unter
-/// Windows: Anbieterdatei und Suchwerkzeug").
-pub const PI_WINDOWS_OPTIONEN: [&str; 2] = ["--no-skills", "--no-session"];
+/// of the project.
+pub const PI_WINDOWS_OPTIONEN: [&str; 1] = ["--no-skills"];
+
+/// The option of `pi` after [`PI_WINDOWS_OPTIONEN`] in a start without a conversation of its own ([`Agent::sitzung`] empty, a
+/// start of version 1): pi then writes no conversation anywhere.
+pub const PI_OHNE_GESPRAECH: &str = "--no-session";
 
 /// A bare program name is not looked up in the current folder first (`NeedCurrentDirectoryForExePathW`, which libuv and
 /// `where.exe` ask): the harness runs in the working folder, which the agent writes, and pi starts `where`, `rg` and `fd` by their
@@ -91,19 +205,26 @@ pub struct Agent<'a> {
     /// `pi` only: the read-only folder `konfig` of the session, which the options of
     /// [`crate::harness::konfigschutz`] name.
     pub konfig: Option<&'a str>,
+    /// The session options of the conversation ([`crate::gespraech_win::Wahl::optionen`]), last in the argv; empty for a start
+    /// without one.
+    pub sitzung: &'a [String],
 }
 
 /// The argv of the agent under Windows. `pi`: `[<bun>, --no-install, --config=<konfig>\bunfig.toml, --no-env-file,
-/// <cli.js>, --no-extensions, -e, <shell>, (-e, <recall>), -e, builtin:mcp, --no-approve, --no-skills, --no-session,
+/// <cli.js>, --no-extensions, -e, <shell>, (-e, <recall>), -e, builtin:mcp, --no-approve, --no-skills, (--no-session,)
 /// --provider, wb-lokal, --model, <modell>, …]`: the options of Bun with those of [`crate::harness::PI_KONFIGSCHUTZ`]
 /// (without `konfig` there is no argv), the options of the gate as under Linux (`crate::gate::pi_optionen`) right after
 /// `cli.js`, then [`PI_WINDOWS_OPTIONEN`], the rest as `harness::argv` builds it. `opencode`: `harness::argv` with the program
 /// of the configuration. `copilot`: the Unix form of `start::copilot_argv` without the option `--additional-mcp-config` and its
 /// file, and without `--allow-tool`: under Windows copilot runs for conversation and planning only, without tools and without
 /// the search tool (`crate::plattform::HINWEIS_COPILOT_WINDOWS`; decision of the orchestrator, 30.11.2026), so it needs no MCP
-/// file; `--disable-builtin-mcps` stays. Every other harness has no form under Windows yet: `None`, the start ends with 69
-/// `lauf.harness_fehlt`. Under Windows there is no session option: the conversations of the harness have no Windows form yet
-/// (decision of the track, 04.12.2026).
+/// file; `--disable-builtin-mcps` stays. Then `--excluded-tools` with [`COPILOT_EINGEBAUTE_WERKZEUGE`]
+/// ([`copilot_ohne_werkzeuge`]; decision of the orchestrator, 16.12.2026): without `--allow-tool` copilot would still ask the
+/// person for a built-in tool and run it without the gate. Every other harness has no form under Windows yet: `None`, the start
+/// ends with 69 `lauf.harness_fehlt`. The session options [`Agent::sitzung`] come last, as under Unix, for `copilot` after the
+/// list, which ends at the session option, since that begins with `--` (decision of the orchestrator, 17.12.2026; alt: "for
+/// `copilot` before `--excluded-tools`, whose list ends the argv"); a first session option without `--` or one that names
+/// `--excluded-tools` gives `None`. `pi` without them gets [`PI_OHNE_GESPRAECH`].
 #[must_use]
 pub fn agent_argv(a: &Agent<'_>) -> Option<Vec<String>> {
     let argv = crate::harness::argv(
@@ -113,7 +234,7 @@ pub fn agent_argv(a: &Agent<'_>) -> Option<Vec<String>> {
         Path::new(""),
         &[],
         a.effort,
-        &[],
+        a.sitzung,
     );
     match a.harness {
         "pi" => {
@@ -135,6 +256,9 @@ pub fn agent_argv(a: &Agent<'_>) -> Option<Vec<String>> {
                 recall.as_deref(),
             ));
             v.extend(PI_WINDOWS_OPTIONEN.map(str::to_owned));
+            if a.sitzung.is_empty() {
+                v.push(PI_OHNE_GESPRAECH.to_owned());
+            }
             v.extend_from_slice(rest);
             Some(v)
         }
@@ -148,7 +272,26 @@ pub fn agent_argv(a: &Agent<'_>) -> Option<Vec<String>> {
             }
             v.remove(i);
             v.remove(i);
-            (!v.iter().any(|x| x == MCP_OPTION || x == "--allow-tool")).then_some(v)
+            if v.iter().any(|x| x == MCP_OPTION || x == "--allow-tool") {
+                return None;
+            }
+            // the session options stay last, as under Unix; the list goes before them (decision of the orchestrator,
+            // 17.12.2026)
+            let k = v.len().checked_sub(a.sitzung.len())?;
+            let sitzung = v.split_off(k);
+            if sitzung.as_slice() != a.sitzung {
+                return None;
+            }
+            // the list ends at the next word with `--`: a session option begins with it and never names the option itself
+            if sitzung.first().is_some_and(|o| !o.starts_with("--")) {
+                return None;
+            }
+            if sitzung.iter().any(|x| x == AUSSCHLUSS_OPTION) {
+                return None;
+            }
+            let mut v = copilot_ohne_werkzeuge(v, &COPILOT_EINGEBAUTE_WERKZEUGE)?;
+            v.extend(sitzung);
+            Some(v)
         }
         _ => None,
     }
@@ -156,6 +299,57 @@ pub fn agent_argv(a: &Agent<'_>) -> Option<Vec<String>> {
 
 /// The option of copilot that names an MCP file of its own; the Windows form leaves it out ([`agent_argv`]).
 pub const MCP_OPTION: &str = "--additional-mcp-config";
+
+/// The option of copilot that takes tools away from the model ([`copilot_ohne_werkzeuge`]).
+pub const AUSSCHLUSS_OPTION: &str = "--excluded-tools";
+
+/// The variable that turns the automatic update of copilot off; under Windows it is `false` in every environment of copilot
+/// ([`umgebung`]; finding 2 (a) of the review of 16.12.2026, decision of the orchestrator, 17.12.2026).
+pub const COPILOT_AKTUALISIERUNG: &str = "COPILOT_AUTO_UPDATE";
+
+/// The built-in tools of copilot 1.0.117 that the Windows form takes away (decision of the orchestrator, 16.12.2026): the
+/// list is meant for the pilot version, whose program the start checks by [`COPILOT_WINDOWS_SHA256`]. That the code that runs
+/// comes from that program rests on `COPILOT_AUTO_UPDATE=false`, the empty folder of versions in the folder of the container and
+/// the new cache of the session (`super::sitzung::copilot_pkg_pruefen`, `super::sitzung::COPILOT_CACHE`); under Windows none of
+/// them is measured (contract `start`, OPEN 84). alt: "the list hangs on exactly this version, the pilot version fixed by
+/// [`COPILOT_WINDOWS_SHA256`]" (finding 2 of the review of 16.12.2026: the sum covers only the program, not the package it
+/// extracts). The names stay the proven ones
+/// until the measurement: the runtime names of table 1 of contract `gate`, section 4.1 (checked against the documentation of the
+/// maker for the pilot version 1.0.116), `apply_patch` from the note below that table, and `lsp` (contract `start`,
+/// "Konfigurationsorte von copilot", measured with 1.0.116). Whether 1.0.117 has more built-in tools is not proven in the
+/// repository; the list holds only these names. alt: "The built-in tools of copilot 1.0.116 that the Windows form takes away",
+/// "Whether 1.0.116 has more built-in tools is not proven in the repository".
+pub const COPILOT_EINGEBAUTE_WERKZEUGE: [&str; 16] = [
+    "view",
+    "glob",
+    "grep",
+    "rg",
+    "create",
+    "edit",
+    "str_replace_editor",
+    "apply_patch",
+    "bash",
+    "powershell",
+    "ask_user",
+    "task",
+    "web_fetch",
+    "web_search",
+    "update_todo",
+    "lsp",
+];
+
+/// The argv `argv` of copilot under Windows with [`AUSSCHLUSS_OPTION`] and every name of `werkzeuge` at its end, so copilot runs
+/// without tools and asks the person for none (A182; the gate has no hook there, contract `gate`, E3). `None` for an empty list
+/// or an argv that names the option already: without the list there is no start (fail closed).
+#[must_use]
+pub fn copilot_ohne_werkzeuge(mut argv: Vec<String>, werkzeuge: &[&str]) -> Option<Vec<String>> {
+    if werkzeuge.is_empty() || argv.iter().any(|x| x == AUSSCHLUSS_OPTION) {
+        return None;
+    }
+    argv.push(AUSSCHLUSS_OPTION.to_owned());
+    argv.extend(werkzeuge.iter().map(|w| (*w).to_owned()));
+    Some(argv)
+}
 
 /// The argv of the starter in the form `geerbt` (contract `dienst`, section 21a point 5, Nachtrag 30.11.2026, point 2):
 /// `<kind> --starter geerbt --einschluss <appcontainer> <ordner> <sitzung> <ports> -- <agent…>`, the ports joined by `,`.
@@ -292,8 +486,18 @@ pub fn umgebung(
             // dem Namen such-mcp")
             v.push(("OPENCODE_DISABLE_PROJECT_CONFIG".to_owned(), "1".to_owned()));
         }
-        // copilot runs only on a cloud route, through the exit: without the exit it has no environment
-        "copilot" if ausgang.is_some() => {}
+        // copilot runs only on a cloud route, through the exit: without the exit it has no environment. As under Unix
+        // (`einschluss::profil`) it gets the placeholder in `COPILOT_GITHUB_TOKEN`, since without a token it holds itself for
+        // not logged in and sends no request; the placeholder is no key, the holder sets the real one. Its automatic update stays
+        // off, so it runs no newer version from a folder of versions (finding 2 (a) of the review of 16.12.2026; decision of the
+        // orchestrator, 17.12.2026; as `profil::copilot_ohne_aktualisierung` under Linux; alt: no variable of its own)
+        "copilot" if ausgang.is_some() => {
+            v.push((
+                "COPILOT_GITHUB_TOKEN".to_owned(),
+                einschluss::COPILOT_PLATZHALTER.to_owned(),
+            ));
+            v.push((COPILOT_AKTUALISIERUNG.to_owned(), "false".to_owned()));
+        }
         _ => return None,
     }
     // the variables of the protection of the configuration, with the folder `konfig` of the session
@@ -429,6 +633,11 @@ pub trait StarterSystem {
     /// output and error are those of this program: the agent talks to the person in the same terminal. `None` for every
     /// error and for an empty `argv`.
     ///
+    /// With `marke` (`pi`) the starter also gets the channel of the mark (addendum "Kanal der Marke",
+    /// `rust/spec/start/marke-kanal.md`, section 5 point 1): the read end of a new pipe that holds exactly the bytes of `marke` and
+    /// whose write end is closed before the start, named by the value of its handle in [`MARKE_VARIABLE`]. The starter then
+    /// inherits this read end and the standard handles and nothing else. The value itself stands in no environment.
+    ///
     /// The starter starts suspended in a job of its own with `KILL_ON_JOB_CLOSE` and without a way out, nested in the job this
     /// program inherited, and goes on only once it is in it (`winsys::im_job_starten`, as the helpers of steps 7a and 7b). Only
     /// this program holds the handle of the job; the agent the starter makes comes into the job too. When this program ends,
@@ -440,6 +649,7 @@ pub trait StarterSystem {
         argv: &[String],
         ordner: &Path,
         umgebung: &[(String, String)],
+        marke: Option<&str>,
     ) -> Option<Self::Starter>;
 
     /// Waits for the end of the starter and gives its exit code. `None` when there is none. The job of the starter closes
@@ -464,7 +674,8 @@ pub const LAUF_ENDE_VERSUCHE: usize = 3;
 
 /// The mark of loading of the shell of `pi` under Windows: the shell lays the file `pfad` with the content `wert` once pi took
 /// its handler (contract `gate`, section 9, version 3 of the shell). `wert` is a one-time value of 32 lower-case hex
-/// characters; it goes to the agent in [`MARKE_VARIABLE`].
+/// characters; it goes to the preloader of the shell through the channel of the mark, whose handle [`MARKE_VARIABLE`] names
+/// ([`StarterSystem::starter_starten`]), and never into an environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Marke {
     /// `<folder of the container>\Temp\wb-gate-<wert>`, in the temp folder of the agent.
@@ -476,7 +687,7 @@ pub struct Marke {
 }
 
 /// The name of the variable that carries the one-time value of [`Marke`] to the shell.
-pub const MARKE_VARIABLE: &str = "WB_GATE_MARKE";
+pub use einschluss::MARKE_VARIABLE;
 
 /// The mark of loading of `pi` and the connection of step 6c, with which the start ends the run without it.
 pub struct Ladeprobe<'a, W> {
@@ -542,7 +753,8 @@ where
         }
         Ende::Fehler(f)
     };
-    let Some(mut starter) = sys.starter_starten(argv, ordner, umgebung) else {
+    let wert = ladeprobe.as_ref().map(|p| p.marke.wert.as_str());
+    let Some(mut starter) = sys.starter_starten(argv, ordner, umgebung, wert) else {
         return (fehler(klient), true);
     };
     if let Some(p) = ladeprobe

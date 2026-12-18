@@ -392,5 +392,17 @@ def main():
     return 1 if fehler else 0
 
 
+def mit_fassung2():
+    """Fassung 1, danach Fassung 2 (fassung-2/pruefen.py, Nachtrag 04.12.2026). Exit: der höhere der beiden Werte."""
+    import importlib.util
+    rc1 = main()
+    if rc1 == 2:
+        return 2
+    spec = importlib.util.spec_from_file_location("einschluss_fassung2", HIER / "fassung-2" / "pruefen.py")
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return max(rc1, modul.main())
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(mit_fassung2())

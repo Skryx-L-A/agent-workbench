@@ -1,68 +1,48 @@
 {
  "exec": "pi",
  "eltern_ist_programm": true,
- "stderr": "",
- "datei_fehlt": "/srv/beispiel/git-spur",
+ "stderr": "lauf.git_hinweis: keine neuen Commits des Agenten",
+ "git_umgebung": [
+  [
+   "GIT_CONFIG_COUNT",
+   "3"
+  ],
+  [
+   "GIT_CONFIG_KEY_0",
+   "core.hooksPath"
+  ],
+  [
+   "GIT_CONFIG_VALUE_0",
+   "/srv/beispiel/ausfuhrtor/hooks"
+  ],
+  [
+   "GIT_CONFIG_KEY_1",
+   "gc.auto"
+  ],
+  [
+   "GIT_CONFIG_VALUE_1",
+   "0"
+  ],
+  [
+   "GIT_CONFIG_KEY_2",
+   "maintenance.auto"
+  ],
+  [
+   "GIT_CONFIG_VALUE_2",
+   "false"
+  ],
+  [
+   "GIT_ALLOW_PROTOCOL",
+   "https:ssh"
+  ]
+ ],
+ "anker": true,
  "bindungen_nach_arbeitsordner": [
   [
    "--ro-bind",
-   "/srv/beispiel/projekt/.git",
-   "/srv/beispiel/projekt/.git"
-  ],
-  [
-   "--bind",
-   "/srv/beispiel/repo.git",
-   "/srv/beispiel/repo.git"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/worktrees",
-   "/srv/beispiel/repo.git/worktrees"
-  ],
-  [
-   "--bind",
-   "/srv/beispiel/repo.git/worktrees/projekt",
-   "/srv/beispiel/repo.git/worktrees/projekt"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/config",
-   "/srv/beispiel/repo.git/config"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/hooks",
-   "/srv/beispiel/repo.git/hooks"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/config.worktree",
-   "/srv/beispiel/repo.git/config.worktree"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/info",
-   "/srv/beispiel/repo.git/info"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/modules",
-   "/srv/beispiel/repo.git/modules"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/worktrees/projekt/config.worktree",
-   "/srv/beispiel/repo.git/worktrees/projekt/config.worktree"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/worktrees/projekt/commondir",
-   "/srv/beispiel/repo.git/worktrees/projekt/commondir"
-  ],
-  [
-   "--ro-bind",
-   "/srv/beispiel/repo.git/worktrees/projekt/gitdir",
-   "/srv/beispiel/repo.git/worktrees/projekt/gitdir"
+   "/srv/beispiel/person/.git/objects",
+   "/srv/beispiel/person/.git/objects"
   ]
- ]
+ ],
+ "datei_fehlt": "/srv/beispiel/git-spur"
 }

@@ -405,9 +405,9 @@ fn starten(
         Ok(v) => v,
         Err(f) => return f,
     };
-    // step 6g, after step 6 (the enclosure is there) and before the first child: the git folder of a linked worktree, only
-    // with the key `ausfuhrtor`
-    let (git, git_hinweis) = match git_einrichten(lage, umgebung) {
+    // step 6g, after step 6 (the enclosure is there) and before the first child: the repository of the agent, only with the key
+    // `ausfuhrtor`; the lock at his record lives as long as this value, so as long as this process
+    let mut git = match git_einrichten(lage, umgebung) {
         Ok(v) => v,
         Err(f) => return f,
     };
@@ -460,7 +460,7 @@ fn starten(
         Ok(b) => b,
         Err(f) => return f,
     };
-    beschreibung.git = git;
+    beschreibung.git = git.as_ref().map(|e| e.ordner.clone());
     beschreibung.anfordern_socket = anfordern.as_ref().map(|(p, _)| p.clone());
     // the watcher starts last: it removes the session folder, which exists and is this run's only from here on
     match wache_starten(lage, &sockel, kinder) {
@@ -471,14 +471,12 @@ fn starten(
     if let Err(f) = pi_vorlauf(lage, platz, &beschreibung) {
         return f;
     }
+    if let Err(f) = git_vor_harness(lage, platz, &beschreibung, git.as_mut()) {
+        return f;
+    }
     // the last step before the hand-over: exactly one line with the excerpt of the argv, or no hand-over (fail closed)
     if let Err(f) = argv_protokollieren(lage, &beschreibung.argv, jetzt_ms()) {
         return f;
-    }
-    // the hint of step 6g (`HEAD` on another branch than the first set-up, no tracking set): one line on standard error, a
-    // hint and no gate like the ones below, so a failed write does not end the start
-    if let Some(z) = git_hinweis {
-        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{z}\n").as_bytes());
     }
     // the hint of the platform for the harness, one line on standard error (plattform::hinweis); a failed write does not
     // end the start, because the hint is no gate (fail open). This file is built for Unix only, so the system here is
@@ -504,7 +502,7 @@ fn starten(
             Err(f) => return f,
         }
     }
-    uebergeben(lage, platz, meldung, &beschreibung, kinder)
+    uebergeben(lage, platz, meldung, &beschreibung, kinder, git.as_mut())
 }
 
 /// The source of the chain of the line `lauf.harness`: the chain of the model path of the session (contract 5, section
@@ -588,8 +586,19 @@ fn uebergeben(
     meldung: &mut Meldung,
     b: &einschluss::Beschreibung,
     kinder: &mut Kinder,
+    mut git: Option<&mut crate::git_ordner::Einrichtung>,
 ) -> Fehler {
     let bekannt = bekannte(kinder);
+    // after the harness: the work of the agent comes to the person; the exit stays the one of the harness
+    let mut danach = |platz: &mut Platz, ende: uebergabe::Ausgang| {
+        if let Some(e) = git.as_deref_mut() {
+            let mut kurz = |ausgabe: Option<&Path>, argv, frist| {
+                git_kurz(lage, platz, b, ausgabe, argv, frist)
+            };
+            let abgelehnt = ende == uebergabe::Ausgang::Code(5);
+            melden(&e.arbeit.nach_harness(&mut kurz, abgelehnt));
+        }
+    };
     #[cfg(not(feature = "pruefbau"))]
     let fehler = uebergabe::starter_halten(
         &lage.konfig.programme.kind,
@@ -598,15 +607,17 @@ fn uebergeben(
         meldung,
         b,
         &bekannt,
+        &mut danach,
     );
     #[cfg(feature = "pruefbau")]
     let fehler = uebergabe::bwrap_halten(
         &lage.konfig.programme.kind,
-        lage.konfig.bwrap.as_deref(),
+        (lage.konfig.bwrap.as_deref(), lage.konfig.zelle.as_deref()),
         platz,
         meldung,
         b,
         &bekannt,
+        &mut danach,
     );
     fehler
 }
@@ -637,12 +648,17 @@ fn einschluss_pruefen(
     if uebergabe::fremde_deskriptoren().is_none_or(|f| f.iter().any(|n| !eigene.contains(n))) {
         return Err(Fehler::EinschlussFehlt);
     }
-    if route.art() == Routenart::Cloud && lage.start.harness() == einschluss::HARNESS_COPILOT {
+    if route.art() == Routenart::Cloud && mit_cloud_ausgang(lage.start.harness()) {
         return einschluss::Verteilung::vom_host()
             .map(Some)
             .map_err(|_| Fehler::EinschlussFehlt);
     }
     Ok(None)
+}
+
+/// Whether the enclosure gives `harness` the cloud exit (the forwarder and the bundle of the session).
+fn mit_cloud_ausgang(harness: &str) -> bool {
+    [einschluss::HARNESS_COPILOT, einschluss::HARNESS_CLAUDE].contains(&harness)
 }
 
 /// The program of step 6: the starter, in the test build `bwrap` (of the configuration, if it names one).
@@ -661,20 +677,87 @@ fn ausfuehrbar(pfad: &Path) -> bool {
     std::fs::metadata(pfad).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-/// Step 6g ([`crate::git_ordner::einrichten`]): the git folder for the description and the hint line of the step, both `None`
-/// without the key `ausfuhrtor`.
+/// Step 6g ([`crate::git_ordner::einrichten`]): the git part for the description, the lock at the record of the agent and what the
+/// steps around the harness need; `None` without the key `ausfuhrtor`.
 fn git_einrichten(
     lage: &Lage,
     umgebung: &Umgebung,
-) -> Result<(Option<einschluss::GitOrdner>, Option<String>), Fehler> {
-    let e = crate::git_ordner::einrichten(
+) -> Result<Option<crate::git_ordner::Einrichtung>, Fehler> {
+    let harness: Vec<&Path> = lage.konfig.harness.values().map(PathBuf::as_path).collect();
+    crate::git_ordner::einrichten(
         lage.konfig.ausfuhrtor.as_ref(),
+        lage.start.git(),
         &umgebung.namen,
         &lage.ordner,
-        &lage.konfig.programme.kind,
-    )?;
-    Ok(e.map_or((None, None), |e| (Some(e.ordner), e.hinweis)))
+        &crate::git_ordner::Orte {
+            heim: &lage.konfig.heim,
+            zustand: &lage.konfig.zustand,
+            kind: &lage.konfig.programme.kind,
+            harness: &harness,
+            grenzen: crate::git_holen::Grenzen::eigene(),
+            container: None,
+        },
+    )
 }
+
+/// The repository of the agent right before the hand-over ([`crate::git_ordner::Arbeit::vor_harness`]): from the second start on
+/// whole and without a gitlink, and the work of a session that ended hard comes to the person first.
+fn git_vor_harness(
+    lage: &Lage,
+    platz: &mut Platz,
+    b: &einschluss::Beschreibung,
+    git: Option<&mut crate::git_ordner::Einrichtung>,
+) -> Result<(), Fehler> {
+    let Some(e) = git else {
+        return Ok(());
+    };
+    let mut kurz =
+        |ausgabe: Option<&Path>, argv, frist| git_kurz(lage, platz, b, ausgabe, argv, frist);
+    melden(&e.arbeit.vor_harness(&mut kurz)?);
+    Ok(())
+}
+
+/// Lines on standard error beside the one of a fault; a closed standard error changes nothing.
+fn melden(text: &str) {
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), text.as_bytes());
+}
+
+/// One run of [`crate::git_holen`] in a short enclosure: the description of the start with the argv and the folder for the bundle,
+/// with a state folder of its own (new and empty, removed afterwards) and without the conversation and the sockets of the worker
+/// request and of the gate.
+fn git_kurz(
+    lage: &Lage,
+    platz: &mut Platz,
+    b: &einschluss::Beschreibung,
+    ausgabe: Option<&Path>,
+    argv: Vec<String>,
+    frist: std::time::Duration,
+) -> uebergabe::KurzEnde {
+    let mut v = b.clone();
+    v.argv = argv;
+    v.anfordern_socket = None;
+    v.gate_socket = None;
+    if let Some(g) = &mut v.git {
+        g.ausgabe = ausgabe.map(Path::to_path_buf);
+    }
+    let zustand = lage
+        .konfig
+        .sitzungen
+        .join(lage.start.sitzung())
+        .join(GIT_ZUSTAND);
+    dateien::ordner_neu(&zustand).ok()?;
+    v.zustand.host.clone_from(&zustand);
+    v.zustand.gespraech = None;
+    v.zustand.fortsetzen = false;
+    let ende = kurz_fahren(lage, platz, &v, None, frist)
+        .unwrap_or_else(|_| Some((None, crate::git_holen::STARTER_ABBRUCH.to_vec())));
+    // by name and through descriptors, never through a link, like the session folder
+    let _ = dateien::ordner_entfernen(&zustand);
+    ende
+}
+
+/// The state folder of a short enclosure for git in the session folder.
+const GIT_ZUSTAND: &str = "git-zustand";
 
 /// Step 6a (only for the harness `copilot`): the complete package folder of the harness in the cache folder of the user,
 /// extracted in the small enclosure when it is missing or incomplete (see [`crate::paket`]). `None` for every other
@@ -891,11 +974,10 @@ fn modellweg_starten(
             ]);
             // the cost options (contract 8, section 8a): only this mode takes them; the price of the route and the model from the
             // level `firma` (`regelebenen::kosten::preis`), none without a company default or on an error of the level
-            let preis = lage.firma.as_ref().and_then(|stand| {
-                crate::kostenoptionen::preis_der_firma(stand, lage.start.route(), modell)
-            });
-            a.extend(crate::kostenoptionen::optionen(
-                preis.as_ref(),
+            a.extend(crate::kostenoptionen::optionen_der_firma(
+                lage.firma.as_ref(),
+                lage.start.route(),
+                modell,
                 lage.start.projekt(),
             ));
             (a, None)
@@ -990,7 +1072,7 @@ fn cloud_vorbereiten_linux(
     spuren
         .schreiben(&ca_zertifikat, &ca.zertifikat)
         .map_err(fehlt)?;
-    let cloud = if lage.start.harness() == einschluss::HARNESS_COPILOT {
+    let cloud = if mit_cloud_ausgang(lage.start.harness()) {
         let verteilung = einschluss::Verteilung::vom_host().map_err(|_| Fehler::EinschlussFehlt)?;
         let ort = verteilung
             .bundle_orte()
@@ -1203,6 +1285,11 @@ fn beschreibung_bauen(
     let (zustand, gespraech_ordner, sitzungsoption) =
         gespraech_bereitstellen(lage, &sitzung, &mut kinder.umbenannt)?;
     let argv = harness_argv(lage, programm, &sitzungsoption);
+    // pi starts only untrusted and without other extensions: the MCP file of the working folder holds `!` values the
+    // cell can write (review 14.12.2026, M2, fail closed)
+    if let Some(wort) = harness::pi_argv_ungeprueft(lage.start.harness(), &argv) {
+        return Err(Fehler::HarnessFormUngemessen(wort));
+    }
     Ok(einschluss::Beschreibung {
         harness: harness_name.to_owned(),
         arbeitsordner: lage.ordner.clone(),
@@ -1236,6 +1323,16 @@ fn beschreibung_bauen(
         // step 6g sets it after this step
         git: None,
         system,
+        // the tool cell (contract 1, "Werkzeug-Zelle"): the package root of every harness of the configuration
+        // a package form whose root is not measured ends the start (OPEN Z-W1, fail closed)
+        zelle_verboten: harness::zelle_verboten_echt(
+            k.harness.iter().map(|(n, p)| (n.as_str(), p.as_path())),
+            &[Path::new("/usr"), lage.ordner.as_path()]
+                .into_iter()
+                .chain(k.programmordner.iter().map(PathBuf::as_path))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(Fehler::HarnessFormUngemessen)?,
     })
 }
 
@@ -1251,6 +1348,10 @@ fn harness_argv(lage: &Lage, programm: &Path, sitzungsoption: &[String]) -> Vec<
         start::effort(&lage.start, &lage.einst),
         sitzungsoption,
     );
+    // the adviser after stage 15b, which only `claude` passes (contract `modellwahl`, section 10)
+    if let Some(berater) = lage.start.berater() {
+        argv.extend(["--advisor".to_owned(), berater.to_owned()]);
+    }
     // only `pi` takes the options of the gate; the check reads the recall shell for it alone
     let recall = harness_name == einschluss::HARNESS_PI && pi_recall_bereit(&lage.konfig.gate);
     crate::gate::argv_ergaenzen(&mut argv, harness_name, &lage.konfig.gate, recall);
@@ -1296,12 +1397,15 @@ fn pi_recall_bereit(gate: &crate::gate::Gate) -> bool {
     })
 }
 
-/// Step 8, the gate (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): `true` when the harness needs no
-/// gate (`claude`), or when the gate program and the file of the harness are files after [`crate::gate::datei_gut`]
+/// Step 8, the gate (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): `true` when the gate program (for
+/// `claude`, whose managed settings name it) or the gate program and the file of the harness are files after [`crate::gate::datei_gut`]
 /// (checked with `lstat`, no link); for `pi` also the sha256 of its shell is [`crate::gate::Gate::pi_sha256`], and its
 /// preloader ([`crate::gate::Gate::pi_vorlader`]) is such a file with [`crate::gate::PI_VORLADER_SHA256`]. A missing
 /// gate ends the start as `lauf.harness_fehlt` (A165).
 fn gate_bereit(gate: &crate::gate::Gate, harness: &str) -> bool {
+    if harness == einschluss::HARNESS_CLAUDE {
+        return datei_ohne_verweis_gut(&gate.programm, true);
+    }
     gate.datei(harness).is_none_or(|datei| {
         datei_ohne_verweis_gut(&gate.programm, true) && datei_ohne_verweis_gut(datei, false)
     }) && (harness != einschluss::HARNESS_PI
@@ -1321,8 +1425,8 @@ fn datei_ohne_verweis_gut(pfad: &Path, programm: bool) -> bool {
     })
 }
 
-/// Step 8, the program of the search tool (contract 1, "Programm der Wissenssuche in Schritt 8"): for `pi`, `opencode`
-/// and `copilot` the program `programme.such_mcp` of the configuration must be a program after the rule of the gate
+/// Step 8, the program of the search tool (contract 1, "Programm der Wissenssuche in Schritt 8"): for `pi`, `opencode`,
+/// `copilot` and `claude` the program `programme.such_mcp` of the configuration must be a program after the rule of the gate
 /// program ([`datei_ohne_verweis_gut`]: `lstat`, regular file, no link, executable for its owner). `true` for every other
 /// harness. A missing program ends the start as `lauf.harness_fehlt` before anything is handed over.
 fn such_mcp_bereit(such_mcp: &Path, harness: &str) -> bool {
@@ -1330,6 +1434,7 @@ fn such_mcp_bereit(such_mcp: &Path, harness: &str) -> bool {
         einschluss::HARNESS_PI,
         einschluss::HARNESS_OPENCODE,
         einschluss::HARNESS_COPILOT,
+        einschluss::HARNESS_CLAUDE,
     ]
     .contains(&harness)
         || datei_ohne_verweis_gut(such_mcp, true)
@@ -1453,23 +1558,26 @@ fn pi_vorlauf(lage: &Lage, platz: &mut Platz, b: &einschluss::Beschreibung) -> R
     v.zustand.host.clone_from(&zustand);
     v.zustand.gespraech = None;
     v.zustand.fortsetzen = false;
-    let ergebnis = vorlauf_fahren(lage, platz, &v, &wert);
+    let ergebnis = kurz_fahren(lage, platz, &v, Some(&wert), crate::gate::VORLAUF_FRIST)
+        .and_then(|ende| vorlauf_ende(ende, &wert));
     // by name and through descriptors, never through a link, like the session folder
     let _ = dateien::ordner_entfernen(&zustand);
     ergebnis
 }
 
-/// The pre-run itself: the delivered build through the starter, the test build through `bwrap` after the checks of
-/// the starter; its end judged by [`vorlauf_ende`].
+/// A short enclosure with the description `v`: the delivered build through the starter, the test build through `bwrap` after the
+/// checks of the starter. `wert` is the value of the channel of the mark, if the run has one. Its end ([`uebergabe::vorlauf`]).
 ///
 /// # Errors
-/// The fault of a check of the test build (`lauf.ordner_fehlt`, `lauf.einschluss_fehlt`), or that of [`vorlauf_ende`].
-fn vorlauf_fahren(
+/// The fault of a check of the test build (`lauf.ordner_fehlt`, `lauf.einschluss_fehlt`).
+#[cfg_attr(not(feature = "pruefbau"), allow(clippy::unnecessary_wraps))]
+fn kurz_fahren(
     lage: &Lage,
     platz: &mut Platz,
     v: &einschluss::Beschreibung,
-    wert: &str,
-) -> Result<(), Fehler> {
+    wert: Option<&str>,
+    frist: std::time::Duration,
+) -> Result<uebergabe::KurzEnde, Fehler> {
     #[cfg(not(feature = "pruefbau"))]
     let ende = {
         let _ = lage;
@@ -1478,7 +1586,7 @@ fn vorlauf_fahren(
             Some(einschluss::beschreibung_schreiben(v).as_bytes()),
             wert,
             einschluss::starter::start_befehl(Path::new(einschluss::starter::STARTER_PFAD)),
-            crate::gate::VORLAUF_FRIST,
+            frist,
         )
     };
     // the test build checks like the starter, which checks every call (`uebergabe::bwrap_halten`)
@@ -1487,6 +1595,9 @@ fn vorlauf_fahren(
         let mut profil = einschluss::Profil::bauen(v).map_err(|_| Fehler::EinschlussFehlt)?;
         if let Some(bwrap) = lage.konfig.bwrap.as_deref() {
             profil = profil.mit_bwrap(bwrap.to_path_buf());
+        }
+        if let Some(zelle) = lage.konfig.zelle.as_deref() {
+            profil = profil.mit_zelle(zelle);
         }
         // the reserved places of the data files go free before the check: its test run lays the data files on the
         // same numbers (`einschluss::Profil::vorpruefen`), and so does the pre-run below
@@ -1498,29 +1609,22 @@ fn vorlauf_fahren(
         }
         // the data files on their descriptors, as the starter lays them, until the pre-run has ended
         let _daten = profil.daten_legen().map_err(|_| Fehler::EinschlussFehlt)?;
-        uebergabe::vorlauf(
-            platz,
-            None,
-            wert,
-            profil.befehl(),
-            crate::gate::VORLAUF_FRIST,
-        )
+        uebergabe::vorlauf(platz, None, wert, profil.befehl(), frist)
     };
-    vorlauf_ende(ende, wert)
+    Ok(ende)
 }
 
 /// The fault of the end of the pre-run of `pi`: none after [`crate::gate::vorlauf_gut`]; `lauf.einschluss_fehlt` when
 /// the starter refused with its own line, as the start itself would end; `lauf.harness_fehlt` for every other end.
-fn vorlauf_ende(ende: Option<(Option<i32>, Vec<u8>)>, wert: &str) -> Result<(), Fehler> {
+fn vorlauf_ende(ende: uebergabe::KurzEnde, wert: &str) -> Result<(), Fehler> {
     match ende {
         Some((rc, fehler)) if crate::gate::vorlauf_gut(rc, &fehler, wert) => Ok(()),
-        Some((_, fehler)) if fehler.starts_with(STARTER_ABBRUCH) => Err(Fehler::EinschlussFehlt),
+        Some((_, fehler)) if fehler.starts_with(crate::git_holen::STARTER_ABBRUCH) => {
+            Err(Fehler::EinschlussFehlt)
+        }
         _ => Err(Fehler::HarnessFehlt),
     }
 }
-
-/// The start of the line with which the starter refuses (`einschluss::starter`, the code `lauf.einschluss_fehlt`).
-const STARTER_ABBRUCH: &[u8] = b"lauf.einschluss_fehlt:";
 
 /// Step 8, the data files of the gate: for `copilot` the policy of the installation at
 /// [`einschluss::COPILOT_POLICY_ZIEL`], with the report channel of the gate (`Lage::gate_kanal`) instead the policy
@@ -1528,7 +1632,8 @@ const STARTER_ABBRUCH: &[u8] = b"lauf.einschluss_fehlt:";
 /// (0600, [`crate::gate::COPILOT_POLICY_KANAL_NAME`]; contract 1, "Meldekanal des Gate", point 3); for `opencode` the system configuration with the shell as plugin
 /// ([`crate::gate::Gate::opencode_konfig`]), written into the folder of the configuration files of the session (0600),
 /// at [`einschluss::OPENCODE_KONFIG_ZIEL`], and the lock file [`einschluss::OPENCODE_SPERRE`] in `dateien`, so opencode
-/// does not wait for npm. No data file for any other harness.
+/// does not wait for npm; for `claude` its managed settings with the hook of the gate ([`harness::claude_verwaltet`]), written
+/// the same way ([`CLAUDE_VERWALTET_NAME`]), at [`einschluss::CLAUDE_VERWALTET_ZIEL`]. No data file for any other harness.
 fn gate_einrichten(
     lage: &Lage,
     konfig_ordner: &Path,
@@ -1567,9 +1672,22 @@ fn gate_einrichten(
                 ziel: PathBuf::from(einschluss::OPENCODE_KONFIG_ZIEL),
             }])
         }
+        einschluss::HARNESS_CLAUDE => {
+            let quelle = konfig_ordner.join(CLAUDE_VERWALTET_NAME);
+            let such_mcp = &lage.konfig.programme.such_mcp;
+            let inhalt = harness::claude_verwaltet(such_mcp, &gate.programm);
+            dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(|_| Fehler::Intern)?;
+            Ok(vec![einschluss::Daten {
+                quelle,
+                ziel: PathBuf::from(einschluss::CLAUDE_VERWALTET_ZIEL),
+            }])
+        }
         _ => Ok(Vec::new()),
     }
 }
+
+/// The name of the managed settings of `claude` in the folder of the configuration files of the session.
+pub const CLAUDE_VERWALTET_NAME: &str = "claude-managed-settings.json";
 
 /// The name of the system configuration of `opencode` in the folder of the configuration files of the session; never
 /// the name of its own configuration file (`opencode.json`).

@@ -1,6 +1,5 @@
-//! Tests of the binds of the common git folder (contract 1, "Git-Ordner eines verknüpften Worktrees"): the exact run of
-//! words after the working folder, the checks of form and place, and the check of the text with a list that lacks or
-//! spoils one bind at a time.
+//! Tests of the git part (contract 1, "Eigener Git-Ordner des Agenten"): the one bind after the working folder, the checks of
+//! form and place, the check of the text with a list that lacks or spoils the bind, and the variables.
 
 use super::*;
 use crate::beschreibung::{Datei, System, Umgebung, Zustand};
@@ -8,8 +7,10 @@ use crate::profil::Profil;
 
 const ARBEIT: &str = "/srv/arbeit/p";
 const GIT: &str = "/srv/repo/.git";
-/// The words of the run: twelve binds of three words.
-const N: usize = 36;
+const HOOKS: &str = "/opt/werkbank/hooks";
+const OBJEKTE_PFAD: &str = "/srv/repo/.git/objects";
+/// The words of the bind.
+const N: usize = 3;
 
 fn muster() -> Beschreibung {
     Beschreibung {
@@ -43,38 +44,31 @@ fn muster() -> Beschreibung {
         argv: vec!["/usr/lib/werkbank/claude".to_owned()],
         marke_vorlader: None,
         git: Some(GitOrdner {
-            ordner: PathBuf::from(GIT),
-            name: "p".to_owned(),
+            objekte: Some(PathBuf::from(OBJEKTE_PFAD)),
+            hookordner: PathBuf::from(HOOKS),
+            ausgabe: None,
         }),
         system: System::usr_merge(1000),
+        zelle_verboten: Vec::new(),
     }
 }
 
-fn mit_git(ordner: &str, name: &str) -> Beschreibung {
+/// The description with the git folder `git` of the person.
+fn mit_git(git: &str) -> Beschreibung {
+    mit_objekten(Some(&format!("{git}/objects")))
+}
+
+fn mit_objekten(objekte: Option<&str>) -> Beschreibung {
     let mut b = muster();
-    b.git = Some(GitOrdner {
-        ordner: PathBuf::from(ordner),
-        name: name.to_owned(),
-    });
+    b.git.as_mut().expect("git").objekte = objekte.map(PathBuf::from);
     b
 }
 
-/// The run of words the contract names, in its order.
+/// The words the contract names.
 fn erwartet_teil() -> Vec<String> {
-    let text = "\
-        --ro-bind /srv/arbeit/p/.git /srv/arbeit/p/.git \
-        --bind /srv/repo/.git /srv/repo/.git \
-        --ro-bind /srv/repo/.git/worktrees /srv/repo/.git/worktrees \
-        --bind /srv/repo/.git/worktrees/p /srv/repo/.git/worktrees/p \
-        --ro-bind /srv/repo/.git/config /srv/repo/.git/config \
-        --ro-bind /srv/repo/.git/hooks /srv/repo/.git/hooks \
-        --ro-bind /srv/repo/.git/config.worktree /srv/repo/.git/config.worktree \
-        --ro-bind /srv/repo/.git/info /srv/repo/.git/info \
-        --ro-bind /srv/repo/.git/modules /srv/repo/.git/modules \
-        --ro-bind /srv/repo/.git/worktrees/p/config.worktree /srv/repo/.git/worktrees/p/config.worktree \
-        --ro-bind /srv/repo/.git/worktrees/p/commondir /srv/repo/.git/worktrees/p/commondir \
-        --ro-bind /srv/repo/.git/worktrees/p/gitdir /srv/repo/.git/worktrees/p/gitdir";
-    text.split_whitespace().map(str::to_owned).collect()
+    ["--ro-bind", OBJEKTE_PFAD, OBJEKTE_PFAD]
+        .map(str::to_owned)
+        .to_vec()
 }
 
 fn kopf(b: &Beschreibung) -> Vec<String> {
@@ -89,15 +83,63 @@ fn stelle(kopf: &[String]) -> usize {
         .expect("the run of the git folder")
 }
 
+/// The places for "Lauf starten" are the working folder and exactly the sources of all binds of the run, in its order; each
+/// bind shows its source at the same path, so a place on the host is the place inside.
+#[test]
+fn the_places_of_git_are_the_working_folder_and_every_bind_of_the_run() {
+    let b = muster();
+    let g = b.git.as_ref().expect("git folder");
+    let woerter = teil(g);
+    assert_eq!(woerter, erwartet_teil());
+    let mut soll = vec![PathBuf::from(ARBEIT)];
+    for (i, w) in woerter.iter().enumerate() {
+        if w.starts_with("--") {
+            assert!(matches!(w.as_str(), "--bind" | "--ro-bind"), "{w}");
+            assert_eq!(woerter[i + 1], woerter[i + 2]);
+            soll.push(PathBuf::from(&woerter[i + 1]));
+        }
+    }
+    assert_eq!(soll, [PathBuf::from(ARBEIT), PathBuf::from(OBJEKTE_PFAD)]);
+    assert_eq!(git_orte(&b.arbeitsordner, g), soll);
+    // a full copy binds nothing of the person: the working folder alone
+    let kopie = mit_objekten(None);
+    let g = kopie.git.as_ref().expect("git part");
+    assert_eq!(git_orte(&kopie.arbeitsordner, g), [PathBuf::from(ARBEIT)]);
+}
+
+/// The git folder and the tool cell in one description: the run of the git folder stands after the working folder, the part
+/// of the cell right before the read-only end, and the text form carries both fields.
+#[test]
+fn the_git_folder_and_the_tool_cell_stand_in_one_profile() {
+    let mut b = muster();
+    b.zelle_verboten = vec![PathBuf::from("/usr/lib/node_modules/opencode-ai")];
+    let k = kopf(&b);
+    let s = stelle(&k);
+    assert_eq!(k[s - 3..s], ["--bind", ARBEIT, ARBEIT]);
+    let zelle = crate::profil_zelle::teil_fuer(&b);
+    let z = k
+        .windows(zelle.len())
+        .position(|w| w == zelle.as_slice())
+        .expect("the part of the cell");
+    assert!(s + N <= z);
+    let ende = z + zelle.len();
+    assert_eq!(k[ende..ende + 2], ["--remount-ro", "/dev"]);
+    let text = crate::eingabe::beschreibung_schreiben(&b);
+    assert_eq!(
+        crate::eingabe::beschreibung_lesen(text.as_bytes(), b.system.clone()),
+        Some(b)
+    );
+}
+
 fn fehlt() -> Result<(), Fehler> {
     Err(Fehler::Verboten(
-        "profile lacks the read-only binding of the git folder",
+        "profile lacks the read-only binding of the objects of the person",
     ))
 }
 
 fn wort_fremd() -> Result<(), Fehler> {
     Err(Fehler::Verboten(
-        "a word outside the binding of the git folder names a path in it",
+        "a word outside the binding of the objects names a path in the git folder of the person",
     ))
 }
 
@@ -114,8 +156,9 @@ fn lage_ueberlappt() -> Result<Profil, Fehler> {
 }
 
 #[test]
-fn a_linked_worktree_gets_its_git_folder_with_the_configuration_read_only() {
-    let k = kopf(&muster());
+fn the_repository_of_the_agent_gets_only_the_objects_of_the_person_read_only() {
+    let b = muster();
+    let k = kopf(&b);
     let s = stelle(&k);
     // right after the bind of the working folder, before the sockets
     assert_eq!(k[s - 3..s], ["--bind", ARBEIT, ARBEIT]);
@@ -127,150 +170,76 @@ fn a_linked_worktree_gets_its_git_folder_with_the_configuration_read_only() {
             "/run/brain/such.sock"
         ]
     );
-    assert_eq!(
-        teil(Path::new(ARBEIT), muster().git.as_ref().expect("git")),
-        erwartet_teil()
-    );
-    // without a git folder the list has none of it
+    assert_eq!(teil(b.git.as_ref().expect("git")), erwartet_teil());
+    // no other word names a place of the repository of the person or the git folder of the agent
+    let orte: Vec<&String> = k
+        .iter()
+        .filter(|w| w.contains("/srv/repo") || w.contains("/.git"))
+        .collect();
+    assert_eq!(orte, [OBJEKTE_PFAD, OBJEKTE_PFAD]);
+    // a full copy and a run without a git part have no bind at all; the variables stay with the copy
+    let kopie = mit_objekten(None);
+    assert_eq!(teil(kopie.git.as_ref().expect("git")), Vec::<String>::new());
     let mut ohne = muster();
     ohne.git = None;
-    let k = kopf(&ohne);
-    assert!(!k.iter().any(|w| w.contains("/srv/repo")));
-    assert!(!k.iter().any(|w| w.ends_with("/.git")));
-}
-
-#[test]
-fn the_dot_git_file_commondir_and_gitdir_are_read_only() {
-    let k = kopf(&muster());
-    for ort in [
-        "/srv/arbeit/p/.git",
-        "/srv/repo/.git/worktrees/p/commondir",
-        "/srv/repo/.git/worktrees/p/gitdir",
-        "/srv/repo/.git/worktrees/p/config.worktree",
-        "/srv/repo/.git/config",
-    ] {
-        let i = k
-            .windows(3)
-            .position(|w| w[1] == ort && w[2] == ort)
-            .expect(ort);
-        assert_eq!(k[i], "--ro-bind", "{ort}");
+    for (b, variablen) in [(&kopie, true), (&ohne, false)] {
+        let k = kopf(b);
+        assert!(!k.iter().any(|w| w.contains("/srv/repo")));
+        assert_eq!(k.iter().any(|w| w == "GIT_CONFIG_COUNT"), variablen);
     }
 }
 
+/// `g-profil-bindung`: the bind missing, writable, twice or at another place, and a word with a path of the person elsewhere.
 #[test]
-fn worktrees_is_read_only_and_the_admin_folder_is_its_own_mount() {
-    let k = kopf(&muster());
-    let alle = k
-        .windows(3)
-        .position(|w| {
-            w == [
-                "--ro-bind",
-                "/srv/repo/.git/worktrees",
-                "/srv/repo/.git/worktrees",
-            ]
-        })
-        .expect("worktrees read-only");
-    let eigen = k
-        .windows(3)
-        .position(|w| {
-            w == [
-                "--bind",
-                "/srv/repo/.git/worktrees/p",
-                "/srv/repo/.git/worktrees/p",
-            ]
-        })
-        .expect("own admin folder");
-    let git = k
-        .windows(3)
-        .position(|w| w == ["--bind", GIT, GIT])
-        .expect("git folder");
-    assert!(git < alle && alle < eigen);
-    assert_eq!(
-        verwaltung(muster().git.as_ref().expect("git")),
-        Path::new("/srv/repo/.git/worktrees/p")
-    );
-}
-
-#[test]
-fn the_hooks_and_the_configuration_of_the_main_worktree_are_read_only() {
-    let k = kopf(&muster());
-    assert_eq!(erwartet_teil().len(), N);
-    for ort in [
-        "/srv/repo/.git/hooks",
-        "/srv/repo/.git/config.worktree",
-        "/srv/repo/.git/info",
-        "/srv/repo/.git/modules",
-    ] {
-        assert!(k.windows(3).any(|w| w == ["--ro-bind", ort, ort]), "{ort}");
-        assert!(!k.windows(3).any(|w| w == ["--bind", ort, ort]), "{ort}");
-    }
-}
-
-#[test]
-fn the_check_of_the_text_wants_each_git_binding_after_the_working_folder() {
+fn the_check_of_the_text_wants_the_bind_once_right_after_the_working_folder() {
     let b = muster();
     let k = kopf(&b);
     let s = stelle(&k);
     assert_eq!(text_pruefen(&k, &b), Ok(()));
-    // each bind of the run missing, one at a time
-    for i in 0..N / 3 {
-        let mut ohne = k.clone();
-        ohne.drain(s + 3 * i..s + 3 * i + 3);
-        assert_eq!(text_pruefen(&ohne, &b), fehlt(), "bind {i}");
-    }
-    // a read-only bind made writable
+    let mut ohne = k.clone();
+    ohne.drain(s..s + N);
+    assert_eq!(text_pruefen(&ohne, &b), fehlt());
     let mut schreibbar = k.clone();
-    schreibbar[s + 12] = "--bind".to_owned();
+    schreibbar[s] = "--bind".to_owned();
     assert_eq!(text_pruefen(&schreibbar, &b), fehlt());
-    // two binds swapped
-    let mut getauscht = k.clone();
-    let zweite: Vec<String> = getauscht.drain(s + 3..s + 6).collect();
-    getauscht.splice(s..s, zweite);
-    assert_eq!(text_pruefen(&getauscht, &b), fehlt());
-    // the run twice
-    let mut doppelt = k.clone();
-    let lauf: Vec<String> = k[s - 3..s + N].to_vec();
-    doppelt.splice(s + N..s + N, lauf);
-    assert_eq!(text_pruefen(&doppelt, &b), fehlt());
+    // the bind twice, also with the bind of the working folder before it
+    for von in [s, s - 3] {
+        let mut doppelt = k.clone();
+        let lauf: Vec<String> = k[von..s + N].to_vec();
+        doppelt.splice(s + N..s + N, lauf);
+        assert_eq!(text_pruefen(&doppelt, &b), fehlt());
+    }
     // not right after the bind of the working folder
     let mut spaeter = k.clone();
     spaeter.splice(s..s, ["--dir".to_owned(), "/srv/x".to_owned()]);
     assert_eq!(text_pruefen(&spaeter, &b), fehlt());
-    let mut vorn = k.clone();
-    let lauf: Vec<String> = vorn.drain(s - 3..s + N).collect();
-    vorn.splice(0..0, lauf[3..].iter().cloned());
+    let mut vorn = ohne.clone();
+    vorn.splice(0..0, erwartet_teil());
     assert_eq!(text_pruefen(&vorn, &b), fehlt());
-    // a later mount in the git folder, or a word with a path in it before the run
+    // a word with another path of the git folder of the person, after the bind and before it
     for neu in [
-        ["--tmpfs", "/srv/repo/.git/worktrees"],
+        ["--tmpfs", "/srv/repo/.git/objects/info"],
         ["--setenv", "/srv/repo/.git/hooks"],
+        ["--dir", GIT],
     ] {
-        let mut danach = k.clone();
-        danach.splice(s + N..s + N, neu.map(str::to_owned));
-        assert_eq!(text_pruefen(&danach, &b), wort_fremd(), "{neu:?}");
-        let mut davor = k.clone();
-        davor.splice(s - 3..s - 3, neu.map(str::to_owned));
-        assert_eq!(text_pruefen(&davor, &b), wort_fremd(), "{neu:?}");
-        let mut ganz_vorn = k.clone();
-        ganz_vorn.splice(0..0, neu.map(str::to_owned));
-        assert_eq!(text_pruefen(&ganz_vorn, &b), wort_fremd(), "{neu:?}");
+        for stelle in [s + N, s - 3, 0] {
+            let mut fremd = k.clone();
+            fremd.splice(stelle..stelle, neu.map(str::to_owned));
+            assert_eq!(text_pruefen(&fremd, &b), wort_fremd(), "{neu:?} {stelle}");
+        }
     }
-    let mut datei = k.clone();
-    datei.splice(
-        0..0,
-        ["--ro-bind", "/dev/null", "/srv/arbeit/p/.git"].map(str::to_owned),
-    );
-    assert_eq!(text_pruefen(&datei, &b), wort_fremd());
-    // a description without a git folder checks nothing
-    let mut ohne = b.clone();
-    ohne.git = None;
-    assert_eq!(
-        text_pruefen(&["--tmpfs".to_owned(), GIT.to_owned()], &ohne),
-        Ok(())
-    );
-    // the run right after the bind of the working folder at the start of a list: nothing else to refuse
+    // a description without the objects checks nothing
+    let mut ohne_feld = b.clone();
+    ohne_feld.git = None;
+    for b in [ohne_feld, mit_objekten(None)] {
+        assert_eq!(
+            text_pruefen(&["--tmpfs".to_owned(), GIT.to_owned()], &b),
+            Ok(())
+        );
+    }
+    // the bind right after the one of the working folder at the start of a list: nothing else to refuse; the bind alone is
+    // not enough
     assert_eq!(text_pruefen(&k[s - 3..s + N], &b), Ok(()));
-    // the run alone, at the start of a list
     assert_eq!(text_pruefen(&k[s..s + N], &b), fehlt());
 }
 
@@ -279,34 +248,22 @@ fn the_check_of_the_text_refuses_a_mount_over_or_above_the_git_folder() {
     let b = muster();
     let k = kopf(&b);
     let s = stelle(&k);
-    // a later mount above the git folder or above the file .git covers it
+    // a later mount above the objects covers them
     for (option, ort) in [
         ("--tmpfs", "/srv/repo"),
         ("--tmpfs", "/srv"),
         ("--dir", "/srv/repo"),
-        ("--tmpfs", ARBEIT),
     ] {
         let mut bedeckt = k.clone();
         bedeckt.splice(s + N..s + N, [option.to_owned(), ort.to_owned()]);
         assert_eq!(
             text_pruefen(&bedeckt, &b),
             Err(Fehler::Verboten(
-                "a mount after the binding of the git folder covers it"
+                "a mount after the binding of the objects covers them"
             )),
             "{option} {ort}"
         );
     }
-    let mut ueber_arbeit = k.clone();
-    ueber_arbeit.splice(
-        s + N..s + N,
-        ["--bind", "/srv/x", ARBEIT].map(str::to_owned),
-    );
-    assert_eq!(
-        text_pruefen(&ueber_arbeit, &b),
-        Err(Fehler::Verboten(
-            "a mount after the binding of the git folder covers it"
-        ))
-    );
     // a mount after the run beside the git folder covers nothing
     let mut daneben = k.clone();
     daneben.splice(s + N..s + N, ["--tmpfs", "/srv/anderes"].map(str::to_owned));
@@ -330,7 +287,7 @@ fn the_check_of_the_text_refuses_a_mount_over_or_above_the_git_folder() {
             Ok(())
         } else {
             Err(Fehler::Verboten(
-                "a writable mount before the binding of the git folder lies above it",
+                "a writable mount before the binding of the objects lies above them",
             ))
         };
         assert_eq!(text_pruefen(&darueber, &b), erwartet, "{option}");
@@ -349,41 +306,37 @@ fn the_profile_with_a_git_folder_passes_every_check_of_the_text() {
 }
 
 #[test]
-fn the_fields_of_the_git_folder_have_their_form() {
-    for ordner in ["srv/repo/.git", "/srv/repo/.git/", "/srv/../repo", "/"] {
+fn the_objects_are_a_normal_path_that_ends_in_their_name() {
+    for objekte in [
+        "srv/repo/.git/objects",
+        "/srv/repo/.git/objects/",
+        "/srv/../repo/objects",
+        "/srv/repo/.git",
+        "/srv/repo/.git/objects/info",
+        "/",
+        "",
+    ] {
         assert_eq!(
-            Profil::bauen(&mit_git(ordner, "p")),
-            Err(Fehler::BeschreibungUngueltig("git.ordner")),
-            "{ordner}"
+            Profil::bauen(&mit_objekten(Some(objekte))),
+            Err(Fehler::BeschreibungUngueltig("git.objekte")),
+            "{objekte:?}"
         );
     }
-    let lang = "n".repeat(256);
-    for name in ["", ".", "..", "a/b", "a\nb", "a\u{7f}", lang.as_str()] {
-        assert_eq!(
-            Profil::bauen(&mit_git(GIT, name)),
-            Err(Fehler::BeschreibungUngueltig("git.name")),
-            "{name:?}"
-        );
-        assert!(!name_gut(name), "{name:?}");
-    }
-    let grenze = "n".repeat(255);
-    for name in ["p", "...", ".p", "p-2", grenze.as_str()] {
-        assert!(name_gut(name), "{name:?}");
-        assert!(Profil::bauen(&mit_git(GIT, name)).is_ok(), "{name:?}");
-    }
+    assert!(Profil::bauen(&mit_objekten(Some(OBJEKTE_PFAD))).is_ok());
+    assert!(Profil::bauen(&mit_objekten(None)).is_ok());
 }
 
 #[test]
 fn a_git_folder_in_a_writable_place_of_the_enclosure_is_refused() {
-    for ordner in ["/home/u/AI/repo/.git", "/tmp/repo/.git", "/tmp"] {
+    for ordner in ["/tmp/repo/.git", "/tmp"] {
         assert_eq!(
-            Profil::bauen(&mit_git(ordner, "p")),
+            Profil::bauen(&mit_git(ordner)),
             lage_schreibbar(),
             "{ordner}"
         );
     }
     // the home below the git folder: the login stores of the home lie below it too
-    let mut b = mit_git("/srv/h/.git", "p");
+    let mut b = mit_git("/srv/h/.git");
     b.heim = PathBuf::from("/srv/h/.git/heim");
     b.umgebung.home = "/srv/h/.git/heim".to_owned();
     assert_eq!(
@@ -392,9 +345,28 @@ fn a_git_folder_in_a_writable_place_of_the_enclosure_is_refused() {
             "the git folder has a secret segment or touches a login store",
         ))
     );
+    // below the home the bind is allowed, but never with another writable mount above it
+    let b = mit_git("/home/u/AI/repo/.git");
+    assert!(Profil::bauen(&b).is_ok());
+    let k = kopf(&b);
+    assert_eq!(text_pruefen(&k, &b), Ok(()));
+    for teile in [
+        &["--tmpfs", "/home/u/AI"][..],
+        &["--bind", "/srv/q", "/home/u"],
+    ] {
+        let mut darueber = k.clone();
+        darueber.splice(0..0, teile.iter().map(|t| (*t).to_owned()));
+        assert_eq!(
+            text_pruefen(&darueber, &b),
+            Err(Fehler::Verboten(
+                "a writable mount before the binding of the objects lies above them",
+            )),
+            "{teile:?}"
+        );
+    }
     // /var/tmp is no tmpfs of the enclosure
-    assert!(Profil::bauen(&mit_git("/var/tmp/repo/.git", "p")).is_ok());
-    assert!(Profil::bauen(&mit_git("/tmpx/repo/.git", "p")).is_ok());
+    assert!(Profil::bauen(&mit_git("/var/tmp/repo/.git")).is_ok());
+    assert!(Profil::bauen(&mit_git("/tmpx/repo/.git")).is_ok());
 }
 
 #[test]
@@ -402,9 +374,22 @@ fn a_git_folder_with_a_secret_or_over_a_login_store_is_refused() {
     let geheim = Err(Fehler::Verboten(
         "the git folder has a secret segment or touches a login store",
     ));
-    assert_eq!(Profil::bauen(&mit_git("/srv/.ssh/repo/.git", "p")), geheim);
-    // above the home: it covers the login stores of the account
-    assert_eq!(Profil::bauen(&mit_git("/home", "p")), geheim);
+    for ordner in [
+        "/srv/.ssh/repo/.git",
+        "/home/u/.config/repo/.git",
+        // the home and above it: it covers the login stores of the account
+        "/home/u",
+        "/home",
+    ] {
+        assert_eq!(Profil::bauen(&mit_git(ordner)), geheim, "{ordner}");
+    }
+    // in the state folder of the harness in the home: the check of the text refuses it
+    assert_eq!(
+        Profil::bauen(&mit_git("/home/u/.claude/repo/.git")),
+        Err(Fehler::Verboten(
+            "a writable mount before the binding of the objects lies above them",
+        ))
+    );
 }
 
 #[test]
@@ -420,7 +405,7 @@ fn a_git_folder_overlapping_another_folder_or_file_is_refused() {
         "/var/tmp/k",
     ] {
         assert_eq!(
-            Profil::bauen(&mit_git(ordner, "p")),
+            Profil::bauen(&mit_git(ordner)),
             lage_ueberlappt(),
             "{ordner}"
         );
@@ -432,38 +417,38 @@ fn a_git_folder_overlapping_another_folder_or_file_is_refused() {
         "the git folder overlaps another folder or file of the description",
     ));
     let innen = PathBuf::from("/var/lib/g/repo/.git/x");
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     assert_eq!(pruefen(&b), Ok(()));
     b.zustand.gespraech = Some(innen.clone());
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.modell_socket = Some(innen.clone());
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.anfordern_socket = Some(innen.clone());
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.gate_socket = Some(innen.clone());
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.lokal_weiter = Some(innen.clone());
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.marke_vorlader = Some(innen.clone());
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.dateien.push(Datei {
         quelle: innen.clone(),
         ziel: PathBuf::from("/home/u/.pi/agent/models.json"),
     });
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.daten.push(crate::beschreibung::Daten {
         quelle: innen.clone(),
         ziel: PathBuf::from("/etc/x"),
     });
     assert_eq!(pruefen(&b), ueberlappt);
-    let mut b = mit_git("/var/lib/g/repo/.git", "p");
+    let mut b = mit_git("/var/lib/g/repo/.git");
     b.paket = Some(crate::beschreibung::Paket {
         quelle: innen.clone(),
         plattform: "linux-x64".to_owned(),
@@ -471,7 +456,7 @@ fn a_git_folder_overlapping_another_folder_or_file_is_refused() {
     });
     assert_eq!(pruefen(&b), ueberlappt);
     for teil in 0..3 {
-        let mut b = mit_git("/var/lib/g/repo/.git", "p");
+        let mut b = mit_git("/var/lib/g/repo/.git");
         let mut dateien = [
             PathBuf::from("/var/lib/c/relay.sock"),
             PathBuf::from("/var/lib/c/weiter"),
@@ -488,6 +473,122 @@ fn a_git_folder_overlapping_another_folder_or_file_is_refused() {
         assert_eq!(pruefen(&b), ueberlappt, "{teil}");
     }
     // beside every folder: accepted
-    assert!(Profil::bauen(&mit_git("/srv/repo/.git", "p")).is_ok());
-    assert!(Profil::bauen(&mit_git("/srv/arbeit/q/.git", "p")).is_ok());
+    assert!(Profil::bauen(&mit_git("/srv/repo/.git")).is_ok());
+    assert!(Profil::bauen(&mit_git("/srv/arbeit/q/.git")).is_ok());
+}
+
+/// The variables of the session: with a git folder exactly the eight in their order, right after the other variables; without
+/// one none. The text must carry those of the description, and the hook folder is a normal path.
+#[test]
+fn the_environment_carries_the_hook_folder_of_the_description_and_only_with_a_git_folder() {
+    let b = muster();
+    let k = kopf(&b);
+    let ist: Vec<(&str, &str)> = k
+        .windows(3)
+        .filter(|w| w[0] == "--setenv" && w[1].starts_with("GIT"))
+        .map(|w| (w[1].as_str(), w[2].as_str()))
+        .collect();
+    assert_eq!(
+        ist,
+        [
+            ("GIT_CONFIG_COUNT", "3"),
+            ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+            ("GIT_CONFIG_VALUE_0", HOOKS),
+            ("GIT_CONFIG_KEY_1", "gc.auto"),
+            ("GIT_CONFIG_VALUE_1", "0"),
+            ("GIT_CONFIG_KEY_2", "maintenance.auto"),
+            ("GIT_CONFIG_VALUE_2", "false"),
+            ("GIT_ALLOW_PROTOCOL", "https:ssh"),
+        ]
+    );
+    let mut ohne = muster();
+    ohne.git = None;
+    let ohne_kopf = kopf(&ohne);
+    assert!(!ohne_kopf.iter().any(|w| w.starts_with("GIT")));
+    let anders = Err(Fehler::Verboten(
+        "variables of git other than those of the description",
+    ));
+    assert_eq!(umgebung_pruefen(&k, &b), Ok(()));
+    assert_eq!(umgebung_pruefen(&ohne_kopf, &ohne), Ok(()));
+    // the variables without the field, the field without the variables, and another hook folder in the right form
+    assert_eq!(umgebung_pruefen(&k, &ohne), anders);
+    assert_eq!(umgebung_pruefen(&ohne_kopf, &b), anders);
+    let mut fremd = muster();
+    fremd.git.as_mut().expect("git").hookordner = PathBuf::from("/opt/anders");
+    assert_eq!(umgebung_pruefen(&k, &fremd), anders);
+    for h in ["hooks", "", "/opt/../hooks"] {
+        let mut b = muster();
+        b.git.as_mut().expect("git").hookordner = PathBuf::from(h);
+        assert_eq!(
+            Profil::bauen(&b),
+            Err(Fehler::BeschreibungUngueltig("git.hookordner")),
+            "{h:?}"
+        );
+    }
+}
+
+const AUSGABE: &str = "/srv/zustand/agenten/a/ausgabe";
+
+fn mit_ausgabe(ausgabe: &str) -> Beschreibung {
+    let mut b = muster();
+    b.git.as_mut().expect("git").ausgabe = Some(PathBuf::from(ausgabe));
+    b
+}
+
+/// Only the short enclosure for the bundle binds the folder of the host, writable and right after the objects; a full copy has it
+/// alone after the working folder.
+#[test]
+fn the_folder_for_the_bundle_is_bound_after_the_objects_and_only_when_it_is_named() {
+    let binden = ["--bind", AUSGABE, AUSGABE];
+    assert!(!kopf(&muster()).iter().any(|w| w == AUSGABE));
+    let mut b = mit_ausgabe(AUSGABE);
+    // the state folder of the installation is a protected folder
+    b.geschuetzt.push(PathBuf::from("/srv/zustand"));
+    let k = kopf(&b);
+    let s = stelle(&k);
+    assert_eq!(k[s + N..s + N + 3], binden);
+    assert_eq!(k.iter().filter(|w| *w == AUSGABE).count(), 2);
+    // the words apart from each other are no part of the enclosure
+    let mut ohne = k.clone();
+    ohne.drain(s + N..s + N + 3);
+    assert_eq!(text_pruefen(&ohne, &b), fehlt());
+    b.git.as_mut().expect("git").objekte = None;
+    let k = kopf(&b);
+    let s = k.windows(3).position(|w| w == binden).expect("bind");
+    assert_eq!(k[s - 3..s], ["--bind", ARBEIT, ARBEIT]);
+    assert_eq!(text_pruefen(&k[s..], &b), fehlt());
+}
+
+#[test]
+fn the_folder_for_the_bundle_lies_apart_from_everything_else() {
+    for ort in [
+        ARBEIT,
+        "/srv/repo/.git/neu",
+        "/srv/repo",
+        "/var/tmp/z/s-1/a",
+        "/var/tmp/z",
+        "/usr/lib/werkbank/a",
+        HOOKS,
+        "/srv/vault",
+    ] {
+        assert_eq!(
+            Profil::bauen(&mit_ausgabe(ort)),
+            Err(Fehler::Ueberlappt(
+                "the folder for the bundle overlaps another folder or file of the description",
+            )),
+            "{ort}"
+        );
+    }
+    assert_eq!(
+        Profil::bauen(&mit_ausgabe("/srv/.ssh/a")),
+        Err(Fehler::Verboten(
+            "the git folder has a secret segment or touches a login store",
+        ))
+    );
+    assert_eq!(
+        Profil::bauen(&mit_ausgabe("/srv/a/../b")),
+        Err(Fehler::BeschreibungUngueltig("git.ausgabe"))
+    );
+    // below a protected folder it may lie, as the state folder does
+    assert!(Profil::bauen(&mit_ausgabe("/srv/vault/a")).is_ok());
 }

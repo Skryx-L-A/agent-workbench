@@ -131,6 +131,9 @@ fn konfig_anlegen(sid: &winsys::Sid, sitzung: &str) -> Harnessordner {
             dateien: &dateien,
             arbeitsordner: PROJ,
             programmordner: &programme,
+            // no conversation in this start: the folder of the conversations is never asked
+            gespraeche: Path::new(r"C:\g3\proj\ladeweg-gespraeche"),
+            gespraech: None,
         },
     )
     .unwrap_or_else(|f| {

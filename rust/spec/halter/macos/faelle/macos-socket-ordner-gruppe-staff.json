@@ -1,0 +1,20 @@
+{
+ "beschreibung": "Ordner der Gruppe staff",
+ "form": "socket",
+ "halter_uid": 470,
+ "nach_bind": {
+  "gid": 471,
+  "modus": "0660",
+  "typ": "socket",
+  "uid": 470
+ },
+ "nutzer_gid": 471,
+ "ordner": {
+  "gid": 20,
+  "modus": "0750",
+  "typ": "ordner",
+  "uid": 470
+ },
+ "pfad": "/private/var/db/werkbank/halter-socket/halter.sock",
+ "vorher": "nichts"
+}

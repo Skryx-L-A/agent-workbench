@@ -1,0 +1,3 @@
+# Belegliste des Falls belege-gruen
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | c0934f403c5ed9663d80a29943a428373aee8cf816a917e0293ae5c3fcca4d7e | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026
+B | 26.13.1 | kopf | node-v26.13.1-uv-version.h | ff6ba41b26b6a76a774dd5ec9f3617e8c1c154640adb26a1909fecf866f723d9 | https://nodejs.org/dist/v26.13.1/node-v26.13.1.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026

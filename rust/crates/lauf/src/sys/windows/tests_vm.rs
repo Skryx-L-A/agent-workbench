@@ -1395,10 +1395,15 @@ fn vm_hilfe_starter_halten() {
         ("SystemRoot".to_owned(), system),
     ];
     let mut starter = Echt
-        .starter_starten(&argv, &std::env::temp_dir(), &umgebung)
+        .starter_starten(
+            &argv,
+            &std::env::temp_dir(),
+            &umgebung,
+            std::env::var_os(STARTER_MARKE).map(|_| "0123456789abcdef0123456789abcdef"),
+        )
         .expect("the starter in its job");
     let mut aus = std::io::stdout().lock();
-    writeln!(aus, "\nstarter {}", starter.kind().id()).expect("stdout");
+    writeln!(aus, "\nstarter {}", starter.id()).expect("stdout");
     aus.flush().expect("stdout");
     drop(aus);
     let mut rest = String::new();
@@ -1412,9 +1417,27 @@ fn vm_hilfe_starter_halten() {
 /// service that closes a job. Counter probe: both lived before the end of the second process. Without the job of the starter
 /// (a plain `spawn`) both outlive it, as in the VM.
 #[test]
-#[allow(clippy::print_stderr)]
 fn vm_starter_endet_mit_lauf() {
-    let mut zweiter = zweiter_prozess("vm_hilfe_starter_halten")
+    starter_endet_mit_lauf(false);
+}
+
+/// [`vm_starter_endet_mit_lauf`] for the start of `pi`, whose starter gets the channel of the mark
+/// (`winsys::im_job_starten_mit_kanal`).
+#[test]
+fn vm_starter_mit_kanal_endet_mit_lauf() {
+    starter_endet_mit_lauf(true);
+}
+
+/// With this variable [`vm_hilfe_starter_halten`] starts its starter with a mark.
+const STARTER_MARKE: &str = "WB_LAUF_TEST_STARTER_MARKE";
+
+#[allow(clippy::print_stderr)]
+fn starter_endet_mit_lauf(mit_kanal: bool) {
+    let mut zweiter = zweiter_prozess("vm_hilfe_starter_halten");
+    if mit_kanal {
+        zweiter.env(STARTER_MARKE, "1");
+    }
+    let mut zweiter = zweiter
         .env(STARTER_VARIABLE, "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1491,6 +1514,8 @@ fn vm_verwaiste_sitzung_geht_beim_naechsten_start() {
     use crate::ablauf_win::sitzung::{HALTEDATEI, Haltezustand, SitzungSystem, verwaiste_raeumen};
     let w = Wegwerf::neu("abgleich");
     let sitzungen = w.eigen("sitzungen");
+    // the folder of the conversations does not exist: a session folder without one goes all the same
+    let gespraeche = w.0.join("gespraeche");
     let s2 = w.eigen(r"sitzungen\s-2");
     let s3 = w.eigen(r"sitzungen\s-3");
     let ausgang = w.eigen(r"sitzungen\s-4+ausgang");
@@ -1515,7 +1540,7 @@ fn vm_verwaiste_sitzung_geht_beim_naechsten_start() {
         );
     }
     assert_eq!(Echt.halter_pruefen(&halt), Haltezustand::Belegt);
-    verwaiste_raeumen(&Echt, &sitzungen);
+    verwaiste_raeumen(&Echt, &sitzungen, &gespraeche);
     assert!(s2.is_dir(), "a held session folder stays");
     zweiter.kill().expect("hard end of the second process");
     let _ = zweiter.wait();
@@ -1528,8 +1553,62 @@ fn vm_verwaiste_sitzung_geht_beim_naechsten_start() {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    verwaiste_raeumen(&Echt, &sitzungen);
+    verwaiste_raeumen(&Echt, &sitzungen, &gespraeche);
     assert!(!s2.exists(), "the session folder of the ended start goes");
     assert!(s3.is_dir(), "a session folder without a hold file stays");
     assert!(ausgang.is_dir(), "the folder of an exit stays");
+}
+
+/// The conversation on real folders through [`Echt`]: it moves into the session folder with the rights of the container
+/// and, after a hard end of its start (nobody holds the hold file), the match of the next start brings it back as an own folder
+/// before the session folder goes. Counter probes: with a junction in it the session folder stays with it and the target of the
+/// junction stays whole; once the junction is gone the next match finishes; the conversation of another session keeps its place.
+#[test]
+#[ignore = "VM only: rights of an app container on real folders"]
+fn vm_gespraech_kommt_nach_hartem_ende_zurueck() {
+    use crate::ablauf_win::sitzung::{
+        HALTEDATEI, SitzungSystem, gespraech_holen, gespraechsweg, verwaiste_raeumen,
+    };
+    let sid = winsys::appcontainer_sid(&format!("wb.{}", "a1".repeat(16))).expect("SID");
+    for ort in &crate::gespraech_win::ORTE {
+        let w = Wegwerf::neu("gespraech-zurueck");
+        let sitzungen = w.eigen("sitzungen");
+        let gespraeche = w.eigen("gespraeche");
+        for n in [r"gespraeche\s-2", r"gespraeche\s-3"] {
+            w.eigen(n);
+            let z = w.eigen(&format!(r"{n}\zustand"));
+            std::fs::write(z.join("verlauf.jsonl"), n).expect("history");
+        }
+        let s2 = w.eigen(r"sitzungen\s-2");
+        drop(
+            Echt.halter_anlegen(&s2.join(HALTEDATEI))
+                .expect("hold file"),
+        );
+        if ort.ordner != ort.gespraech {
+            assert!(Echt.schreiber_anlegen(&s2.join(ort.ordner), &sid.text()));
+        }
+        let weg = gespraechsweg(&gespraeche, &sitzungen, "s-2", ort).expect("way");
+        assert!(gespraech_holen(&Echt, &weg, &sid.text()), "{ort:?}");
+        assert!(!Path::new(&weg.ruhe).exists());
+        let dort = Path::new(&weg.ort);
+        assert!(winsys::eigen_oeffnen(dort, winsys::Art::Ordner, false).is_err());
+        // what the agent may leave: a junction to a folder of the person
+        let person = w.ordner("person");
+        std::fs::write(person.join("brief.txt"), b"x").expect("file of the person");
+        junction(&dort.join("j"), &person);
+        verwaiste_raeumen(&Echt, &sitzungen, &gespraeche);
+        assert!(dort.join("verlauf.jsonl").is_file(), "{ort:?}");
+        assert!(person.join("brief.txt").is_file());
+        std::fs::remove_dir(dort.join("j")).expect("junction away");
+        verwaiste_raeumen(&Echt, &sitzungen, &gespraeche);
+        assert!(!s2.exists(), "{ort:?}");
+        assert!(winsys::eigen_oeffnen(Path::new(&weg.ruhe), winsys::Art::Ordner, true).is_ok());
+        for n in ["s-2", "s-3"] {
+            assert_eq!(
+                std::fs::read_to_string(gespraeche.join(n).join(r"zustand\verlauf.jsonl"))
+                    .expect("history"),
+                format!(r"gespraeche\{n}")
+            );
+        }
+    }
 }

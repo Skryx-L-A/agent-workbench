@@ -864,3 +864,91 @@ Fassung B (verdeckt) prüft dasselbe bei 390 × 844 mit Berührung.
 
 **Gegenprobe** `ohne_zufall_gestartet` (Mutant der Ansicht und gleichnamiger Mutant der Attrappe): Ohne Zufall geht der Start trotzdem hinaus,
 mit oder ohne Kopf. Rot werden müssen der Einheitstest `without_randomness_there_is_no_start` und `se11_start_ohne_zufall`.
+
+## Nachtrag 16.12.2026: Client des App-Fensters (DI-L11)
+
+Grundlage: Vertrag `dienst`, DI-L11 Punkte 1 bis 10 und der dortige Nachtrag zum Kanalnamen; Vertrag `peerkanal` Fassung 1, Abschnitt „Client
+verbinden“ und Nachtrag „Unix-Seite“; `rust/spec/VERTRAEGE.md` OF14 Punkt 2 und Lücke L11. Entscheid des Orchestrators vom 16.12.2026: Der Client steht in
+diesem Vertrag, weil der Vertrag `dienst` nur die Seite des Servers festlegt und das App-Fenster eine Ansicht dieses Vertrags ist. Den Kanalnamen
+legt allein der Nachtrag zum Kanalnamen in DI-L11 fest; dieser Abschnitt verweist nur darauf.
+
+1. **Start.** `werkbank-fenster` ohne Argument verbindet sich über den lokalen Weg. `werkbank-fenster --startdatei <datei>` nimmt eine andere
+   Startdatei des Dienstes. Die Attrappen (`--attrappe`, `--bilder`) bleiben unverändert und nutzen den lokalen Weg nie.
+2. **Ort.** Unter Linux und macOS ist der Weg `<socket.ordner>/fenster.sock`. `socket.ordner` kommt aus der Startdatei des Dienstes; ohne
+   `--startdatei` ist das `/etc/werkbank/kern.json`, die Datei des Pakets für Linux. Unter Windows ist der Weg `\\.\pipe\` mit dem Kanal nach dem
+   Nachtrag zum Kanalnamen. Der Kanal kommt aus `peerkanal::kanal::fenster`, die eine Quelle für das Fenster und für den Schreiber der Startdatei; `kanal_windows` des
+   Fensters ruft `peerkanal::kanal::fenster_windows`. Die Funktion hasht die eigene SID genau so, wie `winsys::Sid::text` sie liefert (großes `S`,
+   dezimal), ohne Kleinschreibung. Unter Linux und macOS gibt `peerkanal::kanal::fenster` den Namen `fenster` zurück, den das Fenster als
+   `KANAL_UNIX` nimmt. alt: Das Fenster bildet den Namen selbst nach derselben Regel: sha256 über die eigene SID genau so, wie
+   `winsys::Sid::text` sie liefert (großes `S`, dezimal), ohne Kleinschreibung (mit `formate::kette::sha256_hex`). Prüfwert: `S-1-5-21-1-2-3-1001` ergibt
+   `werkbank-fenster-c169ebe52e9c0ba4`. Unter Windows liest das Fenster ohne `--startdatei` die Startdatei aus Punkt 10.
+3. **Abgleich mit der Startdatei.** Liest das Fenster eine Startdatei, muss `lokal.kanal` der selbst gebildete Name sein. Fehlt `lokal`, gibt es
+   keinen lokalen Weg. In beiden Fällen geht kein Byte an einen Server.
+4. **Ordner (Unix).** Das Fenster legt den Ordner nie an und ändert ihn nie. Es prüft nur: ein Ordner, kein Link, Besitzer die eigene effektive
+   uid, Modus genau 0700 (wie DI2 Punkte 1 bis 3). Fehlt der Ordner, läuft kein Dienst.
+5. **Prüfung des Servers vor dem ersten Rahmen** (DI-L11 Punkt 3). Das Fenster verbindet mit `peerkanal::verbinden` und der erwarteten Kennung des
+   eigenen Kontos: unter Linux die effektive uid aus `/proc/self/status` (Zeile `Uid:`, zweite Zahl), vom Kernel gelesen, nie aus der Umgebung;
+   unter Windows die `TokenUser`-SID des eigenen Tokens (`peerkanal::eigene_sid`). `peerkanal` vergleicht sie unter Unix mit der uid des Servers
+   aus `SO_PEERCRED` oder `LOCAL_PEERCRED`, unter Windows mit dem Besitzer der Pipe-Instanz. Vor dieser Prüfung geht kein Byte hinaus, auch kein
+   Hallo. Lässt sich eine Kennung nicht bestimmen, gilt sie als falsch (fail closed).
+6. **Danach** spricht die Verbindung die Rahmen dieses Vertrags und des Vertrags `dienst` (Abschnitt 5): Ereignisse der Ansicht als Art 1, vom
+   Dienst die Arten 5 bis 8, wie der Strom der Brücke. Rasterrahmen sind gepackt, wie `deflate` der Startdatei sagt; fehlt der Schlüssel, gilt die
+   Vorgabe `true` des Vertrags `dienst`. Welche Bedienwege das Fenster zeigt, folgt wie in der Browser-Ansicht aus den Nachrichten des
+   Dienstes (`Kern::luecken`), dazu L11 selbst (OF8).
+7. **Meldung bei Ablehnung.** Jede Ablehnung endet vor dem Fenster mit genau einer Zeile auf stderr in der Form
+   `werkbank-fenster: <Satz> (Code <Code>)` und einem eigenen Exitcode. Unter Windows zeigt dieselbe Zeile das Meldungsfenster von OF14 Punkt 9,
+   bei Code 75 und 77 unter denselben Bedingungen wie bei Code 69. Es gibt keinen Knopf, der den Dienst startet; den Dienst startet das Paket
+   (unter Linux die Benutzer-Unit, unter Windows der Eintrag bei der Anmeldung).
+
+| Code | Exit | Anlass | Satz |
+|---|---|---|---|
+| `lokal.startdatei` | 2 | Startdatei fehlt, ist nicht lesbar, größer als 65 536 Byte oder ohne gültiges `socket.ordner` (Unix) | Die Startdatei des Dienstes fehlt, ist nicht lesbar oder ungueltig. Darum verbindet sich das Fenster nicht. |
+| `lokal.fehlt` | 2 | die Startdatei hat kein `lokal`; unter Windows auch: die Startdatei aus Punkt 10 oder ein Ordner darüber fehlt | Die Startdatei des Dienstes fehlt oder nennt keinen lokalen Weg. Darum verbindet sich das Fenster nicht. |
+| `lokal.startdatei_rechte` | 77 | Windows: die Startdatei aus Punkt 10 ist nicht so geschützt, wie das Paket sie anlegt | Die Startdatei des Dienstes ist nicht so geschuetzt, wie das Paket sie anlegt. Darum verbindet sich das Fenster nicht. |
+| `lokal.nicht_erreichbar` | 75 | kein Ordner, kein Socket, keine Pipe (`pk.nicht_erreichbar`) | Der Dienst laeuft nicht. Melde dich ab und wieder an. |
+| `lokal.kanal_abweichend` | 77 | `lokal.kanal` ist nicht der eigene Name | Die Startdatei des Dienstes nennt einen anderen Kanal als das Fenster. Darum verbindet sich das Fenster nicht. |
+| `lokal.eigene_kennung` | 77 | die eigene uid oder SID ist nicht messbar | Das Fenster kann die Kennung des eigenen Kontos nicht bestimmen. Darum verbindet es sich nicht. |
+| `lokal.ordner_rechte` | 77 | der Ordner ist kein eigener Ordner 0700 oder ein Link | Der Ordner des lokalen Wegs gehoert nicht allein dem eigenen Konto. Darum verbindet sich das Fenster nicht. |
+| `lokal.zugriff_verweigert` | 77 | `pk.zugriff_verweigert` | Das System verweigert den Zugriff auf den lokalen Weg. Darum verbindet sich das Fenster nicht. |
+| `lokal.server_unmessbar` | 77 | `pk.server_unmessbar` | Die Kennung des Dienstes laesst sich nicht pruefen. Darum verbindet sich das Fenster nicht. |
+| `lokal.falscher_server` | 77 | `pk.falscher_server`, auch ein vorbelegter Name eines anderen Kontos | Am lokalen Weg wartet ein Programm eines anderen Kontos. Darum verbindet sich das Fenster nicht. |
+| `lokal.abgewiesen` | 77 | `pk.abgewiesen`: der Dienst schloss nach dem Hallo ohne Antwort | Der Dienst hat die Verbindung des Fensters abgewiesen. Darum verbindet sich das Fenster nicht. |
+
+   Jeder andere Code von `peerkanal` gilt als `lokal.nicht_erreichbar`; auch dann geht kein Rahmen hinaus. Die Sätze sind ASCII wie die übrigen
+   Zeilen des Fensters auf stderr. Grund für zwei Exitcodes: 75 (`EX_TEMPFAIL`) heißt „später noch einmal“, 77 (`EX_NOPERM`) heißt „eine Prüfung
+   lehnt ab“; ein Skript unterscheidet so einen fehlenden Dienst von einem fremden Server.
+8. **Grenze.** Ein vorbelegter Name unter Windows ist ein Ausfall, kein Durchgriff: Der Dienst endet dann mit Exitcode 3, und das Fenster meldet
+   `lokal.falscher_server` oder `lokal.zugriff_verweigert`. Unter macOS misst das Fenster die eigene uid in diesem Stand nicht; es meldet
+   `lokal.eigene_kennung` (fail closed), bis `peerkanal` eine Auskunft für die eigene uid hat.
+9. **Prüfung.** Einheitstests in `rust/crates/fenster/src/lokal.rs` mit einem Server von `peerkanal` in einem Ordner 0700 unter dem
+   Temp-Ordner des Systems, nie im Arbeitsbaum: der eigene Server (Verbindung, erste Nachricht kommt an, das erste Ereignis kommt als Art 1 an),
+   ein Server mit anderer Kennung und ein vorbelegter Name (beide `lokal.falscher_server`, beim Server kommt kein Byte an), kein Server
+   (`lokal.nicht_erreichbar`), Ordnerrechte, Startdatei und Kanal sowie der Prüfwert des Kanals. Einen Server eines fremden Kontos stellt ein
+   Konto nicht her; die Tests nennen dafür eine andere erwartete Kennung (Naht `lokal::verbinden`), wie die Tests von `peerkanal`.
+
+10. **Startdatei unter Windows** (Nachtrag 16.12.2026, Entscheid des Orchestrators vom 16.12.2026). Den Ort legt der Vertrag `paket` fest; sein
+    Inhaber bestätigt ihn dort. Ohne `--startdatei` liest das Fenster `<ProgramData>\agent-workbench\lauf\<SID>\kern.json`, den Ordner der
+    Person, in dem auch `lauf.json` liegt.
+    - `<ProgramData>` kommt aus `winsys::programmdaten`, `<SID>` aus der `TokenUser`-SID des eigenen Tokens (`winsys::eigene_sid`, Text
+      `winsys::Sid::text`). Beides kommt nie aus der Umgebung oder einem Argument. `lauf` bildet denselben Ordner auf demselben Weg
+      (`lauf/src/ablauf_win.rs`, `ort`). `winsys::programmdaten` liest den Rohwert der Registry statt `SHGetKnownFolderPath(FOLDERID_ProgramData)`:
+      Dieser Aufruf folgt `%SystemDrive%` des Prozesses (gemessen in einer VM am 02.12.2026, Doku von `winsys::programmdaten`).
+    - Die SID von `winsys` muss die SID sein, die das Fenster vom Server erwartet (`peerkanal::eigene_sid`). Weichen beide ab, meldet das Fenster
+      `lokal.eigene_kennung`.
+    - Prüfung wie bei den Dateien von `lauf`: die Ebene `<ProgramData>\agent-workbench` mit `winsys::eltern_oeffnen`, der Ordner der Person und die
+      Datei mit `winsys::verwaltet_oeffnen` (kein Reparse-Punkt, keine Umlenkung, dasselbe Volume wie der Ordner von Windows, Besitzer die
+      Administratoren oder `SYSTEM`, die Person liest nur). Ebene und Ordner bleiben offen, bis die Datei gelesen ist. Zusätzlich muss die Liste
+      der Datei genau die des Pakets sein: geschützt und genau `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)`, ohne Flags, ohne vierten Eintrag.
+    - Ablehnungen: Fehlt die Datei, der Ordner der Person oder die Ebene, meldet das Fenster `lokal.fehlt` (Exit 2). Jeder Befund der Prüfung
+      (Besitzer, Liste, Umlenkung, Volume, Art) ist `lokal.startdatei_rechte` (Exit 77). Jeder andere Fehler ist `lokal.startdatei` (Exit 2). In
+      jedem Fall geht kein Byte an einen Server.
+    - **Warum `lokal.fehlt` und nicht die Vorgabe `deflate: true`:** Das Paket legt die Datei an, bevor der Dienst startet. Fehlt sie, lief der
+      Dienst nicht in der Form des Pakets, und ein Wert für `deflate` wäre geraten. Mit der Vorgabe könnten die Raster falsch ankommen, ohne dass
+      eine Prüfung anschlägt. Ein Fehlen ist also kein Grund, ohne Datei zu verbinden (fail closed).
+    - **Warum ein eigener Code mit Exit 77:** Ein Befund an Besitzer oder Liste ist eine Prüfung, die ablehnt, wie `lokal.ordner_rechte` unter Unix.
+      Ein Skript unterscheidet so eine fehlende Installation (2) von einer veränderten Datei (77).
+    - Mit `--startdatei` liest das Fenster die genannte Datei ohne diese Prüfung, wie bisher. Die Prüfung des Servers aus Punkt 5 gilt auch dann.
+    - Prüfung: Einheitstests in `lokal.rs` (`mod windows_datei`) mit einem System des Tests nach dem Muster von `lauf` laufen auf jedem System: eine
+      gute Datei, ein falscher Besitzer und jede abweichende Liste, eine fehlende Datei und ein abweichender Kanal. Unter Windows prüft
+      `mod pipe` zusätzlich die echten Aufrufe von `winsys` an einem Ordner unter dem Temp-Ordner: Eine fehlende Ebene ergibt `lokal.fehlt`, und
+      Dateien des eigenen Kontos ergeben `lokal.startdatei_rechte`. Unter Unix ändert sich nichts.

@@ -4,6 +4,11 @@
 > Wächters ist 5 s. Das Profil schützt Umgebung und Prozessauskunft derselben Kennung **nicht** (Abschnitt „Zweck und
 > Grenze“); ein Geheimnis darf darum nur der Halter tragen. Was keine Messung gedeckt hat, steht unter OPEN.
 
+> **Fassung 2 für Schritt II (Nachtrag 04.12.2026)** steht getrennt in `fassung-2/README.md`: Profil je Lauf (A142),
+> Netzziele (A145), Socketpfade und Schreibweisen (A149), Peer und Lauf-Schein (A143), die Schritte von „Lauf starten“
+> unter macOS und Messlauf 4 (macOS 27.2.1). Diese Datei beschreibt Fassung 1; ihre Fälle und ihr Schema bleiben
+> unverändert. Wo Fassung 2 einen Satz dieser Datei ändert, nennt sie ihn dort mit „alt:“.
+
 Stand 20.11.2026, Anforderungen A142 bis A145 (Vorschlag,
 Kennungen unter macOS, Abschnitt 3). Grundlage sind drei eigene Messläufe am Mac (macOS 26.5.1, Build 25F80,
 arm64; Rohdaten außerhalb des Repos) mit Wegwerf-Dateien und Hörern nur auf `127.0.0.1` und `[::1]` (Abschnitt „Messproben“), dazu die Messungen der
@@ -21,8 +26,9 @@ folgen mit dem Bau. Die Fälle der Form `mac` laufen nur am Mac mit echtem Seatb
 | `einschluss.schema.json` | Form als JSON Schema 2020-12: `$defs/konfig` (Einschlussdatei), `$defs/bereit` (Zeile eines Weiterreichers), `$defs/beschreibung` (Einschlussbeschreibung, nur für die Fälle) |
 | `faelle/<name>.json` | `beschreibung`, `form` (`konfig`, `bereit`, `profil`, `profiltext`, `aufruf`, `mac`); bei `konfig` und `bereit` die Bytes als `text` oder `b64`; bei `profil` die Beschreibung als `eingabe`; bei `profiltext` die Beschreibung als `eingabe` und ein Zusatz `einfuegen`; bei `aufruf` die Ausgangslage als `lage`; bei `mac` Eigenschaft, Anforderung, Ausgangslage, Handlung und Beleg |
 | `erwartet/<name>.json` | `konfig`: `{"gueltig": true}` oder `{"gueltig": false, "code": …}`; `bereit`: `{"gueltig": …}`; `profil`: `enthaelt` und `enthaelt_nicht` oder `fehler`; `profiltext`: `gueltig` (der Zusatz im gebauten Profil wird von der zweiten Prüfung angenommen oder abgelehnt); `aufruf`: Exitcode und stderr-Zeile oder `exec`; `mac`: `erwartet` und `messwerte` |
-| `bau-faelle.py` | erzeugt Schema, `faelle/` und `erwartet/` |
-| `pruefen.py` | prüft Paarung, Form, JSON-Lesen, Einschlussdatei und Bereitschaftszeile gegen eine Referenz, jeden Fall `profil` gegen den Referenzbau des Profils, jeden Fall `profiltext` gegen die zweite Prüfung am Text, die stderr-Zeilen gegen Vertrag 1 und je Eigenschaft einen Fall und eine Gegenprobe |
+| `bau-faelle.py` | erzeugt Schema, `faelle/` und `erwartet/`; danach ruft es `fassung-2/bau-faelle.py` auf (Nachtrag 04.12.2026; alt: nur Fassung 1) |
+| `pruefen.py` | prüft Paarung, Form, JSON-Lesen, Einschlussdatei und Bereitschaftszeile gegen eine Referenz, jeden Fall `profil` gegen den Referenzbau des Profils, jeden Fall `profiltext` gegen die zweite Prüfung am Text, die stderr-Zeilen gegen Vertrag 1 und je Eigenschaft einen Fall und eine Gegenprobe; danach ruft es `fassung-2/pruefen.py` auf und endet mit dem höheren Exitcode (Nachtrag 04.12.2026; alt: nur Fassung 1) |
+| `fassung-2/` | Fassung 2 für Schritt II mit eigenem Text, Schema, Fällen, Generator und Prüfer (Nachtrag 04.12.2026) |
 
 ## Zweck und Grenze
 
@@ -416,7 +422,48 @@ kostet gemessen 0,013 bis 0,015 s (Messlauf 1, 10 Starts von `/usr/bin/true`; oh
 Vorher prüft der Starter `/usr/bin/sandbox-exec`: fester Pfad, nach `realpath` derselbe, Eigentümer root, für andere nicht
 schreibbar (`SeatbeltFremd`); fehlt es, `SeatbeltFehlt`.
 
-### Git-Ordner eines verknüpften Worktrees (Entscheid des Orchestrators, 14.12.2026; zu messen in M-1)
+### Eigener Git-Ordner des Agenten (Entscheid des Orchestrators, 15.12.2026; gemessen in M-1)
+
+alt (Überschrift): „Git-Ordner eines verknüpften Worktrees (Entscheid des Orchestrators, 14.12.2026; zu messen in M-1)“
+
+Grundlage: Vertrag `start`, Abschnitt „Eigener Git-Ordner des Agenten“. Der Agent arbeitet in einem eigenen Repo im Arbeitsordner. Das Repo der
+Person ist nicht freigegeben, nur ihre Objekte zum Lesen. Dieser Abschnitt nennt die Unterschiede zu Linux. Gebaut ist davon unter macOS
+nichts: Schritt 6 endet dort weiter mit `lauf.einschluss_fehlt`. „Gemessen“ heißt hier: M-1 am 15.12.2026 mit `sandbox-exec`, dem Profil dieses
+Vertrags, den Zeilen unten und git 2.54.0 (Apple Git-157) aus den Command Line Tools, mit einem nachgestellten Starter, nicht am Produkt.
+
+Nachtrag 16.12.2026: Schritt 6g, den Ort von `<zustand>/agenten/` unter macOS, die Regeln für die Pfade dieser Zeilen und den Lauf für das
+Bündel unter dem Merkmal regelt Fassung 2, Abschnitt 6.3 (`fassung-2/README.md`).
+
+1. **Zeilen des Profils.** Mit dem Feld `git` und einem geteilten Klon kommen nach der Freigabe des Arbeitsordners und vor der Sperrzeile genau
+   diese zwei Zeilen dazu; `<person>` ist der Ordner des Repos der Person, `<person>/.git` ihr Git-Ordner:
+
+   ```text
+   (allow file-read* (subpath "<person>/.git/objects"))
+   (allow file-read-metadata (literal "<person>") (literal "<person>/.git"))
+   ```
+
+   - Die zweite Zeile ist Pflicht. Ohne sie endet `git log` mit rc 128 und `unable to normalize alternate object path` (gemessen). Ohne beide
+     scheitert es ebenso.
+   - Bei einer vollen Kopie fehlen beide Zeilen.
+   - Nur im Lauf für das Bündel kommt `(allow file-read* file-write* (subpath "<ausgabe>"))` dazu.
+   Nachtrag 15.12.2026: Unter Linux ist der Klon gebaut, und das Feld `git` hat die Form `{"objekte", "hookordner"}` (Vertrag `start`, „Stand
+   des Baus“). `<person>/.git` ist hier der Ordner über `objekte`. Zu den sieben Variablen kommt dort `GIT_ALLOW_PROTOCOL=https:ssh` als achte
+   dazu; unter macOS ist sie nicht gemessen.
+2. **PATH.** Im `PATH` des Agenten steht `/Library/Developer/CommandLineTools/usr/bin` vor `/usr/bin`. Dann läuft git ohne die Hülle von
+   `xcrun`, und die Meldung zu `xcrun_db` entfällt (gemessen). Der Ordner gehört schon zu den Systempfaden (Abschnitt „Regel für git“).
+3. **Normaler Ablauf.** Gemessen im Einschluss mit Erfolg: `status`, `commit`, `diff`, `restore`, `commit --amend`, `stash`, Zweige, `rebase`,
+   `cherry-pick`, `merge` mit Konflikt, `merge --abort`, `reset --hard`, `tag`, `pack-refs`, `worktree` im Arbeitsordner, `gc`, `fsck` und `clean`. Der
+   Hook der Sitzung lief. `git fetch origin` scheitert wie unter Linux mit rc 128.
+4. **Angriffe von innen.** Der Agent kann das Repo der Person weder ändern noch außerhalb von `objects` lesen. Gesperrt sind unter anderem
+   Schreiben, Umbenennen und Löschen in `.git` und `objects`, harte und symbolische Verweise, andere Schreibweisen des Pfads,
+   `/System/Volumes/Data`, `/.vol`, erweiterte Attribute, Zugriffslisten und `clonefile` (gemessen).
+5. **Ende der Sitzung.** Bündel, Quarantäne und Holen laufen wie unter Linux. Abgeschnittene und verfälschte Bündel lehnt der `fetch` ab, und
+   Reste liegen nur in der Quarantäne (gemessen). Die Quarantäne lässt sich löschen, ohne Rechte zu ändern (gemessen); das Wegnehmen des
+   Schreibschutzes vor dem Löschen schadet nicht, der Weg ist für alle Systeme derselbe.
+6. **Innere Repos.** Die Suche vergleicht Namen wie git, nicht Byte für Byte: HFS+ übergeht Zeichen wie U+200C, `.g<U+200C>it` ist dort also
+   `.git`. Einen Baum mit einem solchen Namen lehnt `fetch.fsckObjects` beim Holen ab (gemessen).
+
+alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
 
 Grundlage: Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“. Das Profil oben gibt den gemeinsamen Git-Ordner
 nicht frei; git scheitert dann in einem verknüpften Worktree (hergeleitet wie unter Linux ohne Bindung: `not a git repository`).
@@ -437,6 +484,8 @@ nichts zu schützen. Für einen späteren Bau gilt, zu messen in M-1:
 - Messung M-1: Wegwerf-Repo mit verknüpftem Worktree unter `sandbox-exec` mit der Freigabe und der Sperrzeile; Angriffe: Datei
   `.git` umschreiben, `commondir` umlenken, Verwaltungsordner umbenennen und neu anlegen, `worktree add`,
   `git config --worktree --remove-section core`, ein Hook in `<git>/hooks`; danach ein Commit, der den Hook laufen lassen muss.
+
+“ (Ende alt)
 
 ### Ablauf in „Lauf starten“ unter macOS
 
@@ -465,7 +514,7 @@ Leer bis auf diese Liste; der Starter setzt sie selbst:
 | Variable | Wert |
 |---|---|
 | `HOME` | das Sitzungsheim |
-| `PATH` | die Programmordner, `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin` |
+| `PATH` | die Programmordner, mit dem Feld `git` dann `/Library/Developer/CommandLineTools/usr/bin`, danach `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin` (alt: ohne den Ordner der Command Line Tools) |
 | `TERM`, `LANG` | wie unter Linux |
 | `TMPDIR` | `<sitzungsheim>/tmp` |
 | `CLAUDE_CODE_TMPDIR` | wie `TMPDIR`; Claude Code ignoriert `TMPDIR` und endet sonst still mit rc 1 (w76) |
@@ -629,7 +678,9 @@ python3 -I rust/spec/macos-einschluss/bau-faelle.py   # Schema und Fälle neu er
 9. **git auf einem Mac nur mit Xcode.** Gemessen ist `git` nur mit den Command Line Tools unter `/Library/Developer/CommandLineTools`
    (Messlauf 3). Mit nur `Xcode.app` scheiterten alle gemessenen Freigaben (V2 bis V6). Der Schreibschutz des Ordners der Command
    Line Tools ist hergeleitet (die Regel nennt nur Lesen); der Schreibversuch wurde an `Xcode.app` gemessen.
-10. **Git-Ordner eines verknüpften Worktrees unter macOS** (14.12.2026). Das Profil gibt ihn nicht frei. Fehlerbild mit einer
+10. **Überholt am 15.12.2026:** Es gibt keinen gemeinsamen Git-Ordner mehr; die Zeilen für den eigenen Git-Ordner sind gemessen (Abschnitt
+    „Eigener Git-Ordner des Agenten“). Offen bleibt die Messung am gebauten Produkt. Der alte Text: **Git-Ordner eines verknüpften
+    Worktrees unter macOS** (14.12.2026). Das Profil gibt ihn nicht frei. Fehlerbild mit einer
     Freigabe ohne Schutz der Ordner: Der Agent benennt `<git>/worktrees/<name>` um und baut einen Verwaltungsordner ohne Hookpfad; ein
     Commit läuft ohne Hook. Entscheidet M-1 (Abschnitt „Git-Ordner eines verknüpften Worktrees“).
 

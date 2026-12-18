@@ -12,6 +12,9 @@
     "ansicht": "browser"
    },
    "deflate": true,
+   "lokal": {
+    "kanal": "fenster"
+   },
    "lauf": {
     "programm": "/usr/lib/werkbank/werkbank-lauf",
     "env": {
@@ -28,7 +31,8 @@
     "ziellisten": "/var/lib/werkbank/n/sitzungen",
     "laufzeit": "/var/lib/werkbank/l/4294967294",
     "bestand": "/var/lib/werkbank/n/dienst/bestand.json",
-    "gespraeche": "/var/lib/werkbank/n/gespraeche"
+    "gespraeche": "/var/lib/werkbank/n/gespraeche",
+    "agenten": "/var/lib/werkbank-agenten/n"
    },
    "anfang": {
     "personen": {

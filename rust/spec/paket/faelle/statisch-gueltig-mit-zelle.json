@@ -1,0 +1,21 @@
+{
+ "beschreibung": "Starter, Weiterreicher und Werkzeug-Zelle sind statisch",
+ "form": "statisch",
+ "programme": [
+  {
+   "ziel": "usr/lib/werkbank/werkbank-einschluss",
+   "interp": false,
+   "needed": []
+  },
+  {
+   "ziel": "usr/lib/werkbank/einschluss-weiter",
+   "interp": false,
+   "needed": []
+  },
+  {
+   "ziel": "usr/lib/werkbank/werkbank-zelle",
+   "interp": false,
+   "needed": []
+  }
+ ]
+}

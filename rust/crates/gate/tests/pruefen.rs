@@ -47,17 +47,43 @@ fn datei(vor: &str) -> String {
     )
 }
 
-/// Runs `pruefen` over `arbeit/ordner` with the files `dateien` and returns rc, stdout and the time.
-fn pruefen(arbeit: &Path, dateien: &[(&str, &str)]) -> (Option<i32>, String, Duration) {
+/// The result of one check: exit code, stdout, time, and the lines of the probes on stderr.
+type Lauf = (Option<i32>, String, Duration, Vec<String>);
+
+/// The form of a line of a probe on stderr (section 7, "Zeilen der Proben").
+const PROBE_ZEILE: &str = r"^wb-gate: probe (preToolUse|tool_call|tool\.execute\.before)/(lesen|schreiben): (ok|antwort|start|frist|signal|lesen) rc=(-|-?[0-9]+) [0-9]+ ms$";
+
+/// The lines of the probes on stderr: none with rc 0, else each in the form of [`PROBE_ZEILE`].
+fn proben(rc: Option<i32>, stderr: &[u8]) -> Vec<String> {
+    let text = String::from_utf8(stderr.to_vec()).expect("utf-8");
+    if rc == Some(0) {
+        assert_eq!(text, "", "stderr of a green check");
+    }
+    let form = regex::Regex::new(PROBE_ZEILE).expect("pattern");
+    let zeilen: Vec<String> = text.lines().map(str::to_owned).collect();
+    for z in &zeilen {
+        assert!(form.is_match(z), "{z}");
+    }
+    assert!(text.is_empty() || text.ends_with('\n'));
+    zeilen
+}
+
+/// The time a line of a probe names, in ms.
+fn ms_der_probe(zeile: &str) -> u64 {
+    zeile
+        .rsplit(' ')
+        .nth(1)
+        .and_then(|z| z.parse().ok())
+        .expect("ms")
+}
+
+/// Runs `pruefen` over `arbeit/ordner` with the files `dateien` and returns rc, stdout, the time and the lines of the probes.
+fn pruefen(arbeit: &Path, dateien: &[(&str, &str)]) -> Lauf {
     pruefen_mit(arbeit, None, dateien)
 }
 
 /// [`pruefen`] with `--melden <ort>` when `melden` names a place.
-fn pruefen_mit(
-    arbeit: &Path,
-    melden: Option<&str>,
-    dateien: &[(&str, &str)],
-) -> (Option<i32>, String, Duration) {
+fn pruefen_mit(arbeit: &Path, melden: Option<&str>, dateien: &[(&str, &str)]) -> Lauf {
     let ordner = arbeit.join("ordner");
     for (name, inhalt) in dateien {
         fs::write(ordner.join(name), inhalt).expect("file");
@@ -70,11 +96,13 @@ fn pruefen_mit(
         c.args(["--melden", ort]);
     }
     let a = c.output().expect("program starts");
-    assert_eq!(a.stderr, b"");
+    let dauer = start.elapsed();
+    let zeilen = proben(a.status.code(), &a.stderr);
     (
         a.status.code(),
         String::from_utf8(a.stdout).expect("utf-8"),
-        start.elapsed(),
+        dauer,
+        zeilen,
     )
 }
 
@@ -137,12 +165,110 @@ fn eine_haengende_attrappe_wirkt_nicht_nach_der_frist_der_probe() {
             )],
         );
         assert_eq!((r.0, r.1.as_str()), (Some(1), WIRKT_NICHT), "{rumpf}");
-        assert!(
-            r.2 >= Duration::from_millis(2900) && r.2 < Duration::from_millis(5000),
-            "{rumpf}: {:?}",
-            r.2
-        );
+        haengt_bis_zur_frist(&r, "preToolUse", rumpf);
     }
+}
+
+/// The probe of a hanging stand-in ends at its own limit of 3000 ms (`frist`), and the check does not wait for the stand-in,
+/// which sleeps 30 s. The line of the probe is the proof: one probe, result `frist`, at least 2900 ms. The clock of the whole
+/// check only has to stay clearly below the 30 s of the stand-in, so the load of the machine does not decide (alt: below
+/// 5000 ms by the clock, which needed less than 2 s of overhead of the machine).
+fn haengt_bis_zur_frist(r: &Lauf, ereignis: &str, rumpf: &str) {
+    let [zeile] = r.3.as_slice() else {
+        panic!("{rumpf}: {:?}", r.3);
+    };
+    assert!(
+        zeile.starts_with(&format!("wb-gate: probe {ereignis}/lesen: frist rc=- ")),
+        "{rumpf}: {zeile}"
+    );
+    assert!(ms_der_probe(zeile) >= 2900, "{rumpf}: {zeile}");
+    assert!(
+        r.2 >= Duration::from_millis(2900) && r.2 < Duration::from_secs(20),
+        "{rumpf}: {:?}",
+        r.2
+    );
+}
+
+/// A red check names each probe it started, in order: the second probe starts only after a good first one (section 7,
+/// "Zeilen der Proben").
+#[test]
+fn eine_rote_pruefung_nennt_jede_probe() {
+    let fall = |exec: &str| {
+        let a = arbeitsordner();
+        pruefen(
+            &a,
+            &[(
+                "wb-gate.json",
+                &datei(&eintrag(exec, "vor", r#","timeoutSec":10"#)),
+            )],
+        )
+    };
+    let ohne_ms = |zeilen: &[String]| -> Vec<String> {
+        zeilen
+            .iter()
+            .map(|z| z.rsplitn(3, ' ').nth(2).expect("form").to_owned())
+            .collect()
+    };
+    let fehlt = arbeitsordner().join("fehlt.sh");
+    for (rumpf, soll) in [
+        (None, vec!["wb-gate: probe preToolUse/lesen: start rc=-"]),
+        (
+            Some(format!("{ANTWORT}; exit 3")),
+            vec!["wb-gate: probe preToolUse/lesen: antwort rc=3"],
+        ),
+        (
+            Some(format!("{ANTWORT}; kill -9 $$")),
+            vec!["wb-gate: probe preToolUse/lesen: signal rc=-"],
+        ),
+        (
+            Some(
+                r#"read x; case "$x" in *view*) exit 0;; esac; echo '{"permissionDecision":"deny"}'; exit 2"#
+                    .to_owned(),
+            ),
+            vec![
+                "wb-gate: probe preToolUse/lesen: ok rc=0",
+                "wb-gate: probe preToolUse/schreiben: antwort rc=2",
+            ],
+        ),
+    ] {
+        let r = match &rumpf {
+            None => fall(&fehlt.to_string_lossy()),
+            Some(rumpf) => {
+                let a = arbeitsordner();
+                let exec = attrappe(&a, rumpf);
+                pruefen(
+                    &a,
+                    &[(
+                        "wb-gate.json",
+                        &datei(&eintrag(&exec, "vor", r#","timeoutSec":10"#)),
+                    )],
+                )
+            }
+        };
+        assert_eq!((r.0, r.1.as_str()), (Some(1), WIRKT_NICHT), "{rumpf:?}");
+        assert_eq!(ohne_ms(&r.3), soll, "{rumpf:?}");
+    }
+    // A red check whose probes are good names them too: here only the limit of postToolUse is wrong.
+    let a = arbeitsordner();
+    let exec = attrappe(&a, &format!("{ANTWORT}; exit 0"));
+    let r = pruefen(
+        &a,
+        &[(
+            "wb-gate.json",
+            &datei(&eintrag(&exec, "vor", r#","timeoutSec":10"#)).replace(
+                r#""--ereignis","nach"],"timeoutSec":30"#,
+                r#""--ereignis","nach"],"timeoutSec":31"#,
+            ),
+        )],
+    );
+    assert_eq!(r.0, Some(1));
+    assert_eq!(
+        ohne_ms(&r.3),
+        [
+            "wb-gate: probe preToolUse/lesen: ok rc=0",
+            "wb-gate: probe preToolUse/schreiben: ok rc=0"
+        ]
+    );
 }
 
 #[test]
@@ -470,18 +596,20 @@ fn installation(arbeit: &Path, harness: &str, rumpf: &str) -> PathBuf {
 }
 
 /// Runs `pruefen` for pi on its shell and returns rc, stdout and the time.
-fn pruefen_pi(huelle: &Path) -> (Option<i32>, String, Duration) {
+fn pruefen_pi(huelle: &Path) -> Lauf {
     let start = Instant::now();
     let a = Command::new(BIN)
         .args(["pruefen", "--harness", "pi", "--huelle"])
         .arg(huelle)
         .output()
         .expect("program starts");
-    assert_eq!(a.stderr, b"");
+    let dauer = start.elapsed();
+    let zeilen = proben(a.status.code(), &a.stderr);
     (
         a.status.code(),
         String::from_utf8(a.stdout).expect("utf-8"),
-        start.elapsed(),
+        dauer,
+        zeilen,
     )
 }
 
@@ -562,11 +690,7 @@ fn pi_eine_haengende_attrappe_wirkt_nicht_nach_der_frist_der_probe() {
         let a = arbeitsordner();
         let r = pruefen_pi(&installation(&a, "pi", rumpf));
         assert_eq!((r.0, r.1.as_str()), (Some(1), PI_WIRKT_NICHT), "{rumpf}");
-        assert!(
-            r.2 >= Duration::from_millis(2900) && r.2 < Duration::from_millis(5000),
-            "{rumpf}: {:?}",
-            r.2
-        );
+        haengt_bis_zur_frist(&r, "tool_call", rumpf);
     }
 }
 
@@ -580,16 +704,15 @@ fn pi_das_gate_kommt_nur_vom_ort_der_huelle() {
     let daneben = huelle.with_file_name("werkbank-gate");
     fs::write(&daneben, format!("#!/bin/sh\n{WB_ANTWORT}\n")).expect("script");
     fs::set_permissions(&daneben, fs::Permissions::from_mode(0o755)).expect("mode");
-    let start = Instant::now();
     let r = Command::new(BIN)
         .args(["pruefen", "--harness", "pi", "--huelle"])
         .arg(&huelle)
         .env("PATH", huelle.parent().expect("folder"))
         .output()
         .expect("program starts");
+    // no probe started: no line of a probe on stderr (alt: below 2000 ms by the clock, which depended on the machine)
     assert_eq!(
-        (r.status.code(), r.stdout.as_slice()),
-        (Some(1), PI_WIRKT_NICHT.as_bytes())
+        (r.status.code(), r.stdout.as_slice(), r.stderr.as_slice()),
+        (Some(1), PI_WIRKT_NICHT.as_bytes(), &b""[..])
     );
-    assert!(start.elapsed() < Duration::from_millis(2000));
 }

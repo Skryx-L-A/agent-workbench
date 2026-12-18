@@ -111,7 +111,7 @@ Jeder Vorgang durchläuft dieselben Stufen in fester Reihenfolge. Die erste verl
 | 3 | Die Eingabe hat genau die Felder der Tabelle, jedes mit Typ und Form | `stelle.eingabe_ungueltig` |
 | 4 | die Stufen des Vorgangs, unten | siehe unten |
 
-Stufe 3 im Einzelnen (V): `server` und `sitzung` sind Kennungen; `werkzeug` ein Werkzeugname; `argumente` ein JSON-Objekt, nach RFC 8785 höchstens 1 048 576 Byte; `vorschau` Text mit höchstens 65 536 Byte (UTF-8) oder `null`;
+Stufe 3 im Einzelnen (V): `server` und `sitzung` sind Kennungen (Nachtrag 17.12.2026: `sitzung` ist bei `brain_mensch` auch `null`, Abschnitt 14.1, Punkt 3b; nur dort, und `mcp.offene` nennt solche Anfragen mit `sitzung` `null`, Abschnitt 14.3); `werkzeug` ein Werkzeugname; `argumente` ein JSON-Objekt, nach RFC 8785 höchstens 1 048 576 Byte; `vorschau` Text mit höchstens 65 536 Byte (UTF-8) oder `null`;
 `frist_ms` Ganzzahl 1 bis 86 400 000; `person` ein Pseudonym `^ps_[0-9a-f]{32}$`; `anfrage` `^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$`; `nachweis` Text mit 1 bis 4096 Zeichen. Eine Zahl wie `1.0` ist keine Ganzzahl.
 
 **`sitzung.starten`, Stufe 4.** Die Stelle prüft die Startdatei mit derselben Bibliothek wie Kern-Dienst und Startprogramm (`start::pruefen`, Vertrag 1, Stufen 1 bis 14) und gibt deren Code unverändert zurück (Projektentscheid, 20.11.2026). Sie hat keine zweite Prüfregel.
@@ -123,6 +123,8 @@ Bei Erfolg steht die Sitzung (Route, Kunde, Harness) im Zustand. Es gibt in Fass
 - **Warum die Ebene `firma` allein.** Gruppe und Person engen die Auswahl der Firma nur ein (Vertrag `regelebenen`, Abschnitt 15.20). Die Liste der Firma ist also die weiteste: Eine Person lockert an der Stelle nie, weil ihr Wert die Stelle gar nicht erreicht. Die Werte von Gruppe und Person liegen nur im Prozess des Dienstes; er prüft die engere Liste der Person vor der Stelle. Eine Maschinenebene für `modellklassen` gibt es nicht: Die zweite Datei mit Systemrechten, `vorgabe.json`, hat die Form von Vertrag 2, und dort ist `modellklassen` in jeder Fassung `einst.schluessel_unbekannt` (Vertrag 2, Abschnitt zu `modellklassen`; Vertrag `regelebenen`, OPEN 1). Die Werte der Ebene `firma` liegen nur in der Firmenvorgabe.
 - **Fail closed.** Ohne Schlüssel `firmenvorgabe` in der Installationskonfiguration gibt es keinen Eintrag: Es gilt die sichere Vorgabe wie bisher (jeder Cloud-Start mit Kunde ist gesperrt, `start.kunde_route_gesperrt`). Nennt eine Konfiguration, die nicht geschützt ist (Abschnitt 14.1, Punkt 2a), die Firmenvorgabe, oder scheitert eine Stufe des Lesens (Datei fehlt, unsicher, Verweis, Form, Wert, eine Klasse, die die Einstellungsdatei nicht kennt), dann ist jeder Start mit Kunde gesperrt, auch ein lokaler. Ein Start ohne Kunde fragt das Tor nie.
 - Die Hülle liest die Firmenvorgabe einmal beim Start, wie der Dienst; eine geänderte Datei wirkt nach einem Neustart der Stelle.
+
+**Stufe 15b an der Stelle** (Entscheid des Orchestrators, 16.12.2026: sichere Vorgabe, keine neue Regel). Die Stelle prüft Stufe 15b ohne Paare des Admins: `sitzung.starten` ruft die Prüfung mit leerer Liste `modellpaare` auf (Vertrag `modellwahl`, Abschnitt 10.3). Ein Start mit `berater` endet an der Stelle darum immer mit `modellwahl.paar_ungueltig` oder `modellwahl.paar_nicht_erlaubt`, je nach der ersten verletzten Bedingung der Regel 10.3. Die Form `stelle::start::pruefen_voll_nach` nimmt die Paare entgegen und ruft `start::pruefen_voll`. Sie dient nur den sichtbaren Fällen von Vertrag 1, die `modellpaare` tragen. So liest der Vertragstest der Stelle jeden Fall wie der Crate `start`. Eine Lesung der Paare aus der Firmenvorgabe gibt es an der Stelle nicht; sie bräuchte eine eigene Entscheidung, wie Stufe 16a oben.
 
 alt: „**Stufe 16a an der Stelle** (Folge aus Vertrag 1, Abschnitt ‚Entscheidung zu `kunde: null`‘, Stufe 16a; keine neue Regel). Die Eingabe von `sitzung.starten` trägt keine Einträge `modellklassen`, und `start::pruefen` ist die Prüfung ohne Eintrag. Darum ist an der Stelle jeder Cloud-Start mit Kunde gesperrt (`start.kunde_route_gesperrt`, sichere Vorgabe), auch wenn der Kern-Dienst ihn mit den Einträgen seiner Ebenen zugelassen hat. Auf einer lokalen Route prüft die Stelle die Klasse der Route und `erlaubt`/`verboten` des Kunden, aber kein Eintrag, der die lokale Route enger fasst. Offen: ob die Stelle die wirksamen Einträge vom Kern-Dienst bekommt (Entscheid des Orchestrators nötig).“ Die sichtbaren Fälle starten die Cloud-Sitzung mit `kunde: null`; einen Kunden trägt die lokale Sitzung (Fall `start-16a-kunde`). Die Fälle `start-16a-*` mit dem Feld `modellklassen` zeigen die Einträge (Abschnitt 9).
 
@@ -429,6 +431,8 @@ Die Hülle ist unter Linux und macOS gebaut (`rust/crates/stelle/src/huelle.rs`)
 
 Folge: Hat jemand anderes die Kette verändert, scheitert jedes Ereignis mit Zeilen mit `stelle.protokoll_fehler`, bis die Stelle neu startet und den Stand liest. Die Stelle stoppt also lieber, als an eine fremd veränderte Kette anzuhängen.
 
+
+**Nachtrag 17.12.2026 (Befund M3).** Der Kern entscheidet ein Ereignis im Zustand selbst (`stelle::entscheide_mit`) und gibt mit der Antwort einen Rückweg zurück: die alten Zähler und den alten Wert jedes geänderten Eintrags. Scheitert das Schreiben der Zeilen, nimmt die Hülle den Rückweg; der Zustand ist dann derselbe wie vor dem Ereignis, und keine Nonce ist verbraucht. Die Regel dieses Abschnitts gilt unverändert: Eine Antwort gibt es erst nach den Zeilen. `stelle::entscheide` bleibt als reine Form mit einer Kopie des Zustands für Fälle und Tests. alt: Jedes Ereignis kopierte den ganzen Zustand.
 ### 13.2 Ein Socket je Aufruferart
 
 - Die Stelle bietet **je Aufruferart einen eigenen Unix-Socket** (`kern`, `hub`, `mensch`) in einem Ordner mit Modus 0700, außerhalb des Einschlusses. `takt` ist intern und hat keinen Socket; `agent` und `unbekannt` haben keinen.
@@ -452,9 +456,81 @@ Grundlage: Abschnitt 1 („Transportschicht“), Abschnitt 3, Abschnitt 13, Vert
 ### 14.1 Kanäle
 
 1. **Je Aufruferart ein Kanal nach `peerkanal`** (Abschnitt 13.2 bleibt). Die Kanalnamen sind `stelle-kern`, `stelle-hub` und `stelle-mensch`. Unter Linux und macOS ist das der Unix-Socket `<ordner>/<name>.sock`, unter Windows die Named Pipe `\\.\pipe\<name>`. `takt` ist intern, `agent` und `unbekannt` haben keinen Kanal.
+1a. **Kanal `stelle-brain-mensch`** (Nachtrag 16.12.2026, Entscheid des Orchestrators; `fassung2/pseudonym/README.md`). Unter Unix ist `brain_mensch` ein vierter, wahlweiser Schlüssel in `erlaubt` (Punkt 2), mit der uid eines eigenen Dienstkontos von `braind`. Nur mit ihm legt die Hülle den Kanal `stelle-brain-mensch` an (Punkt 3); fehlt er, gibt es den Kanal nicht, und keine Anfrage der Art `brain_mensch` erreicht die Stelle (fail closed). Gleicht eine uid von `brain_mensch` einer uid von `kern`, `hub` oder `mensch`, ist die Konfiguration ungültig (Exitcode 78). Grund: Ein Konto bekäme sonst beide Wege und umginge die Trennung durch `bm-`. Programm und Signatur von `braind` prüft `peerkanal` erst in einer späteren Fassung; bis dahin trägt allein das eigene Dienstkonto. Andere Schlüssel in `erlaubt` gibt es nicht. Unter Windows gibt es den Kanal nicht. Code: `huelle::KANAL_BRAIN_MENSCH`, `huelle/unix.rs` (`konfig_lesen`, `kanaele_anlegen`).
 2. **Installationskonfiguration der Stelle** (eine Datei der Stelle, nicht die Einstellungsdatei von Vertrag 2): `{"fassung": 1, "ordner": "/abs/pfad", "erlaubt": {"kern": [<Erlaubnis>], "hub": [<Erlaubnis>], "mensch": [<Erlaubnis>]}, "einstellungen": "/abs/pfad", "schluessel_h1": "/abs/pfad", "protokoll": "/abs/pfad", "personenbezug": "/abs/pfad", "vorgabe": "/abs/pfad"}`, dazu unter Unix als einziger freier Schlüssel `"firmenvorgabe": "/abs/pfad"` (Punkt 2a). Eine Erlaubnis hat die Form von `peerkanal` (`{"uid": <Zahl>}` unter Unix ohne `gid`, `{"sid": "<SID>", "appcontainer_sid": null}` unter Windows). `ordner` gibt es nur unter Unix. Die Form ist geschlossen; jede Abweichung, ein fehlender Schlüssel oder eine leere Liste beendet den Start (Exitcode 78). Eine Erlaubnis mit einem AppContainer gibt es für keine Art. Unter Windows gilt die Form aus Abschnitt 16.4: fester Ort, kein `ordner`, eine leere Liste `hub` ist erlaubt, drei leere Listen sind die Startform.
 2a. **Schlüssel `firmenvorgabe` und Schutz der Konfiguration** (Entscheid des Orchestrators, 05.12.2026; Abschnitt 4, „Stufe 16a an der Stelle“). Der Pfad nennt die Firmenvorgabe (unter Linux `/etc/werkbank/vorgabe/firmenvorgabe.json`, Vertrag `regelebenen`, OPEN 1). Die Hülle wertet ihn nur aus, wenn die Konfiguration selbst so geschützt ist wie die Vorgabe der Admins (`vorgabe`, Abschnitt 14.5): Sie liest die Konfiguration zuerst mit dem Leser der Vorgabe (`huelle::vorgabe::lesen`: jeder Ordner von `/` an und die Datei über Deskriptoren mit `O_NOFOLLOW`, Eigentümer root, im Prüfbau auch das eigene Konto, weder Gruppe noch andere dürfen schreiben). Besteht die Konfiguration das nicht, liest die Hülle sie wie bisher (`std::fs::read`), aber ein Schlüssel `firmenvorgabe` darin sperrt jeden Start mit Kunde. Grund: Ein Pfad aus einer schwächer geschützten Datei wäre eine Lockerung durch die Hintertür. Ohne den Schlüssel ändert sich nichts. Das Lesen gehört zum Unix-Teil der Hülle; unter Windows gibt es den Schlüssel nicht (Abschnitt 16.4), und es gilt ohne Firmenvorgabe die sichere Vorgabe: jeder Cloud-Start mit Kunde ist gesperrt. alt: „Die Form ist geschlossen“ ohne freien Schlüssel.
 3. **Server.** Je Art `Server::anlegen` mit `erlaubt` dieser Art, `instanzen` 8, `hallo_frist` 2 s, `prozess_pflicht` true, unter Unix Modus 0600 im Ordner aus Punkt 2 (0700, Besitzer das Konto der Stelle, kein Link; `peerkanal`, Abschnitt „Server anlegen“). `pk.name_belegt` und `pk.ordner_rechte` beenden den Start mit Exitcode 74. Ein Kanal, der sich nicht anlegen lässt, lässt die Stelle nicht mit den anderen Kanälen laufen: Sie startet gar nicht. Unter Windows ist `prozess_pflicht` false (Abschnitt 16.3 Punkt 5).
+3a. **Eigener Ordner für `stelle-brain-mensch`** (Nachtrag 17.12.2026, Entscheid des Orchestrators, 17.12.2026). Ein `braind`
+   unter eigenem Dienstkonto erreicht den Ordner 0700 aus Punkt 3 nicht, denn `connect` braucht das Suchrecht auf den Ordner.
+   Darum hat die Installationskonfiguration unter Linux und macOS (Nachtrag 18.12.2026; alt: „unter Linux“) den wahlweisen Schlüssel `"brain_mensch_ort": {"ordner": "/abs/pfad",
+   "gruppe": <gid>}`, nur zusammen mit `erlaubt.brain_mensch`; `ordner` ist nicht der Ordner aus Punkt 2. `gruppe` ist eine
+   eigene Gruppe des Dienstkontos von `braind`. Mit dem Schlüssel legt die Hülle den Kanal `stelle-brain-mensch` in diesem
+   Ordner an, mit der ausdrücklichen Form von `peerkanal` (`ServerVorgabe::ordner_gruppe`, Fassung 2, Abschnitt „Ordner
+   mit Gruppe“, Nachtrag 17.12.2026): Eigentümer das Konto der Stelle, Gruppe `gruppe`, Modus genau 2710, also setgid und
+   für die Gruppe nur Durchqueren; der Socket genau 0660 mit der Gruppe des Ordners, per `lstat` vor `listen` geprüft. Weicht
+   etwas ab, endet der Start mit `pk.ordner_rechte` (Exitcode 74). `gruppe` ist nie 0 (sonst `konfig_ungueltig`); die Gruppe
+   enthält nur das Dienstkonto von `braind`. Die Hülle legt den Ordner nie an und ändert seine Rechte nie.
+   Grund für das setgid-Bit: Unter Linux bekommt ein neuer Socket die Gruppe des Ordners nur mit diesem Bit, sonst die Gruppe
+   des Servers, und `braind` bekäme `EACCES` (Messung L-2 von `peerkanal`, am 17.12.2026 erneut gemessen). Das ist keine
+   Lockerung: Die Gruppe darf den Ordner nicht lesen, und den Socket erreicht nur ein Mitglied der Gruppe. Die Stelle prüft
+   die uid jedes Clients weiter gegen `erlaubt.brain_mensch`. Die drei Kanäle aus Punkt 1 bleiben unverändert im Ordner 0700
+   mit Socket 0600; die Vorgabe 0700 von `peerkanal` gilt für sie weiter. Ohne den Schlüssel liegt `stelle-brain-mensch` wie
+   bisher im Ordner aus Punkt 2 und ist nur für das Konto der Stelle erreichbar. Unter macOS gilt die Form von `peerkanal`
+   für dieses System (Nachtrag 18.12.2026, Folgebaustein zum Entscheid des Orchestrators vom 17.12.2026): Modus genau 0750,
+   ohne setgid-Bit, weil dort ein neuer Socket die Gruppe des Ordners immer erbt; der Socket genau 0660 mit dieser Gruppe.
+   `gruppe` ist unter macOS nie eine Gruppe, in der jedes Konto ist (12 `everyone`, 20 `staff`, 61 `localaccounts`);
+   `peerkanal` weist sie beim Start mit `pk.vorgabe_ungueltig` ab (Exitcode 74). Jede andere Form, auch 2710, endet mit
+   `pk.ordner_rechte`. Die Stelle führt keine eigene Liste dieser Gruppen. alt: „Unter macOS verlangt die Stelle die Form
+   2710 ebenso; `peerkanal` nimmt sie dort nicht an, und der Start endet mit Exitcode 74 (fail closed). Die eigene Form von
+   `peerkanal` für macOS (0750) nutzt die Stelle erst in einem Folgebaustein (Entscheid des Orchestrators, 17.12.2026).“ Unter
+   Windows gibt es den Kanal nicht. alt: „Modus 0600 im Ordner aus Punkt 2“ galt
+   auch für `stelle-brain-mensch`. Code: `huelle/unix.rs` (`konfig_lesen`, `kanaele_anlegen`).
+3b. **Was `brain_mensch` darf** (Nachtrag 17.12.2026, Entscheid des Orchestrators, 17.12.2026). Neben `person.pseudonym`
+   lässt der Kern `brain_mensch` die Vorgänge `mcp.anfragen`, `mcp.stand` und `mcp.einloesen` zu, wie Fassung 2,
+   Abschnitt 3. Gebaut ist der Teil von Fassung 2, den diese Art braucht, nach dem Modell `fassung2/bau-faelle.mjs`: Eingabe
+   mit `sitzung` `null` und `nachweis` und `nonce` (beide zusammen, `nonce` `^[0-9a-f]{32}$`), wahlweise `zweite_person`;
+   Stufe 4.0 `stelle.server_nicht_erlaubt` für einen anderen Server als `brain`; Nachweis über `{"art":"mcp.handeln",
+   "digest","nonce","sitzung"}` mit dem Pseudonym von `person`, sonst `stelle.nachweis_ungueltig`; jede Nonce nur einmal
+   (`stelle.nonce_benutzt`; eine Nonce verfällt mit ihrem `bis_ms`, höchstens 262 144 gleichzeitig, sonst
+   `stelle.anfragen_erschoepft`; höchstens 64 gültige Anfragen je Fenster, sonst `stelle.handeln_grenze`, Fassung 2,
+   Abschnitt 5, Nachtrag M3 vom 17.12.2026); ohne Pflicht zur zweiten
+   Person `ohne_freigabe` mit dem Menschen als `entscheidend`; mit `zweite_person: true` `offen`, und die Person der Anfrage
+   erteilt nicht (`stelle.selbe_person`). Eine Anfrage gehört zur Art, die sie stellte: `mcp.stand` und `mcp.einloesen` einer
+   anderen Art ergeben `stelle.anfrage_unbekannt`. Die Antworten auf eine Anfrage von `brain_mensch` tragen die vier Felder
+   von Fassung 2 (`entscheidend`, `mitentscheidend`, `werkzeug`, `zweite_person`). Für `hub` ändert sich nichts; seine
+   Antworten bleiben Byte für Byte die von Fassung 1. Nicht gebaut sind die Blöcke `stelle` und `mcp.<server>.zweite_person`
+   der Einstellungen, Vier Augen, die Art `brain` und die Flutbegrenzung. Der Test `kern/mensch_tests.rs` spielt die Fälle
+   `mensch-senkt-pflicht-aus`, `mensch-und-modell-gruende` und `mensch-senkt-pflicht-an` (dort mit dem Feld `zweite_person`
+   statt der Einstellung) ohne die Schritte der Art `brain` nach und vergleicht Antwort und Zeile.
+   **Ergänzt nach dem Sicherheitsreview** (Entscheid des Orchestrators, 17.12.2026):
+   - **Eigener Schlüssel für `brain_mensch`.** Die Installationskonfiguration hat unter Unix den wahlweisen Schlüssel
+     `schluessel_h1_bm` (absoluter Pfad, nur zusammen mit `erlaubt.brain_mensch`, ein anderer Pfad als `schluessel_h1`). Die
+     Hülle liest die Datei wie `schluessel_h1` (einfache Datei, kein Link, eigenes Konto, 0600, 32 Byte); sind die Bytes
+     dieselben wie in `schluessel_h1`, startet die Stelle nicht (`schluessel_ungueltig`). Die Herausforderung `mcp.handeln`
+     von `brain_mensch` prüft die Stelle nur mit diesem Schlüssel, jeden Vorgang von `mensch` nur mit `schluessel_h1`.
+     `braind` hält eine Kopie von `schluessel_h1_bm`, nie von `schluessel_h1`; die Brücke umgekehrt. Fehlt der Schlüssel,
+     ergibt jedes `mcp.anfragen` von `brain_mensch` `stelle.nachweis_ungueltig` (fail closed). Grund: Ein Einbruch in
+     `braind` darf keine Nachweise für `mcp.entscheidung` und die anderen Vorgänge von `mensch` ergeben. alt (Bau vom
+     17.12.2026 vormittags): ein Schlüssel `schluessel_h1` für beide.
+   - **Nachweis vor Sitzung und `lesend`.** Bei `brain_mensch` prüft die Stelle Nachweis und Nonce vor der Sitzung und vor
+     `lesend`. Ohne gültigen Nachweis erfährt der Aufrufer nicht, ob eine Sitzung läuft oder ein Werkzeug lesend ist. Das
+     Modell `fassung2/bau-faelle.mjs` folgt dieser Reihenfolge; kein sichtbarer Fall ändert sich.
+   - **`zweite_person` vorerst nur mit Sitzung.** `zweite_person: true` mit `sitzung` `null` ergibt
+     `stelle.eingabe_ungueltig`. Grund: Die Brücke liest in `mcp.offene` nur Einträge mit einer Sitzung; eine offene Anfrage
+     ohne Sitzung leerte ihre ganze Liste. Nachtrag 17.12.2026 (Entscheid des Orchestrators): `dienst` liest `sitzung` `null`
+     jetzt und lässt solche Einträge einzeln aus (Abschnitt 14.3). Die Sperre bleibt trotzdem, bis geregelt ist, wer eine
+     Anfrage ohne Sitzung erteilt und wo die Oberfläche sie zeigt (Abschnitt 14.10). alt: „Die Sperre fällt, sobald `dienst`
+     `sitzung` `null` liest.“
+   - **Stufe 4.0 auch für `hub`.** `mcp.anfragen` des Hubs mit dem Server `brain` ergibt `stelle.server_nicht_erlaubt`
+     (Fassung 2, Abschnitt 4.4). Kein sichtbarer Fall von Fassung 1 nutzt den Server `brain`; die Antworten des Hubs von
+     Fassung 1 bleiben gleich.
+   - **Nachweis mit Zeit und Rahmen** (Nachtrag 17.12.2026, N1 und N2). Der Kern baut die Herausforderung `mcp.handeln` mit
+     `bis_ms`, `frist_ms`, `vorschau_sha256` und `zweite_person` (`stelle::herausforderung_handeln`) und nimmt den Nachweis nur
+     im Fenster `jetzt < bis_ms ≤ jetzt + 60 000`, `bis_ms > max(laden_ms, kette_ms) + 60 000` an; `kette_ms` ist die Zeit der letzten Kettenzeile beim Start (Fassung 2, Abschnitt 5, Nachtrag
+     17.12.2026). Ein vor einem Neustart angenommener Nachweis gilt danach nicht wieder.
+   - **E6 ist noch nicht erfüllt.** Die Pflicht zur zweiten Person beim Senken kann eine Firma nicht einstellen, solange die
+     Blöcke `stelle` und `mcp.<server>.zweite_person` der Einstellungen nicht gebaut sind; das Feld `zweite_person` setzt
+     nur der Aufrufer, und `braind` setzt es nie.
 4. **Die Art misst die Hülle, nie der Rahmen (V).** Die Art einer Verbindung ist die Art des Kanals, an dem sie angenommen wurde, und nur, wenn `peerkanal` die Kennung der Gegenseite gegen `erlaubt` dieser Art geprüft hat. Lässt `peerkanal` die Verbindung nicht durch, gibt es keine Verbindung und keinen Aufruf des Kerns. Die Hülle meldet die Ablehnung im Betriebsprotokoll (stderr) mit Art des Kanals, Code und Grund von `peerkanal`, nie mit einer Kennung, einem Namen oder einer pid. Vertrag 5 lässt `kanal.abgewiesen` mit `kanal` `stelle` in der Quelle `stelle` zu (Vertrag 5, Abschnitt 6.1); unter Windows schreibt die Hülle die Zeile (Abschnitt 16.3 Punkt 8), unter Unix bleibt es beim Betriebsprotokoll. alt: „Eine Zeile `kanal.abgewiesen` in der Kette (Vertrag 5) folgt, wenn Vertrag 5 sie für die Quelle `stelle` zulässt (Frage).“ Im Haken (peerkanal Stufe 7) bestätigt die Stelle sofort; die Unterscheidung `hub` gegen `agent` bei gleicher Kennung bleibt Abschnitt 12 Punkt 5 (Restrisiko B23).
 5. **Der Rahmen** ist der von Abschnitt 13.3, unverändert: eine JSON-Zeile `{"vorgang", "eingabe"}`, streng gelesen, höchstens 2 097 152 Byte; eine Antwort je Anfrage in RFC 8785; Zeilenende LF. Eine Verbindung trägt beliebig viele Anfragen nacheinander. Liest die Hülle binnen 30 s kein ganzes LF-Zeilenende, schließt sie die Verbindung ohne Antwort und ohne Zeile.
 6. **Reihenfolge.** Die Hülle verarbeitet die Ereignisse aller Kanäle über einen Zustand streng nacheinander (Abschnitt 13.3). Für jedes Ereignis gilt Abschnitt 13.1: erst die Zeilen mit `sync`, dann der Zustand, dann die Antwort. Scheitert das Schreiben, antwortet sie `stelle.protokoll_fehler`, und es gibt keine Freigabe.
@@ -464,11 +540,19 @@ Grundlage: Abschnitt 1 („Transportschicht“), Abschnitt 3, Abschnitt 13, Vert
 
 - **Die Stelle prüft den Dienst** über `erlaubt.kern` und `erlaubt.mensch`: die Kennung des Dienstkontos (uid oder SID), gemessen vom Kernel beim `connect`. Ein Pfad, ein Name und ein Feld des Rahmens zählen nie.
 - **Der Dienst prüft die Stelle** als Client von `peerkanal` (`verbinden` mit `erwartet`, Vertrag `dienst` Nachtrag „Kanal zur Stelle“). Er sendet kein Nutzbyte, bevor die Kennung des Servers passt.
+- **`braind` prüft die Stelle** (Nachtrag 17.12.2026, Entscheid des Orchestrators, 17.12.2026). Die erwartete uid der Stelle
+  steht im eigenen Schlüssel `stelle.uid` der Konfiguration von `braind` (Vertrag `braind`, Abschnitt 10.2), nie im
+  Eigentümer des Ordners. Gehört der Ordner des Kanals einem anderen Konto als dieser uid, ist `braind` stumm
+  (`braind.stelle_stumm`) und sendet kein Byte. Die Stelle prüft die uid von `braind` weiter über `erlaubt.brain_mensch`.
+  Den Nachweis für `mcp.anfragen` stellt `braind` mit seiner Kopie von `schluessel_h1_bm` aus (Abschnitt 14.1, Punkt 3b),
+  nie mit dem Schlüssel der Brücke.
 - Fällt eine der beiden Prüfungen, gibt es keine Verbindung. Kein Vorgang hat einen Weg ohne Prüfung, auch nicht im Prüfbau.
 
 ### 14.3 `mcp.offene` nennt die Sitzung
 
-Die Antwort von `mcp.offene` trägt je Anfrage zusätzlich `sitzung` (die Kennung aus `mcp.anfragen`). Grund: Der Dienst gibt eine offene Anfrage nur dem Kern der Sitzung, zu der sie gehört (DI-L6 Punkt 3). Die Fälle `offene-liste` und `offene-nur-der-mensch` ändern damit ihre Antworten (geänderte Erwartung); in Fassung 2 (`fassung2/faelle/`) ebenso `keine-sammelfreigabe`, `vier-augen-schreibaufruf`, `zweite-person-feld-bei-option-aus` und `zweite-person-senken`, nur um das Feld `sitzung`. Das Modell von Fassung 2 spielt im Gleichlauf auch `worker.anfordern` nach.
+Die Antwort von `mcp.offene` trägt je Anfrage zusätzlich `sitzung` (die Kennung aus `mcp.anfragen`). Grund: Der Dienst gibt eine offene Anfrage nur dem Kern der Sitzung, zu der sie gehört (DI-L6 Punkt 3).
+
+**Nachtrag 17.12.2026 (Entscheid des Orchestrators).** `sitzung` in `mcp.offene` ist eine Kennung oder `null`. `null` kommt nur bei einer Anfrage von `brain_mensch` vor, die ohne Sitzung gestellt wurde (Abschnitt 14.1, Punkt 3b). Der Dienst lässt solche Einträge einzeln aus; die übrigen Einträge bleiben, und eine Freigabe für einen ausgelassenen Eintrag ergibt `anfrage_unbekannt` (Vertrag `dienst`, DI-L6 „Freigabe im Lauf“, Punkt 3, Nachtrag zu `sitzung` `null`). Jede andere Form von `sitzung` macht die Antwort für den Dienst weiter ungültig. Solange `zweite_person: true` mit `sitzung` `null` abgelehnt wird (Abschnitt 14.10), steht ein solcher Eintrag nie in `mcp.offene`, denn eine Anfrage ohne zweite Person wartet nicht. alt: „trägt je Anfrage zusätzlich `sitzung` (die Kennung aus `mcp.anfragen`)“ galt nur für Kennungen. Die Fälle `offene-liste` und `offene-nur-der-mensch` ändern damit ihre Antworten (geänderte Erwartung); in Fassung 2 (`fassung2/faelle/`) ebenso `keine-sammelfreigabe`, `vier-augen-schreibaufruf`, `zweite-person-feld-bei-option-aus` und `zweite-person-senken`, nur um das Feld `sitzung`. Das Modell von Fassung 2 spielt im Gleichlauf auch `worker.anfordern` nach.
 
 ### 14.4 `person.pseudonym`
 
@@ -531,6 +615,64 @@ Die Brücke von Abschnitt 6 ist für `mcp.entscheiden` der Dienst der Oberfläch
 - Den Schlüssel `lauf.stelle` und die Meldezeile für `worker.anfordern` legt der Vertrag `dienst` fest (Nachtrag „Kanal zur Stelle (L6, Nr. 98)“). Die Seite von `lauf` fehlt noch. Wer `sitzung.starten` ruft, steht in Abschnitt 15.1.
 - Stufe 2 von `worker.anfordern` (Projektentscheid, 27.11.2026): eine Rückfrage an einen Menschen im Inspektor, als Anfrage wie bei MCP mit Frist und Nachweis, und eine Regel in der Vorgabe, wann sie gilt. Sie ist nicht gebaut. alt bis 27.11.2026; seit dem Entscheid in Abschnitt 15 gibt es in diesem Weg keine menschliche Freigabe, Stufe 2 entfällt.
 - Vom Speicher nach Vertrag 9 fehlen Text, Auskunft, Löschen, Wechsel und Abgleich.
+- Anfrage ohne Sitzung (Nachtrag 17.12.2026, Entscheid des Orchestrators): Ungeregelt ist, wer eine Anfrage von `brain_mensch` ohne Sitzung erteilt und wo die Oberfläche sie zeigt. Bis das geregelt ist, bleibt `zweite_person: true` mit `sitzung: null` abgelehnt (`stelle.eingabe_ungueltig`, Abschnitt 14.1, Punkt 3b).
+- Einrichtung für `brain_mensch` (Abschnitt 14.11): Die Schritte gehören in das Paket, sobald `braind` und die Stelle darin sind. Die Messung mit einem fremden Konto lief am 17.12.2026 mit Python-Sockets, nicht mit der Stelle und `braind`.
+
+### 14.11 Einrichtung für `brain_mensch` (Nachtrag 17.12.2026)
+
+Entscheid des Orchestrators, 17.12.2026: Die Einrichtung gehört in das Paket, sobald `braind` und die Stelle darin sind; Inhaber im Paket wird dann die the maintainers. Bis dahin legt dieser Abschnitt die Schritte und die Prüfungen fest. Er gilt nur unter Linux. Unter macOS endet der Start der Stelle mit `brain_mensch_ort` vorerst mit Exitcode 74, unter Windows gibt es den Kanal nicht (Abschnitt 14.1, Punkt 3a). Wer einrichtet, braucht root. Kein Schritt schreibt einen Schlüssel in eine Ausgabe, ein Protokoll oder eine Befehlszeile.
+Nachtrag 18.12.2026: Der Abschnitt gilt unter Linux und macOS; die Unterschiede für macOS stehen bei den Schritten. alt: „Er gilt nur unter Linux. Unter macOS endet der Start der Stelle mit `brain_mensch_ort` vorerst mit Exitcode 74“.
+
+**Schritte.**
+
+1. **Konto und Gruppe von `braind`.** `braind` läuft unter einem eigenen Dienstkonto. Seine uid gleicht keiner uid aus `erlaubt.kern`, `erlaubt.hub` und `erlaubt.mensch`. Dazu kommt eine eigene Gruppe mit einer gid außer 0, deren einziges Mitglied dieses Konto ist.
+2. **Ordner des Kanals.** Ein eigener Ordner, nicht der Ordner aus Punkt 2 von Abschnitt 14.1, als einfacher Ordner ohne Link. Eigentümer ist das Konto der Stelle, Gruppe die Gruppe aus Schritt 1, Modus genau 2710 unter Linux und genau 0750 unter macOS (kein setgid-Bit; die Gruppe ist dort nie 12, 20 oder 61; Nachtrag 18.12.2026). Jeder Ordner darüber muss für das Konto von `braind` durchquerbar sein, sonst scheitert `connect`. Die Stelle legt den Ordner nicht an und ändert seine Rechte nie.
+3. **Schlüssel `h1` für `brain_mensch`.** 32 zufällige Bytes aus dem Zufall des Systems, neu erzeugt, nie aus `schluessel_h1` der Brücke abgeleitet und nie gleich diesem. Es gibt genau zwei Kopien mit denselben Bytes:
+   - eine Kopie der Stelle mit Eigentümer Konto der Stelle;
+   - eine Kopie von `braind` mit Eigentümer Dienstkonto von `braind`.
+
+   Beide Dateien sind einfache Dateien ohne Link, mit Modus genau 0600. Die Brücke bekommt keine Kopie, `braind` keine Kopie von `schluessel_h1`.
+4. **Installationskonfiguration der Stelle.** Sie bekommt drei Einträge:
+   - `erlaubt.brain_mensch` mit der uid aus Schritt 1;
+   - `brain_mensch_ort` mit `ordner` aus Schritt 2 und `gruppe` aus Schritt 1;
+   - `schluessel_h1_bm` mit dem Pfad der Kopie der Stelle aus Schritt 3.
+5. **Konfiguration von `braind`** (Vertrag `braind`, Abschnitt 10.2). Sie bekommt drei Einträge:
+   - `stelle.kanal` ist `<ordner>/stelle-brain-mensch.sock` mit dem Ordner aus Schritt 2;
+   - `stelle.uid` ist die uid des Kontos der Stelle;
+   - `stelle.schluessel_h1_bm` ist der Pfad der Kopie von `braind` aus Schritt 3.
+6. **Einstellungen.** Der Block `mcp` der Einstellungen (Vertrag 2) nennt den Server `brain`. Ohne ihn antwortet die Stelle auf jedes `mcp.anfragen` `stelle.server_unbekannt`.
+7. **Start.** Erst die Stelle, dann `braind`.
+
+**Was die Programme beim Start prüfen.**
+
+| Prüfung | Wer | Folge, wenn sie fällt |
+|---|---|---|
+| Form der Konfiguration; `brain_mensch_ort` und `schluessel_h1_bm` nur mit `erlaubt.brain_mensch`; `gruppe` nicht 0; `ordner` anders als der Ordner aus Punkt 2; Pfad von `schluessel_h1_bm` anders als `schluessel_h1` | Stelle | Exitcode 78, `konfig_ungueltig` |
+| uid von `brain_mensch` gleicht keiner anderen Art | Stelle | Exitcode 78 |
+| Schlüsseldatei: einfache Datei, kein Link, eigenes Konto, 0600, 32 Byte; Bytes anders als `schluessel_h1` | Stelle | Exitcode 78, `schluessel_ungueltig` |
+| Ordner: Eigentümer das eigene Konto, Gruppe `gruppe`, genau 2710 unter Linux, genau 0750 unter macOS; Socket genau 0660 mit dieser Gruppe (`lstat` vor `listen`) | Stelle über `peerkanal` | Exitcode 74, `pk.ordner_rechte` |
+| unter macOS: `gruppe` ist nicht 12, 20 oder 61 | Stelle über `peerkanal` | Exitcode 74, `pk.vorgabe_ungueltig` |
+| uid jedes Clients gegen `erlaubt.brain_mensch` | Stelle über `peerkanal` | keine Verbindung |
+| Eigentümer des Ordners gleich `stelle.uid`; uid des Servers gleich `stelle.uid` | `braind` | `braind.stelle_stumm`, kein Byte geht hinaus |
+| Schlüsseldatei wie bei der Stelle | `braind` | kein Nachweisgeber; `mcp.anfragen` bleibt stumm, der Start scheitert nicht |
+
+**Was die Einrichtung selbst prüfen muss.** Kein Programm prüft die folgenden Punkte. Die Einrichtung prüft sie darum selbst und bricht sonst ab:
+
+- Die Gruppe aus Schritt 1 hat genau ein Mitglied, das Dienstkonto von `braind`. Die Stelle prüft nur, dass die gid nicht 0 ist.
+- Die beiden Kopien aus Schritt 3 sind gleich. Der Vergleich gibt nur gleich oder ungleich aus, nie einen Wert.
+- Ein Konto außerhalb der Gruppe erreicht den Socket nicht: `connect` ergibt `EACCES`. Die Einrichtung prüft das mit einem Konto ohne die Gruppe.
+
+**Messung 17.12.2026** (tart-VM `wb-test-ubuntu`, Ubuntu arm64, drei eigene Konten: Server, Mitglied der Gruppe, fremd; Python-Sockets statt der Programme, gemessen wird das Verhalten des Kernels). Der Server legt den Socket mit Modus 0660 im Ordner an:
+
+| Ordner | Gruppe des Sockets | Mitglied der Gruppe | fremdes Konto |
+|---|---|---|---|
+| 2710 (die Form aus Punkt 3a) | die des Ordners | verbunden | `EACCES` |
+| 0710 (ohne setgid) | die Hauptgruppe des Servers | `EACCES` | `EACCES` |
+| 2711 (andere dürfen durchqueren) | die des Ordners | verbunden | `EACCES` |
+
+Die Zeile 2711 zeigt: Auch wenn der Ordner ein Durchqueren zuließe, hält der Modus 0660 des Sockets ein fremdes Konto ab. Die Zeile 0710 bestätigt den Grund für das setgid-Bit.
+
+**Abnahme.** `braind` holt über den Kanal ein Pseudonym (`person.pseudonym`). Ein `mcp.anfragen` mit einem Nachweis aus der Kopie von `braind` ergibt `ohne_freigabe` mit der Person als `entscheidend`. Derselbe Rahmen mit einem Nachweis aus `schluessel_h1` der Brücke ergibt `stelle.nachweis_ungueltig`. Der Test `die_echte_huelle_gibt_ein_pseudonym_ueber_brain_mensch` von `braind` spielt diese Abnahme mit der echten Hülle nach, aber unter einem einzigen Konto; die Trennung der Konten zeigt erst die Einrichtung.
 
 ## 15. Nachtrag 27.11.2026: Worker startet nur der Orchestrator
 
@@ -748,6 +890,7 @@ Abschnitt 13.1 gilt unter Windows Wort für Wort; nur die Mittel heißen anders.
 | 1 | Aufruf ohne Argument | 64 `aufruf` |
 | 2 | Start durch den Dienststeuerungs-Manager (`dienstrahmen::sys::starten_frei`) | 69, Zeile `werkbank-stelle: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler <n>)` |
 | 3 | Speicherabbild (`winsys::kernabbild_abschirmen`) | 5 `kernabbild.wer_ausschluss`, `kernabbild.localdumps_fehlt`, `kernabbild.localdumps_typ`, `kernabbild.localdumps_wert` |
+| 3a | Rückspielordner `%ProgramData%\agent-workbench\rueckspiel\stelle\` übernehmen, wenn er ein `manifest.json` trägt (Vertrag `sicherung`, Abschnitt 20; Nachtrag 17.12.2026 unten) | 78 `rueckspiel.liste`, `rueckspiel.manifest`, `rueckspiel.pruefsumme`, `rueckspiel.schreiben`, `rueckspiel.abgleich` |
 | 4 | Ebene, Ordner `stelle` und `stelle.json` nach 16.5 | 78 `konfig_unsicher` |
 | 5 | `stelle.json` lesen nach 16.4 | 78 `konfig_ungueltig` |
 | 6 | eigene Ordner anlegen oder öffnen (16.5) | 78 `ordner_unsicher` |
@@ -765,6 +908,15 @@ Abschnitt 13.1 gilt unter Windows Wort für Wort; nur die Mittel heißen anders.
 - **Panik.** Wie beim Halter: Jeder Faden der Annahme und die Schleife fangen eine Panik, schreiben das Ereignis ID 2 und enden mit 70 (`dienstrahmen::PANIK`) ohne `SERVICE_STOPPED`; der Dienststeuerungs-Manager startet nach den Rahmenwerten neu.
 - **Ereignisprotokoll.** Quelle `wb-stelle` im Protokoll „Application“; die MSI trägt sie ein, mit denselben Werten wie `wb-halter` (`rust/paket/bau.py`, `EREIGNISQUELLEN`; Entscheid des Vertragsinhabers, 05.12.2026). ID 1, Typ Fehler für den Abbruch des Starts, Typ Warnung für `stelle.unkonfiguriert`, jede Abweisung (Zeile wie unter Unix: `werkbank-stelle: <kanal> abgewiesen: <code> <grund>`, ohne SID, pid und Namen) und jeden Rahmenfehler (`werkbank-stelle: rahmen abgewiesen`); ID 2, Typ Fehler, für eine Panik. Text ist die Zeile ohne LF. Ein gescheitertes Schreiben ins Protokoll ändert keine Entscheidung.
 - **`wb pruefen` (Vorgabe an den Paketvertrag, hier nicht geändert).** Eine siebte Prüfung `stelle` nach dem Muster von `halter`, mit den Zuständen `ok`, `fehlt`, `konto` (läuft nicht unter `NT SERVICE\wb-stelle`), `gestoppt`, `unkonfiguriert` (Startform; rot, nie grün) und `nicht_pruefbar`. Die Eingabe `stelle` des Prüfbefehls (Paketvertrag, Annahme 3) ist dann `ok`, wenn die Prüfung `stelle` `ok` ist. `wb stelle einrichten` endet bis zum Bau weiter mit rc 69 `wb.baustein_fehlt`.
+
+**Nachtrag 17.12.2026: Rückspielordner (Schritt 3a).** Entscheid des Orchestrators, 17.12.2026 (Vertrag `sicherung`, Rückspielweg A).
+Die Stelle übernimmt nach einer Wiederherstellung ihre Dateien der Klasse `eigen` (`protokoll\`, `personenbezug\`) selbst, weil ein
+Administrator sie mit ihrem Besitzer nicht anlegen kann. Die Schritte, Codes und Fälle stehen in Vertrag `sicherung`, Abschnitt 20;
+gebaut mit `sicherung::rueckspiel::uebernehmen` in `rust/crates/stelle/src/sys/windows.rs`. Die Liste prüft `winsys::verwaltet_oeffnen`
+mit der eigenen SID als Leser; jede Datei entsteht mit `winsys::eigen_anlegen` als `<pfad>.neu` und wird danach umbenannt. Den Abgleich
+mit den Löschmarken (Schritt 6 dort) leistet Schritt 9 dieses Starts (der Speicher gleicht beim Öffnen ab, Vertrag `personenbezug`,
+Abschnitt 6); die Marken einer Kette in der Quarantäne hat Stufe 8 der Wiederherstellung schon angewandt. Ohne `manifest.json` ändert
+der Schritt nichts. alt: Der Start begann nach Schritt 3 mit Schritt 4.
 
 ### 16.9 Fälle
 
@@ -910,6 +1062,12 @@ Gegenproben für den Mutationslauf: Abnahme ohne Prüfung des Nachweises, Abnahm
 - Ein Klick des Menschen ist nicht gemessen (10.12.2026, Befund M2). Grund: Im Produkt gibt es keinen Messweg, der einen Klick von einem
   Ereignis eines anderen Prozesses der Person auf dem lokalen Weg unterscheidet. Die Gerätesignatur schließt das; bis dahin gilt die
   Zusage aus 17.2 nur für Prozesse in einem Einschluss.
+
+## 18. Nachtrag 16.12.2026: `person.pseudonym` für `brain_mensch`
+
+Fassung 2 öffnet `person.pseudonym` (Abschnitt 14.4) für die Art `brain_mensch` (`fassung2/pseudonym/README.md`). Für die
+Art `kern` ändert sich nur eines: Eine Kennung, die mit `bm-` beginnt, ist `stelle.eingabe_ungueltig`. Grund: Unter
+`bm-` legt die Hülle die Kennungen von `brain_mensch` ab, und beide Wege dürfen nie dieselbe Person treffen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `wb-stelle`.

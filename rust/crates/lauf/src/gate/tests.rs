@@ -48,7 +48,7 @@ fn the_installation_names_the_paths_of_the_package() {
 }
 
 #[test]
-fn each_harness_needs_its_own_file_and_claude_none() {
+fn each_harness_needs_its_own_file_and_claude_only_the_program() {
     let g = probe();
     assert_eq!(g.datei("copilot"), Some(Path::new("/g/policy.json")));
     assert_eq!(g.datei("pi"), Some(Path::new("/g/pi/wb-gate.js")));
@@ -290,8 +290,7 @@ fn the_sha256_of_the_pi_shell_is_that_of_its_file_and_of_the_lists() {
 }
 
 /// The sha256 of the preloader of the shell of `pi` is that of its source file and that of its line in the positive list
-/// of the Ubuntu package (`eigen:huellen/pi/wb-gate-vorlader.cjs:<sha256>`); the Windows package has no line yet (its
-/// way through `--preload` of Bun is measured first).
+/// of both packages (`eigen:huellen/pi/wb-gate-vorlader.cjs:<sha256>`).
 #[test]
 fn the_sha256_of_the_pi_preloader_is_that_of_its_file_and_of_the_list() {
     let wurzel = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
@@ -302,18 +301,22 @@ fn the_sha256_of_the_pi_preloader_is_that_of_its_file_and_of_the_list() {
     let inhalt = std::fs::read(&quelle).unwrap_or_else(|e| panic!("{}: {e}", quelle.display()));
     assert_eq!(formate::kette::sha256_hex(&inhalt), PI_VORLADER_SHA256);
     let eintrag = format!("eigen:huellen/pi/wb-gate-vorlader.cjs:{PI_VORLADER_SHA256}");
-    let pfad = wurzel.join("paket/ubuntu-26.04-x64/lieferumfang.txt");
-    let text = std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
-    let zeilen: Vec<&str> = text
-        .lines()
-        .filter(|z| !z.starts_with('#') && z.contains("eigen:huellen/pi/wb-gate-vorlader.cjs:"))
-        .collect();
-    assert_eq!(
-        zeilen,
-        [format!(
-            "daten usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs {eintrag}"
-        )]
-    );
+    for (liste, ziel) in [
+        ("ubuntu-26.04-x64", "usr/lib/werkbank/gate/pi"),
+        ("windows-x64", "lib/gate/pi"),
+    ] {
+        let pfad = wurzel.join("paket").join(liste).join("lieferumfang.txt");
+        let text =
+            std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
+        let zeilen: Vec<&str> = text
+            .lines()
+            .filter(|z| !z.starts_with('#') && z.contains("eigen:huellen/pi/wb-gate-vorlader.cjs:"))
+            .collect();
+        assert_eq!(
+            zeilen,
+            [format!("daten {ziel}/wb-gate-vorlader.cjs {eintrag}")]
+        );
+    }
 }
 
 /// The fixed sums of the program of `opencode` (decision of the orchestrator, 13.12.2026): the Linux sum is the one the package

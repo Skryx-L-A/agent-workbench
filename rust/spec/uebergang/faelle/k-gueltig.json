@@ -1,0 +1,50 @@
+{
+ "beschreibung": "Vollständige Klassendatei mit Vorgabe, zwei Ordnern, Kunde und senken.",
+ "form": "klassendatei",
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "kunden/brot": {
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-brot"
+    ]
+   },
+   "projekte/garten": {
+    "klasse": "vertraulich"
+   },
+   "themen/offen": {
+    "klasse": "oeffentlich",
+    "senken": true
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U1"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

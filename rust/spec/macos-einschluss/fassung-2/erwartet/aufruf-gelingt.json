@@ -1,0 +1,13 @@
+{
+ "fassung": 2,
+ "kind": [
+  "/usr/bin/sandbox-exec",
+  "-f",
+  "<profil im 0700-Ordner der Sitzung>",
+  "--",
+  "<argv des Harness>"
+ ],
+ "stderr": "",
+ "meldung": "laeuft\n",
+ "zustand": "das Programm bleibt Elternprozess; Exit wie der Harness"
+}

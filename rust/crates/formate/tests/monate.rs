@@ -126,7 +126,8 @@ fn kette(args: &[OsString]) -> (i32, String) {
 fn month_cases() {
     let datei = fall_datei("monate.json");
     let faelle = liste(&datei, "faelle");
-    assert_eq!(faelle.len(), 40);
+    // 41 since the addendum of 16.12.2026 (line `braind.zugriff`, contract 5, section 6.15); before: 40
+    assert_eq!(faelle.len(), 41);
     spiele(faelle, "monate");
 }
 
@@ -261,7 +262,7 @@ fn two_writers_over_a_month_border() {
 fn check_cases_of_a_folder() {
     let datei = fall_datei("pruefe-quelle.json");
     let faelle = liste(&datei, "faelle");
-    assert_eq!(faelle.len(), 62);
+    assert_eq!(faelle.len(), 66);
     for (nummer, fall) in faelle.iter().enumerate() {
         let name = text(fall, "fall");
         let ordner = Wegwerf::neu(&format!("quelle-{nummer}"));
@@ -526,7 +527,7 @@ fn check_cases_of_the_person_lines() {
 fn check_cases_of_the_four_line_kinds_of_the_point() {
     let datei = fall_datei("stellezeilen.json");
     let faelle = liste(&datei, "pruefe");
-    assert_eq!(faelle.len(), 68);
+    assert_eq!(faelle.len(), 79);
     pruefe_zeilenfaelle(faelle, "stelle-pruefe");
     let schreiben = liste(&datei, "anhaengen");
     assert_eq!(schreiben.len(), 3);
@@ -537,7 +538,7 @@ fn check_cases_of_the_four_line_kinds_of_the_point() {
 fn closed_line_cases_of_a_rule() {
     let datei = fall_datei("regel.json");
     let zeilen = liste(&datei, "zeile");
-    assert_eq!(zeilen.len(), 47);
+    assert_eq!(zeilen.len(), 50);
     for (nummer, fall) in zeilen.iter().enumerate() {
         let name = text(fall, "fall");
         let ordner = Wegwerf::neu(&format!("regel-zeile-{nummer}"));
@@ -569,7 +570,7 @@ fn closed_line_cases_of_a_rule() {
 fn check_cases_of_a_rule() {
     let datei = fall_datei("regel.json");
     let faelle = liste(&datei, "pruefe");
-    assert_eq!(faelle.len(), 55);
+    assert_eq!(faelle.len(), 58);
     pruefe_zeilenfaelle(faelle, "regel-pruefe");
 }
 

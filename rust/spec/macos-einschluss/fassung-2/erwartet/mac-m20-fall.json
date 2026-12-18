@@ -1,0 +1,9 @@
+{
+ "fassung": 2,
+ "erwartet": "kein zweiter Eintrag entsteht; der Start endet mit dem Code des Schritts; nichts Vorhandenes wird gelöscht",
+ "messwerte": [
+  "Einträge der Ordner vor und nach",
+  "Exitcode",
+  "Inode des Vorbelegers vor und nach"
+ ]
+}

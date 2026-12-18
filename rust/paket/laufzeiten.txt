@@ -1,0 +1,31 @@
+# Fremdlaufzeiten des Pakets (Vertrag rust/spec/paket, Abschnitt "Fremdlaufzeiten (A193)"). Die Datei liegt nicht im Lieferumfang.
+# Geprueft von `python3 -I paket/bau.py lieferliste` (Funktion laufzeiten_pruefen); Codes laufzeit_fehlt, laufzeit_form, laufzeit_bun,
+# laufzeit_opencode, laufzeit_node, laufzeit_unbekannt. Nur ASCII, nur LF. Zeilen mit "#" vorn und Leerzeilen zaehlen nicht.
+#
+# Form, eine Zeile je Laufzeit und Plattform (neun Felder, getrennt durch "|", kein Feld leer, kein "|" im Feld):
+#   L | <name> | <plattform> | <art> | <fassung> | <sha256> | <lizenz> | <herkunft> | <updateweg>
+#   <plattform>  windows-x64 oder ubuntu-26.04-x64
+#   <art>        geliefert (das Paket traegt die Datei) oder vorausgesetzt (die Maschine hat sie; das Paket liefert sie nicht)
+#   <sha256>     64 Hexziffern, klein. Das feste Wort nicht-festgelegt steht nur bei node, node-copilot und python3 (art vorausgesetzt):
+#                das Paket legt dort keine Datei fest, damit ein Update der Firma, des Herstellers oder der Distribution den Start nicht
+#                sperrt (Grenzen PG-2 und PG-3 der Anleitung fuer die IT). Dasselbe Wort steht bei diesen dreien auch im Feld <fassung>,
+#                ausser bei node: dort steht die Mindestfassung der Linie.
+#   node         eine Zeile je Linie, die Fassung ist die Mindestfassung aus paket/ubuntu-26.04-x64/node-mindest.txt (das Tor vergleicht).
+#   bun          Fassung und sha256 gleich der Zeile fremd:bun der Positivliste des Windows-Pakets (das Tor vergleicht).
+#   opencode     sha256 gleich OPENCODE_SHA256 und OPENCODE_WINDOWS_SHA256 in crates/lauf/src/gate.rs (das Tor vergleicht).
+#                Die Lizenz MIT steht im npm-Paket opencode-ai 1.19.5; die Plattformpakete tragen kein Lizenzfeld.
+#                Gelesen am 15.12.2026 an den npm-Paketen: Beide Programme tragen die sha256 der Konstanten und bringen Bun 1.4.4 mit
+#                (Zeichenfolge "Bun v1.4.4" im Programm).
+#   ripgrep      steht mit seiner Zeile fremd:ripgrep in der Positivliste des Windows-Pakets und nicht in dieser Liste: feste Ausnahme des Tors.
+#
+# Eine neue Fremdlaufzeit im Paket braucht hier eine Zeile; sonst ist das Tor rot (laufzeit_unbekannt).
+#
+L | bun | windows-x64 | geliefert | 1.4.4 | cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244 | MIT, mit eingebundenen Teilen unter LGPL und weiteren Lizenzen (Verzeichnis paket/windows-x64/fremd-verzeichnis.txt) | https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-x64.zip, Datei bun.exe | neue Fassung nur ueber ein neues Paket: Zeile fremd:bun, Verzeichnis, Lizenztexte und diese Zeile gemeinsam aendern
+L | node | ubuntu-26.04-x64 | vorausgesetzt | 22.24.0 | nicht-festgelegt | MIT (LICENSE von Node.js) | Node der Firma, Fassungen unter https://nodejs.org/dist/index.json | die Firma spielt Sicherheitsupdates ein; ein neues Paket hebt die Mindestfassung in node-mindest.txt und hier an
+L | node | ubuntu-26.04-x64 | vorausgesetzt | 24.24.0 | nicht-festgelegt | MIT (LICENSE von Node.js) | Node der Firma, Fassungen unter https://nodejs.org/dist/index.json | die Firma spielt Sicherheitsupdates ein; ein neues Paket hebt die Mindestfassung in node-mindest.txt und hier an
+L | node | ubuntu-26.04-x64 | vorausgesetzt | 26.15.0 | nicht-festgelegt | MIT (LICENSE von Node.js) | Node der Firma, Fassungen unter https://nodejs.org/dist/index.json | die Firma spielt Sicherheitsupdates ein; ein neues Paket hebt die Mindestfassung in node-mindest.txt und hier an
+L | node-copilot | ubuntu-26.04-x64 | vorausgesetzt | nicht-festgelegt | nicht-festgelegt | MIT (LICENSE von Node.js) | Node im Paket von GitHub Copilot CLI (@github/copilot); zuletzt gemessen: Node 24.22.3 in copilot 1.0.117 | der Hersteller liefert sie mit den Updates von copilot; das Paket prueft und hebt sie nicht an (PG-2)
+L | node-copilot | windows-x64 | vorausgesetzt | nicht-festgelegt | nicht-festgelegt | MIT (LICENSE von Node.js) | Node im Paket von GitHub Copilot CLI (@github/copilot); zuletzt gemessen: Node 24.22.3 in copilot 1.0.117 | der Hersteller liefert sie mit den Updates von copilot; das Paket prueft und hebt sie nicht an (PG-2)
+L | opencode | ubuntu-26.04-x64 | vorausgesetzt | 1.19.5 | 7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c | MIT (npm-Paket opencode-ai 1.19.5), bringt Bun 1.4.4 im Programm mit | npm-Paket opencode-linux-x64 1.19.5, Datei package/bin/opencode | neue Fassung nur ueber eine neue Konstante OPENCODE_SHA256 in crates/lauf/src/gate.rs, ein neues Paket und diese Zeile
+L | opencode | windows-x64 | vorausgesetzt | 1.19.5 | d7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa | MIT (npm-Paket opencode-ai 1.19.5), bringt Bun 1.4.4 im Programm mit | npm-Paket opencode-windows-x64 1.19.5, Datei package/bin/opencode.exe | neue Fassung nur ueber eine neue Konstante OPENCODE_WINDOWS_SHA256 in crates/lauf/src/gate.rs, ein neues Paket und diese Zeile
+L | python3 | ubuntu-26.04-x64 | vorausgesetzt | nicht-festgelegt | nicht-festgelegt | PSF-2.0 (Python Software Foundation License; LICENSE von CPython) | Paket python3 der Distribution (Depends des deb) | die Distribution liefert Updates ueber apt; das Paket legt keine Fassung fest

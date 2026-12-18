@@ -1,0 +1,35 @@
+{
+ "fassung": 2,
+ "beschreibung": "geschützter Ordner in der Verweisform: die Sperre träfe den echten Pfad nicht",
+ "form": "profil",
+ "eingabe": {
+  "harness": "claude",
+  "arbeitsordner": "/Users/beispiel/Projekte/projekt",
+  "programmordner": [
+   "/Users/beispiel/.local/share/claude"
+  ],
+  "zustand": "/Users/beispiel/Library/Application Support/werkbank/heime/s-1",
+  "heim": "/Users/beispiel",
+  "such_socket": "/private/var/folders/km/q91vhlyd07g52zp_kk41t3740000gn/T/wbs/8f2d1c7e5a3b9046/such.sock",
+  "merkmal": "/Users/beispiel/Library/Application Support/werkbank/dienst/merkmal/s-1/kennung",
+  "sitzungsports": {
+   "modellweg": 41001
+  },
+  "umgebung": {
+   "home": "/Users/beispiel/Library/Application Support/werkbank/heime/s-1",
+   "path": "/Users/beispiel/.local/share/claude:/usr/bin:/bin",
+   "term": "xterm-256color",
+   "lang": "de_DE.UTF-8",
+   "tmpdir": "/Users/beispiel/Library/Application Support/werkbank/heime/s-1/tmp"
+  },
+  "geschuetzt": [
+   "/Users/beispiel/Knowledge",
+   "/Users/beispiel/Library/Application Support/werkbank/protokoll",
+   "/Users/beispiel/Library/Application Support/werkbank/dienst",
+   "/tmp/werkbank-geheim"
+  ],
+  "argv": [
+   "/Users/beispiel/.local/share/claude/claude"
+  ]
+ }
+}

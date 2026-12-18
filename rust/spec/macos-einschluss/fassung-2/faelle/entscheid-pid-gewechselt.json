@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "p_uniqueid nach der Frage anders: PID neu vergeben",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": false,
+  "kennung": 0,
+  "gegen": 1,
+  "dauer_ms": 3
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "Bearer wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

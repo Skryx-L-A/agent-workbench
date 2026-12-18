@@ -53,6 +53,12 @@ serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
 signal-hook = "0.4"
 rustix = { version = "1", default-features = false, features = ["std", "process", "fs"] }
 
+# rustix with `net` under Linux: `SO_PEERCRED` (pid and uid of the peer) for the measurement of the peer `braind` in the service
+# mode of `rangkern sitzung` (addendum "Anfrage des Dienstes" to contract 4, section 4), behind a safe interface. The same
+# package as above; the feature only turns on parts of `linux-raw-sys`, which is already in the graph, and adds no crate.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "net"] }
+
 # peerkanal (path, crate of the workspace; no new package; Windows only): the named pipe of `rangkern sitzung` under Windows
 # (addendum to contract 4 for Windows), with the check of each client. This crate keeps `unsafe_code = "forbid"`; the Win32 calls
 # live in `peerkanal` alone (decision E1 of the Windows build plan).
@@ -60,15 +66,16 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 dllsuche = { path = "../dllsuche" }
 peerkanal = { path = "../peerkanal" }
 
-# nix (macOS only; `socket` and `user` carry `getpeereid`, nothing else): the measurement of the peer of a connection under
-# macOS (addendum to contract 4, section 4). `unsafe_code` is forbidden here, so there is no FFI of our own. Version 0.28 is
+# nix (macOS only; `socket` and `user` carry `getpeereid` and the socket option `LOCAL_PEERPID`, nothing else): the
+# measurement of the peer of a connection under macOS (addendum to contract 4, section 4; the pid of the peer for the service
+# mode, addendum "Anfrage des Dienstes", section 4). `unsafe_code` is forbidden here, so there is no FFI of our own. Version 0.28 is
 # already in the graph (portable-pty); `socket` adds memoffset.
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["socket", "user"] }
 
 # rustix with `net`, for the tests only (`tests/embed.rs`): a bound TCP socket that does not listen, so that a connect to
 # its address is refused at once and no other program can listen there while a test runs. The same package as above; the
-# feature adds no crate, and the program itself is built without it.
+# feature adds no crate. The program has it under Linux only, for `SO_PEERCRED` (above).
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "net"] }
 

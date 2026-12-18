@@ -26,6 +26,9 @@ path = "src/main.rs"
 # through `frist::Strom`, so that a signal never ends it early (the rule of the crate, decision of 29.11.2026).
 frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
+# rahmen (path, leaf crate of the workspace without dependencies; no new package): the codec of the frames on the socket (length, largest size,
+# writing and reading; contract `dienst`, section 5), one source with the service and the runner instead of an own copy in src/dienst.rs.
+rahmen = { path = "../rahmen" }
 rustix = { version = "1", default-features = false, features = ["std", "process", "fs"] }
 serde_json = "1"
 signal-hook = "0.4"

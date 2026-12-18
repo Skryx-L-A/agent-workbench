@@ -2,6 +2,7 @@
 """Läufer für Vertrag 4 (Such-Socket je Sitzung). Nur Standardbibliothek.
 
 Aufruf: RANGKERN_BIN=<programm> python3 pruefe.py [--satz sichtbar] [fall ...]
+        python3 pruefe.py --selbsttest   (ohne Programm: die Prüfung der Antworten gegen sich selbst, siehe unten)
 Exit 0: alle Fälle grün. Exit 1: mindestens ein Fall rot. Exit 2: Aufruffehler (etwa RANGKERN_BIN fehlt).
 Umgebung des Prüflings: nur PATH, LANG=C.UTF-8, TZ=UTC, HOME=<root>/home. Sockets liegen unter SOCKET_BASIS
 (Vorgabe /tmp), weil der Pfad eines Unix-Sockets kurz sein muss.
@@ -33,6 +34,22 @@ Feste Prüfungen jedes Falls mit Bereitschaft (seit 23.11.2026, B11 und OPEN 4 d
   - Jede Protokollzeile des Prozesses trägt `zeit` nach dem Muster von Vertrag 5 (UTC, Millisekunden, `Z`), liegt in der
     Monatsdatei ihres Monats und fällt in die Laufzeit des Prozesses (mit 2 s Spiel).
   - Unter Linux gehört `/proc/<pid>/stat` root und nicht der Kennung des Läufers; als root ist die Prüfung blind, darum rot.
+
+Erweiterungen für den Nachtrag „Anfrage des Dienstes“ (dienst/README.md, Abschnitt 7; `--satz dienst`), alles optional,
+alte Fälle unverändert:
+  Schritt `peer`       "dienst" (Vorgabe): die Anfrage geht wie bisher aus dem Prozess des Läufers, der den Prüfling
+                       gestartet hat, über die Verbindung des Falls. "fremd": eine eigene Verbindung aus einem Kindprozess
+                       des Läufers (python3 -I), der die Zeile sendet, eine Antwortzeile liest und endet.
+  Erwartung `rels_menge` statt `rels`: die Treffer als Menge (sortiert verglichen, kein rel doppelt). Die Antwort hat genau
+                       `fallback`, `hits`, `gesperrt` und, wenn die Anfrage eine `id` trug, diese `id`.
+  Erwartung `felder`   {rel: {klasse, kunde, space[, abgeloest_durch]}}: genau diese rels; jeder Treffer trägt die drei Werte;
+                       `abgeloest_durch` (Liste von Objekten) steht genau dann und genau so, wie die Erwartung es nennt.
+  Erwartung `treffer_ohne` [feld, ...]: kein Treffer trägt eines dieser Felder.
+  Erwartung `abgeloest_text` {rel: [rel, ...]}: neben `treffer_ohne`; genau diese Treffer tragen `abgeloest_durch`, als Liste
+                       von Texten. Ohne das Feld trägt kein Treffer `abgeloest_durch`.
+  --selbsttest         prüft ohne Programm jede Erwartung von dienst/erwartet gegen eine daraus gebaute Antwort (grün) und
+                       gegen Abwandlungen, die rot sein müssen (etwa ein Treffer ohne space, ein fremder Treffer, Felder für
+                       einen fremden Peer, abgeloest_durch als Text statt Objekt).
 
 Erweiterungen für die Fälle vom 23.11.2026, alles optional:
   Fall `env_extra`     {"NAME": "wert"}: zusätzliche Variablen für den Prüfling (Vertrag 4: er liest keine).
@@ -201,13 +218,66 @@ def ersetzen(wert: str, root: Path) -> str:
     return wert.replace("{root}", str(root)).replace("{sock}", str(root / "s.sock"))
 
 
-def antwort_pruefen(nr: int, erw: dict, roh: bytes) -> None:
+def treffer_menge_pruefen(nr: int, erw: dict, got, anfrage_id) -> None:
+    """Nachtrag „Anfrage des Dienstes“: `rels_menge` mit `felder` (Peer braind) oder `treffer_ohne` (jeder andere Peer)."""
+    schluessel = {"fallback", "hits", "gesperrt"} | ({"id"} if anfrage_id is not None else set())
+    if not isinstance(got, dict) or set(got) != schluessel:
+        raise Rot(f"Antwort {nr}: Felder {sorted(got) if isinstance(got, dict) else got}, erwartet {sorted(schluessel)}")
+    if anfrage_id is not None and not gleich(got["id"], anfrage_id):
+        raise Rot(f"Antwort {nr}: id erwartet {anfrage_id!r}, bekommen {got['id']!r}")
+    for feld in ("fallback", "gesperrt"):
+        if not gleich(got[feld], erw[feld]):
+            raise Rot(f"Antwort {nr}: {feld} erwartet {erw[feld]!r}, bekommen {got[feld]!r}")
+    hits = got["hits"]
+    if not isinstance(hits, list) or not all(isinstance(h, dict) and isinstance(h.get("rel"), str) for h in hits):
+        raise Rot(f"Antwort {nr}: hits ist keine Liste von Treffern mit rel")
+    rels = [h["rel"] for h in hits]
+    if len(set(rels)) != len(rels):
+        raise Rot(f"Antwort {nr}: ein Treffer steht doppelt: {rels}")
+    if sorted(rels) != sorted(erw["rels_menge"]):
+        raise Rot(f"Antwort {nr}: Treffer erwartet {sorted(erw['rels_menge'])}, bekommen {sorted(rels)}")
+    nach_rel = {h["rel"]: h for h in hits}
+    if "felder" in erw:
+        if set(erw["felder"]) != set(rels):
+            raise Rot(f"Antwort {nr}: felder nennt {sorted(erw['felder'])}, Treffer {sorted(rels)}")
+        for rel, soll in erw["felder"].items():
+            hit = nach_rel[rel]
+            for feld in ("klasse", "kunde", "space"):
+                if feld not in hit:
+                    raise Rot(f"Antwort {nr}: {rel} ohne {feld}")
+                if not gleich(hit[feld], soll[feld]):
+                    raise Rot(f"Antwort {nr}: {rel}.{feld} erwartet {soll[feld]!r}, bekommen {hit[feld]!r}")
+            if "abgeloest_durch" in soll:
+                if not gleich(hit.get("abgeloest_durch"), soll["abgeloest_durch"]):
+                    raise Rot(f"Antwort {nr}: {rel}.abgeloest_durch erwartet {soll['abgeloest_durch']!r}, "
+                              f"bekommen {hit.get('abgeloest_durch')!r}")
+            elif "abgeloest_durch" in hit:
+                raise Rot(f"Antwort {nr}: {rel} trägt abgeloest_durch, das fehlen muss")
+        return
+    for hit in hits:
+        for feld in erw["treffer_ohne"]:
+            if feld in hit:
+                raise Rot(f"Antwort {nr}: {hit['rel']} trägt {feld}, das ein anderer Peer nie bekommt")
+    texte = erw.get("abgeloest_text", {})
+    for rel, hit in nach_rel.items():
+        if rel in texte:
+            if not gleich(hit.get("abgeloest_durch"), texte[rel]):
+                raise Rot(f"Antwort {nr}: {rel}.abgeloest_durch erwartet {texte[rel]!r}, "
+                          f"bekommen {hit.get('abgeloest_durch')!r}")
+        elif "abgeloest_durch" in hit:
+            raise Rot(f"Antwort {nr}: {rel} trägt abgeloest_durch, das fehlen muss")
+
+
+def antwort_pruefen(nr: int, erw: dict, roh: bytes, anfrage_id=None) -> None:
     try:
         got = json.loads(roh.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise Rot(f"Antwort {nr}: kein JSON ({exc})")
     if not roh.endswith(b"\n") or roh.count(b"\n") != 1:
         raise Rot(f"Antwort {nr}: nicht genau eine Zeile mit LF")
+    if "rels_menge" in erw:
+        treffer_menge_pruefen(nr, erw, got, anfrage_id)
+        return
     if "rels" not in erw:
         if not gleich(got, erw):
             raise Rot(f"Antwort {nr}: erwartet {erw}, bekommen {got}")
@@ -579,6 +649,32 @@ def leerlauf_pruefen(sock_pfad: Path, frist: int) -> None:
         stumm.close()
 
 
+# Der Kindprozess des Läufers für den Schritt `peer: fremd`: eine eigene Verbindung, eine Zeile hin, eine Zeile zurück.
+KIND_FREMD = """
+import socket, sys
+v = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+v.settimeout(float(sys.argv[2]))
+v.connect(sys.argv[1])
+v.sendall(sys.stdin.buffer.read())
+roh = v.makefile("rb").readline()
+v.close()
+sys.stdout.buffer.write(roh)
+"""
+
+
+def fremd_fragen(sock_pfad: Path, daten: bytes) -> bytes:
+    """Nachtrag „Anfrage des Dienstes“, Schritt `peer: fremd`: die Anfrage aus einem Kindprozess des Läufers. Dessen pid ist
+    nicht die des Elternprozesses des Prüflings, die (e)uid ist dieselbe."""
+    try:
+        aus = subprocess.run([sys.executable, "-I", "-c", KIND_FREMD, str(sock_pfad), str(FRIST)], input=daten,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=FRIST + 5, check=False)
+    except subprocess.TimeoutExpired:
+        raise Rot(f"fremder Peer: keine Antwort binnen {FRIST} s")
+    if aus.returncode != 0:
+        raise Rot(f"fremder Peer: Kindprozess endet mit {aus.returncode}: {aus.stderr[-200:]!r}")
+    return aus.stdout
+
+
 def nachher_fehlt_pruefen(root: Path, erw: dict) -> None:
     for rel in erw.get("nachher_fehlt", []):
         if os.path.lexists(root / rel):
@@ -649,6 +745,7 @@ def fall_laufen(prog: str, fall: dict, erw: dict) -> None:
         verbindung = None
         lesen = None
         antworten: list[bytes] = []
+        ids: list = []
         for st in fall["steps"]:
             if "verbindung" in st:
                 if verbindung:
@@ -685,7 +782,8 @@ def fall_laufen(prog: str, fall: dict, erw: dict) -> None:
                 stueck = b"".join(json.dumps(s["request"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                                   + b"\n" if "request" in s else s["line"].encode("utf-8") + b"\n" for s in st["zeilen"])
                 verbindung.sendall(stueck)
-                for _ in st["zeilen"]:
+                for s in st["zeilen"]:
+                    ids.append(s["request"].get("id") if "request" in s else None)
                     try:
                         roh = lesen.readline()
                     except socket.timeout:
@@ -693,7 +791,16 @@ def fall_laufen(prog: str, fall: dict, erw: dict) -> None:
                     if not roh:
                         raise Rot(f"Anfrage {len(antworten) + 1}: Verbindung ohne Antwort geschlossen")
                     antworten.append(roh)
+            elif st.get("peer", "dienst") == "fremd":
+                daten = json.dumps(st["request"], ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+                roh = fremd_fragen(sock_pfad, daten)
+                if not roh:
+                    raise Rot(f"Anfrage {len(antworten) + 1}: fremder Peer ohne Antwort")
+                ids.append(st["request"].get("id"))
+                antworten.append(roh)
             else:
+                if st.get("peer", "dienst") != "dienst":
+                    raise ValueError(f"Schritt mit unbekanntem peer {st['peer']!r}")
                 if verbindung is None:
                     verbindung = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                     verbindung.settimeout(FRIST)
@@ -719,6 +826,7 @@ def fall_laufen(prog: str, fall: dict, erw: dict) -> None:
                     raise Rot(f"Anfrage {len(antworten) + 1}: keine Antwort binnen {FRIST} s")
                 if not roh:
                     raise Rot(f"Anfrage {len(antworten) + 1}: Verbindung ohne Antwort geschlossen")
+                ids.append(st["request"].get("id") if "request" in st else None)
                 antworten.append(roh)
         if verbindung:
             verbindung.close()
@@ -726,12 +834,12 @@ def fall_laufen(prog: str, fall: dict, erw: dict) -> None:
             os.chmod(p, 0o755)
         if len(antworten) != len(erw["responses"]):
             raise Rot(f"{len(antworten)} Antworten, erwartet {len(erw['responses'])}")
-        for nr, (e, roh) in enumerate(zip(erw["responses"], antworten), 1):
+        for nr, (e, roh, anfrage_id) in enumerate(zip(erw["responses"], antworten, ids), 1):
             klein = roh.decode("utf-8", "replace").lower()
             for marke in fall["verboten"]:
                 if marke.lower() in klein:
                     raise Rot(f"Antwort {nr}: enthält die gesperrte Marke {marke!r}")
-            antwort_pruefen(nr, e, roh)
+            antwort_pruefen(nr, e, roh, anfrage_id)
         proc.send_signal(getattr(signal, fall.get("ende_signal", "SIGTERM")))
         try:
             code = proc.wait(FRIST)
@@ -774,11 +882,132 @@ def fall_laufen(prog: str, fall: dict, erw: dict) -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def antwort_aus_erwartung(soll: dict, anfrage_id) -> dict:
+    """Für den Selbsttest: eine Antwort des Programms, die der Erwartung `soll` (rels_menge) genau entspricht."""
+    hits = []
+    for i, rel in enumerate(sorted(soll["rels_menge"], reverse=True)):
+        hit = {"rel": rel, "score": 1.0 / (i + 1), "title": "t", "match": "text"}
+        if "felder" in soll:
+            hit.update(soll["felder"][rel])
+        elif rel in soll.get("abgeloest_text", {}):
+            hit["abgeloest_durch"] = soll["abgeloest_text"][rel]
+        if "abgeloest_durch" in hit:
+            hit["status"] = "superseded"
+        hits.append(hit)
+    antwort = {"fallback": soll["fallback"], "gesperrt": soll["gesperrt"], "hits": hits}
+    if anfrage_id is not None:
+        antwort["id"] = anfrage_id
+    return antwort
+
+
+def abwandlungen(soll: dict, antwort: dict) -> dict:
+    """Für den Selbsttest: Antworten, die gegen `soll` rot sein müssen."""
+    def kopie():
+        return json.loads(json.dumps(antwort))
+
+    aus = {}
+    a = kopie()
+    a["hits"].append({"rel": "fremd/qkx99-notiz.md", "score": 0.01})
+    aus["ein Treffer mehr"] = a
+    a = kopie()
+    a["gesperrt"] = soll["gesperrt"] + 1
+    aus["gesperrt anders"] = a
+    a = kopie()
+    a["kunde"] = None
+    aus["ein Feld zu viel"] = a
+    if a["hits"]:
+        a = kopie()
+        a["hits"].append(dict(a["hits"][0]))
+        aus["ein Treffer doppelt"] = a
+        a = kopie()
+        a["hits"].pop()
+        aus["ein Treffer fehlt"] = a
+    if "id" in antwort:
+        a = kopie()
+        a["id"] = antwort["id"] + 1000
+        aus["andere id"] = a
+    if "felder" in soll and antwort["hits"]:
+        for feld in ("klasse", "kunde", "space"):
+            a = kopie()
+            del a["hits"][0][feld]
+            aus[f"Treffer ohne {feld}"] = a
+        a = kopie()
+        a["hits"][0]["klasse"] = "qkx-falsch"
+        aus["klasse falsch"] = a
+        a = kopie()
+        a["hits"][0]["space"] = "qkx-falsch"
+        aus["space falsch"] = a
+        mit = [h for h in a["hits"] if "abgeloest_durch" in h]
+        if mit:
+            a = kopie()
+            h = next(x for x in a["hits"] if "abgeloest_durch" in x)
+            h["abgeloest_durch"] = [n["rel"] for n in h["abgeloest_durch"]]
+            aus["abgeloest_durch als Text"] = a
+            a = kopie()
+            h = next(x for x in a["hits"] if "abgeloest_durch" in x)
+            del h["abgeloest_durch"]
+            aus["abgeloest_durch fehlt"] = a
+        a = kopie()
+        h = next((x for x in a["hits"] if "abgeloest_durch" not in x), None)
+        if h is not None:
+            h["abgeloest_durch"] = [{"klasse": "intern", "kunde": None, "rel": "fremd/qkx98.md", "space": "kern"}]
+            aus["abgeloest_durch zu viel"] = a
+    if "treffer_ohne" in soll and antwort["hits"]:
+        for feld in soll["treffer_ohne"]:
+            a = kopie()
+            a["hits"][0][feld] = "intern" if feld == "klasse" else None
+            aus[f"fremder Peer bekommt {feld}"] = a
+        if soll.get("abgeloest_text"):
+            a = kopie()
+            h = next(x for x in a["hits"] if "abgeloest_durch" in x)
+            h["abgeloest_durch"] = [{"klasse": "intern", "kunde": None, "rel": r, "space": "kern"}
+                                    for r in h["abgeloest_durch"]]
+            aus["abgeloest_durch als Objekt an einen fremden Peer"] = a
+    return aus
+
+
+def selbsttest() -> int:
+    """Prüft `antwort_pruefen` für die Erweiterungen des Nachtrags ohne Programm (Kopf, `--selbsttest`)."""
+    gruen = rot = 0
+    fehler = []
+    for datei in sorted((HIER / "dienst" / "erwartet").glob("*.json")):
+        fall = json.loads((HIER / "dienst" / "faelle" / datei.name).read_text(encoding="utf-8"))
+        erw = json.loads(datei.read_text(encoding="utf-8"))
+        anfragen = [s for s in fall["steps"] if "request" in s]
+        for nr, soll in enumerate(erw.get("responses", []), 1):
+            if "rels_menge" not in soll:
+                continue
+            anfrage_id = anfragen[nr - 1]["request"].get("id")
+            antwort = antwort_aus_erwartung(soll, anfrage_id)
+            roh = json.dumps(antwort, separators=(",", ":")).encode("utf-8") + b"\n"
+            try:
+                antwort_pruefen(nr, soll, roh, anfrage_id)
+                gruen += 1
+            except Rot as exc:
+                fehler.append(f"{datei.stem}, Antwort {nr}: die passende Antwort ist rot: {exc}")
+            for was, falsch in abwandlungen(soll, antwort).items():
+                roh = json.dumps(falsch, separators=(",", ":")).encode("utf-8") + b"\n"
+                try:
+                    antwort_pruefen(nr, soll, roh, anfrage_id)
+                    fehler.append(f"{datei.stem}, Antwort {nr}: die Abwandlung {was!r} ist grün")
+                except Rot:
+                    rot += 1
+    if gruen == 0:
+        fehler.append("keine Antwort mit rels_menge gefunden")
+    for f in fehler:
+        print(f"pruefe.py --selbsttest: {f}", file=sys.stderr)
+    print(f"pruefe.py --selbsttest: {gruen} passende Antworten grün, {rot} Abwandlungen rot, {len(fehler)} Fehler")
+    return 1 if fehler else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--satz", default="sichtbar")
+    ap.add_argument("--selbsttest", action="store_true")
     ap.add_argument("faelle", nargs="*")
     a = ap.parse_args()
+    if a.selbsttest:
+        return selbsttest()
     prog = os.environ.get("RANGKERN_BIN", "")
     if not prog:
         print("pruefe.py: RANGKERN_BIN fehlt", file=sys.stderr)

@@ -1,5 +1,5 @@
 {
- "beschreibung": "Stufe 16a: claude hat keinen Anbieter; der Schnitt über alle Einträge und die sichere Vorgabe sperrt",
+ "beschreibung": "Stufe 16a: claude hat an dieser Route keinen Anbieter; der Schnitt über alle Einträge und die sichere Vorgabe sperrt",
  "form": "anfrage",
  "text": "{\n \"fassung\": 1,\n \"harness\": \"claude\",\n \"modell\": \"claude-sonnet-5-5\",\n \"route\": \"cloud-kd\",\n \"kunde\": \"k-frei\",\n \"arbeitsordner\": \"/home/beispiel/projekt\"\n}\n",
  "einstellungen": {

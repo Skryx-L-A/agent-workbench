@@ -188,13 +188,13 @@ pub(super) fn anker_passt(
 }
 
 /// One line of the anchor file as the writer needs it.
-struct Eintrag {
-    abschnitt: String,
+pub(super) struct Eintrag {
+    pub(super) abschnitt: String,
     letzte: Option<String>,
 }
 
 /// The anchor lines. The file must end with a line feed; every line must be a JSON object with a text `abschnitt`.
-fn anker_lesen(datei: &mut File) -> Result<Vec<Eintrag>, Fehler> {
+pub(super) fn anker_lesen(datei: &mut File) -> Result<Vec<Eintrag>, Fehler> {
     let mut bytes = Vec::new();
     datei
         .seek(SeekFrom::Start(0))
@@ -365,10 +365,10 @@ fn wechsel_entscheiden(
 }
 
 /// Builds the finished lines for a `vorher`.
-type Bauen<'a> = &'a dyn Fn(&str) -> Result<Vec<String>, Fehler>;
+pub(super) type Bauen<'a> = &'a dyn Fn(&str) -> Result<Vec<String>, Fehler>;
 
 /// The whole write under the lock on the anchor file.
-fn unter_sperre(
+pub(super) fn unter_sperre(
     oeffner: &dyn Oeffner,
     anker: &mut File,
     ordner: &Path,
@@ -440,7 +440,11 @@ pub fn anhaengen_gesperrt_in(ordner: &Path, quelle: &str, g: &Gesperrt) -> Resul
 }
 
 /// The finished line of a closed object: `fassung`, `vorher` and `zeit` set, canonical.
-fn objekt_zeile(objekt: &Map<String, Value>, zeit_ms: i64, vorher: &str) -> Result<String, Fehler> {
+pub(super) fn objekt_zeile(
+    objekt: &Map<String, Value>,
+    zeit_ms: i64,
+    vorher: &str,
+) -> Result<String, Fehler> {
     let mut map = objekt.clone();
     map.insert("fassung".to_owned(), json!(2));
     map.insert("vorher".to_owned(), json!(vorher));

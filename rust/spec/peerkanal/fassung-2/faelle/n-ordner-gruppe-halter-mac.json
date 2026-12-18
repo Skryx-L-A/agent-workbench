@@ -1,0 +1,48 @@
+{
+ "fassung": 2,
+ "beschreibung": "Server unter eigenem Konto, Client der Person über die Gruppe des Ordners",
+ "art": "aussentest",
+ "ort": [
+  "mac"
+ ],
+ "konten": {
+  "uid_halter": 1000000103,
+  "uid_person": 1000000101,
+  "gid_person": 1000000201,
+  "g_nutzer": 1000000213,
+  "ordner": "/k-beispiel/run/wb-halter/hub"
+ },
+ "server": {
+  "name": "k-beispiel",
+  "erlaubt": [
+   {
+    "uid": 1000000101
+   }
+  ],
+  "instanzen": 4,
+  "unix": {
+   "ordner": "/k-beispiel/run/wb-halter/hub",
+   "modus": "0660",
+   "ordner_gruppe": 1000000213
+  }
+ },
+ "client": {
+  "name": "k-beispiel",
+  "erwartet": {
+   "uid": 1000000103
+  },
+  "frist_ms": 2000,
+  "unix_ordner": "/k-beispiel/run/wb-halter/hub"
+ },
+ "aufbau": [
+  "braucht Prüfgerät: macOS-VM mit zwei Konten",
+  "Server läuft unter uid_halter",
+  "ordner gehört uid_halter:g_nutzer mit Modus 0750; uid_person ist Mitglied von g_nutzer",
+  "Client der Person ad-hoc mit Hardened Runtime signiert"
+ ],
+ "handlung": [
+  "Server::anlegen",
+  "der Client der Person verbindet",
+  "ein Prozess eines dritten Kontos ohne g_nutzer ruft connect"
+ ]
+}

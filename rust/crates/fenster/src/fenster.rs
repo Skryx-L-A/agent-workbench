@@ -44,6 +44,10 @@ const LEISTE: usize = 1;
 const TERMINAL: usize = 2;
 const INSPEKTOR: usize = 3;
 
+/// The announcements the live region keeps, as the browser view (`ansicht::oberflaeche`, `BEHALTEN`): each announcement is a
+/// node of its own, so that the same text twice and two texts in one frame each reach the screen reader (SE3 point 3).
+pub const ANSAGEN_BEHALTEN: usize = 20;
+
 /// The tab of the inspector (B51).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reiter {
@@ -295,7 +299,9 @@ pub struct Fenster {
     b: Bedienung,
     kacheln: Empfang,
     kachel_abo: Vec<(u8, (usize, usize))>,
-    ansage: String,
+    /// The announcements of the live region with their running number, the newest last (at most [`ANSAGEN_BEHALTEN`]).
+    ansagen: Vec<(u64, String)>,
+    ansage_zahl: u64,
     wecker: Option<f64>,
     kurz: Option<(String, f64)>,
     getrennt: bool,
@@ -314,6 +320,11 @@ pub struct Fenster {
     pub system_akzent: Option<Color32>,
     /// The randomness of the start identifier ([`crate::zufall::zufall16`]; a test sets a source without randomness).
     pub zufall: fn() -> Option<[u8; 16]>,
+    /// The text size of the system as a factor ([`crate::systemschrift::textgroesse`] in the real window; 1.0 in pictures and
+    /// tests). It is read on the first frame and whenever the window gets the focus back (OF14 point 10).
+    pub textgroesse: fn() -> f32,
+    /// The factor of [`Self::textgroesse`] last read; `None` before the first frame.
+    textfaktor: Option<f32>,
     /// Where the focus came from: window and keyboard.
     eingabe: Eingabe,
     wahl: Wahl,
@@ -1366,7 +1377,9 @@ impl Fenster {
     #[must_use]
     pub fn neu(weg: Box<dyn Weg>, merken: Merken, merken_datei: Option<PathBuf>) -> Fenster {
         let mut kern = Kern::default();
-        kern.offen(false);
+        // the real path packs raster frames as the start file of the service says; the mock-up never does
+        let deflate = weg.deflate();
+        kern.offen(deflate);
         let geschlossen = weg.geschlossen();
         let attrappe = weg.ist_attrappe();
         let gemerkt = merken.aussehen.clone();
@@ -1379,9 +1392,10 @@ impl Fenster {
             merken,
             merken_datei,
             b: Bedienung::default(),
-            kacheln: Empfang::neu(false),
+            kacheln: Empfang::neu(deflate),
             kachel_abo: Vec::new(),
-            ansage: String::new(),
+            ansagen: Vec::new(),
+            ansage_zahl: 0,
             wecker: None,
             kurz: None,
             getrennt: false,
@@ -1397,6 +1411,8 @@ impl Fenster {
             system_dunkel: None,
             system_akzent: crate::akzent::system(),
             zufall: crate::zufall::zufall16,
+            textgroesse: || 1.0,
+            textfaktor: None,
             eingabe: Eingabe {
                 hatte_fokus: true,
                 tastatur: false,
@@ -1417,12 +1433,27 @@ impl Fenster {
     /// Whether operating path `nr` is shown with the gaps of this path (OF7, OF8).
     #[must_use]
     pub fn zeigt(&self, nr: &str) -> bool {
-        sichtbar(nr, self.geschlossen)
+        sichtbar(nr, self.luecken())
+    }
+
+    /// The closed gaps: those of the mock-up as it says; on the real path those of the path itself and, as in the browser
+    /// view, those the messages of the service show (`Kern::luecken`, OF8: only what works).
+    fn luecken(&self) -> Luecken {
+        if self.attrappe {
+            return self.geschlossen;
+        }
+        let mut l = self.kern.luecken();
+        for n in 1..16 {
+            if self.geschlossen.hat(n) {
+                l = l.mit(n);
+            }
+        }
+        l
     }
 
     /// Whether gap `l` of section 4 is closed: the parts of a base form that need it show only then (OF8 point 3).
     fn hat(&self, l: u8) -> bool {
-        self.geschlossen.hat(l)
+        self.luecken().hat(l)
     }
 
     /// The height of the row of session `id` in the sidebar: one line higher with the hint of the choice of model.
@@ -1451,10 +1482,15 @@ impl Fenster {
         &self.kern
     }
 
-    /// The last announcement of the live region (SE3 point 3).
+    /// The last announcement of the live region (SE3 point 3), empty before the first.
     #[must_use]
     pub fn ansage(&self) -> &str {
-        &self.ansage
+        self.ansagen.last().map_or("", |(_, t)| t.as_str())
+    }
+
+    /// The announcements the live region holds, the newest last.
+    pub fn ansagen(&self) -> impl Iterator<Item = &str> {
+        self.ansagen.iter().map(|(_, t)| t.as_str())
     }
 
     /// "+" opens the window "Sitzungen" with an empty form (decision F1), as the browser view does
@@ -1521,7 +1557,12 @@ impl Fenster {
         for x in w {
             match x {
                 Wirkung::Senden(v) => self.weg.senden(&v),
-                Wirkung::Ansage(t) => self.ansage = t,
+                Wirkung::Ansage(t) => {
+                    self.ansage_zahl += 1;
+                    self.ansagen.push((self.ansage_zahl, t));
+                    let zu_viel = self.ansagen.len().saturating_sub(ANSAGEN_BEHALTEN);
+                    self.ansagen.drain(..zu_viel);
+                }
                 Wirkung::Wecker(ms) => self.wecker = Some(self.jetzt + ms),
                 Wirkung::FokusTerminal => self.fokus = Some(FokusZiel::Terminal),
                 Wirkung::FokusStart => self.fokus = Some(FokusZiel::Plus),
@@ -1695,6 +1736,9 @@ impl Fenster {
         if fokus && !self.eingabe.hatte_fokus {
             self.system_akzent = crate::akzent::system();
         }
+        if self.textfaktor.is_none() || (fokus && !self.eingabe.hatte_fokus) {
+            self.textgroesse_folgen(&ctx);
+        }
         self.eingabe.hatte_fokus = fokus;
         // a key or a request of an assistive technology moves the focus with the keyboard, a press of the mouse does not
         for e in ctx.input(|i| i.events.clone()) {
@@ -1849,10 +1893,29 @@ impl Fenster {
         self.merken_sichern(&ctx);
     }
 
+    /// Takes the text size of the system as the zoom factor of egui, on top of the scaling of the display. Only a changed value
+    /// of the system sets the factor, so that a zoom of the person stays until the setting of the system changes.
+    fn textgroesse_folgen(&mut self, ctx: &egui::Context) {
+        let f = (self.textgroesse)();
+        let neu = self
+            .textfaktor
+            .is_none_or(|alt| (alt - f).abs() > f32::EPSILON);
+        self.textfaktor = Some(f);
+        if neu && (ctx.zoom_factor() - f).abs() > f32::EPSILON {
+            ctx.set_zoom_factor(f);
+        }
+    }
+
     fn merken_sichern(&mut self, ctx: &egui::Context) {
+        // egui gives the rectangles in points of the zoom; the window is opened in points of the display (`egui-winit` multiplies
+        // the size of the viewport by the zoom of the context, which is 1 at that time), so the window keeps them without the zoom
+        let zoom = ctx.zoom_factor();
         let (innen, aussen) = ctx.input(|i| {
             let v = i.viewport();
-            (v.inner_rect, v.outer_rect)
+            (
+                v.inner_rect.map(|r| r * zoom),
+                v.outer_rect.map(|r| r * zoom),
+            )
         });
         if let Some(r) = innen {
             let g = Some((r.width(), r.height()));
@@ -2616,7 +2679,11 @@ impl Fenster {
                     });
                 }
                 for (pos, id) in geordnet.iter().enumerate() {
-                    self.sitzungszeile(ui, r, &p, &ids, id, pos, menue_taste);
+                    // SE3 point 1: each session a list item with its button, as `li` of the browser view
+                    ui.scope_builder(UiBuilder::new().id_salt(("sitzung-eintrag", id)), |ui| {
+                        behaelter(ui, Role::ListItem, "", None);
+                        self.sitzungszeile(ui, r, &p, &ids, id, pos, menue_taste);
+                    });
                 }
             }
         });
@@ -5409,18 +5476,34 @@ impl Fenster {
             });
     }
 
-    fn live_region(&self, ui: &Ui) {
-        let id = Id::unique("ansage");
-        let _ = ui.interact(
-            Rect::from_min_size(Pos2::ZERO, Vec2::ZERO),
-            id,
-            Sense::hover(),
+    /// The live region (SE3 point 2), as `#ansagen` of the browser view: a polite log without a name, each announcement a node
+    /// of its own below it with an id from its running number. The platform adapters of AccessKit announce a node of a live
+    /// region when it is added with a name (UI Automation: `UIA_LiveRegionChangedEventId`, AT-SPI and macOS: an announcement);
+    /// so the same text twice and two texts in one frame are each announced, which one node with a changed name would not do.
+    fn live_region(&self, ui: &mut Ui) {
+        let mut lu = ui.new_child(
+            UiBuilder::new()
+                .id_salt("ansagen")
+                .max_rect(Rect::from_min_size(Pos2::ZERO, Vec2::ZERO)),
         );
-        let t = self.ansage.clone();
-        ui.ctx().accesskit_node_builder(id, |n| {
-            n.set_role(Role::Status);
-            n.set_live(Live::Polite);
-            n.set_label(t);
+        lu.scope_builder(UiBuilder::new().id_salt("ansagen-region"), |ui| {
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |n| {
+                n.set_role(Role::Log);
+                n.set_live(Live::Polite);
+                n.set_class_name("ansagen");
+            });
+            for (nr, text) in &self.ansagen {
+                let id = Id::unique(("ansage", *nr));
+                let _ = ui.interact(
+                    Rect::from_min_size(Pos2::ZERO, Vec2::ZERO),
+                    id,
+                    Sense::hover(),
+                );
+                ui.ctx().accesskit_node_builder(id, |n| {
+                    n.set_role(Role::Label);
+                    beschriften(n, text);
+                });
+            }
         });
     }
 
@@ -6916,5 +6999,227 @@ mod tests {
             gesehen.contains(&true) && gesehen.contains(&false),
             "{gesehen:?}"
         );
+    }
+
+    /// The accessibility tree of the last frame and the parent of each node, after `frames` frames; `vorher` runs on the window
+    /// before the frame `bei`.
+    fn baum_mit(
+        frames: u8,
+        bei: u8,
+        vorher: impl Fn(&mut Fenster),
+    ) -> (
+        std::collections::BTreeMap<egui::accesskit::NodeId, egui::accesskit::Node>,
+        std::collections::BTreeMap<egui::accesskit::NodeId, egui::accesskit::NodeId>,
+    ) {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        crate::einrichten(&ctx);
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        f.system_dunkel = Some(true);
+        let mut baum = std::collections::BTreeMap::new();
+        for i in 0..frames {
+            if i == bei {
+                vorher(&mut f);
+            }
+            let eingabe = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+                time: Some(f64::from(i) * 0.05),
+                focused: true,
+                ..egui::RawInput::default()
+            };
+            let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+            aus.textures_delta.clear();
+            if let Some(u) = aus.platform_output.accesskit_update {
+                baum = u.nodes.into_iter().collect();
+            }
+        }
+        let mut eltern = std::collections::BTreeMap::new();
+        for (id, n) in &baum {
+            for k in n.children() {
+                eltern.insert(*k, *id);
+            }
+        }
+        (baum, eltern)
+    }
+
+    /// SE3 point 2 and 3: one polite live region, as `#ansagen` of the browser view; each announcement is a node of its own below
+    /// it, named by its text (a label takes its name from its value in the adapters). The same text twice and two texts in one
+    /// frame are three nodes, so each is added to the tree and announced (`node_added` of the adapters of AccessKit). The
+    /// terminal lies in no live region.
+    #[test]
+    fn every_announcement_is_a_node_of_its_own_in_the_one_live_region() {
+        let (baum, eltern) = baum_mit(8, 4, |f| {
+            f.wirkungen(vec![
+                Wirkung::Ansage("Abgelehnt: Taste nicht belegt".to_owned()),
+                Wirkung::Ansage("Abgelehnt: Taste nicht belegt".to_owned()),
+                Wirkung::Ansage("Sitzung s-2 beendet, Code 1".to_owned()),
+            ]);
+        });
+        let live: Vec<_> = baum
+            .iter()
+            .filter(|(_, n)| n.live().is_some_and(|l| l != Live::Off))
+            .collect();
+        assert_eq!(live.len(), 1, "one live region: {live:?}");
+        let (region, n) = live[0];
+        assert_eq!(n.role(), Role::Log);
+        assert_eq!(n.live(), Some(Live::Polite));
+        assert!(
+            n.label().is_none(),
+            "the region itself says nothing when it appears"
+        );
+        let texte: Vec<(Role, Option<&str>)> = n
+            .children()
+            .iter()
+            .map(|k| (baum[k].role(), baum[k].value()))
+            .collect();
+        assert_eq!(
+            texte,
+            [
+                (Role::Label, Some("Abgelehnt: Taste nicht belegt")),
+                (Role::Label, Some("Abgelehnt: Taste nicht belegt")),
+                (Role::Label, Some("Sitzung s-2 beendet, Code 1")),
+            ]
+        );
+        // no node of the terminal has the region as an ancestor
+        let in_region = |mut id: egui::accesskit::NodeId| {
+            while let Some(e) = eltern.get(&id) {
+                if e == region {
+                    return true;
+                }
+                id = *e;
+            }
+            false
+        };
+        let terminal: Vec<_> = baum
+            .iter()
+            .filter(|(_, n)| n.role() == Role::MultilineTextInput)
+            .map(|(id, _)| *id)
+            .collect();
+        assert!(!terminal.is_empty(), "the view has a terminal");
+        assert!(terminal.iter().all(|t| !in_region(*t)));
+    }
+
+    #[test]
+    fn the_live_region_keeps_the_newest_announcements_as_the_browser_view() {
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        assert_eq!(f.ansage(), "");
+        f.wirkungen(
+            (0..ANSAGEN_BEHALTEN + 3)
+                .map(|i| Wirkung::Ansage(format!("Ansage {i}")))
+                .collect(),
+        );
+        let alle: Vec<&str> = f.ansagen().collect();
+        assert_eq!(alle.len(), ANSAGEN_BEHALTEN);
+        assert_eq!(alle[0], "Ansage 3");
+        assert_eq!(f.ansage(), format!("Ansage {}", ANSAGEN_BEHALTEN + 2));
+    }
+
+    /// SE3 point 1: the list `Sitzungen` holds a list item per session, and each list item the button of its session (B10), as
+    /// `ul`/`li` of the browser view.
+    #[test]
+    fn each_session_is_a_list_item_with_its_button() {
+        let (baum, eltern) = baum_mit(6, 99, |_| {});
+        let knoepfe: Vec<_> = baum
+            .iter()
+            .filter(|(_, n)| n.author_id() == Some("B10"))
+            .map(|(id, _)| *id)
+            .collect();
+        assert!(knoepfe.len() >= 2, "sessions in the list: {knoepfe:?}");
+        for k in knoepfe {
+            assert_eq!(baum[&k].role(), Role::Button);
+            let eintrag = eltern[&k];
+            assert_eq!(baum[&eintrag].role(), Role::ListItem, "parent of {k:?}");
+            let liste = eltern[&eintrag];
+            assert_eq!(baum[&liste].role(), Role::List);
+            assert_eq!(baum[&liste].label(), Some("Sitzungen"));
+        }
+    }
+
+    /// OF14 point 10: the text size of the system is the zoom of egui; it is read on the first frame and again only when the
+    /// window gets the focus back, and a zoom of the person stays until the setting of the system changes.
+    #[test]
+    fn the_text_size_of_the_system_is_read_on_start_and_on_focus() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static PROZENT: AtomicU32 = AtomicU32::new(150);
+        let ctx = egui::Context::default();
+        crate::einrichten(&ctx);
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        f.system_dunkel = Some(true);
+        f.textgroesse = || crate::systemschrift::faktor(Some(PROZENT.load(Ordering::SeqCst)));
+        let mut zeit = 0.0;
+        let mut bild = |f: &mut Fenster, fokus: bool| {
+            zeit += 0.05;
+            let mut eingabe = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+                time: Some(zeit),
+                focused: fokus,
+                ..egui::RawInput::default()
+            };
+            eingabe.viewports.insert(
+                egui::ViewportId::ROOT,
+                egui::ViewportInfo {
+                    focused: Some(fokus),
+                    ..egui::ViewportInfo::default()
+                },
+            );
+            let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+            aus.textures_delta.clear();
+            ctx.zoom_factor()
+        };
+        bild(&mut f, true);
+        assert!((bild(&mut f, true) - 1.5).abs() < f32::EPSILON, "on start");
+        // a change of the setting alone does nothing while the window keeps the focus
+        PROZENT.store(200, Ordering::SeqCst);
+        assert!((bild(&mut f, true) - 1.5).abs() < f32::EPSILON);
+        bild(&mut f, false);
+        bild(&mut f, true);
+        assert!(
+            (bild(&mut f, true) - 2.0).abs() < f32::EPSILON,
+            "after the focus came back"
+        );
+        // the person zooms: the next focus with the same setting keeps that zoom
+        ctx.set_zoom_factor(1.25);
+        bild(&mut f, true);
+        bild(&mut f, false);
+        bild(&mut f, true);
+        assert!((bild(&mut f, true) - 1.25).abs() < f32::EPSILON);
+        // a value outside 100 to 225 is the factor 1
+        PROZENT.store(300, Ordering::SeqCst);
+        bild(&mut f, false);
+        bild(&mut f, true);
+        assert!((bild(&mut f, true) - 1.0).abs() < f32::EPSILON);
+    }
+
+    /// The window keeps its size in points of the display: with a zoom of 2 egui gives half the points, and the file keeps the
+    /// size without the zoom, which `egui-winit` multiplies by the zoom of the context (1 at the start) when it opens the window.
+    #[test]
+    fn the_remembered_size_is_without_the_zoom() {
+        let ctx = egui::Context::default();
+        crate::einrichten(&ctx);
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        f.system_dunkel = Some(true);
+        f.textgroesse = || 2.0;
+        for i in 0..4_u8 {
+            let mut eingabe = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640.0, 400.0))),
+                time: Some(f64::from(i) * 0.05),
+                focused: true,
+                ..egui::RawInput::default()
+            };
+            eingabe.viewports.insert(
+                egui::ViewportId::ROOT,
+                egui::ViewportInfo {
+                    focused: Some(true),
+                    inner_rect: Some(Rect::from_min_size(pos2(50.0, 30.0), vec2(640.0, 400.0))),
+                    outer_rect: Some(Rect::from_min_size(pos2(40.0, 10.0), vec2(660.0, 430.0))),
+                    ..egui::ViewportInfo::default()
+                },
+            );
+            let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+            aus.textures_delta.clear();
+        }
+        assert!((ctx.zoom_factor() - 2.0).abs() < f32::EPSILON);
+        assert_eq!(f.merken.groesse, Some((1280.0, 800.0)));
+        assert_eq!(f.merken.lage, Some((80.0, 20.0)));
     }
 }

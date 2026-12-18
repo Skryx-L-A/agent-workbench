@@ -21,6 +21,7 @@ use crate::seite;
 use crate::startdatei::Config;
 use crate::startkennung::{self, Annahme};
 use crate::token;
+use crate::zugang;
 
 /// The sink of the protocol lines: gets the reason word of a rejected request.
 pub type Protokoll = Arc<dyn Fn(&str) + Send + Sync>;
@@ -126,6 +127,12 @@ pub(crate) fn koerper_lesen(
 pub(crate) fn bedienen(g: &Gemeinsam, s: &mut TcpStream) -> Result<Option<Antwort>, Abbruch> {
     let (kopf, rest) = kopf_lesen(s, g.cfg.lese_frist)?;
     let (anfrage, route) = pruefung::pruefen(&kopf, g.port, &g.token)?;
+    // contract section 21: for a person without the browser the bridge serves nothing; no connection to the service is made, and
+    // there is no fall back to the other view
+    if !g.cfg.browser_erlaubt {
+        (g.protokoll)(zugang::GRUND);
+        return Ok(Some(zugang::abgelehnt()));
+    }
     match route {
         Route::Seite => Ok(Some(seiten_antwort(
             seite::HTML,

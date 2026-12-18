@@ -161,7 +161,7 @@ fn the_sum_of_opencode_is_a_key_of_the_test_build_only() {
     }
 }
 
-/// The key `ausfuhrtor` (contract 1, section "Git-Ordner eines verknüpften Worktrees"): optional, with the text `hookordner` as
+/// The key `ausfuhrtor` (contract 1, section "Eigener Git-Ordner des Agenten"): optional, with the text `hookordner` as
 /// written (step 6g checks it), `konto` only in the test build; every other key or form is refused.
 #[test]
 fn the_key_of_the_export_gate_is_optional_and_closed() {
@@ -479,6 +479,32 @@ fn the_bytes_are_exactly_the_bytes_read_also_at_the_limit() {
             "{laenge}"
         );
         assert_eq!(gegeben.get(), grenze, "{laenge}: not more than the limit");
+    }
+}
+
+/// The program of the tool cell is a key of the test build only (`zelle`, like `bwrap`): read there as a path, refused
+/// in the delivered build; without it the field is empty and the profile keeps the fixed path of the package.
+#[test]
+fn the_cell_is_a_key_of_the_test_build_only() {
+    assert_eq!(
+        lesen_text_windows(gut().as_bytes()).expect("valid").zelle,
+        None
+    );
+    let t = text(
+        None,
+        None,
+        Some(("zelle", r#""C:\\Programme\\werkbank-zelle.exe""#)),
+    );
+    let k = lesen_text_windows(t.as_bytes());
+    if cfg!(feature = "pruefbau") {
+        assert_eq!(
+            k.expect("valid in the test build").zelle,
+            Some(PathBuf::from(r"C:\Programme\werkbank-zelle.exe"))
+        );
+        let falsch = text(None, None, Some(("zelle", "1")));
+        assert!(lesen_text_windows(falsch.as_bytes()).is_none());
+    } else {
+        assert!(k.is_none());
     }
 }
 

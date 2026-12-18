@@ -1,0 +1,90 @@
+{
+ "baum": {
+  "00-sources/q1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "90-secrets/x.md": "geheim\n",
+  "projekte/garten/beet.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "projekte/garten/sessions/s1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: session\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n"
+ },
+ "beschreibung": "A56: apply, dann rollback; Vault, Regeldatei und Klassenstand wie vorher.",
+ "form": "ablauf",
+ "gebaut": true,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "vertraulich"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "klassendatei_2": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "kundendaten"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U10",
+  "U12"
+ ],
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0,
+   "zustand": {
+    "regeln": "geaendert",
+    "stand": "geaendert",
+    "vault": "wie-vorher"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "vault_gleich": true
+   },
+   "exit": 0,
+   "zustand": {
+    "regeln": "wie-am-start",
+    "stand": "wie-am-start",
+    "vault": "wie-am-start"
+   }
+  }
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

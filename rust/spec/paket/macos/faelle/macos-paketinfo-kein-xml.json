@@ -1,0 +1,6 @@
+{
+ "beschreibung": "Distribution ist kein XML",
+ "distribution": "<installer-gui-script>",
+ "form": "paketinfo",
+ "packageinfo": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<pkg-info overwrite-permissions=\"true\" relocatable=\"false\" identifier=\"werkbank.paket\" postinstall-action=\"none\" version=\"0.0.1\" format-version=\"2\" install-location=\"/\" auth=\"root\"><payload numberOfFiles=\"20\" installKBytes=\"4\"/><scripts><preinstall file=\"./preinstall\"/><postinstall file=\"./postinstall\"/></scripts></pkg-info>\n"
+}

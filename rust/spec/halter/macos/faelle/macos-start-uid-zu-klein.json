@@ -1,0 +1,56 @@
+{
+ "andere_uids": [
+  0,
+  1,
+  70,
+  441,
+  501,
+  502
+ ],
+ "beschreibung": "uid 399 liegt unter dem Bereich",
+ "form": "start",
+ "gruppen": {
+  "_wbhalter": {
+   "gid": 399,
+   "mitglieder": []
+  },
+  "_wbnutzer": {
+   "gid": 471,
+   "mitglieder": [
+    "p1"
+   ]
+  }
+ },
+ "konten": [
+  501
+ ],
+ "konto": {
+  "IsHidden": [
+   "1"
+  ],
+  "NFSHomeDirectory": [
+   "/var/empty"
+  ],
+  "Password": [
+   "*"
+  ],
+  "PrimaryGroupID": [
+   "399"
+  ],
+  "RecordName": [
+   "_wbhalter"
+  ],
+  "UniqueID": [
+   "399"
+  ],
+  "UserShell": [
+   "/usr/bin/false"
+  ]
+ },
+ "prozess": {
+  "egid": 399,
+  "euid": 399,
+  "gruppen": [],
+  "ruid": 399
+ }
+}

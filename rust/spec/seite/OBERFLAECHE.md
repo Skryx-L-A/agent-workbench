@@ -82,6 +82,8 @@ Dieser Teil legt fest, **wie die Oberfläche aussieht, welche Bedienwege sie hat
 ### OF4 Schrift
 
 1. Grundschrift ist die Systemschrift in der Größe der Vorlage. Die Stufen sind Projektname in der Titelleiste, Grundtext und kleine Zusatzzeile.
+   Im App-Fenster gilt das heute unter Windows: Segoe UI aus dem Ordner `Fonts` des Systems (OF14 Punkt 10). Unter macOS und Linux und in
+   allen Bildern und Tests nimmt das Fenster seine festen Schriften (die von egui, den fetten Schnitt Ubuntu aus `rust/crates/fenster/schriften/`).
 2. Terminal: `ui-monospace, SFMono-Regular, Menlo, monospace` im Browser, im App-Fenster eine mitgelieferte Monospace-Schrift mit Umlauten und
    Rahmenzeichen. Die Größe ist 13 px und in den Einstellungen wählbar; die Wahl zeigt sie in „Punkt“, 1 Punkt = 1 CSS-Pixel (Projektentscheid, 27.11.2026).
 3. Die Browser-Ansicht lädt keine Schrift von außen (SE6 Punkt 1). Das App-Fenster lädt nichts aus dem Netz.
@@ -206,6 +208,15 @@ Dieser Teil legt fest, **wie die Oberfläche aussieht, welche Bedienwege sie hat
    Kopieren einer Auswahl im Terminal geht in die Zwischenablage des Systems (B38).
 5. **Fokus:** Es gilt die Bereichsfolge aus SE2 Punkt 4: F6 und Umschalt+F6 wechseln zwischen Leiste, Terminal, Inspektor und Titelleiste.
 6. **Vorleser:** Der Barrierebaum der Plattform (AccessKit) trägt dieselben Rollen und Namen wie SE3 Punkt 1 und dieselben Ansagen wie SE3 Punkt 3.
+   Die Live-Region ist wie `#ansagen` der Browser-Ansicht ein höfliches Protokoll (Rolle `Log`, `Live::Polite`) ohne Namen. Jede Ansage ist ein
+   eigener Knoten darunter (Rolle `Label`, Name und Wert der Text); die letzten 20 bleiben, wie in der Browser-Ansicht. Grund: Die Adapter von
+   AccessKit melden eine Ansage, wenn ein Knoten einer Live-Region mit Namen dazukommt oder seinen Namen ändert (UI Automation
+   `UIA_LiveRegionChangedEventId`, AT-SPI und macOS eine Ankündigung). Ein einziger Knoten mit wechselndem Namen verschluckte denselben Text
+   zweimal hintereinander und jede zweite Ansage im selben Bild. Jede Sitzung der Liste `Sitzungen` ist ein Listeneintrag (Rolle `ListItem`)
+   mit ihrem Knopf, wie `li` der Browser-Ansicht. Das Terminal liegt in keiner Live-Region.
+   Gemessen ist der Barrierebaum über UI Automation (05.12.2026: 961 Bedienelemente in 20 Lagen, keines ohne Namen oder Rolle) und der Baum
+   von egui in den Tests. Ein echter Bildschirmleser ist noch nicht gemessen: Das Messskript für NVDA in der Windows-VM liegt vor (Tasten Tab,
+   F6, Umschalt+F6, eine Eingabe im Terminal; Auswertung der gesprochenen Zeilen im Log von NVDA), der Lauf ist offen.
 7. **Gleicher Text:** SE4 gilt. Der Text jeder Zeile ist im App-Fenster und im Browser gleich.
 8. Das Fenster merkt sich Größe, Lage, Breiten von Leiste und Inspektor, den Zustand des Inspektors und die Reihenfolge der Sitzungen je Gerät (L8).
 9. **Start unter Windows:** Der erste Schritt ist die Härtung der Bibliothekssuche (`dllsuche::haerten`, Code 5, wenn sie nicht gesetzt
@@ -225,8 +236,33 @@ Dieser Teil legt fest, **wie die Oberfläche aussieht, welche Bedienwege sie hat
    Härtung, damit auch ihre eigenen Importe nur aus System32 kommen (`dllsuche::bau`, `rust/crates/fenster/build.rs`;
    Nachtrag „DLL-Suche im Dienstweg“ des Vertrags `windows-einschluss`, Punkt 8). Lädt ein verzögerter Import nicht, endet das
    Fenster mit einer SEH-Ausnahme des Delay-Helfers, fail closed, ohne festen Exitcode.
+10. **Systemschrift und Textgröße (Windows):** Grundschrift (proportional und fett) ist Segoe UI aus `<Windows-Ordner>\Fonts`
+   (`segoeui.ttf`, `segoeuib.ttf`). Den Windows-Ordner nennt das System (`GetSystemWindowsDirectoryW`, `winsys::windows_ordner`), nie eine
+   Umgebungsvariable. Das Fenster liest die Dateien nur und liefert sie nie mit. Es prüft vor egui, dass jede Datei eine einzelne
+   TrueType- oder OpenType-Schrift mit den Tabellen `cmap`, `head`, `hhea`, `hmtx` und `maxp` innerhalb der Datei ist (höchstens 32 MiB);
+   egui bricht sonst mit einer Panik ab. Fehlt die regelmäßige Datei oder ist sie nicht lesbar oder fehlerhaft, bleiben die festen
+   Schriften, mit einer Zeile `werkbank-fenster: Systemschrift <Pfad> nicht genutzt: <Grund>` auf stderr; fehlt nur die fette, bleibt der
+   fette Schnitt Ubuntu, ebenfalls mit einer Zeile. Das Fenster startet in jedem Fall. Die Terminalansicht behält ihre Monospace-Schrift
+   (OF4 Punkt 2); Zeichen, die Segoe UI fehlen, kommen aus den festen Schriften dahinter.
+   Die Textgröße ist die Einstellung „Text vergrößern“ (`HKCU\Software\Microsoft\Accessibility`, DWORD `TextScaleFactor`, 100 bis 225),
+   nur gelesen (`winsys::textgroesse`). Das Fenster nimmt sie als Zoom von egui zusätzlich zur DPI-Skalierung, also für Schrift und Maße
+   zusammen: Die Zeilen der Leiste und der Titelleiste haben feste Maße (OF2), und Schrift allein darin würde überlaufen. Ein anderer Wert
+   und ein fehlender Wert sind der Faktor 1. Das Fenster liest den Wert beim Start und jedes Mal, wenn es den Fokus zurückbekommt; einen
+   anders gesetzten Zoom behält es, bis sich die Einstellung ändert. Größe und Lage merkt es ohne den Zoom (L8), weil
+   `egui-winit` beim Öffnen mit dem Zoom 1 rechnet.
+   Offen, mit Grund:
+   - `WM_SETTINGCHANGE`: winit gibt die Nachricht nicht heraus, ein eigener Haken am Fenster (Subclass) bräuchte `unsafe` im Crate `fenster`.
+     Statt dessen gilt der Fokuswechsel; wer die Einstellung ändert, kommt über die Einstellungen von Windows zurück ins Fenster.
+   - macOS: Die Systemschrift (SF Pro, `/System/Library/Fonts/SFNS.ttf`) ist eine variable Schrift mit eigener Achse für die optische Größe;
+     welcher Schnitt in egui ohne Achsenwahl entsteht, ist nicht gemessen. Linux: Die Systemschrift nennt fontconfig, einen festen Ort gibt
+     es nicht, und ein neues Crate dafür ist nicht vorgesehen. Beide behalten die festen Schriften.
+   - Die Bilder von OF13 und die Schnappschüsse (`tests/schnappschuss.rs`) laufen mit den festen Schriften und dem Faktor 1: Nur
+     `main.rs` lädt die Systemschrift und setzt die Textgröße; `fenster::einrichten`, `--bilder` und jeder Test tun es nie.
 - Prüfmittel: ein Läufer für das Fenster, der die Fälle des Vertrags `seite` sinngemäß über den Barrierebaum der Plattform und künstliche Tasten fährt.
-  Er ist noch zu bauen. Dazu Bilder wie OF13 und die Prüfliste `rust/spec/VERTRAEGE.md` Abschnitt 7.
+  Er ist noch zu bauen. Dazu Bilder wie OF13 und die Prüfliste `rust/spec/VERTRAEGE.md` Abschnitt 7. Für Punkt 6 die Tests des Barrierebaums
+  (`rust/crates/fenster/src/fenster.rs`: eine Live-Region, jede Ansage ein Knoten, Listeneintrag je Sitzung) und das Messskript für NVDA in der
+  Windows-VM (offen bis zum ersten Lauf). Für Punkt 10 die Tests von `rust/crates/fenster/src/systemschrift.rs` (Prüfung der Schriftdatei,
+  Rückfall, Reihenfolge der Familien, Bereich der Textgröße) und von `fenster.rs` (Zoom beim Start und beim Fokus, gemerkte Größe ohne Zoom).
 
 ## 2. Bedienwege
 

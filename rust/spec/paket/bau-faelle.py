@@ -755,9 +755,17 @@ def lage(aendern=None):
     return obj
 
 
+# Unter Windows steht bei `wfp` `ok` die Grenze der Pruefung vor der letzten Zeile (Hinweis, kein Befund; README, Code
+# `pruef.wfp_grenze`). Ein Aufruf mit Argument (rc 64) traegt sie nicht.
+WFP_GRENZE = "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht."
+
+
 def fall_pruef(name, beschreibung, rc, zeilen, lage_obj=None, aufruf=None, strom="stdout"):
+    lage_obj = lage_obj or lage()
+    if lage_obj.get("plattform", "windows") == "windows" and lage_obj["wfp"] == "ok" and not aufruf:
+        zeilen = zeilen[:-1] + [WFP_GRENZE] + zeilen[-1:]
     fall("pruefung-" + name,
-         {"beschreibung": beschreibung, "form": "pruefung", "aufruf": aufruf or [], "lage": lage_obj or lage()},
+         {"beschreibung": beschreibung, "form": "pruefung", "aufruf": aufruf or [], "lage": lage_obj},
          {"rc": rc, "strom": strom, "zeilen": zeilen})
 
 
@@ -1340,6 +1348,11 @@ LAUF_ZIEL, KIND_ZIEL, OM_ZIEL = "usr/lib/werkbank/werkbank-lauf", "usr/lib/werkb
 fall_statisch("laeufer-dynamisch-ist-erlaubt", "der Läufer ist dynamisch gelinkt (libssl3t64 der Distribution): die Statik-Prüfung gilt für ihn nicht", [elf(STARTER_ZIEL), elf(LAUF_ZIEL, True, ["libc.so.6", "libssl.so.3"])])
 fall_statisch("trampolin-dynamisch-ist-erlaubt", "das Trampolin ist dynamisch gelinkt: erlaubt", [elf(STARTER_ZIEL), elf(KIND_ZIEL, True, ["libc.so.6"])])
 fall_statisch("ordnermarke-dynamisch-ist-erlaubt", "`werkbank-ordnermarke` ist dynamisch gelinkt: erlaubt", [elf(STARTER_ZIEL), elf(OM_ZIEL, True, ["libc.so.6"])])
+# Werkzeug-Zelle (Lösung (c) zu G9-4): statisch wie der Starter; dynamisch läse sie im Einschluss LD_PRELOAD des Agenten.
+ZELLE_ZIEL = "usr/lib/werkbank/werkbank-zelle"
+fall_statisch("gueltig-mit-zelle", "Starter, Weiterreicher und Werkzeug-Zelle sind statisch", [elf(STARTER_ZIEL), elf(WEITER_ZIEL), elf(ZELLE_ZIEL)])
+fall_statisch("zelle-dynamisch", "die Werkzeug-Zelle ist dynamisch gelinkt: im Einschluss läse sie LD_PRELOAD des Agenten vor der Sperre",
+              [elf(STARTER_ZIEL), elf(ZELLE_ZIEL, True, ["libc.so.6"])], "programm_nicht_statisch")
 # Entscheid des Orchestrators, 10.12.2026 (R1 (a)): such-mcp ist statisch; dynamisch läse es im Einschluss LD_PRELOAD des Agenten.
 SUCH_ZIEL = "usr/lib/werkbank/such-mcp"
 fall_statisch("gueltig-mit-such-mcp", "Starter, Weiterreicher und such-mcp sind statisch", [elf(STARTER_ZIEL), elf(WEITER_ZIEL), elf(SUCH_ZIEL)])
@@ -1738,6 +1751,8 @@ fall_dienst("ziellisten-folgen-dem-nutzernamen", "`lauf.ziellisten` ist der Ordn
 fall_dienst("bestand-folgt-dem-nutzernamen", "`lauf.bestand` ist die Datei der Sitzungsliste des Kerns: der Zustandsordner des Nutzers (nach dem Namen, nicht nach der uid) plus /dienst/bestand.json; sie liegt nicht in `lauf.sitzungen`, `lauf.ziellisten` oder `lauf.laufzeit`", nutzer="anna-b", uid=77)
 
 fall_dienst("gespraeche-folgt-dem-nutzernamen", "`lauf.gespraeche` ist der Ordner der Gespräche: der Zustandsordner des Nutzers (nach dem Namen, nicht nach der uid) plus /gespraeche, genau `gespraeche` von lauf.json; er liegt nicht in `lauf.sitzungen`, `lauf.ziellisten` oder `lauf.bestand`", nutzer="anna-b", uid=77)
+
+fall_dienst("agenten-folgt-dem-nutzernamen", "`lauf.agenten` ist der Ordner der Agenten: /var/lib/werkbank-agenten/<nutzer> (nach dem Namen, nicht nach der uid), ausserhalb von /var/lib/werkbank (der Einschluss schuetzt es) und ueberschneidet sich mit keinem anderen Ort von `lauf`", nutzer="anna-b", uid=77)
 
 # State of protection (decision of the orchestrator, 27.11.2026): three optional keys of `lauf`, each only when its own step measured it
 SCHUTZ = {"datum": "2026-11-27", "probelauf": "gruen", "halter_json": True, "halter_einheit": True, "vorgabe_datei": True}

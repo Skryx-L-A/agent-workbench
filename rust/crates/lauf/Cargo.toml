@@ -12,24 +12,28 @@ path = "src/lib.rs"
 [[bin]]
 name = "werkbank-lauf"
 path = "src/main.rs"
+required-features = ["voll"]
 
 # The command of the human: shows, releases or lowers the mark of a working folder (contract 1, "Ordnermarke"). It
 # shares the mark logic with `werkbank-lauf` and writes one line per change into the log chain (formate).
 [[bin]]
 name = "werkbank-ordnermarke"
 path = "src/bin/ordnermarke.rs"
+required-features = ["voll"]
 
 # The trampoline of the children: sets PR_SET_PDEATHSIG, compares getppid, calls setsid and replaces itself by the
 # search process or the model path. A program of its own because the workspace forbids `unsafe` (no `pre_exec`).
 [[bin]]
 name = "werkbank-lauf-kind"
 path = "src/bin/kind.rs"
+required-features = ["voll"]
 
 # The command of the admin: sets target and model of the route `lokal` in the default of the firm and in the working copy
 # alike (contract paket, "werkbank-gateway"). It shares the reader of contract 2 and the check of step 4b with `werkbank-lauf`.
 [[bin]]
 name = "werkbank-gateway"
 path = "src/bin/gateway.rs"
+required-features = ["voll"]
 
 # The program of the person under Windows that deletes the enclosure of a project (contract windows-einschluss, section
 # "Programm `einschluss-loeschen`"); it shares the reader of the enclosure file and the client of the control pipe with
@@ -37,6 +41,7 @@ path = "src/bin/gateway.rs"
 [[bin]]
 name = "einschluss-loeschen"
 path = "src/bin/einschluss_loeschen.rs"
+required-features = ["voll"]
 
 # The stand-in of the tests (search process, model path, harness probe). Test build only.
 [[bin]]
@@ -45,6 +50,27 @@ path = "src/bin/attrappe.rs"
 required-features = ["pruefbau"]
 
 [features]
+# The default build has everything. Without `voll` the crate holds only the readers of the own configuration
+# (`konfig_form`, `konfig` and what they need: `fehler`, `gate`, `ordner_form`) and none of the dependencies that bring openssl or
+# native-tls (start, modellwahl, regelebenen, vorgabe-leser, exporttor, formate, openssl, nix, signal-hook, and
+# under Windows winsys and getrandom; `einschluss` stays, since `gate` takes names from it and it brings neither). A program that only checks the file `lauf.json` (the console of the admin) takes
+# `lauf` with `default-features = false`; `werkbank-lauf` reads it by the same code, so there is no second reader.
+default = ["voll"]
+voll = [
+    "dep:start",
+    "dep:formate",
+    "dep:serde_json",
+    "dep:modellwahl",
+    "dep:regelebenen",
+    "dep:vorgabe-leser",
+    "dep:exporttor",
+    "dep:signal-hook",
+    "dep:openssl",
+    "dep:nix",
+    "dep:dllsuche",
+    "dep:winsys",
+    "dep:getrandom",
+]
 # Test and development build only, never in the delivered build (the package builds without it): the own
 # configuration is read next to the program instead of /etc/werkbank/lauf.json, and the enclosure is started by
 # calling bwrap directly instead of the starter (the configuration may name the bwrap). The default build has neither.
@@ -52,18 +78,18 @@ pruefbau = []
 
 # start, einstellungen, einschluss: the workspace crates of contracts 1 and 2 and the enclosure.
 [dependencies]
-start = { path = "../start" }
+start = { path = "../start", optional = true }
 einstellungen = { path = "../einstellungen" }
 einschluss = { path = "../einschluss" }
 # formate: the line `ordnermarke.geloest` / `ordnermarke.gesenkt` of the command `werkbank-ordnermarke` (contract 5, section 6.4).
-formate = { path = "../formate" }
+formate = { path = "../formate", optional = true }
 # serde_json 1: the object of the line `lauf.harness` for `formate::kette::anhaengen_zeile` (contract 5, section 6.9). Before
 #   only a dev-dependency of this crate, so Cargo.lock does not change.
-serde_json = "1"
+serde_json = { version = "1", optional = true }
 # modellwahl (path, crate of the workspace; every dependency of it is already in the lock): step 4b of a worker reads the
 #   model list of contract modellwahl (the file of the holder for copilot, the measurement of the local server for pi and
 #   opencode) and judges the start by the rule "waehlbar"; the core service uses the same reader for its fallback.
-modellwahl = { path = "../modellwahl" }
+modellwahl = { path = "../modellwahl", optional = true }
 # winpfad (path, leaf crate of the workspace without dependencies; no new package, already below start and winsys): the rule for
 #   a Windows path, in its one place, for the paths of the own configuration under Windows (`src/konfig_form.rs`), and the
 #   comparison without regard to case for the folder mark under Windows (`src/marke_regel.rs`). On every system, so that the
@@ -72,12 +98,18 @@ winpfad = { path = "../winpfad" }
 # regelebenen (path, crate of the workspace; its dependencies einstellungen, formate, serde and serde_json are already in the
 #   graph of this crate): the loader of the levels gives the Soll of the values of the admins in step 4b (contract 2,
 #   "Vergleich in Schritt 4b"); on every system, since Unix and Windows share the check.
-regelebenen = { path = "../regelebenen" }
+regelebenen = { path = "../regelebenen", optional = true }
 # vorgabe-leser (path, crate of the workspace; no new package: its dependencies regelebenen, winpfad, rustix 1.1.6, nix 0.28 and,
 #   under Windows, winsys are in the graph of this crate already): the reader of the company default for step 4b, the same as
 #   the service uses (contract 2, "Vergleich in Schritt 4b", point "Bezug"; decision of the orchestrator, 04.12.2026). The Soll
 #   stays with regelebenen.
-vorgabe-leser = { path = "../vorgabe-leser" }
+vorgabe-leser = { path = "../vorgabe-leser", optional = true }
+# exporttor (path, crate of the workspace; no new package: its dependencies serde, serde_json, aho-corasick, regex,
+#   unicode-normalization and formate are in Cargo.lock already, its Windows dependency dllsuche is one of this crate): step 6g
+#   calls `einrichtung-pruefen` of the export gate through its public interface (`exporttor::programm::Anschluss`,
+#   `exporttor::hook::Gebaut`), under Unix in the trampoline with a cleared environment (`src/git_ordner.rs`), under Windows in the
+#   own process (`src/sys/windows/git.rs`). With `voll` only, like the git modules.
+exporttor = { path = "../exporttor", optional = true }
 
 # The modules that use them stand behind `cfg(unix)` (Windows runs steps 0 to 2 only, see `src/plattform.rs`).
 # rustix: open with O_NOFOLLOW, fstat, flock, pipe, dup2, poll, getppid, setsid, kill and PR_SET_PDEATHSIG without
@@ -87,23 +119,17 @@ rustix = { version = "1", features = ["fs", "process", "pipe", "event", "std", "
 # signal-hook 0.4.6 (safe API only): the parent of the starter takes SIGHUP, SIGTERM, SIGINT and SIGQUIT, passes the
 #   first two on and ends by the signal of the starter (contract 1, "Lebensdauer"). `std` has no signal handler and
 #   `unsafe` is forbidden. Already in Cargo.lock as a direct dependency of dienst, same version.
-signal-hook = "=0.4.6"
-# exporttor (path, crate of the workspace; no new package: its dependencies serde, serde_json, aho-corasick, regex,
-#   unicode-normalization and formate are in Cargo.lock already, its Windows dependency dllsuche is one of this crate): step 6g
-#   lets the trampoline call `einrichtung-pruefen` of the export gate through its public interface
-#   (`exporttor::programm::Anschluss`, `exporttor::hook::Gebaut`) in a cleared environment (`src/git_ordner.rs`). Unix only,
-#   like the module; read for Linux and macOS, and the Windows build does not take it.
-exporttor = { path = "../exporttor" }
+signal-hook = { version = "=0.4.6", optional = true }
 
 # openssl 0.10 (Apache-2.0): the throw-away CA of a cloud session with name constraints (contract 1, contract 8
 # section 12). Already in the graph on Linux below modellweg and native-tls, so no new dependency; the CA exists on
 # Linux only, like mode 2 of the model path.
 [target.'cfg(target_os = "linux")'.dependencies]
-openssl = "0.10"
+openssl = { version = "0.10", optional = true }
 # nix 0.28 (MIT, safe API only): the trampoline sets close-on-exec on descriptor 4 and writes one line there, a number
 #   it got from its parent (contract 1, "Meldung an den Dienst"); `rustix` and `std` take only descriptors they own and
 #   the workspace forbids `unsafe`. Already in Cargo.lock below portable-pty, same version 0.28.0.
-nix = { version = "0.28", default-features = false, features = ["fs", "socket"] }
+nix = { version = "0.28", default-features = false, features = ["fs", "socket"], optional = true }
 
 # dllsuche for `build.rs` (`dllsuche::bau`, only std, crate of the workspace; no new package): under Windows the program loads
 # secur32.dll delayed, after the first step of `main`, so that sspicli.dll, to which secur32 forwards its functions, comes from
@@ -131,18 +157,104 @@ dienst = { path = "../dienst" }
 name = "kreuz"
 path = "tests/kreuz.rs"
 harness = false
+required-features = ["voll"]
+
+# Every other test of this crate needs the whole program; the one without `voll` is `leser_ohne_voll`.
+[[test]]
+name = "einschluss"
+path = "tests/einschluss.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "einschluss_loeschen"
+path = "tests/einschluss_loeschen.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "faelle"
+path = "tests/faelle.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "ganzlauf_win"
+path = "tests/ganzlauf_win.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "gate_bindung"
+path = "tests/gate_bindung.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "gate_kanal"
+path = "tests/gate_kanal.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "git_einrichtung"
+path = "tests/git_einrichtung.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "git_holen"
+path = "tests/git_holen.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "kinder"
+path = "tests/kinder.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "kreuz_win"
+path = "tests/kreuz_win.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "marke_kanal"
+path = "tests/marke_kanal.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "meldung"
+path = "tests/meldung.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "naht"
+path = "tests/naht.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "paket"
+path = "tests/paket.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "trampolin"
+path = "tests/trampolin.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "vorlauf"
+path = "tests/vorlauf.rs"
+required-features = ["voll"]
+
+[[test]]
+name = "leser_ohne_voll"
+path = "tests/leser_ohne_voll.rs"
 
 [lints]
 workspace = true
 
 [target.'cfg(windows)'.dependencies]
-dllsuche = { path = "../dllsuche" }
+dllsuche = { path = "../dllsuche", optional = true }
 # winsys (path, crate of the workspace; no new package): steps 1 and 2 under Windows, the `AF_UNIX` client of the report and the
 #   check of the start file on the open handle (`src/sys/windows.rs`); step 6b takes the roots of the data folders of the
 #   workbench (SHGetKnownFolderPath) and the final path of an open handle from there (`src/datenordner.rs`), and the comparison
 #   of the system and the folder key (`src/sys/windows.rs`, `ArbeitsordnerSystem`). The order of the
 #   steps (`src/ablauf_win.rs`) does not name it, so it stays a dependency of Windows only.
-winsys = { path = "../winsys" }
+winsys = { path = "../winsys", optional = true }
 # getrandom 0.3.4 (MIT OR Apache-2.0, already in the graph below fenster, same version): the 16 random bytes of the key of a new
 #   folder mark under Windows through ProcessPrng of the system (`src/sys/windows.rs`); Unix reads /dev/urandom (`src/marke.rs`).
-getrandom = { version = "=0.3.4", default-features = false }
+getrandom = { version = "=0.3.4", default-features = false, optional = true }

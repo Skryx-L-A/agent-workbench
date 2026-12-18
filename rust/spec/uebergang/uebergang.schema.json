@@ -1,0 +1,881 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "uebergang.schema.json",
+ "title": "Vertrag uebergang: Dateien und Ausgaben",
+ "description": "Formen des Vertrags uebergang (README.md). Die Referenz (referenz.py) ist für Unicode-Faltung der Pfade maßgeblich; das Schema prüft die ASCII-Formen.",
+ "$defs": {
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "schluessel": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+  },
+  "pfad": {
+   "type": "string",
+   "allOf": [
+    {
+     "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+(?:/[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+)*$"
+    },
+    {
+     "not": {
+      "pattern": "(?:^|/)(?:\\.|90-[Ss][Ee][Cc][Rr][Ee][Tt][Ss](?:/|$)|_[Mm][Ee][Tt][Aa](?:/|$))"
+     }
+    }
+   ]
+  },
+  "rel": {
+   "anyOf": [
+    {
+     "const": ""
+    },
+    {
+     "type": "string",
+     "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+(?:/[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+)*$"
+    }
+   ]
+  },
+  "kunden": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "minLength": 1
+   },
+   "uniqueItems": true
+  },
+  "klassendatei": {
+   "type": "object",
+   "properties": {
+    "fassung": {
+     "const": 1
+    },
+    "altklassen": {
+     "type": "object",
+     "properties": {
+      "PUBLIC": {
+       "$ref": "#/$defs/schluessel"
+      },
+      "INTERNAL": {
+       "$ref": "#/$defs/schluessel"
+      },
+      "CONFIDENTIAL": {
+       "$ref": "#/$defs/schluessel"
+      },
+      "CUSTOMER": {
+       "$ref": "#/$defs/schluessel"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "PUBLIC",
+      "INTERNAL",
+      "CONFIDENTIAL",
+      "CUSTOMER"
+     ]
+    },
+    "altkunden": {
+     "type": "object",
+     "propertyNames": {
+      "minLength": 1
+     },
+     "additionalProperties": {
+      "$ref": "#/$defs/schluessel"
+     }
+    },
+    "vorgabe": {
+     "$ref": "#/$defs/schluessel"
+    },
+    "ordner": {
+     "type": "object",
+     "propertyNames": {
+      "$ref": "#/$defs/pfad"
+     },
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "klasse": {
+        "$ref": "#/$defs/schluessel"
+       },
+       "kunden": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/schluessel"
+        }
+       },
+       "senken": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "klasse"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "altklassen",
+    "ordner"
+   ]
+  },
+  "ist_eintrag": {
+   "type": "object",
+   "properties": {
+    "class": {
+     "type": "string"
+    },
+    "customers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "class"
+   ]
+  },
+  "ist_stand": {
+   "type": "object",
+   "properties": {
+    "folders": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/ist_eintrag"
+     }
+    },
+    "folder_default": {
+     "$ref": "#/$defs/ist_eintrag"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "folders",
+    "folder_default"
+   ]
+  },
+  "regeleintrag": {
+   "type": "object",
+   "properties": {
+    "klasse": {
+     "$ref": "#/$defs/schluessel"
+    },
+    "kunden": {
+     "$ref": "#/$defs/kunden"
+    },
+    "herkunft": {
+     "enum": [
+      "zuordnung",
+      "ist-stand"
+     ]
+    },
+    "senken": {
+     "const": true
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "klasse",
+    "kunden",
+    "herkunft"
+   ]
+  },
+  "regeldatei": {
+   "type": "object",
+   "properties": {
+    "fassung": {
+     "const": 1
+    },
+    "klassen_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "vorgabe": {
+     "$ref": "#/$defs/schluessel"
+    },
+    "altklassen": {
+     "$ref": "#/$defs/klassendatei/properties/altklassen"
+    },
+    "altkunden": {
+     "$ref": "#/$defs/klassendatei/properties/altkunden"
+    },
+    "ordner": {
+     "type": "object",
+     "propertyNames": {
+      "anyOf": [
+       {
+        "const": ""
+       },
+       {
+        "$ref": "#/$defs/pfad"
+       }
+      ]
+     },
+     "additionalProperties": {
+      "$ref": "#/$defs/regeleintrag"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "klassen_sha256",
+    "vorgabe",
+    "altklassen",
+    "altkunden",
+    "ordner"
+   ]
+  },
+  "stempel": {
+   "type": "object",
+   "properties": {
+    "rel": {
+     "type": "string",
+     "minLength": 1
+    },
+    "sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "geerbt": {
+     "$ref": "#/$defs/schluessel"
+    },
+    "klasse": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/schluessel"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kunden": {
+     "$ref": "#/$defs/kunden"
+    },
+    "herkunft": {
+     "enum": [
+      "zuordnung",
+      "ist-stand",
+      "vorgabe"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "rel",
+    "sha256",
+    "geerbt",
+    "klasse",
+    "kunden",
+    "herkunft"
+   ]
+  },
+  "klassenstand": {
+   "type": "object",
+   "properties": {
+    "fassung": {
+     "const": 1
+    },
+    "regeln_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "einheiten": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/stempel"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "regeln_sha256",
+    "einheiten"
+   ]
+  },
+  "befund": {
+   "type": "object",
+   "properties": {
+    "art": {
+     "enum": [
+      "niedriger-als-heute",
+      "ohne-eintrag",
+      "kopf-niedriger",
+      "kopf-unbekannt",
+      "kopf-unlesbar",
+      "kunde-unbekannt"
+     ]
+    },
+    "rel": {
+     "$ref": "#/$defs/rel"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "art",
+    "rel"
+   ]
+  },
+  "ordnerzeile": {
+   "type": "object",
+   "properties": {
+    "rel": {
+     "$ref": "#/$defs/rel"
+    },
+    "klasse": {
+     "$ref": "#/$defs/schluessel"
+    },
+    "kunden": {
+     "$ref": "#/$defs/kunden"
+    },
+    "herkunft": {
+     "enum": [
+      "zuordnung",
+      "ist-stand",
+      "vorgabe"
+     ]
+    },
+    "ist": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/schluessel"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "rel",
+    "klasse",
+    "kunden",
+    "herkunft",
+    "ist"
+   ]
+  },
+  "plan_ausgabe": {
+   "type": "object",
+   "properties": {
+    "geaendert": {
+     "type": "boolean"
+    },
+    "angewendet": {
+     "type": "boolean"
+    },
+    "regeln_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "stand_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "ordner": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ordnerzeile"
+     }
+    },
+    "einheiten": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/stempel"
+     }
+    },
+    "befunde": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/befund"
+     }
+    },
+    "dateien": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "pfad": {
+        "type": "string"
+       },
+       "vorher": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/sha256"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "nachher": {
+        "$ref": "#/$defs/sha256"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "pfad",
+       "vorher",
+       "nachher"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "geaendert",
+    "angewendet",
+    "regeln_sha256",
+    "stand_sha256",
+    "ordner",
+    "einheiten",
+    "befunde",
+    "dateien"
+   ]
+  },
+  "check_ausgabe": {
+   "type": "object",
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    },
+    "stand_passt": {
+     "type": "boolean"
+    },
+    "journal": {
+     "enum": [
+      "keins",
+      "fertig",
+      "offen",
+      "zurueckgerollt"
+     ]
+    },
+    "fehlend": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "zusaetzlich": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "geaendert": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "klasse_abweichend": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "unter_ist": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "ok",
+    "stand_passt",
+    "journal",
+    "fehlend",
+    "zusaetzlich",
+    "geaendert",
+    "klasse_abweichend",
+    "unter_ist"
+   ]
+  },
+  "rollback_ausgabe": {
+   "type": "object",
+   "properties": {
+    "geaendert": {
+     "type": "boolean"
+    },
+    "wiederhergestellt": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "pfad": {
+        "type": "string"
+       },
+       "nach": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/sha256"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "pfad",
+       "nach"
+      ]
+     }
+    },
+    "vault_gleich": {
+     "type": "boolean"
+    },
+    "vault_abweichend": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "geaendert",
+    "wiederhergestellt",
+    "vault_gleich",
+    "vault_abweichend"
+   ]
+  },
+  "fehler_ausgabe": {
+   "type": "object",
+   "properties": {
+    "fehler": {
+     "enum": [
+      "unlesbar",
+      "schreiben-fehlgeschlagen",
+      "klassendatei-ungueltig",
+      "journal-offen",
+      "geaendert-seit-apply"
+     ]
+    },
+    "grund": {
+     "enum": [
+      "form",
+      "fassung",
+      "altklassen-unvollstaendig",
+      "klasse-unbekannt",
+      "altklassen-reihenfolge",
+      "altklassen-kunde",
+      "pfad-form",
+      "pfad-gesperrt",
+      "kunde-unbekannt"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "fehler"
+   ]
+  },
+  "bericht": {
+   "type": "object",
+   "properties": {
+    "fassung": {
+     "const": 1
+    },
+    "lauf": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "schritt": {
+     "enum": [
+      "apply",
+      "rollback"
+     ]
+    },
+    "eingaben": {
+     "type": "object",
+     "properties": {
+      "klassen_sha256": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/sha256"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "vorgabe_sha256": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/sha256"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "ist_sha256": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/sha256"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "klassen_sha256",
+      "vorgabe_sha256",
+      "ist_sha256"
+     ]
+    },
+    "regeln_sha256": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/sha256"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stand_sha256": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/sha256"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "einheiten": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "je_klasse": {
+     "type": "object",
+     "propertyNames": {
+      "$ref": "#/$defs/schluessel"
+     },
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "je_herkunft": {
+     "type": "object",
+     "properties": {
+      "zuordnung": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "ist-stand": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "vorgabe": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "zuordnung",
+      "ist-stand",
+      "vorgabe"
+     ]
+    },
+    "mit_kopfklasse": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "mit_kunde": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "befunde": {
+     "type": "object",
+     "propertyNames": {
+      "enum": [
+       "niedriger-als-heute",
+       "ohne-eintrag",
+       "kopf-niedriger",
+       "kopf-unbekannt",
+       "kopf-unlesbar",
+       "kunde-unbekannt"
+      ]
+     },
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "ordner": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "rel": {
+        "$ref": "#/$defs/pfad"
+       },
+       "klasse": {
+        "$ref": "#/$defs/schluessel"
+       },
+       "einheiten": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "rel",
+       "klasse",
+       "einheiten"
+      ]
+     }
+    },
+    "ordner_ohne_eintrag": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "vault_gleich": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "fassung",
+    "lauf",
+    "schritt",
+    "eingaben",
+    "regeln_sha256",
+    "stand_sha256",
+    "einheiten",
+    "je_klasse",
+    "je_herkunft",
+    "mit_kopfklasse",
+    "mit_kunde",
+    "befunde",
+    "ordner",
+    "ordner_ohne_eintrag",
+    "vault_gleich"
+   ]
+  },
+  "protokollzeile": {
+   "type": "object",
+   "properties": {
+    "art": {
+     "const": "uebergang"
+    },
+    "schritt": {
+     "enum": [
+      "apply",
+      "rollback"
+     ]
+    },
+    "lauf": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "klassen_sha256": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/sha256"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "regeln_sha256": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/sha256"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stand_sha256": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/sha256"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "bericht_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "einheiten": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "befunde": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "art",
+    "schritt",
+    "lauf",
+    "klassen_sha256",
+    "regeln_sha256",
+    "stand_sha256",
+    "bericht_sha256",
+    "einheiten",
+    "befunde"
+   ]
+  },
+  "fall": {
+   "type": "object",
+   "required": [
+    "form",
+    "regel",
+    "beschreibung",
+    "vorgabe"
+   ],
+   "properties": {
+    "form": {
+     "enum": [
+      "klassendatei",
+      "ist-stand",
+      "rechnen",
+      "pruefen",
+      "aufruf",
+      "ablauf"
+     ]
+    },
+    "regel": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "pattern": "^U([1-9]|1[0-3])$"
+     }
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "vorgabe": {
+     "type": "object"
+    },
+    "gebaut": {
+     "const": true
+    }
+   }
+  }
+ }
+}

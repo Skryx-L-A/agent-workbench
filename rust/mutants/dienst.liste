@@ -36,7 +36,7 @@ gleichwertig re crates/dienst/src/meldung.rs:272:63: replace == with != in Meldu
 # dienst, `starten_ab_rueckfall`: the first `rahmen_waehlen(n, ...)` is only checked for `None`, which does not depend on `n`
 # (`starten::rahmennummer` falls back to every number never handed out, then to the free ones). Line and column: the
 # function has a second `+` -> `*` (the identifier loop), which tests catch.
-gleichwertig re crates/dienst/src/dienst.rs:2351:43: replace [+] with [*] in Dienst::starten_ab_rueckfall
+gleichwertig re crates/dienst/src/dienst.rs:2431:43: replace [+] with [*] in Dienst::starten_ab_rueckfall
 
 # dienst, `sys/macos.rs` (local way, DI-L11 point 5): `sandkasten` and the hook `einschluss` of macOS are compiled only under macOS, so no
 # test under Linux can fail for their mutants. Caught on the Mac by hand mutants on 27.11.2026, 9 of 9 (the three returns of
@@ -48,7 +48,7 @@ testhilfe re crates/dienst/src/firmenvorgabe.rs:[0-9]+:[0-9]+: replace tests::<i
 
 # dienst, `ebenen.rs`, `helfer_unix`: with `&&` the first time to read is not set before `shutdown`; the loop sets the remaining time
 # before every read, which Linux allows after `shutdown`. Under macOS that call fails after `shutdown`; that is why the time is set first.
-gleichwertig re crates/dienst/src/ebenen.rs:534:9: replace [|][|] with && in helfer_unix
+gleichwertig re crates/dienst/src/ebenen.rs:742:9: replace [|][|] with && in helfer_unix
 
 # dienst, startdatei/eigner.rs: the seam `ueberlauf` names the feature pruefbau (contract DI1a point 2a); without it the function
 # returns None, so the mutant "with None" is equivalent in the first run. The run with the feature catches it.
@@ -58,50 +58,52 @@ erster re crates/dienst/src/startdatei/eigner.rs:[0-9]+:[0-9]+: replace ueberlau
 # `.cargo/mutants.toml`, so these entries record that run): flag words built with `|`, `|` replaced by `^` (18 mutants). The flags of
 # each word have no bit in common, so `a | b` and `a ^ b` give the same word; the mutants with `&` for `|` stay in the run. The proof is
 # the test `sys::windows::arbeitskopie::tests::flaggen_ohne_gemeinsames_bit`: the constants with their value, the words in functions
-# as lists. Every entry keeps its line and column, also in a function: a new `|` there or a line that moves leaves its mutant in the
-# run, which then reports it as missed (fail closed), and the test gets the new word in the same commit.
-gleichwertig re ^crates/dienst/src/sys/windows.rs:1408:40: replace \| with \^ in NeuEigen::beschreibung$
+# as lists. The entries of constants keep their line and column: a line that moves leaves its mutant in the run, which then reports
+# it as missed (fail closed). The entries in a function name the function with `[0-9]+:[0-9]+` and a `# treffer` count where it is
+# more than one: a new `|` in the function changes the count (fail closed), and the test gets the new word in the same commit.
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace \| with \^ in NeuEigen::beschreibung$
 # treffer: 2 the `|` of the sharing word and the `|` of the flags of the first open, one per line
-gleichwertig re ^crates/dienst/src/sys/windows.rs:(7431:41|7432:54): replace \| with \^ in arbeitskopie::ordner_erst_oeffnen$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace \| with \^ in arbeitskopie::ordner_erst_oeffnen$
 # treffer: 4 the three `|` of the access word of the open relative to the first handle and the `|` of its sharing word
-gleichwertig re ^crates/dienst/src/sys/windows.rs:(7457:26|7457:48|7457:64|7458:29): replace \| with \^ in arbeitskopie::ordner_halten$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace \| with \^ in arbeitskopie::ordner_halten$
 # treffer: 3 the three `|` of the access word of the file beside the target (four rights) on one line
-gleichwertig re ^crates/dienst/src/sys/windows.rs:(7626:32|7626:41|7626:53): replace \| with \^ in arbeitskopie::neben_anlegen$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace \| with \^ in arbeitskopie::neben_anlegen$
 # treffer: 7 the seven `|` of the constant `SCHREIBEND` (eight flags) on one line
-gleichwertig re ^crates/dienst/src/sys/windows.rs:(7368:13|7368:19|7368:26|7368:35|7368:47|7368:61|7368:75): replace \| with \^$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:7377:44: replace \| with \^$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:(7739:13|7739:19|7739:26|7739:35|7739:47|7739:61|7739:75): replace \| with \^$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:7748:44: replace \| with \^$
 
 # dienst, `sys/windows.rs`, `arbeitskopie::ordner_erst_oeffnen`: the sharing word with `&` (sharing 0). The first open asks no right,
 # and the system checks sharing only for an open that asks to read, write or delete data, so sharing 0 changes nothing. Line and
 # column: the second `|` -> `&` of the function (the flags) is caught by the tests.
-gleichwertig re ^crates/dienst/src/sys/windows.rs:7431:41: replace \| with & in arbeitskopie::ordner_erst_oeffnen$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:7802:41: replace \| with & in arbeitskopie::ordner_erst_oeffnen$
 
 # dienst, `sys/windows.rs`, `arbeitskopie::datei_lesen_im`: `ordner() && device` for `ordner() || device`. Two preconditions make it
 # equivalent: a folder already fails the open (`FILE_NON_DIRECTORY_FILE`, `ebenen.datei_unsicher`), and a device name never reaches
 # the open (`glied_gut`); no file system marks a member opened relative to a folder with `FILE_ATTRIBUTE_DEVICE`. Line and column: the
 # other `||` -> `&&` of the function are caught by the tests.
-gleichwertig re ^crates/dienst/src/sys/windows.rs:7547:44: replace [|][|] with && in arbeitskopie::datei_lesen_im$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:7918:44: replace [|][|] with && in arbeitskopie::datei_lesen_im$
 
 # dienst, `sys/windows.rs`, `arbeitskopie::umbenennen_echt`: `24 * n` for `24 + n` only makes the buffer bigger for every name of two
 # bytes or more; the length of the name is its own field, and no empty name reaches the call (`glied_gut`). Line and column: the other
 # `+` -> `*` of the function are caught by the tests.
-gleichwertig re ^crates/dienst/src/sys/windows.rs:7595:26: replace [+] with [*] in arbeitskopie::umbenennen_echt$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:7966:26: replace [+] with [*] in arbeitskopie::umbenennen_echt$
 
 # dienst, `sys/windows.rs`, module `l9` (same Windows run as above): the constants `TEILEN` and `ORDNER_ZUGRIFF` and the file id of
 # `DateiInfo::kennung`, `|` replaced by `^` (5 mutants). The flags of each constant have no bit in common, and the high half of the
 # file id shifted by 32 never overlaps the low half, so `|` and `^` give the same word. The proof is the test
 # `sys::windows::l9::tests::flaggen_ohne_gemeinsames_bit` (the constants with their value, the file id with both halves at their
-# largest). Every entry keeps its line and column (fail closed when a line moves).
+# largest). The entries of the two constants keep their line and column (fail closed when a line moves); the entry of
+# `DateiInfo::kennung` names its function and selects one mutant.
 # treffer: 2 the two `|` of the constant `TEILEN` (three flags)
-gleichwertig re ^crates/dienst/src/sys/windows.rs:(8919:52|8919:71): replace \| with \^$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:(9456:52|9456:71): replace \| with \^$
 # treffer: 2 the two `|` of the constant `ORDNER_ZUGRIFF` (three flags)
-gleichwertig re ^crates/dienst/src/sys/windows.rs:(8950:53|8950:69): replace \| with \^$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:9002:48: replace \| with \^ in l9::DateiInfo::kennung$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:(9487:53|9487:69): replace \| with \^$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace \| with \^ in l9::DateiInfo::kennung$
 
 # dienst, `sys/windows.rs`, `l9::nt_oeffnen`: `rc <= 0` for `rc < 0` in the branch after a failed `ist_griff`. The two differ only for
 # `rc == 0` (success) without a valid handle, and `NtCreateFile` always gives a handle with success, so no input reaches that case.
-# Line and column: the function has other comparisons.
-gleichwertig re ^crates/dienst/src/sys/windows.rs:9136:30: replace < with <= in l9::nt_oeffnen$
+# The pattern names the function without line and column and selects this one mutant.
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace < with <= in l9::nt_oeffnen$
 
 # dienst, `sys/windows.rs`, `startdatei_eigner` (the owner check of the start file, DI1a under Windows; Windows VM block M of 12.12.2026,
 # all four MISSED with every test green): four mutants that change nothing the code depends on. Line and column pin each entry; a line
@@ -116,14 +118,14 @@ gleichwertig re ^crates/dienst/src/sys/windows.rs:9136:30: replace < with <= in 
 # - `datei_oeffnen`, `andere` with `FILE_ATTRIBUTE_DIRECTORY & FILE_ATTRIBUTE_DEVICE` (both left out): a folder already fails the open
 #   (`FILE_NON_DIRECTORY_FILE`, `STATUS_FILE_IS_A_DIRECTORY`, its own branch), and a device name never reaches the open (`glied_gut`);
 #   no file system marks a member opened relative to a folder with `FILE_ATTRIBUTE_DEVICE` (as for `arbeitskopie::datei_lesen_im` above).
-gleichwertig re ^crates/dienst/src/sys/windows.rs:12609:47: replace \| with & in startdatei_eigner::ordner_halten$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:12610:41: replace \| with & in startdatei_eigner::ordner_halten$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:12686:69: replace \| with & in startdatei_eigner::datei_oeffnen$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:12698:47: replace \| with & in startdatei_eigner::ordner_gleich$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13151:47: replace \| with & in startdatei_eigner::ordner_halten$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13152:41: replace \| with & in startdatei_eigner::ordner_halten$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13228:69: replace \| with & in startdatei_eigner::datei_oeffnen$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13240:47: replace \| with & in startdatei_eigner::ordner_gleich$
 
 # dienst, `sys/windows.rs`, `startdatei_eigner::eltern_sicher` (the first open of a parent; Windows VM block of 12.12.2026, MISSED with
 # every test green, the other 8 mutants of the parent check caught): the flags `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT`
 # with `|` replaced by `^`. The two flags have no bit in common, so `a | b` and `a ^ b` give the same word (as the entries of
-# `arbeitskopie` above; the test `sys::windows::arbeitskopie::tests::flaggen_ohne_gemeinsames_bit` holds this pair). Line and column pin
-# the entry (fail closed when the line moves).
-gleichwertig re ^crates/dienst/src/sys/windows.rs:12553:54: replace \| with \^ in startdatei_eigner::eltern_sicher$
+# `arbeitskopie` above; the test `sys::windows::arbeitskopie::tests::flaggen_ohne_gemeinsames_bit` holds this pair). The pattern names
+# the function without line and column and selects this one mutant (fail closed when a second one appears).
+gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace \| with \^ in startdatei_eigner::eltern_sicher$

@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use gemeinsam::{Gestoert, HELFER_UID, Ort, modus};
 use serde_json::{Value, json};
+use vorgabe_helfer::antrag::Antraege;
 use vorgabe_helfer::helfer::{self, GRENZE_ANFRAGE, Lesefehler, Orte, Partner};
 use vorgabe_helfer::json::bytes_der;
 use vorgabe_helfer::konten::Tabelle;
@@ -44,16 +45,22 @@ const FEHLER_HELFER: [&str; 8] = [
 ];
 
 /// Cases with a step that needs the service, and how many of their steps ran here before it.
-const FUER_DEN_DIENST: [(&str, usize); 9] = [
+const FUER_DEN_DIENST: [(&str, usize); 15] = [
     ("konto-admin-sieht", 0),
     ("konto-nutzer-sieht-keins", 0),
     ("schreiben-admin-erfolgreich", 1),
     ("schreiben-antwort-fehlt", 0),
     ("schreiben-helfer-nicht-erreichbar", 0),
+    ("schreiben-lockerung-ein-admin", 0),
+    ("schreiben-lockerung-leseklassen", 0),
+    ("schreiben-lockerung-leseklassen-ein-admin", 0),
+    ("schreiben-lockerung-ohne-bestaetigung", 0),
     ("schreiben-nichtadmin", 0),
     ("schreiben-ordner-fsync-scheitert", 1),
     ("schreiben-sperre-bis-neuladen", 1),
     ("schreiben-wert-ungueltig", 0),
+    ("schreiben-werte-erfolgreich", 2),
+    ("schreiben-werte-ungueltig", 0),
 ];
 
 fn spec() -> PathBuf {
@@ -150,6 +157,11 @@ fn aufbauen(ort: &Path, fall: &Value) -> Aufbau {
             name: NAME.into(),
             eltern: vec![eltern],
             helfer_uid: HELFER_UID,
+            // the account of the service as the case names it (field `dienst`, a uid); without it no peer counts as the service
+            dienst_uid: fall
+                .get("dienst")
+                .and_then(Value::as_u64)
+                .map(|u| u32::try_from(u).expect("uid")),
         },
         d,
         namen_der_uids,
@@ -226,13 +238,16 @@ fn ueber_socket(bytes: &[u8], fehler: &[String]) -> Result<Vec<u8>, Lesefehler> 
     erg
 }
 
-/// Runs one request against the helper; `true` in the second value if the request was read at all.
+/// Runs one request against the helper with its open requests `antraege` at the clock `zeit` (ms); `true` in the second value if
+/// the request was read at all.
 fn helfer_lauf(
     a: &Aufbau,
     partner: Option<u32>,
     anfrage: &Value,
     fehler: &[String],
     konten: &Tabelle,
+    antraege: &mut Antraege,
+    zeit: u64,
 ) -> (Value, bool) {
     let mut gelesen = false;
     let mut d = Gestoert::neu(
@@ -248,10 +263,18 @@ fn helfer_lauf(
         eingeschlossen: fehler.iter().any(|f| f == "eingeschlossen"),
     };
     let roh = serde_json::to_vec(anfrage).expect("json");
-    let erg = helfer::bearbeiten(&a.orte, &d, konten, p, || {
-        gelesen = true;
-        ueber_socket(&roh, fehler)
-    });
+    let erg = helfer::bearbeiten_mit(
+        &a.orte,
+        &d,
+        konten,
+        p,
+        antraege,
+        || zeit,
+        || {
+            gelesen = true;
+            ueber_socket(&roh, fehler)
+        },
+    );
     let antwort: Value = serde_json::from_slice(&erg.antwort()).expect("answer is json");
     (antwort, gelesen)
 }
@@ -271,6 +294,7 @@ fn ist_helferstufe_vor_dem_lesen(code: &Value) -> bool {
 }
 
 /// Runs the helper steps of one case; returns how many steps ran and whether the case ran in full.
+#[allow(clippy::too_many_lines)]
 fn fall_laufen(name: &str) -> (usize, bool) {
     let fall = lies(&spec().join("faelle-schreiben").join(format!("{name}.json")));
     let erwartet = lies(
@@ -280,19 +304,24 @@ fn fall_laufen(name: &str) -> (usize, bool) {
     );
     let ort = Ort::neu(&format!("fall-{name}"));
     let a = aufbauen(&ort.0, &fall);
-    let konten = Tabelle(
-        fall["konten"]
-            .as_object()
-            .expect("accounts")
-            .iter()
-            .map(|(k, u)| {
-                (
-                    k.clone(),
-                    u32::try_from(u.as_u64().expect("uid")).expect("uid"),
-                )
-            })
-            .collect(),
-    );
+    let tabelle = |v: &Value| {
+        Tabelle(
+            v.as_object()
+                .expect("accounts")
+                .iter()
+                .map(|(k, u)| {
+                    (
+                        k.clone(),
+                        u32::try_from(u.as_u64().expect("uid")).expect("uid"),
+                    )
+                })
+                .collect(),
+        )
+    };
+    let konten = tabelle(&fall["konten"]);
+    // the store of the helper across the steps of the case, and its start (contract 15.12.7; field `start_ms`)
+    let start = fall.get("start_ms").and_then(Value::as_u64).unwrap_or(0);
+    let mut antraege = Antraege::neu(start);
     let mut geladen = fall["firmenvorgabe"]["inhalt"].clone();
     let schritte = fall["schritte"].as_array().expect("steps");
     for (i, (s, e)) in schritte
@@ -303,6 +332,9 @@ fn fall_laufen(name: &str) -> (usize, bool) {
         let vorher = sha(&a.bytes());
         if let Some(an) = s.get("anfrage") {
             let fehler: Vec<String> = serde_json::from_value(an["fehler"].clone()).expect("errors");
+            // `konten` of the step: the accounts of the system for this step only; `zeit_ms`: the clock of the helper
+            let konten_schritt = an.get("konten").map_or_else(|| konten.clone(), tabelle);
+            let zeit = an.get("zeit_ms").and_then(Value::as_u64).unwrap_or(start);
             let (antwort, gelesen) = helfer_lauf(
                 &a,
                 an["partner"]
@@ -310,7 +342,9 @@ fn fall_laufen(name: &str) -> (usize, bool) {
                     .map(|u| u32::try_from(u).expect("uid")),
                 &an["anfrage"],
                 &fehler,
-                &konten,
+                &konten_schritt,
+                &mut antraege,
+                zeit,
             );
             assert_eq!(antwort, e["antwort"], "{name} step {i}: answer");
             if ist_helferstufe_vor_dem_lesen(&antwort["code"]) {
@@ -342,8 +376,24 @@ fn fall_laufen(name: &str) -> (usize, bool) {
         } else {
             sha(&bytes_der(&geladen))
         };
+        // `leseklassen` without `schluessel`, else a key of `werte` (contract 15.12.6); `null` takes the key out
         let mut inhalt = geladen.clone();
-        inhalt["leseklassen"] = sw["wert"].clone();
+        match sw.get("schluessel").and_then(Value::as_str) {
+            None | Some("leseklassen") => inhalt["leseklassen"] = sw["wert"].clone(),
+            Some(k) => {
+                let mut werte = inhalt
+                    .get("werte")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                if sw["wert"].is_null() {
+                    werte.remove(k);
+                } else {
+                    werte.insert(k.to_owned(), sw["wert"].clone());
+                }
+                inhalt["werte"] = Value::Object(werte);
+            }
+        }
         let anfrage = json!({"art": "Ersetzen", "fassung": 1, "basis": basis, "inhalt": inhalt});
         let fehler_helfer: Vec<String> = fehler
             .iter()
@@ -353,7 +403,15 @@ fn fall_laufen(name: &str) -> (usize, bool) {
         let partner = sw["partner"]
             .as_u64()
             .map(|u| u32::try_from(u).expect("uid"));
-        let (antwort, _) = helfer_lauf(&a, partner, &anfrage, &fehler_helfer, &konten);
+        let (antwort, _) = helfer_lauf(
+            &a,
+            partner,
+            &anfrage,
+            &fehler_helfer,
+            &konten,
+            &mut antraege,
+            start,
+        );
         assert_eq!(&antwort["code"], code, "{name} step {i}: code");
         assert_eq!(e["angenommen"], json!(code.is_null()), "{name} step {i}");
         let mut soll = json!({});
@@ -389,7 +447,7 @@ fn faelle_des_helfers() {
         })
         .collect();
     namen.sort();
-    assert_eq!(namen.len(), 37, "cases of the write way");
+    assert_eq!(namen.len(), 57, "cases of the write way");
     let mut fuer_dienst = Vec::new();
     let mut voll = 0;
     for n in &namen {
@@ -405,7 +463,7 @@ fn faelle_des_helfers() {
         FUER_DEN_DIENST.to_vec(),
         "cases that need the service"
     );
-    assert_eq!(voll, 28);
+    assert_eq!(voll, 42);
 }
 
 /// The layer of the test changes no file call: without an injected error it gives what the system gives.

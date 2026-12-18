@@ -12,27 +12,32 @@ mod befehl;
 mod datum;
 mod hash;
 mod kanonisch;
+// Pruning after the retention (section 5.8), in a module of its own.
+mod kuerzen;
 #[cfg(unix)]
 mod loeschen;
 mod monate;
 mod pruefen;
 mod quelle;
 mod schreiber;
+// The line of the brain service (section 6.15), in a module of its own.
+mod zugriffzeile;
 
 use std::fmt;
 
 use serde_json::json;
 
 pub use befehl::{Ausgang, befehl};
-pub use datum::zeit_text;
+pub use datum::{text_zeit, zeit_text};
 pub use hash::sha256_hex;
 pub use kanonisch::kanonisch;
+pub use kuerzen::{ART as GEKUERZT, FRIST_MAX as AUFBEWAHRUNG_MAX, Gekuerzt, kuerzen};
 pub use monate::{
     Oeffner, Vorgabe, anhaengen_abgewiesen, anhaengen_gesperrt_in, anhaengen_ordnermarke,
     anhaengen_probelauf, anhaengen_rueckfall, anhaengen_zeile, anhaengen_zeile_mit,
     anhaengen_zeilen,
 };
-pub use pruefen::{Bruch, Pruefung, ZEILE_MAX, pruefe};
+pub use pruefen::{Bruch, HANDELND_UNBEKANNT, Pruefung, ZEILE_MAX, pruefe};
 pub use quelle::{Gefunden, letzte_zeile_der_art, pruefe_quelle};
 pub use schreiber::anhaengen_gesperrt;
 
@@ -521,6 +526,8 @@ fn quelle_ok(quelle: &str) -> bool {
         "gateway" | "stelle" | "brain" | "halter" | "ordnermarke" | "vorgabe"
             // the approval anchor: its service and its rollout (section 6.11)
             | "anker" | "ausrollen"
+            // the budget warnings of the watch in operation (section 6.13; decision of the orchestrator, 16.12.2026)
+            | "kosten"
     )
 }
 

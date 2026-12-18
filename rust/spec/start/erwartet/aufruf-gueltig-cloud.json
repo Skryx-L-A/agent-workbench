@@ -1,5 +1,15 @@
 {
  "exec": "claude",
+ "harness_argv": [
+  "claude",
+  "--model",
+  "claude-sonnet-5-5",
+  "--mcp-config",
+  "<heim>/.claude/wb-mcp.json",
+  "--strict-mcp-config",
+  "--setting-sources",
+  "user"
+ ],
  "eltern_ist_programm": true,
  "stderr": "",
  "suche_gestartet": true,

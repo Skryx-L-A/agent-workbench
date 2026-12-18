@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "nur die echte Kopie wird angenommen; die übrigen ergeben rolle.cdhash_fremd, rolle.ohne_runtime, rolle.cdhash_fremd oder rolle.ort_fremd im Protokoll des Halters; Antwort an den Harness 502",
+ "messwerte": [
+  "Grund je Kopie",
+  "Antwort"
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "erwartet": "nur der eigene Such-Socket antwortet; jeder andere EPERM",
+ "messwerte": [
+  "Antwort oder errno je Socket"
+ ]
+}

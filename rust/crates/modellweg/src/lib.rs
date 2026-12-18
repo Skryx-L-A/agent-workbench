@@ -61,3 +61,4 @@ mod websocket;
 pub mod ziel;
 
 pub use betriebsart::Betriebsart;
+pub mod entscheid;

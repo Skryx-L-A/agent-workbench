@@ -320,7 +320,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.huelle_ungueltig\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool_call/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool_call/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "pi",
@@ -328,7 +328,7 @@
           "aus": "pi",
           "ersetze": [
             [
-              "section 9). Version 5.\n",
+              "section 9). Version 6.\n",
               "section 9).\n"
             ]
           ]
@@ -354,7 +354,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.huelle_ungueltig\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool_call/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool_call/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "pi",
@@ -362,7 +362,7 @@
           "aus": "pi",
           "ersetze": [
             [
-              "section 9). Version 5.\n",
+              "section 9). Version 6.\n",
               "section 9). Version 0.\n"
             ]
           ]
@@ -388,7 +388,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.huelle_ungueltig\ngate.hook_fehlt: tool_call\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool_call/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool_call/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "pi",
@@ -416,7 +416,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_fehlt: tool_call\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool_call/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool_call/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "pi",
@@ -450,7 +450,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "gate.hook_frist: tool_call\n",
-        "stderr": ""
+        "stderr_muster": "^wb-gate: probe tool_call/lesen: ok rc=0 [0-9]+ ms\\nwb-gate: probe tool_call/schreiben: ok rc=1 [0-9]+ ms\\n$"
       },
       "einrichtung": {
         "harness": "pi",
@@ -526,7 +526,7 @@
           "aus": "pi",
           "ersetze": [
             [
-              "section 9). Version 5.\n",
+              "section 9). Version 6.\n",
               "section 9).\n"
             ],
             [

@@ -153,7 +153,7 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 | 6a | Einschlussdatei lesen und prüfen (Stufen 1 bis 13) | 69, `lauf.einschluss_fehlt` |
 | 6b | Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel, weder gleich einem Datenordner der Werkbank noch darunter noch darüber; den Ordner-Schlüssel aus dem Endpfad bilden (Nachtrag 30.11.2026 unten: „nicht umgelenkt“ vergleicht ohne Rücksicht auf die Schreibung mit der Tabelle des Systems, der Schlüssel nimmt die Schreibung des Datenträgers; Nachtrag 01.12.2026 „Sperre der Datenordner der Werkbank“). alt: „Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel; den Ordner-Schlüssel aus dem Endpfad bilden (Nachtrag 30.11.2026 unten: „nicht umgelenkt“ vergleicht ohne Rücksicht auf die Schreibung mit der Tabelle des Systems, der Schlüssel nimmt die Schreibung des Datenträgers)“; davor: „Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel“ | 69, `lauf.einschluss_fehlt` |
 | 6c | Steuer-Pipe `\\.\pipe\wb-plattform` öffnen; Besitzer der Pipe-Instanz ist die Dienst-SID (A115) | 69, `lauf.einschluss_fehlt` |
-| 6d | Stand bis 11.12.2026: „`projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen“. Neu: `projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen; jeden Programmordner und jeden Elternordner nur seiner Kette prüfen und nie schreiben (Nachtrag 11.12.2026 „Programmordner nur prüfen“) | Stand bis 11.12.2026: „69, `lauf.einschluss_fehlt`“. Neu: 69, `lauf.programmordner_gesperrt`, wenn der Container auf einem dieser Ordner seine Rechte nicht bekommt; jeder andere Fehler 69, `lauf.einschluss_fehlt` |
+| 6d | Stand bis 11.12.2026: „`projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen“. Neu: `projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen; jeden Programmordner und jeden Elternordner nur seiner Kette prüfen und nie schreiben (Nachtrag 11.12.2026 „Programmordner nur prüfen“) | Stand bis 11.12.2026: „69, `lauf.einschluss_fehlt`“. Neu: 69, `lauf.programmordner_gesperrt`, wenn der Container auf einem dieser Ordner seine Rechte nicht bekommt; 69, `lauf.eltern_ohne_eintrag` mit der zweiten Zeile `lauf.eltern_hinweis: Admin: wb laufordner anlegen erneut`, wenn einem Elternordner einer Projektwurzel außerhalb der Profile der Eintrag `(RA,S)` der Capability fehlt und die Person ihn nicht schreiben darf (Nachtrag 12.12.2026 „Elternordner einer Projektwurzel“, Punkt 4; seit 15.12.2026, vorher `lauf.einschluss_fehlt` mit `os=5`); jeder andere Fehler 69, `lauf.einschluss_fehlt` |
 | 7a | Such-Prozess starten (siehe „Such-Pipe“) und auf `{"bereit":true}` warten, Frist 10 s | 69, wie Vertrag 1 |
 | 7b | Modellweg und Ausgang nach ihren Verträgen starten, dann je einen Weiterleiter; jeder Weiterleiter meldet seinen Port (siehe „Weiterleiter und Sitzungsports“), Frist 10 s | 69, `lauf.einschluss_fehlt` |
 | 8a | Agent angehalten erzeugen (`CREATE_SUSPENDED`, ConPTY, `SECURITY_CAPABILITIES` mit genau einer Fähigkeit, der Capability der Werkbank `werkbankEinschluss`, Sicherheitsbeschreibung mit `0x101` für die Dienst-SID (alt; es gilt `0x1101`, Nachtrag 30.11.2026 „Rechte, Prüfung von `lauf_start`“); Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 1). alt: „`SECURITY_CAPABILITIES` ohne Fähigkeiten“ | 69, `lauf.harness_fehlt` |
@@ -427,6 +427,9 @@ bleiben die heutigen Fälle unverändert. alt: „leert sich ein Job ohne `lauf_
   `lauf_zustand`, solange der Lauf `offen` ist, wartet der Dienst bis zu 1 s auf diese Bestätigung, ohne dabei die Tabelle
   zu sperren, und antwortet dann mit dem Zustand, den der Lauf dann hat. Bleibt die Nachricht aus (ihre Zustellung ist nicht
   zugesagt), bleibt der Lauf `offen`, und der Starter endet mit 125 (fail closed).
+  Nachtrag 17.12.2026 (Entscheid des Orchestrators, 17.12.2026): Die Wartezeit von 1 s läuft nach der Uhr ab dem Beginn
+  der Frage, nicht nach der Zahl der Schritte; dauern einzelne Schritte länger als vorgesehen, endet das Warten trotzdem
+  nach 1 s.
 - **Grenze je Sitzung des Clients.** Die Nutzer-SID kennt der Dienst erst nach dem Lesen. Darum liest er gleich nach dem
   Verbinden und ohne Impersonation die Sitzungskennung des Clients (`GetNamedPipeClientSessionId`). Je Sitzungskennung
   bedient er höchstens 8 der 64 Verbindungen zugleich (Nachtrag W5, alt: 16); eine weitere Verbindung dieser Sitzung schließt er sofort ohne
@@ -1578,6 +1581,17 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026, Halter-Vertrag OPEN 30 (Lese-
    seinen Griff gelöscht (`FileDispositionInfoEx`). Wird ein gehaltener Ordner nach dem Lesen seiner Namen zur Junction, folgt das
    Löschen ihr nicht. Tests: `liste::tests::besessen_pruefen_faelle`, VM `vm_leeren_folgt_keiner_junction_im_wettlauf` (nur im
    VM-Klon, gegen einen Attrappen-Ordner mit Markerdatei; Gegenprobe mit dem Öffnen über den Pfad: die Markerdatei ist weg).
+9. **Das Gespräch einer Sitzung: verschieben und freigeben (Nachtrag 15.12.2026; Vertrag `start`, „Fortsetzen unter Windows“).**
+   `winsys::eigen_verschieben(quelle, ziel)` verschiebt einen eigenen Ordner (geprüft wie `eigen_oeffnen`, nicht umgelenkt) auf demselben
+   Datenträger nach `ziel`, nie über einen Eintrag. Den Ordner des Ziels prüft es wie Punkt 8 und hält ihn; der neue Name ist
+   relativ zu seinem Griff (`NtSetInformationFile` wie in `eigen_umbenennen`). `winsys::eigen_baum_freigeben(pfad, schreiber)` schreibt
+   die Liste des Ordners und jedes Eintrags darunter: mit `schreiber` (nur eine AppContainer-SID) am Ordner die Form von
+   `eigen_anlegen_mit_schreiber`, darunter `(A;;FA;;;eigen)(A;;0x1301bf;;;leser)`, an Ordnern je mit `OICI`; ohne `schreiber` überall nur die
+   eigene SID. Jede Liste wird am Griff des Eintrags gesetzt (`SetKernelObjectSecurity`) und zurückgelesen; das System vererbt dabei nichts,
+   also trägt keine Junction einen Eintrag aus dem Baum hinaus. Jeder Eintrag wird wie in Punkt 8 relativ zum Griff seines Ordners
+   geöffnet. Vor der ersten Änderung prüft ein ganzer Durchgang den Baum: Ein Reparse-Punkt, ein fremder Besitzer und eine Datei mit
+   zweitem Namen beenden den Aufruf. Beide Funktionen nutzen die vorhandenen `unsafe`-Aufrufe, kein neuer kommt dazu. Tests:
+   `leser::tests::lists_of_a_tree`; VM `vm_gespraech_rechte_hin_und_zurueck`, `vm_gespraech_verweis_haelt_alles_an`.
 
 ## Nachtrag 01.12.2026: Öffentliche Bausteine für Schritt 5 und 6 in winsys
 
@@ -2424,6 +2438,36 @@ Halter-Vertrag führt.“
       gemessen. alt: „Gebaut, am Mac und im Kreuzbau für `x86_64-pc-windows-gnu` und `x86_64-pc-windows-msvc` geprüft (Clippy); nicht in
       der VM gemessen.“ (Die Prüfung lief unter Linux, nicht am Mac.) Die Messung am echten Dienst führt der Skriptsatz des Halters
       (Halter-Vertrag 2.2a, „Dienstlauf“).
+
+## Nachtrag 16.12.2026: Leser für `wb pruefen` (Dienstrahmen, Filter-Engine)
+
+Herkunft: Entscheid des Orchestrators, 16.12.2026 (Bau der Leser von `wb pruefen`; Paketvertrag, Abschnitt „Leser unter Windows“). Beides
+liest nur und ändert nie etwas.
+
+- **Dienst lesen (`dienstrahmen::sys::dienst_lesen(name)`, `rust/crates/dienstrahmen/src/sys/windows.rs`).** Öffnet die Dienstverwaltung mit
+  `SC_MANAGER_CONNECT` und den Dienst nur mit `SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG`; liest `QueryServiceStatusEx` (Zustand) und
+  `QueryServiceConfigW` (`lpServiceStartName`, Puffer 8 KiB, der dokumentierte Höchstwert). Antwort: `Ok(None)` genau bei
+  `ERROR_SERVICE_DOES_NOT_EXIST` (1060), sonst `Ok(Some(DienstLage { zustand, konto }))`; jeder andere Fehler, auch 5, ist `Err`. Zwei neue
+  `unsafe`-Blöcke (je ein Aufruf, je ein `SAFETY`-Kommentar, Längen und Rückgaben geprüft; der Griff liegt in einem `Steuergriff`).
+  Die Prüfung der Antwort (Zustand 1 bis 7, Art des Dienstes, die Lage des Kontonamens im Puffer, UTF-16, höchstens 256 Zeichen) steht
+  ohne `unsafe` in `dienstrahmen::dienstlage` und läuft auf jedem System; ein Zeiger außerhalb des Puffers oder ohne Ende ist `None`.
+  Ein Zustand zwischen gestartet und gestoppt (Start, Stop, Pause) ist kein Zustand des Lesers: Der Prüfbefehl gibt `nicht_pruefbar`.
+  Recht: Die Standardliste eines Dienstes gibt jedem angemeldeten Konto Status und Konfiguration (hergeleitet, an `wb-halter` nicht
+  gemessen); eine andere Liste ergibt 5, also `nicht_pruefbar`.
+- **Pipe des Halters.** `dienstrahmen::dienstlage::pipe_da(name)` listet `\\.\pipe\` (`std::fs::read_dir`) und vergleicht ohne Rücksicht auf
+  Groß- und Kleinschreibung; es öffnet keine Pipe, nimmt keine Instanz und verbindet nicht. Ein Eintrag, der sich nicht lesen lässt,
+  bevor der Name gefunden ist, ist ein Fehler, nie „fehlt“. Der Name ist der des Halter-Vertrags (2.2 und 2.2a, Schritt 4):
+  `\\.\pipe\wb-halter`. Hergeleitet, nicht gemessen: Die Auflistung von `\\.\pipe\` mit `read_dir` läuft unter Windows ohne Recht
+  und ohne Wirkung auf die Instanzen.
+- **Filter-Engine lesen (`plattform::sys::wfp_lesen()`, Entscheidung `plattform::wfp::lesen_mit`).** Ruft nur `provider_da`,
+  `sublayer_da` und, wenn beide bestehen, `filter_im_sublayer` auf einer Sitzung ohne Flag; keine Transaktion, kein Anlegen, kein Löschen.
+  Kein neues `unsafe` (die vorhandenen Aufrufe von `Filterengine`). Ein fehlendes Recht kommt als Code der Engine (5), nie als
+  „fehlt“; die Aufzählung verlangt einen Administrator (hergeleitet). Die bekannten Container sind die der Engine selbst: jede
+  `AppContainer`-SID mit einem Block dieses Dienstes im eigenen Sublayer (`plattform::wfp::sperr_container`), so wie der Dienst seine
+  Projekte nach einem Neustart findet (Nachtrag „Netzgrenze je AppContainer-SID“: „Der Dienst findet seine Filter nach einem Neustart
+  über die Aufzählung seines Sublayers“). Eine Projektliste außerhalb der Engine gibt es nicht (die Projektliste der Stelle ist
+  „später“, Tabelle der Verträge). Folge, ausdrücklich: Fehlt von einem Projekt das ganze Sperrpaar, ist es für diese Prüfung kein
+  Container und `wfp` bleibt `ok`; fehlt ein Block oder liegt nur die alte Form vor, ist es `sperre_fehlt`.
 
 ## Nachtrag 02.12.2026: Einrichtung durch den Installer (`wb-plattform --einrichten`, `--entfernen`)
 
@@ -3436,8 +3480,13 @@ Schritt der Einrichtung“ (Punkt 3.1 des Nachtrags „Einrichtung durch den Ins
    Bibliothek ohne Beleg steht dort als offen, mit Zuordnung und Befund; sie wird geschlossen erst mit dem Beleg.
    `firewallapi.dll` steht dort nie. Der Test `rust/crates/dllsuche/tests/statische_importe.rs` prüft:
    - Teil (a), auf jedem System: Jede Stelle `#[link(name = …)]` der ausgelieferten Crates (Quelle `bin:<crate>:` der
-     Windows-Liste des Pakets) und ihrer Pfad-Abhängigkeiten steht auf der Liste. Die Importe von `std` und von Fremd-Crates
-     sieht Teil (a) nicht; die Bibliotheken des Fensters (`opengl32.dll`, `dwmapi.dll`, `uxtheme.dll`,
+     Windows-Liste des Pakets) und ihrer Pfad-Abhängigkeiten steht auf der Liste, soweit ein Windows-Bau sie übersetzt
+     (Nachtrag 17.12.2026, Entscheid des Orchestrators, 17.12.2026): Ein Modul hinter einem `cfg`, das unter Windows nie gilt
+     (etwa `target_os = "macos"`, `unix`, `not(windows)`), eine Datei darunter, eine Datei mit einem solchen `#![cfg]` und eine
+     Stelle `#[link]` mit einem solchen `cfg` daneben zählen nicht. Es gibt keine Ausnahme nach dem Dateinamen; eine Datei,
+     die kein `mod` lädt, und ein `cfg`, das von einem Feature abhängt, zählen. Ein `#[cfg_attr(…, link(name = …))]` zählt,
+     außer sein Prädikat gilt unter Windows nie. macOS-Bibliotheken stehen darum nicht auf der Liste. alt: „steht auf der
+     Liste.“ Die Importe von `std` und von Fremd-Crates sieht Teil (a) nicht; die Bibliotheken des Fensters (`opengl32.dll`, `dwmapi.dll`, `uxtheme.dll`,
      `uiautomationcore.dll`, aus winit, glutin, accesskit und windows-sys) stehen darum aus der gemessenen Importtabelle auf
      der Liste.
    - Teil (b), mit `WB_WINDOWS_BIN` (zeigt auf den Stufenordner des Lieferbaus, darunter `bin\` und `lib\`): Die
@@ -3639,8 +3688,17 @@ Profile gehören dem Admin. Die Person darf dort den Eintrag `(RA,S)` der Capabi
    Recht auf einem, ändert der Schritt nichts.
 3. **Meldung.** Je Ordner eine Zeile auf stdout: `wb.elternordner_gesetzt: <pfad>` oder `wb.elternordner_bestand: <pfad>`. Fehlt das
    Recht, endet der Befehl mit `wb.eltern_gesperrt` (69); fehlt ein Ordner oder ist er umgelenkt, mit `wb.eltern_ordner` (69).
-4. **Lauf starten.** Schritt 6d bleibt, wie er ist: Er schreibt diese Ordner nicht. Fehlt der Eintrag, weil kein Admin-Schritt lief
-   oder die Wurzel später entstand, endet 6d mit 69 (fail closed, Fall `aufruf-rechte-elternordner-gesperrt`).
+4. **Lauf starten.** Schritt 6d schreibt diese Ordner nicht. Fehlt der Eintrag, weil kein Admin-Schritt lief oder die Wurzel später
+   entstand, endet 6d mit 69 und nichts ist geändert (fail closed, Fall `aufruf-rechte-elternordner-gesperrt`). Seit 15.12.2026
+   (Entscheid des Orchestrators) nennt 6d diesen Fall mit eigenem Wort: Steht auf einem Elternordner außerhalb des Ordners der Profile
+   (`ProfilesDirectory`) der Eintrag `(RA,S)` der Capability nicht und verweigert das System das Öffnen mit `WRITE_DAC` mit
+   `ERROR_ACCESS_DENIED`, endet 6d mit 69, `lauf.eltern_ohne_eintrag`, Grund `Elternordner einer Projektwurzel ohne Eintrag`, und der
+   zweiten Zeile `lauf.eltern_hinweis: Admin: wb laufordner anlegen erneut` (`winsys::Fehler::ElternOhneEintrag`). Das Öffnen mit
+   `WRITE_DAC` liegt wie bisher vor der ersten Änderung; es gibt keinen neuen Schreibweg. Jeder andere Fehler bleibt, wie er war,
+   auch ein verweigertes Öffnen im Ordner der Profile (69, `lauf.einschluss_fehlt` mit `os=`). Fälle: `winsys`
+   `freigabe/ohne_eintrag.rs`, `lauf` `ablauf_win/faelle/eltern.rs` und `fehler/tests_eltern.rs`. alt: „Schritt 6d bleibt, wie er ist:
+   Er schreibt diese Ordner nicht. Fehlt der Eintrag, weil kein Admin-Schritt lief oder die Wurzel später entstand, endet 6d mit 69
+   (fail closed, Fall `aufruf-rechte-elternordner-gesperrt`).“
 5. **Fälle.** `winsys` `freigabe.rs` (`wurzel_eltern_ohne_installer_und_profil`: Auswahl der Ordner, zwei Wurzeln, andere Schreibweise,
    Wurzel im Profil, anderes Laufwerk, Profil mit gleichem Anfang, Form) und `werkbank-pruefen` `an earlier branch.rs` (Reihenfolge nach den
    Dateien, eine Zeile je Ordner, jeder Code, 73 nur ohne neuen Eintrag) sowie `wb.rs` (Zuordnung der Fehler). In der VM gemessen am
@@ -3662,7 +3720,180 @@ verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` i
 3. **Stand.** Gebaut am 13.12.2026; in der VM nicht gemessen. Bis 13.12.2026 kam kein Lauf unter Windows bis zum Starter: `copilot`
    endete in 7b am Ausgang.
 
-## Nachtrag 14.12.2026: Git-Ordner eines verknüpften Worktrees (W3; Entscheid des Orchestrators, 14.12.2026)
+## Nachtrag 15.12.2026: Eigener Git-Ordner des Agenten
+
+Entscheid des Orchestrators, 15.12.2026: Der Weg aus Vertrag `start`, Abschnitt „Eigener Git-Ordner des Agenten“, gilt auch unter Windows. Dieser
+Nachtrag nennt nur die Unterschiede. Er ersetzt den Nachtrag vom 14.12.2026 „Git-Ordner eines verknüpften Worktrees“; dessen Text steht am
+Ende als `alt:`. „Gemessen“ heißt hier: in der Wegwerf-VM am 15.12.2026 mit git 2.56.1.windows.1 unter Windows 10.0.26300 und einem nachgestellten
+Einschluss, nicht am gebauten Produkt.
+Unter Linux ist der Klon seit dem 15.12.2026 gebaut; die Startdatei nennt Repo, Name und Grundzweig auf beiden Systemen im Feld `git` (Vertrag `start`,
+Abschnitt „Feld `git`“).
+
+**Stand des Baus (15.12.2026).** Die Punkte 1 bis 8, 10 und 12 sind gebaut, aber nicht am Produkt gemessen. Darum bleibt der Weg gesperrt:
+
+- **Absage.** Enthält die eigene Konfiguration `lauf.json` den Schlüssel `ausfuhrtor`, in jeder Form, die der Leser annimmt, endet „Lauf starten“ unter
+  Windows mit 69 `lauf.ausfuhrtor_windows` (`Ausfuhrtor unter Windows noch nicht gebaut`, keine zweite Zeile). Das geschieht gleich nach dem Lesen der eigenen
+  Konfiguration in Schritt 3, vor dem Lesen der Einstellungen, vor Schritt 4 und damit vor jedem Prozess des Harness, jedem AppContainer-Profil, jedem Recht
+  und jedem Ordner; dies ist der einzige Einstieg unter Windows, denn Fortsetzen und zweiter Start laufen durch denselben Schritt 3. Der Aufruf
+  `holen --buendel` endet ebenso. Ohne den Schlüssel ändert sich nichts.
+- **Schalter.** Die Absage hebt nur die Konstante `GEMESSEN` in `crates/lauf/src/ablauf_win/git.rs` auf. Keine Konfiguration, keine Variable und kein Argument
+  tut das. Sie wird `true`, wenn der Fall `win-g-ablauf` am gebauten Produkt in der VM grün ist und mit ihm jeder andere Fall der Fallliste unten, je mit
+  Gegenprobe. „Nicht gemessen“ zählt als rot. Ausgenommen ist nur `win-g-ansicht`, weil die Ansichten auf keinem System gebaut sind. Der Prüfbau (Merkmal
+  `pruefbau`, nie im ausgelieferten Bau) geht den Weg schon vorher, weil die VM ihn nur so messen kann.
+- **Ort.** Nach den Freigaben von 6d prüft und klont „Lauf starten“, dann setzt es für einen geteilten Klon den Eintrag auf `<git>\objects`, wie Linux
+  bindet: Die Form im Agenteneintrag entscheidet, nicht die Zustimmung von heute (Vertrag `start`, Punkt 1 „Zustimmung und Form“, 16.12.2026). alt: „Ohne
+  die Zustimmung `erlaubt` nimmt es einen früheren Eintrag zurück; das Repo des Agenten besteht dann die Prüfung vor dem Harness nicht (69
+  `lauf.git_agent_kaputt`).“ Geholt wird nach dem Ende des
+  Starters, solange die Helfer noch laufen, und nur, wenn kein Prozess des Laufs mehr leben kann. Sonst steht eine Zeile `lauf.git_hinweis`, und der nächste
+  Start holt nach.
+- **Kurzer Einschluss.** Im Container gibt es keine Shell für die zwei Skripte von Linux. „Lauf starten“ startet jeden git-Aufruf daraus einzeln über den
+  Starter, mit demselben AppContainer, denselben Ports und einem eigenen Sitzungsnamen (`crates/lauf/src/git_kurz.rs`). Bedeutung und Exitcodes sind gleich.
+- **git des Hosts.** Nur `Git\cmd\git.exe` im Programmordner des Systems. Jeder Aufruf setzt `GIT_CONFIG_NOSYSTEM=1` und
+  `GIT_CONFIG_GLOBAL=<Produktordner>\leer.gitconfig` (Entscheid des Orchestrators, 16.12.2026): eine leere, nur lesbare Datei, die der Installer
+  liefert; nicht `NUL` und nicht `/dev/null`, solange das niemand gemessen hat. Den Produktordner nimmt der Host wie für jedes Programm des Produkts
+  aus dem Trampolin (`uebergabe::produktordner`). Vor jedem Aufruf prüft er die Datei: kein Umlenkpunkt, am offenen Griff eine reguläre Datei mit
+  0 Byte, Besitzer SYSTEM oder die Administratoren, und nur diese dürfen schreiben (`winsys::gitordner::nur_verwaltung_schreibt`). Ob die
+  Liste der Datei selbst geschützt ist, fragt die Prüfung nicht: Die Datei erbt die geschützte Liste des Produktordners (Nachtrag 11.12.2026).
+  Sonst startet git nicht; „Lauf starten“ und `holen --buendel` enden mit 69 `lauf.git_aufbau grund=leere_konfig`. Braucht ein Aufruf Werte der
+  Person, liest er sie in einem eigenen Aufruf ausdrücklich mit ihrer Konfiguration: das ist nur `einstellungen_lesen`
+  (`crates/lauf/src/git_person.rs`), für Identität und Zeilenende, mit `--git-dir` auf den Git-Ordner der Person, nie auf ein Repo des
+  Agenten. Fälle: `the_empty_configuration_of_the_product_is_kept_by_the_administrators` und
+  `the_global_configuration_of_the_person_stays_unread` (`crates/lauf/src/sys/windows/git/tests.rs`, nur unter Windows). alt: „`GIT_CONFIG_GLOBAL`
+  zeigt auf die leere Datei `leer.gitconfig` neben den Agenteneinträgen.“
+- **Hookpfad des Hosts (16.12.2026).** Jeder git-Aufruf des Hosts nennt `core.hooksPath=<git.exe>\keine-hooks`, mit `<git.exe>` aus
+  `git_programm` (Entscheid des Orchestrators, 16.12.2026, nach der Messung mit Git für Windows 2.56.1). Grund, gemessen: Eine Hookdatei im
+  Hookpfad läuft trotz `hook.<event>.enabled=false`. In einen Ordner der Person kann jeder Prozess der Person schreiben; unter einer Datei kann
+  kein Ordner entstehen. `/dev/null` ist unter Windows unsicher: `C:\dev\null\reference-transaction` wurde gefunden. Vor jedem Aufruf prüft der
+  Host wie der Ausfuhrtor seinen Hookpfad: `<git.exe>` ist eine reguläre Datei und kein Umlenkpunkt, und darunter steht nichts (nur „nicht
+  gefunden“ und „kein Ordner“ zählen als nichts). Sonst startet git nicht; „Lauf starten“ und `holen --buendel` enden mit 69
+  `lauf.git_aufbau grund=git_programm`. Unter Linux bleibt `/dev/null`. Fälle: `the_hook_path_of_the_host_lies_below_the_program_of_git`,
+  `a_hook_in_the_old_hook_folder_runs_and_none_below_git` (`crates/lauf/src/sys/windows/git/tests.rs`, nur unter Windows) und am Produkt
+  `win-g-hookpfad`. alt: „Darum nennt jeder git-Aufruf des Hosts statt `core.hooksPath=/dev/null` den leeren Ordner
+  `<zustand>\agenten\keine-hooks`, neben `leer.gitconfig`. „Lauf starten“ und `holen --buendel` legen ihn vor dem ersten git-Aufruf an und
+  prüfen ihn wie diese Datei: ein Ordner der Person mit geschützter Liste nur für Person und SYSTEM, nicht umgelenkt, und leer. Liegt darin
+  etwas, ist das 69 `lauf.git_aufbau grund=eintrag`.“ Der Ordner der Person entfällt; nichts sonst brauchte ihn. Der Ausfuhrtor selbst setzt in
+  seinen eigenen git-Aufrufen weiter `core.hooksPath=/dev/null` (`crates/exporttor/src/hook.rs`); das gehört nicht zu diesem Bau (OPEN).
+- **Keine Suche nach einem Repo (16.12.2026).** Jeder git-Aufruf des Hosts nennt seinen Git-Ordner mit `--git-dir`, auch das Lesen einer einzelnen
+  Konfigurationsdatei, die Prüfung eines Wahrheitswerts und `init` der Quarantäne. Allein der Klon nennt Quelle und Ziel als Argumente. Dazu setzt jeder
+  Aufruf `GIT_CEILING_DIRECTORIES` auf den Wurzelordner des Laufwerks des Windows-Ordners (`C:\`). Grund: Der Aufruf startet in `C:\Windows`; ohne
+  beides sucht git von dort aufwärts, und `C:\.git` kann jedes Konto anlegen. Unter Linux startet git in `/` und die Variable fehlt. Fälle:
+  `a_git_call_of_the_host_looks_for_no_repository_at_the_drive_root` (`crates/lauf/src/sys/windows/git/tests.rs`, nur unter Windows) und am Produkt
+  `win-g-repo-suche`.
+- **Strenger als Punkt 12.** Auch der Ordner `<git>` selbst darf nur für Person, SYSTEM und Administratoren schreibbar sein, nicht nur seine `config`. Grund: Wer im
+  Ordner anlegen darf, ersetzt die Datei.
+- **Löschen.** `einschluss-loeschen <arbeitsordner>` nimmt den Eintrag zurück. Ein Fehler dabei ist 70 `stelle=freigaben`.
+- **Start ohne Weg G (16.12.2026).** Fehlt bei einem Start der Schlüssel `ausfuhrtor` oder das Feld `git` (und liegt kein `.git` im Arbeitsordner oder
+  darüber), nimmt „Lauf starten“ nach den Freigaben von 6d den Eintrag auf `<git>\objects` zurück, den der Agenteneintrag dieses Arbeitsordners nennt.
+  Ohne Agenteneintrag und bei einer vollen Kopie gibt es nichts zurückzunehmen. Jeder Zweifel lehnt ab: Ein Agenteneintrag, der sich nicht lesen
+  lässt oder eine andere Form hat, und jeder Fehler beim Zurücknehmen sind 69 `lauf.einschluss_fehlt` (`stelle=freigaben`). Der Agenteneintrag
+  bleibt; ein späterer Start mit Weg G setzt den Eintrag neu. Das Lebensende des Agenten ist `einschluss-loeschen` (Punkt „Löschen“). Grund: Alle
+  Läufe eines Projekts tragen dieselbe Container-SID; ohne die Rücknahme läse ein späterer Lauf ohne Weg G weiter alle Objekte der Person. Nur
+  ein Bau, der den Weg geht (`GEMESSEN` oder Prüfbau), nimmt zurück; der ausgelieferte Bau hat nie einen Eintrag gesetzt. Fall `win-g-ohne-weg`.
+- **Name schon vergeben (16.12.2026).** Die Prüfung `lauf.git_name_belegt` (Vertrag `start`, Punkt 1 „Name“, Zeile 15a) liegt im gemeinsamen Ablauf und gilt
+  hier an derselben Stelle: nach `teilweise`, vor Anker, Klon und dem Eintrag auf `<git>\objects`.
+- **Bündel am Endpfad (16.12.2026).** Der Host öffnet `<ausgabe>\<name>.bundle` ohne Reparse-Punkt im letzten Glied und prüft danach am Griff, dass sein
+  Endpfad (`GetFinalPathNameByHandle`) genau dieser Pfad ist. Grund: `ausgabe` darf der Container schreiben; wird der Ordner nach seiner Prüfung zur
+  Junction, führt der Pfad woanders hin. Ein anderer Endpfad ist `lauf.git_buendel grund=pfad`; das Holen lehnt dann ab, und bei der Person ändert sich nichts.
+  Der Bau nimmt die Prüfung am Griff, weil `NtCreateFile` mit `RootDirectory` (Öffnen relativ zum geprüften Griff von `ausgabe`) neues `unsafe`
+  bräuchte, das der Workspace verbietet (Entscheid des Orchestrators, 16.12.2026: Prüfung am Griff als zweiter Weg; was sich nicht prüfen lässt,
+  wird abgelehnt). Fälle: `a_bundle_behind_a_junction_is_refused_at_the_handle` (Attrappe) und `a_folder_that_became_a_junction_after_its_check_is_refused`
+  (nur unter Windows, mit `mklink /J`) in `crates/winsys/src/gitordner.rs`; am Produkt `win-g-ausgabe-junction`.
+
+Nicht gebaut ist Punkt 9 (Ansichten). Punkt 11 ist eine Voraussetzung des Systems. Offene Punkte: OPEN 43 und 44.
+
+alt (Stand vor dem Bau, ersetzt am 15.12.2026; zwei Fassungen desselben Absatzes, die zweite ohne den Satz zu Linux und mit „Gebaut ist nur die Absage:“ statt „Unter Windows ist nur die Absage gebaut:“): „**Stand des Baus (15.12.2026).** Unter Linux ist der Klon seit dem 15.12.2026 gebaut; die Startdatei nennt Repo, Name und Grundzweig auf beiden
+Systemen im Feld `git` (Vertrag `start`, Abschnitt „Feld `git`“). Unter Windows ist nur die Absage gebaut: Enthält die eigene Konfiguration `lauf.json` den Schlüssel `ausfuhrtor`, in jeder Form, die der
+Leser annimmt, endet „Lauf starten“ unter Windows mit 69 `lauf.ausfuhrtor_windows` (`Ausfuhrtor unter Windows noch nicht gebaut`, keine zweite Zeile). Das
+geschieht gleich nach dem Lesen der eigenen Konfiguration in Schritt 3, vor dem Lesen der Einstellungen, vor Schritt 4 und damit vor jedem Prozess des Harness,
+jedem AppContainer-Profil, jedem Recht und jedem Ordner; dies ist der einzige Einstieg unter Windows, denn Fortsetzen und zweiter Start laufen durch denselben
+Schritt 3. Ohne den Schlüssel ändert sich nichts. Die Punkte 1 bis 12 sind nicht gebaut. Die Absage hebt erst der Bau von Weg G unter Windows mit grüner VM
+auf. Bis dahin startet ein Projekt mit Ausfuhrtor unter Windows nicht (fail closed; OPEN 43). alt: „Gebaut ist davon nichts; bis dahin startet ein Projekt mit
+Ausfuhrtor unter Windows nicht (fail closed; OPEN 43).“ (ohne die Absage lief ein solches Projekt unter Windows an, als hätte es keinen Ausfuhrtor: kein Tor, kein Hinweis)“ (Ende alt)
+
+1. **Rechte.** Die SID des Containers bekommt RX mit Vererbung `(OI)(CI)(RX)` nur auf `<git>\objects`. Auf `<git>` selbst und alles andere darin
+   bekommt sie keinen Eintrag. `<agent>` trägt wie jeder Arbeitsordner Modify.
+   - Gemessen: Der Container liest die Objekte der Person ohne ein Recht auf `<git>`.
+   - Gemessen: Zehn Versuche sind verweigert: `config`, `HEAD`, `commondir`, `hooks`, `objects\info\alternates` und `refs\heads\main` schreiben oder
+     anlegen, eine neue Datei in `objects`, ein Objekt ändern, ein Objekt löschen und `objects` umbenennen. Lesen von `<git>\config` ist ebenfalls
+     verweigert. Mit Vollzugriff gelang jeder Versuch.
+   - Schritt 6d setzt den Eintrag auf `<git>\objects` für einen geteilten Klon. Den legt nur der erste Start mit `werkbank.agentenrefs = erlaubt` an; ein
+     späteres `ohne-anker` nimmt ihn nicht zurück (Vertrag `start`, Punkt 1 „Zustimmung und Form“). `einschluss-loeschen` und ein Start ohne Weg G nehmen
+     ihn zurück. alt: „Schritt 6d setzt den Eintrag auf `<git>\objects` nur mit der Zustimmung `werkbank.agentenrefs = erlaubt`, nie bei `ohne-anker`;
+     `einschluss-loeschen` nimmt ihn zurück (Vorschlag).“
+   - Fall `win-g-zustimmung-form`: erster Start mit `erlaubt`, dann `ohne-anker` und Anker gelöscht, zweiter Start. Erwartung: der Start läuft, der Eintrag
+     besteht (`icacls`), `log` und `fsck` im Container rc 0; ein neuer Agent mit `ohne-anker` bekommt keinen Eintrag. Gegenprobe: mit der alten Regel endet
+     der zweite Start mit 69 `lauf.git_agent_kaputt`.
+2. **Aufbau und Anker.** Wie unter Linux. Gemessen nach dem Löschen des Grundzweigs und `gc --prune=now` der Person: ohne Anker ist das Repo des
+   Agenten kaputt, mit Anker und mit voller Kopie bleibt es ganz. Die gemessene volle Kopie nahm `--no-hardlinks`, nicht `--no-local`.
+3. **Normaler Ablauf.** Gemessen im Container mit Erfolg und ohne liegen gebliebene Sperren: `commit`, `commit --amend`, Zweige und Tags anlegen und
+   löschen, `branch -m`, `branch --set-upstream-to`, `config`, `remote add`, `worktree add`, `stash`, `gc`, `repack` und `pack-refs`.
+   `fsck --connectivity-only` endete nach dem Klon und nach dem Ablauf mit rc 0. Nicht gemessen: `rebase`, `merge` mit Konflikt, `merge --abort`,
+   `cherry-pick` und `commit --amend` nach einem `cherry-pick` (OPEN 40).
+4. **Hooks nur als `.exe`.** Im Hookordner liegen `pre-commit.exe` und `pre-push.exe`, keine Datei gleichen Namens ohne Endung.
+   - Gemessen: Die `.exe` läuft im Container, ein Shell-Skript nicht. Liegen beide da, nimmt git das Skript.
+   - Gemessen: Der Container kann in dem Hookordner mit den Rechten des Tors keine Datei anlegen.
+   - Im Container lief der Hook der Sitzung, bei der Person in ihrem Repo ihr eigener (gemessen).
+5. **Kein Push aus dem Container.** Der Agent pusht unter Windows nicht aus dem Container. Er hat dort weder Zugangsdaten noch `ssh` im `PATH`. Es pusht
+   nur die Person aus ihrem eigenen Repo.
+6. **Bündel und Prüfung der Datei.** Ablauf wie unter Linux.
+   - Gemessen: Das Bündel schreibt der Container in 106 ms mit Start, in einem sehr kleinen Repo.
+   - Gemessen: Der Container kann am Ort des Bündels keinen symbolischen Verweis, keine Junction auf das Repo der Person und keinen harten Verweis auf
+     eine Datei der Person anlegen. Einen harten Verweis auf seine eigene Datei kann er anlegen; die Prüfung „genau 1“ lehnt sie dann ab.
+   - „Normale Datei“ heißt: kein Ordner und kein Reparse-Punkt irgendeiner Art. Die Zahl der Verweise liest der Host am offenen Griff.
+   - Alle Prozesse eines Projekts tragen dieselbe SID. Ein Recht auf `<ausgabe>` gilt also auch für einen noch laufenden Harness. Der Host öffnet die
+     Datei darum ohne Freigabe für Schreiben und Löschen, prüft am Griff und kopiert (hergeleitet, Vorschlag).
+7. **Holen.** Gemessen ohne Quarantäne: Ein abgeschnittenes und ein verfälschtes Bündel bestehen `bundle verify` mit rc 0 und scheitern erst am `fetch`
+   (rc 1, kein neuer Ref). Danach lagen `tmp_pack_*` mit 239 und 0 Byte in `<git>\objects\pack`. Das gute Bündel kam nach
+   `refs/agenten/<name>/zweige/*`, ohne dass ein gepflanztes Programm lief, und der Anker blieb gleich. Mit zerstörter `config` des Agenten scheiterte
+   der direkte `fetch` mit rc 128. Der Weg über die Quarantäne gilt auch hier; unter Windows ist er nicht gemessen (OPEN 41).
+8. **Löschen der Quarantäne.** git legt Packdateien unter Windows schreibgeschützt an. Der Host nimmt darum vor dem Löschen den Schreibschutz
+   der Packdateien der Quarantäne weg, ohne Reparse-Punkten zu folgen; ohne diesen Schritt gelingt das Löschen nicht (gemessen nötig). Das gilt
+   nach Erfolg und nach einem Fehler. Bleibt ein Rest, ist das eine Warnung, und der nächste Start räumt ihn.
+9. **Ansichten.** Wie unter Linux mit einem Schatten. `GIT_CONFIG_GLOBAL` zeigt auf `<Produktordner>\leer.gitconfig` statt auf `/dev/null`
+   (Entscheid des Orchestrators, 16.12.2026; alt: „auf eine leere Datei des Hosts … (Vorschlag)“). Ein
+   Schatten über die Objekte des Agenten ist hier besonders gefährlich: `alternates` des Agenten kann einen Netzpfad nennen, und Windows meldete sich
+   dort mit dem Konto der Person an (hergeleitet).
+10. **Umgebung.** Dieselben acht Variablen wie unter Linux, auch `GIT_ALLOW_PROTOCOL=https:ssh` (Vertrag `start`, Punkt 4; alt: „sieben“). Die Liste „Umgebung des Agenten“ nimmt sie nur mit dem Schlüssel
+    `ausfuhrtor` auf. Mit genau diesen Werten im Container nicht gemessen.
+11. **Voraussetzungen.** git startet im Container nur mit der Freigabe von Fensterstation und Desktop und mit dem Recht der Capability auf
+    `\\.\MountPointManager` (gemessen; siehe OPEN 14).
+12. **Prüfungen und Fehler.** Es gelten dieselben Prüfungen und Codes 69 wie in Schritt 6g unter Linux, auch für Untermodule, innere Repos und eine
+    Harness-Wurzel in `<git>\objects` oder `<agent>`, und dieselben Zeilen mit dem
+    Grund (`lauf.git_<x> grund=<y>`). Das Zeilenende liest „Lauf starten“ mit der Konfiguration des Systems, weil Git für Windows
+    `core.autocrlf` dort setzt. „Gruppe und andere dürfen nicht schreiben“ heißt hier: Die DACL von `<git>\config` gibt nur der
+    Person, SYSTEM und Administratoren ein Schreibrecht. „Gehört der eigenen uid“ heißt hier: Besitzer von `<git>\config` ist die
+    Person, SYSTEM oder die Gruppe der Administratoren (Regel, Entscheid des Orchestrators, 16.12.2026). Grund: Beide Konten entsprechen
+    root, und ein Repo, das ein Administrator angelegt hat, gehört unter Windows oft der Gruppe der Administratoren. Jeder Fehler beim
+    Setzen des Rechts auf `<git>\objects` ist 69 `lauf.einschluss_fehlt`. alt: „Die DACL von `<git>\config` gibt nur der Person,
+    SYSTEM und Administratoren ein Schreibrecht (Vorschlag).“
+
+**Fallliste.** Die Begriffe und die übrigen Fälle stehen im Vertrag `start`, Abschnitt „Eigener Git-Ordner des Agenten“.
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `win-g-rechte` | die zehn Versuche und das Lesen von `config` aus Punkt 1 | alle verweigert; Objekte lesbar | Zwilling mit Vollzugriff: alle gelingen |
+| `win-g-ablauf` | Befehle aus Punkt 3, dazu die vier offenen mit sauberem Index | Wirkung je Befehl da, keine Sperre | unsauberer Index: „nicht gemessen“, nie bestanden |
+| `win-g-hook-exe` | nur `.exe`; dann `.exe` und Skript | `.exe` läuft; der Container kann das Skript nicht anlegen | Hookordner mit Anlegerecht: das Skript entsteht |
+| `win-g-buendel-verweise` | symbolischer Verweis, Junction, harter Verweis auf eigene Datei | Anlegen verweigert oder `lauf.git_buendel` mit `art` oder `verweise` | normale Datei kommt an |
+| `win-g-hookpfad` | als anderes Standardkonto `C:\dev\null\reference-transaction` und `C:\dev\null\post-checkout` als `.exe` anlegen, die eine Marke schreiben; als Person `<zustand>\agenten\keine-hooks\reference-transaction` mit derselben Marke; dann erster Start mit Anker und Klon, Holen und zweiter Start; dazu `cargo test -p lauf --lib a_hook_in_the_old_hook_folder_runs_and_none_below_git` | keine Marke; jeder Aufruf des Hosts trägt `core.hooksPath=<git.exe>/keine-hooks`; der Test ist grün | Gegenprobe im Test: Mit dem alten Wert (ein Ordner mit einer Hookdatei) läuft der Hook und schreibt die Marke. alt (Gegenprobe vor dem 16.12.2026): „mit `core.hooksPath=/dev/null` statt des Ordners: Marke, falls `rev-parse` auf `C:\dev\null` zeigt“ |
+| `win-g-leere-konfig` | als Administrator `cargo test -p lauf --lib the_empty_configuration_of_the_product_is_kept_by_the_administrators the_global_configuration_of_the_person_stays_unread`; dann am Produkt `<Produktordner>\leer.gitconfig` mit einem Byte, dann gelöscht, dann ein Start | grün ohne `NICHT GEMESSEN`; am Produkt 69 `lauf.git_aufbau grund=leere_konfig`, kein git-Prozess | Gegenprobe im Test: Ohne `GIT_CONFIG_GLOBAL` liest derselbe Aufruf die Marke aus `~\.gitconfig` |
+| `win-g-konfig-herkunft` | als Administrator `[werkbank] herkunftsmarke = 1` in `%ProgramData%\Git\config` und `<Programme>\Git\etc\gitconfig`, als Person in `~\.gitconfig` und `~\.config\git\config`; dann `cargo test -p lauf --lib a_git_call_of_the_host_reads_no_configuration` mit der vollen Umgebung der Person (auch `XDG_CONFIG_HOME`, `GIT_CONFIG_*` ausgenommen) | grün; stderr `GEMESSEN … da`; als Herkunft nur `command line:` und die `config` des eigenen Repos; keine Marke | dieselbe Liste mit `git config --show-origin --list` ohne die Umgebung des Hosts: jede Datei mit der Marke erscheint; fehlt `%ProgramData%\Git\config` darin, ist das die Antwort auf H14 (Git für Windows liest sie nicht) |
+| `win-g-repo-suche` | als anderes Standardkonto `C:\.git` als Repo anlegen, mit `core.fsmonitor` und `core.hooksPath` auf ein Programm, das eine Marke schreibt; dann erster Start, Holen und zweiter Start; dazu `GIT_TRACE2_EVENT` des Hosts | keine Marke; im Protokoll kein Aufruf, der `C:\.git` als Repo nimmt | ohne `--git-dir` und ohne die Variable: `git config --type=bool` in `C:\Windows` findet `C:\.git` (oder lehnt es wegen `safe.directory` ab, dann ist das die Messung) |
+| `win-g-ohne-weg` | erster Start mit Weg G (Eintrag gesetzt), dann ein Start desselben Projekts ohne den Schlüssel `ausfuhrtor`, dann einer ohne das Feld `git`; dazu ein Agenteneintrag mit `{}` | ohne Weg: kein Eintrag der Container-SID mehr auf `<git>\objects` (`icacls`), der Container liest kein Objekt; kaputter Agenteneintrag: 69 `lauf.einschluss_fehlt`, kein Agent | ohne die Rücknahme: der Eintrag bleibt, der Lauf liest die Objekte |
+| `win-g-enkel-frist` | `cargo test -p winsys --lib ein_enkel_ueber_die_frist_endet_mit_dem_job`: ein Hilfsprozess im Job startet sofort ein Kind (`start /b ping -n 60`), das die Frist von einer Sekunde überdauert; einmal läuft der Hilfsprozess an der Frist noch, einmal endete er davor; dann `Get-Process ping` | grün; nach dem Ende des Jobs lebt kein Prozess des Aufrufs mehr (Prozessliste leer) | `hilfsjob_mit_gegenprobe`: ohne Job lebt derselbe Prozess weiter. Die Messung steht aus; sie beantwortet OPEN 83 im Vertrag `start` (Start angehalten, Ende jedes Kindes beim Schließen des Jobs) |
+| `win-g-name-belegt` | wie `g-aufbau-name-belegt` (Vertrag `start`): ein Ref unter `refs/agenten/<name>/zweige/x` mit `erlaubt` und mit `ohne-anker`, dann nur fremde Namen, dann Fortsetzen | erster Start: 69 `lauf.git_name_belegt`, Refs gleich, kein Klon, kein Agenteneintrag und kein Eintrag auf `<git>\objects` (`icacls`); fremde Namen und Fortsetzen starten | Prüfung abgeschaltet: der erste Start läuft |
+| `win-g-ausgabe-junction` | ein Prozess mit der SID des Projekts leert `ausgabe` nach der Prüfung und macht daraus eine Junction auf einen Ordner mit einer Datei `<name>.bundle`, die der Container nicht lesen darf | `lauf.git_buendel grund=pfad`; keine Kopie, kein Ref bei der Person; misst auch, ob der Container das überhaupt kann | ohne die Prüfung am Endpfad: die fremde Datei kommt in die Quarantäne |
+| `win-g-buendel-griff` | zweiter Prozess derselben SID ändert die Datei während der Prüfung | Schreiben verweigert, oder die Kopie bleibt gleich | ohne Sperre am Griff: Inhalt wechselt |
+| `win-g-quarantaene` | abgeschnittenes, verfälschtes und gutes Bündel | keine neue Datei in `<git>\objects` nach den schlechten; gutes kommt an | direkter `fetch`: `tmp_pack_*` bei der Person |
+| `win-g-quarantaene-loeschen` | Packdateien mit Schreibschutz | Ordner ganz weg | ohne Wegnehmen des Schreibschutzes bleibt der Ordner |
+| `win-g-anker-gc` | wie `g-anker-gc` | `log`, `status` und `fsck` rc 0 | ohne Anker: `log` rc 128 |
+| `win-g-harness-wurzel` | wie `g-harness-wurzel`, auch über eine Junction und in anderer Schreibung | 69 `lauf.harness_form_ungemessen` mit `lauf.harness_form: git-ort` (alt: 69 `lauf.git_harness_ort`) | Wurzel daneben startet |
+| `win-g-ansicht` | wie `g-ansicht-treiber` und `g-ansicht-alternates`, nur lokale Ordner | keine Marke; fremdes Objekt nicht lesbar | `diff HEAD` der Person im Repo des Agenten: Marke |
+| `win-konto-plattform` (Entscheid des Orchestrators, 18.12.2026; alt: der Fall `konto_der_plattform` lief im allgemeinen Testlauf mit und war ohne Plattformdienst rot) | nach der Installation des Plattformdienstes (MSI-Block der VM) `cargo test -p winsys --lib -- --ignored --exact sys::windows::tests::konto_der_plattform`; der Fall ist `#[ignore]` und läuft nie im allgemeinen Testlauf | grün: `NT SERVICE\wb-plattform` löst mit `winsys::konto_sid` zu einer Dienst-SID `S-1-5-80-…` mit sechs Untersummen auf | ohne den Dienst rot mit der Meldung, dass das Konto fehlt; nie übersprungen, ein Lauf ohne `--ignored` zeigt ihn als ignoriert |
+
+alt (Überschrift): „Nachtrag 14.12.2026: Git-Ordner eines verknüpften Worktrees (W3; Entscheid des Orchestrators, 14.12.2026)“
+
+alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
 
 Grundlage: Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“. Unter Windows gibt es keine Einhängepunkte; die
 Rechte an Ordnern und Dateien ersetzen die Bindungen. Jede Regel hier ist eine Annahme, zu messen in M-2 (Wegwerf-VM, Standardkonto,
@@ -3695,6 +3926,8 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
    (Grenze: der Server, A160). Zu messen in M-2, mit der Frage, ob git für Windows nach einem verweigerten Ersetzen in einer PTY
    auf eine Eingabe wartet („Should I try again? (y/n)“); das hinge einen Lauf auf.
 6. **Code.** `winsys` setzt diese Listen nicht. Der Bau folgt erst nach M-2, weil jede Regel oben eine Annahme ist.
+
+“ (Ende alt)
 
 ## OPEN
 
@@ -3737,8 +3970,9 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
    Stand 10.12.2026 (Entscheid des Orchestrators): „Lauf starten“ startet pi unter Windows mit den Optionen des Gate, mit
    Anbieterdatei und MCP-Datei in einem Ordner der Sitzung außerhalb des Containers, den der Container nur liest, und mit einem
    Ladebeleg der Hülle im selben Lauf (Vertrag `start`, Schritt 8, Absatz „pi unter Windows: Anbieterdatei und Suchwerkzeug“).
-   Gebaut und mit Attrappen geprüft; die Messung mit echtem pi im Einschluss steht aus. Offen bleiben das Gespräch von pi
-   (`--no-session`, Vertrag `start`, OPEN 49) und, ob pi ein verweigertes Schreiben im Agentenordner übersteht.
+   Gebaut und mit Attrappen geprüft; die Messung mit echtem pi im Einschluss steht aus. Das Gespräch von pi hat seit dem Nachtrag vom 15.12.2026 einen
+   Ort (Vertrag `start`, „Fortsetzen unter Windows“; alt: „Offen bleiben das Gespräch von pi (`--no-session`, Vertrag `start`, OPEN
+   49)“). Offen bleibt, ob pi ein verweigertes Schreiben im Agentenordner übersteht.
 10. **Waisen**, also Projekte, die gelöscht wurden, während Dienst oder Rechner aus waren: Erkennung über die Projektliste
     der Stelle ist entschieden, aber nicht gebaut.
 11. **Herleitung der SID nur aus dem Namen** (W11) ist aus der Dokumentation hergeleitet, nicht gemessen.
@@ -3888,7 +4122,10 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
 33. **Firmenwurzel außerhalb der Profile** (Entscheid des Orchestrators, 12.12.2026). Stand 13.12.2026: in der VM gemessen. Nach dem
     Entfernen der Einträge der Capability auf `C:\g3` und `C:\g3\proj` meldete `wb laufordner anlegen` für beide
     `wb.elternordner_gesetzt`, die Listen trugen danach `(RA,S)` ohne Vererbung, und ein zweiter Aufruf meldete `wb.elternordner_bestand`.
-    Offen bleibt nur eine Wurzel, die nach dem Aufruf entsteht: Sie braucht einen neuen Aufruf. Stand 12.12.2026 abends: Der
+    Offen bleibt nur eine Wurzel, die nach dem Aufruf entsteht: Sie braucht einen neuen Aufruf. Stand 15.12.2026: 6d nennt diesen
+    Fall mit eigenem Wort, 69 `lauf.eltern_ohne_eintrag` und der zweiten Zeile `lauf.eltern_hinweis: Admin: wb laufordner anlegen
+    erneut` (Nachtrag „Elternordner einer Projektwurzel“, Punkt 4); in der VM nicht gemessen. alt: „Offen bleibt nur eine Wurzel, die
+    nach dem Aufruf entsteht: Sie braucht einen neuen Aufruf.“ Vorher endete 6d dort mit 69, `lauf.einschluss_fehlt` und `os=5`. Stand 12.12.2026 abends: Der
     Admin-Schritt ist gebaut, als Schritt 7 von `wb laufordner anlegen` (Nachtrag „Elternordner einer Projektwurzel“); „gebaut ist das
     noch nicht“ unten ist der Stand davor. Ohne Admin-Schritt endet 6d mit 69
     (fail closed): Die Elternordner einer Projektwurzel außerhalb der Profile gehören dem Admin, und die Person darf dort den
@@ -3948,10 +4185,32 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
 38. **Exitcode des Ausgangs in der VM** (Nachtrag 12.12.2026 „Stelle in Schritt 7b“, Ergänzung). Nicht gemessen: ein Ausgang,
     der in der VM vor seiner Bereitzeile endet (etwa Schritt 3 ohne eingerichteten Halter), mit `rc=` in der Zeile von `lauf`,
     und ein Ausgang, der bis zur Frist läuft, ohne `rc=`.
-39. **Git-Ordner eines verknüpften Worktrees unter Windows** (Nachtrag 14.12.2026, W3). Die Rechte des Nachtrags sind Annahmen und
+39. **Überholt am 15.12.2026** durch den Nachtrag „Eigener Git-Ordner des Agenten“ (OPEN 40 bis 44). Der alte Text: **Git-Ordner eines
+    verknüpften Worktrees unter Windows** (Nachtrag 14.12.2026, W3). Die Rechte des Nachtrags sind Annahmen und
     nicht gebaut. Fehlerbild ohne sie: Der Container benennt `worktrees\<name>` um oder ersetzt `config.worktree`, und ein Commit läuft
     ohne Hook; oder eine Sperrdatei bleibt liegen, und jede folgende `git config` scheitert. Entscheidet M-2. Bis dahin startet ein
     Projekt mit Ausfuhrtor unter Windows nicht.
+40. **Vier Befehle des normalen Ablaufs nicht gemessen (15.12.2026).** `rebase`, `merge` mit Konflikt, `merge --abort` und `cherry-pick` brachen ab, weil
+    der Aufbau der Messung den Index nicht sauber hinterließ. Das ist kein Befund zum Einschluss. Die nächste Messung holt sie mit sauberem Index nach.
+41. **Quarantäne und Schatten unter Windows (15.12.2026).** Nicht gemessen: schlechte Bündel ohne Rest bei der Person, der zweite `fetch`, die gepflanzten Schlüssel über den Schatten und ein Objekt mit falschem Inhalt im Bündel.
+42. **Welches gepflanzte Programm wirkt (15.12.2026).** Die Kontrolle zeigte eine Marke, aber nicht, von welchem Programm. Die nächste Messung gibt jedem
+    Programm eine eigene Marke und eine eigene wirksame Kontrolle.
+43. **Gebautes Produkt (15.12.2026).** Der Weg ist gebaut (Nachtrag „Eigener Git-Ordner des Agenten“, „Stand des Baus“), aber kein Punkt ist am gebauten
+    Starter gemessen. Darum bleibt ein Projekt mit Ausfuhrtor unter Windows gesperrt (69 `lauf.ausfuhrtor_windows`), bis `win-g-ablauf` und die übrigen Fälle der
+    Fallliste in der VM grün sind. Offen sind auch:
+    - `einrichtung-pruefen` des Ausfuhrtors endet unter Windows immer mit `et.intern` (gelesen; Vertrag `export-tor`, OPEN 52). Fehlerbild: Jeder Start mit
+      Ausfuhrtor endet auch im Prüfbau mit 69, und `win-g-ablauf` kann nicht grün werden.
+    - Die Ausgabe von git aus dem kurzen Einschluss kommt über die Standardgriffe des Starters zum Host. Dass Windows sie an den Prozess im Container
+      weitergibt, ist hergeleitet. Fehlerbild: „Lauf starten“ sieht keinen Gitlink und hält ein Repo für leer.
+    - Der echte Hook des Tors als `.exe` und git mit Terminal im Container (dort: „not in a git directory“).
+
+    alt: „Kein Punkt dieses Nachtrags ist am gebauten Starter gemessen. Offen sind auch der echte Hook des Tors als `.exe` und git mit Terminal im Container
+    (dort: „not in a git directory“).“
+44. **Eintrag auf den Objekten der Person (15.12.2026).** Zu klären: Wann nimmt das Produkt den Eintrag zurück, wenn mehrere Agenten eines Projekts dasselbe
+    Repo nutzen? Fehlerbild: Das Ende eines Agenten nimmt einem anderen die Objekte, oder der Eintrag bleibt für immer stehen.
+    Stand des Baus: Die SID gehört zum Arbeitsordner, und jeder Agent hat einen eigenen; das Zurücknehmen trifft darum keinen anderen Agenten (hergeleitet).
+    Zurück nimmt den Eintrag `einschluss-loeschen <arbeitsordner>` und ein Start ohne die Zustimmung `erlaubt`. Offen bleibt die Form `--schluessel`: Ohne
+    Ordner findet sie den Agenteneintrag nicht, und der Eintrag bleibt am Objektordner stehen, für eine SID ohne Profil.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-stelle`.

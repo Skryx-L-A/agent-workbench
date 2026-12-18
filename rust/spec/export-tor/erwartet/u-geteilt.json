@@ -1,0 +1,32 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "geteilt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_geteilt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_geteilt\",\"befund\":\"geteilt\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: core.sharedRepository ist gesetzt; das Repo gibt einer Gruppe Schreibrechte, das Tor verlangt ein Repo ohne sie\nwb-export-tor: et.umstellung_geteilt\n"
+  },
+  {
+   "name": "geteilt-ohne-schalter",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_geteilt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_geteilt\",\"befund\":\"geteilt\",\"pfad\":\"{git}/config\"}\n",
+   "stderr": "wb-export-tor: {git}/config: core.sharedRepository ist gesetzt; das Repo gibt einer Gruppe Schreibrechte, das Tor verlangt ein Repo ohne sie\nwb-export-tor: et.umstellung_geteilt\n"
+  },
+  {
+   "name": "nicht-geteilt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "geteilt: Bytes und Modus der config und Modus von .git unveraendert"
+ ]
+}

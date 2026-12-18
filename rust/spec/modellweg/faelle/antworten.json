@@ -1,6 +1,6 @@
 {
  "fassung": 1,
- "hinweis": "Vertrag 8, Abschnitte 7 und 11 (Betriebsart openai-lokal). Schluessel der Lage: mw-testschluessel-7f3a9c0e5b2d4618 (erfunden). ziel.teile sind die Teile des Koerpers in der Reihenfolge des Eintreffens (latin1). an_harness: antwort (Status, Koepfe ausser der Rahmung, Koerper), ersetzt (eigene 502) oder abgerissen (gesendet = Bytes vor dem Abriss).",
+ "hinweis": "Vertrag 8, Abschnitte 7 und 11 (Betriebsart openai-lokal). Schluessel der Lage: mw-testschluessel-7f3a9c0e5b2d4618 (erfunden). Die Anfrage jedes Falls traegt eine nicht leere Liste tools; darum ist die Zeile mit weitergereicht und 2xx die Startlast (Abschnitt 8a, Punkt 4). ziel.teile sind die Teile des Koerpers in der Reihenfolge des Eintreffens (latin1). an_harness: antwort (Status, Koepfe ausser der Rahmung, Koerper), ersetzt (eigene 502) oder abgerissen (gesendet = Bytes vor dem Abriss).",
  "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
  "faelle": [
   {

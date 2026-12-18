@@ -2,12 +2,14 @@
 //! terminal view with the operating paths of scope pilot, in egui.
 //!
 //! - [`fenster`]: draws, reads the view core and sends the events of the view.
-//! - [`weg`]: the narrow interface to the service; [`attrappe`] stands behind it until the local path (gap L11) exists.
+//! - [`weg`]: the narrow interface to the service; [`lokal`] is the local path (gap L11, DI-L11), [`attrappe`] the mock-up
+//!   of the tests and the pictures.
 //! - [`bedienwege`]: the table of section 2 and the rule which operating path shows (OF7, OF8).
 //! - [`gestalt`]: every measure and role colour (OF2, OF3). [`merken`]: what the window keeps per device (L8).
 //! - [`akzent`]: the accent colour of the system under macOS for the frame of the active tile.
 //! - [`tasten`], [`terminal`]: keyboard and terminal picture. [`ziel`]: the fields of the gaps, read only for the mock-up.
 //! - [`bild`]: pictures without a window (OF13). [`zufall`]: the randomness of the start identifier.
+//! - [`systemschrift`]: the font and the text size of the system (OF4 point 1, OF14 point 10), for the real window only.
 //!
 //! The logic of the sessions lives in the view core of the crate `ansicht` ([`ansicht::kern::Kern`]), the same the
 //! browser view uses; the window has no second copy of it.
@@ -20,9 +22,11 @@ pub mod einstellungstexte;
 pub mod fenster;
 pub mod gestalt;
 pub mod kasten;
+pub mod lokal;
 pub mod menue;
 pub mod merken;
 pub mod symbole;
+pub mod systemschrift;
 pub mod tasten;
 pub mod terminal;
 pub mod weg;
@@ -48,11 +52,11 @@ pub const FETT: &str = "fett";
 /// The font file of the bold cut, `Ubuntu[wdth,wght].ttf` of the Ubuntu package `fonts-ubuntu` (Ubuntu-font-1.0,
 /// origin and checksums in `NOTICE`).
 ///
-/// OF4 point 1: this is a fallback until the window loads the font of the system. The fonts of egui have no bold cut,
-/// so without it every bold text of the window would be regular. At weight 400 it is also the named fallback of A191
-/// ([`RUECKFALL`]) for characters the fonts of egui lack. Once the window takes the font of the system, this file and
-/// its row in README.md go.
-const UBUNTU: &[u8] = include_bytes!("../schriften/Ubuntu-wdth-wght.ttf");
+/// OF4 point 1: under Windows the window takes Segoe UI of the system in front of it ([`systemschrift`]); elsewhere, without
+/// a readable font of the system and in every picture and test it is the bold cut. The fonts of egui have no bold cut, so
+/// without it every bold text of the window would be regular. At weight 400 it is also the named fallback of A191
+/// ([`RUECKFALL`]) for characters the fonts of egui and of the system lack.
+pub(crate) const UBUNTU: &[u8] = include_bytes!("../schriften/Ubuntu-wdth-wght.ttf");
 
 /// The named fallback of A191: the same file at weight 400, the last font of the proportional and the monospace family.
 /// It draws only characters the fonts of egui lack, such as the check mark ✓ (U+2713), which none of them has.

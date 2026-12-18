@@ -1,0 +1,6 @@
+{
+ "fassung": 2,
+ "beschreibung": "Arbeitsordner in anderer Schreibweise als auf der Platte (Schritt 6b: Ergebnis ungleich der Angabe)",
+ "form": "aufruf",
+ "lage": "macOS; Startdatei 0600 im 0700-Ordner des Dienstes; Einschlussdatei gültig; Arbeitsordner aufgelöst unter einer Projektwurzel; /usr/bin/sandbox-exec vorhanden, root gehört es; Wächter gebaut; Merkmal-Ordner vom Dienst angelegt; Aufruf mit --meldung; Arbeitsordner /Users/beispiel/PROJEKTE/projekt, auf der Platte Projekte"
+}

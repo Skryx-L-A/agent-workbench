@@ -1,0 +1,6 @@
+{
+ "fassung": 2,
+ "exit": 69,
+ "stderr": "lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n",
+ "meldung": "69 lauf.einschluss_fehlt\n"
+}

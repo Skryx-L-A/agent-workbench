@@ -1,10 +1,11 @@
-//! The three files of the run folder of a person (contract `rust/spec/paket`, section "Laufordner einer Person", step 6; OPEN 40;
+//! The four files of the run folder of a person (contract `rust/spec/paket`, section "Laufordner einer Person", step 6; OPEN 40;
 //! decisions of the orchestrator, 11.12.2026): after the folders, `wb laufordner anlegen <konto> --projektwurzel <pfad>` writes
-//! `lauf.json`, `vorgabe.json` and `einschluss.json` into `%ProgramData%\agent-workbench\lauf\<SID>\`, from the templates that the MSI
+//! `lauf.json`, `vorgabe.json`, `einschluss.json` and the start file `kern.json` of the core service into
+//! `%ProgramData%\agent-workbench\lauf\<SID>\`, from the templates that the MSI
 //! installs below `<Installation>\vorlage\lauf\`, as `postinst` does under Linux.
 //!
 //! Everything here is pure: the form of the call, the judgement over the owner and the list of a template or of a folder of a
-//! harness, the placeholders of a template and the bytes of the three files. What reads or changes the machine goes through
+//! harness, the placeholders of a template and the bytes of the four files. What reads or changes the machine goes through
 //! [`super::System`].
 //!
 //! - A file is made with `winsys::verwaltet_anlegen_mit_leser(…, Art::Datei, person)`: owner the administrators, the person only
@@ -41,8 +42,40 @@ pub const HARNESS_DATEI: &str = "admin\\harness.json";
 /// The harnesses that `lauf.json` knows (`lauf::konfig_form`).
 pub const HARNESSE: [&str; 4] = ["claude", "copilot", "pi", "opencode"];
 
-/// The three files of the run folder, in the order in which they are made.
-pub const DATEIEN: [&str; 3] = ["lauf.json", "vorgabe.json", "einschluss.json"];
+/// The start file of the core service of the person (contract `dienst`, DI1 and DI-L11; Entscheid des Orchestrators, 16.12.2026):
+/// the counterpart of `/etc/werkbank/kern.json` under Linux. `wb-dienst.exe --startdatei-der-person` reads it at the logon of the
+/// person ([`kern_json`]).
+pub const KERN_DATEI: &str = "kern.json";
+
+/// The four files of the run folder, in the order in which they are made. alt: three files, without [`KERN_DATEI`].
+pub const DATEIEN: [&str; 4] = ["lauf.json", "vorgabe.json", "einschluss.json", KERN_DATEI];
+
+/// The longest path of a socket of the service, in bytes (contract `dienst`, DI1: `sun_path` of the Mac; `dienst/src/startdatei.rs:19`,
+/// under Windows at the binding `dienst/src/sys/windows.rs:4441`; the service checks it on every system, under Windows too, where
+/// `dienst.sock` and the sockets of the sessions stay `AF_UNIX` paths). The local way has no such limit under Windows: there
+/// it is a named pipe, and the service checks only the length of the pipe name (Entscheid des Orchestrators, 16.12.2026). alt: also
+/// `<kanal>.sock` (DI-L11 point 1).
+pub const SOCKET_PFAD_MAX: usize = 100;
+
+/// The start of the identifier `s-<n>` of a session, the name of its folder below `socket.ordner` (`dienst/src/dienst.rs:2442`,
+/// `dienst/src/starten.rs:579-605`).
+pub const SITZUNG_ANFANG: &str = "s-";
+
+/// The highest number of a session without `lauf.nummer_max` (`dienst/src/startdatei.rs:43`); `kern_json` writes no `nummer_max`.
+pub const NUMMER_MAX: u64 = 255;
+
+/// The sockets in the folder of a session: `meldung.sock` (`dienst/src/meldung.rs:38`) and `gate.sock` (`dienst/src/gatekanal.rs:36`).
+pub const SITZUNG_SOCKETS: [&str; 2] = ["meldung.sock", "gate.sock"];
+
+/// The length in bytes of the longest socket of a session, `<ordner>/s-<nummer_max>/<longest of SITZUNG_SOCKETS>` (the rule of the
+/// service; the service side pins the same values with a reference to this function, Entscheid des Orchestrators, 16.12.2026). With
+/// `ordner` = `/Users/<n>/AppData/Local/agent-workbench/dienst` it is at most [`SOCKET_PFAD_MAX`] for `n` up to `40 - d` bytes, `d` the
+/// digits of `nummer_max`.
+#[must_use]
+pub fn sitzung_socket_laenge(ordner: &str, nummer_max: u64) -> usize {
+    let socket = SITZUNG_SOCKETS.iter().map(|s| s.len()).max().unwrap_or(0);
+    ordner.len() + 1 + SITZUNG_ANFANG.len() + nummer_max.to_string().len() + 1 + socket
+}
 
 /// The folder of the data of the person below the profile (contract `start`, step 3, F1: `<LocalAppData>\agent-workbench`).
 pub const DATEN_IM_PROFIL: &str = "AppData\\Local\\agent-workbench";
@@ -241,7 +274,7 @@ pub fn harness_urteil(liste: &Liste) -> bool {
         })
 }
 
-// ---- The values and the three files -----------------------------------------------------------------------------------------
+// ---- The values and the files ----------------------------------------------------------------------------------------------
 
 /// The values of the machine and the person that the placeholders of a template take.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -447,6 +480,100 @@ pub fn lauf_json(
     if bytes.len() > DATEI_MAX {
         return Err(Ende::VorlageForm);
     }
+    Ok(bytes)
+}
+
+// ---- The start file of the core service (kern.json) -------------------------------------------------------------------------
+
+/// A Windows path of the drive of Windows in the form of the start file of the service (contract `dienst`, section 21 point 10):
+/// without the drive, with `/`: `C:\Users\b` becomes `/Users/b`. The service reads such a path on the drive of its working folder.
+/// `None` for a path on another drive than `windows` (the folder of Windows), a path without a part after the drive, or a path with
+/// `/` (it would change its meaning).
+#[must_use]
+pub fn startdatei_pfad(pfad: &str, windows: &str) -> Option<String> {
+    let laufwerk = windows.get(..2).filter(|l| l.ends_with(':'))?;
+    let rest = pfad
+        .get(..2)
+        .filter(|l| l.eq_ignore_ascii_case(laufwerk))
+        .and(pfad.get(2..))?;
+    (rest.starts_with('\\') && rest.len() > 1 && !rest.contains('/'))
+        .then(|| rest.replace('\\', "/"))
+}
+
+/// The identifier of the person in the start file (`betrachter.person` and the key in `anfang.personen`): `sid-` and the whole SID
+/// in lower case, `S-1-5-21-1-2-3-1001` gives `sid-s-1-5-21-1-2-3-1001` (contract `dienst`, DI-L11 point 4; Entscheid des
+/// Orchestrators, 16.12.2026). The longest SID of a person (`S-1-5-21` and four numbers of ten digits) gives 56 characters, below the
+/// 64 of an identifier of contract 2.
+#[must_use]
+pub fn person_kennung(sid: &Sid) -> String {
+    format!("sid-{}", sid.text().to_lowercase())
+}
+
+/// The channel of the local way of the app window: `peerkanal::kanal::fenster_windows` over the text of the SID as the system gives
+/// it (`Sid::text`, upper-case `S`), unchanged (contract `dienst`, DI-L11 point 1; Entscheid des Orchestrators, 16.12.2026).
+#[must_use]
+pub fn kanal(sid: &Sid) -> String {
+    peerkanal::kanal::fenster_windows(&sid.text())
+}
+
+/// The bytes of `kern.json`, the start file of the core service of the person `sid` (contract `dienst`, DI1, DI12, DI-P3 and DI-L11;
+/// package contract, section "Laufordner einer Person", step 6f; values accepted by the service side, Entscheid des Orchestrators,
+/// 16.12.2026). The paths are those of `lauf.json` (the template with its placeholders replaced) in the form of the start file
+/// ([`startdatei_pfad`]):
+///
+/// - `socket`: `<daten>/dienst`, `dienst.sock` (the service makes the folder itself);
+/// - `lokal`: `{"kanal": <kanal>}` ([`kanal`]);
+/// - `betrachter` and `anfang.personen`: [`person_kennung`], room `werkbank`, view `browser`, as under Linux; `deflate` true;
+/// - `lauf`: `programm` `<installation>\bin\werkbank-lauf.exe`, `env` `TERM` and `SystemRoot` (the folder of Windows, section 21g),
+///   `groesse` `[120, 40]`, `einstellungen`, `sitzungen`, `laufzeit`, `gespraeche` as in `lauf.json`, `ziellisten`
+///   `<zustand>/sitzungen`, `protokoll` the log folder of the person. No `bestand` (the service refuses it under Windows) and no
+///   `marker_*` (no trial run under Windows).
+///
+/// # Errors
+/// [`Ende::VorlageForm`] when the template lacks one of the texts; [`Ende::OrtFremd`] for a path on another drive than Windows;
+/// [`Ende::ProfilLang`] when a socket of a session would pass [`SOCKET_PFAD_MAX`] bytes ([`sitzung_socket_laenge`] with
+/// [`NUMMER_MAX`]). That check also holds `dienst.sock` to the limit, because every socket of a session is longer than it. A name
+/// outside ASCII counts in UTF-8 bytes. So no file is written that the service refuses. With the profile `C:\Users\<name>` the
+/// longest name has 37 bytes. alt: the longest name had 44 bytes (only `dienst.sock`), and a longer one gave `wb.ort_fremd`;
+/// before: also `<kanal>.sock` over the limit.
+pub fn kern_json(vorlage: &LaufVorlage, sid: &Sid, w: &Werte) -> Result<Vec<u8>, Ende> {
+    let form = |p: &str| startdatei_pfad(p, &w.windows).ok_or(Ende::OrtFremd);
+    let text = |k: &str| {
+        vorlage
+            .felder
+            .get(k)
+            .and_then(Value::as_str)
+            .ok_or(Ende::VorlageForm)
+    };
+    let ordner = format!("{}/dienst", form(&w.daten)?);
+    let kanal = kanal(sid);
+    // the sockets of a session are longer than `<ordner>/dienst.sock`, so one check holds both (contract `paket`: a name over
+    // 37 bytes ends with `wb.profil_lang`)
+    if sitzung_socket_laenge(&ordner, NUMMER_MAX) > SOCKET_PFAD_MAX {
+        return Err(Ende::ProfilLang);
+    }
+    let person = person_kennung(sid);
+    let lauf = serde_json::json!({
+        "programm": form(&format!("{}\\bin\\werkbank-lauf.exe", w.installation))?,
+        "env": {"TERM": "xterm-256color", "SystemRoot": w.windows},
+        "groesse": [120, 40],
+        "einstellungen": form(text("einstellungen")?)?,
+        "sitzungen": form(text("sitzungen")?)?,
+        "ziellisten": format!("{}/sitzungen", form(text("zustand")?)?),
+        "laufzeit": form(text("laufzeit")?)?,
+        "gespraeche": form(text("gespraeche")?)?,
+        "protokoll": form(&w.protokoll)?,
+    });
+    let kern = serde_json::json!({
+        "socket": {"ordner": ordner, "name": "dienst.sock"},
+        "betrachter": {"person": person, "raum": "werkbank", "ansicht": "browser"},
+        "deflate": true,
+        "lokal": {"kanal": kanal},
+        "lauf": lauf,
+        "anfang": {"personen": {person.as_str(): {"art": "mensch", "rolle": "nutzer"}}, "sitzungen": []},
+    });
+    let mut bytes = serde_json::to_vec_pretty(&kern).map_err(|_| Ende::VorlageForm)?;
+    bytes.push(b'\n');
     Ok(bytes)
 }
 

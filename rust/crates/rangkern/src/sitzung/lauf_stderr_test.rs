@@ -32,6 +32,7 @@ fn sitzung_ohne_protokoll(ordner: &Path) -> Sitzung {
             euid: mac::eigene_euid(),
             messen: messen_fremd,
         },
+        dienst: None,
     }
 }
 

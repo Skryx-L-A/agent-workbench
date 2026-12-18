@@ -1,0 +1,36 @@
+{
+ "beschreibung": "der Client ruft zwischen accept und Hallo exec auf",
+ "art": "aussentest",
+ "ort": [
+  "mac"
+ ],
+ "konten": {
+  "uid_person": 1000000101,
+  "gid_person": 1000000201,
+  "ordner": "/k-beispiel/lauf/pk"
+ },
+ "server": {
+  "name": "k-beispiel",
+  "erlaubt": [
+   {
+    "uid": 1000000101
+   }
+  ],
+  "instanzen": 4,
+  "unix": {
+   "ordner": "/k-beispiel/lauf/pk",
+   "modus": "0600"
+  }
+ },
+ "client": null,
+ "aufbau": [
+  "Ordner 0700",
+  "Client sendet das Hallo erst auf Zeichen des Läufers"
+ ],
+ "handlung": [
+  "Client verbindet",
+  "Server nimmt an (Messung beim accept)",
+  "Client ruft exec auf ein anderes Programm auf, der Socket bleibt offen",
+  "das neue Programm sendet das Hallo"
+ ]
+}

@@ -105,6 +105,10 @@ mod windows {
                 .is_ok()
         }
 
+        fn objekte_entziehen(&self, sid: &str, arbeitsordner: &str) -> bool {
+            lauf::sys::windows::git::objekte_zuruecknehmen(sid, Path::new(arbeitsordner))
+        }
+
         fn speicher_entfernen(&self, sid: &str) -> bool {
             winsys::Sid::aus_text(sid)
                 .and_then(|s| winsys::zertifikatspeicher_entfernen(&s))

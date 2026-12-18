@@ -1,0 +1,29 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply",
+    "<vault>",
+    "--vorgabe",
+    "<vorgabe>",
+    "--klassen",
+    "<klassen>",
+    "--regeln",
+    "<regeln>",
+    "--stand",
+    "<stand>",
+    "--journal",
+    "<journal>"
+   ],
+   "exit": 3,
+   "vorher": "leserecht-entziehen",
+   "zustand": {
+    "journal": "fehlt",
+    "regeln": "fehlt",
+    "stand": "fehlt",
+    "vault": "wie-vorher"
+   }
+  }
+ ]
+}

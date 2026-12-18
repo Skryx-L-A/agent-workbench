@@ -28,17 +28,37 @@ path = "src/bin/weiter.rs"
 name = "werkbank-einschluss"
 path = "src/bin/werkbank_einschluss.rs"
 
+# The tool cell (contract 1, "Werkzeug-Zelle"): bound read-only over the shells inside the enclosure, it forbids the
+# packages of the harnesses by Landlock and becomes the real shell (see `src/zelle.rs`). Part of the delivery, static,
+# installed as `/usr/lib/werkbank/werkbank-zelle`.
+[[bin]]
+name = "werkbank-zelle"
+path = "src/bin/zelle.rs"
+
 [features]
 attrappe = []
+# The test build of the tool cell: the exception for the stand-in harnesses of the test world that are shell scripts
+# (`zelle::anwenden_mit`). The delivery build refuses it (`spec/paket/referenz.py`, `MERKMALE_VERBOTEN`).
+pruefbau = []
 
-# The argument list is plain text and the checks use `std` only (`unsafe` is forbidden in this workspace). The one
-# dependency is a crate of the workspace without a dependency of its own: einstellungen, whose strict JSON reader
-# `konfig_windows` uses for the enclosure file (the own reader of this crate knows no `true`, no `false` and no sign,
-# so a wrong type would show as a syntax error: stages 2 and 5 of the contract would blur).
+# The argument list is plain text, and the checks of the Linux and Windows parts use `std` only (`unsafe` is forbidden in
+# this workspace); the macOS profile (`src/seatbelt.rs`) adds the three entries below the first two. einstellungen (workspace
+# crate without a dependency of its own): its strict JSON reader `konfig_windows` uses for the enclosure file (the own reader
+# of this crate knows no `true`, no `false` and no sign, so a wrong type would show as a syntax error: stages 2 and 5 of the
+# contract would blur).
 # winpfad (path, workspace crate without a dependency): the rule for a Windows path (stage 8), in its one place.
+# unicode-normalization 0.1.26 and caseless 0.2.2 (MIT OR Apache-2.0): NFD and Unicode full case folding for the barrier
+# comparison of the macOS contract, version 2, section 3.4 (`src/seatbelt/pfad.rs`). Both are in Cargo.lock already
+# (notiz-kern, exporttor); caseless depends on unicode-normalization only, so no new crate enters the graph. Plain
+# dependencies on every platform, so the pure core runs against the cases under Linux too.
+# formate (path, workspace crate): its tested SHA-256 (`formate::kette::sha256_hex`, vectors of FIPS 180-4) names the folder
+# of the search socket (contract version 2, section 3.2). It brings serde_json, which is in the graph already; no new crate.
 [dependencies]
 einstellungen = { path = "../einstellungen" }
 winpfad = { path = "../winpfad" }
+unicode-normalization = { version = "=0.1.26", default-features = false, features = ["std"] }
+caseless = "=0.2.2"
+formate = { path = "../formate" }
 
 [dev-dependencies]
 # portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
@@ -50,8 +70,15 @@ workspace = true
 # rustix 1.1.6 (Linux only, already in the workspace through lauf, stelle and peerkanal; no new package): the data files of
 # the installation go to `bwrap` on a descriptor without close-on-exec (`memfd_create`, `fcntl_dupfd_cloexec`, `fcntl_setfd`,
 # `open` with `O_NOFOLLOW`, `fstat`; see `src/daten.rs`). Its API is safe; the crate stays free of `unsafe`.
+# The feature `pty` (no new package; it needs `fs`) serves the stand-in harness: `posix_openpt` and `ptsname`, the fourth way
+# to make a terminal in the enclosure (`src/attrappe/terminal.rs`, requirement A17). It is on in every build, since the unit
+# tests of the stand-in run without the feature `attrappe`; the delivery code does not call it.
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs", "pty"] }
+# landlock 0.4.8 (Linux only, MIT OR Apache-2.0; decision E1 of the orchestrator, 10.12.2026): the domain of the tool cell
+# (`src/zelle/linux.rs`). Its dependencies enumflags2, libc and thiserror 2 are already in the workspace. The crate holds
+# the `unsafe` of the three system calls; this crate stays free of it.
+landlock = { version = "=0.4.8", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }

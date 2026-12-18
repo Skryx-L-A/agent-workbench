@@ -1,0 +1,31 @@
+[package]
+name = "uebergang"
+version = "0.1.0"
+description = "Transition of a schema 4 vault: folder classes, class stamps, check and way back (contract rust/spec/uebergang)."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "uebergang"
+path = "src/main.rs"
+
+# notiz-kern (path): the corpus walk and the frontmatter reader; the transition reads notes only through it.
+# datentor (path): the checked settings view (classes, default class, customers) of contract 3.
+# formate (path): RFC 8785 (`kette::kanonisch`) and `kette::sha256_hex`; no second hash or canonical form.
+# serde_json: the JSON files and the one output line; already in the graph.
+# serde (no derive): the reader of `src/json.rs` refuses a duplicate key in any object with a visitor of its own, as the reader
+# of `datentor` does; already in the graph.
+# No new package from crates.io: Cargo.lock gains only the entry of this crate.
+[dependencies]
+datentor = { path = "../datentor" }
+formate = { path = "../formate" }
+notiz-kern = { path = "../notiz-kern" }
+serde = "1"
+serde_json = "1"
+
+[lints]
+workspace = true

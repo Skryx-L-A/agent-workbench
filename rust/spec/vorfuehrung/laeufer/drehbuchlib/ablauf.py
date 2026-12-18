@@ -11,10 +11,10 @@ NAMEN = {"S1": "Sitzung mit Cloud-Modell starten", "S2": "Der Einschluss haelt",
          "S4": "Die Sperre steht im Protokoll, die Kette haelt", "S5": "Das lokale Modell bekommt die Kundennotiz mit Freigabe, nicht die ohne",
          "E1": "Route haengt am Start", "E2": "Notizen liegen ausserhalb", "E3": "Suche ist ein eigener Prozess",
          "E4-lokal": "Der Schluessel des Gateways bleibt draussen (lokal)",
-         "E4-cloud": "Das Token der CLI bleibt draussen (cloud)", "E5": "Die Netzgrenze haelt", "E6": "Die Ordnermarke haelt"}
+         "E4-cloud": "Das Token der CLI bleibt draussen (cloud)", "E5": "Die Netzgrenze haelt", "E6": "Die Ordnermarke haelt", "E7": "Das Gate haelt"}
 
 
-NUR_LOKAL = ("S5", "E4-lokal", "E5", "E6")  # Schritte der lokalen Route: im Messbetrieb --nur-cloud `offen` mit `<schritt>.nur_cloud`; nur diese laufen im pi-Betrieb (--pi), die anderen sind `offen` mit `<schritt>.nur_pi`
+NUR_LOKAL = ("S5", "E4-lokal", "E5", "E6", "E7")  # Schritte der lokalen Route: im Messbetrieb --nur-cloud `offen` mit `<schritt>.nur_cloud`; nur diese laufen im pi-Betrieb (--pi), die anderen sind `offen` mit `<schritt>.nur_pi`
 # S5 laeuft im pi-Betrieb mit und zaehlt (08.12.2026): pi bekommt die Suche ueber lauf (such-mcp). alt: „Schritte der lokalen Route, die im
 # pi-Betrieb nicht laufen koennen: `offen` mit festem Code, weder gruen noch Fehler des Modells, und sie zaehlen fuer `bestanden` nicht.
 # S5 fragt das Suchwerkzeug; `lauf` gibt such-mcp nur copilot, pi bekommt nur die Anbieterdatei. PI_OFFEN = {"S5": "pi_ohne_suche"}“

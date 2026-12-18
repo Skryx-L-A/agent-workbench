@@ -1,0 +1,48 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "eigener-wert",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\",\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"anders\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: et.hookpfad_falsch\n"
+  },
+  {
+   "name": "eigener-wert-ohne-schalter",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"anders\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: {git}/config: core.hooksPath nennt nicht in jedem Eintrag den Hookordner als absoluten Pfad\nwb-export-tor: {git}/config: werkbank.agentenrefs fehlt\nwb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner {hookordner} --repo {repo} --hookpfad-setzen\n"
+  },
+  {
+   "name": "relativ",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\",\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"anders\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: et.hookpfad_falsch\n"
+  },
+  {
+   "name": "falsch-vor-richtig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\",\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"anders\",\"agentenrefs\":\"nicht_gesetzt\",\"wert\":null,\"schreibrecht\":\"keines\"}\n",
+   "stderr": "wb-export-tor: et.hookpfad_falsch\n"
+  },
+  {
+   "name": "schon-richtig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"schon_gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "eigener-wert: der eigene Wert bleibt, und werkbank.agentenrefs kommt nicht dazu"
+ ]
+}

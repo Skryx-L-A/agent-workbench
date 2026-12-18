@@ -1,0 +1,25 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply",
+    "<vault>",
+    "--vorgabe",
+    "<vorgabe>",
+    "--klassen",
+    "<klassen>",
+    "--regeln",
+    "<regeln>",
+    "--stand",
+    "<stand>",
+    "--journal",
+    "<vault>/j"
+   ],
+   "exit": 2,
+   "zustand": {
+    "vault": "wie-vorher"
+   }
+  }
+ ]
+}

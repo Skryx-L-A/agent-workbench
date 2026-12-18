@@ -1,0 +1,52 @@
+{
+ "beschreibung": "Ohne vorgabe der Klassendatei gilt die Vorgabestufe, hier die höchste Klasse.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "f1/a.md",
+   "sha256": "e51256e91b333f74b01f950aa4be017477cf4529889b1f416bd40e5a08f64757"
+  },
+  {
+   "kopf": null,
+   "rel": "frei/b.md",
+   "sha256": "c7148d5e25845928f85d4ce33dde69e1a3dae01b349209e1794c6b201434d3cd"
+  }
+ ],
+ "form": "rechnen",
+ "ist": null,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "f1": {
+    "klasse": "intern"
+   }
+  }
+ },
+ "regel": [
+  "U7"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

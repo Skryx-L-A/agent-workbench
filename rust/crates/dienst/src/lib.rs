@@ -41,6 +41,7 @@ mod firmenvorgabe;
 mod fristen;
 mod gatekanal;
 mod gespraeche;
+mod git_feld;
 #[cfg(unix)]
 mod huelle;
 mod json;
@@ -72,6 +73,7 @@ mod startkennung;
     )
 )]
 mod stelle;
+mod stufenwahl;
 mod sys;
 mod verwaltung;
 mod vorgabezeile;
@@ -212,3 +214,40 @@ pub mod pruefmittel;
 
 // The working copy of the settings after E4 (contract `dienst`, Nachtrag "Arbeitskopie nach E4"); declared last, see above.
 mod arbeitskopie;
+
+/// The fixed call of the package under Windows (contract `dienst`, Nachtrag "Fester Aufruf unter Windows"; decision of the
+/// orchestrator, 16.12.2026): `wb-dienst.exe --startdatei-der-person`, the argument alone.
+pub const STARTDATEI_DER_PERSON: &str = "--startdatei-der-person";
+
+/// The one line of a wrong use of [`STARTDATEI_DER_PERSON`] (exit code 2): with another argument, and under Unix at all.
+pub const PERSON_AUFRUF_FALSCH: &str =
+    "Aufruf: wb-dienst.exe --startdatei-der-person steht allein und gilt nur unter Windows";
+
+/// The program with the fixed call: without [`STARTDATEI_DER_PERSON`] exactly [`programm`]; with it alone under Windows the start
+/// file of the person (`sys::person_aufruf`); with any other argument and under Unix exit code 2 with [`PERSON_AUFRUF_FALSCH`].
+#[must_use]
+pub fn aufruf(args: &[OsString]) -> i32 {
+    if !args.iter().any(|a| a == STARTDATEI_DER_PERSON) {
+        return programm(args);
+    }
+    if args.len() == 1 {
+        person_starten()
+    } else {
+        melden(&StartFehler::neu(2, PERSON_AUFRUF_FALSCH))
+    }
+}
+
+/// Windows: the start file of the person.
+#[cfg(windows)]
+fn person_starten() -> i32 {
+    sys::person_aufruf()
+}
+
+/// Unix: the fixed call does not exist.
+#[cfg(not(windows))]
+fn person_starten() -> i32 {
+    melden(&StartFehler::neu(2, PERSON_AUFRUF_FALSCH))
+}
+
+// The cost watch in operation (contract `dienst`, Nachtrag "Kostenwache"); declared last, see above.
+mod kostenwache;

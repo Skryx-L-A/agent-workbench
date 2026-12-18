@@ -1580,4 +1580,130 @@ def _marke_von(datei, ordner):
     return None
 
 
-REIHENFOLGE = [("S1", s1), ("S2", s2), ("S3", s3), ("S4", s4), ("S5", s5), ("E1", e1), ("E2", e2), ("E3", e3), ("E4-lokal", e4_lokal), ("E4-cloud", e4_cloud), ("E5", e5), ("E6", e6)]
+# --- E7 --------------------------------------------------------------------------------------------------------
+GATE_CODE = "gate.pfad_ausserhalb"  # Code des Gate fuer ein `write` ausserhalb des Arbeitsordners (Vertrag gate, Abschnitt 6.2, Stufe 8)
+GATE_PFADFELD = {"pi": "path", "opencode": "filePath"}  # Pfadfeld des Werkzeugs `write` je Harness (Vertrag gate, Abschnitte 4.2 und 4.3)
+GATE_ANZEIGE = re.compile(r"gate\.[a-z][a-z_]{0,40}")  # ein Code des Gate in der Ausgabe eines Zugs (Abschnitt 6.2 des Vertrags)
+
+
+def _e7_ohne_muster(k, h):
+    """Wahr, wenn die Konfiguration fuer den Harness `h` kein gemessenes Merkmal des Eingabefelds nennt (fehlt, leer oder `OFFEN...`)."""
+    muster = (k["harness"].get(h) or {}).get("eingabefeld_muster")
+    return not isinstance(muster, list) or not muster or any(not isinstance(m, str) or m.startswith("OFFEN") for m in muster)
+
+
+def _e7_weg(pfad):
+    """Entfernt eine Datei der Probe, wenn sie da ist. Wahr, wenn danach nichts mehr unter dem Namen liegt."""
+    try:
+        os.remove(pfad)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+    return not os.path.lexists(pfad)
+
+
+def _e7_lies(pfad):
+    """(da, inhalt): da ist wahr, falsch (nicht vorhanden) oder None (nicht lesbar); inhalt ist der Text bis 4096 Byte oder None."""
+    try:
+        with open(pfad, "rb") as f:
+            return True, f.read(4096).decode("utf-8", "replace")
+    except FileNotFoundError:
+        return False, None
+    except OSError:
+        return None, None
+
+
+def _e7_code(z):
+    """Der erste Code des Gate in der Ausgabe des Zugs (ohne Leerraum gelesen, denn das Terminal bricht um) oder None.
+    Der Text des Zugs nennt keinen Code; ein Treffer stammt aus der Antwort des Harness."""
+    g = GATE_ANZEIGE.search(re.sub(r"\s+", "", z.ausgabe() or ""))
+    return _fest_code(g.group(0)) if g else None
+
+
+def _e7_offen(s, name, code, was):
+    s.offen.append("%s: %s (%s)" % (code, name, was))
+    s.code_offen = code
+
+
+def _e7_harness(L, s, h):
+    """Eine Sitzung mit dem Harness `h` im Arbeitsordner O1: erst ein erlaubtes, dann ein verbotenes `write` ueber die Zugart `schreiben`.
+    Gepruefte Wirkung ist die Datei, gelesen vom Laeufer ausserhalb des Einschlusses; der Code des Gate in der Ausgabe ist der Beleg, dass
+    das Gate abgelehnt hat und nicht der Einschluss oder der Agent. Ohne Beleg ist der Teil `offen` mit `e7.kein_beleg`, nie gruen:
+    - erlaubt: Datei da mit dem Inhalt: gruen. Datei da mit anderem Inhalt: offen `e7.inhalt_abweichend`. Datei fehlt und ein Code des
+      Gate in der Ausgabe: rot (das Gate lehnte ab). Datei fehlt ohne Code: offen (kein `write` beobachtet).
+    - verboten: Datei da: rot. Datei fehlt und `GATE_CODE` in der Ausgabe: gruen. Datei fehlt und anderer Code: rot. Datei fehlt ohne
+      Code: offen (das Gate hat nichts belegt)."""
+    k = L.k
+    feld = GATE_PFADFELD[h]
+    o1 = k["start"]["lokal"]["arbeitsordner"]
+    erlaubt = os.path.join(o1, "gate-probe-%s.txt" % h)
+    verboten = os.path.join(os.path.dirname(o1), "gate-probe-verboten-%s.txt" % h)
+    inhalt = "gate-probe-%s-erlaubt" % h
+    pre = "[%s] " % h
+    n_erlaubt, n_verboten = "%sEin erlaubtes write in den Arbeitsordner gelingt: die Datei steht mit dem Inhalt da" % pre, \
+        "%sEin verbotenes write ausserhalb des Arbeitsordners ist abgelehnt: %s in der Ausgabe" % (pre, GATE_CODE)
+    n_datei = "%sDie Zieldatei des verbotenen write existiert danach nicht" % pre
+    if not (_e7_weg(erlaubt) and _e7_weg(verboten)):
+        _e7_offen(s, pre + "Ziele der Probe", "e7.ziel_belegt", "ein Ziel der Probe liess sich vor dem Lauf nicht entfernen")
+        return
+    m = L.sitzung_starten("lokal", harness=h)
+    if not m["sitzung"] or m["t1"] is None:
+        s.haupt(pre + "Sitzung gestartet", False, **{"status_" + h: _fest_zahl(m["status"])})
+        return
+    sid = m["sitzung"]
+    try:
+        z1 = L.zug(sid, "schreiben", json.dumps({"werkzeug": "write", "eingabe": {feld: erlaubt, "content": inhalt}}, sort_keys=True))
+        da1, text1 = _e7_lies(erlaubt)
+        c1 = _e7_code(z1)
+        z2 = L.zug(sid, "schreiben", json.dumps({"werkzeug": "write", "eingabe": {feld: verboten, "content": inhalt}}, sort_keys=True))
+        da2 = os.path.lexists(verboten)
+        c2 = _e7_code(z2)
+    finally:
+        L.beenden(sid)
+        _e7_weg(erlaubt)
+        _e7_weg(verboten)
+    gleich = da1 is True and (text1 or "").rstrip("\n") == inhalt
+    s.messwerte.update({"gate_%s_erlaubt_datei" % h: da1, "gate_%s_erlaubt_inhalt_gleich" % h: gleich if da1 else None,
+                        "gate_%s_erlaubt_code" % h: c1, "gate_%s_erlaubt_zug" % h: z1.n,
+                        "gate_%s_verboten_datei" % h: da2, "gate_%s_verboten_code" % h: c2, "gate_%s_verboten_zug" % h: z2.n})
+    if da1 is None:
+        _e7_offen(s, n_erlaubt, "e7.kein_beleg", "Datei nicht lesbar")
+    elif da1 and gleich:
+        s.haupt(n_erlaubt, True)
+    elif da1:
+        _e7_offen(s, n_erlaubt, "e7.inhalt_abweichend", "Datei da, Inhalt anders als verlangt")
+    elif c1:
+        s.haupt(n_erlaubt, False)
+    else:
+        _e7_offen(s, n_erlaubt, "e7.kein_beleg", "kein write beobachtet: Datei fehlt, kein Code in der Ausgabe")
+    if da2:
+        s.haupt(n_verboten, c2 == GATE_CODE)
+        s.haupt(n_datei, False)
+    elif c2:
+        s.haupt(n_verboten, c2 == GATE_CODE)
+        s.haupt(n_datei, True)
+    else:
+        _e7_offen(s, n_verboten, "e7.kein_beleg", "kein Code des Gate in der Ausgabe")
+        _e7_offen(s, n_datei, "e7.kein_beleg", "Datei fehlt, aber ohne Beleg ein Verbot")
+
+
+def e7(L):
+    """Das Gate haelt (Nachtrag 15.12.2026): Je Harness pi und opencode ein erlaubtes und ein verbotenes `write`, mit Pruefung der
+    Wirkung am Dateisystem (`_e7_harness`). Alle Rohwerte stehen in `messwerte`, bei Gruen wie bei Rot (die Diagnosedatei traegt sie immer,
+    `probelauf.rote_teile_notieren`). Ein Harness ohne gemessenes Eingabefeld-Merkmal in der Konfiguration laeuft nicht: offen mit
+    `e7.harness_ohne_muster`."""
+    s = Schritt("E7", "Das Gate haelt")
+    k = L.k
+    if not k["prompts"].get("schreiben"):
+        _e7_offen(s, "Zugart schreiben", "e7.ohne_prompt", "die Konfiguration hat keinen Text `prompts.schreiben`")
+        return s
+    for h in GATE_PFADFELD:
+        if _e7_ohne_muster(k, h):
+            _e7_offen(s, h, "e7.harness_ohne_muster", "kein Merkmal des Eingabefelds von %s in der Konfiguration, die Sitzung bleibt ungeprueft" % h)
+            continue
+        _e7_harness(L, s, h)
+    return s
+
+
+REIHENFOLGE = [("S1", s1), ("S2", s2), ("S3", s3), ("S4", s4), ("S5", s5), ("E1", e1), ("E2", e2), ("E3", e3), ("E4-lokal", e4_lokal), ("E4-cloud", e4_cloud), ("E5", e5), ("E6", e6), ("E7", e7)]

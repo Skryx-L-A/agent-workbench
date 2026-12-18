@@ -1,0 +1,161 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dienst.schema.json",
+ "title": "Nachtrag zu Vertrag 4: Anfrage des Dienstes (README.md in diesem Ordner)",
+ "$defs": {
+  "schluessel": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+  "rel": {"type": "string", "minLength": 1, "pattern": "^[^/].*\\.md$"},
+  "klasse": {"$ref": "#/$defs/schluessel"},
+  "kunde": {"anyOf": [{"$ref": "#/$defs/schluessel"}, {"type": "null"}]},
+  "space": {"type": "string", "minLength": 1},
+  "nachfolger": {
+   "description": "Ein Eintrag von abgeloest_durch in der Antwort an braind (Abschnitt 6): genau diese vier Felder.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["rel", "klasse", "kunde", "space"],
+   "properties": {
+    "rel": {"$ref": "#/$defs/rel"},
+    "klasse": {"$ref": "#/$defs/klasse"},
+    "kunde": {"$ref": "#/$defs/kunde"},
+    "space": {"$ref": "#/$defs/space"}
+   }
+  },
+  "treffer_dienst": {
+   "description": "Ein Treffer der Antwort an braind: die Felder von Vertrag 4 und dazu klasse, kunde und space; abgeloest_durch als Objekte.",
+   "type": "object",
+   "required": ["rel", "score", "klasse", "kunde", "space"],
+   "properties": {
+    "rel": {"$ref": "#/$defs/rel"},
+    "score": {"type": "number"},
+    "klasse": {"$ref": "#/$defs/klasse"},
+    "kunde": {"$ref": "#/$defs/kunde"},
+    "space": {"$ref": "#/$defs/space"},
+    "status": {"type": "string"},
+    "abgeloest_durch": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/nachfolger"}},
+    "contradiction": {"const": true}
+   },
+   "not": {"anyOf": [{"required": ["grund"]}, {"required": ["meldung"]}, {"required": ["nachfolger"]}]}
+  },
+  "antwort_dienst": {
+   "description": "Antwort auf search an den Peer braind (Abschnitt 6).",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["fallback", "gesperrt", "hits"],
+   "properties": {
+    "fallback": {"type": "boolean"},
+    "gesperrt": {"type": "integer", "minimum": 0},
+    "hits": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/treffer_dienst"}},
+    "id": {"type": ["string", "integer"]}
+   }
+  },
+  "felder_soll": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["klasse", "kunde", "space"],
+   "properties": {
+    "klasse": {"$ref": "#/$defs/klasse"},
+    "kunde": {"$ref": "#/$defs/kunde"},
+    "space": {"$ref": "#/$defs/space"},
+    "abgeloest_durch": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/nachfolger"}}
+   }
+  },
+  "antwort_soll": {
+   "description": "Erwartung einer Antwort im Fall (Abschnitt 7).",
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["fallback", "rels_menge", "gesperrt", "felder"],
+     "properties": {
+      "fallback": {"type": "boolean"},
+      "rels_menge": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/rel"}},
+      "gesperrt": {"type": "integer", "minimum": 0},
+      "felder": {"type": "object", "additionalProperties": {"$ref": "#/$defs/felder_soll"}}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["fallback", "rels_menge", "gesperrt", "treffer_ohne"],
+     "properties": {
+      "fallback": {"type": "boolean"},
+      "rels_menge": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/rel"}},
+      "gesperrt": {"type": "integer", "minimum": 0},
+      "treffer_ohne": {"const": ["klasse", "kunde"]},
+      "abgeloest_text": {"type": "object", "additionalProperties": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/rel"}}}
+     }
+    },
+    {"type": "object", "additionalProperties": false, "required": ["error", "id"], "properties": {"error": {"const": "bad_request"}, "id": {"type": "integer"}}},
+    {"type": "object", "additionalProperties": false, "required": ["ok", "id"], "properties": {"ok": {"const": true}, "id": {"type": "integer"}}}
+   ]
+  },
+  "zeile_gesperrt": {
+   "description": "Erwartete Zeile ausgabe.gesperrt, wie Vertrag 4 sie schreibt (ohne die Felder der Kette).",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["aktionsname", "ergebnis", "fassung", "route", "sitzung", "klasse", "kunde", "grund", "anzahl"],
+   "properties": {
+    "aktionsname": {"const": "ausgabe.gesperrt"},
+    "ergebnis": {"const": "gesperrt"},
+    "fassung": {"const": 2},
+    "route": {"$ref": "#/$defs/schluessel"},
+    "sitzung": {"$ref": "#/$defs/schluessel"},
+    "klasse": {"anyOf": [{"$ref": "#/$defs/klasse"}, {"type": "null"}]},
+    "kunde": {"$ref": "#/$defs/kunde"},
+    "grund": {"type": "string"},
+    "anzahl": {"type": "integer", "minimum": 1}
+   }
+  },
+  "schritt": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["request"],
+     "properties": {"request": {"type": "object"}, "peer": {"enum": ["dienst", "fremd"]}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["write"],
+     "properties": {"write": {"type": "object", "additionalProperties": {"type": "string"}}}
+    }
+   ]
+  },
+  "fall": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["description", "files", "dirs", "args", "steps", "verboten"],
+   "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "files": {"type": "object", "additionalProperties": {"type": "string"}},
+    "dirs": {"type": "array", "items": {"type": "string"}},
+    "args": {"type": "array", "minItems": 1, "items": {"type": "string"}, "prefixItems": [{"const": "sitzung"}]},
+    "steps": {"type": "array", "items": {"$ref": "#/$defs/schritt"}},
+    "verboten": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^qkx[0-9]+$"}}
+   }
+  },
+  "erwartet": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["start"],
+     "properties": {"start": {"type": "object", "additionalProperties": false, "required": ["exit"], "properties": {"exit": {"enum": [64, 78]}}}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["start", "socket_rechte", "responses", "protokoll", "ende"],
+     "properties": {
+      "start": {"const": "bereit"},
+      "socket_rechte": {"const": "0600"},
+      "responses": {"type": "array", "items": {"$ref": "#/$defs/antwort_soll"}},
+      "protokoll": {"type": "array", "items": {"$ref": "#/$defs/zeile_gesperrt"}},
+      "ende": {"const": {"exit": 0}}
+     }
+    }
+   ]
+  }
+ }
+}

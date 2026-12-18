@@ -1,0 +1,7 @@
+{
+ "fassung": 2,
+ "erwartet": "der Socket des Vorbelegers ist gelöscht; der Test wird rot",
+ "messwerte": [
+  "Inode des Vorbelegers"
+ ]
+}

@@ -2,6 +2,7 @@
  "rc": 0,
  "strom": "stdout",
  "zeilen": [
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.ok: Alle 6 Pruefungen bestanden."
  ]
 }

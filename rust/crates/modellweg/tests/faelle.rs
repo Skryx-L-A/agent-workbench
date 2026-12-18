@@ -431,7 +431,7 @@ fn antworten_cases() {
             schluessel,
             Box::new(skript),
         );
-        let roh = anfrage(&d, &gemeinsam::post(&gemeinsam::koerper("Hallo"), ""));
+        let roh = anfrage(&d, &gemeinsam::post(&koerper_mit_werkzeugen(), ""));
         let e = &fall["erwartet"];
         let h = &e["an_harness"];
         let a = Antwort::lies(&roh);
@@ -950,7 +950,7 @@ fn kosten_zeilen_cases() {
 fn kosten_ketten_library() {
     let f = fall_datei("kosten.json");
     let ketten = f["ketten"].as_array().expect("chains");
-    assert_eq!(ketten.len(), 6);
+    assert_eq!(ketten.len(), 9);
     for kette in ketten {
         let name = text(&kette["name"]);
         let w = Wegwerf::neu("kk");
@@ -999,6 +999,16 @@ fn ziel_antwort(a: &Value) -> Vec<u8> {
         _ => "{}".to_owned(),
     };
     format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n\r\n{koerper}").into_bytes()
+}
+
+/// A request body with a non-empty list `tools` (section 8a, item 4); only the feature counts, not the content.
+fn koerper_mit_werkzeugen() -> String {
+    let ohne = gemeinsam::koerper("Hallo");
+    let ende = ohne.rfind('}').expect("object");
+    format!(
+        r#"{},"tools":[{{"type":"function","function":{{"name":"f"}}}}]}}"#,
+        &ohne[..ende]
+    )
 }
 
 /// The chains of `kosten.json` through the service (section 8a, items 1 and 4): one service per session with the cost
@@ -1081,6 +1091,8 @@ fn kosten_ketten_dienst() {
                 .1;
             let roh = if a["ergebnis"] == "abgelehnt" {
                 b"GET /v1/models HTTP/1.1\r\nHost: x\r\n\r\n".to_vec()
+            } else if a["mit_werkzeugen"].as_bool().expect("mit_werkzeugen") {
+                gemeinsam::post(&koerper_mit_werkzeugen(), "")
             } else {
                 gemeinsam::post(&gemeinsam::koerper("Hallo"), "")
             };
@@ -1119,8 +1131,8 @@ fn kosten_ohne_preis_bleiben_null_und_der_schalter_aus_schreibt_keine_kosten() {
             "status": 200, "token_ein": 100_000, "token_aus": 0
         }))])),
     );
-    let _ = anfrage(&d, &gemeinsam::post(&gemeinsam::koerper("Hallo"), ""));
-    let _ = anfrage(&d, &gemeinsam::post(&gemeinsam::koerper("Hallo"), ""));
+    let _ = anfrage(&d, &gemeinsam::post(&koerper_mit_werkzeugen(), ""));
+    let _ = anfrage(&d, &gemeinsam::post(&koerper_mit_werkzeugen(), ""));
     let z = zeilen(&w.protokoll());
     assert_eq!(z.len(), 2);
     for (i, zeile) in z.iter().enumerate() {
@@ -1131,5 +1143,54 @@ fn kosten_ohne_preis_bleiben_null_und_der_schalter_aus_schreibt_keine_kosten() {
         );
         assert!(zeile["projekt"].is_null());
         assert_eq!(zeile["startlast"], i == 0, "{i}");
+    }
+}
+
+/// The start load needs a request with a non-empty list `tools` (section 8a, item 4): a request without `tools`, with an
+/// empty list or with a `tools` that is no list never carries it, and the next request with tools does; the rule is
+/// the same for a request without tokens in the answer.
+#[test]
+fn die_startlast_verlangt_werkzeuge_in_der_anfrage() {
+    let w = Wegwerf::neu("kw");
+    let antwort = || {
+        ziel_antwort(&serde_json::json!({
+            "status": 200, "token_ein": 617, "token_aus": 5
+        }))
+    };
+    let d = dienst(
+        &w,
+        "https://modelle.firma.beispiel.invalid/v1",
+        gemeinsam::MODELL,
+        "mw-testschluessel-1",
+        Box::new(Skript::antwortet(vec![
+            antwort(),
+            antwort(),
+            antwort(),
+            antwort(),
+            antwort(),
+        ])),
+    );
+    let ohne = gemeinsam::koerper("Hallo");
+    let ende = ohne.rfind('}').expect("object");
+    let leer = format!(r#"{},"tools":[]}}"#, &ohne[..ende]);
+    let kein_feld = format!(r#"{},"tools":{{"a":1}}}}"#, &ohne[..ende]);
+    for koerper in [
+        ohne.clone(),
+        leer,
+        kein_feld,
+        koerper_mit_werkzeugen(),
+        koerper_mit_werkzeugen(),
+    ] {
+        let _ = anfrage(&d, &gemeinsam::post(&koerper, ""));
+    }
+    let z = zeilen(&w.protokoll());
+    let startlast: Vec<bool> = z
+        .iter()
+        .map(|zeile| zeile["startlast"].as_bool().expect("bool"))
+        .collect();
+    assert_eq!(startlast, [false, false, false, true, false]);
+    // No content of the request is kept: the line has the same 20 fields as before.
+    for zeile in &z {
+        assert_eq!(zeile.as_object().expect("object").len(), 20);
     }
 }

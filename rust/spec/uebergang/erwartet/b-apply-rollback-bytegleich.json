@@ -1,0 +1,30 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0,
+   "zustand": {
+    "regeln": "geaendert",
+    "stand": "geaendert",
+    "vault": "wie-vorher"
+   }
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "vault_gleich": true
+   },
+   "exit": 0,
+   "zustand": {
+    "regeln": "wie-am-start",
+    "stand": "wie-am-start",
+    "vault": "wie-am-start"
+   }
+  }
+ ]
+}

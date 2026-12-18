@@ -1,0 +1,40 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "hookordner-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hook_fehlt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hook_fehlt\"}\n",
+   "stderr": "wb-export-tor: et.hook_fehlt\n"
+  },
+  {
+   "name": "hook-json-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookordner_schreibbar\"}\n",
+   "stderr": "wb-export-tor: et.hookordner_schreibbar\n"
+  },
+  {
+   "name": "hookordner-des-kontos",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookordner_schreibbar\"}\n",
+   "stderr": "wb-export-tor: et.hookordner_schreibbar\n"
+  },
+  {
+   "name": "alles-gut",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "Kein abgelehnter Schritt aendert repo"
+ ]
+}

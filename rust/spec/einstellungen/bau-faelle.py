@@ -42,8 +42,11 @@ VORFUEHRDATEI = {
             {"host": "api.github.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": True,
              "pfade": [{"methode": "GET", "pfad": "/copilot_internal/user"},
                        {"methode": "GET", "pfad": "/copilot/mcp_registry"}]},
+            # GET /meta: erster Abruf der Copilot CLI ab 1.0.117 (gemessen in der Windows-VM, M9, 12.12.2026, und lokal mit
+            # 1.0.117, 15.12.2026); Entscheid des Orchestrators, 15.12.2026. Genau dieser Pfad, nur GET.
             {"host": "api.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": True,
-             "pfade": [{"methode": "GET", "pfad": "/agents/swe/internal/memory/v0/enabled"}]},
+             "pfade": [{"methode": "GET", "pfad": "/agents/swe/internal/memory/v0/enabled"},
+                       {"methode": "GET", "pfad": "/meta"}]},
             # Wert von endpoints.api (gemessen im echten Lauf mit dem Testkonto). Nur genaue Pfade, kein Teilbaum
             # (Entscheid der Leitung, 25.11.2026, Sicherheitsprüfung N1): Ein Pfad, der ein Token ausgibt, steht nie in
             # einer Regel eines gebundenen Ziels (Halter-Vertrag, Abschnitt 4). alt: GET /* und POST /* dazu.
@@ -56,7 +59,9 @@ VORFUEHRDATEI = {
                        {"methode": "POST", "pfad": "/auto"}, {"methode": "POST", "pfad": "/models/session"},
                        {"methode": "POST", "pfad": "/models/session/intent"},
                        {"methode": "POST", "pfad": "/chat/completions"},
-                       {"methode": "POST", "pfad": "/agents/sessions"}]},
+                       {"methode": "POST", "pfad": "/agents/sessions"},
+                       # GET /meta (CLI 1.0.117, Entscheid des Orchestrators, 15.12.2026): erster Abruf der CLI
+                       {"methode": "GET", "pfad": "/meta"}]},
             # Wert von endpoints.telemetry; ohne Schlüssel, nur POST /telemetry. Im echten Lauf NXDOMAIN, die CLI lief
             # weiter; der Eintrag bleibt (Entscheidung).
             {"host": "telemetry.individual.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen",
@@ -100,11 +105,15 @@ VORFUEHRDATEI_MIT_WERKZEUGEN = {**VORFUEHRDATEI, "harness": {"copilot": {"werkze
 # Erststart-Profil (Entscheid der Leitung, 25.11.2026): beim ersten echten Start am Modell-Host nur GET /models und
 # POST /chat/completions, nie auto. Die übrigen fünf gemessenen Pfade der Vorführdatei sind nicht freigeschaltet; ihre Anfragen
 # enden beim Halter mit halter.pfad_verboten und stehen in der Kette. Alles andere wie in der Vorführdatei.
+# Entscheid des Orchestrators, 15.12.2026: zusätzlich GET /meta am Modell-Host, weil die Copilot CLI 1.0.117 ihn als ersten
+# Abruf stellt. Der Schalter erststart_antwortform des Postinst bleibt bei GET /models und POST /chat/completions (offen).
+# alt: nur GET /models und POST /chat/completions.
 # Entscheid des Orchestrators, 29.11.2026: Die Route copilot trägt kein festes Modell. Das Modell kommt aus der Liste des Halters
 # (der erste wählbare Eintrag, so wie das Konto es erlaubt), und die Werkbank übergibt es immer mit --model <id>.
 # alt: Die Route trug das feste Modell gpt-6-luna (ERSTSTART_MODELL).
 ERSTSTART_GRENZE_MODELL = "gpt-6-luna"
-ERSTSTART_PFADE = [{"methode": "GET", "pfad": "/models"}, {"methode": "POST", "pfad": "/chat/completions"}]
+ERSTSTART_PFADE = [{"methode": "GET", "pfad": "/models"}, {"methode": "POST", "pfad": "/chat/completions"},
+                   {"methode": "GET", "pfad": "/meta"}]
 ERSTSTARTDATEI = copy.deepcopy(VORFUEHRDATEI_MIT_WERKZEUGEN)
 assert "modell" not in ERSTSTARTDATEI["routen"][0]
 for _z in ERSTSTARTDATEI["routen"][0]["netzziele"]:
@@ -174,6 +183,8 @@ def fall(name, beschreibung, inhalt, code=None):
 # Gültige Fälle
 fall("gueltig-vorfuehrung", "Vorführdatei (Fassung 2): Route copilot mit Netzzielen, Route lokal mit Ziel, Kunde k-nord",
      VORFUEHRDATEI)
+fall("gueltig-meta-an-drei-hosts", "Vorführdatei (Fassung 2) mit GET /meta an api.githubcopilot.com, api.individual.githubcopilot.com "
+     "und api.business.githubcopilot.com (Entscheid des Orchestrators, 15.12.2026)", VORFUEHRDATEI)
 fall("gueltig-fassung-1", "Basis der abgeleiteten Fälle: Fassung 1 ohne Ziel und Netzziele bleibt gültig", VORFUEHRUNG)
 fall("gueltig-ohne-kunden", "keine Kunden: gültig, Kundendaten bekommen keine Route",
      mit(lambda o: o.update(kunden=[])))
@@ -898,7 +909,7 @@ fall_effort("gueltig-effort", "Grenzen für copilot allgemein, für copilot mit 
             (("pi", "lokal-beispiel", "qwen3:8b"), ["off", "low"]),
             (("claude", "cloud-beispiel", "claude-sonnet-5-5"), [])])
 fall_effort("gueltig-erststart",
-             "Erststart-Profil: am Modell-Host nur GET /models und POST /chat/completions, Route copilot ohne festes Modell, "
+             "Erststart-Profil: am Modell-Host nur GET /models, POST /chat/completions und GET /meta, Route copilot ohne festes Modell, "
              "Effort für copilot mit gpt-6-luna nur none und low", ERSTSTARTDATEI, None,
              [(("copilot", "copilot", "gpt-6-luna"), ["none", "low"]),
               (("copilot", "copilot", "gpt-4.1"), []),
@@ -1008,9 +1019,32 @@ def pfad_voll(wert, route=1, fassung=3):
     return (f3 if fassung == 3 else f2)(setzen)
 
 
+def rg(rollen=None, gruppen=None, fassung=3, **mehr):
+    """Datei mit den Feldern rollen und gruppen (Nachtrag 16.12.2026); ein Wert None lässt das Feld weg, alles andere steht
+    wörtlich. fassung 1 nimmt die Form der Fassung 1."""
+    def setzen(o):
+        if rollen is not None:
+            o["rollen"] = rollen
+        if gruppen is not None:
+            o["gruppen"] = gruppen
+        o.update(mehr)
+    if fassung == 1:
+        return mit(setzen)
+    return (f3 if fassung == 3 else f2)(setzen)
+
+
+def ps(i):
+    """Das Pseudonym Nummer i (erfunden, nur zur Prüfung der Form)."""
+    return "ps_%032x" % i
+
+
+def grp(schluessel, *mitglieder):
+    return {"schluessel": schluessel, "mitglieder": list(mitglieder)}
+
+
 def fassung3_code(datei):
-    """Referenz der Stufen für leseklassen, ziel_oeffentlich und protokoll_pfad_voll; die übrige Datei ist in diesen Fällen
-    gültig."""
+    """Referenz der Stufen für leseklassen, ziel_oeffentlich, protokoll_pfad_voll, rollen und gruppen; die übrige Datei ist in
+    diesen Fällen gültig."""
     fz = datei.get("fassung")
     drei = type(fz) in (int, float) and not isinstance(fz, bool) and fz == 3
     routen = datei["routen"]
@@ -1020,8 +1054,12 @@ def fassung3_code(datei):
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Preis und Kostenauswertung: in keiner Fassung
     if "modellklassen" in datei:
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Datenklassen je Modell: in keiner Fassung
-    if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r or "protokoll_pfad_voll" in r for r in routen)):
+    if not drei and ("leseklassen" in datei or "rollen" in datei or "gruppen" in datei
+                     or any("ziel_oeffentlich" in r or "protokoll_pfad_voll" in r for r in routen)):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
+    grs = datei.get("gruppen", [])
+    if isinstance(grs, list) and any(isinstance(g, dict) and set(g) - {"schluessel", "mitglieder"} for g in grs):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3, Eintrag von gruppen
     lks = datei.get("leseklassen", [])
     hs = datei.get("herabstufen")
     if not drei and "herabstufen" in datei:
@@ -1034,6 +1072,8 @@ def fassung3_code(datei):
         return "einst.schluessel_fehlt"                                                # Stufe 5
     if isinstance(hs, dict) and "an" not in hs:
         return "einst.schluessel_fehlt"                                                # Stufe 5
+    if isinstance(grs, list) and any(isinstance(g, dict) and {"schluessel", "mitglieder"} - set(g) for g in grs):
+        return "einst.schluessel_fehlt"                                                # Stufe 5, Eintrag von gruppen
     if drei and any("netzziele" not in r for r in routen):
         return "einst.schluessel_fehlt"                                                # Stufe 5, Form der Fassung 2
     if type(fz) is not int:
@@ -1047,15 +1087,32 @@ def fassung3_code(datei):
         return "einst.typ_falsch"                                                      # Stufe 6, keine eigene Stufe
     if "herabstufen" in datei and (not isinstance(hs, dict) or not isinstance(hs["an"], bool)):
         return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
+    rls = datei.get("rollen", {})
+    if not isinstance(rls, dict) or any(not isinstance(v, list) or any(not isinstance(w, str) for w in v)
+                                        for v in rls.values()):
+        return "einst.typ_falsch"                                                      # Stufe 6, rollen (auch null)
+    if not isinstance(grs, list) or any(not isinstance(g, dict) or not isinstance(g["schluessel"], str)
+                                        or not isinstance(g["mitglieder"], list)
+                                        or any(not isinstance(m, str) for m in g["mitglieder"]) for g in grs):
+        return "einst.typ_falsch"                                                      # Stufe 6, gruppen (auch null)
     if fz not in (1, 2, 3):
         return "einst.fassung_unbekannt"                                               # Stufe 7
     if len(lks) > 1024:
         return "einst.anzahl"                                                          # Stufe 8
+    if "rollen" in datei and (not 1 <= len(rls) <= 1024 or any(not 1 <= len(v) <= 2 for v in rls.values())):
+        return "einst.anzahl"                                                          # Stufe 8, rollen
+    if len(grs) > 256 or any(len(g["mitglieder"]) > 4096 for g in grs):
+        return "einst.anzahl"                                                          # Stufe 8, gruppen
     if any(not KENNUNG_E.match(e["wer"]) or not KENNUNG_E.match(e["klasse"]) for e in lks):
         return "einst.kennung_form"                                                    # Stufe 9
+    if any(not KENNUNG_E.match(g["schluessel"]) for g in grs):
+        return "einst.kennung_form"                                                    # Stufe 9, Schlüssel einer Gruppe
     paare = [(e["ebene"], e["wer"]) for e in lks]
     if len(paare) != len(set(paare)):
         return "einst.kennung_doppelt"                                                 # Stufe 10
+    schluessel = [g["schluessel"] for g in grs]
+    if len(schluessel) != len(set(schluessel)) or any(len(v) != len(set(v)) for v in rls.values()):
+        return "einst.kennung_doppelt"                                                 # Stufe 10, Gruppen und Rollen
     if any(e["klasse"] not in datei["klassen"] for e in lks):
         return "einst.klasse_unbekannt"                                                # Stufe 12
     if any(e["ebene"] not in ("nutzer", "gruppe") for e in lks):
@@ -1067,6 +1124,15 @@ def fassung3_code(datei):
             host = r.get("ziel", "").split("://", 1)[-1].split(":", 1)[0]
             if r["art"] != "lokal" or re.fullmatch(r"[0-9.]+", host):
                 return "einst.oeffentlich_ohne_name"                                   # Stufe 40
+    mitglieder = [m for g in grs for m in g["mitglieder"]]
+    if any(not PSEUDONYM_E.match(k) for k in rls) or any(not PSEUDONYM_E.match(m) for m in mitglieder):
+        return "einst.pseudonym_form"                                                  # Stufe 42
+    if any(w not in ("admin", "einsicht") for v in rls.values() for w in v):
+        return "einst.rolle_unbekannt"                                                 # Stufe 43
+    if rls and not any("admin" in v for v in rls.values()):
+        return "einst.admin_fehlt"                                                     # Stufe 44
+    if len(mitglieder) != len(set(mitglieder)):
+        return "einst.mitglied_doppelt"                                                # Stufe 45
     return None
 
 
@@ -1215,6 +1281,105 @@ fall3("herabstufen-feld-fremd", "herabstufen mit dem Schlüssel arten, den es hi
       hs({"an": True, "arten": []}), "einst.schluessel_unbekannt")
 
 
+# Felder rollen und gruppen (Nachtrag 16.12.2026; Form wie rollen und gruppen in regelebenen, Abschnitt 3.1). Der Lader von regelebenen ist
+# der einzige Schreiber; diese Fälle prüfen nur die Form. Fehlt ein Feld, gibt es niemanden mit Rolle und keine Gruppe (fail closed).
+fall3("gueltig-rollen-admin", "ein Admin", rg({PS_A: ["admin"]}), None)
+fall3("gueltig-rollen-zwei-rollen", "ein Admin mit beiden Rollen, eine Person mit Einsicht",
+      rg({PS_A: ["admin", "einsicht"], PS_B: ["einsicht"]}), None)
+fall3("gueltig-rollen-einsicht-zuerst", "die Rolle einsicht vor admin in einer Liste", rg({PS_A: ["einsicht", "admin"]}), None)
+fall3("gueltig-rollen-1024", "1024 Personen, ohne Leerzeichen geschrieben",
+      knapp(rg({ps(i): ["admin"] for i in range(1024)})), None)
+fall3("gueltig-gruppen-leer", "gruppen ohne Eintrag", rg(gruppen=[]), None)
+fall3("gueltig-gruppen", "zwei Gruppen mit Mitgliedern", rg(gruppen=[grp("g-a", PS_A, PS_B), grp("g-b", ps(3))]), None)
+fall3("gueltig-gruppe-ohne-mitglieder", "eine Gruppe ohne Mitglieder", rg(gruppen=[grp("g-a")]), None)
+fall3("gueltig-gruppen-256", "256 Gruppen, ohne Leerzeichen geschrieben", knapp(rg(gruppen=[grp(f"g-{i}") for i in range(256)])), None)
+fall3("gueltig-gruppe-1500-mitglieder", "eine Gruppe mit 1500 Mitgliedern, ohne Leerzeichen geschrieben (die Grenze der Datei liegt "
+      "vor der Grenze von 4096)", knapp(rg(gruppen=[grp("g-a", *[ps(i) for i in range(1500)])])), None)
+fall3("gueltig-rollen-und-gruppen", "beide Felder und eine Leseklasse für die Gruppe",
+      rg({PS_A: ["admin"], PS_B: ["einsicht"]}, [grp("g-a", PS_B)],
+         leseklassen=[{"ebene": "gruppe", "wer": "g-a", "klasse": "intern"}]), None)
+fall3("gueltig-gruppe-mitglied-ohne-rolle", "ein Mitglied ohne Eintrag in rollen",
+      rg({PS_A: ["admin"]}, [grp("g-a", PS_B)]), None)
+fall3("gueltig-gruppe-schluessel-wie-klasse", "Gruppe mit dem Schlüssel einer Klasse: die Namensräume sind getrennt",
+      rg(gruppen=[grp("intern", PS_A)]), None)
+
+# Stufe 3: in Fassung 1 und 2 gibt es die Felder nicht; ein fremder Schlüssel im Eintrag einer Gruppe
+fall3("rollen-in-fassung-2", "rollen gibt es erst in Fassung 3", rg({PS_A: ["admin"]}, fassung=2), "einst.schluessel_unbekannt")
+fall3("rollen-in-fassung-1", "rollen gibt es erst in Fassung 3", rg({PS_A: ["admin"]}, fassung=1), "einst.schluessel_unbekannt")
+fall3("gruppen-in-fassung-2", "gruppen gibt es erst in Fassung 3", rg(gruppen=[], fassung=2), "einst.schluessel_unbekannt")
+fall3("gruppen-in-fassung-1", "gruppen gibt es erst in Fassung 3", rg(gruppen=[], fassung=1), "einst.schluessel_unbekannt")
+fall3("gruppen-eintrag-feld-fremd", "eine Gruppe mit dem Schlüssel name",
+      rg(gruppen=[{"schluessel": "g-a", "mitglieder": [], "name": "A"}]), "einst.schluessel_unbekannt")
+# Stufe 5
+fall3("gruppen-ohne-schluessel", "eine Gruppe ohne schluessel", rg(gruppen=[{"mitglieder": []}]), "einst.schluessel_fehlt")
+fall3("gruppen-ohne-mitglieder", "eine Gruppe ohne mitglieder", rg(gruppen=[{"schluessel": "g-a"}]), "einst.schluessel_fehlt")
+# Stufe 6
+fall3("rollen-null", "rollen null", f3(lambda o: o.update(rollen=None)), "einst.typ_falsch")
+fall3("rollen-liste", "rollen als Liste", rg([{"ps": PS_A, "rolle": "admin"}]), "einst.typ_falsch")
+fall3("rollen-wert-text", "die Rollen einer Person als Text statt als Liste", rg({PS_A: "admin"}), "einst.typ_falsch")
+fall3("rollen-rolle-zahl", "eine Rolle als Zahl", rg({PS_A: ["admin", 1]}), "einst.typ_falsch")
+fall3("rollen-rolle-null", "eine Rolle null", rg({PS_A: [None]}), "einst.typ_falsch")
+fall3("gruppen-null", "gruppen null", f3(lambda o: o.update(gruppen=None)), "einst.typ_falsch")
+fall3("gruppen-objekt", "gruppen als Objekt", rg(gruppen={"g-a": []}), "einst.typ_falsch")
+fall3("gruppen-eintrag-text", "eine Gruppe als Text", rg(gruppen=["g-a"]), "einst.typ_falsch")
+fall3("gruppen-schluessel-zahl", "der Schlüssel einer Gruppe als Zahl", rg(gruppen=[{"schluessel": 1, "mitglieder": []}]),
+      "einst.typ_falsch")
+fall3("gruppen-mitglieder-null", "mitglieder null", rg(gruppen=[{"schluessel": "g-a", "mitglieder": None}]), "einst.typ_falsch")
+fall3("gruppen-mitglieder-text", "mitglieder als Text", rg(gruppen=[{"schluessel": "g-a", "mitglieder": PS_A}]), "einst.typ_falsch")
+fall3("gruppen-mitglied-zahl", "ein Mitglied als Zahl", rg(gruppen=[grp("g-a", 1)]), "einst.typ_falsch")
+fall3("rollen-typ-vor-anzahl", "falscher Typ (Stufe 6) geht vor der Anzahl (Stufe 8): zwei Rollen, eine davon eine Zahl, plus "
+      "eine leere Liste", rg({PS_A: ["admin", 1], PS_B: []}), "einst.typ_falsch")
+# Stufe 8
+fall3("rollen-leer", "rollen ohne Person", rg({}), "einst.anzahl")
+fall3("rollen-1025", "1025 Personen, ohne Leerzeichen geschrieben", knapp(rg({ps(i): ["admin"] for i in range(1025)})), "einst.anzahl")
+fall3("rollen-liste-leer", "eine Person ohne Rolle", rg({PS_A: ["admin"], PS_B: []}), "einst.anzahl")
+fall3("rollen-drei-rollen", "drei Rollen bei einer Person (auch mit Doppel: Stufe 8 geht vor 10)",
+      rg({PS_A: ["admin", "einsicht", "admin"]}), "einst.anzahl")
+fall3("gruppen-257", "257 Gruppen, ohne Leerzeichen geschrieben", knapp(rg(gruppen=[grp(f"g-{i}") for i in range(257)])),
+      "einst.anzahl")
+# Stufe 9
+fall3("gruppen-schluessel-gross", "Schlüssel einer Gruppe in Großbuchstaben", rg(gruppen=[grp("G-A")]), "einst.kennung_form")
+fall3("gruppen-schluessel-leer", "Schlüssel einer Gruppe leer", rg(gruppen=[grp("")]), "einst.kennung_form")
+# Stufe 10
+fall3("gruppen-schluessel-doppelt", "derselbe Schlüssel zweimal, mit verschiedenen Mitgliedern",
+      rg(gruppen=[grp("g-a", PS_A), grp("g-a", PS_B)]), "einst.kennung_doppelt")
+fall3("rollen-rolle-doppelt", "dieselbe Rolle zweimal in einer Liste", rg({PS_A: ["admin", "admin"]}), "einst.kennung_doppelt")
+fall3("rollen-rolle-doppelt-vor-unbekannt", "Doppel (Stufe 10) geht vor der unbekannten Rolle (Stufe 43)",
+      rg({PS_A: ["boss", "boss"]}), "einst.kennung_doppelt")
+# Stufen 42 bis 45
+fall3("rollen-pseudonym-konto", "Kontoname statt Pseudonym als Schlüssel", rg({"konto-a": ["admin"]}), "einst.pseudonym_form")
+fall3("rollen-pseudonym-gross", "Pseudonym mit Großbuchstaben", rg({PS_A.upper(): ["admin"]}), "einst.pseudonym_form")
+fall3("rollen-pseudonym-kurz", "Pseudonym mit 31 Hexzeichen", rg({PS_A[:-1]: ["admin"]}), "einst.pseudonym_form")
+fall3("gruppen-mitglied-konto", "Kontoname statt Pseudonym als Mitglied", rg(gruppen=[grp("g-a", "konto-a")]), "einst.pseudonym_form")
+fall3("gruppen-mitglied-kurz", "Mitglied mit 31 Hexzeichen", rg(gruppen=[grp("g-a", PS_A[:-1])]), "einst.pseudonym_form")
+fall3("rollen-rolle-unbekannt", "Rolle boss", rg({PS_A: ["boss"]}), "einst.rolle_unbekannt")
+fall3("rollen-rolle-gross", "Rolle Admin groß geschrieben (byte-genau)", rg({PS_A: ["Admin"]}), "einst.rolle_unbekannt")
+fall3("rollen-rolle-leer", "Rolle als leerer Text", rg({PS_A: ["admin", ""]}), "einst.rolle_unbekannt")
+fall3("rollen-ohne-admin", "nur Einsicht, kein Admin", rg({PS_A: ["einsicht"], PS_B: ["einsicht"]}), "einst.admin_fehlt")
+fall3("gruppen-mitglied-zwei-gruppen", "dasselbe Pseudonym in zwei Gruppen", rg(gruppen=[grp("g-a", PS_A), grp("g-b", PS_A)]),
+      "einst.mitglied_doppelt")
+fall3("gruppen-mitglied-zweimal", "dasselbe Pseudonym zweimal in einer Gruppe", rg(gruppen=[grp("g-a", PS_A, PS_A)]),
+      "einst.mitglied_doppelt")
+# Reihenfolge der neuen Stufen
+fall3("rollen-pseudonym-vor-rolle", "Pseudonym (Stufe 42) geht vor der Rolle (Stufe 43)", rg({"konto-a": ["boss"]}),
+      "einst.pseudonym_form")
+fall3("rollen-rolle-vor-admin", "unbekannte Rolle (Stufe 43) geht vor dem fehlenden Admin (Stufe 44)", rg({PS_A: ["boss"]}),
+      "einst.rolle_unbekannt")
+fall3("rollen-admin-vor-mitglied", "fehlender Admin (Stufe 44) geht vor dem Doppel eines Mitglieds (Stufe 45)",
+      rg({PS_A: ["einsicht"]}, [grp("g-a", PS_A), grp("g-b", PS_A)]), "einst.admin_fehlt")
+fall3("gruppen-pseudonym-vor-mitglied-doppel", "Pseudonym (Stufe 42) geht vor dem Doppel (Stufe 45)",
+      rg(gruppen=[grp("g-a", "konto-a", "konto-a")]), "einst.pseudonym_form")
+fall3("rollen-typ-vor-pseudonym", "Typ (Stufe 6) geht vor dem Pseudonym (Stufe 42)", rg({"konto-a": "admin"}), "einst.typ_falsch")
+fall3("leseklasse-pseudonym-vor-rollen", "Pseudonym der Leseklasse (Stufe 39) geht vor dem der Rollen (Stufe 42)",
+      rg({"konto-a": ["admin"]}, leseklassen=[{"ebene": "nutzer", "wer": "konto-b", "klasse": "intern"}]),
+      "einst.leseklasse_pseudonym")
+fall3("oeffentlich-vor-rollen", "Schalter ziel_oeffentlich an einer Cloud-Route (Stufe 40) geht vor dem Pseudonym der Rollen (Stufe 42)",
+      f3(lambda o: (o.update(rollen={"konto-a": ["admin"]}), o["routen"][0].update(ziel_oeffentlich=True))),
+      "einst.oeffentlich_ohne_name")
+fall3("klasse-vor-admin", "unbekannte Klasse einer Leseklasse (Stufe 12) geht vor dem fehlenden Admin (Stufe 44)",
+      rg({PS_A: ["einsicht"]}, leseklassen=[{"ebene": "gruppe", "wer": "g-a", "klasse": "geheim"}]), "einst.klasse_unbekannt")
+
+
 # Block gate (Nachtrag 04.12.2026, Entscheid des Orchestrators E1 zu G7): kein Feld in der Einstellungsdatei; die Regeldatei des Gate
 # kommt aus regelebenen (README dort, Abschnitt 15.15). gate auf oberster Ebene bleibt ein unbekannter Schlüssel, in jeder Fassung.
 _GATE = {"fassung": 1, "sperrliste": [], "mcp": []}
@@ -1291,6 +1456,263 @@ fall3("modellklassen-in-fassung-3", "modellklassen auf oberster Ebene einer Date
 fall3("modellklassen-in-fassung-2", "modellklassen auf oberster Ebene einer Datei der Fassung 2: es gibt kein Feld modellklassen "
       "(Abschnitt „Datenklassen je Anbieter und Modell“)", f2(lambda o: o.update(modellklassen=list(_MK))), "einst.schluessel_unbekannt")
 
+
+# Feld llm_sortierung (Nachtrag 18.12.2026, A138; Abschnitt „Fassung 3: Feld llm_sortierung“): die Option LLM-Sortierung der
+# Brain-Suche. Ein optionales Objekt nur in Fassung 3; jede Verletzung fällt in eine Stufe, die es schon gibt.
+SORT_FELDER = {"an", "route", "tiefe", "frist_ms"}
+
+
+def sortierung_code(datei):
+    """Referenz der Stufen für llm_sortierung; die übrige Datei ist in diesen Fällen gültig."""
+    if "llm_sortierung" not in datei:
+        return None
+    ls = datei["llm_sortierung"]
+    fz = datei.get("fassung")
+    if not (type(fz) is int and fz == 3):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3: nur in Fassung 3
+    if isinstance(ls, dict) and set(ls) - SORT_FELDER:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    if isinstance(ls, dict) and {"an", "route"} - set(ls):
+        return "einst.schluessel_fehlt"                                                # Stufe 5
+    if (not isinstance(ls, dict) or not isinstance(ls["an"], bool) or not isinstance(ls["route"], str)
+            or any(k in ls and type(ls[k]) is not int for k in ("tiefe", "frist_ms"))):
+        return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
+    if "tiefe" in ls and not 2 <= ls["tiefe"] <= 50:
+        return "einst.anzahl"                                                          # Stufe 8: Zahl der Kandidaten
+    if not KENNUNG_E.match(ls["route"]):
+        return "einst.kennung_form"                                                    # Stufe 9
+    if ls["route"] not in [r["schluessel"] for r in datei["routen"]]:
+        return "einst.route_unbekannt"                                                 # Stufe 14
+    if "frist_ms" in ls and not 500 <= ls["frist_ms"] <= 60000:
+        return "einst.frist_bereich"                                                   # Stufe 32
+    return None
+
+
+def sortierung(wert, fassung=3):
+    """Datei mit dem Feld llm_sortierung; der Wert steht wörtlich."""
+    return (f3 if fassung == 3 else f2)(lambda o: o.update(llm_sortierung=wert))
+
+
+def fall_sort(name, beschreibung, obj, soll):
+    if sortierung_code(obj) != soll:
+        raise SystemExit(f"FEHLER {name}: Referenz {sortierung_code(obj)!r}, Tabelle {soll!r}")
+    fall(name, beschreibung, obj, soll)
+
+
+CLOUD = VORFUEHRUNG["routen"][0]["schluessel"]
+LOKAL = VORFUEHRUNG["routen"][1]["schluessel"]
+fall_sort("gueltig-llm-sortierung-an", "Fassung 3 mit LLM-Sortierung an über die Cloud-Route, Tiefe und Frist mit Vorgabe",
+          sortierung({"an": True, "route": CLOUD}), None)
+fall_sort("gueltig-llm-sortierung-aus", "Fassung 3 mit LLM-Sortierung aus: dieselbe Wirkung wie ohne das Feld",
+          sortierung({"an": False, "route": LOKAL}), None)
+fall_sort("gueltig-llm-sortierung-untergrenzen", "Tiefe 2 und Frist 500 ms: die Untergrenzen",
+          sortierung({"an": True, "route": CLOUD, "tiefe": 2, "frist_ms": 500}), None)
+fall_sort("gueltig-llm-sortierung-obergrenzen", "Tiefe 50 und Frist 60000 ms: die Obergrenzen",
+          sortierung({"an": True, "route": LOKAL, "tiefe": 50, "frist_ms": 60000}), None)
+fall_sort("llm-sortierung-fassung-2", "llm_sortierung gibt es erst in Fassung 3, auch mit an false",
+          sortierung({"an": False, "route": CLOUD}, fassung=2), "einst.schluessel_unbekannt")
+fall_sort("llm-sortierung-modell", "ein Modell in der Option: das Modell kommt aus der Registry, nie aus dieser Datei",
+          sortierung({"an": True, "route": CLOUD, "modell": "modell-a"}), "einst.schluessel_unbekannt")
+fall_sort("llm-sortierung-ohne-route", "an ohne route", sortierung({"an": True}), "einst.schluessel_fehlt")
+fall_sort("llm-sortierung-ohne-an", "route ohne an", sortierung({"route": CLOUD}), "einst.schluessel_fehlt")
+fall_sort("llm-sortierung-null", "llm_sortierung null", sortierung(None), "einst.typ_falsch")
+fall_sort("llm-sortierung-an-text", "an als Text", sortierung({"an": "ja", "route": CLOUD}), "einst.typ_falsch")
+fall_sort("llm-sortierung-tiefe-text", "tiefe als Text", sortierung({"an": True, "route": CLOUD, "tiefe": "30"}),
+          "einst.typ_falsch")
+fall_sort("llm-sortierung-tiefe-1", "Tiefe 1: ein Kandidat hat keine Reihenfolge",
+          sortierung({"an": True, "route": CLOUD, "tiefe": 1}), "einst.anzahl")
+fall_sort("llm-sortierung-tiefe-51", "Tiefe 51: über den 50 Treffern, die die Suche je Stufe fragt",
+          sortierung({"an": True, "route": CLOUD, "tiefe": 51}), "einst.anzahl")
+fall_sort("llm-sortierung-route-form", "route groß geschrieben", sortierung({"an": True, "route": "Cloud"}),
+          "einst.kennung_form")
+fall_sort("llm-sortierung-route-unbekannt", "route nicht in routen", sortierung({"an": True, "route": "cloud-fremd"}),
+          "einst.route_unbekannt")
+fall_sort("llm-sortierung-frist-499", "Frist unter 500 ms", sortierung({"an": True, "route": CLOUD, "frist_ms": 499}),
+          "einst.frist_bereich")
+fall_sort("llm-sortierung-frist-60001", "Frist über 60000 ms",
+          sortierung({"an": True, "route": CLOUD, "frist_ms": 60001}), "einst.frist_bereich")
+fall_sort("llm-sortierung-route-vor-frist", "route unbekannt und Frist außerhalb: Stufe 14 vor Stufe 32",
+          sortierung({"an": True, "route": "cloud-fremd", "frist_ms": 1}), "einst.route_unbekannt")
+
+
+# Block schreiben und Liste orte (Nachtrag 17.12.2026, Entscheid 4 des Werkbank-Orchestrators): Fassung 3, Form des Schreibtors
+# (rust/spec/schreibtor/VERTRAG.md, Abschnitt 7) und die Ortsklassen nach A32. Eigene Referenz der Stufen; die übrige Datei ist in
+# diesen Fällen eine gültige Datei der Fassung 3 (oder 2 für die Fälle der Stufe 3).
+REGEL_FELDER = {"schluessel", "ordner", "kennzeichen", "klasse"}
+ORT_FELDER = {"schluessel", "raum", "ordner", "klasse"}
+
+
+def ordner_form(o):
+    return (o != "" and not o.startswith("/") and not o.endswith("/") and "//" not in o
+            and ".." not in o.split("/") and not any(ord(c) < 0x20 or ord(c) == 0x7f for c in o))
+
+
+def schreiben_code(datei):
+    """Referenz der Stufen für schreiben und orte, in der Reihenfolge des Vertrags."""
+    drei = datei.get("fassung") == 3
+    if not drei and ("schreiben" in datei or "orte" in datei):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3, erst Fassung 3
+    b = datei.get("schreiben", {})
+    regeln = b.get("regeln", []) if isinstance(b, dict) else []
+    orte = datei.get("orte", [])
+    regeln_o = [r for r in regeln if isinstance(r, dict)] if isinstance(regeln, list) else []
+    orte_o = [o for o in orte if isinstance(o, dict)] if isinstance(orte, list) else []
+    if (isinstance(b, dict) and set(b) - {"vorbelegung_mensch", "regeln"}) \
+            or any(set(r) - REGEL_FELDER for r in regeln_o) or any(set(o) - ORT_FELDER for o in orte_o):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    if any({"schluessel", "ordner", "klasse"} - set(r) for r in regeln_o) \
+            or any({"schluessel", "raum", "klasse"} - set(o) for o in orte_o):
+        return "einst.schluessel_fehlt"                                                # Stufe 5
+    if not isinstance(b, dict) or not isinstance(regeln, list) or not isinstance(orte, list) \
+            or ("vorbelegung_mensch" in b and not isinstance(b["vorbelegung_mensch"], str)) \
+            or len(regeln_o) != len(regeln) or len(orte_o) != len(orte) \
+            or any(not isinstance(v, str) for x in regeln_o + orte_o for v in x.values()):
+        return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
+    if len(regeln) > 1024 or len(orte) > 1024:
+        return "einst.anzahl"                                                          # Stufe 8
+    namen = [x[k] for x in regeln_o for k in ("schluessel", "kennzeichen", "klasse") if k in x] + \
+            [x[k] for x in orte_o for k in ("schluessel", "raum", "klasse")]
+    if any(not KENNUNG_E.match(n) for n in namen):
+        return "einst.kennung_form"                                                    # Stufe 9
+    rs = [r["schluessel"] for r in regeln_o]
+    os_ = [o["schluessel"] for o in orte_o]
+    paare = [(o["raum"], o.get("ordner")) for o in orte_o]
+    if len(rs) != len(set(rs)) or len(os_) != len(set(os_)) or len(paare) != len(set(paare)):
+        return "einst.kennung_doppelt"                                                 # Stufe 10
+    if any(x["klasse"] not in datei["klassen"] for x in regeln_o + orte_o):
+        return "einst.klasse_unbekannt"                                                # Stufe 12
+    if b.get("vorbelegung_mensch", "auto") not in ("auto", "keine"):
+        return "einst.vorbelegung_unbekannt"                                           # Stufe 46
+    if any("ordner" in x and not ordner_form(x["ordner"]) for x in regeln_o + orte_o):
+        return "einst.ordner_form"                                                     # Stufe 47
+    return None
+
+
+def fall_schreiben(name, beschreibung, inhalt, soll):
+    obj = inhalt[1] if isinstance(inhalt, tuple) else inhalt
+    if schreiben_code(obj) != soll:
+        raise SystemExit(f"FEHLER {name}: Referenz {schreiben_code(obj)!r}, Tabelle {soll!r}")
+    if fassung3_code(obj) is not None:
+        raise SystemExit(f"FEHLER {name}: die übrige Datei ist nicht gültig ({fassung3_code(obj)!r})")
+    text_ = inhalt[0] if isinstance(inhalt, tuple) else text(inhalt)
+    if len(text_.encode("utf-8")) > 65536:
+        raise SystemExit(f"FEHLER {name}: über der Grenze von Stufe 1")
+    eintrag = {"beschreibung": beschreibung, "text": text_}
+    FAELLE.append((name, eintrag, {"gueltig": True} if soll is None else {"gueltig": False, "code": soll}))
+
+
+def sw(block=None, orte=None, fassung=3):
+    """Datei mit dem Block schreiben und der Liste orte; None lässt das Feld weg, alles andere steht wörtlich."""
+    def setzen(o):
+        if block is not None:
+            o["schreiben"] = block
+        if orte is not None:
+            o["orte"] = orte
+    return (f3 if fassung == 3 else f2)(setzen)
+
+
+def regel(**felder):
+    return {"schluessel": "r-kunden-o", "ordner": "kunden/o", "klasse": "kundendaten", **felder}
+
+
+def ort(**felder):
+    return {"schluessel": "o-team", "raum": "r-team", "klasse": "intern", **felder}
+
+
+def ohne(obj, feld):
+    return {k: v for k, v in obj.items() if k != feld}
+
+
+# Gültig
+fall_schreiben("gueltig-schreiben-beispiel", "der Block aus dem Vertrag schreibtor, Abschnitt 7",
+               sw({"vorbelegung_mensch": "auto", "regeln": [regel(kennzeichen="k-markt")]}), None)
+fall_schreiben("gueltig-schreiben-leer", "ein leerer Block: vorbelegung_mensch auto, keine Regel", sw({}), None)
+fall_schreiben("gueltig-schreiben-keine", "vorbelegung_mensch keine: eine Person muss eine Klasse wählen",
+               sw({"vorbelegung_mensch": "keine", "regeln": []}), None)
+fall_schreiben("gueltig-schreiben-1024-regeln", "1024 Regeln, ohne Leerzeichen geschrieben",
+               knapp(sw({"regeln": [{"schluessel": f"r{i}", "ordner": "a", "klasse": "intern"} for i in range(1024)]})), None)
+fall_schreiben("gueltig-schreiben-ordner-punkt", "ein Ordner mit Punkt am Anfang eines Segments ist gültig (Form des Schreibtors)",
+               sw({"regeln": [regel(ordner=".a/b.c")]}), None)
+fall_schreiben("gueltig-orte-beispiel", "ein Raum und ein Ordner im Raum, wie im Vertrag",
+               sw(orte=[ort(), ort(schluessel="o-team-kunden", ordner="kunden", klasse="kundendaten")]), None)
+fall_schreiben("gueltig-orte-leer", "orte ohne Eintrag: kein Ort hat eine Klasse", sw(orte=[]), None)
+fall_schreiben("gueltig-orte-zwei-raeume", "derselbe Ordner in zwei Räumen ist kein Doppel",
+               sw(orte=[ort(ordner="a"), ort(schluessel="o-2", raum="r-zwei", ordner="a")]), None)
+fall_schreiben("gueltig-orte-1024", "1024 Orte, ohne Leerzeichen geschrieben",
+               knapp(sw(orte=[{"schluessel": f"o{i}", "raum": f"r{i}", "klasse": "intern"} for i in range(1024)])), None)
+fall_schreiben("gueltig-schreiben-und-orte", "Block und Orte zusammen, mit Leseklassen",
+               f3(lambda o: o.update(schreiben={"regeln": [regel()]}, orte=[ort()],
+                                     leseklassen=[{"ebene": "nutzer", "wer": PS_A, "klasse": "intern"}])), None)
+# Stufe 3
+fall_schreiben("schreiben-in-fassung-2", "schreiben gibt es erst in Fassung 3", sw({}, fassung=2), "einst.schluessel_unbekannt")
+fall_schreiben("orte-in-fassung-2", "orte gibt es erst in Fassung 3", sw(orte=[], fassung=2), "einst.schluessel_unbekannt")
+fall_schreiben("schreiben-freigabe-modell", "freigabe_modell gibt es seit E7 nicht mehr, auch nicht mit dem alten Wert",
+               sw({"freigabe_modell": True}), "einst.schluessel_unbekannt")
+fall_schreiben("schreiben-senken-zweite-person", "senken_zweite_person führt nur die Stelle (E7)",
+               sw({"senken_zweite_person": False}), "einst.schluessel_unbekannt")
+fall_schreiben("schreiben-regel-feld-fremd", "eine Regel mit einem fremden Feld", sw({"regeln": [regel(raum="r-team")]}),
+               "einst.schluessel_unbekannt")
+fall_schreiben("orte-feld-fremd", "ein Ort mit einem fremden Feld", sw(orte=[ort(kennzeichen="k")]), "einst.schluessel_unbekannt")
+# Stufe 5
+fall_schreiben("schreiben-regel-ohne-ordner", "eine Regel ohne ordner", sw({"regeln": [ohne(regel(), "ordner")]}), "einst.schluessel_fehlt")
+fall_schreiben("schreiben-regel-ohne-klasse", "eine Regel ohne klasse", sw({"regeln": [ohne(regel(), "klasse")]}), "einst.schluessel_fehlt")
+fall_schreiben("orte-ohne-raum", "ein Ort ohne raum", sw(orte=[ohne(ort(), "raum")]), "einst.schluessel_fehlt")
+fall_schreiben("orte-ohne-klasse", "ein Ort ohne klasse", sw(orte=[ohne(ort(), "klasse")]), "einst.schluessel_fehlt")
+# Stufe 6
+fall_schreiben("schreiben-null", "schreiben null", f3(lambda o: o.update(schreiben=None)),
+               "einst.typ_falsch")
+fall_schreiben("schreiben-vorbelegung-null", "vorbelegung_mensch null", sw({"vorbelegung_mensch": None}), "einst.typ_falsch")
+fall_schreiben("schreiben-regeln-objekt", "regeln als Objekt", sw({"regeln": {}}), "einst.typ_falsch")
+fall_schreiben("schreiben-kennzeichen-null", "kennzeichen null statt fehlend", sw({"regeln": [regel(kennzeichen=None)]}),
+               "einst.typ_falsch")
+fall_schreiben("schreiben-ordner-liste", "ordner als Liste", sw({"regeln": [regel(ordner=["kunden", "o"])]}), "einst.typ_falsch")
+fall_schreiben("orte-objekt", "orte als Objekt", sw(orte={}), "einst.typ_falsch")
+fall_schreiben("orte-ordner-null", "ordner null statt fehlend", sw(orte=[ort(ordner=None)]), "einst.typ_falsch")
+fall_schreiben("orte-eintrag-text", "ein Eintrag als Text", sw(orte=["r-team"]), "einst.typ_falsch")
+# Stufe 8
+fall_schreiben("schreiben-1025-regeln", "1025 Regeln", knapp(sw({"regeln": [{"schluessel": f"r{i}", "ordner": "a", "klasse": "intern"}
+                                                                           for i in range(1025)]})), "einst.anzahl")
+fall_schreiben("orte-1025", "1025 Orte", knapp(sw(orte=[{"schluessel": f"o{i}", "raum": f"r{i}", "klasse": "intern"}
+                                                     for i in range(1025)])), "einst.anzahl")
+# Stufe 9
+fall_schreiben("schreiben-schluessel-gross", "Schlüssel einer Regel mit Großbuchstaben", sw({"regeln": [regel(schluessel="R")]}),
+               "einst.kennung_form")
+fall_schreiben("schreiben-kennzeichen-form", "kennzeichen ohne Kennungsform", sw({"regeln": [regel(kennzeichen="K Markt")]}),
+               "einst.kennung_form")
+fall_schreiben("orte-raum-form", "raum ohne Kennungsform", sw(orte=[ort(raum="Team/A")]), "einst.kennung_form")
+# Stufe 10
+fall_schreiben("schreiben-regel-doppelt", "derselbe Schlüssel zweimal in regeln",
+               sw({"regeln": [regel(), regel(ordner="b")]}), "einst.kennung_doppelt")
+fall_schreiben("orte-schluessel-doppelt", "derselbe Schlüssel zweimal in orte",
+               sw(orte=[ort(), ort(raum="r-zwei")]), "einst.kennung_doppelt")
+fall_schreiben("orte-raum-ordner-doppelt", "dasselbe Paar raum und ordner zweimal, auch mit anderer Klasse",
+               sw(orte=[ort(ordner="a"), ort(schluessel="o-2", ordner="a", klasse="kundendaten")]), "einst.kennung_doppelt")
+fall_schreiben("orte-raum-ohne-ordner-doppelt", "zweimal der ganze Raum",
+               sw(orte=[ort(), ort(schluessel="o-2")]), "einst.kennung_doppelt")
+# Stufe 12
+fall_schreiben("schreiben-klasse-unbekannt", "eine Regel mit einer Klasse außerhalb von klassen",
+               sw({"regeln": [regel(klasse="geheim")]}), "einst.klasse_unbekannt")
+fall_schreiben("orte-klasse-unbekannt", "ein Ort mit einer Klasse außerhalb von klassen (byte-genau)",
+               sw(orte=[ort(klasse="intern.")]), "einst.klasse_unbekannt")
+# Stufe 46
+fall_schreiben("schreiben-vorbelegung-unbekannt", "vorbelegung_mensch weder auto noch keine",
+               sw({"vorbelegung_mensch": "immer"}), "einst.vorbelegung_unbekannt")
+fall_schreiben("schreiben-vorbelegung-gross", "vorbelegung_mensch Auto statt auto", sw({"vorbelegung_mensch": "Auto"}),
+               "einst.vorbelegung_unbekannt")
+# Stufe 47
+for kurz, wert, warum in [("leer", "", "leer"), ("schraeg-anfang", "/kunden", "/ am Anfang"), ("schraeg-ende", "kunden/", "/ am Ende"),
+                          ("doppelt-schraeg", "kunden//o", "//"), ("punkt-punkt", "kunden/../o", "Segment .."),
+                          ("steuerzeichen", "kunden\u0007o", "Steuerzeichen")]:
+    fall_schreiben(f"schreiben-ordner-{kurz}", f"Ordner einer Regel: {warum}", sw({"regeln": [regel(ordner=wert)]}), "einst.ordner_form")
+fall_schreiben("orte-ordner-punkt-punkt", "Ordner eines Orts: Segment ..", sw(orte=[ort(ordner="..")]), "einst.ordner_form")
+fall_schreiben("orte-ordner-del", "Ordner eines Orts mit U+007F", sw(orte=[ort(ordner="a\u007f")]), "einst.ordner_form")
+# Reihenfolge der Stufen
+fall_schreiben("schreiben-typ-vor-ordner", "ein falscher Typ in einer Regel geht der Form des Ordners in einer anderen vor (6 vor 47)",
+               sw({"regeln": [regel(ordner="/a"), regel(schluessel="r-2", klasse=1)]}), "einst.typ_falsch")
+fall_schreiben("schreiben-klasse-vor-vorbelegung", "eine unbekannte Klasse geht der Vorbelegung vor (12 vor 46)",
+               sw({"vorbelegung_mensch": "immer", "regeln": [regel(klasse="geheim")]}), "einst.klasse_unbekannt")
+fall_schreiben("schreiben-vorbelegung-vor-ordner", "die Vorbelegung geht der Form des Ordners vor (46 vor 47)",
+               sw({"vorbelegung_mensch": "immer"}, [ort(ordner="/a")]), "einst.vorbelegung_unbekannt")
 
 def main():
     for teil in ("faelle-ausstehend", "erwartet-ausstehend"):

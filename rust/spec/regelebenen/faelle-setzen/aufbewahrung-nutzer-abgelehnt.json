@@ -1,0 +1,67 @@
+{
+ "name": "aufbewahrung-nutzer-abgelehnt",
+ "anforderungen": [
+  "A103",
+  "A27",
+  "A135"
+ ],
+ "beschreibung": "ein Nutzer setzt protokoll.aufbewahrung_tage auf der Firma (nicht befugt), auf seiner Ebene (Ebene gesperrt) und im Bereich nutzer (Bereich falsch); die Vorgabe 365 bleibt",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "protokoll.aufbewahrung_tage",
+    "wert": 0
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "protokoll.aufbewahrung_tage",
+    "wert": 30
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "nutzer",
+    "ebene": "nutzer",
+    "schluessel": "protokoll.aufbewahrung_tage",
+    "wert": 30
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

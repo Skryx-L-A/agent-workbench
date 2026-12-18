@@ -1,0 +1,12 @@
+{
+ "seite": "start",
+ "ergebnis": "fehler",
+ "code": "pk.geerbter_socket",
+ "ereignisse": [],
+ "peer": null,
+ "gemessen": [
+  "Rückgabe pk.geerbter_socket ohne os_fehler",
+  "das Rollenprogramm ruft verbinden nicht und endet mit dem Code",
+  "der Server empfängt vom Rollenprogramm 0 Byte"
+ ]
+}

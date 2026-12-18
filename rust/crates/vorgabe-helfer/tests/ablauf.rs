@@ -36,8 +36,10 @@ fn alt() -> Value {
     json!({"admins": ["konto-admin"], "leseklassen": [{"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "intern"}]})
 }
 
+/// A narrowing of [`alt`]: the entry of the person goes while no group reads (H10a lets it through for every admin). alt: an entry of
+/// the group `g` in place of the person, a loosening since 16.12.2026.
 fn neu() -> Value {
-    json!({"admins": ["konto-admin"], "leseklassen": [{"ebene": "gruppe", "wer": "g", "klasse": "oeffentlich"}]})
+    json!({"admins": ["konto-admin"], "leseklassen": []})
 }
 
 fn sha(b: &[u8]) -> String {
@@ -69,6 +71,7 @@ impl Lage {
                 name: NAME.into(),
                 eltern: vec![e],
                 helfer_uid: HELFER_UID,
+                dienst_uid: None,
             },
             eigner: d.eigner,
             ort,
@@ -382,6 +385,56 @@ fn lesefehler_und_grenze() {
     assert_eq!(l.bytes(), bytes_der(&neu()));
 }
 
+/// H10 for the field `werte` (contract 15.12.3): a valid value replaces the file, an invalid one and a changed list of the
+/// admins leave it byte for byte, and an old basis is H9 before H10.
+#[test]
+fn werte_gut_ungueltig_admins_und_veraltet() {
+    let l = Lage::mit("werte");
+    let d = l.d(&[]);
+    let mit_werten = |werte: Value| {
+        let mut x = alt();
+        x["werte"] = werte;
+        x
+    };
+    for (werte, soll) in [
+        (json!({"aufsicht.freigabefrist_ms": 0}), Code::WertUngueltig),
+        (json!({"optionen.lokale_ca": "an"}), Code::WertUngueltig),
+        (
+            json!({"effort.grenzen": [{"harness": "copilot", "erlaubt": ["kein-effort"]}]}),
+            Code::WertUngueltig,
+        ),
+    ] {
+        let (e, n) = l.lauf(&d, Some(ADMIN), &l.anfrage(&mit_werten(werte.clone())));
+        assert_eq!((e.code, n), (Some(soll), 1), "{werte}");
+        assert_eq!(l.bytes(), bytes_der(&alt()), "{werte}: unchanged");
+    }
+    let mut admins = mit_werten(json!({"optionen.lokale_ca": true}));
+    admins["admins"] = json!(["konto-admin", "konto-nutzer"]);
+    assert_eq!(
+        l.lauf(&d, Some(ADMIN), &l.anfrage(&admins)).0.code,
+        Some(Code::AdminsGeaendert),
+        "a valid value does not carry a change of the admins"
+    );
+    assert_eq!(l.bytes(), bytes_der(&alt()));
+    // narrowing values only (H10a); alt: with `optionen.lokale_ca` `true` and a limit of the effort, loosenings since 16.12.2026
+    let gut = mit_werten(json!({
+        "aufsicht.freigabefrist_ms": 30000,
+        "gate.sperrliste": ["rm -rf /"],
+        "harnesses": {"kundendaten": ["claude"]}
+    }));
+    let alte_basis = l.anfrage(&gut)["basis"].clone();
+    let (e, _) = l.lauf(&d, Some(ADMIN), &l.anfrage(&gut));
+    assert_eq!(e.code, None);
+    assert_eq!(l.bytes(), bytes_der(&gut));
+    assert_eq!(e.sha256, Some(sha(&bytes_der(&gut))));
+    l.ohne_temp();
+    // the basis before the replacement is stale now: H9, also for an invalid value (H9 before H10)
+    let mut a = l.anfrage(&mit_werten(json!({"aufsicht.freigabefrist_ms": 0})));
+    a["basis"] = alte_basis;
+    assert_eq!(l.lauf(&d, Some(ADMIN), &a).0.code, Some(Code::Veraltet));
+    assert_eq!(l.bytes(), bytes_der(&gut));
+}
+
 #[test]
 fn reihenfolge_h8_h9_h10() {
     let l = Lage::mit("reihe");
@@ -397,7 +450,7 @@ fn reihenfolge_h8_h9_h10() {
     let mut a = l.anfrage(&fremd);
     assert_eq!(
         l.lauf(&d, Some(ADMIN), &a).0.code,
-        Some(Code::AusserLeseklassen)
+        Some(Code::AdminsGeaendert)
     );
     a["basis"] = json!("x");
     assert_eq!(
@@ -512,5 +565,110 @@ fn verweis_im_ordner_bleibt_unberuehrt() {
             .expect("lstat")
             .file_type()
             .is_symlink()
+    );
+}
+
+const DIENST: u32 = 1007;
+
+/// H10a (G4): an admin who is neither root nor the service gets `firmenvorgabe.lockerung_nicht_befugt` for a loosening of `werte` or
+/// `leseklassen`, after the request is read and before anything is written; the same keys as a narrowing go through. Root (uid 0)
+/// and the account of the service loosen. Without a statement of the service no peer counts as the service. uid 0 is the uid of
+/// the measured peer as the layer of the test gives it (`Partner`); a real root peer needs a throwaway VM (AL-20).
+#[test]
+fn lockerung_nur_von_root_oder_dem_dienst() {
+    let mit_root = Tabelle(vec![
+        ("konto-admin".into(), ADMIN),
+        ("konto-nutzer".into(), NUTZER),
+        ("root".into(), 0),
+        ("konto-dienst".into(), DIENST),
+    ]);
+    let alt_inhalt = json!({"admins": ["konto-admin", "root", "konto-dienst"], "leseklassen": [
+        {"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "intern"}]});
+    let lockerungen = [
+        ("werte", json!({"optionen.lokale_ca": true})),
+        ("werte", json!({"aufsicht.freigabefrist_ms": 120_000})),
+        (
+            "leseklassen",
+            json!([{"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "intern"},
+                   {"ebene": "nutzer", "wer": "konto-admin", "klasse": "oeffentlich"}]),
+        ),
+        (
+            "leseklassen",
+            json!([{"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "kundendaten"}]),
+        ),
+    ];
+    let lauf = |l: &Lage, orte: &Orte, uid: u32, inhalt: &Value| {
+        let gelesen = Cell::new(0);
+        let roh = serde_json::to_vec(&l.anfrage(inhalt)).expect("json");
+        let p = Partner {
+            uid: Some(uid),
+            eingeschlossen: false,
+        };
+        let e = helfer::bearbeiten(orte, &l.d(&[]), &mit_root, p, || {
+            gelesen.set(gelesen.get() + 1);
+            Ok(roh)
+        });
+        (e, gelesen.get())
+    };
+    for (i, (k, v)) in lockerungen.iter().enumerate() {
+        let l = Lage::neu(&format!("lockerung-{i}"), &bytes_der(&alt_inhalt));
+        let mut neu = alt_inhalt.clone();
+        neu[*k] = v.clone();
+        let mit_dienst = Orte {
+            dienst_uid: Some(DIENST),
+            ..l.orte.clone()
+        };
+        // an admin without root, with and without a statement of the service, and the service without a statement: refused
+        for (orte, uid) in [(&l.orte, ADMIN), (&mit_dienst, ADMIN), (&l.orte, DIENST)] {
+            let (e, n) = lauf(&l, orte, uid, &neu);
+            assert_eq!(
+                (e.code, n, e.sha256.clone()),
+                (Some(Code::LockerungNichtBefugt), 1, None),
+                "{k} {v} {uid}"
+            );
+            assert_eq!(l.bytes(), bytes_der(&alt_inhalt), "{k} {v}: unchanged");
+            l.ohne_temp();
+        }
+        assert_eq!(
+            Ergebnis {
+                code: Some(Code::LockerungNichtBefugt),
+                sha256: None,
+                mehr: None,
+            }
+            .zeile(),
+            "werkbank-vorgabe: abgelehnt: firmenvorgabe.lockerung_nicht_befugt"
+        );
+        // the service with its statement loosens
+        let (e, _) = lauf(&l, &mit_dienst, DIENST, &neu);
+        assert_eq!(e.code, None, "{k} {v}: the service");
+        assert_eq!(l.bytes(), bytes_der(&neu));
+        // root loosens without a statement of the service (back to the old file first, which root may do as well)
+        let l = Lage::neu(&format!("lockerung-root-{i}"), &bytes_der(&alt_inhalt));
+        let (e, _) = lauf(&l, &l.orte, 0, &neu);
+        assert_eq!(e.code, None, "{k} {v}: root");
+        assert_eq!(l.bytes(), bytes_der(&neu));
+    }
+    // the counter-check: the same keys as a narrowing go through for the admin without root
+    let l = Lage::neu("verschaerfung", &bytes_der(&alt_inhalt));
+    for (k, v) in [
+        ("werte", json!({"aufsicht.freigabefrist_ms": 30000})),
+        (
+            "werte",
+            json!({"aufsicht.freigabefrist_ms": 20000, "optionen.lokale_ca": false}),
+        ),
+        ("leseklassen", json!([])),
+    ] {
+        let mut neu: Value = serde_json::from_slice(&l.bytes()).expect("json");
+        neu[k] = v.clone();
+        let (e, n) = lauf(&l, &l.orte, ADMIN, &neu);
+        assert_eq!((e.code, n), (None, 1), "{k} {v}");
+        assert_eq!(l.bytes(), bytes_der(&neu));
+    }
+    // and back up from the narrowing is a loosening again
+    let mut neu: Value = serde_json::from_slice(&l.bytes()).expect("json");
+    neu["werte"] = json!({"aufsicht.freigabefrist_ms": 30000});
+    assert_eq!(
+        lauf(&l, &l.orte, ADMIN, &neu).0.code,
+        Some(Code::LockerungNichtBefugt)
     );
 }

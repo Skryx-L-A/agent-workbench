@@ -53,8 +53,8 @@ const AUSGELASSEN: [(&str, &str); 5] = [
         "the way through the starter of the delivered build; measured in the throw-away VM, the starter itself by the program tests of einschluss",
     ),
     (
-        "aufruf-git-ordner-schreibbar-darueber",
-        "the second line `lauf.einschluss_teil` comes from the starter of the delivered build (the test build ends with the first line alone); the refusal is the case of tests/git_ordner.rs of einschluss",
+        "aufruf-git-person-geheim",
+        "the refusal comes from the starter of the delivered build; it is a case of tests/starter_programm.rs of einschluss",
     ),
 ];
 
@@ -62,11 +62,8 @@ fn s_text(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-/// The hook folder of the export gate in the cases with `git` (contract 1, section "Git-Ordner eines verknüpften Worktrees").
+/// The hook folder of the export gate in the cases with `git` (contract 1, section "Eigener Git-Ordner des Agenten").
 const GIT_HOOKORDNER: &str = "/srv/beispiel/ausfuhrtor/hooks";
-
-/// The worktree of the human in the cases with `git`.
-const GIT_MENSCH: &str = "/srv/beispiel/mensch";
 
 /// git for the git world of a case: no configuration of the system or of the user, an identity of the test.
 fn git_t(ordner: &Path, args: &[&str]) -> String {
@@ -95,73 +92,52 @@ fn git_t(ordner: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&aus.stdout).into_owned()
 }
 
-/// The common git folder and the working folder of a case with `git`, in the world.
-fn git_orte(w: &Welt, lage: &Value) -> (PathBuf, PathBuf) {
-    (
-        PathBuf::from(w.abb(lage["git"]["ordner"].as_str().expect("ordner"))),
-        PathBuf::from(
-            w.abb(
-                lage["start"]["arbeitsordner"]
-                    .as_str()
-                    .expect("arbeitsordner"),
-            ),
-        ),
-    )
+/// The repository of the person, its git folder and the working folder of a case with `git`, in the world.
+fn git_orte(w: &Welt, lage: &Value) -> (PathBuf, PathBuf, PathBuf) {
+    let ort = |v: &Value| PathBuf::from(w.abb(v.as_str().expect("path")));
+    let person = ort(&lage["git"]["person"]);
+    let git = person.join(".git");
+    (person, git, ort(&lage["start"]["arbeitsordner"]))
 }
 
-/// The git world of a case with `git`: the bare folder `ordner` (`core.bare=true` in its `config.worktree`) with the worktree
-/// of the agent in the working folder (branch `zweig`) and the worktree of the human [`GIT_MENSCH`] (`core.hooksPath` in its
-/// own configuration unless `mensch_hookpfad` is false), the hook folder [`GIT_HOOKORDNER`] of an account that owns nothing of
-/// the world, and with `ausfuhrtor` the key of the own configuration. The folder is built aside and moved to its place, so
-/// that it may lie inside the working folder. `bare` (`config` or `fehlt`) and `konfig_dazu` spoil the layout afterwards;
-/// `kopf` points `HEAD` of the admin folder of the agent to another branch.
+/// The git world of a case with `git`: the repository `person` with the branches `main` and `zwei`, in its `config` what
+/// `einrichtung-umstellen` sets (`core.hooksPath` and `werkbank.agentenrefs`) and an identity, the hook folder [`GIT_HOOKORDNER`]
+/// of an account that owns nothing of the world, and with `ausfuhrtor` the key of the own configuration. The working folder
+/// is empty. `konfig_dazu`, `konfig_weg`, `dateien_dazu` (text by path below the git folder) and `konfig_modus` spoil the
+/// repository afterwards, `im_baum` (`gitlink` or `.gitmodules`) the commit of `main`, `arbeit_dazu` puts a file into the working
+/// folder and `anker` sets the anchor of the agent to a branch. `harness_dazu` adds harness programs at the named places to the
+/// own configuration.
 fn git_welt_bauen(w: &Welt, lage: &Value) {
     use std::os::unix::fs::PermissionsExt;
     let git = &lage["git"];
-    let (ordner, arbeit) = git_orte(w, lage);
-    let mensch = PathBuf::from(w.abb(GIT_MENSCH));
+    let (person, ordner, arbeit) = git_orte(w, lage);
     let hooks = PathBuf::from(w.abb(GIT_HOOKORDNER));
-    let zweig = git["zweig"].as_str().unwrap_or("agent");
-    let bau = w.wurzel.join("git-bau");
-    let saat = w.wurzel.join("git-saat");
-    fs::create_dir_all(&saat).expect("folder");
-    git_t(&saat, &["init", "-q"]);
-    datei(&saat.join("a"), b"a\n", 0o644);
-    git_t(&saat, &["add", "a"]);
-    git_t(&saat, &["commit", "-q", "-m", "a"]);
-    git_t(&w.wurzel, &["clone", "-q", "--bare", "git-saat", "git-bau"]);
-    fs::remove_dir_all(&saat).expect("remove");
-    git_t(&bau, &["config", "extensions.worktreeConfig", "true"]);
-    git_t(&bau, &["config", "--unset", "core.bare"]);
-    datei(
-        &bau.join("config.worktree"),
-        b"[core]\n\tbare = true\n",
-        0o644,
-    );
-    git_t(&bau, &["worktree", "add", "-q", &s_text(&mensch), "main"]);
-    git_t(
-        &bau,
-        &[
-            "worktree",
-            "add",
-            "-q",
-            "-b",
-            zweig,
-            &s_text(&arbeit),
-            "main",
-        ],
-    );
-    // the folder to its place, and the files `.git` of both worktrees after it
-    fs::create_dir_all(ordner.parent().expect("parent")).expect("folder");
-    fs::rename(&bau, &ordner).expect("move");
-    for wt in [&mensch, &arbeit] {
-        let name = wt.file_name().expect("name");
-        let v = ordner.join("worktrees").join(name);
-        datei(
-            &wt.join(".git"),
-            format!("gitdir: {}\n", s_text(&v)).as_bytes(),
-            0o644,
-        );
+    fs::create_dir_all(&person).expect("folder");
+    git_t(&person, &["init", "-q"]);
+    datei(&person.join("a"), b"a\n", 0o644);
+    git_t(&person, &["add", "a"]);
+    git_t(&person, &["commit", "-q", "-m", "a"]);
+    git_t(&person, &["branch", "zwei"]);
+    match git.get("im_baum").and_then(Value::as_str) {
+        Some("gitlink") => {
+            let eintrag = format!("160000,{},sub", "1".repeat(40));
+            git_t(&person, &["update-index", "--add", "--cacheinfo", &eintrag]);
+        }
+        Some(name) => {
+            datei(&person.join(name), b"", 0o644);
+            git_t(&person, &["add", name]);
+        }
+        None => {}
+    }
+    git_t(&person, &["commit", "-q", "--allow-empty", "-m", "b"]);
+    if let Some(z) = git.get("anker").and_then(Value::as_str) {
+        git_t(&person, &["update-ref", "refs/agenten/agent-1/basis", z]);
+    }
+    // the working folder of the world is not empty; the one of a first start is
+    fs::remove_dir_all(&arbeit).expect("remove");
+    fs::create_dir(&arbeit).expect("folder");
+    if let Some(name) = git.get("arbeit_dazu").and_then(Value::as_str) {
+        datei(&arbeit.join(name), b"", 0o644);
     }
     // the hook folder: pre-push, pre-commit and hook.json with the account of the case; no folder up to the root of the world is
     // writable for group and others
@@ -184,23 +160,14 @@ fn git_welt_bauen(w: &Welt, lage: &Value) {
     {
         fs::set_permissions(o, fs::Permissions::from_mode(0o755)).expect("mode");
     }
-    if git.get("mensch_hookpfad") != Some(&Value::Bool(false)) {
-        git_t(
-            &mensch,
-            &["config", "--worktree", "core.hooksPath", &s_text(&hooks)],
-        );
-    }
     let gemeinsam = s_text(&ordner.join("config"));
-    match git.get("bare").and_then(Value::as_str) {
-        Some("config") => {
-            datei(&ordner.join("config.worktree"), b"", 0o644);
-            git_t(
-                &w.wurzel,
-                &["config", "--file", &gemeinsam, "core.bare", "true"],
-            );
-        }
-        Some("fehlt") => datei(&ordner.join("config.worktree"), b"", 0o644),
-        _ => {}
+    for (k, v) in [
+        ("core.hooksPath", s_text(&hooks).as_str()),
+        ("werkbank.agentenrefs", "erlaubt"),
+        ("user.name", "Ada L"),
+        ("user.email", "ada@example.org"),
+    ] {
+        git_t(&w.wurzel, &["config", "--file", &gemeinsam, k, v]);
     }
     for (k, v) in git
         .get("konfig_dazu")
@@ -211,13 +178,33 @@ fn git_welt_bauen(w: &Welt, lage: &Value) {
         let v = w.abb(v.as_str().expect("value"));
         git_t(&w.wurzel, &["config", "--file", &gemeinsam, k.as_str(), &v]);
     }
-    if let Some(k) = git.get("kopf").and_then(Value::as_str) {
-        let name = arbeit.file_name().expect("name");
-        datei(
-            &ordner.join("worktrees").join(name).join("HEAD"),
-            format!("ref: refs/heads/{k}\n").as_bytes(),
-            0o644,
+    for k in git
+        .get("konfig_weg")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let k = k.as_str().expect("key");
+        git_t(
+            &w.wurzel,
+            &["config", "--file", &gemeinsam, "--unset-all", k],
         );
+    }
+    for (ort, text) in git
+        .get("dateien_dazu")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let text = w.abb(text.as_str().expect("text"));
+        datei(&ordner.join(ort), text.as_bytes(), 0o644);
+    }
+    let modus = git
+        .get("konfig_modus")
+        .and_then(Value::as_str)
+        .map_or(0o644, |m| u32::from_str_radix(m, 8).expect("mode"));
+    for (ort, m) in [(&ordner, 0o755), (&ordner.join("config"), modus)] {
+        fs::set_permissions(ort, fs::Permissions::from_mode(m)).expect("mode");
     }
     if git["ausfuhrtor"] == Value::Bool(true) {
         let pfad = w.bin.join("lauf.json");
@@ -227,20 +214,40 @@ fn git_welt_bauen(w: &Welt, lage: &Value) {
             .and_then(Value::as_str)
             .map_or_else(|| s_text(&hooks), |h| w.abb(h));
         konfig["ausfuhrtor"] = serde_json::json!({"hookordner": h, "konto": konto});
+        // further harness programs of the configuration, each a file at its place, or a link (`ort`) to such a file (`ziel`)
+        for (name, ort) in git
+            .get("harness_dazu")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let ziel = ort.get("ziel").unwrap_or(ort);
+            let ziel = w.abb(ziel.as_str().expect("place"));
+            datei(Path::new(&ziel), b"\x7fELF", 0o755);
+            let ort = if let Some(verweis) = ort.get("ort") {
+                let verweis = w.abb(verweis.as_str().expect("place"));
+                fs::create_dir_all(Path::new(&verweis).parent().expect("parent")).expect("folder");
+                std::os::unix::fs::symlink(&ziel, &verweis).expect("link");
+                verweis
+            } else {
+                ziel
+            };
+            konfig["harness"][name.as_str()] = Value::String(ort);
+        }
         datei(&pfad, konfig.to_string().as_bytes(), 0o644);
     }
 }
 
-/// The expectations of a case with `git`: the binds after the working folder in the last call of `bwrap`, none of the git
-/// folder without the key, the fixed bytes of the worktree, the keys of the common configuration and a file that must not
-/// exist.
+/// The expectations of a case with `git`: the binds after the working folder in the last call of `bwrap`, none of the
+/// repository of the person without the key, the keys of the configuration of the agent, the anchor (`true`: it names the branch
+/// `main`), the keys of the configuration of the person and a file that must not exist.
 fn git_pruefen(
     w: &Welt,
     lage: &Value,
     soll: &Value,
     gleich: &mut impl FnMut(&str, String, String),
 ) {
-    let (ordner, arbeit) = git_orte(w, lage);
+    let (person, ordner, arbeit) = git_orte(w, lage);
     let a = w.bwrap_aufrufe().last().cloned().unwrap_or_default().1;
     if let Some(b) = soll
         .get("bindungen_nach_arbeitsordner")
@@ -263,23 +270,64 @@ fn git_pruefen(
             format!("{soll_w:?}"),
         );
     }
+    if let Some(u) = soll.get("git_umgebung").and_then(Value::as_array) {
+        let soll_u: Vec<String> = u
+            .iter()
+            .flat_map(|x| x.as_array().cloned().unwrap_or_default())
+            .map(|x| w.abb(x.as_str().unwrap_or("")))
+            .collect();
+        let ist: Vec<String> = a
+            .windows(3)
+            .filter(|f| f[0] == "--setenv" && f[1].starts_with("GIT_"))
+            .flat_map(|f| f[1..].to_vec())
+            .collect();
+        gleich("git_umgebung", format!("{ist:?}"), format!("{soll_u:?}"));
+    }
     if soll.get("ohne_git_bindungen") == Some(&Value::Bool(true)) {
-        let o = s_text(&ordner);
+        let o = s_text(&person);
         gleich(
             "ohne_git_bindungen",
             a.iter().any(|x| x.starts_with(&o)).to_string(),
             "false".to_owned(),
         );
     }
-    if let Some(c) = soll.get("config_worktree").and_then(Value::as_str) {
-        let v = ordner
-            .join("worktrees")
-            .join(arbeit.file_name().expect("name"))
-            .join("config.worktree");
+    if let Some(n) = soll.get("arbeit").and_then(Value::as_array) {
+        let mut ist: Vec<String> = fs::read_dir(&arbeit)
+            .expect("folder")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        ist.sort();
         gleich(
-            "config_worktree",
-            fs::read_to_string(v).unwrap_or_default(),
-            c.replace("<hookordner>", &w.abb(GIT_HOOKORDNER)),
+            "arbeit",
+            format!("{ist:?}"),
+            format!(
+                "{:?}",
+                n.iter().filter_map(Value::as_str).collect::<Vec<_>>()
+            ),
+        );
+    }
+    if let Some(da) = soll.get("anker").and_then(Value::as_bool) {
+        // from the files: git ends with the broken setting of one case
+        let refs = person.join(".git/refs");
+        let ist = fs::read_to_string(refs.join("agenten/agent-1/basis")).unwrap_or_default();
+        let soll_a = if da {
+            fs::read_to_string(refs.join("heads/main")).expect("main")
+        } else {
+            String::new()
+        };
+        gleich("anker", ist, soll_a);
+    }
+    for (k, v) in soll
+        .get("agent_konfig")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let ist = git_t(&arbeit, &["config", "--local", "--get", k]);
+        gleich(
+            &format!("agent_konfig {k}"),
+            ist,
+            format!("{}\n", w.abb(v.as_str().unwrap_or(""))),
         );
     }
     for (k, v) in soll
@@ -298,7 +346,7 @@ fn git_pruefen(
         gleich(
             &format!("konfig {k}"),
             ist,
-            format!("{}\n", v.as_str().unwrap_or("")),
+            format!("{}\n", w.abb(v.as_str().unwrap_or(""))),
         );
     }
     for k in soll
@@ -1120,13 +1168,13 @@ fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
         let soll_zeile = if z.is_empty() {
             String::new()
         } else if lage.get("git").is_some() {
-            // the second lines of step 6g name the hook folder and a worktree of the world
+            // the lines after the first of step 6g name the hook folder and the repository of the world
             w.abb(&format!("{z}\n"))
         } else {
             format!("{z}\n")
         };
-        // a start passes on with an empty standard error; only the hint line of step 6g may stand there
-        if soll.get("exec").is_some() && (z.is_empty() || lage.get("git").is_none()) {
+        // a start passes on with an empty standard error; with `git` the fetch after the end may write its line
+        if soll.get("exec").is_some() && lage.get("git").is_none() {
             gleich("stderr", ist, String::new());
         } else {
             gleich("stderr", ist, soll_zeile);

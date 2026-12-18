@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_zustimmung_fehlt: Zustimmung zu refs/agenten fehlt\nlauf.git_zustimmung grund=fremd\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /srv/beispiel/ausfuhrtor/hooks --repo /srv/beispiel/person --hookpfad-setzen",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
+}

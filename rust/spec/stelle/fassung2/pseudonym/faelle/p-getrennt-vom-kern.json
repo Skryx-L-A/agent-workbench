@@ -1,0 +1,92 @@
+{
+ "beschreibung": "Dieselbe Kennung uid-1000 auf dem lokalen Weg und von braind ergibt zwei Pseudonyme; eine Kennung des Kerns mit bm- ist ungueltig",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {
+   "uid-1000": "00000000000000000000000000000000000000000000000000000000000000c3"
+  }
+ },
+ "schritte": [
+  {
+   "aufrufer": "kern",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "uid-1000"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_b2ee5d410fbda1246e2d8634ffd4777e"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": "uid-1000"
+   },
+   "zufall": "00000000000000000000000000000000000000000000000000000000000000d4",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_ae0d520554bf28f79565744e837c5b0f"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "kern",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "bm-uid-1000"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}",
+      "sha256": "223272c738f030edc407c179cce8c8cf2ab066debd74815ad826289550f57cb1"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "kern",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "bm-anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"223272c738f030edc407c179cce8c8cf2ab066debd74815ad826289550f57cb1\",\"zeit\":\"2026-11-20T13:00:00.003Z\"}",
+      "sha256": "da76fa4a59b86f8a666ef39ba52ea9b7b2cb2ba8913f5d6196e59c87d35e7acf"
+     }
+    ]
+   }
+  }
+ ],
+ "ende": {
+  "personen": [
+   "bm-uid-1000",
+   "uid-1000"
+  ],
+  "zeilen": 2,
+  "letzte": "da76fa4a59b86f8a666ef39ba52ea9b7b2cb2ba8913f5d6196e59c87d35e7acf"
+ }
+}

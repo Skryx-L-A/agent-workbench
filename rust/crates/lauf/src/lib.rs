@@ -15,59 +15,103 @@
 // to 2 ([`ablauf_win`] with `sys::windows`) and ends fail closed at the first step whose Windows form is missing
 // ([`plattform`]): no file of its own, no child. On another system the program says that it is not available.
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod ablauf;
+#[cfg(feature = "voll")]
 pub mod ablauf_win;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod anfordern;
+#[cfg(feature = "voll")]
 pub mod arbeitsordner_win;
+#[cfg(feature = "voll")]
 pub mod aufruf;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod befehl;
 #[cfg(target_os = "linux")]
+#[cfg(feature = "voll")]
 pub mod ca;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod dateien;
+#[cfg(feature = "voll")]
 pub mod datenordner;
+#[cfg(feature = "voll")]
 pub mod einschlussdatei;
 pub mod fehler;
 pub mod gate;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod gateway;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod gespraech;
+#[cfg(feature = "voll")]
 pub mod gespraech_form;
+#[cfg(feature = "voll")]
 pub mod gespraech_win;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
+#[cfg(feature = "voll")]
+pub mod git_holen;
+#[cfg(feature = "voll")]
+pub mod git_kurz;
+#[cfg(any(unix, windows))]
+#[cfg(feature = "voll")]
 pub mod git_ordner;
+#[cfg(any(unix, windows))]
+#[cfg(feature = "voll")]
+pub mod git_person;
+#[cfg(unix)]
+#[cfg(feature = "voll")]
+pub mod git_sys;
+#[cfg(feature = "voll")]
 pub mod harness;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod kind;
 #[cfg(unix)]
 pub mod konfig;
 pub mod konfig_form;
+#[cfg(feature = "voll")]
 pub mod kostenoptionen;
+#[cfg(feature = "voll")]
 pub mod loeschen_win;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod marke;
+#[cfg(feature = "voll")]
 pub mod marke_regel;
+#[cfg(feature = "voll")]
 pub mod marke_win;
+#[cfg(feature = "voll")]
 pub mod meldezeile;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod meldung;
+#[cfg(feature = "voll")]
 pub mod node_mindest;
+#[cfg(feature = "voll")]
 pub mod ordnerschritte;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod paket;
+#[cfg(feature = "voll")]
 pub mod plattform;
+#[cfg(feature = "voll")]
 pub mod route_pruefung;
+#[cfg(feature = "voll")]
 pub mod schein;
 #[cfg(windows)]
+#[cfg(feature = "voll")]
 pub mod sys;
 #[cfg(unix)]
+#[cfg(feature = "voll")]
 pub mod uebergabe;
+#[cfg(feature = "voll")]
 pub mod ziele;
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, unix, feature = "voll"))]
 mod testhilfe;
 
 pub use fehler::Fehler;

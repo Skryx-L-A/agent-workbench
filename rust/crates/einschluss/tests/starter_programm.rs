@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use einschluss::{Cloud, Verteilung, beschreibung_schreiben};
-use gemeinsam::Welt;
+use gemeinsam::{Welt, git_aussen};
 
 const STARTER: &str = env!("CARGO_BIN_EXE_werkbank-einschluss");
 const FEST: &str = "lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n";
@@ -1429,11 +1429,11 @@ fn the_socket_of_the_gate_stands_fixed_at_its_guest_path_and_only_with_the_field
     assert_eq!(fehler, mit_teil(5, "quelle-unbrauchbar"));
 }
 
-/// The starter with the git folder of a real linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees"): it
-/// starts the harness. A worktree whose files no longer name each other, a missing configuration of the main worktree
-/// and a missing folder `hooks`, `info` or `modules` end with 5 before any `bwrap`; the start never makes them.
+/// The starter with the repository of an agent made by real git (contract 1, "Eigener Git-Ordner des Agenten", point 5): it
+/// starts the harness. `g-start2-git-verweis`: a git folder of the agent that is a link or a file ends with 5 before any
+/// `bwrap`, and so do missing objects of the person; the starter never makes them.
 #[test]
-fn a_real_linked_worktree_starts_and_a_broken_one_ends_with_5() {
+fn a_real_repository_of_the_agent_starts_and_a_broken_one_ends_with_5() {
     let welt = Welt::neu();
     let g = welt.git_anlegen();
     let mut b = welt.beschreibung_git(&g);
@@ -1458,22 +1458,38 @@ fn a_real_linked_worktree_starts_and_a_broken_one_ends_with_5() {
         assert_eq!(fehler, mit_teil(5, "quelle-unbrauchbar"), "{was}");
     };
     laeuft("as laid out");
-    fs::write(g.verwaltung.join("commondir"), "/tmp/x\n").expect("file");
-    abgewiesen("commondir names another folder");
-    fs::write(g.verwaltung.join("commondir"), "../..\n").expect("file");
-    fs::remove_file(g.git.join("config.worktree")).expect("remove");
-    abgewiesen("configuration of the main worktree missing");
-    assert!(
-        !g.git.join("config.worktree").exists(),
-        "the starter made the file"
-    );
-    fs::write(g.git.join("config.worktree"), "[core]\n\tbare = true\n").expect("file");
-    for name in ["hooks", "info", "modules"] {
-        let beiseite = welt.wurzel.join(format!("{name}-alt"));
-        fs::rename(g.git.join(name), &beiseite).expect("rename");
-        abgewiesen(&format!("folder {name} missing"));
-        assert!(!g.git.join(name).exists(), "the starter made {name}");
-        fs::rename(&beiseite, g.git.join(name)).expect("rename");
-    }
+    let beiseite = welt.wurzel.join("beiseite");
+    let agent = welt.arbeit.join(".git");
+    fs::rename(&agent, &beiseite).expect("rename");
+    std::os::unix::fs::symlink(&beiseite, &agent).expect("link");
+    abgewiesen("git folder of the agent a link");
+    fs::remove_file(&agent).expect("remove");
+    fs::write(&agent, format!("gitdir: {}\n", beiseite.display())).expect("file");
+    abgewiesen("git folder of the agent a file");
+    fs::remove_file(&agent).expect("remove");
+    fs::rename(&beiseite, &agent).expect("rename");
+    let objekte = g.git.join("objects");
+    fs::rename(&objekte, &beiseite).expect("rename");
+    abgewiesen("objects of the person missing");
+    assert!(!objekte.exists(), "the starter made the folder");
+    fs::rename(&beiseite, &objekte).expect("rename");
     laeuft("restored");
+    // the repository of the person below the home starts, the same one below a secret segment does not
+    let mut mit = |ort: &str| {
+        let person = b.heim.join(ort).join("person");
+        fs::create_dir_all(b.heim.join(ort)).expect("folder");
+        git_aussen(&welt.wurzel, &["init", "-q", &person.to_string_lossy()]);
+        b.git.as_mut().expect("git").objekte = Some(person.join(".git/objects"));
+        starter(&welt, &START, &Fd3::Text(&beschreibung_schreiben(&b)), &[])
+    };
+    let (status, aus, fehler) = mit("AI");
+    assert_eq!(status, Some(0), "{fehler}");
+    assert!(
+        aus.starts_with("kennung: OK einschluss-attrappe-marker-"),
+        "{aus}"
+    );
+    assert_eq!(
+        mit("AI/.ssh"),
+        (Some(5), String::new(), mit_teil(5, "verboten"))
+    );
 }

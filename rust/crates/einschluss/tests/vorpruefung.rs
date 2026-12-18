@@ -73,6 +73,7 @@ impl Welt {
             marke_vorlader: None,
             git: None,
             system: System::vom_host().expect("host system"),
+            zelle_verboten: Vec::new(),
         };
         Welt {
             _such: UnixListener::bind(&such_pfad).expect("socket"),

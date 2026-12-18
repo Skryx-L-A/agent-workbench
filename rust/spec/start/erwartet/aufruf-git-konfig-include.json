@@ -1,5 +1,7 @@
 {
  "exit": 69,
- "stderr": "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar",
- "suche_gestartet": false
+ "stderr": "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar\nlauf.git_hookpfad grund=include\nlauf.git_hinweis: include und includeIf aus der config des Repos entfernen",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
 }

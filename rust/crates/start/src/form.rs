@@ -64,6 +64,36 @@ pub struct Startdatei {
     pub(crate) felder: Felder,
     pub(crate) marker: Option<Marker>,
     pub(crate) fortsetzung_von: Option<String>,
+    pub(crate) git: Option<GitAngaben>,
+}
+
+/// The repository of the person an agent works for (contract 1, field `git`; start file of version 2 only): where it lies, the
+/// name of the agent and the branch it starts from. Only the service sets it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitAngaben {
+    pub(crate) repo: String,
+    pub(crate) name: String,
+    pub(crate) grundzweig: String,
+}
+
+impl GitAngaben {
+    /// The folder of the repository of the person: an absolute, normalized path.
+    #[must_use]
+    pub fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    /// The name of the agent, `[a-z0-9][a-z0-9-]{0,63}`: one segment of a ref and of a file name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The branch of the person the agent starts from, without `refs/heads/`.
+    #[must_use]
+    pub fn grundzweig(&self) -> &str {
+        &self.grundzweig
+    }
 }
 
 /// The count of markers in a trial run: 1 to 16 markers and the folder that holds the count. Only the
@@ -161,6 +191,7 @@ impl Startanfrage {
             felder: self.felder,
             marker,
             fortsetzung_von: fortsetzung_von.map(str::to_owned),
+            git: None,
         })
     }
 }
@@ -183,6 +214,12 @@ impl Startdatei {
     #[must_use]
     pub fn fortsetzung_von(&self) -> Option<&str> {
         self.fortsetzung_von.as_deref()
+    }
+
+    /// The repository of the person (version 2, optional key `git`), or `None`: the start names none.
+    #[must_use]
+    pub fn git(&self) -> Option<&GitAngaben> {
+        self.git.as_ref()
     }
 }
 

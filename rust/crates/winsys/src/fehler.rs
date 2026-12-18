@@ -48,6 +48,11 @@ pub enum Fehler {
     /// of a program folder needs (step 6d checks those folders and never writes them; decision of the orchestrator,
     /// 11.12.2026).
     NichtFreigegeben,
+    /// Step 6d: a parent of a project root outside the profiles lacks the entry `(RA,S)` of the capability, and the person may
+    /// not write it (opening the folder with `WRITE_DAC` was refused with `ERROR_ACCESS_DENIED`); an administrator writes it
+    /// with `wb laufordner anlegen` (contract windows-einschluss, addendum "Elternordner einer Projektwurzel"; Entscheid des
+    /// Orchestrators, 15.12.2026). Nothing was changed.
+    ElternOhneEintrag,
     /// The account has no profile on this machine: the key of its SID below `ProfileList` or its value `ProfileImagePath` is
     /// missing, so the person never signed in here.
     ProfilFehlt,
@@ -77,6 +82,7 @@ impl Fehler {
             Fehler::Job => "Prozess nicht sicher im Job",
             Fehler::Volume => "Eintrag nicht auf dem Datentraeger von Windows",
             Fehler::NichtFreigegeben => "Ordner fuer den Container nicht freigegeben",
+            Fehler::ElternOhneEintrag => "Elternordner ohne Eintrag der Faehigkeit",
             Fehler::ProfilFehlt => "Profil der Person fehlt",
             Fehler::Os(_) => "Systemfehler",
         }
@@ -161,6 +167,7 @@ mod tests {
             Fehler::Job,
             Fehler::Volume,
             Fehler::NichtFreigegeben,
+            Fehler::ElternOhneEintrag,
             Fehler::ProfilFehlt,
             Fehler::Os(5),
         ];

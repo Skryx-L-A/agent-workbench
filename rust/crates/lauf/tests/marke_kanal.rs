@@ -23,8 +23,8 @@ use gemeinsam::{Welt, datei, kopie};
 /// after the first `-e`. With the file `pi.modus` next to it saying `vorher_abholen` it fetches the value before the
 /// shell, as code of pi before the shell could. It also reports what its own descriptor 8 names before and after the
 /// shell (`pi fd8 vorher`, `pi fd8 nachher`, `-` for none): node hands no descriptor above 2 to the children of
-/// `child_process`, so only pi itself shows whether the channel is open. An ES module, as pi is one: the program folder of the world carries a
-/// `package.json` with `"type": "module"` (the npm form of the cloud harness), so node reads this file as a module.
+/// `child_process`, so only pi itself shows whether the channel is open. An ES module, as pi is one: the package of pi in the world carries a
+/// `package.json` with `"type": "module"` (`Welt::pi_paket_schreiben`), so node reads this file as a module.
 const PI_NODE: &str = r#"#!/usr/bin/node
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -127,7 +127,12 @@ fn welt(pi_text: &str) -> Welt {
     datei(&gate.join("pi/wb-gate-vorlader.cjs"), &vorlader, 0o644);
     w.pi_sha256 = formate::kette::sha256_hex(&huelle);
     w.gate = gate;
-    datei(&w.bin.join("pi"), pi_text.as_bytes(), 0o755);
+    // a stand-in in shell reaches the shell through `env` (`Welt::pi_shell`); the node stand-in is the program of pi
+    if pi_text.starts_with("#!/bin/sh\n") {
+        w.pi_shell(pi_text);
+    } else {
+        datei(&w.bin.join("pi"), pi_text.as_bytes(), 0o755);
+    }
     w
 }
 
@@ -384,7 +389,7 @@ fn without_the_preloader_the_shell_closes_only_descriptor_8() {
 #[test]
 fn a_value_fetched_before_the_shell_leaves_no_mark_and_the_start_ends() {
     let w = welt(PI_NODE);
-    datei(&w.bin.join("pi.modus"), b"vorher_abholen\n", 0o644);
+    datei(&w.pi_ordner().join("pi.modus"), b"vorher_abholen\n", 0o644);
     let lauf = w.lauf(&w.lokal(), &[]);
     let b = bericht(&w);
     eprintln!("report:\n{b}");

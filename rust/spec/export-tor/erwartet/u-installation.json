@@ -1,0 +1,48 @@
+{
+ "seite": "umstellung",
+ "schritte": [
+  {
+   "name": "fehlt",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"installation_fehlt\",\"pfad\":\"/etc/werkbank/lauf.json\"}\n",
+   "stderr": "wb-export-tor: /etc/werkbank/lauf.json: nennt keinen Hookordner; Schritt der Installation (root): ausfuhrtor.hookordner eintragen\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "ohne-schluessel",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"installation_fehlt\",\"pfad\":\"/etc/werkbank/lauf.json\"}\n",
+   "stderr": "wb-export-tor: /etc/werkbank/lauf.json: nennt keinen Hookordner; Schritt der Installation (root): ausfuhrtor.hookordner eintragen\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "anders",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"installation_anders\",\"pfad\":\"/etc/werkbank/lauf.json\"}\n",
+   "stderr": "wb-export-tor: /etc/werkbank/lauf.json: ausfuhrtor.hookordner nennt einen anderen Ordner als --hookordner\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "anders-ohne-schalter",
+   "rc": 69,
+   "entscheidung": "abgelehnt",
+   "code": "et.umstellung_gesperrt",
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.umstellung_gesperrt\",\"befund\":\"installation_anders\",\"pfad\":\"/etc/werkbank/lauf.json\"}\n",
+   "stderr": "wb-export-tor: /etc/werkbank/lauf.json: ausfuhrtor.hookordner nennt einen anderen Ordner als --hookordner\nwb-export-tor: et.umstellung_gesperrt\n"
+  },
+  {
+   "name": "verweis",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "stdout": "{\"entscheidung\":\"erlaubt\",\"code\":null,\"git\":\"{git}\",\"worktree\":\"{repo}\",\"hookpfad\":\"gesetzt\",\"agentenrefs\":\"gesetzt\",\"wert\":\"erlaubt\",\"schreibrecht\":\"keines\"}\n",
+   "stderr": ""
+  }
+ ],
+ "gemessen": [
+  "Kein abgelehnter Schritt aendert die config; lauf.json aendert der Befehl nie"
+ ]
+}

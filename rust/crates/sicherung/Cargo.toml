@@ -1,0 +1,26 @@
+[package]
+name = "sicherung"
+version = "0.1.0"
+description = "Backup and checked restore of the installation (contract rust/spec/sicherung): one encrypted file per backup, restore through an empty check target in fixed stages."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# chacha20poly1305 =0.10.1 (Apache-2.0 OR MIT, RustCrypto; released by the orchestrator, 17.12.2026): XChaCha20-Poly1305 with a
+# 24-byte nonce per backup. Without default features: no getrandom 0.2 and no rand_core of its own; only `alloc` for `Aead`.
+# rusqlite 0.43 (already in the graph below rangkern, same version and `bundled`): the backup API of SQLite (feature `backup`,
+# no new package) and `PRAGMA integrity_check` of stage 5.
+# formate (path): sha256 and the canonical form (RFC 8785) of the workspace and the chain check of contract 5.
+# serde_json (already in the graph): the manifest. getrandom 0.3.4 (already in the graph, same pin as stelle): the nonce.
+# winsys (path, every target; outside Windows every call fails, fail closed): the classes of rights under Windows.
+# No network crate (contract, SZ6).
+[dependencies]
+chacha20poly1305 = { version = "=0.10.1", default-features = false, features = ["alloc"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled", "backup"] }
+formate = { path = "../formate" }
+serde_json = "1"
+getrandom = { version = "=0.3.4", default-features = false }
+winsys = { path = "../winsys" }
+
+[lints]
+workspace = true

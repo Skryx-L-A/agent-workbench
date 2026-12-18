@@ -1,0 +1,13 @@
+{
+ "beschreibung": "binaere Plist",
+ "form": "plist",
+ "gid": 0,
+ "inhalt": "bplist00",
+ "konten": {
+  "p1": 501
+ },
+ "modus": "0644",
+ "pfad": "/Library/LaunchDaemons/werkbank.halter.plist",
+ "typ": "datei",
+ "uid": 0
+}

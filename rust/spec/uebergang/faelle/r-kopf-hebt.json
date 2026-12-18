@@ -1,0 +1,78 @@
+{
+ "beschreibung": "Kopf in alter Schreibung hebt; gleiche und neue Schreibung; Groß und klein zählen nicht.",
+ "einheiten": [
+  {
+   "kopf": {
+    "datenklasse": "CONFIDENTIAL"
+   },
+   "rel": "t/a.md",
+   "sha256": "0825d7d8ef29a067897c6104955692bfb564a7302fdf337503ada018c82738bf"
+  },
+  {
+   "kopf": {
+    "datenklasse": "internal"
+   },
+   "rel": "t/b.md",
+   "sha256": "843fe6ebeefb081a9400e644f8cfa0ffab235bf52d87f1aec61745b7b39c44b6"
+  },
+  {
+   "kopf": {
+    "datenklasse": "Customer"
+   },
+   "rel": "t/c.md",
+   "sha256": "60d1773d27480a47df977d19d7d2333c28cc6494a50254f20487f0321445fb6b"
+  },
+  {
+   "kopf": {
+    "datenklasse": "vertraulich"
+   },
+   "rel": "t/d.md",
+   "sha256": "500b1664435f52c00392f2ee846857473245af8601a2db40a6352aee3e43de92"
+  },
+  {
+   "kopf": {
+    "datenklasse": " INTERNAL "
+   },
+   "rel": "t/e.md",
+   "sha256": "c2b6023a95b9947c695d41821ac54130fa58aa58c9d93735c8b4bf4d361fbf2f"
+  }
+ ],
+ "form": "rechnen",
+ "ist": null,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "t": {
+    "klasse": "intern"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U3"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

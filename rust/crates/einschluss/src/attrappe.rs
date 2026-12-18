@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+pub mod terminal;
+
 /// A text that stands only in this module. A file of a delivery build that holds it is a leak of the stand-in.
 pub const MARKER: &str = "einschluss-attrappe-marker-7f3a";
 
@@ -446,6 +448,7 @@ pub fn lauf(args: &[String], aus: &mut dyn Write) -> Result<(), String> {
         "umgebung" => umgebung(),
         "markeumgebung" => format!("OK {}", marke_in_umgebung(a(1)?)),
         "cloud" => cloud(),
+        "terminals" => terminal::terminals_zeile(),
         "bwrap" => bwrap_selbst(),
         "bruecke" => ergebnis(bruecke(a(1)?, a(2)?, a(3)?), |antwort| antwort),
         "frage" => frage(a(1)?, a(2)?),
@@ -476,6 +479,9 @@ pub fn programm(args: &[String], aus: &mut dyn Write, fehler: &mut dyn Write) ->
                 }
             }
         }
+        Some(name) if args.len() == 1 && terminal::kennt(name) => {
+            terminal::aufruf(name, aus, &mut io::stdin().lock())
+        }
         Some("such") if args.len() == 3 => match such_server(Path::new(&args[1]), &args[2]) {
             Ok(()) => 0,
             Err(e) => {
@@ -501,7 +507,7 @@ pub fn programm(args: &[String], aus: &mut dyn Write, fehler: &mut dyn Write) ->
         },
         _ => {
             meldung(
-                "usage: harness <probe> [argument ...] | such <socket> <route> | weiter <socket> <address> | cloud <socket> <placeholder> <mark>",
+                "usage: harness <probe> [argument ...] | such <socket> <route> | weiter <socket> <address> | cloud <socket> <placeholder> <mark> | pty-python | pty-script | pty-tmux | pty-posix | pty-halten",
             );
             2
         }
@@ -984,6 +990,25 @@ mod pruefungen_unix {
                 "{args:?}: {fehler}"
             );
         }
+    }
+
+    #[test]
+    fn the_calls_of_the_terminal_ways_take_no_argument() {
+        for weg in terminal::WEGE.iter().chain([&terminal::HALTEN]) {
+            let (code, aus, fehler) = programm_mit(&[*weg, "zuviel"]);
+            assert_eq!((code, aus.as_str()), (2, ""), "{weg}");
+            assert!(fehler.contains("usage: "), "{weg}: {fehler}");
+        }
+        #[cfg(target_os = "linux")]
+        if Path::new("/dev/ptmx").exists() {
+            // a way is a call of its own: its line, and its code is the code of the program
+            let (code, aus, _) = programm_mit(&["pty-posix"]);
+            assert!(aus.starts_with("pty-posix: "), "{aus}");
+            assert_eq!(code, if aus.contains(": OK vor=") { 0 } else { 79 });
+        }
+        let (code, aus, _) = programm_mit(&["harness", "terminals"]);
+        assert_eq!(code, 0);
+        assert!(aus.starts_with("terminals: OK n="), "{aus}");
     }
 
     #[test]

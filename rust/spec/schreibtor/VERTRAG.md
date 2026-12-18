@@ -16,7 +16,7 @@ mit dem Bau. Ein Bau gilt als vertragstreu, wenn er beide Fallsätze grün beste
 | Vertrag | Ablage | Was dieser Vertrag daraus nimmt |
 |---|---|---|
 | 1 Start-Struktur | `rust/spec/start/` | `sitzung`, `route`, `kunde` der Sitzung |
-| 2 Einstellungsdatei | `rust/spec/einstellungen/` | Klassen, Routen, Kunden, Vorgabestufe; künftig den Block `schreiben` (Abschnitt 7) |
+| 2 Einstellungsdatei | `rust/spec/einstellungen/` | Klassen, Routen, Kunden, Vorgabestufe; seit Fassung 3 (Nachtrag 17.12.2026) den Block `schreiben` (Abschnitt 7) und die Ortsklassen (`orte`, A32) |
 | 3 `darf` | `rust/spec/datentor/` | `darf` und die wirksame Klasse D5 (`wirksam`, `rang`) |
 | 4 Such-Socket | `rust/spec/such-socket/` | den Such-Prozess der Sitzung als Ort des Tors |
 | 5 Protokollzeile | `rust/spec/protokollzeile/` | Kette, RFC 8785, allgemeines Anhängen |
@@ -293,7 +293,8 @@ Stelle es verlangt, mit einer zweiten Person (S18, Abschnitt 2a). Das Protokoll 
 ## 7. Vorgabe und Aufruf des Außentestprogramms `schreibtor`
 
 **Vorgabe** ist die Vorgabe von Vertrag 3, Abschnitt 2, mit allen Regeln für Gültigkeit, dazu optional der Block `schreiben`
-(A; kommt in eine künftige Fassung von Vertrag 2):
+(A; seit dem Nachtrag vom 17.12.2026 in Vertrag 2, Fassung 3, in derselben Form; alt: „kommt in eine künftige Fassung von
+Vertrag 2“):
 
 ```json
 {"schreiben": {"vorbelegung_mensch": "auto",

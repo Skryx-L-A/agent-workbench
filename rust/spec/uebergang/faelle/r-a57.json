@@ -1,0 +1,70 @@
+{
+ "beschreibung": "Zuordnung F1 intern, F2 kundendaten; ein dritter Ordner ohne Angabe erhält die Vorgabe.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "f1/a.md",
+   "sha256": "e51256e91b333f74b01f950aa4be017477cf4529889b1f416bd40e5a08f64757"
+  },
+  {
+   "kopf": null,
+   "rel": "f1/b.md",
+   "sha256": "6541e5c1f17e71fbb830e4e439f8bc460515c29146b1a208d942327ee362d700"
+  },
+  {
+   "kopf": null,
+   "rel": "f2/c.md",
+   "sha256": "3f83149737e476e454921c98173615e92d663b943ba93c4d10158927dde67634"
+  },
+  {
+   "kopf": null,
+   "rel": "f3/d.md",
+   "sha256": "4fbc2cc189f8e09ffd09c0aaa776a7691d6eb78db6eeff4ae86f3b8502d94bbf"
+  }
+ ],
+ "form": "rechnen",
+ "ist": null,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "f1": {
+    "klasse": "intern"
+   },
+   "f2": {
+    "klasse": "kundendaten",
+    "kunden": [
+     "k-rad"
+    ]
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U2",
+  "U7"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

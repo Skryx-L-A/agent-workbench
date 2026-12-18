@@ -1,0 +1,10 @@
+{
+ "beschreibung": "Konto nicht in konten",
+ "form": "peer",
+ "halter_uid": 470,
+ "konten": [
+  501
+ ],
+ "sandbox": false,
+ "uid": 502
+}

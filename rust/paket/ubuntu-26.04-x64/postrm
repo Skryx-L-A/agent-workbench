@@ -178,6 +178,19 @@ daten_raeumen() {
 }
 # --- daten end
 
+# purge: the folder of the agents (step 2, third part of postinst): outside the data area, no key files in it, so a plain removal. A link at the place is removed itself.
+# --- agenten begin
+agenten_raeumen() {
+    if [ -L /var/lib/werkbank-agenten ]; then
+        rm -f -- /var/lib/werkbank-agenten 2>/dev/null
+        return 0
+    fi
+    [ -d /var/lib/werkbank-agenten ] || return 0
+    rm -rf -- /var/lib/werkbank-agenten 2>/dev/null
+    return 0
+}
+# --- agenten end
+
 # purge (addendum "Rolle aus der Gruppe"): the entry of dpkg-statoverride of the role program, only when it is exactly the one of postinst, and
 # the group wb-bruecke, only when postinst made it (the mark under /var/lib/werkbank) and only when it has no member; else the group stays
 # and the journal gets code 27.
@@ -337,6 +350,7 @@ case "$1" in
         # Before /var/lib/werkbank goes: it holds the mark of the group.
         rolle_entfernen
         daten_raeumen /var/lib/werkbank
+        agenten_raeumen
         vorgabe_purge
         rm -f /etc/werkbank/lauf.json /etc/werkbank/kern.json /etc/werkbank/bruecke.json /etc/werkbank/halter.json /etc/werkbank/vorgabe.json /etc/werkbank/gateway.lock 2>/dev/null
         rmdir /etc/werkbank 2>/dev/null

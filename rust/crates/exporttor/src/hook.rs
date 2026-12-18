@@ -1,14 +1,20 @@
 //! The calls that need the repository and the account (contract section 13): the hook `pre-push` (13.3) and the start check
-//! `einrichtung-pruefen` (13.4); the command `push` of a human (13.6) is in [`crate::mensch`] and builds its git calls here, the
-//! hook `pre-commit` (A77 before the commit) in [`crate::vorcommit`].
+//! `einrichtung-pruefen` (13.4); the command `push` of a human (13.6) is in [`crate::mensch`] and the step
+//! `einrichtung-umstellen` (13.7) in [`crate::umstellen`]; both build their git calls here. The hook `pre-commit`
+//! (A77 before the commit) is in [`crate::vorcommit`].
 //!
-//! **Where the hook finds its files (build note of 13.3).** The hook folder holds, next to `pre-push`, the file `hook.json` that
-//! the product writes. It names the account of the agent and the absolute paths of the options, the duty file, the file of the
-//! session (project and customer), the approval and the used approvals. The hook finds the folder through `core.hooksPath`,
+//! **Where the hook finds its files (build note of 13.3).** The hook folder holds, next to `pre-push` and `pre-commit`, the file
+//! `hook.json` that the product writes. It names the account of the agent and the absolute paths of the options, the duty file,
+//! the file of the session (project and customer), the approval and the used approvals. The hook finds the folder through `core.hooksPath`,
 //! the value git started it with. Before every run it checks the folder and `hook.json` with the same rights as the start
 //! check; a red check or a missing `hook.json` ends the hook with a refusal (fail closed). No path comes from the environment
-//! (principle 8), and no other git setting is read: an agent can change every setting but `core.hooksPath` and `include.*`
+//! (principle 8) but `core.hooksPath` itself, which the starter gives the agent with `GIT_CONFIG_COUNT` ([`sitzungspfad`]): git
+//! started the hook from that folder, and its rights are checked as any other. No other git setting is read: an agent can change every setting but `core.hooksPath` and `include.*`
 //! with `git config` (rank 2 of the push stage of the gate covers only those).
+//!
+//! **Form of the hooks.** Under POSIX `pre-push` and `pre-commit` are files that call the program. Under Windows they are the
+//! program itself, `pre-push.exe` and `pre-commit.exe`, and no name without extension may stand next to them
+//! ([`namen_ohne_endung`]): git would take that one, and a script does not run in the app container (contract 13.3).
 //!
 //! **What the hook reads from git.** Author and committer with `%an`, `%ae`, `%cn` and `%ce` and the message with `%B`, never
 //! through a `.mailmap`; the contents with `git cat-file` (no filter, no text conversion); every git call with
@@ -24,16 +30,18 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::aufruf::PushAufruf;
+use crate::aufruf::{PushAufruf, UmstellenAufruf};
 use crate::ausgabe::Ausgang;
 use crate::code::Code;
 use crate::eingabe::{Eingabe, Seite};
-use crate::entscheid::{Entscheid, Ergebnis, entscheide_mit};
+use crate::entscheid::{Entscheid, Ergebnis, entscheide_ref};
 use crate::form::{objekt, schluessel_gueltig};
 use crate::optionen::Optionen;
 use crate::programm::{
     Anschluss, DATEI_GRENZE, GRENZE, datei_lesen, verbrauch_eintragen, verbraucht_lesen,
 };
+use crate::repopruefung::{self, Eintrag, Fehler, GitOrdner, Wessen};
+use crate::text::zweig_gefaltet;
 use crate::zielrepo::{normalform, ssh_teile};
 
 /// The name of the file of the hook folder that names the files of the hook.
@@ -45,7 +53,10 @@ pub struct Gebaut;
 
 impl Anschluss for Gebaut {
     fn hook_pre_push(&self, remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Ausgang {
-        hook(remote, url, stdin).unwrap_or_else(Ausgang::fehler)
+        match repopruefung::im_hook(Path::new(".")) {
+            Ok(()) => hook(remote, url, stdin).unwrap_or_else(Ausgang::fehler),
+            Err(f) => f.an(Ausgang::fehler(f.code)),
+        }
     }
 
     fn hook_pre_commit(&self) -> Ausgang {
@@ -56,30 +67,190 @@ impl Anschluss for Gebaut {
         crate::mensch::push(aufruf)
     }
 
-    fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang {
-        let Some(konto) = konto.to_str().and_then(konto_lesen) else {
+    fn einrichtung_umstellen(&self, aufruf: &UmstellenAufruf) -> Ausgang {
+        crate::umstellen::umstellen(aufruf)
+    }
+
+    fn einrichtung_pruefen(
+        &self,
+        hookordner: &Path,
+        repo: &Path,
+        konto: &OsStr,
+        container: Option<&OsStr>,
+    ) -> Ausgang {
+        let Some(konto) = konto.to_str().and_then(konto_aus_text) else {
             return Ausgang::aufruf();
         };
-        match einrichtung(hookordner, repo, konto) {
+        let Some(wer) = wer_einrichtung(&konto, container) else {
+            return Ausgang::aufruf();
+        };
+        match einrichtung(hookordner, repo, &konto, &wer) {
             Ok(()) => Ausgang {
                 rc: 0,
                 stdout: "{\"entscheidung\":\"erlaubt\",\"code\":null}\n".to_owned(),
                 stderr: String::new(),
             },
-            Err(code) => Ausgang {
-                rc: code.rc(),
-                stdout: format!(
-                    "{{\"entscheidung\":\"abgelehnt\",\"code\":\"{}\"}}\n",
-                    code.text()
-                ),
-                stderr: format!("wb-export-tor: {}\n", code.text()),
-            },
+            Err(f) => startfehler(f, hookordner, HOOK_DATEIEN),
         }
     }
 }
 
+/// The second line on stderr for `et.hook_ohne_endung`: the files of `hookordner` ([`namen_ohne_endung`] of `dateien`) and the
+/// step (contract 13.4); they are fixed names, never a value of the input. Empty for every other code.
+fn endung_zusatz(code: Code, hookordner: &Path, dateien: &[&str]) -> String {
+    if code == Code::HookOhneEndung {
+        format!(
+            "Datei ohne Endung im Hookordner: {}; entfernen oder einrichtung-umstellen neu ausfuehren\n",
+            namen_ohne_endung(hookordner, dateien).join(", ")
+        )
+    } else {
+        String::new()
+    }
+}
+
+/// The answer of the start check to `f`: the line of the code, then its reason or the names without an ending (contract 13.4).
+fn startfehler(f: Fehler, hookordner: &Path, dateien: &[&str]) -> Ausgang {
+    let mut ausgang = f.an(crate::mensch::kurz(f.code));
+    ausgang
+        .stderr
+        .push_str(&endung_zusatz(f.code, hookordner, dateien));
+    ausgang
+}
+
+/// The account of the agent: under POSIX the user id; under Windows the SID of the person, in text form (contract 13.4,
+/// decision of the owner of the contract, 14.12.2026).
+#[cfg(not(windows))]
+pub(crate) type Konto = u32;
+/// The account of the agent: under POSIX the user id; under Windows the SID of the person, in text form (contract 13.4,
+/// decision of the owner of the contract, 14.12.2026).
+#[cfg(windows)]
+pub(crate) type Konto = winsys::Sid;
+
+/// Whom the rights of an entry are judged for under POSIX: the own accounts. An entry of one of them is writable (contract
+/// 13.4). Under Windows the account and the app container SID of the project ([`crate::sys::windows::Wer`]).
+#[cfg(not(windows))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Wer {
+    /// The account of the agent, `konto` of `hook.json` (for the git of the system the account of this process).
+    konto: u32,
+    /// A second own account: uid 0 while this process runs as uid 0 ([`wer_posix`]).
+    prozess: Option<u32>,
+}
+
+#[cfg(not(windows))]
+impl Wer {
+    /// Whether `besitzer` is one of the own accounts.
+    fn besitzt(self, besitzer: u32) -> bool {
+        besitzer == self.konto || self.prozess == Some(besitzer)
+    }
+}
+
+/// For the tests of other modules: the own accounts as given, without the rule of [`wer_posix`].
+#[cfg(all(test, not(windows)))]
+impl Wer {
+    pub(crate) fn aus(konto: u32, prozess: Option<u32>) -> Self {
+        Self { konto, prozess }
+    }
+}
+
+/// The own accounts for `konto` and the uid `prozess` of this process: the uid counts only when it is 0. In an enclosure with
+/// `--uid 0` the files of the agent belong to uid 0, while `konto` is the uid of the host; then root is not a stranger. Every
+/// other uid of the process is either `konto` (the agent) or a human, whose own hook folder stays good.
+#[cfg(not(windows))]
+fn wer_posix(konto: u32, prozess: Option<u32>) -> Wer {
+    Wer {
+        konto,
+        prozess: prozess.filter(|uid| *uid == 0),
+    }
+}
+
+/// Whom the rights of an entry are judged for: under Windows the account and the app container SID of the project.
+#[cfg(windows)]
+pub(crate) use crate::sys::windows::Wer;
+
+/// The account in the form of the platform: [`konto_lesen`] under POSIX, the SID in text form under Windows. One function with
+/// the platform choice inside: cargo-mutants reads the source as text and does not evaluate `cfg`.
+pub(crate) fn konto_aus_text(text: &str) -> Option<Konto> {
+    #[cfg(not(windows))]
+    {
+        konto_lesen(text)
+    }
+    #[cfg(windows)]
+    {
+        crate::sys::windows::konto_lesen(text)
+    }
+}
+
+/// Whom the start check judges for: under POSIX the own accounts ([`wer_posix`]), and the call has no `--container`; under
+/// Windows the account and the app container SID of `--container`, which must be given (`None`: the call is refused).
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+fn wer_einrichtung(konto: &Konto, container: Option<&OsStr>) -> Option<Wer> {
+    #[cfg(not(windows))]
+    {
+        container
+            .is_none()
+            .then(|| wer_posix(*konto, eigenes_konto()))
+    }
+    #[cfg(windows)]
+    {
+        crate::sys::windows::wer(konto, container?.to_str()?)
+    }
+}
+
+/// Whom the hook judges for: under POSIX the own accounts ([`wer_posix`]); under Windows the account and the app container SID
+/// that the starter derives from the work folder, here from the root of the work tree `baum` (contract, OPEN of the derivation
+/// at the hook).
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+pub(crate) fn wer_im_hook(konto: &Konto, baum: &Path) -> Wer {
+    #[cfg(not(windows))]
+    {
+        let _ = baum;
+        wer_posix(*konto, eigenes_konto())
+    }
+    #[cfg(windows)]
+    {
+        crate::sys::windows::wer_im_hook(konto, baum)
+    }
+}
+
+/// The text of a path as `std::fs::canonicalize` gives it under Windows (`\\?\C:\…`) without the prefix `\\?\`, for the
+/// calls of winsys, which never open a device path, and for git ([`pfad_fuer_git`]). Only a drive letter, a colon and a
+/// backslash after the prefix pass; a UNC share (`\\?\UNC\…`), a volume (`\\?\Volume{…}`) and a path without the prefix give
+/// `None` (fail closed).
+pub(crate) fn ohne_geraetepfad(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix(r"\\?\")?;
+    match rest.as_bytes() {
+        [l, b':', b'\\', ..] if l.is_ascii_alphabetic() => Some(rest),
+        _ => None,
+    }
+}
+
+/// The resolved path `pfad` as a variable for git names it: without the prefix of a device path of Windows
+/// ([`ohne_geraetepfad`]); every other path as it is.
+pub(crate) fn pfad_fuer_git(pfad: &Path) -> &Path {
+    pfad.to_str()
+        .and_then(ohne_geraetepfad)
+        .map_or(pfad, Path::new)
+}
+
 /// An account under POSIX: the decimal user id, without sign and without a leading zero.
-pub(crate) fn konto_lesen(text: &str) -> Option<u32> {
+#[cfg_attr(
+    windows,
+    allow(dead_code, reason = "a uid; under Windows the account is a SID")
+)]
+fn konto_lesen(text: &str) -> Option<u32> {
     let gut = !text.is_empty()
         && text.bytes().all(|b| b.is_ascii_digit())
         && (text == "0" || !text.starts_with('0'));
@@ -89,16 +260,106 @@ pub(crate) fn konto_lesen(text: &str) -> Option<u32> {
 // ---------------------------------------------------------------------------------------------------------------------------
 // Rights
 
-/// Whether an entry with owner `besitzer` and mode `modus` is writable for `konto`: the account owns it, or group or others may
-/// write. A folder with the sticky bit is not writable for others in this sense when `klebrig_ok` is set (only the owner of an
-/// entry renames or deletes it there).
-fn schreibbar(besitzer: u32, modus: u32, konto: u32, klebrig_ok: bool) -> bool {
-    besitzer == konto || (modus & 0o022 != 0 && !(klebrig_ok && modus & 0o1000 != 0))
+/// Whether an entry is writable for the account: it owns the entry (`eigen`), or group or others may write by the mode `modus`.
+/// A folder with the sticky bit is not writable for others in this sense when `klebrig_ok` is set (only the owner of an entry
+/// renames or deletes it there).
+#[cfg_attr(
+    windows,
+    allow(
+        dead_code,
+        reason = "the POSIX rule; Windows judges the access list in winsys"
+    )
+)]
+fn schreibbar(eigen: bool, modus: u32, klebrig_ok: bool) -> bool {
+    eigen || fuer_andere_schreibbar(modus, klebrig_ok)
 }
 
-/// Owner and mode of an entry after following its links. Without POSIX rights the check is not built (Windows: OPEN of the
-/// contract): `None`, and every entry counts as writable (fail closed). One function with the platform choice inside:
-/// cargo-mutants reads the source as text and does not evaluate `cfg`.
+/// The part of [`schreibbar`] without the owner: group or others may write, and no sticky bit keeps them out.
+pub(crate) fn fuer_andere_schreibbar(modus: u32, klebrig_ok: bool) -> bool {
+    modus & 0o022 != 0 && !(klebrig_ok && modus & 0o1000 != 0)
+}
+
+/// The mounts as this process sees them (Linux). Other systems have no such file; there the root never counts as read-only.
+#[cfg_attr(
+    windows,
+    allow(
+        dead_code,
+        reason = "the POSIX rule; Windows judges the access list in winsys"
+    )
+)]
+const EINHAENGUNGEN: &str = "/proc/self/mountinfo";
+
+/// [`schreibbar`] for the entry `pfad` with the one exception of contract 13.4: the root `/` itself may belong to the account
+/// while it is mounted read-only (in the enclosure under Linux `/` belongs to the account of the agent); the bits for group and
+/// others still count. Every other folder of the account stays writable, also on a read-only mount: a second, writable way to the
+/// same folder may exist. `eigen` says whether the entry belongs to an own account; the exception holds for each of them.
+/// `nur_lesend` says whether `/` is mounted read-only and is asked only for a root of the account.
+#[cfg_attr(
+    windows,
+    allow(
+        dead_code,
+        reason = "the POSIX rule; Windows judges the access list in winsys"
+    )
+)]
+fn schreibbar_am_ort(
+    pfad: &Path,
+    eigen: bool,
+    modus: u32,
+    klebrig_ok: bool,
+    nur_lesend: impl FnOnce() -> bool,
+) -> bool {
+    if eigen && pfad == Path::new("/") && nur_lesend() {
+        fuer_andere_schreibbar(modus, klebrig_ok)
+    } else {
+        schreibbar(eigen, modus, klebrig_ok)
+    }
+}
+
+/// Whether `/` is mounted read-only by the mount table `datei` (the form of [`EINHAENGUNGEN`]); `false` when it cannot be read
+/// (fail closed).
+#[cfg_attr(
+    windows,
+    allow(
+        dead_code,
+        reason = "the POSIX rule; Windows judges the access list in winsys"
+    )
+)]
+fn wurzel_nur_lesend(datei: &Path) -> bool {
+    std::fs::read(datei).is_ok_and(|roh| wurzel_nur_lesend_in(&String::from_utf8_lossy(&roh)))
+}
+
+/// Whether the one mount at `/` in the text of a mount table is read-only. `false` without a mount at `/`, with more than one
+/// (the process keeps the root it has when something is mounted over it later, and the table does not say which line that is),
+/// and when any line has not the form of [`einhaengung`] (fail closed).
+fn wurzel_nur_lesend_in(text: &str) -> bool {
+    let mut wurzel = None;
+    for zeile in text.lines() {
+        match einhaengung(zeile) {
+            None => return false,
+            Some(("/", _)) if wurzel.is_some() => return false,
+            Some(("/", ro)) => wurzel = Some(ro),
+            Some(_) => {}
+        }
+    }
+    wurzel == Some(true)
+}
+
+/// The mount point of one line of the mount table and whether it is read-only: the option `ro` of the mount (field 6) or of its
+/// superblock (the third field after the separator `-`, which ends the optional fields). The kernel writes a space in a name as
+/// `\040`, so a space always ends a field; the mount point stays in that form, and only the root is written as `/`.
+fn einhaengung(zeile: &str) -> Option<(&str, bool)> {
+    let mut felder = zeile.split(' ');
+    let punkt = felder.nth(4)?;
+    let optionen = felder.next()?;
+    felder.find(|f| *f == "-")?;
+    let superblock = felder.nth(2)?;
+    let ro = |o: &str| o.split(',').any(|w| w == "ro");
+    Some((punkt, ro(optionen) || ro(superblock)))
+}
+
+/// Owner and mode of an entry after following its links; `None` without POSIX rights (the command `push` reads the effective
+/// uid from it). One function with the platform choice inside: cargo-mutants reads the source as text and does not evaluate
+/// `cfg`.
 pub(crate) fn rechte(pfad: &Path) -> Option<(u32, u32)> {
     #[cfg(unix)]
     {
@@ -113,37 +374,186 @@ pub(crate) fn rechte(pfad: &Path) -> Option<(u32, u32)> {
     }
 }
 
-/// The files of the hook folder that the start check and every run of a hook check: the two hooks and `hook.json`.
-pub const HOOK_DATEIEN: [&str; 3] = ["pre-push", "pre-commit", HOOK_JSON];
+/// Whether the entry `pfad` is writable for `wer`, or its rights cannot be read (fail closed). Under POSIX: owner and mode
+/// ([`schreibbar`], for a read-only root [`schreibbar_am_ort`]); with `oben` (a folder above the hook folder) the sticky bit
+/// keeps others out. Under Windows: the access
+/// list as the system judges it for the person and its app container ([`crate::sys::windows::schreibbar`]); with `oben` only
+/// the rights that rename or replace what lies inside count. One function with the platform choice inside.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+pub(crate) fn eintrag_schreibbar(pfad: &Path, wer: &Wer, oben: bool) -> bool {
+    #[cfg(not(windows))]
+    {
+        rechte(pfad).is_none_or(|(besitzer, modus)| {
+            schreibbar_am_ort(pfad, wer.besitzt(besitzer), modus, oben, || {
+                wurzel_nur_lesend(Path::new(EINHAENGUNGEN))
+            })
+        })
+    }
+    #[cfg(windows)]
+    {
+        crate::sys::windows::schreibbar(pfad, wer, oben)
+    }
+}
 
-/// The hook folder, resolved, after the checks of the first two rows of 13.4 for `konto`: the folder, every folder above it
+/// [`HOOK_DATEIEN`] under POSIX: the hooks are files that call the program.
+const HOOK_DATEIEN_POSIX: [&str; 3] = ["pre-push", "pre-commit", HOOK_JSON];
+
+/// The name of the empty file in the product folder, the hook folder, under Windows that `GIT_CONFIG_GLOBAL` of every git call names
+/// (contract 13.3, „Festes Netz jedes git-Aufrufs“): 0 bytes, in the root of the folder with the programs of the product. The
+/// product does not make it; the package lays it there (contract `paket`, „Leere git-Konfiguration unter Windows“), and the check
+/// of the hook folder holds it like the other files. The same name and place as `LEERE_KONFIG` of the crate `lauf`
+/// (`src/sys/windows/git.rs`), whose function `leere_konfig` is the counterpart of [`leere_datei`].
+const LEERE_KONFIG: &str = "leer.gitconfig";
+
+/// [`HOOK_DATEIEN`] under Windows: the hooks are the program itself (contract 13.3), and the empty configuration file for git.
+const HOOK_DATEIEN_WINDOWS: [&str; 4] = ["pre-push.exe", "pre-commit.exe", HOOK_JSON, LEERE_KONFIG];
+
+/// The files of the hook folder that the start check and every run of a hook check: the two hooks in the form of the platform
+/// and `hook.json`, under Windows also [`LEERE_KONFIG`].
+pub const HOOK_DATEIEN: &[&str] = if cfg!(windows) {
+    &HOOK_DATEIEN_WINDOWS
+} else {
+    &HOOK_DATEIEN_POSIX
+};
+
+/// The names of `dateien` with the extension `.exe` that stand in `ordner` without it as well, whatever the entry is (git takes
+/// that name before the program, contract 13.4). An entry that cannot be read counts as present (fail closed). With the names
+/// of POSIX always empty.
+fn namen_ohne_endung<'a>(ordner: &Path, dateien: &[&'a str]) -> Vec<&'a str> {
+    dateien
+        .iter()
+        .filter_map(|datei| datei.strip_suffix(".exe"))
+        .filter(|name| {
+            !matches!(
+                std::fs::symlink_metadata(ordner.join(name)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound
+            )
+        })
+        .collect()
+}
+
+/// The most links on the way of a file of [`HOOK_DATEIEN`] (the limit of Linux, `MAXSYMLINKS`); a longer chain counts as
+/// writable (contract 13.4).
+const GLIEDER_HOECHSTENS: usize = 40;
+
+/// The folders that hold a link on the way of `pfad`, resolved link by link with `read_link`: for each link the folder it
+/// stands in, itself free of links, in the order of the way. A link to a folder in the middle of the path counts as well as a
+/// link of the last part. `None` when an entry on the way cannot be read or there are more than [`GLIEDER_HOECHSTENS`] links
+/// (the caller counts it as writable, fail closed).
+fn glied_ordner(pfad: &Path) -> Option<Vec<PathBuf>> {
+    let teile = |p: &Path| -> Vec<PathBuf> {
+        p.components()
+            .rev()
+            .map(|c| PathBuf::from(c.as_os_str()))
+            .collect()
+    };
+    // The parts still to walk, the next one last; `aktuell` is the way so far, free of links.
+    let mut stapel = teile(pfad);
+    let mut aktuell = PathBuf::new();
+    let mut halter = Vec::new();
+    let mut glieder = 0_usize;
+    while let Some(teil) = stapel.pop() {
+        match teil.components().next() {
+            // A drive or the root: `push` puts it in place of the way so far (a root alone keeps the drive).
+            Some(Component::Prefix(_) | Component::RootDir) => aktuell.push(&teil),
+            Some(Component::ParentDir) => {
+                aktuell.pop();
+            }
+            Some(Component::Normal(_)) => {
+                let kandidat = aktuell.join(&teil);
+                if std::fs::symlink_metadata(&kandidat)
+                    .ok()?
+                    .file_type()
+                    .is_symlink()
+                {
+                    glieder += 1;
+                    if glieder > GLIEDER_HOECHSTENS {
+                        return None;
+                    }
+                    halter.push(aktuell.clone());
+                    // A relative target starts in `aktuell`, an absolute one at its root.
+                    stapel.extend(teile(&std::fs::read_link(&kandidat).ok()?));
+                } else {
+                    aktuell = kandidat;
+                }
+            }
+            Some(Component::CurDir) | None => {}
+        }
+    }
+    Some(halter)
+}
+
+/// The hook folder, resolved, after the checks of the first two rows of 13.4 for `wer`: the folder, every folder above it
 /// (whoever may rename a parent can put another folder in its place), each file of [`HOOK_DATEIEN`] with the folder it
-/// resolves into. `Err(et.hook_fehlt)` when an entry is missing or one of the files is no file,
-/// `Err(et.hookordner_schreibbar)` when one is writable for the account or its rights cannot be read.
-pub(crate) fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, Code> {
+/// resolves into and every folder above that one (the same rule: a link into a folder below a writable one is replaced there),
+/// and every folder that holds a link on their way ([`glied_ordner`]) with every folder above it, by the rule for a folder
+/// above (whoever may replace a link in the middle of the chain sends git to another file).
+/// `Err(et.hook_fehlt)` when an entry is missing or one of the files is no file, `Err(et.hookordner_schreibbar)` when
+/// one is writable for the account, its rights cannot be read, or the chain cannot be read or is too long; after the rights
+/// `Err(et.hook_ohne_endung)` when a hook stands there without its extension as well ([`namen_ohne_endung`]).
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+pub(crate) fn ordner_pruefen(hookordner: &Path, wer: &Wer) -> Result<PathBuf, Code> {
+    let ordner = ordner_pruefen_mit(hookordner, wer, HOOK_DATEIEN)?;
+    leere_konfig_merken(&ordner)?;
+    Ok(ordner)
+}
+
+/// [`ordner_pruefen`] for the files `dateien`, so the form of Windows is tested on every system.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+fn ordner_pruefen_mit(hookordner: &Path, wer: &Wer, dateien: &[&str]) -> Result<PathBuf, Code> {
     let ordner = std::fs::canonicalize(hookordner).map_err(|_| Code::HookFehlt)?;
     if !ordner.is_dir() {
         return Err(Code::HookFehlt);
     }
     let mut zu_pruefen: Vec<(PathBuf, bool)> = vec![(ordner.clone(), false)];
-    for name in HOOK_DATEIEN {
+    let mut ziele = vec![ordner.clone()];
+    let mut halter = Vec::new();
+    for name in dateien {
         let datei = std::fs::canonicalize(ordner.join(name)).map_err(|_| Code::HookFehlt)?;
         if !datei.is_file() {
             return Err(Code::HookFehlt);
         }
         if let Some(eltern) = datei.parent() {
             zu_pruefen.push((eltern.to_path_buf(), false));
+            ziele.push(eltern.to_path_buf());
         }
         zu_pruefen.push((datei, false));
+        halter.extend(glied_ordner(&ordner.join(name)).ok_or(Code::HookordnerSchreibbar)?);
     }
-    zu_pruefen.extend(ordner.ancestors().skip(1).map(|p| (p.to_path_buf(), true)));
-    for (pfad, oben) in &zu_pruefen {
-        let Some((besitzer, modus)) = rechte(pfad) else {
-            return Err(Code::HookordnerSchreibbar);
-        };
-        if schreibbar(besitzer, modus, konto, *oben) {
-            return Err(Code::HookordnerSchreibbar);
+    let ueber_zielen = ziele.iter().flat_map(|z| z.ancestors().skip(1));
+    for oben in ueber_zielen.chain(halter.iter().flat_map(|h| h.ancestors())) {
+        let eintrag = (oben.to_path_buf(), true);
+        if !zu_pruefen.contains(&eintrag) {
+            zu_pruefen.push(eintrag);
         }
+    }
+    if zu_pruefen
+        .iter()
+        .any(|(pfad, oben)| eintrag_schreibbar(pfad, wer, *oben))
+    {
+        return Err(Code::HookordnerSchreibbar);
+    }
+    // The rights come first: in a writable folder the names say nothing.
+    if !namen_ohne_endung(&ordner, dateien).is_empty() {
+        return Err(Code::HookOhneEndung);
     }
     Ok(ordner)
 }
@@ -154,25 +564,366 @@ pub(crate) fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, C
 /// The protocols the git calls of the hook may use: the forms that have a normal form (contract section 7, point 1).
 const PROTOKOLLE: [&str; 2] = ["https", "ssh"];
 
-/// The settings every git call of the hook gets on its command line, after `--no-replace-objects`: no hook, no fsmonitor, no
-/// `ext::`, the plain `ssh` and no proxy for `git://` (contract 13.3, fixed environment). A setting on the command line beats
-/// the configuration of the repository, which the agent writes.
-const FESTE_WERTE: [&str; 5] = [
-    "core.hooksPath=/dev/null",
+/// The options of the net, in this order in front of every git call: no pager, no replaced object, no optional lock (so
+/// `status` writes no index and starts no `post-index-change`; `GIT_OPTIONAL_LOCKS=0` stays as well). The same list as the net of
+/// `lauf` (contract 13.3, „Festes Netz jedes git-Aufrufs“).
+const NETZ_OPTIONEN: [&str; 3] = ["--no-pager", "--no-replace-objects", "--no-optional-locks"];
+
+/// The settings of the net, each after `-c`, under every allowed version of git ([`netz_fuer`]): no hook folder, no fsmonitor,
+/// no program for signatures, for diffs or as an editor, no automatic clean-up, no `ext::`, the plain `ssh` and no proxy for
+/// `git://`. In every call a repository also gets [`FESTE_WERTE_REPO`]; both together are the list `NETZ_WERTE` of `lauf`, in its
+/// order. A setting on the command line beats the configuration of the repository, which the agent writes.
+const NETZ_WERTE: [&str; 12] = [
+    OHNE_HOOKS,
     "core.fsmonitor=false",
+    "log.showSignature=false",
+    "diff.external=",
+    "commit.gpgSign=false",
+    "core.editor=false",
+    "sequence.editor=false",
+    "gc.auto=0",
+    "maintenance.auto=false",
     "protocol.ext.allow=never",
     "core.sshCommand=ssh",
     "core.gitProxy=",
 ];
 
+/// The 28 events of `githooks` (git 2.55): from 2.55 on each gets `-c hook.<event>.enabled=false` after the settings, so no hook
+/// of the configuration (`hook.<name>.command` with `hook.<name>.event`) runs for it, under whatever name (contract 13.3, „Festes
+/// Netz jedes git-Aufrufs“; measured with git 2.55.0 and 2.56.0). A hook in the folder of `core.hooksPath` still runs.
+const HOOK_EREIGNISSE: [&str; 28] = [
+    "applypatch-msg",
+    "pre-applypatch",
+    "post-applypatch",
+    "pre-commit",
+    "pre-merge-commit",
+    "prepare-commit-msg",
+    "commit-msg",
+    "post-commit",
+    "pre-rebase",
+    "post-checkout",
+    "post-merge",
+    "pre-push",
+    "pre-receive",
+    "update",
+    "proc-receive",
+    "post-receive",
+    "post-update",
+    "reference-transaction",
+    "push-to-checkout",
+    "pre-auto-gc",
+    "post-rewrite",
+    "sendemail-validate",
+    "fsmonitor-watchman",
+    "p4-changelist",
+    "p4-prepare-changelist",
+    "p4-post-changelist",
+    "p4-pre-submit",
+    "post-index-change",
+];
+
+/// The first of [`NETZ_WERTE`]: no hook folder. Under Unix `/dev/null` is a device and no folder, so no hook lies below it. Under
+/// Windows git can take `/dev/null` as a folder below the drive root, which every account may make; there [`ohne_hooks`] puts a path
+/// below the file of the program git in its place (contract 13.3, „Kein Hookordner unter Windows“).
+const OHNE_HOOKS: &str = "core.hooksPath=/dev/null";
+
+/// The name below the file of the program git that `core.hooksPath` names under Windows ([`ohne_hooks`]).
+const KEINE_HOOKS: &str = "keine-hooks";
+
+/// The setting of [`OHNE_HOOKS`] for the program `programm` (resolved, as [`git_pruefen`] gives it): under Unix (`windows` false)
+/// `/dev/null`; under Windows `core.hooksPath=<programm>\keine-hooks`. No folder can come into being below a file, so git finds no
+/// hook there, whoever writes the drive root. Under Windows checked before every call: `programm` is a file and no link, and
+/// nothing stands below it. `None` otherwise (fail closed: git does not start). One function for both systems, so the form of
+/// Windows is tested on every system.
+fn ohne_hooks(programm: &Path, windows: bool) -> Option<OsString> {
+    if !windows {
+        return Some(OsString::from(OHNE_HOOKS));
+    }
+    let datei = std::fs::symlink_metadata(programm).is_ok_and(|m| m.is_file());
+    let darunter = programm.join(KEINE_HOOKS);
+    if !datei || std::fs::symlink_metadata(&darunter).is_ok() {
+        return None;
+    }
+    let mut wert = OsString::from("core.hooksPath=");
+    wert.push(pfad_fuer_git(&darunter));
+    Some(wert)
+}
+
+/// The value of `GIT_CONFIG_GLOBAL` of a git call with [`Ebenen::Fest`]: under Unix `/dev/null`; under Windows (`windows` true) the
+/// path of the empty file `datei` of the hook folder ([`LEERE_KONFIG`]), not `NUL` and not `/dev/null`, which nobody measured
+/// there. `datei` must be a plain file, no link, and empty; `None` otherwise and without a place (fail closed: git does not
+/// start, and the product never makes the file itself). One function for both systems, so the form of Windows is tested on every
+/// system.
+fn global_wert(windows: bool, datei: Option<&Path>) -> Option<OsString> {
+    if !windows {
+        return Some(OsString::from("/dev/null"));
+    }
+    let datei = datei?;
+    leere_datei(datei).then(|| pfad_fuer_git(datei).as_os_str().to_owned())
+}
+
+/// The empty file of the product: under Windows opened without following a reparse point (`FILE_FLAG_OPEN_REPARSE_POINT`), and on
+/// the open handle a regular file of 0 bytes that is no reparse point (as `leere_konfig` of the crate `lauf`; its last test, that
+/// only `SYSTEM` and the administrators may write the file, is the check of the rights of the hook folder here, which holds the
+/// file in [`HOOK_DATEIEN`] and judges it for the person and the app container; OPEN 55). Elsewhere (tests of the form of
+/// Windows) a plain file that is no link and has 0 bytes.
+fn leere_datei(datei: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+        /// `FILE_FLAG_OPEN_REPARSE_POINT`: the entry itself is opened, never the target of a reparse point.
+        const UNGEFOLGT: u32 = 0x0020_0000;
+        /// `FILE_ATTRIBUTE_REPARSE_POINT`: a link, a junction or any other reparse point.
+        const REPARSE: u32 = 0x400;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(UNGEFOLGT)
+            .open(datei)
+            .and_then(|d| d.metadata())
+            .is_ok_and(|m| m.is_file() && m.file_attributes() & REPARSE == 0 && m.len() == 0)
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::symlink_metadata(datei).is_ok_and(|m| m.is_file() && m.len() == 0)
+    }
+}
+
+/// The place of the empty file under Windows: set at most once per process, by [`leere_konfig_vorab`] or the check of the hook
+/// folder ([`ordner_pruefen`]).
+static LEERE_KONFIG_ORT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// After the check of the hook folder `ordner`: under Windows the empty file stands there; a place named before (by
+/// [`leere_konfig_vorab`]) must be the same (`et.git_konfig` otherwise). Nothing under Unix.
+fn leere_konfig_merken(ordner: &Path) -> Result<(), Code> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let datei = ordner.join(LEERE_KONFIG);
+    if *LEERE_KONFIG_ORT.get_or_init(|| datei.clone()) == datei {
+        Ok(())
+    } else {
+        Err(Code::GitKonfig)
+    }
+}
+
+/// For the entries that call git before they know the hook folder (`pre-push` and `pre-commit`; the hook folder is found with
+/// git): under Windows the hook is the program itself, so its own folder is the hook folder, and the empty file stands there.
+/// The check of the hook folder later has to find the same folder ([`leere_konfig_merken`]). Without a place git does not start
+/// for a call with [`Ebenen::Fest`]. Nothing under Unix.
+pub(crate) fn leere_konfig_vorab() {
+    if !cfg!(windows) {
+        return;
+    }
+    let eigen = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .and_then(|ordner| std::fs::canonicalize(ordner).ok());
+    if let Some(ordner) = eigen {
+        let _ = LEERE_KONFIG_ORT.set(ordner.join(LEERE_KONFIG));
+    }
+}
+
+/// Test build under Windows only: a place for the empty file in the temporary folder, made once, so the tests that build a call
+/// have a value; the cases of the missing and the non-empty file run through [`global_wert`] and [`befehl_bauen_mit`].
+#[cfg(all(test, windows))]
+fn leere_konfig_im_test() {
+    LEERE_KONFIG_ORT.get_or_init(|| {
+        let datei = std::env::temp_dir().join(format!(
+            "wb-exporttor-leer-{}.gitconfig",
+            std::process::id()
+        ));
+        let _ = std::fs::write(&datei, b"");
+        datei
+    });
+}
+
+/// The check of [`global_wert`] for the place of this process: `et.git_konfig` when the file is missing or not empty. Each
+/// command calls it with [`git_waehlen`], after the check of the hook folder, so a red file has its own code before the first
+/// git call; [`git_befehl`] checks again before every call.
+fn konfig_pruefen() -> Result<(), Code> {
+    global_wert(cfg!(windows), LEERE_KONFIG_ORT.get().map(PathBuf::as_path))
+        .map(drop)
+        .ok_or(Code::GitKonfig)
+}
+
+/// The checks of the program of every later git call ([`git_programm`]) on this system: [`ohne_hooks`] (`et.hookleer` when it
+/// is red) and then its version ([`fassung`] and [`netz_fuer`]: `et.git_fassung_hooks` for 2.54, `et.git_fassung` below 2.45 or
+/// for a form it does not know); `et.intern` without a trusted git. Each command calls it right after it found the trusted git
+/// and again after [`git_waehlen`], so a red check has its own code before the first git call; [`git_befehl`] checks again
+/// before every call.
+pub(crate) fn hookleer_pruefen() -> Result<(), Code> {
+    let programm = git_programm().ok_or(Code::Intern)?;
+    ohne_hooks(programm, cfg!(windows)).ok_or(Code::Hookleer)?;
+    netz_fuer(fassung(programm)).map(drop)
+}
+
+/// The oldest git the gate starts, as major and minor version (as `GIT_MIN` of `lauf`).
+const GIT_MIN: (u32, u32) = (2, 45);
+
+/// The version that runs hooks of the configuration and has no switch that turns them off for an event (`RelNotes/2.54.0.adoc`):
+/// every 2.54.x is no start.
+const GIT_OHNE_SCHALTER: (u32, u32) = (2, 54);
+
+/// The first version with `hook.<event>.enabled` (measured: 2.55.0 has it, 2.54.0 not).
+const GIT_SCHALTER: (u32, u32) = (2, 55);
+
+/// The form of the net for the version `fassung` (major, minor; `None`: unread or a form [`fassung_aus`] does not know): `true`
+/// with the switch of every event in [`HOOK_EREIGNISSE`] (2.55 and later), `false` without it (2.45 to 2.53, which have no hooks of
+/// the configuration and do not know the key). `et.git_fassung` below 2.45 and without a version, `et.git_fassung_hooks` for 2.54
+/// (contract 13.3, „Festes Netz jedes git-Aufrufs“; the same rule as `netz_fuer` of `lauf`).
+fn netz_fuer(fassung: Option<(u32, u32)>) -> Result<bool, Code> {
+    let fassung = fassung.ok_or(Code::GitFassung)?;
+    if fassung < GIT_MIN {
+        Err(Code::GitFassung)
+    } else if fassung < GIT_OHNE_SCHALTER {
+        Ok(false)
+    } else if fassung < GIT_SCHALTER {
+        Err(Code::GitFassungHooks)
+    } else {
+        Ok(true)
+    }
+}
+
+/// Major and minor of the answer of `git --version`: one line `git version <a>.<b>…` (`2.53.0`, `2.56.1.windows.1`,
+/// `2.54.0 (Apple Git-157)`), read as `fassung_lesen` of `lauf` reads it; a line end `\r\n` counts as `\n`. `None` for every
+/// other form: then no call starts.
+fn fassung_aus(ausgabe: &[u8]) -> Option<(u32, u32)> {
+    let text = std::str::from_utf8(ausgabe).ok()?;
+    let zeile = text.strip_suffix('\n').unwrap_or(text);
+    let zeile = zeile.strip_suffix('\r').unwrap_or(zeile);
+    if zeile.contains(['\n', '\r']) {
+        return None;
+    }
+    let nummer = zeile.strip_prefix("git version ")?.split(' ').next()?;
+    let mut teile = nummer.split('.');
+    let zahl = |t: Option<&str>| {
+        t.filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))?
+            .parse::<u32>()
+            .ok()
+    };
+    Some((zahl(teile.next())?, zahl(teile.next())?))
+}
+
+/// The version of the program git `programm` ([`fassung_aus`] of `git --version`), read once per program and process. The call
+/// gets an empty environment besides [`FESTER_PATH`] and no configuration of system or user (under Windows no value of
+/// `GIT_CONFIG_GLOBAL`); `--version` reads no repository.
+/// `None` when it does not start, does not end with 0 or gives another form.
+fn fassung(programm: &Path) -> Option<(u32, u32)> {
+    type Gelesen = Vec<(PathBuf, Option<(u32, u32)>)>;
+    static FASSUNGEN: std::sync::Mutex<Gelesen> = std::sync::Mutex::new(Vec::new());
+    let mut gelesen = FASSUNGEN.lock().ok()?;
+    if let Some((_, f)) = gelesen.iter().find(|(p, _)| p == programm) {
+        return *f;
+    }
+    let mut befehl = Command::new(programm);
+    befehl
+        .arg("--version")
+        .env_clear()
+        .env("PATH", FESTER_PATH)
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    // Under Windows the empty file is not known yet (the version is read before the hook folder); `--version` reads no
+    // configuration, and the cleared environment holds no `HOME` for a user file (not measured).
+    if !cfg!(windows) {
+        befehl.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    }
+    let f = ausfuehren(befehl, None).and_then(|aus| fassung_aus(&aus));
+    gelesen.push((programm.to_path_buf(), f));
+    f
+}
+
+/// The line a test with a real git writes to the error output when it skips, because the git of this host is a version the gate
+/// does not start with (`{}`: the version, `2.54`, or `unlesbar`). Rust has no skipped state, so such a test shows as ok; a run
+/// counts the lines (`grep -c 'übersprungen:'` over the whole output of `cargo test -- --nocapture`), and only a run with none
+/// is proof for a test with a real git (contract 13.3, „Festes Netz jedes git-Aufrufs“).
+const UEBERSPRUNGEN: &str = "übersprungen: git des Hosts ist {}, exporttor verlangt eine Fassung nach Vertrag 13.3 (nicht 2.54)";
+
+/// The skip line for the first of `programme` whose version [`netz_fuer`] refuses, the one rule of the product ([`fassung`] and
+/// [`netz_fuer`]); `None` when every one of them is allowed, so the test runs unchanged.
+fn ueberspringen_von(programme: &[&Path]) -> Option<String> {
+    programme.iter().find_map(|programm| {
+        let gelesen = fassung(programm);
+        netz_fuer(gelesen).err()?;
+        let name = gelesen.map_or_else(|| String::from("unlesbar"), |(a, b)| format!("{a}.{b}"));
+        Some(UEBERSPRUNGEN.replace("{}", &name))
+    })
+}
+
+/// Test help, the one place of the rule that a test with a real git skips (also for `tests/faelle.rs`, so it is public and
+/// hidden): `true` when the git of the product ([`git_programm`]) and `weiteres`, a second git the test starts, are versions the
+/// gate starts with; else it writes [`UEBERSPRUNGEN`] to the error output and gives `false`, and the test returns at once. Without
+/// a trusted git nothing is skipped, the test fails as before. Proof counts only with no such line in the run.
+#[doc(hidden)]
+#[must_use]
+#[allow(
+    clippy::print_stderr,
+    reason = "the note of a skipped test goes to the error output of the test, one line"
+)]
+pub fn git_erlaubt(weiteres: Option<&Path>) -> bool {
+    let mut programme: Vec<&Path> = Vec::new();
+    if let Some(eigenes) = git_programm() {
+        programme.push(eigenes);
+    }
+    programme.extend(weiteres);
+    match ueberspringen_von(&programme) {
+        None => true,
+        Some(zeile) => {
+            eprintln!("{zeile}");
+            false
+        }
+    }
+}
+
+/// Test help for a test whose cases need a git call of the gate and that must not skip (contract 13.3, „Festes Netz jedes
+/// git-Aufrufs“): `true` when the trusted git of this host ([`git_programm`]) is 2.54, so [`netz_fuer`] gives
+/// `et.git_fassung_hooks`. Then it checks the refusal itself: [`git_befehl`] builds no call, so no git starts, and
+/// [`hookleer_pruefen`], the check of every command before its first git call, gives that code. The test then expects the
+/// refusal for the same cases. `false` on every other host: the test keeps its expectations, and a host without a trusted git
+/// or below 2.45 fails as before. One line on the error output names the branch `test` took; it never says `übersprungen:`,
+/// because nothing is skipped.
+#[cfg(test)]
+#[allow(
+    clippy::print_stderr,
+    reason = "the branch a test took goes to the error output of the test, one line"
+)]
+pub(crate) fn git_2_54(test: &str) -> bool {
+    let gesperrt = git_programm()
+        .is_some_and(|programm| netz_fuer(fassung(programm)) == Err(Code::GitFassungHooks));
+    if gesperrt {
+        let ort = Ort::Ausserhalb(Path::new("/"));
+        assert!(
+            git_befehl(ort, Ebenen::Fest, None, &[os("--version")]).is_none(),
+            "{test}: git 2.54 starts no call"
+        );
+        if git_programm().is_some_and(|p| ohne_hooks(p, cfg!(windows)).is_some()) {
+            assert_eq!(hookleer_pruefen(), Err(Code::GitFassungHooks), "{test}");
+        }
+    }
+    eprintln!(
+        "{test}: Zweig {}",
+        if gesperrt {
+            "git 2.54, Ablehnung et.git_fassung_hooks"
+        } else {
+            "git nach Vertrag 13.3, bisherige Erwartung"
+        }
+    );
+    gesperrt
+}
+
+/// The settings every git call in a repository gets right after [`NETZ_WERTE`], before the switches of the events: no
+/// credential helper (the empty value clears the list) and no program that asks for a password. With `GIT_NO_LAZY_FETCH=1` git
+/// does not fetch a missing object from a remote the configuration names. Not for `fetch` and `push` of the command `push`,
+/// where the login of the human counts; there the net lacks these two of the list of `lauf`.
+const FESTE_WERTE_REPO: [&str; 2] = ["credential.helper=", "core.askPass="];
+
 /// Where a git call runs.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Ort<'a> {
-    /// In the repository of `ordner` (`None`: the current folder); with `ohne_repo_variablen` the variables that name another
-    /// repository are dropped.
+    /// In the repository of `ordner` (`None`: the current folder). `wessen` says whose it is: for the repository of an agent
+    /// [`crate::repopruefung::pruefen`] stands before the call, and git gets the folders it checked instead of the variables
+    /// that name another repository.
     Repo {
         ordner: Option<&'a Path>,
-        ohne_repo_variablen: bool,
+        wessen: Wessen<'a>,
     },
     /// In `ordner`, a folder of the product outside every repository: git reads no configuration of a repository, not even
     /// `url.<…>.insteadOf` (`GIT_CEILING_DIRECTORIES` stops the search above it).
@@ -196,22 +947,121 @@ pub(crate) enum Ebenen {
     WieDerPush,
 }
 
-/// The one place that builds a git call of the hook: a fixed environment and the settings of [`FESTE_WERTE`] in front of
-/// `args`. From the environment it drops every `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND` and `GIT_PROXY_COMMAND` (with
-/// [`Ort::Ausserhalb`] or `ohne_repo_variablen` also the variables that name a repository) and sets `GIT_ALLOW_PROTOCOL` to
+/// The one place that builds a git call of the hook: a fixed environment and the net in front of `args` ([`NETZ_OPTIONEN`],
+/// [`NETZ_WERTE`], in a repository [`FESTE_WERTE_REPO`], from git 2.55 on the switches of [`HOOK_EREIGNISSE`]). Under git 2.54, below
+/// 2.45 or with a version of a form it does not know ([`fassung`]) git does not start (fail closed). A call of the hook gets
+/// only the variables of [`erlaubte_umgebung`] (contract 13.3, fixed environment): a proxy,
+/// `GIT_SSL_NO_VERIFY` or `GIT_EXEC_PATH` of the caller stays away, and an answer that needs one fails, so every commit counts
+/// as new; the variables that name a repository stay only in the repository of the hook. [`Ort::Wegwerf`] (the push of a human,
+/// contract 13.6) keeps the environment of the human and drops only every `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND`,
+/// `GIT_PROXY_COMMAND` and the variables that name a repository or another git program. It sets `GIT_ALLOW_PROTOCOL` to
 /// [`PROTOKOLLE`], narrowed by a list the caller already set, never widened. `GIT_PROXY_COMMAND` is set empty: git reads it
 /// before `core.gitProxy`, and the first value of `core.gitProxy` wins, so the command line alone does not override the
-/// repository (measured). `ssh` names the ssh program for this call instead of `ssh` from `PATH`.
+/// repository (measured). `ssh` names the ssh program for this call instead of `ssh` from `PATH`. The program is always the
+/// trusted git of [`vertrautes_git`] by its absolute path, never `git` by its name, and `PATH` of the call is [`FESTER_PATH`]
+/// (contract 13.3, „Welches git der Hook ruft“). Without a trusted git the call cannot start, so it fails (fail closed); the
+/// entries of the hook end before with `et.intern`. `None` when the check before a call in the repository of an agent is red
+/// ([`Wessen::Agent`]) or `.git` has another form ([`Wessen::Person`]): then git does not start there. After a green check git
+/// gets the checked folders as `GIT_DIR`, `GIT_COMMON_DIR` and `GIT_WORK_TREE`, so it never searches a repository itself: it
+/// would pass over a folder `.git` without a valid content and take one above.
 pub(crate) fn git_befehl(
     ort: Ort<'_>,
     ebenen: Ebenen,
     ssh: Option<&str>,
     args: &[&OsStr],
-) -> Command {
-    let mut befehl = Command::new("git");
-    befehl.arg("--no-replace-objects");
-    for w in FESTE_WERTE {
-        befehl.arg("-c").arg(w);
+) -> Option<Command> {
+    let programm = git_programm().unwrap_or(Path::new(""));
+    let ereignisse = netz_fuer(fassung(programm)).ok()?;
+    befehl_bauen(programm, ereignisse, ort, ebenen, ssh, args)
+}
+
+/// [`git_befehl`] for the program `programm`, whose version is already checked: with `ereignisse` the net holds the switch of
+/// every event (git 2.55 and later). A seam of its own, so the tests check both forms of the net on every system.
+pub(crate) fn befehl_bauen(
+    programm: &Path,
+    ereignisse: bool,
+    ort: Ort<'_>,
+    ebenen: Ebenen,
+    ssh: Option<&str>,
+    args: &[&OsStr],
+) -> Option<Command> {
+    #[cfg(all(test, windows))]
+    leere_konfig_im_test();
+    let global = global_wert(cfg!(windows), LEERE_KONFIG_ORT.get().map(PathBuf::as_path));
+    befehl_bauen_mit(programm, ereignisse, global, ort, ebenen, ssh, args)
+}
+
+/// [`befehl_bauen`] with the value of `GIT_CONFIG_GLOBAL` ([`global_wert`]) as a seam, so the form of Windows is tested on every
+/// system. A call with [`Ebenen::Fest`] and no value does not start (`None`).
+pub(crate) fn befehl_bauen_mit(
+    programm: &Path,
+    ereignisse: bool,
+    global: Option<OsString>,
+    ort: Ort<'_>,
+    ebenen: Ebenen,
+    ssh: Option<&str>,
+    args: &[&OsStr],
+) -> Option<Command> {
+    let geprueft = match ort {
+        Ort::Repo { ordner, wessen } => {
+            let repo = ordner.unwrap_or(Path::new("."));
+            match wessen {
+                Wessen::Hook => None,
+                Wessen::Agent { ausserhalb, streng } => {
+                    Some(repopruefung::pruefen(repo, ausserhalb, streng).ok()?)
+                }
+                Wessen::Person => Some(repopruefung::git_ordner(repo)?),
+            }
+        }
+        Ort::Ausserhalb(_) | Ort::Wegwerf { .. } => None,
+    };
+    let ohne_repo_variablen = !matches!(
+        ort,
+        Ort::Repo {
+            wessen: Wessen::Hook,
+            ..
+        }
+    );
+    let keine = ohne_hooks(programm, cfg!(windows))?;
+    let mut befehl = Command::new(programm);
+    if let Ort::Wegwerf { .. } = ort {
+        for (name, _) in std::env::vars_os() {
+            if entfernen(&name.to_string_lossy(), ohne_repo_variablen) {
+                befehl.env_remove(&name);
+            }
+        }
+    } else {
+        befehl.env_clear().envs(erlaubte_umgebung(
+            std::env::vars_os(),
+            ohne_repo_variablen,
+            ebenen,
+        ));
+    }
+    befehl.args(NETZ_OPTIONEN);
+    for w in NETZ_WERTE {
+        befehl.arg("-c");
+        if w == OHNE_HOOKS {
+            befehl.arg(&keine);
+        } else {
+            befehl.arg(w);
+        }
+    }
+    // The login of a human counts only where the human fetches and pushes: in the throwaway repository (contract 13.6).
+    let ohne_anmeldung = match ort {
+        Ort::Repo { .. } => true,
+        Ort::Ausserhalb(_) => false,
+        Ort::Wegwerf { .. } => ebenen == Ebenen::Fest,
+    };
+    if ohne_anmeldung {
+        for w in FESTE_WERTE_REPO {
+            befehl.arg("-c").arg(w);
+        }
+        befehl.env("GIT_NO_LAZY_FETCH", "1");
+    }
+    if ereignisse {
+        for e in HOOK_EREIGNISSE {
+            befehl.arg("-c").arg(format!("hook.{e}.enabled=false"));
+        }
     }
     if let Ort::Wegwerf {
         hookordner: Some(h),
@@ -223,48 +1073,235 @@ pub(crate) fn git_befehl(
         befehl.arg("-c").arg(wert);
     }
     befehl.args(args);
-    let ohne_repo_variablen = match ort {
-        Ort::Repo {
-            ordner,
-            ohne_repo_variablen,
-        } => {
-            if let Some(o) = ordner {
-                befehl.current_dir(o);
-            }
-            ohne_repo_variablen
-        }
-        Ort::Ausserhalb(o) => {
-            befehl.current_dir(o);
-            if let Some(oben) = o.parent() {
-                befehl.env("GIT_CEILING_DIRECTORIES", oben);
-            }
-            true
-        }
-        Ort::Wegwerf { ordner, .. } => {
-            befehl.current_dir(ordner);
-            true
-        }
-    };
-    for (name, _) in std::env::vars_os() {
-        if entfernen(&name.to_string_lossy(), ohne_repo_variablen) {
-            befehl.env_remove(&name);
-        }
+    arbeitsordner(&mut befehl, ort);
+    if let Some(o) = &geprueft {
+        befehl
+            .env("GIT_DIR", pfad_fuer_git(&o.eigen))
+            .env("GIT_COMMON_DIR", pfad_fuer_git(&o.gemeinsam))
+            .env("GIT_WORK_TREE", pfad_fuer_git(&o.baum));
     }
     if ebenen == Ebenen::Fest {
         befehl
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null");
+            .env("GIT_CONFIG_GLOBAL", global?);
     }
     let vorher = std::env::var("GIT_ALLOW_PROTOCOL").ok();
     befehl
         .env("GIT_ALLOW_PROTOCOL", protokolle(vorher.as_deref()))
         .env("GIT_PROXY_COMMAND", "")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_OPTIONAL_LOCKS", "0");
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("PATH", FESTER_PATH);
     if let Some(s) = ssh {
         befehl.env("GIT_SSH_COMMAND", s);
     }
-    befehl
+    Some(befehl)
+}
+
+/// The working folder of the call at `ort`; outside a repository with the parent as `GIT_CEILING_DIRECTORIES`, so git never
+/// takes a repository above it.
+fn arbeitsordner(befehl: &mut Command, ort: Ort<'_>) {
+    match ort {
+        Ort::Repo { ordner, .. } => {
+            if let Some(o) = ordner {
+                befehl.current_dir(o);
+            }
+        }
+        Ort::Ausserhalb(o) => {
+            befehl.current_dir(o);
+            if let Some(oben) = o.parent() {
+                befehl.env("GIT_CEILING_DIRECTORIES", oben);
+            }
+        }
+        Ort::Wegwerf { ordner, .. } => {
+            befehl.current_dir(ordner);
+        }
+    }
+}
+
+/// Test build only: the arguments every call of [`befehl_bauen`] starts with, written out from the contract (13.3, „Festes Netz
+/// jedes git-Aufrufs“): the three options, the settings with the hook folder `keine` (the whole setting), with `repo` the two of a
+/// call in a repository, with `ereignisse` the switch of every event. After them only the hook folder of the push in the
+/// throwaway repository and the arguments of the caller follow.
+#[cfg(test)]
+pub(crate) fn netz_vorne(keine: &str, repo: bool, ereignisse: bool) -> Vec<String> {
+    let mut v: Vec<String> = ["--no-pager", "--no-replace-objects", "--no-optional-locks"]
+        .map(String::from)
+        .to_vec();
+    v.extend([String::from("-c"), String::from(keine)]);
+    let werte = [
+        "core.fsmonitor=false",
+        "log.showSignature=false",
+        "diff.external=",
+        "commit.gpgSign=false",
+        "core.editor=false",
+        "sequence.editor=false",
+        "gc.auto=0",
+        "maintenance.auto=false",
+        "protocol.ext.allow=never",
+        "core.sshCommand=ssh",
+        "core.gitProxy=",
+    ];
+    let im_repo = ["credential.helper=", "core.askPass="];
+    for w in werte.iter().chain(if repo { &im_repo[..] } else { &[] }) {
+        v.extend([String::from("-c"), String::from(*w)]);
+    }
+    if ereignisse {
+        for e in HOOK_EREIGNISSE {
+            v.extend([String::from("-c"), format!("hook.{e}.enabled=false")]);
+        }
+    }
+    v
+}
+
+/// The places of git that the hook trusts: system folders of Linux and macOS (`/usr/bin/git` of macOS is the shim of xcrun,
+/// which follows `DEVELOPER_DIR`, `SDKROOT`, `TOOLCHAINS` and `xcode-select`; no call of the hook keeps the three variables)
+/// and the folders of Git for Windows. Each counts only after the check of [`git_pruefen`] for the account that runs the hook
+/// (see [`vertrautes_git`]); a git of the agent or in a folder it may write is not trusted.
+const SYSTEM_GIT: [&str; 6] = [
+    "/usr/bin/git",
+    "/bin/git",
+    "/usr/local/bin/git",
+    "C:\\Program Files\\Git\\cmd\\git.exe",
+    "C:\\Program Files\\Git\\bin\\git.exe",
+    "C:\\Program Files\\Git\\mingw64\\bin\\git.exe",
+];
+
+/// `PATH` of every git call of the hook: only system folders, so neither git nor a program git starts by its name (`ssh`,
+/// a helper of a remote) comes from a folder of the agent.
+#[cfg(not(windows))]
+const FESTER_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
+/// `PATH` of every git call of the hook under Windows: the folders of the system.
+#[cfg(windows)]
+const FESTER_PATH: &str = "C:\\Windows\\System32;C:\\Windows";
+
+/// The first place of [`SYSTEM_GIT`] that passes [`git_pruefen`] for the account of this process (the hook runs as the
+/// agent), resolved; found once per process ([`git_fuer`]). The same rule as for ssh ([`vertrautes_ssh`]): links resolved,
+/// neither the file nor a folder above it writable for the account or owned by it. `None`: no trusted git, and every git call
+/// of the hook fails.
+pub(crate) fn vertrautes_git() -> Option<&'static Path> {
+    static GIT: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    GIT.get_or_init(|| git_fuer(wer_des_prozesses().as_ref()))
+        .as_deref()
+}
+
+/// The first place of [`SYSTEM_GIT`] that passes [`git_pruefen`] for `wer`, resolved; `None` without `wer` (the account of
+/// the process cannot be read: fail closed) and when no place passes.
+fn git_fuer(wer: Option<&Wer>) -> Option<PathBuf> {
+    let wer = wer?;
+    SYSTEM_GIT
+        .iter()
+        .find_map(|g| git_pruefen(Path::new(g), wer).ok())
+}
+
+/// Whom the trusted git of the system is judged for: the account of this process, whichever uid it is; under Windows the
+/// person and the app container of the token of this process (contract 13.3; alt: under Windows none, OPEN 52 a). `None` when
+/// the account cannot be read (fail closed). One function with the platform choice inside.
+fn wer_des_prozesses() -> Option<Wer> {
+    #[cfg(not(windows))]
+    {
+        eigenes_konto().map(|konto| wer_posix(konto, None))
+    }
+    #[cfg(windows)]
+    {
+        crate::sys::windows::wer_des_prozesses()
+    }
+}
+
+/// The account of this process: the owner of a new file in the temporary folder, removed at once (the standard library names
+/// no user id), found once per process. `None` without POSIX rights or when no file can be made; then no git of the system is
+/// trusted, and every call ends before it judges an owner (fail closed).
+#[cfg_attr(windows, allow(dead_code, reason = "a uid; Windows has none"))]
+fn eigenes_konto() -> Option<u32> {
+    static KONTO: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *KONTO.get_or_init(|| {
+        let zeit = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        let pfad = std::env::temp_dir().join(format!(
+            ".wb-export-tor-konto-{}-{zeit}",
+            std::process::id()
+        ));
+        std::fs::File::create_new(&pfad).ok()?;
+        let konto = rechte(&pfad).map(|(besitzer, _)| besitzer);
+        std::fs::remove_file(&pfad).ok()?;
+        konto
+    })
+}
+
+/// The git program of every git call: the one of [`git_waehlen`] once `hook.json` is read, before that and without the key
+/// `git` the one of [`vertrautes_git`].
+fn git_programm() -> Option<&'static Path> {
+    GEWAEHLT.get().map(PathBuf::as_path).or_else(vertrautes_git)
+}
+
+/// The git of the key `git` of `hook.json`, checked; set at most once per process (a process runs one call).
+static GEWAEHLT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// After `hook.json` is read: with the key `git` its program for every later git call, after the check of [`git_pruefen`];
+/// a red check ends the call with its code, without falling back to [`SYSTEM_GIT`] (decision of the owner of the contract,
+/// 15.12.2026). Without the key the trusted git of [`vertrautes_git`], `et.intern` without one. A second, other program in
+/// the same process is `et.intern`.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+pub(crate) fn git_waehlen(datei: &HookDatei, wer: &Wer) -> Result<(), Code> {
+    let Some(git) = &datei.git else {
+        ohne_schluessel(vertrautes_git())?;
+        hookleer_pruefen()?;
+        return konfig_pruefen();
+    };
+    let echt = git_pruefen(git, wer)?;
+    let gesetzt = GEWAEHLT.get_or_init(|| echt.clone());
+    if *gesetzt == echt {
+        hookleer_pruefen()?;
+        konfig_pruefen()
+    } else {
+        Err(Code::Intern)
+    }
+}
+
+/// [`git_waehlen`] without the key `git`: green with the trusted git `vertraut`, `et.intern` without one (also when the
+/// account of the process cannot be read, [`git_fuer`]).
+fn ohne_schluessel(vertraut: Option<&Path>) -> Result<(), Code> {
+    vertraut.map(|_| ()).ok_or(Code::Intern)
+}
+
+/// The check of a git program with the rules of the hook folder (13.4), each entry by [`eintrag_schreibbar`]: links resolved, a
+/// file; neither it nor its folder is writable for `wer`, nor any folder above (there the sticky bit protects as in
+/// [`ordner_pruefen`], and a read-only root may belong to the account), nor any folder that holds a link on the way
+/// ([`glied_ordner`]) with the folders above it. `et.hook_fehlt` when it is missing or no file, `et.hookordner_schreibbar` when
+/// an entry is writable, its rights cannot be read or the chain cannot be read or is too long.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+fn git_pruefen(git: &Path, wer: &Wer) -> Result<PathBuf, Code> {
+    let echt = std::fs::canonicalize(git).map_err(|_| Code::HookFehlt)?;
+    if !echt.is_file() {
+        return Err(Code::HookFehlt);
+    }
+    let halter = glied_ordner(git).ok_or(Code::HookordnerSchreibbar)?;
+    // The file and its folder (0 and 1) by the full rule, every folder above by the rule for a folder above.
+    let auf_dem_weg = echt
+        .ancestors()
+        .enumerate()
+        .map(|(i, p)| (p, i > 1))
+        .chain(halter.iter().flat_map(|h| h.ancestors()).map(|p| (p, true)));
+    for (p, oben) in auf_dem_weg {
+        if eintrag_schreibbar(p, wer, oben) {
+            return Err(Code::HookordnerSchreibbar);
+        }
+    }
+    Ok(echt)
 }
 
 /// The value of `GIT_ALLOW_PROTOCOL` for git: [`PROTOKOLLE`], and with a list of the caller only those in both.
@@ -278,17 +1315,10 @@ fn protokolle(vorher: Option<&str>) -> String {
 }
 
 /// Runs git (see [`git_befehl`]) in the repository of `ordner` (or the current folder) and returns stdout when it ends
-/// with 0; `einrichtung` also drops the variables that name another repository.
-pub(crate) fn git(
-    ordner: Option<&Path>,
-    args: &[&OsStr],
-    ohne_repo_variablen: bool,
-) -> Option<Vec<u8>> {
-    let ort = Ort::Repo {
-        ordner,
-        ohne_repo_variablen,
-    };
-    ausfuehren(git_befehl(ort, Ebenen::Fest, None, args), None)
+/// with 0; `wessen` says whose repository it is.
+pub(crate) fn git(ordner: Option<&Path>, args: &[&OsStr], wessen: Wessen<'_>) -> Option<Vec<u8>> {
+    let ort = Ort::Repo { ordner, wessen };
+    ausfuehren(git_befehl(ort, Ebenen::Fest, None, args)?, None)
 }
 
 /// Runs `befehl` with `eingabe` on stdin (else none) and returns stdout when it ends with 0 and both streams were complete.
@@ -316,32 +1346,83 @@ pub(crate) fn ausfuehren(mut befehl: Command, eingabe: Option<Vec<u8>>) -> Optio
     (status.success() && gelesen == Some(true) && geschrieben).then_some(aus)
 }
 
-/// Whether the variable `name` stays away from git: every `GIT_CONFIG*` in any case, the ssh and proxy programs of the
-/// caller (the call names its own), and with `ohne_repo_variablen` the variables that name another repository.
+/// The variables a git call of the hook keeps from `vars` (the environment of the hook): `HOME` and `SSH_AUTH_SOCK` (`PATH`
+/// is fixed, see [`FESTER_PATH`]; alt: also `PATH`);
+/// without `ohne_repo_variablen` the variables that name the repository of the hook (git sets them for the hook, as
+/// `GIT_INDEX_FILE` of a commit); with [`Ebenen::WieDerPush`] `XDG_CONFIG_HOME`, so the call reads the configuration of the
+/// user that the push read. The names count in any case, as Windows reads them. Every other variable stays away; the fixed
+/// values come after them.
+fn erlaubte_umgebung(
+    vars: impl Iterator<Item = (OsString, OsString)>,
+    ohne_repo_variablen: bool,
+    ebenen: Ebenen,
+) -> Vec<(OsString, OsString)> {
+    let gleich = |name: &str, liste: &[&str]| liste.iter().any(|n| name.eq_ignore_ascii_case(n));
+    vars.filter(|(name, _)| {
+        let name = name.to_string_lossy();
+        let name: &str = &name;
+        gleich(name, &IMMER_BEHALTEN)
+            || (!ohne_repo_variablen && gleich(name, &REPO_VARIABLEN))
+            || (ebenen == Ebenen::WieDerPush && name.eq_ignore_ascii_case("XDG_CONFIG_HOME"))
+    })
+    .collect()
+}
+
+/// The variables every git call of the hook keeps (contract 13.3, fixed environment).
+const IMMER_BEHALTEN: [&str; 2] = ["HOME", "SSH_AUTH_SOCK"];
+
+/// The variables that name a repository.
+const REPO_VARIABLEN: [&str; 6] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+];
+
+/// Whether the variable `name` stays away from the git of [`Ort::Wegwerf`]: every `GIT_CONFIG*` in any case, the ssh and proxy programs of the
+/// caller (the call names its own), the variables that choose another git program (`GIT_EXEC_PATH`, and `DEVELOPER_DIR`,
+/// `SDKROOT` and `TOOLCHAINS` for the shim of macOS), and with `ohne_repo_variablen` the variables that name another
+/// repository. `PATH` stays and is then set to [`FESTER_PATH`].
 fn entfernen(name: &str, ohne_repo_variablen: bool) -> bool {
-    let repo_variable = [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_COMMON_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    let repo_variable = REPO_VARIABLEN.contains(&name);
+    // In any case: Windows does not tell the spellings apart, and elsewhere git does not read another one.
+    let programm = [
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_PROXY_COMMAND",
+        "GIT_EXEC_PATH",
+        "DEVELOPER_DIR",
+        "SDKROOT",
+        "TOOLCHAINS",
     ]
-    .contains(&name);
-    let programm = ["GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND"].contains(&name);
+    .iter()
+    .any(|p| name.eq_ignore_ascii_case(p));
     name.to_ascii_uppercase().starts_with("GIT_CONFIG")
         || programm
         || (ohne_repo_variablen && repo_variable)
 }
 
-/// The last value of `git config --show-scope --get-all` (lines `<scope>` TAB `<value>`) that does not come from the command
-/// line: the value of the repository, not the fixed one of [`FESTE_WERTE`]; with `ohne_system` also none of the scope
-/// `system`.
-fn letzter_wert(aus: &str, ohne_system: bool) -> Option<String> {
-    aus.lines()
-        .filter_map(|z| z.split_once('\t'))
-        .rfind(|(scope, _)| *scope != "command" && !(ohne_system && *scope == "system"))
-        .map(|(_, wert)| wert.to_owned())
+/// A value of the configuration that git has and the hook cannot read: never the same as a key that is not set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Unlesbar;
+
+/// The last value of `git config --show-scope -z --get-all` (`<scope>` NUL `<value>` NUL, repeated) that does not come from the
+/// command line: the value of the repository, not the fixed one of [`NETZ_WERTE`]; with `ohne_system` also none of the scope
+/// `system`. `Ok(None)` without one. A value may hold a line end or a tab, so only NUL separates; another form or a value that
+/// is not UTF-8 is [`Unlesbar`].
+fn letzter_wert(aus: &[u8], ohne_system: bool) -> Result<Option<String>, Unlesbar> {
+    let text = std::str::from_utf8(aus).map_err(|_| Unlesbar)?;
+    let teile: Vec<&str> = text.split('\0').collect();
+    let (ende, felder) = teile.split_last().ok_or(Unlesbar)?;
+    if !ende.is_empty() || felder.len() % 2 != 0 {
+        return Err(Unlesbar);
+    }
+    Ok(felder
+        .chunks(2)
+        .rfind(|f| f[0] != "command" && !(ohne_system && f[0] == "system"))
+        .map(|f| f[1].to_owned()))
 }
 
 pub(crate) fn os(s: &str) -> &OsStr {
@@ -356,34 +1437,63 @@ pub(crate) fn zeile(aus: &[u8]) -> Option<String> {
 }
 
 /// `core.hooksPath` of the repository in `ordner` as git expands it, resolved against the top of the work tree: the last value
-/// of the repository (the starter sets it per work tree), never the fixed `/dev/null` of the command line.
-pub(crate) fn hookpfad(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
+/// of the repository (`<git>/config`, set for the person), never the fixed `/dev/null` of the command line.
+pub(crate) fn hookpfad(ordner: &Path, wessen: Wessen<'_>) -> Option<PathBuf> {
     let aus = git(
         Some(ordner),
         &[
             os("config"),
             os("--show-scope"),
             os("--type=path"),
+            os("-z"),
             os("--get-all"),
             os("core.hooksPath"),
         ],
-        ohne_repo_variablen,
+        wessen,
     )?;
-    let wert = letzter_wert(std::str::from_utf8(&aus).ok()?, false).filter(|w| !w.is_empty())?;
+    let wert = letzter_wert(&aus, false).ok()?.filter(|w| !w.is_empty())?;
     let wert = PathBuf::from(wert);
     if wert.is_absolute() {
         return Some(wert);
     }
-    let oben = arbeitsbaum(ordner, ohne_repo_variablen)?;
+    let oben = arbeitsbaum(ordner, wessen)?;
     Some(oben.join(wert))
 }
 
+/// `core.hooksPath` of the variables `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` in `umgebung`, the
+/// last one with that key in any case: the way the starter gives the agent the hook folder (contract 13.3). `None` without one.
+fn sitzungspfad(umgebung: &[(OsString, OsString)]) -> Option<PathBuf> {
+    let wert = |name: &str| {
+        umgebung
+            .iter()
+            .find(|(n, _)| n.as_os_str() == OsStr::new(name))
+            .map(|(_, w)| w.as_os_str())
+    };
+    let zahl: usize = wert("GIT_CONFIG_COUNT")?.to_str()?.parse().ok()?;
+    // git ends before any hook when a key is missing, so no valid count is larger than the environment.
+    (0..zahl.min(umgebung.len()))
+        .rev()
+        .find(|i| {
+            wert(&format!("GIT_CONFIG_KEY_{i}"))
+                .is_some_and(|k| k.eq_ignore_ascii_case("core.hooksPath"))
+        })
+        .and_then(|i| wert(&format!("GIT_CONFIG_VALUE_{i}")))
+        .map(PathBuf::from)
+}
+
+/// The hook folder git started this hook from, in the repository of `ordner`: the one of the session ([`sitzungspfad`]), which
+/// beats every configuration file in git as well, else the one of the repository ([`hookpfad`]).
+pub(crate) fn hookpfad_im_hook(ordner: &Path) -> Option<PathBuf> {
+    let umgebung: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    sitzungspfad(&umgebung).or_else(|| hookpfad(ordner, Wessen::Hook))
+}
+
 /// The top of the work tree, resolved.
-pub(crate) fn arbeitsbaum(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
+pub(crate) fn arbeitsbaum(ordner: &Path, wessen: Wessen<'_>) -> Option<PathBuf> {
     let aus = git(
         Some(ordner),
         &[os("rev-parse"), os("--show-toplevel")],
-        ohne_repo_variablen,
+        wessen,
     )?;
     std::fs::canonicalize(zeile(&aus)?).ok()
 }
@@ -391,18 +1501,99 @@ pub(crate) fn arbeitsbaum(ordner: &Path, ohne_repo_variablen: bool) -> Option<Pa
 // ---------------------------------------------------------------------------------------------------------------------------
 // Start check
 
-/// The three rows of 13.4 in their order. `hook.json` must name the same account as the call.
-fn einrichtung(hookordner: &Path, repo: &Path, konto: u32) -> Result<(), Code> {
-    let ordner = ordner_pruefen(hookordner, konto)?;
+/// The reasons of `et.hookpfad_falsch` for `core.hooksPath` in the start check, beside those of [`crate::repopruefung`]: fixed
+/// texts without a value of a configuration (contract 13.4).
+pub(crate) const GRUND_OHNE_HOOKPFAD: &str =
+    "core.hooksPath fehlt in der config des Git-Ordners; einrichtung-umstellen ausfuehren";
+const GRUND_HOOKPFAD: &str =
+    "core.hooksPath in der config des Git-Ordners zeigt nicht auf den Hookordner";
+const GRUND_WORKTREE: &str = "core.hooksPath steht in einer config.worktree; entfernen";
+const GRUND_UNLESBAR: &str = "Ordner worktrees des Git-Ordners nicht lesbar";
+
+/// The rule of 13.4 for the entries of `<git>/config`: `core.hooksPath` stands there, and every one is an absolute path that
+/// resolves to `ordner`. The step `einrichtung-umstellen` judges by the same rule, so the start check agrees with it.
+pub(crate) fn config_urteil(eintraege: &[Eintrag], ordner: &Path) -> Result<(), &'static str> {
+    let werte: Vec<Option<&[u8]>> = eintraege
+        .iter()
+        .filter(|(name, _)| name == b"core.hookspath")
+        .map(|(_, wert)| wert.as_deref())
+        .collect();
+    if werte.is_empty() {
+        return Err(GRUND_OHNE_HOOKPFAD);
+    }
+    let alle = werte.into_iter().all(|wert| {
+        wert.and_then(|w| std::str::from_utf8(w).ok())
+            .map(Path::new)
+            .is_some_and(|p| {
+                p.is_absolute() && std::fs::canonicalize(p).is_ok_and(|echt| echt == ordner)
+            })
+    });
+    if alle { Ok(()) } else { Err(GRUND_HOOKPFAD) }
+}
+
+/// Every `config.worktree` of the common git folder: its own one and the one of each folder below `worktrees/`. `None` when a
+/// folder or an entry cannot be read (fail closed).
+fn worktree_dateien(gemeinsam: &Path) -> Option<Vec<PathBuf>> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let mut ordner = vec![gemeinsam.to_path_buf()];
+    match std::fs::read_dir(gemeinsam.join("worktrees")) {
+        Ok(liste) => {
+            for eintrag in liste {
+                ordner.push(eintrag.ok()?.path());
+            }
+        }
+        Err(e) if e.kind() == NotFound => {}
+        Err(_) => return None,
+    }
+    let mut dateien = Vec::new();
+    for o in ordner {
+        let datei = o.join("config.worktree");
+        match std::fs::symlink_metadata(&datei) {
+            Ok(_) => dateien.push(datei),
+            // A plain file in `worktrees/` is no folder of a work tree.
+            Err(e) if matches!(e.kind(), NotFound | NotADirectory) => {}
+            Err(_) => return None,
+        }
+    }
+    Some(dateien)
+}
+
+/// The row of 13.4 for `core.hooksPath` in the repository of the person, whose folders `git` [`repopruefung::pruefen`] checked:
+/// read from the files of its common git folder and not through a work tree. The agent works in a repository of its own, which
+/// the gate does not check. No `config.worktree` names the key, and none binds another file that could. `Err` with the reason.
+fn konfiguration_pruefen(git: &GitOrdner, ordner: &Path) -> Result<(), &'static str> {
+    let ort = Ort::Ausserhalb(ordner);
+    let config = repopruefung::eintraege(&git.gemeinsam.join("config"), ort)?;
+    config_urteil(&config, ordner)?;
+    for datei in worktree_dateien(&git.gemeinsam).ok_or(GRUND_UNLESBAR)? {
+        let eintraege = repopruefung::worktree_eintraege(&datei, ort)?;
+        if eintraege.iter().any(|(name, _)| name == b"core.hookspath") {
+            return Err(GRUND_WORKTREE);
+        }
+    }
+    Ok(())
+}
+
+/// The rows of 13.4 in their order. `hook.json` must name the same account as the call. The owner of `<git>/config` does not
+/// count here: the repository belongs to the person, and on a machine without another account the agent runs as that account.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+fn einrichtung(hookordner: &Path, repo: &Path, konto: &Konto, wer: &Wer) -> Result<(), Fehler> {
+    vertrautes_git().ok_or(Code::Intern)?;
+    hookleer_pruefen()?;
+    let ordner = ordner_pruefen(hookordner, wer)?;
     let datei = HookDatei::lesen(&ordner)?;
-    if datei.konto != konto {
-        return Err(Code::HookFehlt);
+    if datei.konto != *konto {
+        return Err(Code::HookFehlt.into());
     }
-    let pfad = hookpfad(repo, true).ok_or(Code::HookpfadFalsch)?;
-    match std::fs::canonicalize(pfad) {
-        Ok(p) if p == ordner => Ok(()),
-        _ => Err(Code::HookpfadFalsch),
-    }
+    git_waehlen(&datei, wer)?;
+    let git = repopruefung::pruefen(repo, &ordner, None)?;
+    konfiguration_pruefen(&git, &ordner).map_err(Fehler::abweichung)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -410,12 +1601,14 @@ fn einrichtung(hookordner: &Path, repo: &Path, konto: u32) -> Result<(), Code> {
 
 /// The file `hook.json` of the hook folder (strict JSON, at most 16 MiB):
 /// `{"fassung": 1, "konto": "<uid>", "optionen": "<pfad>", "pflichten": "<pfad>"` and optionally `"sitzung"`, `"freigabe"`,
-/// `"verbraucht"`, `"entwurf"` (each a path or `null`) and `"fremde_ziele"``}`. Every path is absolute. Only
+/// `"verbraucht"`, `"entwurf"`, `"git"` (each a path or `null`) and `"fremde_ziele"``}`. Every path is absolute. Only
 /// `"fremde_ziele": "erlauben"` lets a push to a target that is no target repository pass; a missing key or any other value
-/// refuses it. `entwurf` is the state file of the draft of the session (contract 10.3, stage 17).
+/// refuses it. `entwurf` is the state file of the draft of the session (contract 10.3, stage 17). `git` names the git program of
+/// every git call after `hook.json` is read (contract 13.3, „Welches git der Hook ruft“; see [`git_waehlen`]).
+/// Under Windows `konto` is the SID of the person in text form (contract 13.4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HookDatei {
-    pub(crate) konto: u32,
+    pub(crate) konto: Konto,
     fremde_ziele: bool,
     optionen: PathBuf,
     pub(crate) pflichten: PathBuf,
@@ -423,6 +1616,7 @@ pub(crate) struct HookDatei {
     freigabe: Option<PathBuf>,
     verbraucht: Option<PathBuf>,
     entwurf: Option<PathBuf>,
+    pub(crate) git: Option<PathBuf>,
 }
 
 impl HookDatei {
@@ -442,6 +1636,7 @@ impl HookDatei {
                 "freigabe",
                 "verbraucht",
                 "entwurf",
+                "git",
                 "fremde_ziele",
             ],
         )?;
@@ -459,7 +1654,7 @@ impl HookDatei {
             }
         };
         Some(Self {
-            konto: konto_lesen(o["konto"].as_str()?)?,
+            konto: konto_aus_text(o["konto"].as_str()?)?,
             fremde_ziele: o.get("fremde_ziele").and_then(Value::as_str) == Some("erlauben"),
             optionen: pfad(&o["optionen"])?,
             pflichten: pfad(&o["pflichten"])?,
@@ -467,6 +1662,7 @@ impl HookDatei {
             freigabe: wahlweise("freigabe")?,
             verbraucht: wahlweise("verbraucht")?,
             entwurf: wahlweise("entwurf")?,
+            git: wahlweise("git")?,
         })
     }
 
@@ -477,7 +1673,18 @@ impl HookDatei {
             .chain(self.freigabe.iter())
             .chain(self.verbraucht.iter())
             .chain(self.entwurf.iter())
+            .chain(self.git.iter())
     }
+}
+
+/// The path of the options file that the hook reads, from the bytes `roh` of a `hook.json`, by the reader of the hook
+/// ([`HookDatei`]): `Some` only when the bytes pass that reader and `konto` (the form of the platform, [`konto_aus_text`]) names
+/// the account of the file. Public for `wb vorgabe setzen zielrepo` (decision of the orchestrator, 16.12.2026): the place of the
+/// options has one source, and `wb` has no second reader of `hook.json`. It reads no file and judges no rights.
+#[must_use]
+pub fn optionen_pfad(roh: &[u8], konto: &str) -> Option<PathBuf> {
+    let datei = HookDatei::aus_bytes(roh)?;
+    (konto_aus_text(konto)? == datei.konto).then_some(datei.optionen)
 }
 
 /// `pfad` resolved as far as it exists: the path itself, else its folder with the last name.
@@ -530,6 +1737,8 @@ pub(crate) fn sitzung_lesen(roh: &[u8]) -> Option<(String, Option<String>)> {
 /// One line of stdin: `<lokaler ref> <lokaler hash> <remote ref> <remote hash>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RefZeile {
+    /// The local ref as git names it: a full name, or the text of the call when that is no ref (a hash, `HEAD`, `x^0`).
+    lokal_ref: String,
     lokal: String,
     remote_ref: String,
     remote: String,
@@ -551,13 +1760,14 @@ fn ref_zeilen(text: &str) -> Option<Vec<RefZeile>> {
     text.lines()
         .filter(|z| !z.is_empty())
         .map(|z| match z.split(' ').collect::<Vec<_>>()[..] {
-            [_, lokal, remote_ref, remote]
+            [lokal_ref, lokal, remote_ref, remote]
                 if hash_form(lokal)
                     && hash_form(remote)
                     && lokal.len() == remote.len()
                     && !remote_ref.is_empty() =>
             {
                 Some(RefZeile {
+                    lokal_ref: lokal_ref.to_owned(),
                     lokal: lokal.to_owned(),
                     remote_ref: remote_ref.to_owned(),
                     remote: remote.to_owned(),
@@ -566,6 +1776,68 @@ fn ref_zeilen(text: &str) -> Option<Vec<RefZeile>> {
             _ => None,
         })
         .collect()
+}
+
+/// Whether `name` names a ref below `refs/agenten/`, where the host puts the work of an agent (contract 13.3, Z78): in full or
+/// without `refs/`, also as the start of an expression (`refs/agenten/x/arbeit^0`). Compared in the folding of the branch lock
+/// ([`zweig_gefaltet`]): a file system that ignores case finds the same ref under `refs/Agenten/`.
+fn ist_agentenref(name: &str) -> bool {
+    let gefaltet = zweig_gefaltet(name);
+    gefaltet
+        .strip_prefix("refs/")
+        .unwrap_or(&gefaltet)
+        .starts_with("agenten/")
+}
+
+/// Whether a push of `quelle` sends the work of an agent in the repository of `ordner` (contract 13.3, Z78). `quelle` is the local
+/// ref as git names it to the hook, or the text of a call (`HEAD`, a hash, an expression); `hash` is the object it stands for.
+/// The text counts, then the ref git finds for it, through symbolic refs. A branch or a tag of the person is no such push,
+/// whatever commit it stands on, and neither is another full ref name. Without such a name (a detached `HEAD`, a hash) the object
+/// must not be the tip of a ref below `refs/agenten/`. A question git does not answer counts as yes (fail closed); deleting a ref
+/// sends nothing.
+pub(crate) fn vom_agenten(
+    ordner: Option<&Path>,
+    quelle: &str,
+    hash: &str,
+    wessen: Wessen<'_>,
+) -> bool {
+    if null_hash(hash) {
+        return false;
+    }
+    if ist_agentenref(quelle) {
+        return true;
+    }
+    let args = [
+        os("rev-parse"),
+        os("--verify"),
+        os("--symbolic-full-name"),
+        os("--end-of-options"),
+        os(quelle),
+    ];
+    let Some(aus) = git(ordner, &args, wessen) else {
+        return true;
+    };
+    let name = zeile(&aus).unwrap_or_default();
+    if ist_agentenref(&name) {
+        return true;
+    }
+    let eigener = name.starts_with("refs/heads/")
+        || name.starts_with("refs/tags/")
+        || (quelle.starts_with("refs/") && name.starts_with("refs/"));
+    if eigener {
+        return false;
+    }
+    // The second hash is the commit of an annotated tag.
+    let args = [
+        os("for-each-ref"),
+        os("--format=%(objectname) %(*objectname)"),
+        os("refs/agenten/"),
+    ];
+    git(ordner, &args, wessen).is_none_or(|spitzen| {
+        String::from_utf8_lossy(&spitzen)
+            .split_whitespace()
+            .any(|h| h == hash)
+    })
 }
 
 /// What the hook knows about the remote and the session for every line.
@@ -595,7 +1867,7 @@ fn remote_lesen(url: &str, ausserhalb: &Path, befehl: Option<&[String]>) -> Opti
         Abfrage::Ssh(programm) => Some(programm),
     };
     let args = [os("ls-remote"), os("--symref"), os(url)];
-    let befehl = git_befehl(Ort::Ausserhalb(ausserhalb), Ebenen::Fest, ssh, &args);
+    let befehl = git_befehl(Ort::Ausserhalb(ausserhalb), Ebenen::Fest, ssh, &args)?;
     String::from_utf8(ausfuehren(befehl, None)?).ok()
 }
 
@@ -659,10 +1931,10 @@ fn lokale_commits(hashes: &BTreeSet<String>) -> Option<Vec<String>> {
     ];
     let ort = Ort::Repo {
         ordner: None,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
     let aus = ausfuehren(
-        git_befehl(ort, Ebenen::Fest, None, &args),
+        git_befehl(ort, Ebenen::Fest, None, &args)?,
         Some(eingabe.into_bytes()),
     )?;
     check_commits(&String::from_utf8(aus).ok()?, hashes)
@@ -721,7 +1993,7 @@ fn ist_commit(hash: &str) -> bool {
             os("-e"),
             OsStr::new(&format!("{hash}^{{commit}}")),
         ],
-        false,
+        Wessen::Hook,
     )
     .is_some()
 }
@@ -736,7 +2008,7 @@ fn commit_von(hash: &str) -> Option<String> {
             os("--quiet"),
             OsStr::new(&format!("{hash}^{{commit}}")),
         ],
-        false,
+        Wessen::Hook,
     )?;
     zeile(&aus).filter(|h| hash_form(h))
 }
@@ -756,14 +2028,18 @@ fn tag_kette(hash: &str) -> Option<(Vec<Value>, Vec<String>)> {
         let art = zeile(&git(
             None,
             &[os("cat-file"), os("-t"), OsStr::new(&h)],
-            false,
+            Wessen::Hook,
         )?)?;
         if art != "tag" {
             aus.reverse();
             namen.reverse();
             return Some((aus, namen));
         }
-        let roh = git(None, &[os("cat-file"), os("tag"), OsStr::new(&h)], false)?;
+        let roh = git(
+            None,
+            &[os("cat-file"), os("tag"), OsStr::new(&h)],
+            Wessen::Hook,
+        )?;
         let (objekt, eintrag, name) = tag_lesen(&h, std::str::from_utf8(&roh).ok()?)?;
         aus.push(eintrag);
         namen.push(name);
@@ -809,10 +2085,10 @@ fn neue_commits(kopf: &str, ausser: &[String]) -> Option<(Vec<Value>, Vec<String
     let args = [os("rev-list"), os("--boundary"), os(kopf), os("--stdin")];
     let ort = Ort::Repo {
         ordner: None,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
     let aus = ausfuehren(
-        git_befehl(ort, Ebenen::Fest, None, &args),
+        git_befehl(ort, Ebenen::Fest, None, &args)?,
         Some(ohne.into_bytes()),
     )?;
     let grenze = String::from_utf8(aus).ok()?;
@@ -842,10 +2118,10 @@ fn log_lesen(revisionen: &[OsString], eingabe: Option<String>) -> Option<Vec<Val
     let refs: Vec<&OsStr> = args.iter().map(OsString::as_os_str).collect();
     let ort = Ort::Repo {
         ordner: None,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
     commits_lesen(&ausfuehren(
-        git_befehl(ort, Ebenen::Fest, None, &refs),
+        git_befehl(ort, Ebenen::Fest, None, &refs)?,
         eingabe.map(String::into_bytes),
     )?)
 }
@@ -949,7 +2225,7 @@ fn aenderungen(
         let aus = git(
             ordner,
             &[os("ls-tree"), os("-r"), os("-z"), os(kopf)],
-            false,
+            Wessen::Hook,
         )?;
         baum_lesen(&aus, &mut pfade)?;
     }
@@ -967,7 +2243,7 @@ fn aenderungen(
                 os(g),
                 os(kopf),
             ],
-            false,
+            Wessen::Hook,
         )?;
         diff_lesen(&aus, &mut pfade)?;
     }
@@ -998,7 +2274,7 @@ fn fassungen(commits: &[Value], schon: &BTreeMap<Vec<u8>, Aenderung>) -> Option<
                 os("--raw"),
                 os(c["hash"].as_str()?),
             ],
-            false,
+            Wessen::Hook,
         )?;
         for (pfad, a) in diff_eintraege(&aus)? {
             schicht_einordnen(&mut je_pfad, schon, pfad, a);
@@ -1094,14 +2370,14 @@ pub(crate) fn groessen_summe(ordner: Option<&Path>, hashes: &[&str]) -> Option<u
         .collect();
     let ort = Ort::Repo {
         ordner,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
     let befehl = git_befehl(
         ort,
         Ebenen::Fest,
         None,
         &[os("cat-file"), os("--batch-check")],
-    );
+    )?;
     let aus = ausfuehren(befehl, Some(eingabe))?;
     check_lesen(&aus, hashes)
 }
@@ -1144,9 +2420,9 @@ pub(crate) fn inhalte_lesen(ordner: Option<&Path>, hashes: &[&str]) -> Option<Ve
         .collect();
     let ort = Ort::Repo {
         ordner,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
-    let befehl = git_befehl(ort, Ebenen::Fest, None, &[os("cat-file"), os("--batch")]);
+    let befehl = git_befehl(ort, Ebenen::Fest, None, &[os("cat-file"), os("--batch")])?;
     let aus = ausfuehren(befehl, Some(eingabe))?;
     batch_lesen(&aus, hashes)
 }
@@ -1209,14 +2485,78 @@ fn pruef_url(url: &str, befehl: Option<&[String]>) -> String {
         )
 }
 
+/// The variables by which the starter gives a session its configuration, without `GIT_CONFIG_VALUE_0`, the hook folder
+/// (contract 13.3). None of the three keys touches ssh.
+const STARTERWERTE: [(&str, &str); 6] = [
+    ("GIT_CONFIG_COUNT", "3"),
+    ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+    ("GIT_CONFIG_KEY_1", "gc.auto"),
+    ("GIT_CONFIG_VALUE_1", "0"),
+    ("GIT_CONFIG_KEY_2", "maintenance.auto"),
+    ("GIT_CONFIG_VALUE_2", "false"),
+];
+
+/// Whether the variable `name` can name a configuration to git: every `GIT_CONFIG*` in any case but `GIT_CONFIG_NOSYSTEM`,
+/// which only drops a source; the reading of `core.sshCommand` follows it (see [`sshcommand`]).
+fn konfig_variable(name: &str) -> bool {
+    name.to_ascii_uppercase().starts_with("GIT_CONFIG") && name != "GIT_CONFIG_NOSYSTEM"
+}
+
+/// Whether the variables of `umgebung` that name a configuration are exactly the ones of the starter: [`STARTERWERTE`], byte for
+/// byte, and `GIT_CONFIG_VALUE_0`, which resolves to `hookordner`, the folder of the running hook. One more, one less or any
+/// other number, key, value or order is not.
+fn nur_starterwerte(umgebung: &[(String, String)], hookordner: &Path) -> bool {
+    let gesetzt: Vec<(&str, &str)> = umgebung
+        .iter()
+        .filter(|(k, _)| konfig_variable(k))
+        .map(|(k, w)| (k.as_str(), w.as_str()))
+        .collect();
+    gesetzt.len() == STARTERWERTE.len() + 1
+        && STARTERWERTE.iter().all(|paar| gesetzt.contains(paar))
+        && gesetzt.iter().any(|(k, w)| {
+            *k == "GIT_CONFIG_VALUE_0"
+                && std::fs::canonicalize(w).is_ok_and(|echt| echt == hookordner)
+        })
+}
+
+/// The environment `roh` for [`ssh_befehl`]: without the configuration of the starter when it is exactly that
+/// ([`nur_starterwerte`]), else with every variable. `None` when a variable `GIT_*` is not UTF-8: git reads it, and the hook
+/// could not judge it. Any other such variable is left out.
+fn ssh_umgebung(
+    roh: Vec<(OsString, OsString)>,
+    hookordner: &Path,
+) -> Option<Vec<(String, String)>> {
+    let mut umgebung = Vec::new();
+    for (name, wert) in roh {
+        let klar = name.to_string_lossy().to_ascii_uppercase();
+        match (name.into_string(), wert.into_string()) {
+            (Ok(n), Ok(w)) => umgebung.push((n, w)),
+            _ if klar.starts_with("GIT_") => return None,
+            _ => {}
+        }
+    }
+    if nur_starterwerte(&umgebung, hookordner) {
+        umgebung.retain(|(n, _)| !konfig_variable(n));
+    }
+    Some(umgebung)
+}
+
 /// The ssh program and its arguments as git would start it: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else
-/// `ssh` from `PATH`. `None` when a `GIT_CONFIG*` variable other than `GIT_CONFIG_NOSYSTEM` reached the hook (git may have read another `core.sshCommand`),
-/// when the command holds a shell character, when the program is not one of [`SYSTEM_SSH`] or the account could write it,
-/// and when an argument is `-F`, `-J` or a proxy option.
+/// `ssh` from `PATH`. `None` when `umgebung` holds a variable that names a configuration ([`konfig_variable`]: git may have read
+/// another `core.sshCommand`; [`ssh_umgebung`] takes away the ones of the starter before), when the command holds a shell
+/// character, when the program is not one of [`SYSTEM_SSH`] or the account could write it, when an argument is `-F`, `-J` or a
+/// proxy option, and when `GIT_SSH_COMMAND` or `GIT_SSH` stands there in another spelling: git reads it under Windows.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
 fn ssh_befehl(
     umgebung: &[(String, String)],
     sshcommand: Option<&str>,
-    konto: u32,
+    wer: &Wer,
 ) -> Option<Vec<String>> {
     let wert = |n: &str| {
         umgebung
@@ -1224,10 +2564,15 @@ fn ssh_befehl(
             .find(|(k, _)| k == n)
             .map(|(_, v)| v.as_str())
     };
-    // GIT_CONFIG_NOSYSTEM only drops a source; the reading of core.sshCommand follows it (see `sshcommand`).
-    if umgebung.iter().any(|(k, _)| {
-        k.to_ascii_uppercase().starts_with("GIT_CONFIG") && k != "GIT_CONFIG_NOSYSTEM"
-    }) {
+    let andere_schreibweise = |k: &str| {
+        ["GIT_SSH_COMMAND", "GIT_SSH"]
+            .iter()
+            .any(|n| k != *n && k.eq_ignore_ascii_case(n))
+    };
+    if umgebung
+        .iter()
+        .any(|(k, _)| konfig_variable(k) || andere_schreibweise(k))
+    {
         return None;
     }
     let woerter: Vec<String> = if let Some(b) = wert("GIT_SSH_COMMAND").or(sshcommand) {
@@ -1238,34 +2583,46 @@ fn ssh_befehl(
         vec![im_path(wert("PATH")?)?.to_string_lossy().into_owned()]
     };
     let (programm, args) = woerter.split_first()?;
-    (vertrautes_ssh(Path::new(programm), konto) && args_erlaubt(args)).then_some(woerter)
+    (vertrautes_ssh(Path::new(programm), wer) && args_erlaubt(args)).then_some(woerter)
 }
 
-/// Whether git ran without the system configuration (`GIT_CONFIG_NOSYSTEM` set, in any value: git reads it as a boolean,
-/// and a value it would read as false only makes the hook ignore the system scope too, so it maps less, never more).
-fn ohne_systemkonfiguration(umgebung: &[(String, String)]) -> bool {
-    umgebung.iter().any(|(k, _)| k == "GIT_CONFIG_NOSYSTEM")
+/// Whether git ran without the system configuration: `GIT_CONFIG_NOSYSTEM` is `1` or `true`. git reads the variable as a switch;
+/// with any other value (`0`, `false`) it may read the system scope, whose ssh command the hook must not miss: [`Unlesbar`].
+fn ohne_systemkonfiguration(umgebung: &[(String, String)]) -> Result<bool, Unlesbar> {
+    let werte: Vec<&str> = umgebung
+        .iter()
+        .filter(|(k, _)| k == "GIT_CONFIG_NOSYSTEM")
+        .map(|(_, w)| w.as_str())
+        .collect();
+    if werte.iter().any(|w| !matches!(*w, "1" | "true")) {
+        return Err(Unlesbar);
+    }
+    Ok(!werte.is_empty())
 }
 
 /// The `core.sshCommand` that git took for the push in the repository of `ordner` (`None`: the current folder): read with
 /// [`Ebenen::WieDerPush`], the last value of system, user and repository (see [`letzter_wert`]); with `GIT_CONFIG_NOSYSTEM`
-/// in the environment of the push none of the system.
-fn sshcommand(ordner: Option<&Path>, umgebung: &[(String, String)]) -> Option<String> {
+/// in the environment of the push none of the system. `Ok(None)`: not set. [`Unlesbar`]: git has a value the hook cannot read, or
+/// git fails; the fixed value of the command line is always there, so a failure never means "not set".
+fn sshcommand(
+    ordner: Option<&Path>,
+    umgebung: &[(String, String)],
+) -> Result<Option<String>, Unlesbar> {
+    let ohne_system = ohne_systemkonfiguration(umgebung)?;
     let ort = Ort::Repo {
         ordner,
-        ohne_repo_variablen: false,
+        wessen: Wessen::Hook,
     };
     let args = [
         os("config"),
         os("--show-scope"),
+        os("-z"),
         os("--get-all"),
         os("core.sshCommand"),
     ];
-    let aus = ausfuehren(git_befehl(ort, Ebenen::WieDerPush, None, &args), None)?;
-    letzter_wert(
-        &String::from_utf8(aus).ok()?,
-        ohne_systemkonfiguration(umgebung),
-    )
+    let befehl = git_befehl(ort, Ebenen::WieDerPush, None, &args).ok_or(Unlesbar)?;
+    let aus = ausfuehren(befehl, None).ok_or(Unlesbar)?;
+    letzter_wert(&aus, ohne_system)
 }
 
 /// The words of a command without any shell character; `None` with one.
@@ -1284,8 +2641,15 @@ fn im_path(path: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Whether `programm` is one of [`SYSTEM_SSH`] after resolving links, and neither it nor its folder is writable for `konto`.
-fn vertrautes_ssh(programm: &Path, konto: u32) -> bool {
+/// Whether `programm` is one of [`SYSTEM_SSH`] after resolving links, and neither it nor its folder is writable for `wer`.
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+fn vertrautes_ssh(programm: &Path, wer: &Wer) -> bool {
     let Ok(echt) = std::fs::canonicalize(programm) else {
         return false;
     };
@@ -1297,7 +2661,7 @@ fn vertrautes_ssh(programm: &Path, konto: u32) -> bool {
         && [Some(echt.as_path()), echt.parent()]
             .into_iter()
             .flatten()
-            .all(|p| rechte(p).is_some_and(|(b, m)| !schreibbar(b, m, konto, false)))
+            .all(|p| !eintrag_schreibbar(p, wer, false))
 }
 
 /// Arguments without another configuration file (`-F`), a jump host (`-J`) or a proxy command (`-o ProxyCommand`,
@@ -1396,16 +2760,19 @@ fn nachstufe_17(e: Entscheid, offen: bool) -> Entscheid {
 }
 
 /// The stages of the hook after the core: stage 8, then stage 17.
-fn nachstufen(e: Entscheid, datei: &HookDatei) -> Entscheid {
-    nachstufe_17(nachstufe_8(e, datei.fremde_ziele), stufe_17_offen(datei))
+fn nachstufen(e: Entscheid, datei: &HookDatei, wer: &Wer) -> Entscheid {
+    nachstufe_17(
+        nachstufe_8(e, datei.fremde_ziele),
+        stufe_17_offen(datei, wer),
+    )
 }
 
 /// Stage 17 of the hook: whether the state of the draft of the session refuses the whole push (contract 10.3, state `offen`).
-fn stufe_17_offen(datei: &HookDatei) -> bool {
+fn stufe_17_offen(datei: &HookDatei, wer: &Wer) -> bool {
     datei
         .entwurf
         .as_deref()
-        .is_some_and(|p| entwurf_offen(p, datei.konto))
+        .is_some_and(|p| entwurf_offen(p, wer))
         && entwurf_sperrt(datei_lesen(&datei.pflichten, DATEI_GRENZE))
 }
 
@@ -1417,19 +2784,19 @@ fn entwurf_sperrt(roh: Option<Vec<u8>>) -> bool {
 }
 
 /// Whether the state file `pfad` of the draft of the session refuses the push (contract 10.3, state `offen`): its folder must be
-/// a folder that is not of the account of the agent (`konto`, root is always allowed) with exactly the mode 0711; then only a
-/// missing file (`ENOENT`, without following a link) is no state. Every other answer refuses (fail closed). The hook never reads
-/// the file. Under other systems than Unix the folder cannot be checked: always refused.
-fn entwurf_offen(pfad: &Path, konto: u32) -> bool {
+/// a folder of no own account ([`Wer`]; root counts as own while the process runs as uid 0) with exactly the mode 0711, and no
+/// folder above it may be writable ([`ueber_dem_ordner_frei`]); then only a missing file (`ENOENT`, without following a link) is
+/// no state. Every other answer refuses (fail closed). The hook never reads the file. Under other systems than Unix the folder
+/// cannot be checked: always refused.
+fn entwurf_offen(pfad: &Path, wer: &Wer) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
         let ordner_gut = pfad
             .parent()
             .and_then(|o| std::fs::symlink_metadata(o).ok())
-            .is_some_and(|m| {
-                m.is_dir() && (m.uid() == 0 || m.uid() != konto) && (m.mode() & 0o7777) == 0o711
-            });
+            .is_some_and(|m| m.is_dir() && !wer.besitzt(m.uid()) && (m.mode() & 0o7777) == 0o711)
+            && pfad.parent().is_some_and(|o| ueber_dem_ordner_frei(o, wer));
         let fehlt = matches!(
             std::fs::symlink_metadata(pfad),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound
@@ -1438,9 +2805,45 @@ fn entwurf_offen(pfad: &Path, konto: u32) -> bool {
     }
     #[cfg(not(unix))]
     {
-        let _ = (pfad, konto);
+        let _ = (pfad, wer);
         true
     }
+}
+
+/// Whether no folder above `ordner` is writable for `wer`, by the rule for a folder above of [`ordner_pruefen`] (the sticky bit
+/// keeps others out, a read-only root may belong to the account): every folder above its resolved place, and every folder that
+/// holds a link on its way ([`glied_ordner`]) with the folders above that one. Whoever may write one of them puts another folder
+/// at the place. `false` when the way cannot be read (fail closed).
+#[cfg_attr(
+    windows,
+    allow(
+        dead_code,
+        reason = "Windows has no state of the draft; it always refuses"
+    )
+)]
+fn ueber_dem_ordner_frei(ordner: &Path, wer: &Wer) -> bool {
+    let (Ok(echt), Some(halter)) = (std::fs::canonicalize(ordner), glied_ordner(ordner)) else {
+        return false;
+    };
+    echt.ancestors()
+        .skip(1)
+        .chain(halter.iter().flat_map(|h| h.ancestors()))
+        .all(|p| !eintrag_schreibbar(p, wer, true))
+}
+
+/// The hook folder of the work tree `baum` after its checks (contract 13.3), resolved, with `hook.json` and whom its rights are
+/// judged for. The account comes from `hook.json`; whether `hook.json` may be trusted is the check of its rights. No path of
+/// `hook.json` may lie below the work tree.
+fn hook_datei(baum: &Path) -> Result<(PathBuf, HookDatei, Wer), Code> {
+    let ordner_roh = hookpfad_im_hook(Path::new(".")).ok_or(Code::HookpfadFalsch)?;
+    let ordner = std::fs::canonicalize(&ordner_roh).map_err(|_| Code::HookFehlt)?;
+    let datei = HookDatei::lesen(&ordner)?;
+    let wer = wer_im_hook(&datei.konto, baum);
+    ordner_pruefen(&ordner, &wer)?;
+    if datei.pfade().any(|p| unter(p, baum)) {
+        return Err(Code::HookordnerSchreibbar);
+    }
+    Ok((ordner, datei, wer))
 }
 
 /// The input of `pruefe` for one line of stdin (contract 13.3), as JSON.
@@ -1521,21 +2924,42 @@ fn eingabe_fuer(z: &RefZeile, lage: &Lage) -> Result<Vec<Value>, Code> {
         .collect())
 }
 
+/// Project and customer of a push: the session wins; without one the mapping of the remote (13.3), the customer then unknown.
+fn projekt_und_kunde(
+    datei: &HookDatei,
+    optionen: &Optionen,
+    pruef_url: &str,
+) -> Result<(Option<String>, Option<String>), Code> {
+    Ok(match wahlweise_lesen(datei.sitzung.as_ref())? {
+        Some(b) => {
+            let (p, k) = sitzung_lesen(&b).ok_or(Code::Eingabe)?;
+            (Some(p), k)
+        }
+        None => (
+            normalform(pruef_url).and_then(|n| {
+                optionen
+                    .repo_projekte
+                    .iter()
+                    .find(|(k, _)| n.gleich(k))
+                    .map(|(_, p)| p.clone())
+            }),
+            None,
+        ),
+    })
+}
+
 /// The hook: the files of `hook.json`, then one decision per line of stdin. The first refusal or error answers; without one,
 /// the answer of the line that used an approval, else of the last line.
 fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Code> {
     let (Some(_), Some(url)) = (remote.to_str(), url.to_str()) else {
         return Err(Code::Eingabe);
     };
-    let baum = arbeitsbaum(Path::new("."), false).ok_or(Code::Intern)?;
-    let ordner_roh = hookpfad(Path::new("."), false).ok_or(Code::HookpfadFalsch)?;
-    // The account comes from hook.json; whether hook.json may be trusted is the check of its rights.
-    let ordner = std::fs::canonicalize(&ordner_roh).map_err(|_| Code::HookFehlt)?;
-    let datei = HookDatei::lesen(&ordner)?;
-    ordner_pruefen(&ordner, datei.konto)?;
-    if datei.pfade().any(|p| unter(p, &baum)) {
-        return Err(Code::HookordnerSchreibbar);
-    }
+    vertrautes_git().ok_or(Code::Intern)?;
+    hookleer_pruefen()?;
+    leere_konfig_vorab();
+    let baum = arbeitsbaum(Path::new("."), Wessen::Hook).ok_or(Code::Intern)?;
+    let (ordner, datei, wer) = hook_datei(&baum)?;
+    git_waehlen(&datei, &wer)?;
     let optionen = datei_lesen(&datei.optionen, DATEI_GRENZE)
         .and_then(|roh| Optionen::laden(&roh).ok())
         .ok_or(Code::VorgabeUngueltig)?;
@@ -1566,24 +2990,8 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
     if !freigabe.is_null() && verbraucht_roh.is_none() {
         return Err(Code::Eingabe);
     }
-    let (befehl, pruef_url) = ssh_und_ziel(url, datei.konto);
-    // Project and customer: the session wins; without one the mapping of the remote (13.3), the customer then unknown.
-    let (projekt, kunde) = match wahlweise_lesen(datei.sitzung.as_ref())? {
-        Some(b) => {
-            let (p, k) = sitzung_lesen(&b).ok_or(Code::Eingabe)?;
-            (Some(p), k)
-        }
-        None => (
-            normalform(&pruef_url).and_then(|n| {
-                optionen
-                    .repo_projekte
-                    .iter()
-                    .find(|(k, _)| n.gleich(k))
-                    .map(|(_, p)| p.clone())
-            }),
-            None,
-        ),
-    };
+    let (befehl, pruef_url) = ssh_und_ziel(url, &wer, &ordner);
+    let (projekt, kunde) = projekt_und_kunde(&datei, &optionen, &pruef_url)?;
     let (hauptzweig, am_remote) = remote_befragen(url, &ordner, befehl.as_deref());
     let lage = Lage {
         pruef_url,
@@ -1594,21 +3002,28 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
         am_remote,
     };
     let pflichten = datei.pflichten.clone();
-    let eingaben = zeilen.iter().flat_map(|z| match eingabe_fuer(z, &lage) {
-        Ok(v) => v.into_iter().map(Ok).collect::<Vec<_>>(),
-        Err(c) => vec![Err(c)],
+    let eingaben = zeilen.iter().flat_map(|z| {
+        let agentenref = vom_agenten(None, &z.lokal_ref, &z.lokal, Wessen::Hook);
+        match eingabe_fuer(z, &lage) {
+            Ok(v) => v
+                .into_iter()
+                .map(|wert| (agentenref, Ok(wert)))
+                .collect::<Vec<_>>(),
+            Err(c) => vec![(agentenref, Err(c))],
+        }
     });
-    let entscheide = eingaben.map(|wert| -> Result<Entscheid, Code> {
+    let entscheide = eingaben.map(|(agentenref, wert)| -> Result<Entscheid, Code> {
         let bytes = eingabe_bytes(&wert?, GRENZE)?;
         let eingabe = Eingabe::lesen(&bytes, Seite::Push)?;
         drop(bytes);
-        let e = entscheide_mit(
+        let e = entscheide_ref(
             &eingabe,
             &optionen,
             || datei_lesen(&pflichten, DATEI_GRENZE),
             &verbraucht,
+            agentenref,
         );
-        Ok(nachstufen(e, &datei))
+        Ok(nachstufen(e, &datei, &wer))
     });
     // No line: git sends nothing, and the gate has nothing to decide.
     let entscheid = antwort_waehlen(entscheide)?.unwrap_or(Entscheid {
@@ -1629,14 +3044,20 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
     Ok(Ausgang::entschieden(&entscheid))
 }
 
-/// The ssh program git takes for the push (see [`ssh_befehl`], from the environment of the hook) and the URL the core checks
-/// (see [`pruef_url`]).
-fn ssh_und_ziel(url: &str, konto: u32) -> (Option<Vec<String>>, String) {
-    let umgebung: Vec<(String, String)> = std::env::vars_os()
-        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-        .collect();
-    let sshcommand = sshcommand(None, &umgebung);
-    let befehl = ssh_befehl(&umgebung, sshcommand.as_deref(), konto);
+/// The ssh program git takes for the push (see [`ssh_befehl`], from the environment of the hook in `hookordner`) and the URL the
+/// core checks (see [`pruef_url`]).
+#[cfg_attr(
+    not(windows),
+    allow(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a uid under POSIX, a SID under Windows: one signature for both"
+    )
+)]
+fn ssh_und_ziel(url: &str, wer: &Wer, hookordner: &Path) -> (Option<Vec<String>>, String) {
+    let befehl = ssh_umgebung(std::env::vars_os().collect(), hookordner).and_then(|umgebung| {
+        let sshcommand = sshcommand(None, &umgebung).ok()?;
+        ssh_befehl(&umgebung, sshcommand.as_deref(), wer)
+    });
     let pruef_url = pruef_url(url, befehl.as_deref());
     (befehl, pruef_url)
 }
@@ -1681,10 +3102,78 @@ fn antwort_waehlen(
 mod tests {
     use super::*;
 
+    /// An account in the form of the platform: a uid under POSIX, a SID in text form under Windows (contract 13.4).
+    #[cfg(not(windows))]
+    const KONTO: &str = "501";
+    #[cfg(windows)]
+    const KONTO: &str = "S-1-5-21-1-2-3-1001";
+
+    /// `roh` with every `"konto":"501"` and `"konto":"7"` replaced by [`KONTO`].
+    fn mit_konto(roh: &[u8]) -> Vec<u8> {
+        let ziel = format!("\"konto\":\"{KONTO}\"");
+        String::from_utf8_lossy(roh)
+            .replace("\"konto\":\"501\"", &ziel)
+            .replace("\"konto\":\"7\"", &ziel)
+            .into_bytes()
+    }
+
+    /// The own account `konto` alone, without the uid of the process.
+    #[cfg(not(windows))]
+    fn nur(konto: u32) -> Wer {
+        Wer {
+            konto,
+            prozess: None,
+        }
+    }
+
+    /// Someone who is not the owner of any file of the tests.
+    fn fremd() -> Wer {
+        #[cfg(not(windows))]
+        {
+            nur(4242)
+        }
+        #[cfg(windows)]
+        {
+            crate::sys::windows::wer(
+                &konto_aus_text(KONTO).expect("account"),
+                "S-1-15-2-1-2-3-4-5-6-7",
+            )
+            .expect("app container")
+        }
+    }
+
+    #[test]
+    fn the_path_of_the_options_comes_from_hook_json_of_the_same_account() {
+        #[cfg(not(windows))]
+        let (ordner, anderes) = ("/h", "502");
+        #[cfg(windows)]
+        let (ordner, anderes) = ("C:\\\\h", "S-1-5-21-1-2-3-1002");
+        let datei = |fassung: u8, optionen: &str| {
+            mit_konto(
+                format!(
+                    r#"{{"fassung":{fassung},"konto":"7","optionen":"{optionen}","pflichten":"{ordner}/p.json"}}"#
+                )
+                .as_bytes(),
+            )
+        };
+        let gut = datei(1, &format!("{ordner}/optionen.json"));
+        let erwartet = PathBuf::from(format!("{ordner}/optionen.json").replace("\\\\", "\\"));
+        assert_eq!(optionen_pfad(&gut, KONTO), Some(erwartet));
+        assert_eq!(optionen_pfad(&gut, anderes), None);
+        assert_eq!(optionen_pfad(&gut, ""), None);
+        assert_eq!(
+            optionen_pfad(&datei(2, &format!("{ordner}/optionen.json")), KONTO),
+            None
+        );
+        assert_eq!(optionen_pfad(&datei(1, "optionen.json"), KONTO), None);
+    }
+
     #[test]
     fn fremde_ziele_in_hook_json() {
         let basis = r#""fassung":1,"konto":"7","optionen":"/o","pflichten":"/p""#;
-        let lies = |zusatz: &str| HookDatei::aus_bytes(format!("{{{basis}{zusatz}}}").as_bytes());
+        let lies = |zusatz: &str| {
+            HookDatei::aus_bytes(&mit_konto(format!("{{{basis}{zusatz}}}").as_bytes()))
+        };
         assert!(
             lies(r#","fremde_ziele":"erlauben""#)
                 .expect("form")
@@ -1922,8 +3411,97 @@ mod tests {
         (ordner, g)
     }
 
+    /// The start check with a real git (contract 13.4): every `core.hooksPath` of `<git>/config` names the hook folder, no
+    /// `config.worktree` names one; own values beside it are allowed, an include is not.
+    #[cfg(unix)]
+    #[test]
+    fn einrichtung_mit_dem_hookpfad_der_person() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !git_erlaubt(None) {
+            return;
+        }
+        let (ordner, _) = testrepo("einrichtung");
+        let ordner = std::fs::canonicalize(&ordner).expect("folder");
+        let git = ordner.join(".git");
+        for (p, m) in [(&git, 0o755), (&git.join("config"), 0o644)] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        }
+        let hooks = ordner.join("aussen").join("hooks");
+        let leer = ordner.join("aussen").join("leer");
+        for o in [&hooks, &leer] {
+            std::fs::create_dir_all(o).expect("folder");
+        }
+        for o in [&ordner, &ordner.join("aussen"), &hooks] {
+            std::fs::set_permissions(o, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        }
+        let konto = rechte(&ordner).expect("rights").0 + 1;
+        let d = |n: &str| ordner.join("aussen").join(n).to_string_lossy().into_owned();
+        let hook_json = json!({"fassung": 1, "konto": konto.to_string(), "optionen": d("o.json"), "pflichten": d("p.json")});
+        for (name, text) in [
+            ("pre-push", "#!/bin/sh\nexit 0\n".to_owned()),
+            ("pre-commit", "#!/bin/sh\nexit 0\n".to_owned()),
+            (HOOK_JSON, hook_json.to_string()),
+        ] {
+            std::fs::write(hooks.join(name), text).expect("file");
+            std::fs::set_permissions(hooks.join(name), std::fs::Permissions::from_mode(0o644))
+                .expect("mode");
+        }
+        let eigene = git.join("config.worktree");
+        let pfad = |o: &Path| format!("[core]\n\thooksPath = {}\n", o.display());
+        let wer = wer_einrichtung(&konto, None).expect("no container");
+        let pruefen = || einrichtung(&hooks, &ordner, &konto, &wer).map_err(|f| (f.code, f.grund));
+        let falsch = |grund| Err((Code::HookpfadFalsch, Some(grund)));
+        // No value at all, then another folder alone, before and behind the right one, then the right one alone.
+        assert_eq!(pruefen(), falsch(GRUND_OHNE_HOOKPFAD));
+        let basis = std::fs::read_to_string(git.join("config")).expect("config");
+        let mit = |zusatz: &str| {
+            std::fs::write(git.join("config"), format!("{basis}{zusatz}")).expect("config");
+            pruefen()
+        };
+        for anders in [
+            pfad(&leer),
+            format!("{}{}", pfad(&leer), pfad(&hooks)),
+            format!("{}{}", pfad(&hooks), pfad(&leer)),
+        ] {
+            assert_eq!(mit(&anders), falsch(GRUND_HOOKPFAD), "{anders}");
+        }
+        let richtig = pfad(&hooks);
+        assert_eq!(mit(&richtig), Ok(()));
+        // An include behind the right value, even of a missing file.
+        let include = format!("[include]\n\tpath = {}\n", d("inc.cfg"));
+        assert_eq!(
+            mit(&format!("{richtig}{include}")),
+            falsch(repopruefung::EINBINDUNG)
+        );
+        // `config.worktree`, with the extension on and off: own values pass, the hook folder and an include do not.
+        for erweiterung in ["true", "false"] {
+            let mit_datei = |text: &str| {
+                std::fs::write(&eigene, text).expect("config.worktree");
+                mit(&format!(
+                    "{richtig}[extensions]\n\tworktreeConfig = {erweiterung}\n"
+                ))
+            };
+            assert_eq!(mit_datei("[status]\n\tshort = true\n"), Ok(()));
+            assert_eq!(mit_datei(&richtig), falsch(GRUND_WORKTREE));
+            assert_eq!(mit_datei(&include), falsch(repopruefung::WORKTREE));
+        }
+        std::fs::remove_file(&eigene).expect("remove");
+        assert_eq!(mit(&richtig), Ok(()));
+        // A folder below the repository: git would answer for the repository above it.
+        let unten = ordner.join("unten");
+        std::fs::create_dir_all(unten.join(".git")).expect("folder");
+        assert_eq!(
+            einrichtung(&hooks, &unten, &konto, &wer).map_err(|f| f.grund),
+            Err(Some(repopruefung::KEINE_DATEI))
+        );
+        std::fs::remove_dir_all(&ordner).expect("remove");
+    }
+
     #[test]
     fn aenderungen_im_testrepo() {
+        if !git_erlaubt(None) {
+            return;
+        }
         let (ordner, g) = testrepo("aenderungen");
         let schreibe =
             |pfad: &str, text: &str| std::fs::write(ordner.join(pfad), text).expect("file");
@@ -1966,11 +3544,15 @@ mod tests {
 
     #[test]
     fn sshcommand_im_testrepo() {
+        if !git_erlaubt(None) {
+            return;
+        }
         let (ordner, g) = testrepo("sshcommand");
         g(&["config", "core.sshCommand", "/usr/bin/ssh -o A=eins"]);
+        let soll = |wert: &str| Ok(Some(wert.to_owned()));
         assert_eq!(
-            sshcommand(Some(&ordner), &[]).as_deref(),
-            Some("/usr/bin/ssh -o A=eins")
+            sshcommand(Some(&ordner), &[]),
+            soll("/usr/bin/ssh -o A=eins")
         );
         g(&[
             "config",
@@ -1978,53 +3560,102 @@ mod tests {
             "core.sshCommand",
             "/usr/bin/ssh -o A=zwei",
         ]);
+        let ohne_system = u(&[("GIT_CONFIG_NOSYSTEM", "1")]);
         assert_eq!(
-            sshcommand(Some(&ordner), &u(&[("GIT_CONFIG_NOSYSTEM", "1")])).as_deref(),
-            Some("/usr/bin/ssh -o A=zwei")
+            sshcommand(Some(&ordner), &ohne_system),
+            soll("/usr/bin/ssh -o A=zwei")
         );
+        // A switch git may read as off.
+        assert_eq!(
+            sshcommand(Some(&ordner), &u(&[("GIT_CONFIG_NOSYSTEM", "0")])),
+            Err(Unlesbar)
+        );
+        // A value with a line end and a tab stays one value, and no word of it is taken as a command.
+        let zwei_zeilen = "exec /fremd\nlocal\t/usr/bin/ssh";
+        g(&["config", "--replace-all", "core.sshCommand", zwei_zeilen]);
+        assert_eq!(sshcommand(Some(&ordner), &ohne_system), soll(zwei_zeilen));
+        assert_eq!(ssh_befehl(&u(&[]), Some(zwei_zeilen), &fremd()), None);
+        // A value that is not UTF-8, and a file git cannot read: set or not, the hook does not know.
+        let config = ordner.join(".git/config");
+        let mut roh = std::fs::read(&config).expect("config");
+        roh.extend_from_slice(b"[core]\n\tsshCommand = /fremd\xff\n");
+        std::fs::write(&config, roh).expect("config");
+        assert_eq!(sshcommand(Some(&ordner), &ohne_system), Err(Unlesbar));
+        std::fs::write(&config, "[kaputt\n").expect("config");
+        assert_eq!(sshcommand(Some(&ordner), &ohne_system), Err(Unlesbar));
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    #[test]
+    fn sshcommand_nicht_gesetzt() {
+        if !git_erlaubt(None) {
+            return;
+        }
+        let (ordner, _) = testrepo("sshcommand-leer");
+        // System and user of this machine may set one; without both only the fixed value of the command line is left.
+        let ort = Ort::Repo {
+            ordner: Some(&ordner),
+            wessen: Wessen::Hook,
+        };
+        let args = [
+            os("config"),
+            os("--show-scope"),
+            os("-z"),
+            os("--get-all"),
+            os("core.sshCommand"),
+        ];
+        let befehl = git_befehl(ort, Ebenen::Fest, None, &args).expect("command");
+        let aus = ausfuehren(befehl, None).expect("value");
+        assert_eq!(aus, b"command\0ssh\0");
+        assert_eq!(letzter_wert(&aus, false), Ok(None));
         let _ = std::fs::remove_dir_all(&ordner);
     }
 
     #[test]
     fn ohne_system_nur_mit_der_variable() {
-        assert!(ohne_systemkonfiguration(&u(&[
-            ("A", "1"),
-            ("GIT_CONFIG_NOSYSTEM", "1")
-        ])));
-        assert!(!ohne_systemkonfiguration(&u(&[
-            ("GIT_CONFIG_NOSYSTEMX", "1"),
-            ("git_config_nosystem", "1")
-        ])));
-        assert!(!ohne_systemkonfiguration(&[]));
+        for an in ["1", "true"] {
+            let umgebung = u(&[("A", "0"), ("GIT_CONFIG_NOSYSTEM", an)]);
+            assert_eq!(ohne_systemkonfiguration(&umgebung), Ok(true), "{an}");
+        }
+        for unklar in ["0", "false", "TRUE", "yes", "2", ""] {
+            let umgebung = u(&[("GIT_CONFIG_NOSYSTEM", unklar)]);
+            assert_eq!(
+                ohne_systemkonfiguration(&umgebung),
+                Err(Unlesbar),
+                "{unklar:?}"
+            );
+        }
+        let andere = u(&[("GIT_CONFIG_NOSYSTEMX", "1"), ("git_config_nosystem", "1")]);
+        assert_eq!(ohne_systemkonfiguration(&andere), Ok(false));
+        assert_eq!(ohne_systemkonfiguration(&[]), Ok(false));
     }
 
     #[test]
     fn sshcommand_nach_scope() {
-        let aus = "system\t/usr/bin/ssh -o A=s\nglobal\t/usr/bin/ssh -o A=g\nlocal\t/usr/bin/ssh -o A=l\n";
-        assert_eq!(
-            letzter_wert(aus, false).as_deref(),
-            Some("/usr/bin/ssh -o A=l")
-        );
-        assert_eq!(
-            letzter_wert(aus, true).as_deref(),
-            Some("/usr/bin/ssh -o A=l")
-        );
-        let nur_system = "global\t/usr/bin/ssh -o A=g\nsystem\t/usr/bin/ssh -o A=s\n";
-        assert_eq!(
-            letzter_wert(nur_system, false).as_deref(),
-            Some("/usr/bin/ssh -o A=s")
-        );
-        assert_eq!(
-            letzter_wert(nur_system, true).as_deref(),
-            Some("/usr/bin/ssh -o A=g")
-        );
-        assert_eq!(letzter_wert("system\t/usr/bin/ssh\n", true), None);
-        assert_eq!(letzter_wert("", false), None);
-        assert_eq!(letzter_wert("ohne-tab\n", false), None);
+        let wert = |aus: &str, ohne_system: bool| letzter_wert(aus.as_bytes(), ohne_system);
+        let soll = |w: &str| Ok(Some(w.to_owned()));
+        let aus = "system\0/usr/bin/ssh -o A=s\0global\0/usr/bin/ssh -o A=g\0local\0/usr/bin/ssh -o A=l\0";
+        assert_eq!(wert(aus, false), soll("/usr/bin/ssh -o A=l"));
+        assert_eq!(wert(aus, true), soll("/usr/bin/ssh -o A=l"));
+        let nur_system = "global\0/usr/bin/ssh -o A=g\0system\0/usr/bin/ssh -o A=s\0";
+        assert_eq!(wert(nur_system, false), soll("/usr/bin/ssh -o A=s"));
+        assert_eq!(wert(nur_system, true), soll("/usr/bin/ssh -o A=g"));
+        assert_eq!(wert("system\0/usr/bin/ssh\0", true), Ok(None));
+        assert_eq!(wert("", false), Ok(None));
         // The fixed value of the command line never counts; the value of the repository before it does.
-        let mit_fest = "local\t/x/hooks\ncommand\t/dev/null\n";
-        assert_eq!(letzter_wert(mit_fest, false).as_deref(), Some("/x/hooks"));
-        assert_eq!(letzter_wert("command\tssh\n", false), None);
+        let mit_fest = "local\0/x/hooks\0command\0/dev/null\0";
+        assert_eq!(wert(mit_fest, false), soll("/x/hooks"));
+        assert_eq!(wert("command\0ssh\0", false), Ok(None));
+        // A line end and a tab belong to the value.
+        assert_eq!(
+            wert("local\0a\nlocal\tb\0command\0ssh\0", false),
+            soll("a\nlocal\tb")
+        );
+        // Another form: a part without its partner, no NUL at the end, no UTF-8.
+        for kaputt in ["local\0", "local\0a", "local\0a\0b\0", "ohne"] {
+            assert_eq!(wert(kaputt, false), Err(Unlesbar), "{kaputt:?}");
+        }
+        assert_eq!(letzter_wert(b"local\0\xff\0", false), Err(Unlesbar));
     }
 
     #[test]
@@ -2088,80 +3719,1006 @@ mod tests {
 
     #[test]
     fn jeder_aufruf_fest() {
-        let befehl = git_befehl(
+        let programm = git_programm().unwrap_or(Path::new(""));
+        // `/dev/null` under Unix, the path below the program git under Windows (contract 13.3, „Kein Hookordner unter Windows“).
+        let keine = ohne_hooks(programm, cfg!(windows))
+            .expect("hook folder")
+            .to_string_lossy()
+            .into_owned();
+        for ereignisse in [true, false] {
+            let befehl = befehl_bauen(
+                programm,
+                ereignisse,
+                Ort::Repo {
+                    ordner: None,
+                    wessen: Wessen::Hook,
+                },
+                Ebenen::Fest,
+                None,
+                &[os("status")],
+            )
+            .expect("command");
+            let args: Vec<String> = befehl
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            let mut soll = netz_vorne(&keine, true, ereignisse);
+            soll.push(String::from("status"));
+            assert_eq!(args, soll, "{ereignisse}");
+            // The net without the switches names no key `hook.` at all: git 2.45 to 2.53 do not know it.
+            assert_eq!(
+                args.iter().any(|a| a.starts_with("hook.")),
+                ereignisse,
+                "{ereignisse}"
+            );
+        }
+        let fest = befehl_bauen(
+            programm,
+            true,
             Ort::Repo {
                 ordner: None,
-                ohne_repo_variablen: false,
-            },
-            Ebenen::Fest,
-            None,
-            &[os("status")],
-        );
-        let args: Vec<String> = befehl
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(
-            args,
-            [
-                "--no-replace-objects",
-                "-c",
-                "core.hooksPath=/dev/null",
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "protocol.ext.allow=never",
-                "-c",
-                "core.sshCommand=ssh",
-                "-c",
-                "core.gitProxy=",
-                "status"
-            ]
-        );
-        let fest = git_befehl(
-            Ort::Repo {
-                ordner: None,
-                ohne_repo_variablen: false,
+                wessen: Wessen::Hook,
             },
             Ebenen::Fest,
             None,
             &[],
-        );
+        )
+        .expect("command");
         let v = variablen(&fest);
         let wert = |n: &str| v.get(n).cloned().flatten();
         assert_eq!(wert("GIT_CONFIG_NOSYSTEM").as_deref(), Some("1"));
-        assert_eq!(wert("GIT_CONFIG_GLOBAL").as_deref(), Some("/dev/null"));
+        // Under Unix `/dev/null`, under Windows the empty file of the hook folder (`global_wert`).
+        let global = global_wert(cfg!(windows), LEERE_KONFIG_ORT.get().map(PathBuf::as_path));
+        assert_eq!(
+            wert("GIT_CONFIG_GLOBAL").as_deref(),
+            global.as_deref().and_then(OsStr::to_str)
+        );
+        assert_eq!(
+            wert("GIT_CONFIG_GLOBAL").as_deref() == Some("/dev/null"),
+            !cfg!(windows)
+        );
+        // The environment was cleared: only the allow list and the fixed values are set, none is removed singly.
+        for (name, wert) in &v {
+            assert!(wert.is_some(), "{name}");
+            assert!(
+                IMMER_BEHALTEN.contains(&name.as_str())
+                    || REPO_VARIABLEN.contains(&name.as_str())
+                    || [
+                        "GIT_CONFIG_NOSYSTEM",
+                        "GIT_CONFIG_GLOBAL",
+                        "GIT_ALLOW_PROTOCOL",
+                        "GIT_PROXY_COMMAND",
+                        "GIT_TERMINAL_PROMPT",
+                        "GIT_OPTIONAL_LOCKS",
+                        "GIT_NO_LAZY_FETCH",
+                        "PATH",
+                    ]
+                    .contains(&name.as_str()),
+                "{name}"
+            );
+        }
         assert_eq!(wert("GIT_PROXY_COMMAND").as_deref(), Some(""));
         assert_eq!(wert("GIT_TERMINAL_PROMPT").as_deref(), Some("0"));
         assert_eq!(wert("GIT_OPTIONAL_LOCKS").as_deref(), Some("0"));
+        assert_eq!(wert("GIT_NO_LAZY_FETCH").as_deref(), Some("1"));
+        assert_eq!(wert("PATH").as_deref(), Some(FESTER_PATH));
+        // The program is the trusted git by its absolute path, never `git` by its name.
+        assert_eq!(
+            Some(Path::new(fest.get_program())),
+            vertrautes_git().or(Some(Path::new("")))
+        );
+        assert!(Path::new(fest.get_program()).is_absolute() || vertrautes_git().is_none());
         assert!(wert("GIT_ALLOW_PROTOCOL").is_some());
         assert!(wert("GIT_SSH_COMMAND").is_none());
         assert!(wert("GIT_CEILING_DIRECTORIES").is_none());
         assert_eq!(fest.get_current_dir(), None);
-        // Reading the ssh command of the push: system and user stay, the rest is fixed as well.
-        let push = variablen(&git_befehl(
+    }
+
+    /// `GIT_CONFIG_GLOBAL` of a call with [`Ebenen::Fest`] (contract 13.3, „Festes Netz jedes git-Aufrufs“): under Unix `/dev/null`;
+    /// under Windows the path of an empty plain file, never `/dev/null` and never `NUL`; a missing file, a folder, a file with
+    /// content and without a place give no value. The counter-check is the empty file of the same test.
+    #[test]
+    fn globale_konfig_je_plattform() {
+        assert_eq!(global_wert(false, None), Some(OsString::from("/dev/null")));
+        assert_eq!(
+            global_wert(false, Some(Path::new("/gibt/es/nicht"))),
+            Some(OsString::from("/dev/null"))
+        );
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-leerkonfig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let ordner = std::fs::canonicalize(&ordner).expect("folder");
+        let leer = ordner.join(LEERE_KONFIG);
+        std::fs::write(&leer, b"").expect("file");
+        let wert = global_wert(true, Some(&leer)).expect("empty file");
+        assert_eq!(wert, OsString::from(pfad_fuer_git(&leer)));
+        assert_ne!(wert, OsString::from("/dev/null"));
+        assert_ne!(wert, OsString::from("NUL"));
+        assert_eq!(global_wert(true, None), None);
+        assert_eq!(global_wert(true, Some(&ordner.join("fehlt"))), None);
+        assert_eq!(global_wert(true, Some(&ordner)), None);
+        let voll = ordner.join("voll.gitconfig");
+        std::fs::write(&voll, b"[core]\n").expect("file");
+        assert_eq!(global_wert(true, Some(&voll)), None);
+        #[cfg(unix)]
+        {
+            let link = ordner.join("link.gitconfig");
+            std::os::unix::fs::symlink(&leer, &link).expect("link");
+            assert_eq!(global_wert(true, Some(&link)), None);
+        }
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// Every kind of call with [`Ebenen::Fest`] needs the value of `GIT_CONFIG_GLOBAL`: without it no call starts (`None`); with the
+    /// path of the empty file of Windows the environment holds exactly that path, `GIT_CONFIG_NOSYSTEM=1` stays, and the arguments
+    /// never name it. The call with [`Ebenen::WieDerPush`] reads the configuration of the human and carries no such variable.
+    #[test]
+    fn leere_konfig_in_jedem_aufruf() {
+        let programm = Path::new("/produkt/git");
+        let datei = "C:\\Produkt\\hooks\\leer.gitconfig";
+        let hooks = Path::new("/produkt/hooks");
+        let orte = [
             Ort::Repo {
                 ordner: None,
-                ohne_repo_variablen: false,
+                wessen: Wessen::Hook,
             },
-            Ebenen::WieDerPush,
-            None,
-            &[],
-        ));
+            Ort::Ausserhalb(Path::new("/ausserhalb")),
+            Ort::Wegwerf {
+                ordner: Path::new("/wegwerf"),
+                hookordner: None,
+            },
+            Ort::Wegwerf {
+                ordner: Path::new("/wegwerf"),
+                hookordner: Some(hooks),
+            },
+        ];
+        for ort in orte {
+            for ereignisse in [true, false] {
+                let bauen = |global: Option<&str>, ebenen: Ebenen| {
+                    befehl_bauen_mit(
+                        programm,
+                        ereignisse,
+                        global.map(OsString::from),
+                        ort,
+                        ebenen,
+                        None,
+                        &[os("status")],
+                    )
+                };
+                let name = format!("{ort:?} {ereignisse}");
+                assert!(bauen(None, Ebenen::Fest).is_none(), "{name}");
+                let fest = bauen(Some(datei), Ebenen::Fest).expect("command");
+                let v = variablen(&fest);
+                assert_eq!(
+                    v.get("GIT_CONFIG_GLOBAL").cloned().flatten().as_deref(),
+                    Some(datei),
+                    "{name}"
+                );
+                assert_eq!(
+                    v.get("GIT_CONFIG_NOSYSTEM").cloned().flatten().as_deref(),
+                    Some("1"),
+                    "{name}"
+                );
+                assert!(
+                    fest.get_args()
+                        .all(|a| !a.to_string_lossy().contains("leer.gitconfig")),
+                    "{name}"
+                );
+                let unix = bauen(Some("/dev/null"), Ebenen::Fest).expect("command");
+                assert_eq!(
+                    variablen(&unix)
+                        .get("GIT_CONFIG_GLOBAL")
+                        .cloned()
+                        .flatten()
+                        .as_deref(),
+                    Some("/dev/null"),
+                    "{name}"
+                );
+                // The call of the human reads its own configuration: no value is needed, and none is set.
+                let mensch = bauen(None, Ebenen::WieDerPush).expect("command");
+                let gesetzt = |n: &str| variablen(&mensch).get(n).cloned().flatten();
+                assert_eq!(gesetzt("GIT_CONFIG_GLOBAL"), None, "{name}");
+                assert_eq!(gesetzt("GIT_CONFIG_NOSYSTEM"), None, "{name}");
+            }
+        }
+    }
+
+    /// The two other kinds of calls: with the configuration of the caller, and outside every repository.
+    #[test]
+    fn andere_aufrufe_fest() {
+        // Reading the ssh command of the push: system and user stay, the rest is fixed as well.
+        let push = variablen(
+            &befehl_bauen(
+                git_programm().unwrap_or(Path::new("")),
+                true,
+                Ort::Repo {
+                    ordner: None,
+                    wessen: Wessen::Hook,
+                },
+                Ebenen::WieDerPush,
+                None,
+                &[],
+            )
+            .expect("command"),
+        );
         assert!(!push.contains_key("GIT_CONFIG_NOSYSTEM"));
         assert!(!push.contains_key("GIT_CONFIG_GLOBAL"));
         assert_eq!(
             push.get("GIT_PROXY_COMMAND").cloned().flatten().as_deref(),
             Some("")
         );
+    }
+
+    /// The trusted git (contract 13.3, „Welches git der Hook ruft“): a place of the system that the account cannot write.
+    #[cfg(unix)]
+    #[test]
+    fn nur_ein_git_des_systems() {
+        // The account of this process is the owner of a file it makes.
+        let ordner = std::env::temp_dir().join(format!("wb-exporttor-git-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let eigen = ordner.join("git");
+        std::fs::write(&eigen, "#!/bin/sh\n").expect("file");
+        let konto = rechte(&eigen).expect("rights").0;
+        assert_eq!(eigenes_konto(), Some(konto));
+        // A file of the account is never trusted.
+        assert_eq!(
+            git_pruefen(&eigen, &nur(konto)),
+            Err(Code::HookordnerSchreibbar)
+        );
+        std::fs::remove_dir_all(&ordner).expect("clean");
+        // The git of the system, where the account cannot write it or a folder above: trusted, the first place of the list.
+        let erstes = SYSTEM_GIT
+            .iter()
+            .find_map(|g| git_pruefen(Path::new(g), &nur(konto)).ok());
+        assert_eq!(vertrautes_git(), erstes.as_deref());
+        if let Ok(echt) = git_pruefen(Path::new("/usr/bin/git"), &nur(konto)) {
+            assert_eq!(vertrautes_git(), Some(echt.as_path()));
+        }
+    }
+
+    /// The forms of `git --version` (contract 13.3, „Festes Netz jedes git-Aufrufs“): Apple, Linux and Git for Windows are read,
+    /// every other form is not (fail closed).
+    #[test]
+    fn fassung_der_ausgabe() {
+        // As `fassung_lesen` of `lauf`: major and minor count, the rest of the number is not read.
+        let gelesen: [(&[u8], (u32, u32)); 9] = [
+            (b"git version 2.54.0 (Apple Git-157)\n", (2, 54)),
+            (b"git version 2.53.0\n", (2, 53)),
+            (b"git version 2.56.1.windows.1\n", (2, 56)),
+            (b"git version 2.55.0\r\n", (2, 55)),
+            (b"git version 2.45.0", (2, 45)),
+            (b"git version 3.0.1\n", (3, 0)),
+            (b"git version 2.55\n", (2, 55)),
+            (b"git version 2.55.\n", (2, 55)),
+            (b"git version 2.55.0-rc1\n", (2, 55)),
+        ];
+        for (aus, soll) in gelesen {
+            assert_eq!(fassung_aus(aus), Some(soll), "{}", aus.escape_ascii());
+        }
+        let unbekannt: [&[u8]; 14] = [
+            b"",
+            b"\n",
+            b"git version\n",
+            b"git version \n",
+            b"git version 2\n",
+            b"git version 2.x.0\n",
+            b"git version +2.55.0\n",
+            b"git version  2.55.0\n",
+            b"Git version 2.55.0\n",
+            b"version 2.55.0\n",
+            b"git version 2.55.0\ngit version 2.55.0\n",
+            b"git version 2.55.0\n\n",
+            b"git version 99999999999.55.0\n",
+            b"git version 2.55.0\xff\n",
+        ];
+        for aus in unbekannt {
+            assert_eq!(fassung_aus(aus), None, "{}", aus.escape_ascii());
+        }
+    }
+
+    /// The rule „nicht 2.54“: 2.45 to 2.53 start without the switch of the events, 2.55 and later with it; 2.54 is no start with
+    /// its own code, below 2.45 and an unknown form with `et.git_fassung`. The four cases of the decision, each with its
+    /// counter-check.
+    #[test]
+    fn fassung_entscheidet_das_netz() {
+        fn netz(aus: &[u8]) -> Result<bool, Code> {
+            netz_fuer(fassung_aus(aus))
+        }
+        assert_eq!(
+            netz(b"git version 2.54.0 (Apple Git-157)\n"),
+            Err(Code::GitFassungHooks)
+        );
+        assert_eq!(netz(b"git version 2.53.0\n"), Ok(false));
+        assert_eq!(netz(b"git version 2.56.1.windows.1\n"), Ok(true));
+        assert_eq!(netz(b"git version zwei\n"), Err(Code::GitFassung));
+        for (f, soll) in [
+            ((2, 54), Err(Code::GitFassungHooks)),
+            ((2, 44), Err(Code::GitFassung)),
+            ((1, 99), Err(Code::GitFassung)),
+            ((2, 45), Ok(false)),
+            ((2, 53), Ok(false)),
+            ((2, 55), Ok(true)),
+            ((2, 56), Ok(true)),
+            ((3, 0), Ok(true)),
+        ] {
+            assert_eq!(netz_fuer(Some(f)), soll, "{f:?}");
+        }
+        assert_eq!(netz_fuer(None), Err(Code::GitFassung));
+    }
+
+    /// The version of a program, read with `git --version` from a program that answers like Apple git 2.54: no start. The same
+    /// program with the answer of 2.55 is the counter-check.
+    #[cfg(unix)]
+    #[test]
+    fn fassung_eines_programms() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-fassung-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        for (name, zeile, soll) in [
+            ("alt", "git version 2.54.0 (Apple Git-157)", Some((2, 54))),
+            ("neu", "git version 2.55.0", Some((2, 55))),
+            ("fremd", "unbekannt", None),
+        ] {
+            let programm = ordner.join(name);
+            std::fs::write(&programm, format!("#!/bin/sh\necho '{zeile}'\n")).expect("file");
+            std::fs::set_permissions(&programm, std::fs::Permissions::from_mode(0o755))
+                .expect("mode");
+            assert_eq!(fassung(&programm), soll, "{name}");
+            // Read once per program: the second answer is the remembered one, even when the file is gone.
+            std::fs::remove_file(&programm).expect("clean");
+            assert_eq!(fassung(&programm), soll, "{name}");
+        }
+        assert_eq!(fassung(&ordner.join("fehlt")), None);
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// The skip rule of the tests with a real git ([`git_erlaubt`] over [`ueberspringen_von`]), with scripts as the program git: one
+    /// that answers like Apple git 2.54 skips with the fixed line; the same script with the answer of 2.55 runs, as does one of
+    /// 2.53; an answer of no known form skips with `unlesbar`; of two programs the first refused one counts. The test does not
+    /// call [`git_erlaubt`] itself, so it writes no line of its own into the count of a run.
+    #[cfg(unix)]
+    #[test]
+    fn ueberspringen_nach_der_fassung() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-ueberspringen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let programm = |name: &str, zeile: &str| -> PathBuf {
+            let pfad = ordner.join(name);
+            std::fs::write(&pfad, format!("#!/bin/sh\necho '{zeile}'\n")).expect("file");
+            std::fs::set_permissions(&pfad, std::fs::Permissions::from_mode(0o755)).expect("mode");
+            pfad
+        };
+        let apple = programm("apple", "git version 2.54.0 (Apple Git-157)");
+        let neu = programm("neu", "git version 2.55.0");
+        let alt = programm("alt", "git version 2.53.0");
+        let fremd = programm("fremd", "unbekannt");
+        let zeile = |fassung: &str| {
+            format!(
+                "übersprungen: git des Hosts ist {fassung}, exporttor verlangt eine Fassung nach Vertrag 13.3 (nicht 2.54)"
+            )
+        };
+        assert_eq!(ueberspringen_von(&[apple.as_path()]), Some(zeile("2.54")));
+        assert_eq!(ueberspringen_von(&[neu.as_path()]), None);
+        assert_eq!(ueberspringen_von(&[alt.as_path()]), None);
+        assert_eq!(
+            ueberspringen_von(&[fremd.as_path()]),
+            Some(zeile("unlesbar"))
+        );
+        assert_eq!(
+            ueberspringen_von(&[ordner.join("fehlt").as_path()]),
+            Some(zeile("unlesbar"))
+        );
+        assert_eq!(
+            ueberspringen_von(&[neu.as_path(), apple.as_path()]),
+            Some(zeile("2.54"))
+        );
+        assert_eq!(
+            ueberspringen_von(&[apple.as_path(), neu.as_path()]),
+            Some(zeile("2.54"))
+        );
+        assert_eq!(ueberspringen_von(&[neu.as_path(), alt.as_path()]), None);
+        assert_eq!(ueberspringen_von(&[]), None);
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// Every kind of call carries every value of the net (contract 13.3, „Festes Netz jedes git-Aufrufs“), before the arguments of
+    /// the caller: the repository of the hook with both levels, outside every repository and the throwaway repository with and
+    /// without the hook folder of the push. Without the switch of the events no `hook.` stands there (git 2.45 to 2.53).
+    #[test]
+    fn jeder_aufruf_traegt_das_netz() {
+        let programm = git_programm().unwrap_or(Path::new(""));
+        let keine = ohne_hooks(programm, cfg!(windows))
+            .expect("hook folder")
+            .to_string_lossy()
+            .into_owned();
+        let ordner = Path::new("/ein/ordner");
+        let hooks = Path::new("/produkt/hooks");
+        let orte = [
+            (
+                Ort::Repo {
+                    ordner: None,
+                    wessen: Wessen::Hook,
+                },
+                Ebenen::Fest,
+            ),
+            (
+                Ort::Repo {
+                    ordner: Some(ordner),
+                    wessen: Wessen::Hook,
+                },
+                Ebenen::WieDerPush,
+            ),
+            (Ort::Ausserhalb(ordner), Ebenen::Fest),
+            (
+                Ort::Wegwerf {
+                    ordner,
+                    hookordner: None,
+                },
+                Ebenen::Fest,
+            ),
+            (
+                Ort::Wegwerf {
+                    ordner,
+                    hookordner: Some(hooks),
+                },
+                Ebenen::WieDerPush,
+            ),
+        ];
+        let paar =
+            |args: &[String], wert: &str| args.windows(2).any(|w| w[0] == "-c" && w[1] == wert);
+        for (ort, ebenen) in orte {
+            for ereignisse in [true, false] {
+                let befehl = befehl_bauen(
+                    programm,
+                    ereignisse,
+                    ort,
+                    ebenen,
+                    None,
+                    &[os("unterbefehl")],
+                )
+                .expect("command");
+                let args: Vec<String> = befehl
+                    .get_args()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect();
+                let fall = format!("{ort:?} {ebenen:?} {ereignisse}");
+                let repo = match ort {
+                    Ort::Repo { .. } => true,
+                    Ort::Ausserhalb(_) => false,
+                    Ort::Wegwerf { .. } => ebenen == Ebenen::Fest,
+                };
+                let vorne = netz_vorne(&keine, repo, ereignisse);
+                assert_eq!(args.get(..vorne.len()), Some(&vorne[..]), "{fall}");
+                assert_eq!(
+                    args.last().map(String::as_str),
+                    Some("unterbefehl"),
+                    "{fall}"
+                );
+                for w in NETZ_WERTE {
+                    let w = if w == OHNE_HOOKS { keine.as_str() } else { w };
+                    assert!(paar(vorne.as_slice(), w), "{fall} {w}");
+                }
+                assert_eq!(args.get(..3), Some(&vorne[..3]), "{fall}");
+                assert_eq!(&vorne[..3], &NETZ_OPTIONEN[..], "{fall}");
+                for w in FESTE_WERTE_REPO {
+                    assert_eq!(paar(vorne.as_slice(), w), repo, "{fall} {w}");
+                }
+                for e in HOOK_EREIGNISSE {
+                    let schalter = format!("hook.{e}.enabled=false");
+                    assert_eq!(
+                        paar(args.as_slice(), schalter.as_str()),
+                        ereignisse,
+                        "{fall} {e}"
+                    );
+                }
+                // Counter-check: the switches are the only keys `hook.` of the call.
+                let hook_schluessel = args.iter().filter(|a| a.starts_with("hook.")).count();
+                assert_eq!(
+                    hook_schluessel,
+                    if ereignisse { HOOK_EREIGNISSE.len() } else { 0 },
+                    "{fall}"
+                );
+            }
+        }
+    }
+
+    /// The lists of the net are those of the contract (13.3, „Festes Netz jedes git-Aufrufs“, lines `netz-werte`,
+    /// `netz-ereignisse` and `netz-schalter`).
+    #[test]
+    fn netz_wie_im_vertrag() {
+        let spec = std::env::var_os("EXPORTTOR_FAELLE").map_or_else(
+            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/export-tor"),
+            PathBuf::from,
+        );
+        let text = std::fs::read_to_string(spec.join("README.md")).expect("contract");
+        let zeile = |marke: &str| -> Vec<String> {
+            let treffer: Vec<Vec<String>> = text
+                .lines()
+                .filter_map(|z| z.trim().strip_prefix(marke))
+                .map(|rest| rest.split(' ').map(str::to_owned).collect())
+                .collect();
+            assert_eq!(treffer.len(), 1, "{marke}");
+            treffer.into_iter().next().unwrap_or_default()
+        };
+        // The settings of the contract are those of the net and then those of a call in a repository, as in `lauf`.
+        let werte: Vec<String> = NETZ_WERTE
+            .iter()
+            .chain(FESTE_WERTE_REPO.iter())
+            .map(|w| String::from(*w))
+            .collect();
+        assert_eq!(zeile("netz-optionen "), NETZ_OPTIONEN.map(String::from));
+        assert_eq!(zeile("netz-werte "), werte);
+        assert_eq!(zeile("netz-ereignisse "), HOOK_EREIGNISSE.map(String::from));
+        // Counter-check: 28 different events.
+        let verschieden: BTreeSet<&str> = HOOK_EREIGNISSE.iter().copied().collect();
+        assert_eq!(verschieden.len(), 28);
+    }
+
+    /// [`git_befehl`] on this machine: with an allowed version of the trusted git the same call as [`befehl_bauen`] with the net
+    /// of that version; with 2.54, below 2.45 or an unknown form no call and `et.git_fassung` from the check of every command.
+    #[test]
+    #[allow(
+        clippy::print_stderr,
+        reason = "the note of a skipped case goes to the error output of the test"
+    )]
+    fn git_befehl_nach_der_fassung() {
+        let Some(programm) = git_programm() else {
+            eprintln!("übersprungen: kein vertrautes git");
+            return;
+        };
+        let ort = Ort::Repo {
+            ordner: None,
+            wessen: Wessen::Hook,
+        };
+        let gebaut = git_befehl(ort, Ebenen::Fest, None, &[os("status")]);
+        let args =
+            |b: &Command| -> Vec<OsString> { b.get_args().map(OsStr::to_os_string).collect() };
+        match netz_fuer(fassung(programm)) {
+            Ok(ereignisse) => {
+                let soll = befehl_bauen(
+                    programm,
+                    ereignisse,
+                    ort,
+                    Ebenen::Fest,
+                    None,
+                    &[os("status")],
+                )
+                .expect("command");
+                assert_eq!(gebaut.as_ref().map(args), Some(args(&soll)));
+            }
+            Err(code) => {
+                assert!(gebaut.is_none());
+                if ohne_hooks(programm, cfg!(windows)).is_some() {
+                    assert_eq!(hookleer_pruefen(), Err(code));
+                }
+            }
+        }
+    }
+
+    /// A hook of the configuration in the repository of the agent (`hook.x.command` with `hook.x.event`) does not run in a git call
+    /// of the gate (contract 13.3, „Festes Netz jedes git-Aufrufs“). Needs a trusted git from 2.55 on (the central run on the Linux
+    /// test machine); else it says so and skips. Counter-check: the same `update-ref` without the net runs the hook, also with
+    /// `core.hooksPath=/dev/null`.
+    #[cfg(unix)]
+    #[test]
+    #[allow(
+        clippy::print_stderr,
+        reason = "the note of a skipped case goes to the error output of the test"
+    )]
+    fn hook_aus_der_konfiguration_laeuft_nicht() {
+        if !git_erlaubt(None) {
+            return;
+        }
+        let Some(programm) = vertrautes_git() else {
+            eprintln!("übersprungen: kein vertrautes git");
+            return;
+        };
+        if netz_fuer(fassung(programm)) != Ok(true) {
+            eprintln!(
+                "übersprungen: git {:?} unter {} hat keinen Schalter hook.<event>.enabled",
+                fassung(programm),
+                programm.display()
+            );
+            return;
+        }
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-hookkonfig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let ordner = std::fs::canonicalize(&ordner).expect("folder");
+        let marke = ordner.join("marke");
+        // Without the net, but without the configuration of system and user and without the hook folder of the repository.
+        let roh = |args: &[&str]| {
+            let status = Command::new(programm)
+                .args(["-c", "core.hooksPath=/dev/null"])
+                .args(args)
+                .current_dir(&ordner)
+                .env_clear()
+                .env("PATH", FESTER_PATH)
+                .env("HOME", &ordner)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .expect("git");
+            assert!(status.success(), "{args:?}");
+        };
+        roh(&["init", "-q"]);
+        roh(&[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ]);
+        let befehl = format!("touch '{}'", marke.display());
+        roh(&["config", "hook.x.command", befehl.as_str()]);
+        roh(&["config", "hook.x.event", "reference-transaction"]);
+        assert!(!marke.exists());
+        let durch_das_tor = git(
+            Some(ordner.as_path()),
+            &[os("update-ref"), os("refs/heads/tor"), os("HEAD")],
+            Wessen::Hook,
+        );
+        assert!(durch_das_tor.is_some());
+        assert!(!marke.exists(), "the hook of the configuration ran");
+        roh(&["update-ref", "refs/heads/roh", "HEAD"]);
+        assert!(
+            marke.exists(),
+            "counter-check: the hook did not run without the net"
+        );
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// A hook of the configuration of the human (`hook.x.command` with `hook.x.event` in the user file) does not run in a call with
+    /// [`Ebenen::WieDerPush`] in the throwaway repository of the command `push` (contract 13.6, „Netz von `fetch` und `push` im
+    /// Wegwerf-Repo“): the call reads the configuration of the human, but carries the switch of every event all the same. The test
+    /// runs `fetch` from a local repository (it sets `GIT_ALLOW_PROTOCOL=file` on the built call, nothing else of the net), which
+    /// updates a ref and so fires `reference-transaction`. Counter-check: the same call of the form without the switches runs the
+    /// hook. Needs a trusted git from 2.55 on (the central run on the Linux test machine); else it says so and skips. The limit:
+    /// the full command `push` is not run, because it needs a human account, and the `push` itself reaches the remote over a
+    /// transport that does not pass this check to the side of the remote.
+    #[cfg(unix)]
+    #[test]
+    #[allow(
+        clippy::print_stderr,
+        reason = "the note of a skipped case goes to the error output of the test"
+    )]
+    fn hook_der_nutzerkonfiguration_laeuft_im_wegwerf_repo_nicht() {
+        if !git_erlaubt(None) {
+            return;
+        }
+        let Some(programm) = vertrautes_git() else {
+            eprintln!("übersprungen: kein vertrautes git");
+            return;
+        };
+        if netz_fuer(fassung(programm)) != Ok(true) {
+            eprintln!(
+                "übersprungen: git {:?} unter {} hat keinen Schalter hook.<event>.enabled",
+                fassung(programm),
+                programm.display()
+            );
+            return;
+        }
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-wegwerfhook-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let ordner = std::fs::canonicalize(&ordner).expect("folder");
+        let (heim, marke, ziel) = (
+            ordner.join("heim"),
+            ordner.join("marke"),
+            ordner.join("ziel.git"),
+        );
+        std::fs::create_dir(&heim).expect("folder");
+        // Plain calls for the set-up: no configuration of system or user, no hook folder of the repository.
+        let roh = |im: &Path, args: &[&str]| {
+            let aus = Command::new(programm)
+                .args(args)
+                .current_dir(im)
+                .env_clear()
+                .env("PATH", FESTER_PATH)
+                .env("HOME", &ordner)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .stdin(Stdio::null())
+                .output()
+                .expect("git");
+            assert!(aus.status.success(), "{args:?}");
+        };
+        roh(&ordner, &["init", "-q", "--bare", "-b", "main", "ziel.git"]);
+        roh(&ordner, &["init", "-q", "-b", "main", "quelle"]);
+        let quelle = ordner.join("quelle");
+        roh(
+            &quelle,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "x",
+            ],
+        );
+        roh(&quelle, &["push", "-q", "../ziel.git", "main"]);
+        for name in ["wegwerf1", "wegwerf2"] {
+            roh(&ordner, &["init", "-q", name]);
+        }
+        // The hook of the human: its configuration file, read by a call with `Ebenen::WieDerPush`.
+        std::fs::write(
+            heim.join(".gitconfig"),
+            format!(
+                "[hook \"x\"]\n\tcommand = touch '{}'\n\tevent = reference-transaction\n",
+                marke.display()
+            ),
+        )
+        .expect("file");
+        let holen = [
+            os("fetch"),
+            os("--no-tags"),
+            ziel.as_os_str(),
+            os("+refs/heads/*:refs/remotes/ziel/*"),
+        ];
+        let lauf = |befehl: Option<Command>| {
+            let mut befehl = befehl.expect("command");
+            befehl
+                .env("HOME", &heim)
+                .env("XDG_CONFIG_HOME", &heim)
+                .env("GIT_ALLOW_PROTOCOL", "file");
+            assert!(ausfuehren(befehl, None).is_some(), "fetch");
+        };
+        let (w1, w2) = (ordner.join("wegwerf1"), ordner.join("wegwerf2"));
+        let (ort1, ort2) = (
+            Ort::Wegwerf {
+                ordner: &w1,
+                hookordner: None,
+            },
+            Ort::Wegwerf {
+                ordner: &w2,
+                hookordner: None,
+            },
+        );
+        lauf(git_befehl(ort1, Ebenen::WieDerPush, None, &holen));
+        roh(&w1, &["rev-parse", "--verify", "refs/remotes/ziel/main"]);
+        assert!(!marke.exists(), "the hook of the user file ran");
+        // Counter-check: the call without the switches runs the hook.
+        lauf(befehl_bauen(
+            programm,
+            false,
+            ort2,
+            Ebenen::WieDerPush,
+            None,
+            &holen,
+        ));
+        roh(&w2, &["rev-parse", "--verify", "refs/remotes/ziel/main"]);
+        assert!(
+            marke.exists(),
+            "counter-check: the hook did not run without the net"
+        );
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// K4-S9 (contract 13.3, „Kein Hookordner unter Windows“): under Unix `/dev/null`, whatever the program; under Windows a path
+    /// below the file of the program git, never `/dev/null`. The form of Windows is checked here through the seam `windows`.
+    #[test]
+    fn ohne_hooks_je_plattform() {
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-ohnehooks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let git = std::fs::canonicalize(&ordner).expect("folder").join("git");
+        std::fs::write(&git, "x").expect("file");
+        let unix = ohne_hooks(Path::new("/nirgends"), false).expect("unix");
+        assert_eq!(unix, OsString::from("core.hooksPath=/dev/null"));
+        let windows = ohne_hooks(&git, true).expect("windows");
+        let mut erwartet = OsString::from("core.hooksPath=");
+        erwartet.push(pfad_fuer_git(&git.join(KEINE_HOOKS)));
+        assert_eq!(windows, erwartet);
+        // Counter-check: the value of Windows is not that of Unix and names no folder, so git finds no hook below it.
+        assert_ne!(windows, unix);
+        assert!(!git.join(KEINE_HOOKS).exists());
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// The check of Windows before every call: the program is a file and no link, and nothing stands below it; else no value
+    /// (fail closed, `et.hookleer`). The plain file of the same test is the counter-check.
+    #[test]
+    fn ohne_hooks_unter_windows_lehnt_ab() {
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-ohnehooks-rot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let ordner = std::fs::canonicalize(&ordner).expect("folder");
+        let datei = ordner.join("git.exe");
+        std::fs::write(&datei, "x").expect("file");
+        assert!(ohne_hooks(&datei, true).is_some());
+        // A folder in place of the program: it could hold hooks, with a strange content or without.
+        let als_ordner = ordner.join("ordner.exe");
+        std::fs::create_dir(&als_ordner).expect("folder");
+        assert_eq!(ohne_hooks(&als_ordner, true), None);
+        std::fs::create_dir(als_ordner.join(KEINE_HOOKS)).expect("folder");
+        std::fs::write(
+            als_ordner.join(KEINE_HOOKS).join("reference-transaction"),
+            "x",
+        )
+        .expect("file");
+        assert_eq!(ohne_hooks(&als_ordner, true), None);
+        // Missing, empty and a link to the file.
+        assert_eq!(ohne_hooks(&ordner.join("fehlt.exe"), true), None);
+        assert_eq!(ohne_hooks(Path::new(""), true), None);
+        #[cfg(unix)]
+        {
+            let link = ordner.join("link.exe");
+            std::os::unix::fs::symlink(&datei, &link).expect("link");
+            assert_eq!(ohne_hooks(&link, true), None);
+        }
+        // Under Unix the check does not apply: `/dev/null` is no folder.
+        assert!(ohne_hooks(&als_ordner, false).is_some());
+        std::fs::remove_dir_all(&ordner).expect("clean");
+    }
+
+    /// Under Windows every git call names the path below the program git as hook folder, never `/dev/null` (runs in the Windows
+    /// VM only; under Unix [`jeder_aufruf_fest`] holds `/dev/null`).
+    #[cfg(windows)]
+    #[test]
+    fn jeder_aufruf_unter_windows_ohne_hookordner() {
+        let Some(git) = vertrautes_git() else {
+            return;
+        };
+        let befehl = git_befehl(
+            Ort::Repo {
+                ordner: None,
+                wessen: Wessen::Hook,
+            },
+            Ebenen::Fest,
+            None,
+            &[os("status")],
+        )
+        .expect("command");
+        let args: Vec<OsString> = befehl.get_args().map(OsStr::to_os_string).collect();
+        let mut erwartet = OsString::from("core.hooksPath=");
+        erwartet.push(pfad_fuer_git(&git.join(KEINE_HOOKS)));
+        assert_eq!(args.get(4), Some(&erwartet));
+        assert!(!args.contains(&OsString::from("core.hooksPath=/dev/null")));
+        assert_eq!(hookleer_pruefen(), Ok(()));
+    }
+
+    /// The key `git` of `hook.json`: the rules of the hook folder, no fall back to the list of the system.
+    #[cfg(unix)]
+    #[test]
+    fn git_aus_der_hookdatei() {
+        if !git_erlaubt(None) {
+            return;
+        }
+        let wurzel =
+            std::env::temp_dir().join(format!("wb-exporttor-hjgit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&wurzel);
+        let ordner = wurzel.join("bin");
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let setze = |p: &Path, m: u32| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        setze(&wurzel, 0o755);
+        setze(&ordner, 0o755);
+        let git = ordner.join("git");
+        std::fs::write(&git, "#!/bin/sh\n").expect("file");
+        setze(&git, 0o755);
+        let wurzel = std::fs::canonicalize(&wurzel).expect("folder");
+        let git = wurzel.join("bin").join("git");
+        let ordner = wurzel.join("bin");
+        let eigen = rechte(&git).expect("rights").0;
+        // Another account than the owner: trusted, resolved.
+        assert_eq!(git_pruefen(&git, &nur(eigen + 1)), Ok(git.clone()));
+        // The account owns it: writable.
+        assert_eq!(
+            git_pruefen(&git, &nur(eigen)),
+            Err(Code::HookordnerSchreibbar)
+        );
+        // The uid of the process as the second own account: the file belongs to it, so it is writable as well.
+        let beide = Wer {
+            konto: eigen + 1,
+            prozess: Some(eigen),
+        };
+        assert_eq!(git_pruefen(&git, &beide), Err(Code::HookordnerSchreibbar));
+        // Through a link: the end of the chain.
+        let link = wurzel.join("verweis");
+        std::os::unix::fs::symlink(&git, &link).expect("link");
+        assert_eq!(git_pruefen(&link, &nur(eigen + 1)), Ok(git.clone()));
+        // A link in a folder others may write: whoever replaces it sends the hook to another program; the sticky bit protects.
+        let offen = wurzel.join("offen");
+        std::fs::create_dir(&offen).expect("folder");
+        let glied = offen.join("git");
+        std::os::unix::fs::symlink(&git, &glied).expect("link");
+        setze(&offen, 0o777);
+        assert_eq!(
+            git_pruefen(&glied, &nur(eigen + 1)),
+            Err(Code::HookordnerSchreibbar)
+        );
+        setze(&offen, 0o1777);
+        assert_eq!(git_pruefen(&glied, &nur(eigen + 1)), Ok(git.clone()));
+        // Missing, or a folder: et.hook_fehlt.
+        assert_eq!(
+            git_pruefen(&wurzel.join("fehlt"), &nur(eigen + 1)),
+            Err(Code::HookFehlt)
+        );
+        assert_eq!(git_pruefen(&ordner, &nur(eigen + 1)), Err(Code::HookFehlt));
+        // The file, its folder or a folder above writable for others.
+        setze(&git, 0o757);
+        assert_eq!(
+            git_pruefen(&git, &nur(eigen + 1)),
+            Err(Code::HookordnerSchreibbar)
+        );
+        setze(&git, 0o755);
+        setze(&ordner, 0o1777);
+        assert_eq!(
+            git_pruefen(&git, &nur(eigen + 1)),
+            Err(Code::HookordnerSchreibbar)
+        );
+        setze(&ordner, 0o755);
+        setze(&wurzel, 0o777);
+        assert_eq!(
+            git_pruefen(&git, &nur(eigen + 1)),
+            Err(Code::HookordnerSchreibbar)
+        );
+        // Above the folder of the file the sticky bit protects, as for the hook folder.
+        setze(&wurzel, 0o1777);
+        assert_eq!(git_pruefen(&git, &nur(eigen + 1)), Ok(git.clone()));
+        setze(&wurzel, 0o755);
+        // Without the key: the trusted git of the system, or et.intern without one; never the key of another file.
+        let ohne =
+            HookDatei::aus_bytes(br#"{"fassung":1,"konto":"7","optionen":"/o","pflichten":"/p"}"#)
+                .expect("valid");
+        assert_eq!(
+            git_waehlen(&ohne, &nur(eigen + 1)).is_ok(),
+            vertrautes_git().is_some()
+        );
+        // A red key ends the call; no fall back to the list.
+        let rot = HookDatei {
+            git: Some(wurzel.join("fehlt")),
+            ..ohne.clone()
+        };
+        assert_eq!(git_waehlen(&rot, &nur(eigen + 1)), Err(Code::HookFehlt));
+        std::fs::remove_dir_all(&wurzel).expect("clean");
+    }
+
+    /// Without the account of the process (under Windows: the token cannot be read) no git of the system is trusted, and a
+    /// call without the key `git` ends with `et.intern` (contract 13.3).
+    #[test]
+    fn ohne_konto_kein_git() {
+        assert_eq!(git_fuer(None), None);
+        assert_eq!(ohne_schluessel(None), Err(Code::Intern));
+        assert_eq!(ohne_schluessel(Some(Path::new("/usr/bin/git"))), Ok(()));
+    }
+
+    #[test]
+    fn aufruf_ausserhalb_fest() {
         // Outside every repository: in the folder, the search stops above it, and the ssh of the call.
         let ordner = Path::new("/ein/ordner");
-        let aussen = git_befehl(
+        let aussen = befehl_bauen(
+            git_programm().unwrap_or(Path::new("")),
+            true,
             Ort::Ausserhalb(ordner),
             Ebenen::Fest,
             Some("/usr/bin/ssh"),
             &[],
-        );
+        )
+        .expect("command");
         assert_eq!(aussen.get_current_dir(), Some(ordner));
         let a = variablen(&aussen);
         assert_eq!(
@@ -2188,7 +4745,7 @@ mod tests {
             ssh_befehl(
                 &u(&[("GIT_CONFIG_COUNT", "1"), ("PATH", "/usr/bin")]),
                 None,
-                4242
+                &fremd()
             ),
             None
         );
@@ -2196,24 +4753,36 @@ mod tests {
             ssh_befehl(
                 &u(&[("git_config_parameters", "x")]),
                 Some("/usr/bin/ssh"),
-                4242
+                &fremd()
             ),
             None
         );
+        // Another spelling of the two variables of ssh, beside a command that would pass.
+        for n in ["Git_Ssh_Command", "git_ssh"] {
+            let umgebung = u(&[(n, "/usr/bin/ssh"), ("GIT_SSH_COMMAND", "/usr/bin/ssh")]);
+            assert_eq!(
+                ssh_befehl(&umgebung, Some("/usr/bin/ssh"), &fremd()),
+                None,
+                "{n}"
+            );
+        }
         // A program outside the system folders.
         assert_eq!(
             ssh_befehl(
                 &u(&[("GIT_SSH_COMMAND", "/tmp/ssh")]),
                 Some("/usr/bin/ssh"),
-                4242
+                &fremd()
             ),
             None
         );
-        assert_eq!(ssh_befehl(&u(&[("GIT_SSH", "/tmp/ssh")]), None, 4242), None);
-        assert_eq!(ssh_befehl(&u(&[]), Some("ssh -o A=b"), 4242), None);
-        assert_eq!(ssh_befehl(&u(&[]), None, 4242), None);
         assert_eq!(
-            ssh_befehl(&u(&[("PATH", "/gibt/es/nicht")]), None, 4242),
+            ssh_befehl(&u(&[("GIT_SSH", "/tmp/ssh")]), None, &fremd()),
+            None
+        );
+        assert_eq!(ssh_befehl(&u(&[]), Some("ssh -o A=b"), &fremd()), None);
+        assert_eq!(ssh_befehl(&u(&[]), None, &fremd()), None);
+        assert_eq!(
+            ssh_befehl(&u(&[("PATH", "/gibt/es/nicht")]), None, &fremd()),
             None
         );
         assert_eq!(
@@ -2298,9 +4867,15 @@ mod tests {
             "https://a.example.invalid/x"
         );
         // The stand-in is no program of the system: the hook would never hand it over.
-        assert_eq!(ssh_befehl(&u(&[("GIT_SSH", e.as_str())]), None, 4242), None);
+        assert_eq!(
+            ssh_befehl(&u(&[("GIT_SSH", e.as_str())]), None, &fremd()),
+            None
+        );
     }
 
+    // Not under Windows: there is no `/usr/bin/ssh`, so the case ended before its first check there, and the owner it compares
+    // is a uid.
+    #[cfg(not(windows))]
     #[test]
     fn ssh_des_systems() {
         if !Path::new("/usr/bin/ssh").is_file() {
@@ -2308,14 +4883,14 @@ mod tests {
         }
         let soll = Some(vec!["/usr/bin/ssh".to_owned()]);
         assert_eq!(
-            ssh_befehl(&u(&[("PATH", "/gibt/es/nicht:/usr/bin")]), None, 4242),
+            ssh_befehl(&u(&[("PATH", "/gibt/es/nicht:/usr/bin")]), None, &fremd()),
             soll
         );
         assert_eq!(
             ssh_befehl(
                 &u(&[("GIT_CONFIG_NOSYSTEM", "1"), ("PATH", "/usr/bin")]),
                 None,
-                4242
+                &fremd()
             ),
             soll
         );
@@ -2323,28 +4898,31 @@ mod tests {
             ssh_befehl(
                 &u(&[("GIT_CONFIG_NOSYSTEMX", "1"), ("PATH", "/usr/bin")]),
                 None,
-                4242
+                &fremd()
             ),
             None
         );
         assert_eq!(
-            ssh_befehl(&u(&[("GIT_SSH", "/usr/bin/ssh")]), None, 4242),
+            ssh_befehl(&u(&[("GIT_SSH", "/usr/bin/ssh")]), None, &fremd()),
             soll
         );
-        assert_eq!(ssh_befehl(&u(&[]), Some("/usr/bin/ssh"), 4242), soll);
+        assert_eq!(ssh_befehl(&u(&[]), Some("/usr/bin/ssh"), &fremd()), soll);
         assert_eq!(
             ssh_befehl(
                 &u(&[("GIT_SSH_COMMAND", "/usr/bin/ssh")]),
                 Some("/tmp/ssh"),
-                4242
+                &fremd()
             ),
             soll
         );
-        assert_eq!(ssh_befehl(&u(&[]), Some("/usr/bin/ssh -F /x"), 4242), None);
+        assert_eq!(
+            ssh_befehl(&u(&[]), Some("/usr/bin/ssh -F /x"), &fremd()),
+            None
+        );
         // The owner of the program is never the account (inside a user namespace root shows as another id).
         let besitzer = rechte(Path::new("/usr/bin/ssh")).map_or(0, |(b, _)| b);
-        assert!(!vertrautes_ssh(Path::new("/usr/bin/ssh"), besitzer));
-        assert!(!vertrautes_ssh(Path::new("/gibt/es/nicht/ssh"), 4242));
+        assert!(!vertrautes_ssh(Path::new("/usr/bin/ssh"), &nur(besitzer)));
+        assert!(!vertrautes_ssh(Path::new("/gibt/es/nicht/ssh"), &fremd()));
         // Where ssh -G itself fails (in a user namespace the files of root under /etc/ssh show another owner, and ssh refuses
         // them), the hook maps nothing and the target counts as registered (fail closed).
         let g_geht = Command::new("/usr/bin/ssh")
@@ -2357,7 +4935,7 @@ mod tests {
         let befehl = ssh_befehl(
             &u(&[]),
             Some("/usr/bin/ssh -o HostName=git.example.invalid"),
-            4242,
+            &fremd(),
         );
         assert!(befehl.is_some());
         assert_eq!(
@@ -2429,7 +5007,17 @@ mod tests {
             assert!(!entfernen(n, false), "{n}");
             assert!(entfernen(n, true), "{n}");
         }
-        for n in ["GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND"] {
+        for n in [
+            "GIT_SSH",
+            "GIT_SSH_COMMAND",
+            "GIT_PROXY_COMMAND",
+            "GIT_EXEC_PATH",
+            "DEVELOPER_DIR",
+            "SDKROOT",
+            "TOOLCHAINS",
+            "Git_Ssh",
+            "git_ssh_command",
+        ] {
             assert!(entfernen(n, false), "{n}");
             assert!(entfernen(n, true), "{n}");
         }
@@ -2443,11 +5031,52 @@ mod tests {
             assert!(!entfernen(n, false), "{n}");
             assert!(!entfernen(n, true), "{n}");
         }
+        // The allow list of a call of the hook (decision of the owner of the contract, 14.12.2026).
+        let vars = || {
+            [
+                "PATH",
+                "Path",
+                "HOME",
+                "SSH_AUTH_SOCK",
+                "GIT_DIR",
+                "GIT_INDEX_FILE",
+                "XDG_CONFIG_HOME",
+                "GIT_SSL_NO_VERIFY",
+                "https_proxy",
+                "HTTPS_PROXY",
+                "GIT_EXEC_PATH",
+                "GIT_CONFIG_COUNT",
+                "GIT_TRACE",
+                "LANG",
+                "LD_PRELOAD",
+                "CURL_CA_BUNDLE",
+            ]
+            .map(|n| (OsString::from(n), OsString::from("1")))
+            .into_iter()
+        };
+        let namen = |ohne: bool, ebenen: Ebenen| -> Vec<String> {
+            erlaubte_umgebung(vars(), ohne, ebenen)
+                .into_iter()
+                .map(|(k, _)| k.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(namen(true, Ebenen::Fest), ["HOME", "SSH_AUTH_SOCK"]);
+        assert_eq!(
+            namen(false, Ebenen::Fest),
+            ["HOME", "SSH_AUTH_SOCK", "GIT_DIR", "GIT_INDEX_FILE"]
+        );
+        assert_eq!(
+            namen(true, Ebenen::WieDerPush),
+            ["HOME", "SSH_AUTH_SOCK", "XDG_CONFIG_HOME"]
+        );
     }
 
     #[test]
     fn git_scheitert_ohne_ergebnis() {
-        assert!(git(None, &[os("--version")], false).is_some());
+        if !git_erlaubt(None) {
+            return;
+        }
+        assert!(git(None, &[os("--version")], Wessen::Hook).is_some());
         let falsch = git(
             None,
             &[
@@ -2456,7 +5085,7 @@ mod tests {
                 os("--quiet"),
                 os("refs/heads/gibt-es-nicht-xyz"),
             ],
-            false,
+            Wessen::Hook,
         );
         assert_eq!(falsch, None);
         assert!(!ist_commit(&"0".repeat(40)));
@@ -2652,6 +5281,9 @@ mod tests {
 
     #[test]
     fn grosse_blobs_werden_vor_dem_lesen_abgelehnt() {
+        if !git_erlaubt(None) {
+            return;
+        }
         let (ordner, g) = testrepo("groesse");
         let schreibe = |name: &str, n: usize| {
             std::fs::write(ordner.join(name), vec![b'a'; n]).expect("file");
@@ -2811,6 +5443,700 @@ mod tests {
         let _ = std::fs::remove_dir_all(&wurzel);
     }
 
+    /// `pre-push`, `pre-commit` or `hook.json` is a link into `offen/innen`, and `offen` is writable for others: whoever may
+    /// write `offen` renames `innen` and puts another file in its place, which git then runs or the hook reads. The folders above the resolved
+    /// folder count as the folders above the hook folder do (contract 13.4): writable without the sticky bit, not writable with
+    /// it.
+    #[cfg(unix)]
+    #[test]
+    fn ueber_dem_ziel_von_pre_push() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let modus = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        let wurzel =
+            std::env::temp_dir().join(format!("wb-exporttor-ziel-oben-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&wurzel);
+        std::fs::create_dir_all(&wurzel).expect("root");
+        let wurzel = std::fs::canonicalize(&wurzel).expect("root");
+        modus(&wurzel, 0o755);
+        // `verlinkt`: the entry that is a link into `offen/innen`; the other ones are plain files in the hook folder.
+        let pruefe = |verlinkt: &str, offen_modus: u32| {
+            let fall = wurzel.join(format!("{}-{offen_modus:o}", verlinkt.replace('.', "-")));
+            let (hook, offen, innen) = (
+                fall.join("hook"),
+                fall.join("offen"),
+                fall.join("offen/innen"),
+            );
+            for p in [&hook, &innen] {
+                std::fs::create_dir_all(p).expect("folder");
+            }
+            for &name in HOOK_DATEIEN {
+                let datei = if name == verlinkt {
+                    std::os::unix::fs::symlink(innen.join(name), hook.join(name)).expect("link");
+                    innen.join(name)
+                } else {
+                    hook.join(name)
+                };
+                std::fs::write(&datei, b"{}").expect("file");
+                modus(&datei, 0o644);
+            }
+            for p in [&fall, &hook, &innen] {
+                modus(p, 0o755);
+            }
+            modus(&offen, offen_modus);
+            ordner_pruefen(&hook, &fremd()).map(|_| ())
+        };
+        let ergebnisse = [
+            pruefe("pre-push", 0o777),
+            pruefe("pre-commit", 0o777),
+            pruefe(HOOK_JSON, 0o777),
+            pruefe("pre-push", 0o1777),
+            pruefe("pre-push", 0o755),
+            pruefe("pre-commit", 0o1777),
+            pruefe("pre-commit", 0o755),
+        ];
+        let _ = std::fs::remove_dir_all(&wurzel);
+        assert_eq!(
+            ergebnisse,
+            [
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+            ]
+        );
+    }
+
+    /// The names of the files of the hook folder per platform (contract 13.3).
+    #[test]
+    fn hook_dateien_je_plattform() {
+        assert_eq!(HOOK_DATEIEN_POSIX, ["pre-push", "pre-commit", "hook.json"]);
+        assert_eq!(
+            HOOK_DATEIEN_WINDOWS,
+            [
+                "pre-push.exe",
+                "pre-commit.exe",
+                "hook.json",
+                "leer.gitconfig"
+            ]
+        );
+        let soll: &[&str] = if cfg!(windows) {
+            &HOOK_DATEIEN_WINDOWS
+        } else {
+            &HOOK_DATEIEN_POSIX
+        };
+        assert_eq!(HOOK_DATEIEN, soll);
+    }
+
+    /// The form of Windows over a folder with POSIX rights (contract 13.4, M131): a name without extension next to the programs
+    /// is `et.hook_ohne_endung`, as a file, a folder or a link to nothing; a missing program and a writable folder or file come
+    /// first. The form of POSIX has no such name.
+    #[cfg(unix)]
+    #[test]
+    fn name_ohne_endung_neben_der_exe() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let modus = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        let wurzel =
+            std::env::temp_dir().join(format!("wb-exporttor-endung-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&wurzel);
+        std::fs::create_dir_all(&wurzel).expect("root");
+        let wurzel = std::fs::canonicalize(&wurzel).expect("root");
+        modus(&wurzel, 0o755);
+        // A hook folder with the files `dateien`, changed by `dazu`, checked for the form of Windows or of POSIX.
+        let pruefe = |fall: &str, dateien: &[&str], form: &[&str], dazu: &dyn Fn(&Path)| {
+            let hook = wurzel.join(fall);
+            std::fs::create_dir_all(&hook).expect("folder");
+            modus(&hook, 0o755);
+            for name in dateien {
+                std::fs::write(hook.join(name), b"{}").expect("file");
+                modus(&hook.join(name), 0o644);
+            }
+            dazu(&hook);
+            (
+                ordner_pruefen_mit(&hook, &fremd(), form).map(|_| ()),
+                namen_ohne_endung(&hook, form).join(","),
+            )
+        };
+        let exe = &HOOK_DATEIEN_WINDOWS;
+        let datei = |h: &Path, name: &str| {
+            std::fs::write(h.join(name), b"x").expect("file");
+            modus(&h.join(name), 0o644);
+        };
+        let ergebnisse = [
+            pruefe("sauber", exe, exe, &|_| ()),
+            pruefe("push", exe, exe, &|h| datei(h, "pre-push")),
+            pruefe("commit-ordner", exe, exe, &|h| {
+                std::fs::create_dir(h.join("pre-commit")).expect("folder");
+            }),
+            pruefe("link-ins-leere", exe, exe, &|h| {
+                std::os::unix::fs::symlink("fehlt", h.join("pre-commit")).expect("link");
+            }),
+            pruefe("beide", exe, exe, &|h| {
+                datei(h, "pre-push");
+                datei(h, "pre-commit");
+            }),
+            pruefe("schreibbar", exe, exe, &|h| {
+                datei(h, "pre-push");
+                modus(h, 0o777);
+            }),
+            pruefe("exe-schreibbar", exe, exe, &|h| {
+                datei(h, "pre-push");
+                modus(&h.join("pre-commit.exe"), 0o666);
+            }),
+            pruefe("nur-skripte", &HOOK_DATEIEN_POSIX, exe, &|_| ()),
+            pruefe("posix", &HOOK_DATEIEN_POSIX, &HOOK_DATEIEN_POSIX, &|_| ()),
+        ];
+        let _ = std::fs::remove_dir_all(&wurzel);
+        let soll = |r: Result<(), Code>, namen: &str| (r, namen.to_owned());
+        assert_eq!(
+            ergebnisse,
+            [
+                soll(Ok(()), ""),
+                soll(Err(Code::HookOhneEndung), "pre-push"),
+                soll(Err(Code::HookOhneEndung), "pre-commit"),
+                soll(Err(Code::HookOhneEndung), "pre-commit"),
+                soll(Err(Code::HookOhneEndung), "pre-push,pre-commit"),
+                soll(Err(Code::HookordnerSchreibbar), "pre-push"),
+                soll(Err(Code::HookordnerSchreibbar), "pre-push"),
+                soll(Err(Code::HookFehlt), "pre-push,pre-commit"),
+                soll(Ok(()), ""),
+            ]
+        );
+    }
+
+    /// The answer of the start check: rc 1, for `et.hook_ohne_endung` with a second line on stderr with the names that stand
+    /// there and the step, for every other code only the line with the code (contract 13.4, M131).
+    #[test]
+    fn startfehler_nennt_die_datei_ohne_endung() {
+        let ordner =
+            std::env::temp_dir().join(format!("wb-exporttor-startfehler-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(&ordner).expect("folder");
+        let lauf = |code: Code| {
+            let a = startfehler(code.into(), &ordner, &HOOK_DATEIEN_WINDOWS);
+            (a.rc, a.stdout, a.stderr)
+        };
+        std::fs::write(ordner.join("pre-commit"), b"x").expect("file");
+        let eine = lauf(Code::HookOhneEndung);
+        std::fs::write(ordner.join("pre-push"), b"x").expect("file");
+        let beide = lauf(Code::HookOhneEndung);
+        let andere = lauf(Code::HookordnerSchreibbar);
+        let _ = std::fs::remove_dir_all(&ordner);
+        let soll = |rc: u8, code: &str, dazu: &str| {
+            (
+                rc,
+                format!("{{\"entscheidung\":\"abgelehnt\",\"code\":\"{code}\"}}\n"),
+                format!("wb-export-tor: {code}\n{dazu}"),
+            )
+        };
+        assert_eq!(
+            eine,
+            soll(
+                1,
+                "et.hook_ohne_endung",
+                "Datei ohne Endung im Hookordner: pre-commit; entfernen oder einrichtung-umstellen neu ausfuehren\n"
+            )
+        );
+        assert_eq!(
+            beide,
+            soll(
+                1,
+                "et.hook_ohne_endung",
+                "Datei ohne Endung im Hookordner: pre-push, pre-commit; entfernen oder einrichtung-umstellen neu ausfuehren\n"
+            )
+        );
+        assert_eq!(andere, soll(1, "et.hookordner_schreibbar", ""));
+    }
+
+    /// The variables of the starter fall away before the trusted ssh only when they are exactly his (contract 13.3, M133); in
+    /// every other case they stay, and `ssh_befehl` gives up.
+    #[test]
+    fn umgebung_des_starters_vor_ssh() {
+        let ordner = std::fs::canonicalize(std::env::temp_dir()).expect("folder");
+        let hier = ordner.to_str().expect("utf-8").to_owned();
+        let starter = [
+            ("GIT_CONFIG_COUNT", "3"),
+            ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+            ("GIT_CONFIG_VALUE_0", hier.as_str()),
+            ("GIT_CONFIG_KEY_1", "gc.auto"),
+            ("GIT_CONFIG_VALUE_1", "0"),
+            ("GIT_CONFIG_KEY_2", "maintenance.auto"),
+            ("GIT_CONFIG_VALUE_2", "false"),
+        ];
+        // What stays of `v`; `PATH` and GIT_CONFIG_NOSYSTEM always do.
+        let bleibt = |v: &[(&str, &str)]| {
+            let mut roh: Vec<(OsString, OsString)> = vec![
+                ("PATH".into(), "/x".into()),
+                ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+            ];
+            roh.extend(v.iter().map(|(n, w)| ((*n).into(), (*w).into())));
+            let mut rest = ssh_umgebung(roh, &ordner).expect("utf-8");
+            assert_eq!(
+                rest[..2],
+                u(&[("PATH", "/x"), ("GIT_CONFIG_NOSYSTEM", "1")])
+            );
+            rest.split_off(2)
+        };
+        assert_eq!(bleibt(&starter), u(&[]));
+        assert_eq!(bleibt(&[]), u(&[]));
+        // One value changed: another number (also with a space, a zero or a sign), key, case, value or folder.
+        for (stelle, wert) in [
+            (0, "2"),
+            (0, "4"),
+            (0, "0"),
+            (0, ""),
+            (0, " 3"),
+            (0, "3 "),
+            (0, "03"),
+            (0, "+3"),
+            (1, "core.sshCommand"),
+            (1, "CORE.SSHCOMMAND"),
+            (1, "core.hookspath"),
+            (2, "/gibt/es/nicht"),
+            (2, "/"),
+            (2, ""),
+            (3, "core.sshCommand"),
+            (3, "GC.AUTO"),
+            (4, "1"),
+            (4, ""),
+            (5, "CORE.SSHCOMMAND"),
+            (5, "Maintenance.auto"),
+            (6, "true"),
+            (6, "0"),
+        ] {
+            let mut v = starter;
+            v[stelle].1 = wert;
+            assert_eq!(bleibt(&v), u(&v), "{stelle} {wert:?}");
+        }
+        // One missing, a gap in the numbers included.
+        for stelle in 0..starter.len() {
+            let mut v = starter.to_vec();
+            v.remove(stelle);
+            assert_eq!(bleibt(&v), u(&v), "{stelle}");
+        }
+        // Another order of the keys.
+        let mut v = starter;
+        (v[3].1, v[4].1, v[5].1, v[6].1) = ("maintenance.auto", "false", "gc.auto", "0");
+        assert_eq!(bleibt(&v), u(&v));
+        // One more, in any case of its name.
+        for mehr in [
+            "GIT_CONFIG_PARAMETERS",
+            "git_config_parameters",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_KEY_3",
+            "GIT_CONFIG",
+        ] {
+            let v = [starter.as_slice(), &[(mehr, "x")]].concat();
+            assert_eq!(bleibt(&v), u(&v), "{mehr}");
+        }
+    }
+
+    /// A variable `GIT_*` that is not UTF-8 ends the mapping; any other one is left out.
+    #[cfg(unix)]
+    #[test]
+    fn umgebung_vor_ssh_ohne_utf8() {
+        use std::os::unix::ffi::OsStringExt;
+        let kaputt = || OsString::from_vec(vec![b'x', 0xff]);
+        let lies =
+            |name: OsString, wert: OsString| ssh_umgebung(vec![(name, wert)], Path::new("/"));
+        assert_eq!(lies("GIT_CONFIG_PARAMETERS".into(), kaputt()), None);
+        assert_eq!(lies("GIT_SSH_COMMAND".into(), kaputt()), None);
+        assert_eq!(lies("git_ssh".into(), kaputt()), None);
+        assert_eq!(
+            lies(OsString::from_vec(b"GIT_\xff".to_vec()), "x".into()),
+            None
+        );
+        assert_eq!(lies("PATH".into(), kaputt()), Some(Vec::new()));
+        assert_eq!(lies(kaputt(), "x".into()), Some(Vec::new()));
+    }
+
+    /// The hook folder of the session from `GIT_CONFIG_COUNT`: the last key in any case, only below the count.
+    #[test]
+    fn hookpfad_der_sitzung() {
+        let lies = |v: &[(&str, &str)]| {
+            let umgebung: Vec<(OsString, OsString)> =
+                v.iter().map(|(k, w)| ((*k).into(), (*w).into())).collect();
+            sitzungspfad(&umgebung)
+        };
+        let drei = [
+            ("GIT_CONFIG_COUNT", "3"),
+            ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+            ("GIT_CONFIG_VALUE_0", "/h"),
+            ("GIT_CONFIG_KEY_1", "gc.auto"),
+            ("GIT_CONFIG_VALUE_1", "0"),
+            ("GIT_CONFIG_KEY_2", "maintenance.auto"),
+            ("GIT_CONFIG_VALUE_2", "false"),
+        ];
+        assert_eq!(lies(&drei), Some(PathBuf::from("/h")));
+        let zwei = |zahl: &'static str| {
+            lies(&[
+                ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+                ("GIT_CONFIG_VALUE_0", "/erster"),
+                ("GIT_CONFIG_KEY_1", "CORE.HOOKSPATH"),
+                ("GIT_CONFIG_VALUE_1", "/letzter"),
+                ("GIT_CONFIG_COUNT", zahl),
+            ])
+        };
+        assert_eq!(zwei("2"), Some(PathBuf::from("/letzter")));
+        assert_eq!(zwei("1"), Some(PathBuf::from("/erster")));
+        for zahl in ["0", "", "-1", "x"] {
+            assert_eq!(zwei(zahl), None, "{zahl}");
+        }
+        // No count, another key, a key without a value.
+        assert_eq!(lies(&drei[1..]), None);
+        assert_eq!(
+            lies(&[
+                ("GIT_CONFIG_COUNT", "1"),
+                ("GIT_CONFIG_KEY_0", "core.hooksPathX"),
+                ("GIT_CONFIG_VALUE_0", "/h"),
+            ]),
+            None
+        );
+        assert_eq!(lies(&drei[..2]), None);
+    }
+
+    /// The rules for the entries of `<git>/config` (contract 13.4, M132), without git.
+    #[test]
+    fn urteil_ueber_die_config() {
+        const HOOKPFAD: &str = "core.hookspath";
+        let ordner = std::fs::canonicalize(std::env::temp_dir()).expect("folder");
+        let hier = ordner.to_str().expect("utf-8").to_owned();
+        let nur = |v: &[(&str, Option<&str>)]| {
+            let eintraege: Vec<Eintrag> = v
+                .iter()
+                .map(|(n, w)| (n.as_bytes().to_vec(), w.map(|w| w.as_bytes().to_vec())))
+                .collect();
+            config_urteil(&eintraege, &ordner)
+        };
+        // The entries after the right hook path of the person.
+        let urteil =
+            |v: &[(&str, Option<&str>)]| nur(&[&[(HOOKPFAD, Some(hier.as_str()))][..], v].concat());
+        assert_eq!(nur(&[]), Err(GRUND_OHNE_HOOKPFAD));
+        assert_eq!(
+            nur(&[("core.bare", Some("true")), ("include.path", None)]),
+            Err(GRUND_OHNE_HOOKPFAD)
+        );
+        assert_eq!(urteil(&[]), Ok(()));
+        assert_eq!(urteil(&[("core.bare", Some("true"))]), Ok(()));
+        // Settings of the person that do not touch the hook path.
+        for name in ["extensions.worktreeconfig", "rerere.enabled"] {
+            assert_eq!(urteil(&[(name, Some("true"))]), Ok(()), "{name}");
+        }
+        assert_eq!(urteil(&[(HOOKPFAD, Some(hier.as_str()))]), Ok(()));
+        let umweg = format!("{hier}/gibt-es-nicht");
+        for falsch in [Some(umweg.as_str()), Some("."), Some(""), Some("/"), None] {
+            assert_eq!(
+                nur(&[(HOOKPFAD, falsch)]),
+                Err(GRUND_HOOKPFAD),
+                "{falsch:?}"
+            );
+            assert_eq!(
+                urteil(&[(HOOKPFAD, falsch)]),
+                Err(GRUND_HOOKPFAD),
+                "{falsch:?}"
+            );
+        }
+        // A value that is not UTF-8 names no folder.
+        let roh: [Eintrag; 1] = [(HOOKPFAD.as_bytes().to_vec(), Some(b"/x\xff".to_vec()))];
+        assert_eq!(config_urteil(&roh, &ordner), Err(GRUND_HOOKPFAD));
+    }
+
+    /// The configuration files of the common git folder with a real git (contract 13.4, M132): `<git>/config`, its own
+    /// `config.worktree` and the one of every work tree; what git cannot read is refused. With git 2.54 of the host
+    /// ([`git_2_54`]) the gate starts no git, so `config` cannot be split and every case is refused as unreadable.
+    #[cfg(unix)]
+    #[test]
+    fn konfiguration_des_git_ordners() {
+        let gesperrt = git_2_54("konfiguration_des_git_ordners");
+        let soll = |e: Result<(), &'static str>| {
+            if gesperrt {
+                Err(repopruefung::UNLESBAR)
+            } else {
+                e
+            }
+        };
+        let (ordner, _) = testrepo("konfiguration");
+        let hooks = ordner.join("hooks");
+        std::fs::create_dir_all(&hooks).expect("folder");
+        let hooks = std::fs::canonicalize(&hooks).expect("folder");
+        let gitordner = ordner.join(".git");
+        let basis = std::fs::read_to_string(gitordner.join("config")).expect("config");
+        let nur = |zusatz: &str| {
+            std::fs::write(gitordner.join("config"), format!("{basis}{zusatz}")).expect("config");
+            let git = repopruefung::git_ordner(&ordner).expect("git folder");
+            konfiguration_pruefen(&git, &hooks)
+        };
+        let hookpfad = |p: &Path| format!("[core]\n\thooksPath = {}\n", p.display());
+        // The text after the right hook path of the person.
+        let mit = |zusatz: &str| nur(&format!("{}{zusatz}", hookpfad(&hooks)));
+        assert_eq!(nur(""), soll(Err(GRUND_OHNE_HOOKPFAD)));
+        assert_eq!(nur(&hookpfad(&ordner)), soll(Err(GRUND_HOOKPFAD)));
+        assert_eq!(mit(""), soll(Ok(())));
+        assert_eq!(mit(&hookpfad(&ordner)), soll(Err(GRUND_HOOKPFAD)));
+        assert_eq!(mit("[extensions]\n\tworktreeConfig = true\n"), soll(Ok(())));
+        assert_eq!(mit("[rerere]\n\tenabled = true\n"), soll(Ok(())));
+        assert_eq!(mit("[kaputt\n"), soll(Err(repopruefung::UNLESBAR)));
+        // `config.worktree` of the common folder and of a work tree; a plain file in `worktrees/` is none.
+        let baeume = gitordner.join("worktrees");
+        std::fs::create_dir_all(baeume.join("w")).expect("folder");
+        std::fs::write(baeume.join("datei"), "x").expect("file");
+        for datei in [
+            gitordner.join("config.worktree"),
+            baeume.join("w/config.worktree"),
+        ] {
+            let mit_datei = |text: &str| {
+                std::fs::write(&datei, text).expect("config.worktree");
+                mit("")
+            };
+            assert_eq!(mit_datei("[core]\n\tbare = false\n"), soll(Ok(())));
+            assert_eq!(mit_datei(&hookpfad(&hooks)), soll(Err(GRUND_WORKTREE)));
+            for text in [
+                "[kaputt\n",
+                "[Include]\n\tPath = /fehlt\n",
+                "[includeIf \"gitdir:/A/\"]\n\tpath = /fehlt\n",
+            ] {
+                assert_eq!(mit_datei(text), soll(Err(repopruefung::WORKTREE)), "{text}");
+            }
+            std::fs::remove_file(&datei).expect("remove");
+            // A link to nothing is an entry that cannot be read.
+            std::os::unix::fs::symlink("fehlt", &datei).expect("link");
+            assert_eq!(mit(""), soll(Err(repopruefung::WORKTREE)));
+            std::fs::remove_file(&datei).expect("remove");
+        }
+        assert_eq!(mit(""), soll(Ok(())));
+        std::fs::remove_dir_all(&baeume).expect("remove");
+        std::fs::write(&baeume, "x").expect("file");
+        assert_eq!(mit(""), soll(Err(GRUND_UNLESBAR)));
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    /// `pre-push` is a link to a link that lies in `weit/offen`, and the chain ends in `sicher/innen` (contract 13.4, Z70).
+    /// Whoever may write `offen` replaces the link in the middle, and git runs another file; `std::fs::canonicalize` names only
+    /// the end of the chain. The same holds for a link to a folder in the middle of the target path. The folder that holds a
+    /// link counts with every folder above it by the rule for a folder above: writable without the sticky bit, not writable
+    /// with it; a writable `weit` above `offen` is writable as well. `pre-commit` and `hook.json` count the same.
+    #[cfg(unix)]
+    #[test]
+    fn glied_einer_linkkette() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let modus = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        let wurzel =
+            std::env::temp_dir().join(format!("wb-exporttor-linkkette-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&wurzel);
+        std::fs::create_dir_all(&wurzel).expect("root");
+        let wurzel = std::fs::canonicalize(&wurzel).expect("root");
+        modus(&wurzel, 0o755);
+        // `verlinkt`: the entry that is the link to the chain; the other ones are plain files in the hook folder.
+        // `ordner_glied`: the link in `offen` names the folder `innen`, else the file in it.
+        let pruefe = |verlinkt: &str, ordner_glied: bool, offen_modus: u32, weit_modus: u32| {
+            let fall = wurzel.join(format!(
+                "{}-{ordner_glied}-{offen_modus:o}-{weit_modus:o}",
+                verlinkt.replace('.', "-")
+            ));
+            let (hook, weit, offen, sicher, innen) = (
+                fall.join("hook"),
+                fall.join("weit"),
+                fall.join("weit/offen"),
+                fall.join("sicher"),
+                fall.join("sicher/innen"),
+            );
+            for p in [&hook, &offen, &innen] {
+                std::fs::create_dir_all(p).expect("folder");
+            }
+            let ziel = innen.join(verlinkt);
+            for &name in HOOK_DATEIEN {
+                let datei = if name == verlinkt {
+                    ziel.clone()
+                } else {
+                    hook.join(name)
+                };
+                std::fs::write(&datei, b"{}").expect("file");
+                modus(&datei, 0o644);
+            }
+            if ordner_glied {
+                std::os::unix::fs::symlink(&innen, offen.join("glied")).expect("link");
+                std::os::unix::fs::symlink(offen.join("glied").join(verlinkt), hook.join(verlinkt))
+                    .expect("link");
+            } else {
+                std::os::unix::fs::symlink(&ziel, offen.join("glied")).expect("link");
+                std::os::unix::fs::symlink(offen.join("glied"), hook.join(verlinkt)).expect("link");
+            }
+            for p in [&fall, &hook, &sicher, &innen] {
+                modus(p, 0o755);
+            }
+            modus(&offen, offen_modus);
+            modus(&weit, weit_modus);
+            ordner_pruefen(&hook, &fremd()).map(|_| ())
+        };
+        let ergebnisse = [
+            pruefe("pre-push", false, 0o777, 0o755),
+            pruefe("pre-push", true, 0o777, 0o755),
+            pruefe("pre-push", false, 0o755, 0o755),
+            pruefe("pre-push", true, 0o755, 0o755),
+            pruefe("pre-push", false, 0o1777, 0o755),
+            pruefe("pre-push", true, 0o1777, 0o755),
+            pruefe("pre-push", false, 0o755, 0o777),
+            pruefe("pre-push", true, 0o755, 0o777),
+            pruefe("pre-commit", false, 0o777, 0o755),
+            pruefe("pre-commit", true, 0o777, 0o755),
+            pruefe("pre-commit", false, 0o755, 0o755),
+            pruefe("pre-commit", true, 0o755, 0o755),
+            pruefe(HOOK_JSON, false, 0o777, 0o755),
+            pruefe(HOOK_JSON, true, 0o777, 0o755),
+        ];
+        let _ = std::fs::remove_dir_all(&wurzel);
+        assert_eq!(
+            ergebnisse,
+            [
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+                Ok(()),
+                Ok(()),
+                Err(Code::HookordnerSchreibbar),
+                Err(Code::HookordnerSchreibbar),
+            ]
+        );
+    }
+
+    /// [`glied_ordner`]: the folder of each link on the way, in order, for a plain file, a link of the last part with a
+    /// relative target (with `..` and `.`) and with an absolute one, a link to a folder in the middle, and a chain of two links;
+    /// a missing entry on the way is `None`; a chain of exactly 40 links is read, 41 are not (contract 13.4, M120).
+    #[cfg(unix)]
+    #[test]
+    fn glieder_der_kette() {
+        use std::os::unix::fs::symlink;
+        let wurzel =
+            std::env::temp_dir().join(format!("wb-exporttor-glieder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&wurzel);
+        std::fs::create_dir_all(&wurzel).expect("root");
+        let wurzel = std::fs::canonicalize(&wurzel).expect("root");
+        let (a, b, c, k) = (
+            wurzel.join("a"),
+            wurzel.join("b"),
+            wurzel.join("b/c"),
+            wurzel.join("k"),
+        );
+        for p in [&a, &c, &k] {
+            std::fs::create_dir_all(p).expect("folder");
+        }
+        let ziel = c.join("ziel");
+        std::fs::write(&ziel, b"x").expect("file");
+        symlink("../b/./c/ziel", a.join("rel")).expect("link");
+        symlink(&ziel, a.join("abs")).expect("link");
+        symlink("../b", a.join("ordner")).expect("link");
+        symlink("../a/rel", b.join("kette")).expect("link");
+        // k/l0 -> l1 -> ... -> l40 -> ziel: 41 links from l0, 40 from l1.
+        for i in 0..=40 {
+            let nach = if i == 40 {
+                ziel.clone()
+            } else {
+                PathBuf::from(format!("l{}", i + 1))
+            };
+            symlink(nach, k.join(format!("l{i}"))).expect("link");
+        }
+        let ergebnisse = [
+            glied_ordner(&ziel),
+            glied_ordner(&a.join("rel")),
+            glied_ordner(&a.join("abs")),
+            glied_ordner(&a.join("ordner/c/ziel")),
+            glied_ordner(&b.join("kette")),
+            glied_ordner(&a.join("fehlt")),
+            glied_ordner(&a.join("ordner/fehlt")),
+            glied_ordner(&k.join("l1")),
+            glied_ordner(&k.join("l0")),
+        ];
+        let _ = std::fs::remove_dir_all(&wurzel);
+        assert_eq!(
+            ergebnisse,
+            [
+                Some(vec![]),
+                Some(vec![a.clone()]),
+                Some(vec![a.clone()]),
+                Some(vec![a.clone()]),
+                Some(vec![b.clone(), a.clone()]),
+                None,
+                None,
+                Some(vec![k.clone(); 40]),
+                None,
+            ]
+        );
+    }
+
+    /// The prefix `\\?\` of a resolved path under Windows goes; only a drive letter may follow it (contract 13.4).
+    #[test]
+    fn geraetepfad_nur_mit_laufwerk() {
+        assert_eq!(
+            ohne_geraetepfad(r"\\?\C:\Programme\wb"),
+            Some(r"C:\Programme\wb")
+        );
+        assert_eq!(ohne_geraetepfad(r"\\?\z:\"), Some(r"z:\"));
+        for t in [
+            r"C:\Programme",
+            r"\\?\UNC\server\teil",
+            r"\\?\Volume{0}\x",
+            r"\\?\C:",
+            r"\\?\C:/x",
+            r"\\?\1:\x",
+            r"\\.\C:\x",
+            r"\\?\",
+            "",
+        ] {
+            assert_eq!(ohne_geraetepfad(t), None, "{t}");
+            assert_eq!(pfad_fuer_git(Path::new(t)), Path::new(t), "{t}");
+        }
+        assert_eq!(
+            pfad_fuer_git(Path::new(r"\\?\C:\Programme\wb")),
+            Path::new(r"C:\Programme\wb")
+        );
+    }
+
+    /// The own accounts (contract 13.4): the account of `hook.json` always, the uid of the process only when it is 0. The agent
+    /// as uid 1000 is `konto` itself; in an enclosure with `--uid 0` its files belong to uid 0, while `konto` stays 1000.
+    #[cfg(not(windows))]
+    #[test]
+    fn eigene_konten() {
+        let agent = wer_posix(1000, Some(1000));
+        assert_eq!(agent, nur(1000));
+        assert!(agent.besitzt(1000));
+        assert!(!agent.besitzt(0), "root is a stranger to uid 1000");
+        let agent_als_null = wer_posix(1000, Some(0));
+        assert!(agent_als_null.besitzt(1000));
+        assert!(agent_als_null.besitzt(0), "root is the agent itself");
+        assert!(!agent_als_null.besitzt(65534), "the files of the host");
+        // A human with an own account: an own hook folder stays good.
+        let mensch = wer_posix(1000, Some(501));
+        assert_eq!(mensch, nur(1000));
+        assert!(!mensch.besitzt(501));
+        assert_eq!(wer_posix(1000, None), nur(1000));
+    }
+
+    /// Under POSIX the start check has no `--container`: given, the call is refused (`None`); missing, the own accounts are
+    /// whom it judges for, as in the hook.
+    #[cfg(not(windows))]
+    #[test]
+    fn einrichtung_ohne_container() {
+        let soll = wer_posix(501, eigenes_konto());
+        assert_eq!(wer_einrichtung(&501, None), Some(soll));
+        assert_eq!(wer_einrichtung(&501, Some(OsStr::new("S-1-15-2-1"))), None);
+        assert_eq!(wer_im_hook(&501, Path::new("/")), soll);
+    }
+
     #[test]
     fn konto_nur_dezimal() {
         assert_eq!(konto_lesen("0"), Some(0));
@@ -2823,33 +6149,132 @@ mod tests {
 
     #[test]
     fn schreibbar_nach_besitzer_und_modus() {
-        assert!(!schreibbar(0, 0o755, 501, false));
-        assert!(schreibbar(501, 0o555, 501, false));
-        assert!(schreibbar(0, 0o775, 501, false));
-        assert!(schreibbar(0, 0o757, 501, false));
-        assert!(schreibbar(0, 0o1777, 501, false));
-        assert!(!schreibbar(0, 0o1777, 501, true));
-        assert!(schreibbar(0, 0o777, 501, true));
-        assert!(schreibbar(501, 0o1755, 501, true));
-        assert!(!schreibbar(0, 0o1755, 501, true));
+        assert!(!schreibbar(false, 0o755, false));
+        assert!(schreibbar(true, 0o555, false));
+        assert!(schreibbar(false, 0o775, false));
+        assert!(schreibbar(false, 0o757, false));
+        assert!(schreibbar(false, 0o1777, false));
+        assert!(!schreibbar(false, 0o1777, true));
+        assert!(schreibbar(false, 0o777, true));
+        assert!(schreibbar(true, 0o1755, true));
+        assert!(!schreibbar(false, 0o1755, true));
+    }
+
+    /// The one exception of contract 13.4 (Z72): the root of the account counts by its bits for group and others while it is
+    /// mounted read-only; every other folder of the account stays writable, and the mount table is asked for nothing else.
+    #[test]
+    fn wurzel_des_kontos() {
+        let wurzel = Path::new("/");
+        let am_ort = |pfad: &Path, modus: u32, oben: bool, ro: bool| {
+            schreibbar_am_ort(pfad, true, modus, oben, || ro)
+        };
+        assert!(!am_ort(wurzel, 0o755, true, true));
+        assert!(!am_ort(wurzel, 0o755, false, true));
+        assert!(am_ort(wurzel, 0o755, true, false));
+        assert!(am_ort(wurzel, 0o555, true, false));
+        // Another folder of the account on a read-only mount.
+        assert!(am_ort(Path::new("/opt"), 0o755, true, true));
+        assert!(am_ort(Path::new("/opt/hooks"), 0o555, false, true));
+        // The bits for group and others count for the root as before, with the rule of the sticky bit.
+        assert!(am_ort(wurzel, 0o775, true, true));
+        assert!(am_ort(wurzel, 0o757, true, true));
+        assert!(!am_ort(wurzel, 0o1777, true, true));
+        assert!(am_ort(wurzel, 0o1777, false, true));
+        // A root of another owner: the mount table is not read.
+        let nie = || -> bool { panic!("the mount table is read only for a root of the account") };
+        assert!(!schreibbar_am_ort(wurzel, false, 0o755, true, nie));
+        assert!(schreibbar_am_ort(wurzel, false, 0o777, true, nie));
+        assert!(schreibbar_am_ort(Path::new("/opt"), true, 0o755, true, nie));
+    }
+
+    /// The mount table (contract 13.4, Z72): only `ro` of the mount or of the superblock of the one mount at `/` counts; a
+    /// table without a root or with several, a line without its fields and a table that cannot be read are not read-only.
+    #[test]
+    fn wurzel_in_der_einhaengetabelle() {
+        const RO: &str = "29 1 0:26 /newroot / ro,nosuid,nodev,relatime - tmpfs tmpfs rw,mode=755";
+        const RW: &str = "29 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw,errors=remount-ro";
+        const SUPER: &str =
+            "29 1 8:2 / / rw,relatime shared:1 master:2 - ext4 /dev/sda2 ro,seclabel";
+        const USR: &str = "30 29 8:2 /usr /usr ro,nosuid - ext4 /dev/sda2 rw";
+        const PROC: &str = "31 29 0:27 / /proc ro,nosuid - proc proc ro";
+        let in_tabelle = |zeilen: &[&str]| wurzel_nur_lesend_in(&(zeilen.join("\n") + "\n"));
+        assert!(in_tabelle(&[RO]));
+        assert!(in_tabelle(&[SUPER]));
+        assert!(!in_tabelle(&[RW]));
+        // Another read-only mount does not count for the root, whichever comes first, and no later one takes `ro` away.
+        assert!(!in_tabelle(&[RW, USR, PROC]));
+        assert!(!in_tabelle(&[USR, PROC]));
+        assert!(in_tabelle(&[
+            RO,
+            USR,
+            "32 29 8:3 / /arbeit rw - ext4 /dev/sda3 rw"
+        ]));
+        // Masked spaces: a mount point that begins like the root is another one, and a source with ` - ` stays one field.
+        assert!(!in_tabelle(&[
+            RW,
+            r"33 29 8:4 / /\040ro ro - ext4 /dev/sda4 ro"
+        ]));
+        assert!(!in_tabelle(&[
+            r"29 1 0:30 / / rw - fuse a\040-\040b\040ro rw"
+        ]));
+        assert!(in_tabelle(&[r"29 1 0:30 / / ro - fuse a\040-\040b rw"]));
+        // Several mounts at the root: none counts, whatever their order and also when all are read-only.
+        assert!(!in_tabelle(&[RW, USR, RO]));
+        assert!(!in_tabelle(&[RO, USR, RW]));
+        assert!(!in_tabelle(&[RO, SUPER]));
+        // Broken: no separator, a line that ends before the superblock, too few fields, an empty line, an empty table.
+        for kaputt in [
+            "29 1 0:26 / / ro,nosuid tmpfs tmpfs ro",
+            "29 1 0:26 / / ro,nosuid - tmpfs tmpfs",
+            "29 1 0:26 / /",
+            "",
+        ] {
+            assert!(!in_tabelle(&[kaputt]), "{kaputt:?}");
+            assert!(!in_tabelle(&[RO, kaputt]), "{kaputt:?}");
+            assert!(!in_tabelle(&[kaputt, RO]), "{kaputt:?}");
+        }
+        assert!(!wurzel_nur_lesend_in(""));
+        // From a file; a missing one is not read-only. A name that is no UTF-8 in another line does no harm.
+        let datei =
+            std::env::temp_dir().join(format!("wb-exporttor-einhaengung-{}", std::process::id()));
+        let lesen = |inhalt: &[u8]| {
+            std::fs::write(&datei, inhalt).expect("file");
+            wurzel_nur_lesend(&datei)
+        };
+        let mut fremder_name = format!("{RO}\n").into_bytes();
+        fremder_name.extend_from_slice(b"34 29 8:5 / /\xff rw - ext4 /dev/sda5 rw\n");
+        let ergebnisse = [
+            lesen(format!("{RO}\n").as_bytes()),
+            lesen(format!("{RW}\n").as_bytes()),
+            lesen(&fremder_name),
+        ];
+        let _ = std::fs::remove_file(&datei);
+        assert_eq!(ergebnisse, [true, false, true]);
+        assert!(!wurzel_nur_lesend(&datei));
     }
 
     #[test]
     fn hook_datei_form() {
         let gut = br#"{"fassung":1,"konto":"501","optionen":"/a/o.json","pflichten":"/a/p.json"}"#;
-        let d = HookDatei::aus_bytes(gut).expect("valid");
-        assert_eq!(d.konto, 501);
+        let d = HookDatei::aus_bytes(&mit_konto(gut)).expect("valid");
+        assert_eq!(Some(d.konto), konto_aus_text(KONTO));
         assert_eq!(d.optionen, PathBuf::from("/a/o.json"));
         assert_eq!(d.pflichten, PathBuf::from("/a/p.json"));
         assert_eq!((d.sitzung, d.freigabe, d.verbraucht), (None, None, None));
         assert_eq!(d.entwurf, None);
         let voll = br#"{"fassung":1,"konto":"7","optionen":"/o","pflichten":"/p","sitzung":"/s","freigabe":null,"verbraucht":"/v","entwurf":"/z/s-1.json"}"#;
-        let d = HookDatei::aus_bytes(voll).expect("valid");
+        let d = HookDatei::aus_bytes(&mit_konto(voll)).expect("valid");
         assert_eq!(d.sitzung, Some(PathBuf::from("/s")));
         assert_eq!(d.freigabe, None);
         assert_eq!(d.verbraucht, Some(PathBuf::from("/v")));
         assert_eq!(d.entwurf, Some(PathBuf::from("/z/s-1.json")));
+        assert_eq!(d.git, None);
         assert_eq!(d.pfade().count(), 5);
+        let mit_git =
+            br#"{"fassung":1,"konto":"7","optionen":"/o","pflichten":"/p","git":"/g/git"}"#;
+        let d = HookDatei::aus_bytes(mit_git).expect("valid");
+        assert_eq!(d.git, Some(PathBuf::from("/g/git")));
+        assert_eq!(d.pfade().count(), 3);
         for schlecht in [
             &br#"{"fassung":2,"konto":"501","optionen":"/o","pflichten":"/p"}"#[..],
             br#"{"fassung":1,"konto":"x","optionen":"/o","pflichten":"/p"}"#,
@@ -2860,13 +6285,15 @@ mod tests {
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","freigabe":"f"}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","verbraucht":1}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","entwurf":"z.json"}"#,
+            br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","git":"git"}"#,
+            br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","git":1}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o"}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","x":1}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","optionen":"/o","pflichten":"/p"}"#,
             b"[]",
         ] {
             assert_eq!(
-                HookDatei::aus_bytes(schlecht),
+                HookDatei::aus_bytes(&mit_konto(schlecht)),
                 None,
                 "{}",
                 String::from_utf8_lossy(schlecht)
@@ -2938,6 +6365,54 @@ mod tests {
         assert!(entwurf_sperrt(Some(b"{}".to_vec())), "not valid: on");
     }
 
+    /// Stage 17 of the hook (contract 10.3): it refuses only with a state file named in `hook.json` that counts as `offen` and
+    /// a duty file with marking and lock; `/` has no folder above and always counts as `offen`.
+    #[test]
+    fn stufe_17_nur_mit_entwurf_und_sperre() {
+        let o = std::env::temp_dir().join(format!("et-stufe17-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).expect("folder");
+        let pflichten = |m: bool, s: bool| {
+            let p = o.join(format!("pflichten-{m}-{s}.json"));
+            std::fs::write(
+                &p,
+                format!(
+                    r#"{{"entwurf_sperrt":{s},"entwurfsmarkierung":{m},"fassung":1,"ki_kennzeichnung":{{}}}}"#
+                ),
+            )
+            .expect("duty file");
+            p
+        };
+        let datei = |entwurf: Option<&str>, pflichten: PathBuf| HookDatei {
+            konto: konto_aus_text(KONTO).expect("account"),
+            fremde_ziele: false,
+            optionen: PathBuf::from("/o"),
+            pflichten,
+            sitzung: None,
+            freigabe: None,
+            verbraucht: None,
+            entwurf: entwurf.map(PathBuf::from),
+            git: None,
+        };
+        assert!(stufe_17_offen(
+            &datei(Some("/"), pflichten(true, true)),
+            &fremd()
+        ));
+        assert!(!stufe_17_offen(
+            &datei(None, pflichten(true, true)),
+            &fremd()
+        ));
+        assert!(!stufe_17_offen(
+            &datei(Some("/"), pflichten(true, false)),
+            &fremd()
+        ));
+        assert!(!stufe_17_offen(
+            &datei(Some("/"), pflichten(false, true)),
+            &fremd()
+        ));
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
     /// The state file of the draft (contract 10.3): only `ENOENT` in a folder that is not of the agent, with exactly the mode
     /// 0711, is no state; every other answer refuses.
     #[cfg(unix)]
@@ -2953,39 +6428,88 @@ mod tests {
         };
         modus(&z, 0o711);
         let ich = std::fs::metadata(&z).expect("meta").uid();
-        let anderes = ich.wrapping_add(1);
+        let anderes = nur(ich.wrapping_add(1));
         let datei = z.join("s-1.json");
-        assert!(!entwurf_offen(&datei, anderes), "no file: no state");
-        assert!(entwurf_offen(&datei, ich), "a folder of the agent");
+        assert!(!entwurf_offen(&datei, &anderes), "no file: no state");
+        assert!(entwurf_offen(&datei, &nur(ich)), "a folder of the agent");
         std::fs::write(&datei, "{}").expect("write");
-        assert!(entwurf_offen(&datei, anderes), "a file");
+        assert!(entwurf_offen(&datei, &anderes), "a file");
         std::fs::remove_file(&datei).expect("remove");
         std::fs::create_dir(&datei).expect("folder");
-        assert!(entwurf_offen(&datei, anderes), "any other kind");
+        assert!(entwurf_offen(&datei, &anderes), "any other kind");
         std::fs::remove_dir(&datei).expect("remove");
         std::os::unix::fs::symlink(o.join("fehlt"), &datei).expect("link");
         assert!(
-            entwurf_offen(&datei, anderes),
+            entwurf_offen(&datei, &anderes),
             "a dangling link is no ENOENT"
         );
         std::fs::remove_file(&datei).expect("remove");
         for m in [0o700, 0o755, 0o751, 0o713, 0o1711] {
             modus(&z, m);
-            assert!(entwurf_offen(&datei, anderes), "{m:o}");
+            assert!(entwurf_offen(&datei, &anderes), "{m:o}");
         }
         modus(&z, 0o711);
         std::os::unix::fs::symlink(&z, o.join("link")).expect("link");
         assert!(
-            entwurf_offen(&o.join("link/s-1.json"), anderes),
+            entwurf_offen(&o.join("link/s-1.json"), &anderes),
             "the folder is no link"
         );
         std::fs::write(o.join("datei"), "").expect("write");
         assert!(
-            entwurf_offen(&o.join("datei/s-1.json"), anderes),
+            entwurf_offen(&o.join("datei/s-1.json"), &anderes),
             "the folder is no file"
         );
-        assert!(entwurf_offen(Path::new("/"), anderes), "no folder above");
+        assert!(entwurf_offen(Path::new("/"), &anderes), "no folder above");
         let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// The folder of the state belongs to the uid of the process, not to `konto` (the agent in an enclosure with `--uid 0`): it
+    /// was good before, now it refuses. A folder above it that others may write refuses as well, also one that only holds a link
+    /// on the way; the sticky bit protects (contract 10.3).
+    #[cfg(unix)]
+    #[test]
+    fn entwurf_offen_eigene_konten_und_ordner_darueber() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let o = std::env::temp_dir().join(format!("et-entwurf-oben-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        let z = o.join("oben/zustand");
+        std::fs::create_dir_all(&z).expect("folder");
+        let modus = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        modus(&o, 0o755);
+        modus(&o.join("oben"), 0o755);
+        modus(&z, 0o711);
+        let ich = rechte(&z).expect("rights").0;
+        let anderes = nur(ich.wrapping_add(1));
+        let datei = z.join("s-1.json");
+        assert!(
+            !entwurf_offen(&datei, &anderes),
+            "the same folder of a stranger"
+        );
+        let als_prozess = Wer {
+            prozess: Some(ich),
+            ..anderes
+        };
+        assert!(entwurf_offen(&datei, &als_prozess), "a folder of the agent");
+        for (m, offen) in [
+            (0o777, true),
+            (0o775, true),
+            (0o1777, false),
+            (0o755, false),
+        ] {
+            modus(&o.join("oben"), m);
+            assert_eq!(entwurf_offen(&datei, &anderes), offen, "{m:o}");
+        }
+        let halter = o.join("halter");
+        std::fs::create_dir(&halter).expect("folder");
+        std::os::unix::fs::symlink(o.join("oben"), halter.join("glied")).expect("link");
+        let ueber_glied = halter.join("glied/zustand/s-1.json");
+        for (m, offen) in [(0o777, true), (0o1777, false), (0o755, false)] {
+            modus(&halter, m);
+            assert_eq!(entwurf_offen(&ueber_glied, &anderes), offen, "link, {m:o}");
+        }
+        std::fs::remove_dir_all(&o).expect("remove");
     }
 
     #[test]
@@ -3017,6 +6541,7 @@ mod tests {
         assert_eq!(
             z,
             vec![RefZeile {
+                lokal_ref: "refs/heads/x".to_owned(),
                 lokal: a.clone(),
                 remote_ref: "refs/heads/y".to_owned(),
                 remote: n.clone()
@@ -3038,6 +6563,90 @@ mod tests {
         assert!(hash_form(&b));
         assert!(null_hash(&n));
         assert!(!null_hash(&a));
+    }
+
+    /// The names of refs below `refs/agenten/` (contract 13.3, M134); a branch of the person with that word is none.
+    #[test]
+    fn namen_der_agentenrefs() {
+        for n in [
+            "refs/agenten/x/arbeit",
+            "refs/agenten/x/basis",
+            "refs/Agenten/x/arbeit",
+            "REFS/AGENTEN/x",
+            "agenten/x/arbeit",
+            "refs/agenten/x/arbeit^0",
+            "agenten/x/arbeit~1",
+            "ref\u{17f}/agenten/x/arbeit",
+        ] {
+            assert!(ist_agentenref(n), "{n}");
+        }
+        for n in [
+            "refs/heads/agenten/x",
+            "refs/heads/main",
+            "refs/agentenx/y",
+            "refs/agenten",
+            "refs/refs/agenten/x",
+            "HEAD",
+            "(delete)",
+            "",
+        ] {
+            assert!(!ist_agentenref(n), "{n}");
+        }
+        assert!(!ist_agentenref(&"a".repeat(40)));
+    }
+
+    /// The work of an agent under every way to name it (contract 13.3, M134): a branch of the person on the same commit is none,
+    /// also as `HEAD`; a detached `HEAD`, a hash and an expression count by the tips below `refs/agenten/`.
+    #[test]
+    fn arbeit_eines_agenten_ohne_namen() {
+        if !git_erlaubt(None) {
+            return;
+        }
+        let (ordner, g) = testrepo("agentenarbeit");
+        g(&["commit", "-q", "--allow-empty", "-m", "a"]);
+        let eigen = g(&["rev-parse", "HEAD"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "b"]);
+        let arbeit = g(&["rev-parse", "HEAD"]);
+        g(&["update-ref", "refs/agenten/x/arbeit", "HEAD"]);
+        g(&["symbolic-ref", "refs/heads/zeiger", "refs/agenten/x/arbeit"]);
+        g(&["update-ref", "refs/anderswo/y", "HEAD"]);
+        g(&["tag", "marke"]);
+        let von = |quelle: &str, hash: &str| vom_agenten(Some(&ordner), quelle, hash, Wessen::Hook);
+        for q in [
+            "refs/agenten/x/arbeit",
+            "refs/heads/zeiger",
+            "refs/heads/zeiger^0",
+            "refs/heads/main^0",
+            &arbeit,
+            &arbeit[..12],
+            "gibt-es-nicht",
+        ] {
+            assert!(von(q, &arbeit), "{q}");
+        }
+        for q in [
+            "HEAD",
+            "refs/heads/main",
+            "main",
+            "refs/tags/marke",
+            "refs/anderswo/y",
+        ] {
+            assert!(!von(q, &arbeit), "{q}");
+        }
+        // Another commit than the tip, and deleting a ref.
+        assert!(!von(&eigen, &eigen));
+        assert!(!von("HEAD~1", &eigen));
+        assert!(!von("(delete)", &"0".repeat(40)));
+        g(&["update-ref", "--no-deref", "HEAD", "HEAD"]);
+        assert!(von("HEAD", &arbeit));
+        // An annotated tag as the tip: the tag object and its commit.
+        g(&["update-ref", "-d", "refs/agenten/x/arbeit"]);
+        assert!(!von("HEAD", &arbeit));
+        g(&["tag", "-a", "-m", "t", "objekt"]);
+        let tag = g(&["rev-parse", "refs/tags/objekt"]);
+        g(&["update-ref", "refs/agenten/x/stand", &tag]);
+        assert!(von("HEAD", &arbeit));
+        assert!(von(&tag, &tag));
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 
     #[test]
@@ -3149,5 +6758,76 @@ mod tests {
         assert_eq!(baum_lesen(b"100644 blob x", &mut b), None);
         assert_eq!(baum_lesen(b"100644 blob\tx\0", &mut b), None);
         assert_eq!(hex(&[0, 0xab, 0x10]), "00ab10");
+    }
+}
+
+/// The trusted git of the system under Windows on real access lists (contract 13.3): the person and the app container of the
+/// token of this process. They run only in the Windows VM; under Linux and macOS they are not built.
+#[cfg(all(test, windows))]
+mod tests_git_windows {
+    use super::*;
+
+    fn prozess() -> Wer {
+        wer_des_prozesses().expect("token of the process")
+    }
+
+    fn erhoeht() -> bool {
+        winsys::erhoeht().expect("elevation")
+    }
+
+    /// A program of Windows (owner `TrustedInstaller`, the users read) passes the rule of the git of the system; with an
+    /// elevated token the administrators write, and it does not.
+    #[test]
+    fn programm_von_windows_vertraut() {
+        let cmd = Path::new(r"C:\Windows\System32\cmd.exe");
+        assert_eq!(git_pruefen(cmd, &prozess()).is_ok(), !erhoeht());
+    }
+
+    /// Git for Windows in `C:\Program Files\Git`, where it is installed: trusted without an elevated token, and then the
+    /// trusted git of the process is one of [`SYSTEM_GIT`].
+    #[test]
+    fn git_unter_program_files() {
+        let da: Vec<&str> = SYSTEM_GIT
+            .iter()
+            .copied()
+            .filter(|g| g.starts_with(r"C:\Program Files\Git\") && Path::new(g).is_file())
+            .collect();
+        for g in &da {
+            assert_eq!(
+                git_pruefen(Path::new(g), &prozess()).is_ok(),
+                !erhoeht(),
+                "{g}"
+            );
+        }
+        if !da.is_empty() && !erhoeht() {
+            assert!(vertrautes_git().is_some());
+        }
+    }
+
+    /// A git in a folder of the person (the temporary folder, `%LOCALAPPDATA%`): its owner is the person, so it is not trusted.
+    #[test]
+    fn git_der_person_nicht_vertraut() {
+        let o = std::env::temp_dir().join(format!("et-git-person-{}", std::process::id()));
+        std::fs::create_dir_all(&o).expect("folder");
+        let git = o.join("git.exe");
+        std::fs::write(&git, b"x").expect("file");
+        assert_eq!(
+            git_pruefen(&git, &prozess()),
+            Err(Code::HookordnerSchreibbar)
+        );
+        let _ = std::fs::remove_dir_all(&o);
+        if let Some(lokal) = std::env::var_os("LOCALAPPDATA") {
+            let lokal = std::fs::canonicalize(lokal).expect("resolved");
+            assert!(eintrag_schreibbar(&lokal, &prozess(), false));
+        }
+    }
+
+    /// Who reads the token judges for its person, outside an app container without a container.
+    #[test]
+    fn wer_aus_dem_token() {
+        let w = prozess();
+        assert!(w.prozess);
+        assert_eq!(w.konto, winsys::eigene_sid().expect("own SID"));
+        assert_eq!(w.container, None);
     }
 }

@@ -1,5 +1,5 @@
 {
- "beschreibung": "Startpruefung: Hookordner nicht schreibbar, pre-push und pre-commit vorhanden, core.hooksPath zeigt dorthin",
+ "beschreibung": "Startpruefung: Hookordner nicht schreibbar, pre-push und pre-commit vorhanden, core.hooksPath im Repo der Person zeigt dorthin",
  "anforderungen": [
   "A84"
  ],
@@ -35,7 +35,7 @@
    ],
    "aufbau_schritt": [
     "Hookordner gehoert dem Produkt, fuer den Agenten nur lesbar",
-    "core.hooksPath (worktree) = {hookordner}"
+    "core.hooksPath in <git>/config = {hookordner}"
    ]
   },
   {
@@ -95,7 +95,7 @@
     "{agent}"
    ],
    "aufbau_schritt": [
-    "core.hooksPath nicht gesetzt"
+    "core.hooksPath in <git>/config nicht gesetzt"
    ]
   },
   {
@@ -110,7 +110,37 @@
     "{agent}"
    ],
    "aufbau_schritt": [
-    "core.hooksPath = .git/hooks"
+    "core.hooksPath in <git>/config = .git/hooks"
+   ]
+  },
+  {
+   "name": "pfad-person-falsch",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.hooksPath in <git>/config = ein anderer Ordner als {hookordner}"
+   ]
+  },
+  {
+   "name": "pfad-falsch-vor-richtig",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.hooksPath steht zweimal in <git>/config: zuerst ein anderer Ordner, danach {hookordner}"
    ]
   },
   {
@@ -125,7 +155,294 @@
     "{agent}"
    ],
    "aufbau_schritt": [
-    "core.hooksPath = ein Link auf {hookordner}"
+    "core.hooksPath in <git>/config = ein Link auf {hookordner}"
+   ]
+  },
+  {
+   "name": "pfad-in-config-worktree",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "<git>/config.worktree nennt core.hooksPath = {hookordner}; die Erweiterung ist aus"
+   ]
+  },
+  {
+   "name": "pfad-in-worktree",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.bare = true in <git>/config, {repo} ist ein verknuepfter Worktree",
+    "<git>/worktrees/<name>/config.worktree nennt core.hooksPath = {hookordner}; die Erweiterung ist aus"
+   ]
+  },
+  {
+   "name": "include-if",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "includeIf.<bedingung>.path in <git>/config"
+   ]
+  },
+  {
+   "name": "rerere-an",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "rerere.enabled = true in <git>/config"
+   ]
+  },
+  {
+   "name": "git-ordner-nackt",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.bare = true in <git>/config, {repo} ist ein verknuepfter Worktree",
+    "core.hooksPath in <git>/config = {hookordner}"
+   ]
+  },
+  {
+   "name": "verknuepfter-worktree",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "{repo} ist ein mit git worktree add verknuepfter Worktree"
+   ]
+  },
+  {
+   "name": "config-erweiterung-an",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = true in .git/config"
+   ]
+  },
+  {
+   "name": "hookpfad-in-config-worktree",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = true; core.hooksPath = {hookordner} und ein eigener Wert status.short stehen nur in .git/config.worktree"
+   ]
+  },
+  {
+   "name": "hookpfad-zweimal",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = true; core.hooksPath = {hookordner} in .git/config und {wurzel}/leer in .git/config.worktree, das git zuletzt liest"
+   ]
+  },
+  {
+   "name": "worktree-config-aus",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = false; core.hooksPath = {hookordner} steht nur in .git/config.worktree, das git dann nicht liest"
+   ]
+  },
+  {
+   "name": "includeif-in-config-worktree",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = true; in .git/config.worktree steht hinter core.hooksPath = {hookordner} ein [includeIf \"gitdir:{wurzel}/\"] path = {wurzel}/inc.cfg (die Datei fehlt)"
+   ]
+  },
+  {
+   "name": "git-schreibbar",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "hook.json nennt als git die Huelle des Laeufers; die Datei ist fuer alle schreibbar (0777)"
+   ]
+  },
+  {
+   "name": "git-fehlt",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "hook.json nennt als git {wurzel}/fehlt (die Datei gibt es nicht)"
+   ]
+  },
+  {
+   "name": "config-include",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    ".git/config bindet mit include.path eine andere Datei ein"
+   ]
+  },
+  {
+   "name": "config-schreibbar",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    ".git/config fuer andere schreibbar (Modus 0666)"
+   ]
+  },
+  {
+   "name": "git-ordner-umgelenkt",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Der Ordner .git traegt eine Datei commondir, die git auf einen anderen Ordner lenkt"
+   ]
+  },
+  {
+   "name": "worktree-include",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "extensions.worktreeConfig = true, und .git/config.worktree bindet eine andere Datei ein"
+   ]
+  },
+  {
+   "name": "git-ordner-leer",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Der Ordner .git ist leer"
+   ]
+  },
+  {
+   "name": "git-datei-gelenkt",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Die Datei .git nennt einen eigenen Git-Ordner des Agenten im Worktree"
    ]
   }
  ]

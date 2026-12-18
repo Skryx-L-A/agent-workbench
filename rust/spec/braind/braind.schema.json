@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "braind.schema.json",
+  "title": "Vertrag braind, Fassung 1",
+  "description": "Formen der Konfiguration, der Fälle, jeder Anfrage und Antwort, der Fehlercodes und der Zeile braind.zugriff (README, Abschnitte 2 bis 10 und 15).",
+  "$ref": "#/$defs/fall",
+  "$defs": {
+    "schluessel": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "pseudonym": {"type": "string", "pattern": "^ps_[0-9a-f]{32}$"},
+    "hex64": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "beliebig": {"const": "*", "description": "Platzhalter in Erwartungen: ein Wert, den der Bau frei wählt (Zufall, Kennung)."},
+    "klasse_oder_null": {"anyOf": [{"$ref": "#/$defs/schluessel"}, {"type": "null"}]},
+    "kunde_oder_null": {"anyOf": [{"$ref": "#/$defs/schluessel"}, {"type": "null"}]},
+    "notizpfad": {"type": "string", "minLength": 4, "maxLength": 512, "pattern": "^[^/.\\\\][^\\\\]*\\.md$"},
+    "dateipfad": {"type": "string", "minLength": 3, "maxLength": 512, "pattern": "^[^/.\\\\][^\\\\]*\\.[a-z0-9]{2,5}$"},
+    "verweis": {
+      "type": "object", "additionalProperties": false, "required": ["raum", "pfad"],
+      "properties": {"raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"}}
+    },
+    "fehlercode": {
+      "enum": [
+        "braind.aufruf", "braind.konfig_ungueltig", "braind.einstellungen_ungueltig", "braind.protokoll_ordner",
+        "braind.kernabbild", "braind.adresse_belegt",
+        "braind.betrieb_aus", "braind.zeile_zu_lang", "braind.kopf_zu_gross", "braind.koerper_zu_gross",
+        "braind.zeit_ueberschritten", "braind.ausgelastet", "braind.zu_viele", "braind.weg_unbekannt", "braind.methode",
+        "braind.anmeldung_fehlt", "braind.anmeldung_abgelaufen", "braind.csrf", "braind.zustand_unbekannt",
+        "braind.konto_form", "braind.forgejo_fehler", "braind.forgejo_stumm", "braind.stelle_stumm",
+        "braind.anfrage_ungueltig", "braind.person_ohne_leseklasse", "braind.nicht_gefunden",
+        "braind.schreibrecht_fehlt", "braind.admin_fehlt", "braind.ziel_gesperrt", "braind.ziel_vorhanden",
+        "braind.stand_veraltet", "braind.dateiart", "braind.tor_klasse_unbekannt", "braind.tor_grund_fehlt",
+        "braind.tor_abgelehnt", "braind.route_unbekannt", "braind.route_ohne_klasse", "braind.modellweg_stumm",
+        "braind.modell_fehler", "braind.suche_stumm", "braind.protokoll", "braind.signatur", "braind.intern"
+      ]
+    },
+    "fehler": {
+      "type": "object", "additionalProperties": false, "required": ["fehler"],
+      "properties": {"fehler": {"$ref": "#/$defs/fehlercode"}}
+    },
+    "dateiarten": {
+      "description": "Erlaubte Endungen und die ersten Bytes in Hex (README 6.4). Eine Endung gilt, wenn eine der Vorsilben passt.",
+      "const": {
+        "png": ["89504e470d0a1a0a"], "jpg": ["ffd8ff"], "jpeg": ["ffd8ff"], "gif": ["474946383761", "474946383961"],
+        "webp": ["52494646"], "pdf": ["255044462d"], "mp3": ["494433", "fffb"], "m4a": ["0000"], "wav": ["52494646"],
+        "mp4": ["0000"], "mov": ["0000"], "docx": ["504b0304"], "xlsx": ["504b0304"], "pptx": ["504b0304"]
+      }
+    },
+
+    "konfig": {
+      "description": "Konfiguration von braind (README 10.2). Geheimnisse nur als Pfade.",
+      "type": "object", "additionalProperties": false,
+      "required": ["fassung", "betrieb", "ursprung", "forgejo", "stelle", "chat", "suche", "socket_ordner", "modellweg", "firmenvorgabe", "hinweis_gesperrt", "geschuetzt"],
+      "properties": {
+        "fassung": {"const": 1},
+        "betrieb": {"enum": ["werkbank", "angebunden", "aus"]},
+        "ursprung": {"type": "string", "pattern": "^https://[a-z0-9.-]{1,253}(:[0-9]{1,5})?$"},
+        "forgejo": {
+          "type": "object", "additionalProperties": false,
+          "required": ["basis", "oeffentlich", "client_id", "client_geheimnis_datei", "ereignis_geheimnis_datei"],
+          "properties": {
+            "basis": {"type": "string", "pattern": "^http://(127\\.0\\.0\\.1|\\[::1\\]):[0-9]{1,5}$"},
+            "oeffentlich": {"type": "string", "pattern": "^https://[a-z0-9.-]{1,253}(:[0-9]{1,5})?$", "description": "Die Adresse von Forgejo, zu der der Browser für die Anmeldung geschickt wird."},
+            "client_id": {"type": "string", "minLength": 1, "maxLength": 128},
+            "client_geheimnis_datei": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"},
+            "ereignis_geheimnis_datei": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"}
+          }
+        },
+        "stelle": {
+          "type": "object", "additionalProperties": false, "required": ["kanal", "uid"],
+          "properties": {"kanal": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,106}$"},
+                         "uid": {"type": "integer", "minimum": 0, "maximum": 4294967294},
+                         "schluessel_h1_bm": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"}}
+        },
+        "chat": {
+          "type": "object", "additionalProperties": false, "required": ["routen"],
+          "properties": {
+            "routen": {
+              "type": "array", "maxItems": 64,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["route", "modell"],
+                "properties": {"route": {"$ref": "#/$defs/schluessel"}, "modell": {"type": "string", "minLength": 1, "maxLength": 128}}
+              }
+            }
+          }
+        },
+        "suche": {
+          "type": "object", "additionalProperties": false, "required": ["rangkern", "stufen_ordner"],
+          "properties": {
+            "rangkern": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"},
+            "stufen_ordner": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"}
+          }
+        },
+        "socket_ordner": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$", "description": "Der Ordner der Sockets der Such-Prozesse und des Modellwegs (Modus 0700, außerhalb jedes Einschlusses)."},
+        "firmenvorgabe": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$", "description": "Der Pfad der Datei der Firmenvorgabe, aus der braind die Liste `admins` liest. Er kommt aus dieser Konfiguration, nie aus der Umgebung; die Herkunft der Datei wird vor dem Lesen geprüft (README 10.3)."},
+        "modellweg": {
+          "type": "object", "additionalProperties": false, "required": ["programm", "ziele"],
+          "properties": {
+            "programm": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"},
+            "ziele": {
+              "type": "array", "maxItems": 64,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["route", "ziel", "schluessel_datei"],
+                "properties": {
+                  "route": {"$ref": "#/$defs/schluessel"},
+                  "ziel": {"type": "string", "pattern": "^https?://[^\\u0000-\\u0020]{1,500}$"},
+                  "schluessel_datei": {"type": "string", "pattern": "^/[^\\u0000-\\u001f]{1,1023}$"}
+                }
+              }
+            }
+          }
+        },
+        "hinweis_gesperrt": {"enum": ["zahl", "nie_kundendaten", "aus"]},
+        "geschuetzt": {"type": "array", "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 256}}
+      }
+    },
+
+    "zugriff_zeile": {
+      "description": "Die Zeile braind.zugriff nach Vertrag 5, Fassung 2 (README 5.2). Geschlossene Form, zehn Felder.",
+      "type": "object", "additionalProperties": false,
+      "required": ["aktionsname", "anzahl", "ergebnis", "fassung", "gesperrt", "handelnd", "status", "vorher", "weg", "zeit"],
+      "properties": {
+        "aktionsname": {"const": "braind.zugriff"},
+        "anzahl": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "ergebnis": {"enum": ["geliefert", "abgelehnt"]},
+        "fassung": {"const": 2},
+        "gesperrt": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "handelnd": {"anyOf": [{"$ref": "#/$defs/pseudonym"}, {"type": "null"}]},
+        "status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "vorher": {"$ref": "#/$defs/hex64"},
+        "weg": {"$ref": "#/$defs/weg"},
+        "zeit": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$"}
+      }
+    },
+    "weg": {
+      "enum": ["anmelden", "abmelden", "ereignis", "ich", "raeume", "suche", "notiz.lesen", "datei.lesen", "notiz.anlegen",
+               "notiz.aendern", "klasse.setzen", "hochladen", "freigabe.stand", "freigabe.einloesen", "chat.routen", "chat",
+               "vorschlag.bestaetigen", "vorschlag.verwerfen", "diagnose", "unbekannt"]
+    },
+    "zeile_erwartet": {
+      "description": "Die Felder der Zeile braind.zugriff, die ein Fall erwartet (ohne aktionsname, fassung, vorher, zeit).",
+      "type": "object", "additionalProperties": false,
+      "required": ["weg", "ergebnis", "status", "anzahl", "gesperrt", "handelnd"],
+      "properties": {
+        "weg": {"$ref": "#/$defs/weg"},
+        "ergebnis": {"enum": ["geliefert", "abgelehnt"]},
+        "status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "anzahl": {"type": "integer", "minimum": 0},
+        "gesperrt": {"type": "integer", "minimum": 0},
+        "handelnd": {"anyOf": [{"$ref": "#/$defs/pseudonym"}, {"type": "null"}]}
+      }
+    },
+
+    "gesund": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["betrieb", "fassung"],
+        "properties": {"betrieb": {"enum": ["werkbank", "angebunden"]}, "fassung": {"const": 1}}
+      }
+    },
+    "ich": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["pseudonym", "kennung", "leseklasse", "admin", "csrf"],
+        "properties": {
+          "pseudonym": {"$ref": "#/$defs/pseudonym"}, "kennung": {"$ref": "#/$defs/schluessel"},
+          "leseklasse": {"$ref": "#/$defs/klasse_oder_null"}, "admin": {"type": "boolean"},
+          "csrf": {"anyOf": [{"$ref": "#/$defs/beliebig"}, {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}]}
+        }
+      }
+    },
+    "raeume": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["raeume"],
+        "properties": {
+          "raeume": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["raum", "rolle"],
+              "properties": {"raum": {"$ref": "#/$defs/schluessel"}, "rolle": {"enum": ["lesen", "schreiben", "admin"]}}
+            }
+          }
+        }
+      }
+    },
+    "treffer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["raum", "pfad", "titel", "auszug", "klasse", "kunde", "status"],
+      "properties": {
+        "raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+        "titel": {"type": "string", "maxLength": 512}, "auszug": {"type": "string", "maxLength": 1024},
+        "klasse": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+        "status": {"type": "string", "maxLength": 64},
+        "abgeloest_durch": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/verweis"}}
+      }
+    },
+    "suche": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["treffer", "gesperrt", "rueckfall"],
+        "properties": {
+          "treffer": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/treffer"}},
+          "gesperrt": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 50}, {"type": "null"}]},
+          "rueckfall": {"type": "boolean"},
+          "sortierung": {
+            "description": "Nur bei LLM-Sortierung an (Abschnitt 9.1, Nachtrag 18.12.2026).",
+            "type": "object", "additionalProperties": false, "required": ["sortiert", "grund"],
+            "properties": {
+              "sortiert": {"type": "boolean"},
+              "grund": {"anyOf": [{"type": "null"}, {"enum": ["tor_kunde", "tor_route", "zu_wenige", "route_fehlt", "belegt",
+                                                           "frist", "fehler", "antwort_ungueltig"]}]}
+            }
+          }
+        }
+      }
+    },
+    "notiz.lesen": {
+      "antwort": {
+        "type": "object", "additionalProperties": false,
+        "required": ["raum", "pfad", "inhalt", "sha256", "klasse", "kunde", "status"],
+        "properties": {
+          "raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+          "inhalt": {"type": "string"}, "sha256": {"$ref": "#/$defs/hex64"},
+          "klasse": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+          "status": {"type": "string", "maxLength": 64},
+          "abgeloest_durch": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/verweis"}}
+        }
+      }
+    },
+    "geschrieben": {
+      "type": "object", "additionalProperties": false, "required": ["raum", "pfad", "klasse", "kunde", "sha256"],
+      "properties": {
+        "raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+        "klasse": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+        "sha256": {"$ref": "#/$defs/hex64"}
+      }
+    },
+    "freigabe_offen": {
+      "type": "object", "additionalProperties": false, "required": ["freigabe"],
+      "properties": {
+        "freigabe": {
+          "type": "object", "additionalProperties": false, "required": ["kennung", "stand"],
+          "properties": {
+            "kennung": {"anyOf": [{"$ref": "#/$defs/beliebig"}, {"type": "string", "pattern": "^[a-z0-9_-]{1,64}$"}]},
+            "stand": {"enum": ["offen", "erteilt", "abgelehnt", "abgelaufen"]}
+          }
+        }
+      }
+    },
+    "notiz.anlegen": {
+      "anfrage": {
+        "type": "object", "additionalProperties": false, "required": ["pfad", "inhalt"],
+        "properties": {
+          "pfad": {"$ref": "#/$defs/notizpfad"}, "inhalt": {"type": "string"},
+          "klasse": {"anyOf": [{"const": "auto"}, {"$ref": "#/$defs/schluessel"}]},
+          "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+          "grund": {"$ref": "#/$defs/grund"}
+        }
+      },
+      "antwort": {"$ref": "#/$defs/geschrieben"}
+    },
+    "notiz.aendern": {
+      "anfrage": {
+        "type": "object", "additionalProperties": false, "required": ["inhalt", "vorher_sha256"],
+        "properties": {
+          "inhalt": {"type": "string"}, "vorher_sha256": {"$ref": "#/$defs/hex64"},
+          "klasse": {"anyOf": [{"const": "auto"}, {"$ref": "#/$defs/schluessel"}]},
+          "kunde": {"$ref": "#/$defs/kunde_oder_null"}, "grund": {"$ref": "#/$defs/grund"}
+        }
+      },
+      "antwort": {"$ref": "#/$defs/geschrieben"}
+    },
+    "grund": {"type": "string", "minLength": 8, "maxLength": 500, "pattern": "^[^\\u0000-\\u001f\\u007f ]([^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u001f\\u007f ])?$"},
+    "klasse.setzen": {
+      "anfrage": {
+        "type": "object", "additionalProperties": false, "required": ["klasse", "kunde", "vorher_sha256"],
+        "properties": {
+          "klasse": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+          "vorher_sha256": {"$ref": "#/$defs/hex64"}, "grund": {"$ref": "#/$defs/grund"}
+        }
+      },
+      "antwort": {"anyOf": [{"$ref": "#/$defs/geschrieben"}, {"$ref": "#/$defs/freigabe_offen"}]}
+    },
+    "hochladen": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["raum", "pfad", "begleitnotiz", "klasse", "kunde"],
+        "properties": {
+          "raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/dateipfad"},
+          "begleitnotiz": {"$ref": "#/$defs/notizpfad"}, "klasse": {"$ref": "#/$defs/schluessel"},
+          "kunde": {"$ref": "#/$defs/kunde_oder_null"}
+        }
+      }
+    },
+    "chat.routen": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["routen"],
+        "properties": {
+          "routen": {
+            "type": "array", "maxItems": 64,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["route", "art", "klasse", "modell"],
+              "properties": {
+                "route": {"$ref": "#/$defs/schluessel"}, "art": {"enum": ["lokal", "cloud"]},
+                "klasse": {"$ref": "#/$defs/klasse_oder_null"}, "modell": {"type": "string", "minLength": 1, "maxLength": 128}
+              }
+            }
+          }
+        }
+      }
+    },
+    "chat": {
+      "anfrage": {
+        "type": "object", "additionalProperties": false, "required": ["route", "kunde", "nachrichten"],
+        "properties": {
+          "route": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+          "nachrichten": {
+            "type": "array", "minItems": 1, "maxItems": 100,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["rolle", "text"],
+              "properties": {"rolle": {"enum": ["person", "modell"]}, "text": {"type": "string", "maxLength": 32768}}
+            }
+          }
+        }
+      },
+      "ereignis": {
+        "oneOf": [
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "route", "modell", "unterhaltung"],
+           "properties": {"ereignis": {"const": "route"}, "route": {"$ref": "#/$defs/schluessel"},
+                          "modell": {"type": "string", "minLength": 1, "maxLength": 128},
+                          "unterhaltung": {"anyOf": [{"$ref": "#/$defs/beliebig"}, {"type": "string", "pattern": "^u-[0-9a-f]{32}$"}]}}},
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "text"],
+           "properties": {"ereignis": {"const": "text"}, "text": {"type": "string"}}},
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "name"],
+           "properties": {"ereignis": {"const": "werkzeug"}, "name": {"enum": ["suche", "lesen", "klasse_vorschlagen"]}}},
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "quellen"],
+           "properties": {"ereignis": {"const": "quellen"}, "quellen": {"type": "array", "items": {
+             "type": "object", "additionalProperties": false, "required": ["raum", "pfad", "titel"],
+             "properties": {"raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+                            "titel": {"type": "string", "maxLength": 512}}}}}},
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "anzahl"],
+           "properties": {"ereignis": {"const": "gesperrt"}, "anzahl": {"type": "integer", "minimum": 1}}},
+          {"type": "object", "additionalProperties": false,
+           "required": ["ereignis", "kennung", "raum", "pfad", "klasse", "kunde", "klasse_alt", "gueltig_s"],
+           "properties": {"ereignis": {"const": "vorschlag"},
+                          "kennung": {"anyOf": [{"$ref": "#/$defs/beliebig"}, {"type": "string", "pattern": "^vs-[0-9a-f]{32}$"}]},
+                          "raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+                          "klasse": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+                          "klasse_alt": {"$ref": "#/$defs/klasse_oder_null"}, "gueltig_s": {"const": 120}}},
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "fehler"],
+           "properties": {"ereignis": {"const": "fehler"}, "fehler": {"$ref": "#/$defs/fehlercode"}}},
+          {"type": "object", "additionalProperties": false, "required": ["ereignis", "grund"],
+           "properties": {"ereignis": {"const": "ende"}, "grund": {"enum": ["fertig", "max_runden", "max_zeit", "fehler"]}}}
+        ]
+      }
+    },
+    "vorschlag.bestaetigen": {"antwort": {"$ref": "#/$defs/klasse.setzen/antwort"}},
+    "diagnose": {
+      "antwort": {
+        "type": "object", "additionalProperties": false, "required": ["betrieb", "suche", "modellweg"],
+        "properties": {
+          "betrieb": {"enum": ["werkbank", "angebunden"]},
+          "suche": {"anyOf": [{"$ref": "#/$defs/beliebig"}, {"type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["stufe", "erreichbar", "rueckfall"],
+            "properties": {"stufe": {"type": "string", "maxLength": 130}, "erreichbar": {"type": "boolean"},
+                           "rueckfall": {"type": "integer", "minimum": 0}}}}]},
+          "modellweg": {"anyOf": [{"$ref": "#/$defs/beliebig"}, {"type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["route", "erreichbar"],
+            "properties": {"route": {"$ref": "#/$defs/schluessel"}, "erreichbar": {"type": "boolean"}}}}]}
+        }
+      }
+    },
+
+    "anfrage": {
+      "type": "object", "additionalProperties": false, "required": ["methode", "pfad", "person", "csrf", "koerper", "roh"],
+      "properties": {
+        "methode": {"enum": ["GET", "POST", "PUT", "DELETE"]},
+        "pfad": {"type": "string", "pattern": "^/[\\u0021-\\u007e]{0,8190}$"},
+        "person": {"anyOf": [{"$ref": "#/$defs/schluessel"}, {"type": "null"}]},
+        "csrf": {"type": "boolean"},
+        "koerper": {"anyOf": [{"type": "object"}, {"type": "null"}]},
+        "roh": {"anyOf": [{"type": "null"}, {
+          "type": "object", "additionalProperties": false, "required": ["laenge", "anfang"],
+          "properties": {"laenge": {"type": "integer", "minimum": 0}, "anfang": {"type": "string", "pattern": "^([0-9a-f]{2}){1,64}$"}}}]}
+      }
+    },
+    "erwartung": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "koerper", "ereignisse", "modellaufrufe", "kontext", "zeile"],
+      "properties": {
+        "status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "koerper": {"anyOf": [{"type": "object"}, {"type": "null"}]},
+        "ereignisse": {"anyOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/chat/ereignis"}}]},
+        "modellaufrufe": {"type": "integer", "minimum": 0},
+        "kontext": {"type": "array", "items": {"type": "string"}},
+        "zeile": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/zeile_erwartet"}]}
+      }
+    },
+    "lage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["betrieb", "hinweis_gesperrt", "vorgabe", "leseklassen", "gruppen", "admins", "personen", "forgejo",
+                   "raeume", "notizen", "registry", "stelle", "modell"],
+      "properties": {
+        "betrieb": {"type": "string", "description": "jeder Text; nur werkbank und angebunden laufen (README 5.1)"},
+        "hinweis_gesperrt": {"enum": ["zahl", "nie_kundendaten", "aus"]},
+        "vorgabe": {
+          "type": "object", "additionalProperties": false, "required": ["klassen", "vorgabestufe", "routen", "kunden"],
+          "properties": {
+            "klassen": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/schluessel"}},
+            "vorgabestufe": {"$ref": "#/$defs/schluessel"},
+            "routen": {"type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["schluessel", "art", "klasse"],
+              "properties": {"schluessel": {"$ref": "#/$defs/schluessel"}, "art": {"enum": ["lokal", "cloud"]},
+                             "klasse": {"$ref": "#/$defs/klasse_oder_null"}}}},
+            "kunden": {"type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["schluessel", "erlaubt"],
+              "properties": {"schluessel": {"$ref": "#/$defs/schluessel"},
+                             "erlaubt": {"type": "array", "items": {"$ref": "#/$defs/schluessel"}}}}}
+          }
+        },
+        "leseklassen": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["ebene", "wer", "klasse"],
+          "properties": {"ebene": {"enum": ["nutzer", "gruppe"]}, "wer": {"$ref": "#/$defs/schluessel"},
+                         "klasse": {"$ref": "#/$defs/schluessel"}}}},
+        "gruppen": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["schluessel", "mitglieder"],
+          "properties": {"schluessel": {"$ref": "#/$defs/schluessel"},
+                         "mitglieder": {"type": "array", "items": {"$ref": "#/$defs/pseudonym"}}}}},
+        "admins": {"type": "array", "items": {"$ref": "#/$defs/pseudonym"}},
+        "personen": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["kennung", "pseudonym"],
+          "properties": {"kennung": {"$ref": "#/$defs/schluessel"}, "pseudonym": {"$ref": "#/$defs/pseudonym"}}}},
+        "forgejo": {"enum": ["erreichbar", "stumm"]},
+        "raeume": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["raum", "ortsklasse", "zugriff"],
+          "properties": {
+            "raum": {"$ref": "#/$defs/schluessel"}, "ortsklasse": {"$ref": "#/$defs/klasse_oder_null"},
+            "zugriff": {"type": "object", "description": "je Kennung das Repository-Objekt, wie Forgejo es der Person liefert; jede Form ist erlaubt (Befund 0r)",
+                        "additionalProperties": {"type": "object"}}
+          }}},
+        "notizen": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["raum", "pfad", "titel", "text", "frontmatter"],
+          "properties": {
+            "raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+            "titel": {"type": "string"}, "text": {"type": "string"},
+            "frontmatter": {"type": "object", "description": "jeder Wert ist erlaubt; die Klasse liest die Regel aus README 4.1"},
+            "status": {"type": "string"},
+            "abgeloest_durch": {"type": "array", "items": {"$ref": "#/$defs/verweis"}}
+          }}},
+        "registry": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["route", "modell"],
+          "properties": {"route": {"$ref": "#/$defs/schluessel"}, "modell": {"type": "string", "minLength": 1}}}},
+        "stelle": {"type": "object", "additionalProperties": false, "required": ["senken_zweite_person"],
+                   "properties": {"senken_zweite_person": {"type": "boolean"}}},
+        "modell": {"type": "object", "additionalProperties": false, "required": ["vorschlag"],
+                   "properties": {"vorschlag": {"anyOf": [{"type": "null"}, {
+                     "type": "object", "additionalProperties": false, "required": ["raum", "pfad", "klasse", "kunde"],
+                     "properties": {"raum": {"$ref": "#/$defs/schluessel"}, "pfad": {"$ref": "#/$defs/notizpfad"},
+                                    "klasse": {"$ref": "#/$defs/schluessel"}, "kunde": {"$ref": "#/$defs/kunde_oder_null"},
+                                    "grund": {"$ref": "#/$defs/grund"}}}]}}}
+      }
+    },
+    "fall": {
+      "type": "object", "additionalProperties": false, "required": ["name", "regeln", "beschreibung", "lage", "schritte"],
+      "properties": {
+        "name": {"$ref": "#/$defs/schluessel"},
+        "regeln": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "beschreibung": {"type": "string", "minLength": 1},
+        "lage": {"$ref": "#/$defs/lage"},
+        "schritte": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false, "required": ["anfrage", "erwartung"],
+          "properties": {"anfrage": {"$ref": "#/$defs/anfrage"}, "erwartung": {"$ref": "#/$defs/erwartung"}}}}
+      }
+    }
+  }
+}

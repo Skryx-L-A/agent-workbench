@@ -121,6 +121,11 @@ Erwartung und endet mit 1, sobald einer abweicht. Es ruft das Werkzeug nie hinte
 
 Der erste Katalog trägt 19 Einträge über 10 Sicherheitsregeln (Abschnitt A8.2 nennt, warum gerade diese).
 
+Nachtrag 18.12.2026 (A138): `K20` bis `K27` kommen mit der LLM-Sortierung der Suche von `braind` (Vertrag `braind`,
+Abschnitt 9.1). Sie gehören zu zwei neuen Regeln: `R-SORTIERUNG-TOR` (die Tore vor dem Aufruf der Route) und
+`R-SORTIERUNG-RUECKFALL` (bei Fehler, Fristende oder ungültiger Antwort bleibt die Reihenfolge der Mischung). Der Katalog
+trägt damit 27 Einträge über 12 Regeln.
+
 ## A6. Wie der Katalog neben `cargo mutants` läuft
 
 Beide laufen, keiner ersetzt den anderen.

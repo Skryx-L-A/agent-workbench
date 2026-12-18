@@ -1,0 +1,135 @@
+{
+ "fall": "a151-aufbewahrung-tage",
+ "anforderung": [
+  "A151"
+ ],
+ "ebene": "fall",
+ "beschreibung": "Aufbewahrung nach Tagen N=7: die Uhr springt um 8 Tage; die ältere Sicherung geht, die jüngere bleibt.",
+ "ausgangslage": {
+  "system": "linux",
+  "schluessel": "wb-sicherung-schluessel-1 cfb6a973026c8ee7e21bd50a3fab86d36677f2b33d7dc40aeef0ab306e4c341d\n",
+  "jetzt_ms": 1797000000000,
+  "firmenvorgabe": {
+   "sicherung.ziel": "@ziel/lokal",
+   "sicherung.aufbewahrung": {
+    "tage": 7
+   }
+  },
+  "betrieb": [
+   {
+    "wurzel": "system.firmenvorgabe",
+    "person": null,
+    "pfad": "firmenvorgabe.json",
+    "text": "{\"fassung\":1,\"admins\":[\"anna-test\"],\"leseklassen\":[]}\n"
+   },
+   {
+    "wurzel": "system.halter_geheim",
+    "person": null,
+    "pfad": "test-geheimnis",
+    "text": "G-erfunden-d706a8e1f898fb816a87aea55ec9d624"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "einstellungen.json",
+    "text": "{\"fassung\":2,\"klassen\":[\"intern\"],\"vorgabestufe\":\"intern\"}\n"
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "protokoll/vorgabe-2026-12.jsonl",
+    "kette": {
+     "quelle": "vorgabe",
+     "zeilen": 5
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/notiz.md",
+    "text": "# Wartungsfenster\n\nErfundene Notiz fuer den Test.\n"
+   },
+   {
+    "wurzel": "test.datenbank",
+    "person": null,
+    "pfad": "index.sqlite",
+    "sqlite": {
+     "tabelle": "notizen",
+     "zeilen": 250
+    }
+   },
+   {
+    "wurzel": "person.daten",
+    "person": "anna-test",
+    "pfad": "gespraeche/s-0001/gespraech.json",
+    "text": "{\"fassung\":1,\"nachrichten\":[]}\n"
+   }
+  ],
+  "ausserhalb": [
+   {
+    "ort": "agenten",
+    "person": "anna-test",
+    "pfad": "a-01/notiz.txt",
+    "text": "Arbeitsordner, nie in der Sicherung"
+   },
+   {
+    "ort": "person.daten",
+    "person": "anna-test",
+    "pfad": "sitzungen/s-0001.zielliste.json",
+    "text": "{}"
+   }
+  ]
+ },
+ "schritte": [
+  {
+   "befehl": [
+    "wb",
+    "sichern",
+    "@ziel/lokal"
+   ],
+   "nonce": "67f35c6ffbdc49faafdbd210ff085cd0ceaa4d535b681b59",
+   "jetzt_ms": 1797000000000,
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "stdout": "@neue_datei"
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sichern",
+    "@ziel/lokal"
+   ],
+   "nonce": "cfd05789c6ba68264bfc363aa808785eb356db37e9fa0a18",
+   "jetzt_ms": 1797172800000,
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "stdout": "@neue_datei"
+   }
+  },
+  {
+   "befehl": [
+    "wb",
+    "sicherung",
+    "aufraeumen"
+   ],
+   "jetzt_ms": 1797691200000,
+   "erwartet": {
+    "rc": 0,
+    "code": null,
+    "geloescht": [
+     "@datei1"
+    ],
+    "behalten": [
+     "@datei2"
+    ]
+   }
+  }
+ ],
+ "gemessen": [
+  "Zahl der Sicherungen",
+  "erstellt_ms der verbliebenen"
+ ]
+}

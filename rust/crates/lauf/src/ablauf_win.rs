@@ -174,6 +174,7 @@ pub trait WinSystem:
     + modellweg::AusgangSystem
     + sitzung::SitzungSystem
     + uebergabe::StarterSystem
+    + git::GitSystem
     + crate::gespraech_win::GespraechSystem
 {
     /// The connection of the report.
@@ -326,6 +327,11 @@ where
                 ladeprobe,
                 bereit.zurueck.as_ref(),
             );
+            // the work of the agent comes to the person while the helpers of the session still run; the code of the agent stays
+            if let Some(g) = &mut bereit.git {
+                let kurz = git::Kurz::neu(sys, &bereit.gestartet, &bereit.bis.ordner.endpfad);
+                sys.git_melden(&kurz.nach_harness(g, &ende, job_leer));
+            }
             // the files of `pi` of the session, after the end of the starter (or after a starter that did not come into being), only
             // when no process of the job of the run can live any more; otherwise they stay and a line says so (a process of the
             // container could still change the tree while it is removed)
@@ -371,7 +377,7 @@ where
     if let (uebergabe::Ende::Fehler(Fehler::HarnessFehlt), true, Some(z)) =
         (&ende, job_leer, zurueck)
     {
-        crate::gespraech_win::zurueck(sys, &z.gespraeche, &z.neu, &z.alt);
+        z.zurueck(sys);
     }
     (ende, job_leer)
 }
@@ -384,12 +390,80 @@ struct Zurueck {
     neu: String,
     /// The predecessor.
     alt: String,
+    /// The way of the conversation between `neu` and the session folder.
+    weg: Option<sitzung::Gespraechsweg>,
+}
+
+impl Zurueck {
+    /// Brings the conversation back from the session folder, then renames it to the predecessor. When it cannot be brought back, the
+    /// name stays: the match of a later start looks for its place at rest under the name of this session
+    /// ([`sitzung::verwaiste_raeumen`]).
+    fn zurueck<S: WinSystem>(&self, sys: &S) {
+        if self
+            .weg
+            .as_ref()
+            .is_none_or(|w| sitzung::gespraech_zurueckgeben(sys, w))
+        {
+            crate::gespraech_win::zurueck(sys, &self.gespraeche, &self.neu, &self.alt);
+        }
+    }
+}
+
+/// Step 8, the last part before the starter: the conversation of this session moves into the session folder with the rights of
+/// the container `sid` ([`sitzung::gespraech_holen`]). After a fault everything goes back: the conversation, its name and the
+/// session folder; the start never goes on with another conversation or with none. Nothing to do without a conversation.
+///
+/// # Errors
+/// `lauf.fortsetzung_kaputt` (65) for a conversation of a predecessor, also when its folder `zustand` is missing (its session may
+/// still hold it), redirected or open to others; `lauf.intern` (70) for the empty one of a new start.
+fn gespraech_einziehen<S: WinSystem>(
+    sys: &S,
+    h: Option<&sitzung::Harnessordner>,
+    sid: &str,
+    zurueck: Option<&Zurueck>,
+) -> Result<(), Fehler> {
+    let Some(h) = h else { return Ok(()) };
+    if h.gespraech
+        .iter()
+        .all(|w| sitzung::gespraech_holen(sys, w, sid))
+    {
+        return Ok(());
+    }
+    if let Some(z) = zurueck {
+        z.zurueck(sys);
+    }
+    sitzung::raeumen(sys, h);
+    Err(match zurueck {
+        Some(_) => Fehler::FortsetzungKaputt,
+        None => Fehler::Intern,
+    })
+}
+
+/// After a short git call before the harness that refuses: every run of the short enclosure has ended with its job, so the files
+/// of the session go; then the helpers end, and after them the rest of a cloud route goes.
+fn abbrechen<S: WinSystem>(
+    sys: &S,
+    mut gestartet: sitzung::Gestartet<
+        <S as hilfe::HilfeSystem>::Hilfe,
+        <S as modellweg::AusgangSystem>::Marke,
+    >,
+) {
+    if let Some(h) = &gestartet.harnessordner {
+        sitzung::raeumen(sys, h);
+    }
+    let reste = gestartet.reste.take();
+    drop(gestartet);
+    if let Some(r) = reste {
+        let _ = modellweg::sitzung_raeumen(sys, r);
+    }
 }
 
 /// What the start holds while the starter runs: the conversation renamed in step 8, the helpers of steps 7a and 7b with the argv
 /// and the environment of step 8, the connection of step 6c, and the open working folder and the open folders of the enclosure
 /// file of steps 5 to 6b. The fields end in this order.
 struct Bereit<S: WinSystem> {
+    /// The git folder of the agent with its lock; `None` without the key `ausfuhrtor`.
+    git: Option<crate::git_ordner::Einrichtung>,
     /// Step 8: the conversation of the predecessor, renamed.
     zurueck: Option<Zurueck>,
     /// Steps 7a to 8.
@@ -424,6 +498,7 @@ fn vorbereiten<S: WinSystem>(
         personenordner,
         konfig,
         gelesen,
+        firma,
         geprueft,
         bis,
     } = bis_6b(sys, startdatei, worker)?;
@@ -436,6 +511,16 @@ fn vorbereiten<S: WinSystem>(
         &bis.ordner.endpfad,
         &bis.einschluss.datei.programmordner,
     )?;
+    // the git folder of the agent, after the grants so that the clone inherits the one of the working folder
+    let mut git = git::einrichten(
+        sys,
+        &git::Eingabe {
+            konfig: &konfig,
+            angaben: geprueft.start.git(),
+            arbeitsordner: Path::new(&bis.ordner.endpfad),
+            sid: &projekt.sid,
+        },
+    )?;
     // the end of the checks
     drop(personenordner);
     let start = &geprueft.start;
@@ -446,7 +531,10 @@ fn vorbereiten<S: WinSystem>(
     // steps 7a to 8; the randomness of the search pipe and of the mark of loading of `pi` comes from the source of the marks of
     // step 5b, drawn apart
     let marke = crate::ordnerschritte::OrdnerSystem::zufall(sys);
-    let gestartet = sitzung::schritte_7a_bis_8(
+    let gespraech = crate::gespraech_win::wahl(start, bis.fortsetzung.as_ref(), || {
+        crate::ordnerschritte::OrdnerSystem::zufall(sys)
+    })?;
+    let mut gestartet = sitzung::schritte_7a_bis_8(
         sys,
         &sitzung::Eingabe {
             konfig: &konfig,
@@ -459,22 +547,56 @@ fn vorbereiten<S: WinSystem>(
             programmordner: &bis.einschluss.datei.programmordner,
             denkt: geprueft.denkt,
             marke: marke.as_deref(),
+            // as under Linux only a loaded company default carries a price; every other state gives none
+            firma: match &firma {
+                crate::ziele::admin::Firmenstand::Da(stand) => Some(stand),
+                _ => None,
+            },
+            gespraech: gespraech.as_ref(),
         },
         crate::ordnerschritte::OrdnerSystem::zufall(sys).as_deref(),
     )?;
+    if let Some(g) = &mut git {
+        gestartet.umgebung.extend(git::umgebung(g));
+        let vorher = git::Kurz::neu(sys, &gestartet, &bis.ordner.endpfad).vor_harness(g);
+        match vorher {
+            Ok(text) => sys.git_melden(&text),
+            Err(f) => {
+                abbrechen(sys, gestartet);
+                return Err(f);
+            }
+        }
+    }
     // step 8, the conversation: the last step before the start of the starter; a fault here ends the helpers with `gestartet`
     let zurueck = crate::gespraech_win::bereitstellen(
         sys,
         &konfig.gespraeche,
         start,
         bis.fortsetzung.as_ref(),
-    )?
+        gespraech.as_ref().map(|g| g.kennung.as_str()),
+    )
+    .inspect_err(|_| {
+        if let Some(h) = &gestartet.harnessordner {
+            sitzung::raeumen(sys, h);
+        }
+    })?
     .map(|alt| Zurueck {
         gespraeche: konfig.gespraeche.clone(),
         neu: start.sitzung().to_owned(),
         alt,
+        weg: gestartet
+            .harnessordner
+            .as_ref()
+            .and_then(|h| h.gespraech.first().cloned()),
     });
+    gespraech_einziehen(
+        sys,
+        gestartet.harnessordner.as_ref(),
+        &projekt.sid,
+        zurueck.as_ref(),
+    )?;
     Ok(Bereit {
+        git,
         zurueck,
         gestartet,
         steuer,
@@ -482,6 +604,7 @@ fn vorbereiten<S: WinSystem>(
     })
 }
 
+pub mod git;
 pub mod hilfe;
 pub mod modellweg;
 pub mod sitzung;
@@ -497,6 +620,8 @@ struct Lage<S: WinSystem> {
     konfig: crate::konfig_form::Konfig,
     /// The settings of step 3.
     gelesen: crate::konfig_form::GeleseneEinstellungen,
+    /// The state of the company default of step 4b, read once; step 7b takes the price of the local route from it.
+    firma: crate::ziele::admin::Firmenstand,
     /// The start of steps 4 to 4b.
     geprueft: crate::route_pruefung::Geprueft,
     /// Steps 5 to 6b.
@@ -519,7 +644,9 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<Lage
     let (personenordner, konfig, gelesen) = konfig_und_einstellungen(sys)?;
     let ort = &personenordner.ort;
     // steps 4, the lock of auto, 4a and 4b
-    let geprueft = route_pruefen(sys, &text, ort, &konfig, &gelesen, worker)?;
+    // the company default below the level from `winsys::programmdaten` (contract 2, "Bezug"), read once for the whole run
+    let firma = firma_lesen(sys, ort, &gelesen);
+    let geprueft = route_pruefen_mit(sys, &text, ort, &konfig, &gelesen, &firma, worker)?;
     let einst = &gelesen.einst;
     let start = &geprueft.start;
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
@@ -557,6 +684,7 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<Lage
         personenordner,
         konfig,
         gelesen,
+        firma,
         geprueft,
         bis,
     })
@@ -703,6 +831,21 @@ pub fn konfig_lesen<S: WinSystem>(
     crate::konfig_form::lesen_text_windows(&text).ok_or(Fehler::KonfigKaputt)
 }
 
+/// Right after the own configuration is read (step 3), before the settings file and before every process, profile, right and
+/// folder: the key `ausfuhrtor` ends the start under Windows, in every form that [`crate::konfig_form`] takes. The git folder of
+/// the agent (contract windows-einschluss, addendum 15.12.2026) is not built under Windows yet; without this refusal a project with
+/// the gate would start like one without it, with no gate and no hint. Only a green VM with the git folder of the agent lifts
+/// it.
+///
+/// # Errors
+/// `lauf.ausfuhrtor_windows` (69) when the configuration holds the key and the way is not `offen` ([`git::offen`]).
+pub fn ausfuhrtor_absagen(konfig: &crate::konfig_form::Konfig, offen: bool) -> Result<(), Fehler> {
+    if konfig.ausfuhrtor.is_some() && !offen {
+        return Err(Fehler::AusfuhrtorWindows);
+    }
+    Ok(())
+}
+
 /// Step 3, the settings file named by the own configuration, read like under Unix (`ablauf.rs`, `einstellungen_lesen`).
 ///
 /// # Errors
@@ -764,6 +907,7 @@ pub fn konfig_und_einstellungen<S: WinSystem>(
     let ort = ort(sys).ok_or(Fehler::OrtFremd)?;
     let ordner = personenordner_oeffnen(sys, ort)?;
     let konfig = konfig_lesen(sys, &ordner.ort)?;
+    ausfuhrtor_absagen(&konfig, sys.tor_offen())?;
     let einst = einstellungen_lesen(sys, &konfig.einstellungen)?;
     Ok((ordner, konfig, einst))
 }
@@ -807,6 +951,39 @@ pub fn route_pruefen<S: WinSystem>(
     gelesen: &crate::konfig_form::GeleseneEinstellungen,
     worker: bool,
 ) -> Result<crate::route_pruefung::Geprueft, Fehler> {
+    let firma = firma_lesen(sys, ort, gelesen);
+    route_pruefen_mit(sys, text, ort, konfig, gelesen, &firma, worker)
+}
+
+/// The state of the company default below the level of `ort` ([`WinSystem::firmenvorgabe`] at `<ebene>\admin\firmenvorgabe.json`),
+/// mapped with the classes of the settings ([`crate::ziele::firma::abbilden`]). The run reads it once: step 4b takes the values of
+/// the admins from it ([`route_pruefen_mit`]) and step 7b the price of the local route (contract `modellweg`, section 8a).
+#[must_use]
+pub fn firma_lesen<S: WinSystem>(
+    sys: &S,
+    ort: &Ort,
+    gelesen: &crate::konfig_form::GeleseneEinstellungen,
+) -> crate::ziele::admin::Firmenstand {
+    crate::ziele::firma::abbilden(
+        sys.firmenvorgabe(&crate::ziele::firma::pfad_windows(&ort.ebene)),
+        gelesen.einst.klassen(),
+    )
+}
+
+/// [`route_pruefen`] with the state of the company default `firma` that the caller read ([`firma_lesen`]), so the run reads the
+/// file once and uses the same state in step 4b and in step 7b.
+///
+/// # Errors
+/// The codes of [`crate::route_pruefung::pruefen`] and of [`vorgabe_lesen`].
+pub fn route_pruefen_mit<S: WinSystem>(
+    sys: &S,
+    text: &[u8],
+    ort: &Ort,
+    konfig: &crate::konfig_form::Konfig,
+    gelesen: &crate::konfig_form::GeleseneEinstellungen,
+    firma: &crate::ziele::admin::Firmenstand,
+    worker: bool,
+) -> Result<crate::route_pruefung::Geprueft, Fehler> {
     let quelle = |start: &start::Startdatei,
                   route: &einstellungen::Route,
                   konfig: &crate::konfig_form::Konfig,
@@ -818,11 +995,6 @@ pub fn route_pruefen<S: WinSystem>(
             .map(std::path::PathBuf::as_path);
         sys.modellliste(start.harness(), route, schluessel, jetzt)
     };
-    // the company default for the values of the admins, below the level from `winsys::programmdaten` (contract 2, "Bezug")
-    let firma = crate::ziele::firma::abbilden(
-        sys.firmenvorgabe(&crate::ziele::firma::pfad_windows(&ort.ebene)),
-        gelesen.einst.klassen(),
-    );
     crate::route_pruefung::pruefen(
         text,
         start::Pfadform::Windows,
@@ -832,7 +1004,7 @@ pub fn route_pruefen<S: WinSystem>(
         // the values of the admins against the Soll of the loader, with the bytes step 3 read and checked
         Some(crate::ziele::admin::Bezug {
             datei: &gelesen.bytes,
-            firma: &firma,
+            firma,
         }),
         worker.then_some(&quelle),
         || sys.jetzt_ms(),

@@ -1,0 +1,68 @@
+{
+  "fassung": 1,
+  "beschreibung": "Neue Terminals im Lauf (A17): je Stufe und Weg, ob der Weg ein Terminal anlegen darf. Vertrag: rust/spec/start/README.md, Abschnitt \"Neue Terminals im Lauf (A17)\".",
+  "wege": {
+    "python": { "aufruf": "pty-python", "befehl": "python3 -c \"import pty; pty.openpty()\"" },
+    "script": { "aufruf": "pty-script", "befehl": "script -qec <Befehl> /dev/null" },
+    "tmux": { "aufruf": "pty-tmux", "befehl": "tmux -L <eigener Name> new-session -d" },
+    "posix": { "aufruf": "pty-posix", "befehl": "posix_openpt, grantpt, unlockpt, ptsname" }
+  },
+  "codes": {
+    "erlaubt": 0,
+    "fehlt": 77,
+    "gesperrt": 78,
+    "unklar": 79
+  },
+  "stufen": {
+    "einschluss": {
+      "pruefbar": true,
+      "grund": "Das feste Profil des Einschlusses (rust/crates/einschluss/src/profil.rs) mit eigenem devpts; das Produkt hat heute nur diese Stufe."
+    },
+    "aus": {
+      "pruefbar": false,
+      "grund": "Es startet kein Lauf; die Tür steht noch nicht (rust/spec/gate/README.md, Abschnitt 13a.1)."
+    },
+    "sandbox": {
+      "pruefbar": false,
+      "grund": "Die Tür steht noch nicht; das Soll ist die Annahme \"streng, /dev/pts zu\" aus rust/spec/gate/README.md, Abschnitt 13a.1."
+    },
+    "werkzeuge": {
+      "pruefbar": false,
+      "grund": "Die Tür steht noch nicht; das Soll ist die Annahme \"streng, /dev/pts zu\" aus rust/spec/gate/README.md, Abschnitt 13a.1."
+    },
+    "dateien": {
+      "pruefbar": false,
+      "grund": "Die Tür steht noch nicht; das Soll ist die Annahme \"weit, Terminals derselben Person offen\" aus rust/spec/gate/README.md, Abschnitt 13a.1."
+    },
+    "alles": {
+      "pruefbar": false,
+      "grund": "Die Tür steht noch nicht; das Soll ist die Annahme \"weit\" aus rust/spec/gate/README.md, Abschnitt 13a.1."
+    }
+  },
+  "zeilen": [
+    { "stufe": "einschluss", "weg": "python", "soll": "erlaubt" },
+    { "stufe": "einschluss", "weg": "script", "soll": "erlaubt" },
+    { "stufe": "einschluss", "weg": "tmux", "soll": "erlaubt" },
+    { "stufe": "einschluss", "weg": "posix", "soll": "erlaubt" },
+    { "stufe": "aus", "weg": "python", "soll": "kein-lauf" },
+    { "stufe": "aus", "weg": "script", "soll": "kein-lauf" },
+    { "stufe": "aus", "weg": "tmux", "soll": "kein-lauf" },
+    { "stufe": "aus", "weg": "posix", "soll": "kein-lauf" },
+    { "stufe": "sandbox", "weg": "python", "soll": "gesperrt" },
+    { "stufe": "sandbox", "weg": "script", "soll": "gesperrt" },
+    { "stufe": "sandbox", "weg": "tmux", "soll": "gesperrt" },
+    { "stufe": "sandbox", "weg": "posix", "soll": "gesperrt" },
+    { "stufe": "werkzeuge", "weg": "python", "soll": "gesperrt" },
+    { "stufe": "werkzeuge", "weg": "script", "soll": "gesperrt" },
+    { "stufe": "werkzeuge", "weg": "tmux", "soll": "gesperrt" },
+    { "stufe": "werkzeuge", "weg": "posix", "soll": "gesperrt" },
+    { "stufe": "dateien", "weg": "python", "soll": "erlaubt" },
+    { "stufe": "dateien", "weg": "script", "soll": "erlaubt" },
+    { "stufe": "dateien", "weg": "tmux", "soll": "erlaubt" },
+    { "stufe": "dateien", "weg": "posix", "soll": "erlaubt" },
+    { "stufe": "alles", "weg": "python", "soll": "erlaubt" },
+    { "stufe": "alles", "weg": "script", "soll": "erlaubt" },
+    { "stufe": "alles", "weg": "tmux", "soll": "erlaubt" },
+    { "stufe": "alles", "weg": "posix", "soll": "erlaubt" }
+  ]
+}

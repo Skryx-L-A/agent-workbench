@@ -1,7 +1,7 @@
 //! Reader of the settings file of contract 2: strict JSON, closed form, the stages `einst.*` and a
 //! typed view of the result.
 //!
-//! [`lesen`] runs the stages 1 to 40 in the order of the contract and returns the code of the first
+//! [`lesen`] runs the stages 1 to 47 in the order of the contract and returns the code of the first
 //! stage that the file violates. The typed view [`Einstellungen`] borrows nothing and copies nothing
 //! out of the reader; the rule checker `datentor` reads it through the accessors.
 //!
@@ -14,14 +14,22 @@ mod fassung3;
 mod fehler;
 pub mod json;
 mod netz;
+mod rollen;
+mod schreiben;
+mod sortierung;
 mod typen;
 
 pub use aufbau::lesen;
 pub use effort::{EffortGrenze, effort_werte};
 pub use fehler::Fehler;
+pub use schreiben::{Ort, Schreibregel, Vorbelegung, ortsklasse};
+pub use sortierung::{
+    FRIST_MAX_MS, FRIST_MIN_MS, FRIST_VORGABE_MS, LlmSortierung, TIEFE_MAX, TIEFE_MIN,
+    TIEFE_VORGABE,
+};
 pub use typen::{
-    Einstellungen, Freigabe, Kunde, KundendatenAnCloud, Leseebene, Leseklasse, McpServer, Netzziel,
-    PfadRegel, Route, Routenart, Schema, Werkzeug, Ziel, Zugriff,
+    Einstellungen, Freigabe, Gruppe, Kunde, KundendatenAnCloud, Leseebene, Leseklasse, McpServer,
+    Netzziel, PfadRegel, Rolle, Rollenzeile, Route, Routenart, Schema, Werkzeug, Ziel, Zugriff,
 };
 
 /// Tells whether `text` has the form of a key (contract 1 and 2): one to 64 characters of `a-z`,

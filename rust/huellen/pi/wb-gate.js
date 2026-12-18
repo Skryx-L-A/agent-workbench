@@ -1,5 +1,7 @@
-// wb-gate.js: the shell of pi around the hook program wb-gate (contract rust/spec/gate, section 9). Version 5.
-// Changes: version 5 writes the one-time value of the pre-run into its line, fetched once from the preloader
+// wb-gate.js: the shell of pi around the hook program wb-gate (contract rust/spec/gate, section 9). Version 6.
+// Changes: version 6 takes the one-time value of the mark under Windows from the preloader too, never from the environment, and
+// closes the channel there unread when the preloader did not run;
+// version 5 writes the one-time value of the pre-run into its line, fetched once from the preloader
 // wb-gate-vorlader.cjs (contract rust/spec/start/marke-kanal.md), and closes the channel unread when the preloader did not run;
 // version 4 blocks every call of bash while the settings of pi name shellCommandPrefix or shellPath (code gate.einstellung);
 // version 3 lays the mark of loading for the start under Windows once the handler hangs; version 2 writes the line
@@ -91,6 +93,7 @@ function frage(text) {
 // ---- end of the core ----
 
 import { closeSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 
 // Proof of loading for the pre-run of the start (contract rust/spec/start/marke-kanal.md): in the pre-run node loads the
@@ -100,13 +103,12 @@ import { tmpdir } from "node:os";
 // value decides only this line, never a call. Did the preloader not run while the channel is there, the channel would stay
 // open for later code and for every child: the shell closes it unread, and there is no line. Under Linux the channel is always
 // descriptor 8 (MARKE_FD of the start); the shell closes only exactly 8, never another number such as its own stdout or stderr,
-// and for every other value it only removes the variables. Under Windows the channel is a handle; closing it there comes with
-// the reading of the preloader under Windows.
+// and for every other value it only removes the variables. Under Windows the channel is a handle of a number the starter checked
+// (open, a pipe, no standard handle): the shell closes it with exactly one CloseHandle of kernel32.dll and never touches it again,
+// because in the app container a call with a closed handle ends the process. A value of another form is never closed.
 const MARKE = /^[0-9a-f]{32}$/;
 const KANAL_LINUX = "8";
 const kanal = process.env.WB_GATE_KANAL;
-// the value of the start under Windows (below): taken before the variables go, so no child of pi gets it
-const markeWindows = process.env.WB_GATE_MARKE;
 const holen = globalThis[Symbol.for("wb.gate.marke")];
 const marke = typeof holen === "function" ? holen() : null;
 if (typeof holen !== "function" && kanal === KANAL_LINUX && process.platform === "linux") {
@@ -114,6 +116,14 @@ if (typeof holen !== "function" && kanal === KANAL_LINUX && process.platform ===
     closeSync(8);
   } catch {
     // nothing to close: no line either way
+  }
+}
+if (typeof holen !== "function" && process.platform === "win32" && /^[1-9][0-9]{0,8}$/.test(kanal ?? "") && Number(kanal) % 4 === 0) {
+  try {
+    const { dlopen } = createRequire(import.meta.url)("bun:ffi");
+    dlopen("kernel32.dll", { CloseHandle: { args: ["u64"], returns: "i32" } }).symbols.CloseHandle(BigInt(kanal));
+  } catch {
+    // no second try: no mark either way
   }
 }
 delete process.env.WB_GATE_KANAL;
@@ -124,12 +134,11 @@ if (process.argv.includes("--list-models") && typeof marke === "string" && MARKE
 }
 
 // Proof of loading for the start under Windows (contract rust/spec/start, there is no pre-run): the start hands a one-time value of
-// 32 lower hex characters in WB_GATE_MARKE and waits for the file wb-gate-<value> with the value as its content in the temp folder of
-// the process. The shell lays it only after pi took the handler, never over an entry that stands. The value decides only this file,
-// never a call; without it, or with another form, there is no file. The shell took the value at loading, before it removed the
-// variable (above).
+// 32 lower hex characters through the channel and waits for the file wb-gate-<value> with the value as its content in the temp folder
+// of the process. The shell lays it only after pi took the handler, never over an entry that stands. The value decides only this
+// file, never a call; without it, with another form, or under another system there is no file.
 function markeLegen() {
-  const wert = markeWindows;
+  const wert = process.platform === "win32" ? marke : null;
   if (typeof wert !== "string" || !MARKE.test(wert)) return;
   try {
     writeFileSync(join(tmpdir(), `wb-gate-${wert}`), wert, { flag: "wx", mode: 0o600 });

@@ -68,6 +68,7 @@ fn ohne_arbeitsordner() -> String {
         marke_vorlader: None,
         git: None,
         system: System::vom_host().expect("host system"),
+        zelle_verboten: Vec::new(),
     };
     beschreibung_schreiben(&b)
 }

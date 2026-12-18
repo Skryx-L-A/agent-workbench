@@ -37,6 +37,8 @@ pruefbau = []
 # start, einstellungen (path, crates of the workspace; no new package): the check of the start structure of `Starten` (contract 1: `start::lesen_anfrage`,
 # `start::pruefen`, `start::schreiben`) and the settings file (contract 2: `einstellungen::lesen`). The service has no list of codes or stages of its own.
 # serde_json: the start file, the events and the messages as JSON values (default features, depth limit 128 stays on).
+# The feature float_roundtrip reads a decimal number to the same double as JavaScript's JSON.parse, bit for bit (the amounts of the cost lines of the
+# chain are read by the crates formate and kosten, which switch it on in the build of the service already); it adds no crate.
 # peerkanal (path, crate of the workspace; no new package): the local way for viewers without the bridge (DI-L11, Nachtrag 26.11.2026). The
 # server of `peerkanal` measures the account of the other side (uid or SID) and lets only the own account through; the service builds `wer`
 # from that measurement alone.
@@ -57,19 +59,26 @@ exporttor = { path = "../exporttor" }
 # for the baseline of the files of a run and the content of an acceptance.
 formate = { path = "../formate" }
 kernabbild = { path = "../kernabbild" }
+# kosten (path, crate of the workspace; no new package, its dependencies formate, regelebenen, serde_json and vorgabe-leser are in the
+# graph already): the pure core of the budget watch and its reader of the chain (contract `kosten-auswertung`, section 15; Nachtrag
+# "Kostenwache"). Its feature `float_roundtrip` of serde_json is named below (formate has it in the build of the service already).
+kosten = { path = "../kosten" }
 # modellwahl (path, crate of the workspace; no new package, its dependencies einstellungen, rustix and native-tls are in the graph
 # already): the shared reader of the model list and the rule "waehlbar" for the fallback of a start by the human (Nachtrag
 # "Modellwahl beim Start (28.11.2026)", point 3; contract `modellwahl`, section 5).
 modellwahl = { path = "../modellwahl" }
 peerkanal = { path = "../peerkanal" }
 rasterauszug = { path = "../rasterauszug" }
+# rahmen (path, leaf crate of the workspace without dependencies; no new package): the codec of the frames on the socket (length, largest size,
+# writing and reading; contract section 5), one source with the bridge and the runner instead of an own copy in src/rahmen.rs.
+rahmen = { path = "../rahmen" }
 # regelebenen (path, crate of the workspace; no new package, its dependencies formate, serde and serde_json are in the graph already): the
 # rule levels of version 2 (contract `regelebenen`, section 15) for the settings in a run (L4 and L10), the check H3 and the load H4 of the
 # Firmenvorgabe at the start (DI-E2) and the content of a change for the writing helper (DI-E1). The crate is pure; the reader of the file
 # is the crate vorgabe-leser (below), the socket of the helper and the mapping of accounts to pseudonyms stay in the service.
 regelebenen = { path = "../regelebenen" }
 rustix = { version = "=1.1.6", features = ["process", "event", "fs", "net"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 signal-hook = "=0.4.6"
 start = { path = "../start" }
 # peerkanal (above) also carries the channel to the decision point with the check of the other side (addendum "Kanal zur
@@ -108,6 +117,9 @@ nix = { version = "0.28", default-features = false, features = ["socket"] }
 # test build), one source for every program that holds a secret instead of an own copy in src/sys.
 [target.'cfg(windows)'.dependencies]
 winsys = { path = "../winsys" }
+# getrandom 0.3.4 (MIT OR Apache-2.0, already in the graph below fenster, lauf and stelle, same version; no new package): the 16
+# random bytes of a new name of an agent (`git_feld::zufall`) through ProcessPrng of the system. Unix reads /dev/urandom and needs no package.
+getrandom = { version = "=0.3.4", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["user"] }

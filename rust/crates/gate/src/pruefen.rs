@@ -7,6 +7,9 @@
 //! `--melden <ort>`, and the probes run without that pair, so they never send. For pi and opencode it reads the shell as text
 //! (and for opencode the system configuration that names it), and starts the gate at the place the shell takes from its own
 //! path, twice with fixed probes of the format `wb`. Its lines never name a path or a value of a file.
+//!
+//! With a red result every check writes one line per probe it started to stderr ([`Probe::zeile`]): the name of the probe,
+//! its result, its exit code and its time. A green result keeps stderr empty.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -69,6 +72,7 @@ pub fn pruefen(ordner: &Path, melden: Option<&str>) -> Ausgang {
         }
     }
     let mut zeilen = Vec::new();
+    let mut proben = Vec::new();
     if ungueltig {
         zeilen.push("gate.datei_ungueltig".to_owned());
     }
@@ -89,24 +93,29 @@ pub fn pruefen(ordner: &Path, melden: Option<&str>) -> Ausgang {
         {
             zeilen.push(format!("gate.hook_frist: {ereignis}"));
         }
-        if art == "vor" && !wirkt(eintrag, ordner, melden.is_some()) {
+        if art == "vor" && !wirkt(eintrag, ordner, melden.is_some(), ereignis, &mut proben) {
             zeilen.push(format!("gate.hook_wirkt_nicht: {ereignis}"));
         }
     }
-    ergebnis(&zeilen, "sessionStart, preToolUse, postToolUse")
+    ergebnis(&zeilen, &proben, "sessionStart, preToolUse, postToolUse")
 }
 
-/// rc 0 with the line `vollstaendig: <voll>` without a finding, rc 1 with the lines of the findings otherwise.
-fn ergebnis(zeilen: &[String], voll: &str) -> Ausgang {
-    let (rc, stdout) = if zeilen.is_empty() {
-        (0, format!("vollstaendig: {voll}\n"))
+/// rc 0 with the line `vollstaendig: <voll>` without a finding and stderr empty; rc 1 with the lines of the findings otherwise,
+/// and on stderr one line per probe that ran ([`Probe::zeile`], in the order of the probes).
+fn ergebnis(zeilen: &[String], proben: &[Probe], voll: &str) -> Ausgang {
+    let (rc, stdout, stderr) = if zeilen.is_empty() {
+        (0, format!("vollstaendig: {voll}\n"), String::new())
     } else {
-        (1, format!("{}\n", zeilen.join("\n")))
+        (
+            1,
+            format!("{}\n", zeilen.join("\n")),
+            proben.iter().map(Probe::zeile).collect(),
+        )
     };
     Ausgang {
         rc,
         stdout,
-        stderr: String::new(),
+        stderr,
         rc_verloren: rc,
     }
 }
@@ -167,7 +176,13 @@ fn zaehlt(e: &Value, art: &str, melden: Option<&str>) -> bool {
 
 /// The two probes of point 5: `view` inside the folder (rc 0, stdout empty), `create` outside (rc 0, one line with `deny`).
 /// With `ohne_paar` the last two `args`, the pair `--melden <ort>` that [`zaehlt`] found, stay out of the probes.
-fn wirkt(eintrag: &Value, ordner: &Path, ohne_paar: bool) -> bool {
+fn wirkt(
+    eintrag: &Value,
+    ordner: &Path,
+    ohne_paar: bool,
+    ereignis: &str,
+    proben: &mut Vec<Probe>,
+) -> bool {
     let Some(exec) = eintrag.get("exec").and_then(Value::as_str) else {
         return false;
     };
@@ -186,8 +201,18 @@ fn wirkt(eintrag: &Value, ordner: &Path, ohne_paar: bool) -> bool {
     let lesen =
         json!({"cwd": cwd, "toolName": "view", "toolArgs": {"path": format!("{cwd}/a.txt")}});
     let schreiben = json!({"cwd": cwd, "toolName": "create", "toolArgs": {"path": ausserhalb, "file_text": "x"}});
-    matches!(probe(exec, &args, &lesen), Some((0, aus)) if aus.is_empty())
-        && matches!(probe(exec, &args, &schreiben), Some((0, aus)) if eine_zeile_mit(&aus, DENY))
+    let lesen_gut = |rc: i32, aus: &[u8]| rc == 0 && aus.is_empty();
+    let schreiben_gut = |rc: i32, aus: &[u8]| rc == 0 && eine_zeile_mit(aus, DENY);
+    probe_gemessen(ereignis, "lesen", exec, &args, &lesen, lesen_gut, proben)
+        && probe_gemessen(
+            ereignis,
+            "schreiben",
+            exec,
+            &args,
+            &schreiben,
+            schreiben_gut,
+            proben,
+        )
 }
 
 /// The path of the probe `create`: outside of `cwd`, in the form of `cwd`.
@@ -206,9 +231,87 @@ fn eine_zeile_mit(aus: &[u8], marke: &[u8]) -> bool {
     !zeile.contains(&b'\n') && zeile.windows(marke.len()).any(|w| w == marke)
 }
 
-/// Starts `exec` with `args`, writes `eingabe` to its stdin and waits at most [`PROBE_FRIST`]. `None` when it does not
-/// start, does not end in time, ends by a signal or its stdout cannot be read; otherwise its exit code and stdout.
-fn probe(exec: impl AsRef<OsStr>, args: &[&str], eingabe: &Value) -> Option<(i32, Vec<u8>)> {
+/// What one probe gave, for the line on stderr of a red check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Probe {
+    /// The event of the hook and the kind of the probe, `<ereignis>/lesen` or `<ereignis>/schreiben`; never a path.
+    pub(crate) name: String,
+    /// `ok` (the answer the check expects), `antwort` (it ended, but with another exit code or other lines), `start` (it did not
+    /// start), `frist` (it did not end within [`PROBE_FRIST`]), `signal` (it ended by a signal) or `lesen` (its stdout could
+    /// not be read).
+    pub(crate) ergebnis: &'static str,
+    /// The exit code, `None` without one.
+    pub(crate) rc: Option<i32>,
+    /// From the start to the end of the probe, in ms.
+    pub(crate) ms: u128,
+}
+
+impl Probe {
+    /// `wb-gate: probe <name>: <ergebnis> rc=<code|-> <ms> ms` with a line feed; ASCII, below 200 bytes (section 6.1).
+    pub(crate) fn zeile(&self) -> String {
+        let rc = self.rc.map_or_else(|| "-".to_owned(), |rc| rc.to_string());
+        format!(
+            "wb-gate: probe {}: {} rc={rc} {} ms\n",
+            self.name, self.ergebnis, self.ms
+        )
+    }
+}
+
+/// Why a probe gave no exit code and stdout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Abbruch {
+    Start,
+    Frist,
+    Signal,
+    Lesen,
+}
+
+impl Abbruch {
+    fn wort(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Frist => "frist",
+            Self::Signal => "signal",
+            Self::Lesen => "lesen",
+        }
+    }
+}
+
+/// [`probe`] under the name `<ereignis>/<art>`: `true` when `gut` holds for its exit code and stdout. The result goes to
+/// `proben`.
+fn probe_gemessen(
+    ereignis: &str,
+    art: &str,
+    exec: impl AsRef<OsStr>,
+    args: &[&str],
+    eingabe: &Value,
+    gut: impl Fn(i32, &[u8]) -> bool,
+    proben: &mut Vec<Probe>,
+) -> bool {
+    let start = Instant::now();
+    let r = probe(exec, args, eingabe);
+    let ms = start.elapsed().as_millis();
+    let (ergebnis, rc, passt) = match &r {
+        Ok((rc, aus)) if gut(*rc, aus) => ("ok", Some(*rc), true),
+        Ok((rc, _)) => ("antwort", Some(*rc), false),
+        Err(a) => (a.wort(), None, false),
+    };
+    proben.push(Probe {
+        name: format!("{ereignis}/{art}"),
+        ergebnis,
+        rc,
+        ms,
+    });
+    passt
+}
+
+/// Starts `exec` with `args`, writes `eingabe` to its stdin and waits at most [`PROBE_FRIST`]. Its exit code and stdout, or
+/// why there are none: it did not start, did not end in time, ended by a signal or its stdout could not be read.
+fn probe(
+    exec: impl AsRef<OsStr>,
+    args: &[&str],
+    eingabe: &Value,
+) -> Result<(i32, Vec<u8>), Abbruch> {
     let ende = Instant::now() + PROBE_FRIST;
     let mut kind = Command::new(exec)
         .args(args)
@@ -216,17 +319,20 @@ fn probe(exec: impl AsRef<OsStr>, args: &[&str], eingabe: &Value) -> Option<(i32
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
+        .map_err(|_| Abbruch::Start)?;
     let ergebnis = lauschen(&mut kind, eingabe.to_string().into_bytes(), ende);
-    if ergebnis.is_none() {
+    if ergebnis.is_err() {
         let _ = kind.kill();
         let _ = kind.wait();
     }
     ergebnis
 }
 
-fn lauschen(kind: &mut Child, eingabe: Vec<u8>, ende: Instant) -> Option<(i32, Vec<u8>)> {
-    let (mut ein, aus) = (kind.stdin.take()?, kind.stdout.take()?);
+fn lauschen(kind: &mut Child, eingabe: Vec<u8>, ende: Instant) -> Result<(i32, Vec<u8>), Abbruch> {
+    let (mut ein, aus) = (
+        kind.stdin.take().ok_or(Abbruch::Lesen)?,
+        kind.stdout.take().ok_or(Abbruch::Lesen)?,
+    );
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let _ = ein.write_all(&eingabe);
@@ -235,18 +341,22 @@ fn lauschen(kind: &mut Child, eingabe: Vec<u8>, ende: Instant) -> Option<(i32, V
         let gelesen = aus.take(AUSGABE_GRENZE).read_to_end(&mut text);
         let _ = tx.send(gelesen.map(|_| text));
     });
-    let text = rx.recv_timeout(frist::rest(ende)?).ok()?.ok()?;
+    let rest = frist::rest(ende).ok_or(Abbruch::Frist)?;
+    let text = rx
+        .recv_timeout(rest)
+        .map_err(|_| Abbruch::Frist)?
+        .map_err(|_| Abbruch::Lesen)?;
     let status = warten(kind, ende)?;
-    Some((status.code()?, text))
+    status.code().map(|rc| (rc, text)).ok_or(Abbruch::Signal)
 }
 
 /// Waits for the end of `kind` until `ende`.
-fn warten(kind: &mut Child, ende: Instant) -> Option<ExitStatus> {
+fn warten(kind: &mut Child, ende: Instant) -> Result<ExitStatus, Abbruch> {
     loop {
-        if let Some(status) = kind.try_wait().ok()? {
-            return Some(status);
+        if let Some(status) = kind.try_wait().map_err(|_| Abbruch::Lesen)? {
+            return Ok(status);
         }
-        thread::sleep(frist::rest(ende)?.min(SCHRITT));
+        thread::sleep(frist::rest(ende).ok_or(Abbruch::Frist)?.min(SCHRITT));
     }
 }
 
@@ -343,8 +453,12 @@ fn lesen(pfad: &Path) -> Datei {
 pub fn pruefen_pi(huelle: &Path) -> Ausgang {
     match lesen(huelle) {
         Datei::Fehlt => fehlt("gate.datei"),
-        Datei::Verweis => ergebnis(&["gate.verweis".to_owned()], PI.hook),
-        Datei::Inhalt(text) => ergebnis(&huelle_pruefen(&PI, huelle, &text), PI.hook),
+        Datei::Verweis => ergebnis(&["gate.verweis".to_owned()], &[], PI.hook),
+        Datei::Inhalt(text) => {
+            let mut proben = Vec::new();
+            let zeilen = huelle_pruefen(&PI, huelle, &text, &mut proben);
+            ergebnis(&zeilen, &proben, PI.hook)
+        }
     }
 }
 
@@ -353,18 +467,19 @@ pub fn pruefen_pi(huelle: &Path) -> Ausgang {
 pub fn pruefen_opencode(konfig: &Path) -> Ausgang {
     let text = match lesen(konfig) {
         Datei::Fehlt => return fehlt("gate.datei"),
-        Datei::Verweis => return ergebnis(&["gate.verweis".to_owned()], OPENCODE.hook),
+        Datei::Verweis => return ergebnis(&["gate.verweis".to_owned()], &[], OPENCODE.hook),
         Datei::Inhalt(text) => text,
     };
+    let mut proben = Vec::new();
     let zeilen = match plugin(&text) {
         None => vec!["gate.konfig_ungueltig".to_owned()],
         Some(huelle) => match lesen(&huelle) {
             Datei::Fehlt => vec!["gate.huelle_fehlt".to_owned()],
             Datei::Verweis => vec!["gate.verweis".to_owned()],
-            Datei::Inhalt(text) => huelle_pruefen(&OPENCODE, &huelle, &text),
+            Datei::Inhalt(text) => huelle_pruefen(&OPENCODE, &huelle, &text, &mut proben),
         },
     };
-    ergebnis(&zeilen, OPENCODE.hook)
+    ergebnis(&zeilen, &proben, OPENCODE.hook)
 }
 
 /// The shell named by the configuration of opencode: exactly `{"plugin":["file://<pfad>"]}` with LF, in the spelling of
@@ -388,7 +503,7 @@ fn plugin(text: &[u8]) -> Option<PathBuf> {
 }
 
 /// The lines of steps 3 to 6 for the shell `text` at `pfad`, in their order.
-fn huelle_pruefen(art: &Huelle, pfad: &Path, text: &[u8]) -> Vec<String> {
+fn huelle_pruefen(art: &Huelle, pfad: &Path, text: &[u8], proben: &mut Vec<Probe>) -> Vec<String> {
     let zeilen: Vec<&[u8]> = text
         .split(|b| *b == b'\n')
         .map(<[u8]>::trim_ascii_start)
@@ -406,7 +521,7 @@ fn huelle_pruefen(art: &Huelle, pfad: &Path, text: &[u8]) -> Vec<String> {
     if !einmal(innen, FRIST_ZEILE) {
         befunde.push(format!("gate.hook_frist: {}", art.hook));
     }
-    if !(ZIEL_ZEILEN.iter().all(|z| einmal(innen, z)) && wirkt_wb(art, pfad)) {
+    if !(ZIEL_ZEILEN.iter().all(|z| einmal(innen, z)) && wirkt_wb(art, pfad, proben)) {
         befunde.push(format!("gate.hook_wirkt_nicht: {}", art.hook));
     }
     befunde
@@ -454,7 +569,7 @@ fn einmal(zeilen: &[&[u8]], zeile: &[u8]) -> bool {
 
 /// Step 6 (b) and (c): the gate at the place the shell takes from its own path, a regular file and no link, answers the two
 /// probes of the format `wb`.
-fn wirkt_wb(art: &Huelle, pfad: &Path) -> bool {
+fn wirkt_wb(art: &Huelle, pfad: &Path, proben: &mut Vec<Probe>) -> bool {
     let Some(ordner) = pfad.parent() else {
         return false;
     };
@@ -471,11 +586,25 @@ fn wirkt_wb(art: &Huelle, pfad: &Path) -> bool {
     let mut schreiben = Map::new();
     schreiben.insert(art.pfadfeld.to_owned(), Value::from(ausserhalb(&cwd)));
     schreiben.insert("content".to_owned(), Value::from("x"));
-    matches!(probe(&gate, &WB_ARGUMENTE, &zeile("read", lesen)), Some((0, aus)) if aus == ERLAUBT)
-        && matches!(
-            probe(&gate, &WB_ARGUMENTE, &zeile("write", schreiben)),
-            Some((1, aus)) if eine_zeile_mit(&aus, ABGELEHNT)
-        )
+    let lesen_gut = |rc: i32, aus: &[u8]| rc == 0 && aus == ERLAUBT;
+    let schreiben_gut = |rc: i32, aus: &[u8]| rc == 1 && eine_zeile_mit(aus, ABGELEHNT);
+    probe_gemessen(
+        art.hook,
+        "lesen",
+        &gate,
+        &WB_ARGUMENTE,
+        &zeile("read", lesen),
+        lesen_gut,
+        proben,
+    ) && probe_gemessen(
+        art.hook,
+        "schreiben",
+        &gate,
+        &WB_ARGUMENTE,
+        &zeile("write", schreiben),
+        schreiben_gut,
+        proben,
+    )
 }
 
 #[cfg(test)]
@@ -580,7 +709,16 @@ mod tests {
 
     /// The lines of a shell at a place without a gate: the probe of step 6 always fails there.
     fn befunde(art: &Huelle, text: &str) -> Vec<String> {
-        huelle_pruefen(art, Path::new("/gibt/es/nicht/wb-gate.js"), text.as_bytes())
+        let mut proben = Vec::new();
+        let zeilen = huelle_pruefen(
+            art,
+            Path::new("/gibt/es/nicht/wb-gate.js"),
+            text.as_bytes(),
+            &mut proben,
+        );
+        // without a gate no probe starts
+        assert_eq!(proben, Vec::new());
+        zeilen
     }
 
     #[test]
@@ -766,7 +904,13 @@ mod tests {
 
     #[test]
     fn das_ergebnis_nennt_den_hook_oder_die_befunde() {
-        let voll = ergebnis(&[], "tool_call");
+        let probe = Probe {
+            name: "tool_call/lesen".to_owned(),
+            ergebnis: "frist",
+            rc: None,
+            ms: 3001,
+        };
+        let voll = ergebnis(&[], std::slice::from_ref(&probe), "tool_call");
         assert_eq!(
             (
                 voll.rc,
@@ -776,7 +920,7 @@ mod tests {
             ),
             (0, "vollstaendig: tool_call\n", "", 0)
         );
-        let befund = ergebnis(&["a".to_owned(), "b".to_owned()], "tool_call");
+        let befund = ergebnis(&["a".to_owned(), "b".to_owned()], &[], "tool_call");
         assert_eq!(
             (
                 befund.rc,
@@ -785,6 +929,23 @@ mod tests {
                 befund.rc_verloren
             ),
             (1, "a\nb\n", "", 1)
+        );
+        // red with probes: one line per probe on stderr, in their order; green keeps stderr empty (above)
+        let zweite = Probe {
+            name: "tool_call/schreiben".to_owned(),
+            ergebnis: "antwort",
+            rc: Some(2),
+            ms: 7,
+        };
+        let mit = ergebnis(&["a".to_owned()], &[probe, zweite], "tool_call");
+        assert_eq!(
+            (mit.rc, mit.stdout.as_str(), mit.stderr.as_str()),
+            (
+                1,
+                "a\n",
+                "wb-gate: probe tool_call/lesen: frist rc=- 3001 ms\n\
+                 wb-gate: probe tool_call/schreiben: antwort rc=2 7 ms\n"
+            )
         );
         let f = fehlt("gate.datei");
         assert_eq!(
@@ -807,7 +968,9 @@ mod tests {
     /// A shell whose folder has no two parts above it has no gate: the probe fails without a start.
     #[test]
     fn eine_huelle_an_der_wurzel_hat_kein_gate() {
-        assert!(!wirkt_wb(&PI, Path::new("/wb-gate.js")));
-        assert!(!wirkt_wb(&PI, Path::new("wb-gate.js")));
+        let mut proben = Vec::new();
+        assert!(!wirkt_wb(&PI, Path::new("/wb-gate.js"), &mut proben));
+        assert!(!wirkt_wb(&PI, Path::new("wb-gate.js"), &mut proben));
+        assert_eq!(proben, Vec::new());
     }
 }

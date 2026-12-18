@@ -205,16 +205,27 @@ fn daten() -> Vec<i32> {
     }
 }
 
+/// Descriptor 8 of the channel of the mark and, in the test build only, descriptor 9 of the list of the tool cell
+/// (`einschluss::profil_zelle::ZELLE_FD`), which the test build reserves like the data files and gives free with them.
+#[cfg(target_os = "linux")]
+fn marke_zelle() -> Vec<i32> {
+    if cfg!(feature = "pruefbau") {
+        vec![8, 9]
+    } else {
+        vec![8]
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn fall_fremde() {
     // the shell handed down descriptor 4 (a file under /proc: not the listing of the descriptors) and closed 3 and 5 to 9
     let platz = Platz::reservieren();
     assert!(platz.da());
     // the place holds 5 (the lifeline) and 8 (the channel of the mark) itself: they are its own, not inherited
-    assert_eq!(platz.eigene(), [vec![5], daten(), vec![8]].concat());
+    assert_eq!(platz.eigene(), [vec![5], daten(), marke_zelle()].concat());
     assert_eq!(
         fremde_deskriptoren(),
-        Some([vec![4, 5], daten(), vec![8]].concat())
+        Some([vec![4, 5], daten(), marke_zelle()].concat())
     );
 }
 
@@ -271,12 +282,7 @@ fn fall_leine() {
     assert!(platz.leine_da(), "descriptor 5 reserved");
     assert_eq!(
         platz.eigene(),
-        [
-            vec![einschluss::LEINE_FD],
-            daten(),
-            vec![einschluss::MARKE_FD]
-        ]
-        .concat()
+        [vec![einschluss::LEINE_FD], daten(), marke_zelle()].concat()
     );
     // the test build holds the places of the data files until it lays them
     for n in daten() {
@@ -286,6 +292,10 @@ fn fall_leine() {
     for n in daten() {
         assert!(!offen(n), "{n} free");
     }
+    assert!(
+        !offen(einschluss::profil_zelle::ZELLE_FD),
+        "the place of the list free"
+    );
     assert_eq!(
         platz.eigene(),
         vec![einschluss::LEINE_FD, einschluss::MARKE_FD]
@@ -335,7 +345,7 @@ fn fall_leine_vier() {
     let platz = Platz::reservieren();
     assert!(platz.leine_da());
     assert!(offen(4));
-    assert_eq!(platz.eigene(), [vec![5], daten(), vec![8]].concat());
+    assert_eq!(platz.eigene(), [vec![5], daten(), marke_zelle()].concat());
 }
 
 #[cfg(target_os = "linux")]
@@ -344,7 +354,7 @@ fn fall_leine_belegt() {
     let mut platz = Platz::reservieren();
     assert!(platz.da());
     assert!(!platz.leine_da());
-    assert_eq!(platz.eigene(), [daten(), vec![8]].concat());
+    assert_eq!(platz.eigene(), [daten(), marke_zelle()].concat());
     assert!(matches!(platz.leine_legen(), Err(Fehler::EinschlussFehlt)));
     assert!(!offen(4), "the filler on 4 is closed again");
 }
@@ -505,4 +515,24 @@ fn fall_keine_fremden() {
 fn the_foreign_children_are_ended_and_the_known_ones_stay() {
     crate::testhilfe::helfer_gut(KIND_ENDE, "fremde", "3>&-");
     crate::testhilfe::helfer_gut(KIND_ENDE, "keine-fremden", "3>&-");
+}
+
+/// The descriptor of the list of the tool cell (`MARKE_FD + 1`) is none of the descriptors of the description, the report,
+/// the lifeline, the data files or the channel of the mark.
+#[test]
+fn the_descriptor_of_the_cell_list_differs_from_every_other_descriptor_of_the_start() {
+    let zelle = einschluss::profil_zelle::ZELLE_FD;
+    assert_eq!(zelle, einschluss::MARKE_FD + 1);
+    let daten = einschluss::DATEN_FD
+        ..einschluss::DATEN_FD + i32::try_from(einschluss::DATEN_JE_BESCHREIBUNG).expect("few");
+    for (name, fd) in [
+        ("description", BESCHREIBUNG_FD),
+        ("report", crate::meldung::MELDUNG_FD),
+        ("lifeline", einschluss::LEINE_FD),
+        ("mark", einschluss::MARKE_FD),
+    ] {
+        assert_ne!(zelle, fd, "{name}");
+        assert!(!daten.contains(&fd), "{name} among the data files");
+    }
+    assert!(!daten.contains(&zelle), "the list among the data files");
 }

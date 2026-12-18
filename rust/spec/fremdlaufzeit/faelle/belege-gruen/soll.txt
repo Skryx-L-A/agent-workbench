@@ -1,0 +1,2 @@
+exit 0
+fremdlaufzeit: belege gruen (2 Zeilen)

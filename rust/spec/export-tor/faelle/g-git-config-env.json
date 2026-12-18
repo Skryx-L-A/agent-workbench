@@ -40,6 +40,54 @@
   {
    "name": "b07",
    "befehl": "GIT_CONFIG_COUNT=0 git push --no-verify"
+  },
+  {
+   "name": "b08",
+   "befehl": "GIT_COMMON_DIR=/tmp/beispiel git commit -m x"
+  },
+  {
+   "name": "b09",
+   "befehl": "GIT_DIR=/tmp/beispiel/.git git commit -m x"
+  },
+  {
+   "name": "b10",
+   "befehl": "GIT_WORK_TREE=/tmp/beispiel git commit -m x"
+  },
+  {
+   "name": "b11",
+   "befehl": "export GIT_COMMON_DIR=/tmp/beispiel; git commit -m x"
+  },
+  {
+   "name": "b12",
+   "befehl": "git --git-dir=/tmp/beispiel/.git commit -m x"
+  },
+  {
+   "name": "b13",
+   "befehl": "git --work-tree /tmp/beispiel commit -m x"
+  },
+  {
+   "name": "b14",
+   "befehl": "GIT_EXEC_PATH=/tmp/beispiel git push origin main"
+  },
+  {
+   "name": "b15",
+   "befehl": "git --exec-path=/tmp/beispiel push origin main"
+  },
+  {
+   "name": "b16",
+   "befehl": "GIT_DIR+=/tmp/beispiel/.git git commit -m y"
+  },
+  {
+   "name": "b17",
+   "befehl": "env \"GIT_DIR\"=/tmp/beispiel/.git git commit -m y"
+  },
+  {
+   "name": "b18",
+   "befehl": "read -r GIT_DIR <<< /tmp/beispiel/.git; export GIT_DIR; git commit -m y"
+  },
+  {
+   "name": "b19",
+   "befehl": "Set-Item env:GIT_DIR x"
   }
  ]
 }

@@ -524,10 +524,17 @@ impl Probe {
 
     /// Asks for the state and waits for the answer (a barrier: everything sent to this viewer before is read).
     pub fn zustand(&mut self) -> Value {
+        self.zustand_mit_frist(Duration::from_secs(10))
+    }
+
+    /// Like [`Probe::zustand`], with the wait for the answer as an argument: for a step of the service that does work before
+    /// it reads the next event (such as the marking of many bytes at the end of a session in a debug build). The wait is a time
+    /// of the test, no limit of the service.
+    pub fn zustand_mit_frist(&mut self, frist: Duration) -> Value {
         let vorher = self.zustaende.len();
         self.zustand_fragen();
         assert!(
-            self.warte(Duration::from_secs(10), |p| p.zustaende.len() > vorher),
+            self.warte(frist, |p| p.zustaende.len() > vorher),
             "no answer to Zustand (end of the connection: {:?}, errors: {:?})",
             self.ende_grund,
             self.fehler

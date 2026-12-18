@@ -6,6 +6,9 @@
 //! `einschluss-attrappe weiter <socket> <address>` is the stand-in relay from a Unix socket to a TCP address.
 //! `einschluss-attrappe cloud <socket> <placeholder> <mark>` is the stand-in relay of the cloud exit: it swaps the
 //! placeholder of the token for the mark and answers how many it found.
+//! `einschluss-attrappe pty-python`, `pty-script`, `pty-tmux` and `pty-posix` make a terminal in one way each and count
+//! the terminals before and while it lives (`src/attrappe/terminal.rs`): exit code 0 made, 77 the program of the way
+//! is missing, 78 failed and no terminal is left, 79 unclear. `pty-halten` makes a terminal and holds it.
 //! Exit code 2: wrong call or unknown probe; 1: the stand-in search process could not start.
 
 use std::io;

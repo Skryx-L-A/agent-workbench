@@ -1,12 +1,16 @@
-# Vertrag `kosten-auswertung`: Auswertung der Kosten, Budgets und Export (Entwurf, Fassung 1)
+# Vertrag `kosten-auswertung`: Auswertung der Kosten, Budgets und Export (Fassung 1, gebaut)
 
 Stand 04.12.2026. Anforderung A86: Auswertung, Budgets je Projekt oder Kunde mit Warnung und Export für die Projektabrechnung, als
 Option „Kostenauswertung und Budgets“ mit Vorgabe „aus“. Dazu A85 (die Kostenzeilen, die dieser Vertrag liest), A12 und A104 (kein
 Personenbezug außer als Pseudonym, kein Name in einer Ausgabe). Grundlage im Plan: Issue 8 des Teams; A86 kommt hinter den Pilot
 (Entscheid des Betreibers, 01.12.2026, Fragerunde). Das Mitschreiben der Kosten (A85) bleibt im Pilot.
 
-Der Vertrag legt Aufruf, Ausgabe, Codes und Rechnung fest, bevor Code entsteht. Es gibt noch keinen Code; gebaut wird nichts in diesem
-Schritt. Die sichtbaren Fälle stehen in `faelle/`; verdeckte Fälle und der Mutationslauf folgen mit dem Bau. Alle Fälle sind heute rot.
+Der Vertrag legt Aufruf, Ausgabe, Codes und Rechnung fest. Der Befehl `werkbank-kosten` ist gebaut (Crate `kosten`, Abschnitt 14) und
+steht in den Paketlisten für Ubuntu und Windows; die Option bleibt in der Vorgabe „aus“, der Befehl endet dann mit Exit 2 vor jedem
+Lesen. Die sichtbaren Fälle stehen in `faelle/`; das Mutanten-Tor für den Kern ist eingetragen (`rust/mutants/README.md`). Verdeckte
+Fälle gibt es noch nicht. Der Mutationslauf misst der Zug, nicht dieser Vertrag. alt: „Der Vertrag legt Aufruf, Ausgabe, Codes und
+Rechnung fest, bevor Code entsteht. Es gibt noch keinen Code; gebaut wird nichts in diesem Schritt. Die sichtbaren Fälle stehen in
+`faelle/`; verdeckte Fälle und der Mutationslauf folgen mit dem Bau. Alle Fälle sind heute rot.“
 
 Kennzeichen: „(V)“ heißt in diesem Vertrag festgelegt. „(H)“ heißt hergeleitet. „(N)“ heißt: Form der Kostenzeile aus dem Nachtrag
 A85 zu Vertrag 8, Abschnitt 8a (Abschnitt 3.2). Ändert sich der Nachtrag, gilt er, und dieser Vertrag wird angepasst. Alle Kennungen
@@ -22,8 +26,9 @@ Exportdatei für die Projektabrechnung.
 - **Warnen, nie abbrechen (V).** Ein überschrittenes Budget ist eine Warnung in der Ausgabe. Der Befehl hält keinen Aufruf und keinen
   Lauf an; Exit bleibt 0. A86 verlangt eine Warnung, keine Sperre.
 - **Nicht in diesem Vertrag:** das Mitschreiben der Kosten (A85, Vertrag 8 und Vertrag 7, Abschnitt 6); die Preise (Schlüssel
-  `kosten.preise`); eine Warnung im laufenden Betrieb in der Ansicht (OPEN 2); eine Auswertung je Person (OPEN 3); Modellwahl nach
-  Preis (A87).
+  `kosten.preise`); eine Auswertung je Person (OPEN 3); Modellwahl nach Preis (A87). Die Warnung im laufenden Betrieb legt Abschnitt 15
+  fest (Fassung 2, Entwurf). alt: „…; eine Warnung im laufenden Betrieb in der Ansicht (OPEN 2); eine Auswertung je Person (OPEN 3);
+  Modellwahl nach Preis (A87).“
 - **Geld nie als Gleitkomma (V).** Jeder Betrag ist eine Ganzzahl in 10^-`einheit` der Währung. Der Bau rechnet mit vorzeichenlosen
   128-Bit-Ganzzahlen. In Ausgabe und Export steht jeder Betrag als Text aus Ziffern (`"11"`). Grund: Summen über viele Monate können
   2^53 übersteigen, und ein JSON-Leser mit Double verlöre dann Stellen. Ein Dezimaltext entsteht nur im Export (Abschnitt 8) und nur
@@ -389,11 +394,13 @@ Entscheide des Orchestrators vom 04.12.2026 zu den Punkten 1 bis 3 und 5 bis 7 s
    (Entscheid des Orchestrators, 04.12.2026). alt: „Festgelegt ist der Kalendermonat (Abschnitt 7). Empfehlung: so lassen; braucht die
    Firma Quartal oder Laufzeit eines Projekts, ein Feld `zeitraum` (`monat`, `quartal`, `gesamt`) in `kosten.budgets`. Empfänger:
    Orchestrator, dann der Katalog in `regelebenen`.“
-2. **Warnung im laufenden Betrieb: offen für nach dem Pilot.** Nicht in diesem Bau; der Befehl ist offline (Entscheid des
-   Orchestrators, 04.12.2026). Offen bleibt die Anzeige im Dienst. Empfehlung: Der Dienst ruft denselben reinen Kern nach jeder
-   Kostenzeile und zeigt die Warnung den Admins in der Ansicht, einmal je Budget und Monat, ohne Abbruch. alt: „A86 verlangt die
-   Warnung; dieser Vertrag liefert sie offline. Empfehlung: nach dem Bau ruft der Dienst denselben reinen Kern […]. Empfänger:
-   Orchestrator.“
+2. **Warnung im laufenden Betrieb: geschlossen durch Abschnitt 15 (Fassung 2, Entwurf vom 16.12.2026).** Der Dienst führt eine
+   Kostenwache, die jede neue Kostenzeile seiner Kette durch denselben reinen Kern gibt, und schickt die Warnungen nur an Admins, je
+   Budget und Monat ein Eintrag, ohne Abbruch eines Laufs. Offen bleiben die Punkte 8 bis 10. alt: „**Warnung im laufenden Betrieb:
+   offen für nach dem Pilot.** Nicht in diesem Bau; der Befehl ist offline (Entscheid des Orchestrators, 04.12.2026). Offen bleibt die
+   Anzeige im Dienst. Empfehlung: Der Dienst ruft denselben reinen Kern nach jeder Kostenzeile und zeigt die Warnung den Admins in der
+   Ansicht, einmal je Budget und Monat, ohne Abbruch. alt: „A86 verlangt die Warnung; dieser Vertrag liefert sie offline. Empfehlung:
+   nach dem Bau ruft der Dienst denselben reinen Kern […]. Empfänger: Orchestrator.““
 3. **Auswertung je Person: wird nicht gebaut** (Entscheid des Orchestrators, 04.12.2026). Bleibt offen mit Empfänger Betreiber.
    Empfehlung: nicht bauen. A86 verlangt sie nicht, und eine Kostenliste je Person ist eine Leistungsauswertung, die eine Mitbestimmung
    braucht. Falls doch: nur je Gruppe mit mindestens fünf Personen. alt: „Empfänger: Orchestrator, Entscheid des Betreibers.“
@@ -410,6 +417,29 @@ Entscheide des Orchestrators vom 04.12.2026 zu den Punkten 1 bis 3 und 5 bis 7 s
    OPEN 50) und stehen hier in `ohne_preis`; das gilt als bekannte Grenze (Entscheid des Orchestrators, 04.12.2026). Eine Abrechnung der
    Cloud-Route braucht dafür eine Quelle; bis dahin ist jede Summe mit Cloud-Aufrufen unvollständig und zeigt das. alt: „Empfänger:
    Orchestrator.“
+8. **Budget über mehrere Personen: entschieden** (Entscheid des Orchestrators, 16.12.2026). Fassung 2 warnt je Kette; die Summe der
+   Firma kommt später über einen Sammler am Server, der denselben Kern ruft. Der Kern nimmt darum keine einzelne Person an: Jede Zeile
+   nennt ihre Kette, und die Folge prüft er je Kette (Abschnitt 15.1). alt: „**Budget über mehrere Personen (neu, 16.12.2026).** Die
+   Kette liegt je Person […] Empfänger: Orchestrator, dann Betreiber.“ Der Text davor bleibt als Begründung: Die Kette liegt je Person (`/var/lib/werkbank/<nutzer>/protokoll/`, unter
+   Windows `protokoll\<SID>\`, Vertrag `paket`), und ein Dienst liest nur die Kette seiner Person. Die Kostenwache (Abschnitt 15) und
+   der Befehl summieren darum ein Budget nur über eine Kette. Arbeiten zwei Personen am selben Projekt, überschreitet die Summe der
+   Firma die Grenze, bevor eine der beiden Ketten es tut. Empfehlung: Fassung 2 so bauen und die Grenze in der Ansicht „je Kette“
+   nennen; eine Summe über alle Personen braucht eine Sammelstelle der Firma (Gateway nach Vertrag 7 oder ein Leser am Firmenserver),
+   die denselben Kern ruft. Empfänger: Orchestrator, dann Betreiber.
+9. **Wer die Warnung sieht: entschieden** (Entscheid des Orchestrators, 16.12.2026). Je Budget und Monat entsteht genau eine Zeile
+   `kosten.budget_ueberschritten` in der eigenen Quelle `kosten` der Kette; Form und Registerzeile stehen in Vertrag 5, Abschnitt 6.13.
+   Die reine Auswahl der fälligen Zeilen ist Teil des Kerns (Abschnitt 15.4); den Schreiber baut der Anschluss im Dienst. alt: „**Wer
+   die Warnung sieht (neu, 16.12.2026).** […] Empfänger: Orchestrator und Inhaber von Vertrag 5.“ Der Text davor bleibt als
+   Begründung: Ein Admin ist nur ein Betrachter des lokalen Wegs mit Pseudonym in `stand.admins`
+   (Vertrag `dienst`, DI-L11 Punkt 4), also eine Person an ihrem eigenen Dienst. Ist die Person mit den Kosten kein Admin, erreicht die
+   Meldung aus Abschnitt 15 niemanden. Empfehlung: zusätzlich je Budget und Monat genau eine Zeile `kosten.budget_ueberschritten` in
+   einer eigenen Quelle der Kette, mit den Feldern der Warnung aus Abschnitt 15.5; die Firma liest die Protokolle schon (Vertrag
+   `paket`, Protokollordner). Das braucht eine Zeile im Register von Vertrag 5 (Crate `formate`) und ist darum nicht in diesem Entwurf.
+   Neustartfest wäre die Zeile über die Kette selbst: Die Wache schreibt sie nur, wenn ihre Quelle für Budget und Monat noch keine hat.
+   Empfänger: Orchestrator und Inhaber von Vertrag 5.
+10. **Takt und Startkosten der Wache messen (neu, 16.12.2026).** Der Takt von 5 s (Abschnitt 15.2) und die volle Prüfung der Kette
+    beim Start sind hergeleitet, nicht gemessen. Empfehlung: Im Lauf nach dem Bau die Zeit der Prüfung über eine Kette mit 10^5 Zeilen
+    und den Abstand zwischen Kostenzeile und Meldung messen. Empfänger: Bau.
 
 ## 14. Bau (Fassung 1, 04.12.2026)
 
@@ -433,3 +463,232 @@ Export gehen über die Schnittstelle `Umgebung`. `kosten::datei::DateiUmgebung` 
 - **Export schreiben.** Die neue Datei heißt `<datei>.neu`. Gibt es sie schon, schreibt der Befehl nichts (`ka.export_schreiben`).
   Das Verknüpfen ohne Ersetzen ist `hard_link`; danach wird `<datei>.neu` entfernt.
 - **stdout nicht schreibbar:** Exit 74.
+
+## 15. Budget im Betrieb (Fassung 2, Entwurf vom 16.12.2026)
+
+Stand: Der Kern im Crate `kosten` ist gebaut, der Anschluss in Dienst und Ansicht noch nicht (Abschnitt 15.11). alt: „Stand:
+Entwurf, nicht gebaut“. Auftrag des Orchestrators, 16.12.2026; schließt OPEN 2. Ziel aus A86: Ist die Option „Kostenauswertung
+und Budgets“ an und übersteigt die laufende Summe eines Monats ein Budget, erfahren die Admins es im Betrieb. Das geschieht einmal je
+Budget und Monat und ohne Abbruch eines Laufs; A86 verlangt eine Warnung, keine Sperre. Es rechnet derselbe reine Kern wie beim Befehl;
+eine zweite Rechnung gibt es nicht. Abschnitte 1 bis 14 gelten für den Befehl unverändert.
+
+### 15.1 Ein Kern, zwei Rufer (V)
+
+- **Laufende Summe als eigener Typ.** Der Bau zieht die laufende Summe aus `rechnung::budgets` in den reinen Typ
+  `kern::budget::Budgetlauf`. Er hält je Budget und Monat die Summe und ob die Warnung schon entstand. Sein Schritt nimmt einen `Satz`
+  mit seinem Betrag und gibt die Warnungen dieser Zeile zurück. `auswertung` (Abschnitt 7) und die Kostenwache (Abschnitt 15.2) rufen
+  ihn beide. Die Fälle aus Abschnitt 12 bleiben unverändert; bleiben sie grün, rechnet der Befehl nach dem Umbau gleich.
+- **Dieselbe Lesung.** Beide Wege lesen jede Zeile mit `zeile::lesen` (Abschnitt 3.3). Auswahl, Form und Fehler einer Zeile sind darum
+  gleich, auch die Vorsilben `ps_`, `ft_` und `eh_` (Abschnitt 10).
+- **Der Kern der Wache** ist der reine Typ `kern::betrieb::Wachkern`. Er nimmt die Einstellung, das Fenster der Monate (15.4), die Zeilen
+  der Kette in ihrer Folge und gemeldete Lesefehler. Er gibt den Inhalt der Meldung aus 15.5 zurück. Er liest keine Datei und keine
+  Uhr. Der Mutationslauf des Crates `kosten` (Abschnitt 11) gilt auch für ihn.
+- **Einheit im Betrieb ist 9.** Der Befehl kennt alle Zeilen vorher und rechnet in `E` (Abschnitt 4). Die Wache kennt spätere Zeilen
+  nicht. Sie rechnet darum fest in Einheit 9, der größten erlaubten Einheit, und hebt Beträge und Grenzen mit 10^(9-e) an. Malnehmen ist
+  exakt, und der Vergleich mit der Grenze fällt in jeder gemeinsamen Einheit gleich aus. Die Warnung entsteht darum an derselben Zeile
+  wie beim Befehl; nur `summe` und `grenze` stehen in Einheit 9. Grund: Eine Einheit, die mit späteren Zeilen wächst, änderte schon
+  gezeigte Zahlen.
+- **Mehrere Ketten (OPEN 8).** Der Kern nimmt keine einzelne Person an. Jede Zeile kommt mit der Kennung ihrer Kette; der Dienst gibt
+  die leere Kennung, ein Sammler am Server eine eigene je Kette. Die Kennung steht in keiner Ausgabe, sie trägt darum keinen
+  Personenbezug in die Meldung. Ein Sammler wählt Kennungen ohne Personenbezug (etwa eine laufende Nummer).
+
+### 15.2 Wer ruft wann (V)
+
+- **Prozess.** Die Wache läuft im Kern-Dienst `wb-dienst` (Crate `dienst`), nur im Lauf (Schlüssel `lauf` der Startdatei) und nur mit
+  `lauf.protokoll`. Grund: Der Dienst ist der einzige dauernde Prozess der Person, der die Einstellung (seine geladenen Ebenen), den
+  Ordner der Kette und das Urteil über Admins zugleich hat. Ein Prozess des Modellwegs gehört zu einer Sitzung. Er sieht nur sein
+  Projekt, ein Kundenbudget umfasst aber mehrere Sitzungen, und er läuft im Einschluss. Der Modellweg ändert sich nicht und kennt kein
+  Budget.
+- **Faden.** Der Dienst startet nach dem Laden der Firmenvorgabe einen Faden `kostenwache`, wenn `kosten.auswertung` `true` ist und
+  `kosten.budgets` mindestens einen Eintrag hat. Sonst gibt es keinen Faden und keine Meldung.
+- **Start.** Der Faden prüft die ganze Quelle `gateway` wie der Befehl (`formate::kette::pruefe_quelle`, Abschnitt 14 „Kette lesen“) und
+  gibt die Zeilen der Monate im Fenster in der Folge der Kette an den Kern.
+- **Takt.** Danach liest er alle 5 s (`TAKT_MS` = 5000) nur die Bytes, die seit dem letzten Lesen an die Monatsdatei des laufenden
+  Monats angehängt wurden. Er nimmt nur ganze Zeilen mit LF. Jede neue Zeile muss in `vorher` den sha256 der Zeile davor tragen, wie in
+  Abschnitt 14; die Kette läuft über die Monatsdateien hinweg (Vertrag 5). Jede neue Zeile geht genau einmal und in der Folge der Kette an
+  den Kern. Das ist „nach jeder Kostenzeile“: spätestens einen Takt, nachdem die Zeile in der Datei steht (hergeleitet; OPEN 10).
+- **Monatswechsel.** Wechselt der Monat nach der Uhr des Dienstes, verschiebt der Faden das Fenster und prüft die Quelle noch einmal
+  ganz. Dann folgt er der neuen Monatsdatei, sobald es sie gibt.
+- **Zur Schleife.** Der Faden schickt der Schleife des Dienstes über den Wecksocket eine neue Meldung (eine Variante von
+  `weck::Botschaft`), nur wenn sich ihr Inhalt ohne `t` geändert hat. Die Schleife rechnet nichts; sie verteilt nur (15.6).
+
+### 15.3 Einstellung und Budgets (V)
+
+- Der Dienst nimmt die Einstellung aus den Ebenen, die er beim Start geladen hat (Vertrag `dienst`, DI-E2): den Lader
+  `regelebenen::auswertung::kosten(&stand)` und dieselbe Umsetzung wie `kosten::anschluss` (Abschnitt 14). Er liest dafür keine zweite
+  Datei.
+- Der Kern prüft die Einstellung wie der Befehl (`Einstellung::gueltig`). Ist sie ungültig, steht in der Meldung die Störung `ka.vorgabe`
+  mit `grund` `kosten.einstellung_ungueltig`. Budgets ohne `kosten.preise` ergeben die Störung `ka.budget_ohne_preise`. In beiden Fällen
+  gibt es keine Warnung.
+- **Reihenfolge im Kern (Bau, 16.12.2026).** Fehler des Laders, Grenzen der Einstellung, Option aus oder kein Budget, Preise. Anders als
+  beim Befehl (Abschnitt 9, Schritte 3 und 4) liegt „aus“ vor den Preisen. Grund: Bei Option aus gibt es im Betrieb keine Meldung, auch
+  keine Störung; der Befehl meldet eine kaputte Vorgabe dagegen auch bei „aus“.
+- **Änderungen.** Die vier Schlüssel sind `nur_firma` und gehen über den Schreibhelfer in die Firmenvorgabe. Sie wirken nach dem
+  Neuladen, und Neuladen heißt im Pilot Neustart des Dienstes (DI-E2). Die Wache baut dann ihren Zustand neu auf (15.4). Eine Änderung
+  während des Laufs übernimmt sie nicht.
+
+### 15.4 Zustand „schon gewarnt“ (V)
+
+- **Ort und Form.** Der Zustand liegt im Speicher des Fadens: je Budget und Monat die laufende Summe in Einheit 9 und die Warnung,
+  falls sie entstanden ist. Es gibt keine eigene Datei. Dazu schreibt die Wache je Budget und Monat eine Zeile
+  `kosten.budget_ueberschritten` in die Quelle `kosten` (OPEN 9, Vertrag 5, Abschnitt 6.13). alt: „Es gibt keine eigene Datei und
+  keine Zeile in der Kette (OPEN 9).“
+- **Fällige Zeilen.** `Wachkern::faellige_zeilen(vorhanden)` gibt für jede Warnung des Fensters die Zeile, wenn `vorhanden` (die
+  gelesenen Zeilen der Quelle `kosten`) für dasselbe Budget und denselben Monat noch keine Zeile dieser Art hat. Sie trägt alle Felder
+  von Vertrag 5, Abschnitt 6.13, außer `fassung`, `vorher` und `zeit`; diese setzt der Schreiber. Nach einem Neustart findet die Wache
+  ihre Zeile und schreibt keine zweite.
+- **Neustartfest durch Nachrechnen.** Beim Start liest die Wache die Monate des Fensters wieder aus der Kette. Weil der Kern rein ist und
+  die Kette die Folge der Kosten festhält, entsteht jede Warnung an derselben Zeile mit derselben `summe`, `datei`, `zeile` und `zeit`.
+  Ein Neustart verliert darum keine Warnung und erzeugt keine zweite. Grund: Eine eigene Zustandsdatei könnte von der Kette abweichen;
+  die Kette ist die einzige Quelle.
+- **Einmal je Budget und Monat.** Der Schlüssel eines Eintrags ist das Paar aus Budget und Monat. Weitere Zeilen über der Grenze im
+  selben Monat ändern den Eintrag nicht (Abschnitt 7).
+- **Keine Uhr im Kern.** Den Monat einer Zeile nimmt der Kern aus ihrer `zeit`. Das Fenster gibt der Dienst als Daten: `von` ist der
+  Vormonat, `bis` der laufende Monat nach seiner Uhr in UTC. Eine Zeile außerhalb des Fensters zählt nicht. Verschiebt sich das Fenster,
+  entfernt der Kern die Monate vor `von` mit ihren Warnungen. Grund für den Vormonat: Eine Warnung vom Monatsende bleibt nach dem Wechsel
+  sichtbar, und ein Neustart zeigt dieselben zwei Monate.
+- **Keine Zeile doppelt.** Der Kern nimmt eine Zeile nur, wenn ihr Ort (`datei`, `zeile`) in der Folge der Kette nach dem Ort der
+  zuletzt genommenen Zeile liegt; sonst übergeht er sie. Grund: Ein erneutes Lesen nach einem Lesefehler darf nicht doppelt zählen.
+  Der Ort gilt je Kette (15.1); dieselbe Stelle einer anderen Kette zählt.
+
+### 15.5 Meldung (V)
+
+Nachricht `Budgetwarnungen`, Rahmen `Nachricht` wie `Schutzstand`:
+
+```
+{"art":"Budgetwarnungen","bis":"2026-12","stoerung":null,"t":1765000000000,"von":"2026-11","warnungen":[{"code":"ka.budget_ueberschritten","datei":"gateway-2026-12.jsonl","einheit":9,"grenze":"10","kunde":null,"monat":"2026-12","projekt":"p-eins","summe":"11","waehrung":"EUR","zeile":4,"zeit":"2026-12-01T00:00:04.000Z"}]}
+```
+
+- **`warnungen`** hat die Form aus Abschnitt 7 und dazu `einheit` (immer 9) und `waehrung` (aus `kosten.preise`). Sie stehen in der Folge
+  der Kette. Höchstens 256 Budgets mal zwei Monate ergeben höchstens 512 Einträge.
+- **`stoerung`** ist `null` oder ein Objekt mit `code` und den Feldern seiner Zeile in Abschnitt 9 ohne `ok`: `ka.vorgabe` (`grund`),
+  `ka.budget_ohne_preise`, `ka.protokoll_fehlt`, `ka.kette_bruch` (`bruch`), `ka.zeile_form` (`datei`, `feld`, `zeile`),
+  `ka.waehrung_gemischt` (`datei`, `zeile`). Dazu kommt `ka.wache_beendet`, wenn der Faden endet (15.7).
+- **`t`** ist die Uhr des Dienstes beim Senden (DI7); der Kern kennt sie nicht.
+- **Personenbezug (Abschnitt 10).** Die Meldung trägt keine Sitzung, keine Route, kein Pseudonym, keinen Namen, kein Konto und keinen
+  Pfad. `datei` ist der Name der Monatsdatei ohne Ordner. Projekt und Kunde sind Kennungen aus der Einstellung.
+
+### 15.6 Wo die Admins sie sehen (V)
+
+- **Nur Admins.** Die Meldung bekommt nur ein Betrachter, den der Dienst als Admin beurteilt (`Ebenen::ist_admin` mit dem Pseudonym des
+  lokalen Wegs; Vertrag `dienst`, DI-L11 Punkt 4). Ein Betrachter über `dienst.sock` (Brücke, Browser) und ein Nichtadmin bekommen sie nie.
+- **Zeitpunkt.** Ein Admin bekommt die aktuelle Meldung, sobald er als Admin feststeht: beim Verbinden nach `Fristen` und vor `Startwahl`,
+  oder später mit der Antwort der Stelle, die das Pseudonym bringt. Bei jeder Änderung bekommt jeder Admin die neue Meldung. Ohne Faden
+  gibt es keine Meldung.
+- **Ansicht.** Die Seite „Aufsicht und Meldungen“ (`admin.aufsicht`) zeigt einen Block „Budgets“: je Warnung Projekt oder Kunde, Monat,
+  Summe und Grenze als Dezimaltext (`rechnung::dezimal`, Abschnitt 8) mit Währung und die Zeit. Eine Störung steht dort als eigene Zeile
+  mit ihrem Code. Ein Eintrag, der mit einer Änderung kommt, kündigt die Ansicht einmal als Hinweis an. Ein Eintrag aus der ersten
+  Meldung einer Verbindung steht nur in der Liste. So kündigt ein Neustart oder ein neues Verbinden nichts doppelt an.
+- **Bestehende Fälle.** Kein Fall des Dienstes hat einen Admin (Vertrag `dienst`, „Admin ohne Fall“). Darum ändert sich keine Erwartung
+  unter `rust/crates/dienst/tests/erwartet/` (hergeleitet).
+
+### 15.7 Fehler: fail open für den Lauf, sichtbar für die Admins (V)
+
+- **Kein Abbruch.** Die Wache hält keinen Start, keinen Lauf und keinen Aufruf an. Jeder ihrer Fehler ändert nur `stoerung`.
+- **Bleibende Störung.** `ka.kette_bruch`, `ka.zeile_form` und `ka.waehrung_gemischt` beenden das Zählen an dieser Zeile. Warnungen
+  davor bleiben sichtbar, und die Störung bleibt bis zum Neustart. Grund: Nach einem Bruch tragen die Summen nicht mehr, und ein stiller
+  Neubeginn verdeckte eine Warnung. Nach einem Neustart trifft das Nachrechnen dieselbe Zeile und zeigt dieselbe Störung.
+- **Vorübergehende Störung.** Fehlt der Ordner, ist er unlesbar oder scheitert das Lesen einer Datei, steht `ka.protokoll_fehlt` in der
+  Meldung. Der Faden versucht es im nächsten Takt wieder. Gelingt das Lesen, ist `stoerung` wieder `null`; die Warnungen bleiben.
+- **Ende des Fadens.** Endet der Faden (auch durch eine Panik), bemerkt die Schleife das am geschlossenen Kanal. Sie schickt die letzte
+  Meldung mit `stoerung` `{"code": "ka.wache_beendet"}` an jeden Admin. Der Dienst läuft weiter.
+- **Keine stille Lücke.** Kein Fehler lässt eine schon gezeigte Warnung verschwinden. Nur der Wechsel des Fensters entfernt Monate.
+- **Kettenzeile nicht schreibbar.** Scheitert das Schreiben einer fälligen Zeile `kosten.budget_ueberschritten`, versucht die Wache es im
+  nächsten Takt wieder; die Zeile bleibt fällig, weil die Quelle sie nicht hat. Kein Lauf hält an, und die Meldung an die Admins bleibt
+  davon unberührt.
+
+### 15.8 Fälle (Soll, entstehen mit dem Bau)
+
+Dateien `faelle/betrieb-*.json`, Läufer `tests/betrieb.rs`. Felder: `einstellung` wie Abschnitt 12; `schritte`, eine Liste aus
+`{"fenster": {"von": …, "bis": …}}`, `{"zeilen": […]}` (Form wie Abschnitt 12) und `{"lesefehler": true}`; `erwartet_je_schritt`, je
+Schritt die Meldung ohne `t` und `art`. Ein Fall ohne Meldung erwartet `null`. Nachtrag Bau (16.12.2026): Dazu kommen `fenster` (das
+Fenster beim Start), `{"lesefehler": false}` (das Lesen gelingt wieder), `{"bruch": {"datei", "grund", "zeile"}}` (ein Bruch der Kette)
+und in einer Zeile das wahlfreie Feld `kette` (Kennung der Kette, ohne Feld die leere). Die Fälle sind gebaut: 14 Dateien mit 31
+Schritten. Der Test `nachrechnen_gibt_dieselbe_meldung` gibt jedem Fall, der nur aus Zeilen besteht, alle Zeilen auf einmal und
+erwartet die Meldung des letzten Schritts.
+
+| Datei | Soll | Rolle |
+|---|---|---|
+| `betrieb-warnung-einmal` | Budget 10; Zeilen 6, dann 5 und 3 in zwei Schritten: erst keine Warnung, dann eine an der zweiten Zeile mit `summe` 11, dann unverändert | Fall |
+| `betrieb-genau-grenze` | Summe genau 10: keine Warnung | Gegenprobe |
+| `betrieb-neustart` | dieselben Zeilen in einem Schritt an einen neuen Kern ergeben dieselbe Meldung wie schrittweise | Fall |
+| `betrieb-doppelt-gelesen` | dieselbe Zeile zweimal gegeben zählt einmal; dieselbe Stelle einer zweiten Kette zählt | Fall und Gegenprobe |
+| `betrieb-monatswechsel` | Fenster rückt vor: der älteste Monat fällt weg, die Summe des neuen Monats beginnt bei 0, der Vormonat bleibt | Fall |
+| `betrieb-fenster` | eine Zeile vor `von` zählt nicht | Gegenprobe |
+| `betrieb-einheit` | Zeile mit `einheit` 6 und Grenze mit `einheit` 2 erscheinen in Einheit 9 | Fall |
+| `betrieb-kunde` | Kundenbudget über zwei Projekte; ein Projekt ohne Kunden zählt nicht | Fall und Gegenprobe |
+| `betrieb-bruch` | Bruch nach einer Warnung: Warnung bleibt, `stoerung` `ka.kette_bruch`, spätere Zeilen zählen nicht | Fall |
+| `betrieb-zeile-form` | `projekt` mit Vorsilbe `ps_`: `stoerung` `ka.zeile_form`, `feld` `projekt` | Fall |
+| `betrieb-waehrung` | eine Zeile in `USD` bei `kosten.preise` in `EUR`: `ka.waehrung_gemischt` | Fall |
+| `betrieb-lesefehler` | Lesefehler, dann gelingt das Lesen: `stoerung` kommt und geht, Warnungen bleiben | Fall |
+| `betrieb-ohne-preise` | Budgets ohne `kosten.preise`: `ka.budget_ohne_preise`, keine Warnung | Fall |
+| `betrieb-aus` | Option aus: keine Meldung (`null`) | Gegenprobe |
+
+- **Gleichlauf (Test ohne eigene Datei).** Jeder Fall aus Abschnitt 12 mit Exit 0 und mindestens einem Budget läuft auch durch den
+  Wachkern, mit dem Fenster `von` bis `bis` des Aufrufs. Die Warnungen müssen in Budget, Monat, `datei`, `zeile` und `zeit` gleich sein,
+  `summe` und `grenze` gleich nach Malnehmen mit 10^(9-E). Das belegt „keine zweite Rechnung“.
+- **Im Dienst (Einheitstests im Crate `dienst`).** Ein Admin bekommt die Meldung, ein Nichtadmin und ein Betrachter über `dienst.sock` nie;
+  eine Änderung geht an jeden Admin; ohne Option oder ohne Budget gibt es keinen Faden; ein beendeter Faden ergibt `ka.wache_beendet`.
+
+### 15.9 Pflichtmutanten der Fassung 2 (V)
+
+| Mutant | Fall, der ihn tötet |
+|---|---|
+| Warnung an jeder Zeile über der Grenze statt einmal | `betrieb-warnung-einmal` |
+| `>` wird `>=` im Vergleich mit der Grenze | `betrieb-genau-grenze` |
+| Zustand beim Nachrechnen anders als schrittweise | `betrieb-neustart` |
+| doppelt gegebene Zeile zählt zweimal | `betrieb-doppelt-gelesen` |
+| Summe nicht je Monat neu, oder alter Monat bleibt nach dem Wechsel | `betrieb-monatswechsel` |
+| Zeile vor dem Fenster zählt | `betrieb-fenster` |
+| keine Angleichung auf Einheit 9 | `betrieb-einheit` |
+| Fehler einer Zeile übersprungen, das Zählen läuft weiter | `betrieb-bruch`, `betrieb-zeile-form` |
+| eine Störung löscht Warnungen | `betrieb-bruch`, `betrieb-lesefehler` |
+| Befehl und Wache rechnen verschieden | Gleichlauf |
+| Meldung an einen Nichtadmin | Einheitstest im Crate `dienst` |
+| Ort nicht je Kette geprüft (eine Person angenommen) | `betrieb-doppelt-gelesen`, Schritt 4 |
+| Lesefehler bleibt nach gelungenem Lesen stehen | `betrieb-lesefehler` |
+| Option aus ergibt eine Meldung | `betrieb-aus` |
+| fällige Kettenzeile trotz vorhandener Zeile, oder keine bei anderem Monat oder Budget | Einheitstest `faellige_zeilen_nur_ohne_vorhandene_zeile` |
+| Wache liest eine halbe Zeile oder übersieht ein falsches `vorher` | Einheitstests in `src/betrieb.rs` |
+
+Nachtrag Bau (16.12.2026): Die Tabelle gilt für den Mutationslauf des Crates `kosten` (Tor in `rust/gates.sh`, Liste
+`MUTANTS_PFLICHT`). Ob die Fälle jeden Mutanten töten, misst erst der Lauf; er ist nicht gelaufen (Abschnitt 15.11).
+
+### 15.10 Dateien des Baus
+
+Im Crate `kosten` (Phase 2 des Auftrags, ohne Pfad des großen Zugs außer diesem Vertrag): `src/kern.rs`, `src/kern/rechnung.rs`, neu
+`src/kern/budget.rs` und `src/kern/betrieb.rs`, `src/anschluss.rs` (Umsetzung aus einem Stand öffentlich), `src/datei.rs` und neu
+`src/betrieb.rs` (Lesen der Kette mit Versatz und Prüfung von `vorher`, nicht rein), `src/lib.rs`, neu `tests/betrieb.rs`,
+`tests/faelle.rs` (Gleichlauf), neu `faelle/betrieb-*.json` und dieser Vertrag.
+
+Außerhalb des Crates, erst nach Freigabe: `rust/crates/dienst/Cargo.toml` (Abhängigkeit `kosten`, kein neues Paket), `rust/Cargo.lock`
+(Zugpfad), neu die Datei `kostenwache.rs` unter `src/` des Crates `dienst`, `rust/crates/dienst/src/weck.rs`, `rust/crates/dienst/src/dienst.rs`,
+`rust/crates/dienst/src/lib.rs`, `rust/spec/dienst/VERTRAG.md` (Nachtrag „Budgetwarnungen“), `rust/crates/ansicht/src/kern.rs`,
+`rust/crates/ansicht/src/ziel.rs`, `rust/crates/ansicht/src/fenster.rs` (Zugpfad; Seite `admin.aufsicht`),
+`rust/crates/ansicht/src/woerter.rs` (Zugpfad). Der Modellweg, das Gateway, `formate` und `regelebenen` ändern sich nicht.
+
+Nachtrag 16.12.2026 (Entscheid des Orchestrators zu OPEN 9): Für die Kettenzeile ändern sich auch `rust/crates/formate/src/kette.rs`
+(Quelle `kosten`), `rust/crates/formate/src/kette/pruefen.rs` (Registerzeile), `rust/crates/formate/src/kette/tests.rs` und
+`rust/spec/protokollzeile/README.md` (Abschnitt 6.13); sie sind mit dem Kern gebaut. Der Schreiber der Zeile kommt in den Anschluss des
+Dienstes, dazu die neue Datei `kostenwache.rs` unter `src/` des Crates `dienst`. alt: „Der Modellweg, das Gateway, `formate` und `regelebenen` ändern sich
+nicht.“ Es gilt nun: Der Modellweg, das Gateway und `regelebenen` ändern sich nicht.
+
+### 15.11 Bau des Kerns (Fassung 2, 16.12.2026)
+
+Gebaut im Crate `kosten`, ohne Dienst und Ansicht (Freigabe des Orchestrators, 16.12.2026).
+
+- **`kern::budget::Budgetlauf`** hält die laufende Summe je Budget und Monat; `rechnung::budgets` ruft ihn jetzt, statt selbst zu
+  summieren. `Warnung::json` ist die Form aus Abschnitt 7.
+- **`kern::betrieb::Wachkern`** ist der reine Kern der Wache: `neu(einstellung, von, bis)`, `fenster`, `zeile(kette, datei, zeile,
+  wert)`, `bruch`, `gelesen(ok)`, `meldung()` und `faellige_zeilen(vorhanden)`. Die Konstanten sind `EINHEIT_BETRIEB` (9),
+  `ZEILENART` und `WACHE_BEENDET`.
+- **`betrieb::Wache`** liest die Kette über das Dateisystem: `pruefen` (ganze Prüfung über `datei::pruefen_und_lesen`, dieselbe wie
+  beim Befehl), `takt` (nur angehängte ganze Zeilen, `vorher` geprüft; ein Bruch dabei hat den Grund `geaendert_nach_pruefung`),
+  `fenster` (verschiebt und prüft neu) und `meldung`. `TAKT_MS` ist 5000. `datei::nachlesen` gibt dafür über `nachlesen_bis` die
+  Stelle zurück, an der es aufhörte (`datei::Ende`).
+- **`anschluss::aus_stand(stand)`** gibt die Einstellung aus einem schon geladenen Stand, für den Dienst.
+- **Tests.** `tests/betrieb.rs` (alle Fälle, Nachrechnen), `tests/faelle.rs` (Gleichlauf `gleichlauf_befehl_und_wache` über die 11
+  Fälle des Befehls mit Exit 0, ganzer Kette und Budget; die Prüfung des Ordners lässt `betrieb-*` dem anderen Läufer),
+  Einheitstests in `src/kern/betrieb.rs` und `src/betrieb.rs`.
+- **Nicht gelaufen.** Kein `cargo build`, kein Test, kein Mutationslauf (Grenze des Orchestrators: kein Lauf vor seinem Wort). Der
+  Code ist geschrieben und gelesen, nicht übersetzt.

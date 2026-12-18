@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_aufbau: Repo des Agenten nicht einrichtbar\nlauf.git_aufbau grund=geteilt\nlauf.git_hinweis: core.sharedRepository gibt einer Gruppe Schreibrechte",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
+}

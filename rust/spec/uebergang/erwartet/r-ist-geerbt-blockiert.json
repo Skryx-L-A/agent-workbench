@@ -1,0 +1,74 @@
+{
+ "befunde": [
+  {
+   "art": "niedriger-als-heute",
+   "rel": "projekte/garten/protokolle"
+  }
+ ],
+ "blockiert": true,
+ "exit": 5,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "intern",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/beet.md",
+    "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+   },
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "ist-stand",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/protokolle/p1.md",
+    "sha256": "67ac13fd96a9ea4e0011a4ce806c4784a038e7c23fd9d0032d5ace912e318943"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "88ffb2503a1703aacb490d948fa97ef7f5730ed03b25d55d4c11198bcf842dfe"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": "intern",
+   "klasse": "intern",
+   "kunden": [],
+   "rel": "projekte/garten"
+  },
+  {
+   "herkunft": "ist-stand",
+   "ist": "vertraulich",
+   "klasse": "vertraulich",
+   "kunden": [],
+   "rel": "projekte/garten/protokolle"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "bce680829d56078fc51addb14490655562df8db2f725b32ca4866da90df2e0b6",
+  "ordner": {
+   "projekte": {
+    "herkunft": "zuordnung",
+    "klasse": "intern",
+    "kunden": []
+   },
+   "projekte/garten/protokolle": {
+    "herkunft": "ist-stand",
+    "klasse": "vertraulich",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "88ffb2503a1703aacb490d948fa97ef7f5730ed03b25d55d4c11198bcf842dfe",
+ "stand_sha256": "aeab413d87aa1e4a9873780683eb30252c3c38c331faa291c00cb932e1985179"
+}

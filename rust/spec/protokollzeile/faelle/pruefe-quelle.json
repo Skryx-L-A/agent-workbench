@@ -562,7 +562,111 @@
       ],
       "erwartet": {
         "exit": 1,
-        "stdout": "{\"bruch\":{\"datei\":\"brain.anker.jsonl\",\"grund\":\"anker_ohne_datei\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+        "stdout": "{\"bruch\":{\"datei\":\"brain.anker.jsonl\",\"grund\":\"anker_ohne_datei\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":4}\n"
+      }
+    },
+    {
+      "fall": "Pflege: Oktober nach Frist geloescht, Zeile kette.gekuerzt im Dezember: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":4,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"fed03ad5f824cbcf016c0d143743366e2a35761a3807bd1adb39e86f29d4e8a2\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+        },
+        {
+          "name": "brain-2026-12.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":5,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"zeit\":\"2026-12-01T00:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":6,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"ce789003c0c5429725c2f6e6a561e05fc000487da4ff59eb6f9b8f23f4b686ab\",\"zeit\":\"2026-12-01T00:00:01.000Z\"}\n{\"aktionsname\":\"kette.gekuerzt\",\"anzahl\":1,\"bis_monat\":\"2026-10\",\"ergebnis\":\"geloescht\",\"fassung\":2,\"frist_tage\":30,\"vorher\":\"4db31f7b71252862cf950d693523722aa3e61afe51cdef556002fb1336a1aa7d\",\"zeit\":\"2026-12-01T00:00:02.000Z\"}\n"
+        },
+        {
+          "name": "brain.anker.jsonl",
+          "inhalt": "{\"abschnitt\":\"brain-2026-10.jsonl\",\"bis\":1792540800,\"fassung\":2,\"letzte\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"monat\":\"2026-10\",\"von\":1792454400,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n{\"abschnitt\":\"brain-2026-11.jsonl\",\"bis\":1794744001,\"fassung\":2,\"letzte\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"monat\":\"2026-11\",\"von\":1794744000,\"vorher_erste\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe-quelle",
+        "@@",
+        "brain"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"71bab50cfdd1f2a39875ae999c25970eb2b748cb421528d2ad78817269c7617f\",\"ok\":true,\"zeilen\":5}\n"
+      }
+    },
+    {
+      "fall": "Pflege: die Zeile kette.gekuerzt reicht nur bis September",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":4,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"fed03ad5f824cbcf016c0d143743366e2a35761a3807bd1adb39e86f29d4e8a2\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+        },
+        {
+          "name": "brain-2026-12.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":5,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"zeit\":\"2026-12-01T00:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":6,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"ce789003c0c5429725c2f6e6a561e05fc000487da4ff59eb6f9b8f23f4b686ab\",\"zeit\":\"2026-12-01T00:00:01.000Z\"}\n{\"aktionsname\":\"kette.gekuerzt\",\"anzahl\":1,\"bis_monat\":\"2026-09\",\"ergebnis\":\"geloescht\",\"fassung\":2,\"frist_tage\":30,\"vorher\":\"4db31f7b71252862cf950d693523722aa3e61afe51cdef556002fb1336a1aa7d\",\"zeit\":\"2026-12-01T00:00:02.000Z\"}\n"
+        },
+        {
+          "name": "brain.anker.jsonl",
+          "inhalt": "{\"abschnitt\":\"brain-2026-10.jsonl\",\"bis\":1792540800,\"fassung\":2,\"letzte\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"monat\":\"2026-10\",\"von\":1792454400,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n{\"abschnitt\":\"brain-2026-11.jsonl\",\"bis\":1794744001,\"fassung\":2,\"letzte\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"monat\":\"2026-11\",\"von\":1794744000,\"vorher_erste\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe-quelle",
+        "@@",
+        "brain"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain.anker.jsonl\",\"grund\":\"anker_ohne_datei\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":5}\n"
+      }
+    },
+    {
+      "fall": "Pflege: der Anker des geloeschten Monats ohne letzte",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":4,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"fed03ad5f824cbcf016c0d143743366e2a35761a3807bd1adb39e86f29d4e8a2\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+        },
+        {
+          "name": "brain-2026-12.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":5,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"zeit\":\"2026-12-01T00:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":6,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"ce789003c0c5429725c2f6e6a561e05fc000487da4ff59eb6f9b8f23f4b686ab\",\"zeit\":\"2026-12-01T00:00:01.000Z\"}\n{\"aktionsname\":\"kette.gekuerzt\",\"anzahl\":1,\"bis_monat\":\"2026-10\",\"ergebnis\":\"geloescht\",\"fassung\":2,\"frist_tage\":30,\"vorher\":\"4db31f7b71252862cf950d693523722aa3e61afe51cdef556002fb1336a1aa7d\",\"zeit\":\"2026-12-01T00:00:02.000Z\"}\n"
+        },
+        {
+          "name": "brain.anker.jsonl",
+          "inhalt": "{\"abschnitt\":\"brain-2026-10.jsonl\",\"bis\":1792540800,\"fassung\":2,\"letzte\":null,\"monat\":\"2026-10\",\"von\":1792454400,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n{\"abschnitt\":\"brain-2026-11.jsonl\",\"bis\":1794744001,\"fassung\":2,\"letzte\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"monat\":\"2026-11\",\"von\":1794744000,\"vorher_erste\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe-quelle",
+        "@@",
+        "brain"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain.anker.jsonl\",\"grund\":\"anker_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Pflege: Zeile kette.gekuerzt ausserhalb ihrer Form",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":4,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"fed03ad5f824cbcf016c0d143743366e2a35761a3807bd1adb39e86f29d4e8a2\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+        },
+        {
+          "name": "brain-2026-12.jsonl",
+          "inhalt": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":5,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"zeit\":\"2026-12-01T00:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":6,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"ce789003c0c5429725c2f6e6a561e05fc000487da4ff59eb6f9b8f23f4b686ab\",\"zeit\":\"2026-12-01T00:00:01.000Z\"}\n{\"aktionsname\":\"kette.gekuerzt\",\"anzahl\":1,\"bis_monat\":\"2026-10\",\"ergebnis\":\"geloescht\",\"fassung\":2,\"frist_tage\":0,\"vorher\":\"4db31f7b71252862cf950d693523722aa3e61afe51cdef556002fb1336a1aa7d\",\"zeit\":\"2026-12-01T00:00:02.000Z\"}\n"
+        },
+        {
+          "name": "brain.anker.jsonl",
+          "inhalt": "{\"abschnitt\":\"brain-2026-10.jsonl\",\"bis\":1792540800,\"fassung\":2,\"letzte\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\",\"monat\":\"2026-10\",\"von\":1792454400,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n{\"abschnitt\":\"brain-2026-11.jsonl\",\"bis\":1794744001,\"fassung\":2,\"letzte\":\"a6fcceba312a3c74968eda3561fd593ad85f83ea108f44cdf2e552647b58b3b1\",\"monat\":\"2026-11\",\"von\":1794744000,\"vorher_erste\":\"683d3f8267d1de79e10479439a802ef3254c2dfb5df08d4b9c6c42da5c0e04a7\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe-quelle",
+        "@@",
+        "brain"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-12.jsonl\",\"grund\":\"form_falsch\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":4}\n"
       }
     },
     {

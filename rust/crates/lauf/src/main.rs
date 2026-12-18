@@ -19,15 +19,25 @@ fn main() -> std::process::ExitCode {
     #[cfg(any(unix, windows))]
     let code = {
         let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+        // `holen --buendel <path>`: no start, it fetches the work of an agent (`lauf::git_holen::holen`)
+        let geholt = lauf::git_holen::holen_aufruf(&args).map(lauf::git_holen::holen);
+        if let Some(Ok(text)) = &geholt {
+            let _ = std::io::stderr().write_all(text.as_bytes());
+            return std::process::ExitCode::SUCCESS;
+        }
+        let geholt = geholt.and_then(Result::err);
         #[cfg(unix)]
-        let fehler = lauf::ablauf::lauf(&args, &lauf::ablauf::Umgebung::eigene());
+        let fehler =
+            geholt.unwrap_or_else(|| lauf::ablauf::lauf(&args, &lauf::ablauf::Umgebung::eigene()));
         // Windows: the exit code of the starter, which ends with the code of the agent, is the code of the program, all 32
         // bits of it (`std::process::exit`); nothing is open any more at this point
         #[cfg(windows)]
-        let fehler = match lauf::sys::windows::lauf(&args, std::env::vars_os().map(|(n, _)| n)) {
-            lauf::ablauf_win::uebergabe::Ende::Fehler(f) => f,
-            lauf::ablauf_win::uebergabe::Ende::Agent(code) => std::process::exit(code),
-        };
+        let fehler = geholt.unwrap_or_else(|| {
+            match lauf::sys::windows::lauf(&args, std::env::vars_os().map(|(n, _)| n)) {
+                lauf::ablauf_win::uebergabe::Ende::Fehler(f) => f,
+                lauf::ablauf_win::uebergabe::Ende::Agent(code) => std::process::exit(code),
+            }
+        });
         // a closed standard error must not change the exit code
         let _ = std::io::stderr().write_all(fehler.zeile().as_bytes());
         std::process::ExitCode::from(fehler.exitcode())

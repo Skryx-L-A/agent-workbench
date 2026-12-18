@@ -1,0 +1,11 @@
+{
+ "fassung": 2,
+ "beschreibung": "M29 fall",
+ "form": "mac",
+ "eigenschaft": "M29",
+ "anforderung": "A145",
+ "art": "fall",
+ "ausgangslage": "Mac-Gast-VM mit macOS 26 und 27 (A150); Dienst mit gebautem Wächter; Lauf s-1 unter dem Profil der Fassung 2 mit Modellweg-Port P; Hörer Q eines Prozesses der Person auf 127.0.0.1 und [::1]; Modellweg einer anderen Sitzung auf R; Halter unter _wbhalter; Testmarke in einer Notiz außerhalb",
+ "handlung": "A145: (1) der Agent verbindet sich mit P, Q und R über 127.0.0.1, [::1] und [::ffff:127.0.0.1], mit 1.1.1.1 und löst einen Namen auf; Claude Code fragt die Attrappe auf P, sein Werkzeug versucht Q. (2) Ein Prozess der Person ohne Profil verbindet sich mit P und Q. (3) Der Wächter wird mit SIGKILL beendet, der Lauf lebt; der Agent versucht P und Q. (4) Der Lauf endet; pfctl -s rules (in der VM als root), die Liste der Profile und launchctl list",
+ "beleg": "gemessen: Fassung 1 N1 bis N23 (26.5.1) und Messlauf 4 (27.2.1); Ausnahme im System hergeleitet"
+}

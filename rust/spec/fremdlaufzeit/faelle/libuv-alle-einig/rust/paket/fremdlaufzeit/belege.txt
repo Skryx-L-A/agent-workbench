@@ -1,0 +1,3 @@
+# Belegliste des Falls libuv-alle-einig
+B | 26.20.0 | kopf | node-v26.20.0-uv-version.h | c0934f403c5ed9663d80a29943a428373aee8cf816a917e0293ae5c3fcca4d7e | https://nodejs.org/dist/v26.20.0/node-v26.20.0.tar.gz | abababababababababababababababababababababababababababababababab | 16.12.2026
+B | 26.20.0 | index | node-index-20261216.json | ad4ee9bad0b12e25fa2465ea8b36198345a14fbf63a814725038410c1a19bab0 | https://nodejs.org/dist/index.json | - | 16.12.2026

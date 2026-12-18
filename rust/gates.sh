@@ -1024,7 +1024,14 @@ gate_notices() {
 # mutate it (decision of the orchestrator on E5, 03.12.2026).
 # gate is in the list because the hook program wb-gate decides about every tool call of an agent before it runs (contract
 # rust/spec/gate, E7; decision of the orchestrator, 04.12.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate anker exporttor"
+# rahmen is in the list because it holds the frame codec of the service socket (moved out of dienst); a run of
+# `cargo mutants -p dienst` no longer mutates it (decision of the orchestrator, 16.12.2026).
+# kosten is in the list because its core sums the cost lines, decides the budget warning and maps the code to the exit, and the
+# export for project billing writes from it (contract rust/spec/kosten-auswertung, section 11: 0 MISSED in the core and in the
+# mapping of code to exit; decision of the orchestrator, 15.12.2026). Its Windows branches in src/anschluss.rs and src/datei.rs
+# fall under the Windows run, not under this rule. The first run may name mutants for a list kosten.liste in rust/mutants;
+# none is listed yet, and the file does not exist.
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst rahmen peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate anker exporttor kosten sicherung"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""
@@ -3674,9 +3681,12 @@ vertraege_lauf() {
   mkdir -p "$VT_TMP/kopie/rust" || return 64
   cp -R "$spec" "$VT_TMP/kopie/rust/spec" || return 64
   [ -d "$root/spec" ] && { cp -R "$root/spec" "$VT_TMP/kopie/spec" || return 64; }
-  # Files outside rust/spec that a builder reads, each by name; a missing one is red (cp fails), never skipped. The minimum
+  # Inputs outside rust/spec that a builder reads, each copied as it stands (a file, or a folder with all it holds); a missing
+  # one is red (cp fails), never skipped. paket/ubuntu-26.04-x64/node-mindest.txt: the minimum
   # versions of Node: bau-faelle.py of paket writes the file into its cases nodemindest-*, and the values stand only in the
   # product file (contract paket, "Mindestfassung von Node"; Zug 44 on 12.12.2026 was red without it in the copy).
+  # crates/modellweg/src: bau-faelle.mjs of modellweg reads every .rs file in it and holds the code lists against the codes
+  # the sources write, so a copy without the folder cannot be checked.
   local vt_ein
   for vt_ein in paket/ubuntu-26.04-x64/node-mindest.txt crates/modellweg/src; do
     mkdir -p "$VT_TMP/kopie/rust/${vt_ein%/*}" && cp -R "$root/rust/$vt_ein" "$VT_TMP/kopie/rust/$vt_ein" || {

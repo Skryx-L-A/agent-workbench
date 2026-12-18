@@ -8,13 +8,16 @@
 //!   ([`Gate::pi_optionen`]). The recall shell is optional and fail-safe: it is loaded only when its file passes
 //!   [`datei_gut`] and its sha256 is [`PI_RECALL_SHA256`]; otherwise pi starts without it, never not at all.
 //! - `opencode`: a data file at `einschluss::OPENCODE_KONFIG_ZIEL` whose `plugin` names the shell of opencode.
-//! - `claude`: nothing.
+//! - `claude`: managed settings whose one hook runs the gate program before every tool call (`harness::claude_verwaltet`), a
+//!   data file at `einschluss::CLAUDE_VERWALTET_ZIEL`. The gate does not know the format `claude` yet, so the hook stops
+//!   every tool call (fail closed).
 //!
 //! With the report channel of the gate (`--gate-kanal`, contract 1, "Meldekanal des Gate") `copilot` gets the policy
 //! [`copilot_policy_mit_kanal`] instead of that of the installation, written into the folder of the configuration files
 //! of the session; `pi`, `opencode` and `claude` stay as they are.
 //!
-//! A start of `copilot`, `pi` or `opencode` without the gate program or without its file ends before the hand-over with
+//! A start of `copilot`, `pi` or `opencode` without the gate program or without its file, or of `claude` without the gate
+//! program, ends before the hand-over with
 //! `lauf.harness_fehlt` (A165: a missing required function blocks the start visibly with a fixed code).
 //!
 //! `pi` ends a load error of an extension with code 0 under `--list-models` and writes only a line of its own; an
@@ -44,13 +47,13 @@ pub const OPENCODE_HUELLE: &str = "/usr/lib/werkbank/gate/opencode/wb-gate.js";
 /// The sha256 of the shell of `pi` in the installation, in lower-case hex: the one of its line in the positive list of
 /// the package (contract `paket`; a test compares both).
 pub const PI_HUELLE_SHA256: &str =
-    "08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989";
+    "9c71a103dc4febb4c830685d54c51ec9f3030ca0a46f0d20d97c4cf7c08dbacf";
 /// The file name of the preloader of the shell of `pi`: it stands next to the shell ([`Gate::pi_vorlader`]).
 pub use einschluss::VORLADER_NAME;
 /// The sha256 of the preloader of the shell of `pi` in lower-case hex: the one of its line in the positive list of the
 /// package (contract `paket`; a test compares both). The pre-run starts only with a preloader of this sha256.
 pub const PI_VORLADER_SHA256: &str =
-    "adb991758d64086736808c0cb04f497d94bebf776972a78940861b09e447954e";
+    "2787d5ce6b3a0c61256dcd44119c8b8113562ddf02b9c8f5f0f3448b5a06c183";
 /// The recall shell of `pi` in the installation (contract `brain-hooks`, section 4.7). It is no file of the gate: a
 /// start without it goes on without recall.
 pub const PI_RECALL: &str = "/usr/lib/werkbank/brain/pi/wb-recall.js";
@@ -156,8 +159,8 @@ impl Gate {
         argv
     }
 
-    /// The file of the gate that a start of `harness` needs besides the program, `None` for a harness without a gate
-    /// (`claude`).
+    /// The file of the gate that a start of `harness` needs besides the program, `None` for a harness without
+    /// one (`claude` needs the program only).
     #[must_use]
     pub fn datei(&self, harness: &str) -> Option<&Path> {
         match harness {
@@ -308,5 +311,5 @@ pub fn marke_wert_gut(wert: &str) -> bool {
     wert.len() == 32 && wert.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "voll"))]
 mod tests;

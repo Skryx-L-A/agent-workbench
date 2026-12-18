@@ -1,0 +1,57 @@
+{
+ "beschreibung": "Ein niedrigeres Kopffeld zählt nicht und gibt einen Befund.",
+ "einheiten": [
+  {
+   "kopf": {
+    "datenklasse": "PUBLIC"
+   },
+   "rel": "t/a.md",
+   "sha256": "0825d7d8ef29a067897c6104955692bfb564a7302fdf337503ada018c82738bf"
+  },
+  {
+   "kopf": {
+    "datenklasse": "oeffentlich"
+   },
+   "rel": "t/b.md",
+   "sha256": "843fe6ebeefb081a9400e644f8cfa0ffab235bf52d87f1aec61745b7b39c44b6"
+  }
+ ],
+ "form": "rechnen",
+ "ist": null,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "t": {
+    "klasse": "vertraulich"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U3"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

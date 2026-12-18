@@ -22,8 +22,37 @@ pub const GAST_MODELL_SOCKET: &str = "/run/brain/modell.sock";
 /// Where the program of the forwarder stands inside the enclosure (one file; its folder is not mounted).
 pub const GAST_WEITER: &str = "/run/brain/weiter";
 
-/// The harness of the cloud route that this crate knows. Its environment gets the three variables of [`Cloud`].
+/// The first harness of the cloud route that this crate knows. Its environment gets the three variables of [`Cloud`].
 pub const HARNESS_COPILOT: &str = "copilot";
+
+/// The second harness of the cloud route (Claude Code). With a [`Cloud`] its environment gets `HTTPS_PROXY` and the
+/// variables of [`CLAUDE_UMGEBUNG`].
+pub const HARNESS_CLAUDE: &str = "claude";
+
+/// The fixed stand-in for the key of [`HARNESS_CLAUDE`]. Claude Code sends it as `authorization: Bearer`; the model path
+/// outside drops that header and the holder puts the real one in its place (contract 1, "Konfigurationsorte von
+/// claude"). The real key never enters the enclosure.
+pub const CLAUDE_PLATZHALTER: &str = "wb-ohne-schluessel";
+
+/// The fixed variables of [`HARNESS_CLAUDE`] with a [`Cloud`]: the stand-in, no update and no traffic beside the model.
+/// `ANTHROPIC_AUTH_TOKEN` and not `ANTHROPIC_API_KEY`: the second one makes an interactive session ask whether to use it.
+pub const CLAUDE_UMGEBUNG: [(&str, &str); 3] = [
+    ("ANTHROPIC_AUTH_TOKEN", CLAUDE_PLATZHALTER),
+    ("DISABLE_AUTOUPDATER", "1"),
+    ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
+];
+
+/// The MCP file of [`HARNESS_CLAUDE`] below the home: the search tool of the session as the only server. "Lauf starten"
+/// writes it outside and names it in the argv; the enclosure binds it read-only ([`DATEI_ZIELE`]).
+pub const CLAUDE_MCP_ZIEL: &str = ".claude/wb-mcp.json";
+
+/// The settings file of [`HARNESS_CLAUDE`] below the home. Claude Code runs `hooks`, `statusLine` and `apiKeyHelper` from
+/// it. "Lauf starten" writes it as `{}` outside, and the enclosure binds it read-only ([`DATEI_ZIELE`]).
+pub const CLAUDE_EINSTELLUNGEN_ZIEL: &str = ".claude/settings.json";
+
+/// The place of the managed settings of [`HARNESS_CLAUDE`] inside the enclosure: they carry the hook of the gate, and no
+/// setting of the home or the working folder loosens them (contract 1, "Konfigurationsorte von claude").
+pub const CLAUDE_VERWALTET_ZIEL: &str = "/etc/claude-code/managed-settings.json";
 
 /// The port of the forwarder on the own loopback of the enclosure. The harness reaches the outside only through it.
 pub const WEITER_PORT: u16 = 8402;
@@ -213,10 +242,11 @@ pub const COPILOT_PKG_ZIEL: &str = ".copilot/pkg";
 /// starter reads and binds read-only with mode 0644 from a descriptor ([`Daten`], [`DATEN_FD`]). No other place and
 /// no other harness is allowed. What the files hold comes with the policy and the shell of the gate, and for copilot
 /// with its managed settings.
-pub const DATEN_ZIELE: [(&str, &str); 3] = [
+pub const DATEN_ZIELE: [(&str, &str); 4] = [
     (HARNESS_COPILOT, COPILOT_POLICY_ZIEL),
     (HARNESS_COPILOT, COPILOT_VERWALTET_ZIEL),
     (HARNESS_OPENCODE, OPENCODE_KONFIG_ZIEL),
+    (HARNESS_CLAUDE, CLAUDE_VERWALTET_ZIEL),
 ];
 
 /// The most data files one description holds: the most places of [`DATEN_ZIELE`] that one harness has. The profile
@@ -237,6 +267,7 @@ const fn daten_je_harness_hoechstens() -> usize {
             }
             j += 1;
         }
+        // mutants: daten_hoechstens
         if zahl > hoechstens {
             hoechstens = zahl;
         }
@@ -336,7 +367,7 @@ pub fn ketten_zustand(harness: &str) -> impl Iterator<Item = &'static str> + '_ 
 /// nor removed nor renamed). Its third is its settings file ([`PI_EINSTELLUNGEN_ZIEL`]), so neither the agent nor a reload
 /// gives the tool `bash` a prefix or a shell of its own. Its fourth is its file of keys ([`PI_SCHLUESSEL_ZIEL`]), so no
 /// key of the agent runs as a command at the next start.
-pub const DATEI_ZIELE: [(&str, &str); 9] = [
+pub const DATEI_ZIELE: [(&str, &str); 11] = [
     ("pi", ".pi/agent/models.json"),
     ("pi", ".pi/agent/mcp.json"),
     ("pi", PI_EINSTELLUNGEN_ZIEL),
@@ -349,6 +380,8 @@ pub const DATEI_ZIELE: [(&str, &str); 9] = [
         "opencode",
         ".opencode-sitzung/config/opencode/opencode.json",
     ),
+    (HARNESS_CLAUDE, CLAUDE_MCP_ZIEL),
+    (HARNESS_CLAUDE, CLAUDE_EINSTELLUNGEN_ZIEL),
 ];
 
 /// The fixed stand-in for the token of the cloud harness: `gho_` and 36 zeros (contract 1 of the cloud route). The
@@ -421,6 +454,13 @@ pub struct System {
     pub symlinks: Vec<(String, String)>,
     /// Read-only bindings of the system part, as (host path, path in the enclosure).
     pub ro_binds: Vec<(String, String)>,
+    /// The real files of the shells of the tool cell on the host: the target of each of
+    /// [`crate::zelle::ZELLE_SHELLS`] (`canonicalize`; the path itself when it is missing, any other error ends the
+    /// reading of the host), and of `git` in each of
+    /// [`crate::zelle::ZELLE_GIT_ORDNER`] where it exists below `/usr`, once each, sorted; the starter adds the `git` it
+    /// finds through `PATH` (`profil_zelle::pfad_lesen`). The cell lies over each; only the places of
+    /// [`crate::zelle::ZELLE_ZIELE`] and a `git` ([`crate::zelle::ist_git`]) are allowed.
+    pub zelle_shells: Vec<String>,
 }
 
 impl System {
@@ -447,6 +487,8 @@ impl System {
                 .iter()
                 .map(|p| ((*p).to_owned(), (*p).to_owned()))
                 .collect(),
+            // Arch: `sh` is a link to `bash`
+            zelle_shells: vec!["/usr/bin/bash".to_owned()],
         }
     }
 
@@ -531,10 +573,29 @@ mod host_linux {
                 ro_binds.push((quelle.to_owned(), datei.to_owned()));
             }
         }
+        // a path that cannot be resolved for another reason than a missing one ends here (fail closed)
+        let mut zelle_shells: Vec<String> = Vec::new();
+        for s in crate::zelle::ZELLE_SHELLS {
+            let echt = crate::profil_zelle::host_ziel(fs::canonicalize(s))?;
+            zelle_shells.push(echt.unwrap_or_else(|| s.to_owned()));
+        }
+        // `git` of the system folders, only where it exists and its real file lies below `/usr` (bound at the same path):
+        // the cell lies over it too; any other `git` the harness finds comes from the check of `PATH`
+        for o in crate::zelle::ZELLE_GIT_ORDNER {
+            if let Some(e) =
+                crate::profil_zelle::host_ziel(fs::canonicalize(Path::new(o).join("git")))?
+                && Path::new(&e).starts_with("/usr")
+            {
+                zelle_shells.push(e);
+            }
+        }
+        zelle_shells.sort();
+        zelle_shells.dedup();
         Ok(System {
             uid,
             symlinks,
             ro_binds,
+            zelle_shells,
         })
     }
 }
@@ -594,7 +655,7 @@ impl Verteilung {
     }
 }
 
-/// The exit of the cloud harness (the route `copilot`): a loopback forwarder inside the enclosure, the socket of the
+/// The exit of a cloud harness ([`HARNESS_COPILOT`], [`HARNESS_CLAUDE`]): a loopback forwarder inside the enclosure, the socket of the
 /// relay outside, and the bundle of certificates of the session. The crate only binds what it is given; the relay and
 /// the throw-away certificate authority are made by the program "Lauf starten" outside.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -612,15 +673,20 @@ pub struct Cloud {
     pub verteilung: Verteilung,
 }
 
-/// The common git folder of a linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees"). The working folder
-/// is the worktree; its file `.git` names `<ordner>/worktrees/<name>`.
+/// The git part of a session whose working folder is the repository of the agent (contract 1, "Eigener Git-Ordner des
+/// Agenten", point 2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitOrdner {
-    /// The common git folder `<git>` on the host, bound at the same path inside. It lies outside every writable place of
-    /// the enclosure, and no folder above it is writable inside.
-    pub ordner: PathBuf,
-    /// The name of the admin folder of the working folder below `<git>/worktrees`: one plain segment.
-    pub name: String,
+    /// The object folder `<git>/objects` of the person on the host, bound read-only at the same path inside: the
+    /// `objects/info/alternates` of the agent names it. `None` for a full copy, which needs nothing of the person. The git
+    /// folder above it lies outside every writable place of the enclosure.
+    pub objekte: Option<PathBuf>,
+    /// The hook folder of the export gate (the key `ausfuhrtor.hookordner` of the installation): the value of
+    /// `core.hooksPath` in the environment of the harness (contract 1, "Eigener Git-Ordner des Agenten", point 4).
+    pub hookordner: PathBuf,
+    /// The folder of the host for the bundle, bound writable at the same path: only in the short enclosure that "Lauf starten"
+    /// starts for it (contract 1, "Eigener Git-Ordner des Agenten", point 12). `None` for the harness, which never sees it.
+    pub ausgabe: Option<PathBuf>,
 }
 
 /// One configuration file of the harness: a file of the own user, mode 0600, outside every writable mount, bound
@@ -718,7 +784,7 @@ pub struct Beschreibung {
     /// `modell_socket`: bound read-only at [`GAST_WEITER`], it listens on `127.0.0.1:`[`LOKAL_PORT`] inside and passes
     /// the bytes to the model socket. Without it the model socket is bound, but nothing listens on the loopback.
     pub lokal_weiter: Option<PathBuf>,
-    /// The exit of the cloud harness, if the session has one. Only for the harness [`HARNESS_COPILOT`].
+    /// The exit of the cloud harness, if the session has one. Only for [`HARNESS_COPILOT`] and [`HARNESS_CLAUDE`].
     pub cloud: Option<Cloud>,
     /// The extracted package of the cloud harness, bound read-only at [`paket_ziel`]. Only for the harness
     /// [`HARNESS_COPILOT`].
@@ -738,10 +804,48 @@ pub struct Beschreibung {
     /// pre-run of `pi` only; contract 1, addendum "Kanal der Marke"). The profile then sets [`crate::MARKE_VARIABLE`]
     /// and [`crate::VORLADER_VARIABLE`], and the starter checks that the descriptor is a pipe. `None` for every other run.
     pub marke_vorlader: Option<PathBuf>,
-    /// The common git folder when the working folder is a linked worktree whose hooks the enclosure must keep (contract
-    /// 1, "Git-Ordner eines verknüpften Worktrees"): the profile binds it after the working folder with its configuration
-    /// read-only. `None` for every run without it; the field is then missing in the text form.
+    /// The git part when the working folder is the repository of the agent (contract 1, "Eigener Git-Ordner des Agenten"):
+    /// the profile binds the objects of the person read-only after the working folder and sets the variables of git. `None`
+    /// for every run without it; the field is then missing in the text form.
     pub git: Option<GitOrdner>,
     /// The host part of the system layout.
     pub system: System,
+    /// The forbidden places of the tool cell (contract 1, "Werkzeug-Zelle"; decision G9-4 (c)): the package root of every
+    /// harness of the configuration, as paths inside the enclosure. Empty: no cell, the profile is the one without it,
+    /// byte for byte. With the package of copilot its place is forbidden too ([`crate::profil_zelle::orte`]).
+    pub zelle_verboten: Vec<PathBuf>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DATEN_JE_BESCHREIBUNG, DATEN_ZIELE, daten_je_harness_hoechstens, text_gleich};
+
+    /// The byte comparison of the compile-time count: equal texts are equal, texts of the same length that differ in
+    /// one byte (first or last) are not, nor are texts of different length.
+    #[test]
+    fn text_gleich_compares_every_byte() {
+        assert!(text_gleich("", ""));
+        assert!(text_gleich("copilot", "copilot"));
+        assert!(!text_gleich("copilot", "xopilot"), "first byte differs");
+        assert!(!text_gleich("copilot", "copilox"), "last byte differs");
+        assert!(!text_gleich("ab", "ac"));
+        assert!(!text_gleich("claude", "claude2"), "different length");
+        assert!(!text_gleich("", "a"));
+    }
+
+    /// The most data files of one harness, counted at run time without the compile-time helpers: it is the value of
+    /// the constant and of the helper, and it is exactly reached by one harness (no harness has more).
+    #[test]
+    fn the_most_data_files_of_one_harness_are_counted_exactly() {
+        let zahl = |h: &str| DATEN_ZIELE.iter().filter(|(g, _)| *g == h).count();
+        let hoechstens = DATEN_ZIELE.iter().map(|(h, _)| zahl(h)).max().unwrap_or(0);
+        assert_eq!(daten_je_harness_hoechstens(), hoechstens);
+        assert_eq!(DATEN_JE_BESCHREIBUNG, hoechstens);
+        assert!(DATEN_ZIELE.iter().any(|(h, _)| zahl(h) == hoechstens));
+        assert!(hoechstens >= 1);
+        assert!(
+            hoechstens < DATEN_ZIELE.len(),
+            "more than one harness has data files"
+        );
+    }
 }

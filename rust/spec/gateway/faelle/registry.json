@@ -254,6 +254,57 @@
     "gueltig": false,
     "code": "reg.schluessel_unbekannt"
    }
+  },
+  {
+   "name": "attestiert_cloud_true",
+   "beschreibung": "attestiert true bei einem Cloud-Anbieter ist gueltig",
+   "text": "{\n \"fassung\": 1,\n \"waehrung\": \"EUR\",\n \"einheit\": 9,\n \"optionen\": {\n  \"kosten_mitschreiben\": true,\n  \"kostenauswertung\": false,\n  \"modellwahl_nach_preis\": false\n },\n \"anbieter\": [\n  {\n   \"schluessel\": \"anb-cloud-a\",\n   \"art\": \"cloud\",\n   \"protokoll\": \"messages\",\n   \"ziel\": null,\n   \"halter\": \"anb-cloud-a\",\n   \"attestiert\": true\n  },\n  {\n   \"schluessel\": \"anb-lokal\",\n   \"art\": \"lokal\",\n   \"protokoll\": \"chat\",\n   \"ziel\": \"http://127.0.0.1:11434\",\n   \"halter\": null\n  }\n ],\n \"routen\": [\n  {\n   \"route\": \"cloud-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"cloud-beispiel/modell-a\",\n     \"anbieter\": \"anb-cloud-a\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 3000,\n     \"preis_aus\": 15000\n    }\n   ]\n  },\n  {\n   \"route\": \"lokal-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"lokal-beispiel/modell-a\",\n     \"anbieter\": \"anb-lokal\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 0,\n     \"preis_aus\": 0\n    }\n   ]\n  }\n ]\n}\n",
+   "erwartet": {
+    "gueltig": true
+   }
+  },
+  {
+   "name": "attestiert_cloud_false",
+   "beschreibung": "attestiert false bei einem Cloud-Anbieter ist gueltig",
+   "text": "{\n \"fassung\": 1,\n \"waehrung\": \"EUR\",\n \"einheit\": 9,\n \"optionen\": {\n  \"kosten_mitschreiben\": true,\n  \"kostenauswertung\": false,\n  \"modellwahl_nach_preis\": false\n },\n \"anbieter\": [\n  {\n   \"schluessel\": \"anb-cloud-a\",\n   \"art\": \"cloud\",\n   \"protokoll\": \"messages\",\n   \"ziel\": null,\n   \"halter\": \"anb-cloud-a\",\n   \"attestiert\": false\n  },\n  {\n   \"schluessel\": \"anb-lokal\",\n   \"art\": \"lokal\",\n   \"protokoll\": \"chat\",\n   \"ziel\": \"http://127.0.0.1:11434\",\n   \"halter\": null\n  }\n ],\n \"routen\": [\n  {\n   \"route\": \"cloud-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"cloud-beispiel/modell-a\",\n     \"anbieter\": \"anb-cloud-a\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 3000,\n     \"preis_aus\": 15000\n    }\n   ]\n  },\n  {\n   \"route\": \"lokal-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"lokal-beispiel/modell-a\",\n     \"anbieter\": \"anb-lokal\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 0,\n     \"preis_aus\": 0\n    }\n   ]\n  }\n ]\n}\n",
+   "erwartet": {
+    "gueltig": true
+   }
+  },
+  {
+   "name": "attestiert_lokal_false",
+   "beschreibung": "attestiert false bei einem lokalen Anbieter ist gueltig",
+   "text": "{\n \"fassung\": 1,\n \"waehrung\": \"EUR\",\n \"einheit\": 9,\n \"optionen\": {\n  \"kosten_mitschreiben\": true,\n  \"kostenauswertung\": false,\n  \"modellwahl_nach_preis\": false\n },\n \"anbieter\": [\n  {\n   \"schluessel\": \"anb-cloud-a\",\n   \"art\": \"cloud\",\n   \"protokoll\": \"messages\",\n   \"ziel\": null,\n   \"halter\": \"anb-cloud-a\"\n  },\n  {\n   \"schluessel\": \"anb-lokal\",\n   \"art\": \"lokal\",\n   \"protokoll\": \"chat\",\n   \"ziel\": \"http://127.0.0.1:11434\",\n   \"halter\": null,\n   \"attestiert\": false\n  }\n ],\n \"routen\": [\n  {\n   \"route\": \"cloud-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"cloud-beispiel/modell-a\",\n     \"anbieter\": \"anb-cloud-a\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 3000,\n     \"preis_aus\": 15000\n    }\n   ]\n  },\n  {\n   \"route\": \"lokal-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"lokal-beispiel/modell-a\",\n     \"anbieter\": \"anb-lokal\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 0,\n     \"preis_aus\": 0\n    }\n   ]\n  }\n ]\n}\n",
+   "erwartet": {
+    "gueltig": true
+   }
+  },
+  {
+   "name": "attestiert_lokal_true",
+   "beschreibung": "attestiert true bei einem lokalen Anbieter",
+   "text": "{\n \"fassung\": 1,\n \"waehrung\": \"EUR\",\n \"einheit\": 9,\n \"optionen\": {\n  \"kosten_mitschreiben\": true,\n  \"kostenauswertung\": false,\n  \"modellwahl_nach_preis\": false\n },\n \"anbieter\": [\n  {\n   \"schluessel\": \"anb-cloud-a\",\n   \"art\": \"cloud\",\n   \"protokoll\": \"messages\",\n   \"ziel\": null,\n   \"halter\": \"anb-cloud-a\"\n  },\n  {\n   \"schluessel\": \"anb-lokal\",\n   \"art\": \"lokal\",\n   \"protokoll\": \"chat\",\n   \"ziel\": \"http://127.0.0.1:11434\",\n   \"halter\": null,\n   \"attestiert\": true\n  }\n ],\n \"routen\": [\n  {\n   \"route\": \"cloud-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"cloud-beispiel/modell-a\",\n     \"anbieter\": \"anb-cloud-a\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 3000,\n     \"preis_aus\": 15000\n    }\n   ]\n  },\n  {\n   \"route\": \"lokal-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"lokal-beispiel/modell-a\",\n     \"anbieter\": \"anb-lokal\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 0,\n     \"preis_aus\": 0\n    }\n   ]\n  }\n ]\n}\n",
+   "erwartet": {
+    "gueltig": false,
+    "code": "reg.attestiert_lokal"
+   }
+  },
+  {
+   "name": "attestiert_null",
+   "beschreibung": "attestiert null bei einem Cloud-Anbieter",
+   "text": "{\n \"fassung\": 1,\n \"waehrung\": \"EUR\",\n \"einheit\": 9,\n \"optionen\": {\n  \"kosten_mitschreiben\": true,\n  \"kostenauswertung\": false,\n  \"modellwahl_nach_preis\": false\n },\n \"anbieter\": [\n  {\n   \"schluessel\": \"anb-cloud-a\",\n   \"art\": \"cloud\",\n   \"protokoll\": \"messages\",\n   \"ziel\": null,\n   \"halter\": \"anb-cloud-a\",\n   \"attestiert\": null\n  },\n  {\n   \"schluessel\": \"anb-lokal\",\n   \"art\": \"lokal\",\n   \"protokoll\": \"chat\",\n   \"ziel\": \"http://127.0.0.1:11434\",\n   \"halter\": null\n  }\n ],\n \"routen\": [\n  {\n   \"route\": \"cloud-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"cloud-beispiel/modell-a\",\n     \"anbieter\": \"anb-cloud-a\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 3000,\n     \"preis_aus\": 15000\n    }\n   ]\n  },\n  {\n   \"route\": \"lokal-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"lokal-beispiel/modell-a\",\n     \"anbieter\": \"anb-lokal\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 0,\n     \"preis_aus\": 0\n    }\n   ]\n  }\n ]\n}\n",
+   "erwartet": {
+    "gueltig": false,
+    "code": "reg.typ_falsch"
+   }
+  },
+  {
+   "name": "attestiert_text",
+   "beschreibung": "attestiert als Text \"true\" bei einem Cloud-Anbieter",
+   "text": "{\n \"fassung\": 1,\n \"waehrung\": \"EUR\",\n \"einheit\": 9,\n \"optionen\": {\n  \"kosten_mitschreiben\": true,\n  \"kostenauswertung\": false,\n  \"modellwahl_nach_preis\": false\n },\n \"anbieter\": [\n  {\n   \"schluessel\": \"anb-cloud-a\",\n   \"art\": \"cloud\",\n   \"protokoll\": \"messages\",\n   \"ziel\": null,\n   \"halter\": \"anb-cloud-a\",\n   \"attestiert\": \"true\"\n  },\n  {\n   \"schluessel\": \"anb-lokal\",\n   \"art\": \"lokal\",\n   \"protokoll\": \"chat\",\n   \"ziel\": \"http://127.0.0.1:11434\",\n   \"halter\": null\n  }\n ],\n \"routen\": [\n  {\n   \"route\": \"cloud-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"cloud-beispiel/modell-a\",\n     \"anbieter\": \"anb-cloud-a\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 3000,\n     \"preis_aus\": 15000\n    }\n   ]\n  },\n  {\n   \"route\": \"lokal-beispiel\",\n   \"modelle\": [\n    {\n     \"modell\": \"lokal-beispiel/modell-a\",\n     \"anbieter\": \"anb-lokal\",\n     \"stufe\": \"stufe-1\",\n     \"preis_ein\": 0,\n     \"preis_aus\": 0\n    }\n   ]\n  }\n ]\n}\n",
+   "erwartet": {
+    "gueltig": false,
+    "code": "reg.typ_falsch"
+   }
   }
  ]
 }

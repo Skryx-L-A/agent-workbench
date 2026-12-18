@@ -1,0 +1,94 @@
+{
+ "name": "schreiben-werte-erfolgreich",
+ "anforderungen": [
+  "A05",
+  "A27",
+  "A134"
+ ],
+ "beschreibung": "ein Admin verkürzt die Frist der Freigabe, ein anderer ergänzt die Sperrliste; beides verschärft, der Dienst reicht die ganze Datei mit dem neuen Feld werte an den Helfer, und die Nachricht zeigt den Wert der Firma",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  }
+ },
+ "konten": {
+  "konto-admin": 1001,
+  "konto-admin-zwei": 1002,
+  "konto-nutzer": 1003,
+  "konto-nutzer-zwei": 1004
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-admin-zwei": "ps_00000000000000000000000000000b02",
+  "konto-nutzer": "ps_00000000000000000000000000000c01",
+  "konto-nutzer-zwei": "ps_00000000000000000000000000000c02"
+ },
+ "firmenvorgabe": {
+  "art": "datei",
+  "eigentuemer": "werkbank-vorgabe",
+  "modus": "0644",
+  "inhalt": {
+   "admins": [
+    "konto-admin",
+    "konto-admin-zwei"
+   ],
+   "leseklassen": [
+    {
+     "ebene": "gruppe",
+     "wer": "g-eins",
+     "klasse": "intern"
+    },
+    {
+     "ebene": "nutzer",
+     "wer": "konto-nutzer",
+     "klasse": "oeffentlich"
+    }
+   ]
+  }
+ },
+ "ordner": {
+  "art": "ordner",
+  "eigentuemer": "werkbank-vorgabe",
+  "modus": "0755"
+ },
+ "eltern": {
+  "art": "ordner",
+  "eigentuemer": "root",
+  "modus": "0755"
+ },
+ "schritte": [
+  {
+   "schreiben": {
+    "partner": 1001,
+    "wert": 30000,
+    "fehler": [],
+    "schluessel": "aufsicht.freigabefrist_ms"
+   }
+  },
+  {
+   "schreiben": {
+    "partner": 1002,
+    "wert": [
+     "rm -rf /"
+    ],
+    "fehler": [],
+    "schluessel": "gate.sperrliste"
+   }
+  },
+  {
+   "nachricht": {
+    "partner": 1001
+   }
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "kunden/nord/angebot-alt.md",
+    "kunden/nord/angebot-neu.md"
+   ],
+   "gesperrt": 0,
+   "felder": {
+    "kunden/nord/angebot-alt.md": {
+     "klasse": "kundendaten",
+     "kunde": "k-nord",
+     "space": "p-nord",
+     "abgeloest_durch": [
+      {
+       "klasse": "kundendaten",
+       "kunde": "k-nord",
+       "rel": "kunden/nord/angebot-neu.md",
+       "space": "p-nord"
+      }
+     ]
+    },
+    "kunden/nord/angebot-neu.md": {
+     "klasse": "kundendaten",
+     "kunde": "k-nord",
+     "space": "p-nord"
+    }
+   }
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

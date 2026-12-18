@@ -1,0 +1,19 @@
+{
+ "fassung": 2,
+ "beschreibung": "A143 (2b): Prozess der Person außerhalb des Profils mit gelesenem Schein (beide Dateien erlaubt)",
+ "form": "entscheid",
+ "zuordnung": {
+  "treffer": 1,
+  "uniqueid_gleich": true,
+  "kennung": 0,
+  "gegen": 0,
+  "dauer_ms": 3
+ },
+ "koepfe": [
+  [
+   "authorization",
+   "Bearer wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+  ]
+ ],
+ "schein_lauf": "wbs_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8_Pz8"
+}

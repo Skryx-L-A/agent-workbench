@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-index-klein
+B | 26.20.0 | index | node-index-20261216.json | 7417ea4c64e6bbd4a0fc06747e2bd47ce20734b69f9040247429703fbb0aedf2 | https://nodejs.org/dist/index.json | - | 16.12.2026

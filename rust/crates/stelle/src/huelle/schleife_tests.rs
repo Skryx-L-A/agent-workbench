@@ -5,12 +5,21 @@ use std::cell::RefCell;
 use std::io::Cursor;
 use std::sync::Arc;
 
+use formate::kette::pruefe_quelle;
 use serde_json::Value;
 
 use super::*;
 use crate::{PrueferH1, laden};
 
 const LADEN: i64 = 1_795_179_540_000;
+
+/// A working folder of the kind that the check of the start takes on this system (contract 1, OPEN 5: POSIX paths under
+/// Linux and macOS, Windows paths under Windows). The tests here mean any valid folder, not a particular one.
+const ARBEITSORDNER: &str = if cfg!(windows) {
+    "C:\\srv\\beispiel\\projekt"
+} else {
+    "/srv/beispiel/projekt"
+};
 
 fn einstellungen() -> Vec<u8> {
     json!({
@@ -68,7 +77,7 @@ impl Drop for Ordner {
 
 fn start_rahmen() -> Vorgang {
     let s = json!({"fassung": 1, "sitzung": "s-1", "harness": "claude", "modell": "m", "route": "cloud-beispiel",
-                   "kunde": null, "arbeitsordner": "/srv/beispiel/projekt"});
+                   "kunde": null, "arbeitsordner": ARBEITSORDNER});
     rahmen_lesen(
         json!({"vorgang": "sitzung.starten", "eingabe": {"start": {"text": s.to_string()}}})
             .to_string()
@@ -247,4 +256,43 @@ fn die_zeile_einer_abweisung_nennt_kanal_code_und_grund() {
         ),
         "werkbank-stelle: stelle-kern abgewiesen: pk.kennung_nicht_erlaubt pk.eingeschraenkt"
     );
+}
+
+/// Addendum 17.12.2026 (M3, section 13.1): the core decides in place; when the lines of an `mcp.anfragen` with a nonce cannot
+/// be written, the way back gives the old state: the nonce is not used, the state is the same. Once the point writes again,
+/// the same frame holds.
+#[test]
+#[allow(
+    clippy::many_single_char_names,
+    reason = "folder, state, time, point and frame are short names here"
+)]
+fn ein_schreibfehler_laesst_nonce_und_zustand_wie_vorher() {
+    use crate::kern::mensch_tests::{BM, BRUECKE, gestartet, handeln};
+    let o = Ordner::neu("m3");
+    let (z, t) = gestartet(BRUECKE, Some(BM));
+    let mut s = Stelle::neu(z, &o.0).expect("point");
+    let e = handeln(&BM, &|_| {});
+    let nonce = e["nonce"].as_str().expect("nonce").to_owned();
+    let vorgang = || Vorgang::aus_name("mcp.anfragen", e.clone()).expect("op");
+    // a second writer appends behind the back of the point: its next append fails
+    let mut zweite = o.stelle();
+    assert!(zweite.abweisung("pk.eingeschraenkt", t + 1));
+    let vorher = (s.zustand.abbild(), s.zustand.nonces.clone());
+    let a: Value = serde_json::from_slice(&s.ereignis(Aufrufer::BrainMensch, vorgang(), t + 2))
+        .expect("answer");
+    assert_eq!(a["code"], "stelle.protokoll_fehler");
+    assert!(
+        !s.zustand.nonces.contains_key(&nonce),
+        "the nonce is not used"
+    );
+    assert_eq!((s.zustand.abbild(), s.zustand.nonces.clone()), vorher);
+    // the point learns the end of the chain again: the same frame holds
+    s.letzte = pruefe_quelle(&o.0, "stelle", NULL64, None)
+        .expect("check")
+        .letzte
+        .expect("last");
+    let a: Value = serde_json::from_slice(&s.ereignis(Aufrufer::BrainMensch, vorgang(), t + 2))
+        .expect("answer");
+    assert_eq!(a["ergebnis"], "ohne_freigabe", "{a}");
+    assert!(s.zustand.nonces.contains_key(&nonce));
 }

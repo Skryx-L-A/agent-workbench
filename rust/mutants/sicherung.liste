@@ -1,0 +1,4 @@
+# Exclusions of the mutation gate for the crate sicherung (gates.sh, gate mutants, reads every mutants/*.liste).
+# Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
+# The crate is a security crate (MUTANTS_PFLICHT): every mutant must be caught. The list holds no exclusion so far; an entry
+# needs its reason here and must match exactly one mutant (`cargo mutants --list -p sicherung`).

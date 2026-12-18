@@ -1,0 +1,19 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "bericht": {
+    "enthaelt_nicht": [
+     "beet",
+     "Beet",
+     "sessions/s1",
+     "k-brot"
+    ]
+   },
+   "exit": 0
+  }
+ ]
+}

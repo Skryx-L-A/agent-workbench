@@ -27,9 +27,10 @@ use serde_json::{Value, json};
 pub use crate::einstellungen::Einstellungen;
 pub use ::einstellungen::Routenart;
 pub use code::Code;
-pub use kern::entscheide;
+pub use kern::{Rueckweg, Schritt, entscheide, entscheide_mit};
 pub use pruefer::{
-    Nachweispruefer, PrueferH1, herausforderung, herausforderung_abnahme, nachweis_h1,
+    HANDELN_FENSTER_MS, Nachweispruefer, PrueferH1, herausforderung, herausforderung_abnahme,
+    herausforderung_handeln, nachweis_h1,
 };
 
 /// The key of `h1` for the service of the human: under Unix [`huelle::schluessel_lesen`]. Other systems read no key, so their
@@ -64,6 +65,12 @@ pub enum Aufrufer {
     Hub,
     /// The bridge of the interface for the signed-in human.
     Mensch,
+    /// The brain service (version 2, section 3).
+    Brain,
+    /// The brain service on behalf of a signed-in human (version 2, section 3; addendum `fassung2/pseudonym`).
+    BrainMensch,
+    /// The access of the maker (version 2, section 3).
+    Hersteller,
     /// Any process inside the enclosure of a run.
     Agent,
     /// The clock of the point itself.
@@ -80,6 +87,9 @@ impl Aufrufer {
             Self::Kern => "kern",
             Self::Hub => "hub",
             Self::Mensch => "mensch",
+            Self::Brain => "brain",
+            Self::BrainMensch => "brain_mensch",
+            Self::Hersteller => "hersteller",
             Self::Agent => "agent",
             Self::Takt => "takt",
             Self::Unbekannt => "unbekannt",
@@ -179,6 +189,22 @@ impl Vorgang {
             Self::AblaufPruefen(_) => Aufrufer::Takt,
         }
     }
+
+    /// Whether the kind may call the operation (stage 2): the kind of [`Vorgang::erlaubt`]; `brain_mensch` also for
+    /// `person.pseudonym` (addendum `fassung2/pseudonym`, section 2) and for `mcp.anfragen`, `mcp.stand` and `mcp.einloesen`
+    /// (version 2, section 3; addendum 17.12.2026 of section 14.1).
+    #[must_use]
+    pub fn zugelassen(&self, aufrufer: Aufrufer) -> bool {
+        aufrufer == self.erlaubt()
+            || (aufrufer == Aufrufer::BrainMensch
+                && matches!(
+                    self,
+                    Self::PersonPseudonym(_)
+                        | Self::McpAnfragen(_)
+                        | Self::McpStand(_)
+                        | Self::McpEinloesen(_)
+                ))
+    }
 }
 
 /// One event: the measured caller and the operation with its input.
@@ -259,9 +285,14 @@ impl Zusage {
 /// A request with a release (never an argument, only its digest).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Anfrage {
+    /// The kind that asked: only it may ask for the state and redeem (version 2, section 4.4).
+    pub(crate) art: Aufrufer,
     pub(crate) server: String,
     pub(crate) werkzeug: String,
-    pub(crate) sitzung: String,
+    /// The session, `None` for a request of `brain_mensch` outside of every session (version 2, section 4).
+    pub(crate) sitzung: Option<String>,
+    /// Only another person than `person` may release (version 2, section 4.3); only `brain_mensch` sets it.
+    pub(crate) zweite_person: bool,
     pub(crate) person: String,
     pub(crate) digest: String,
     /// The preview, only while the request is open.
@@ -290,6 +321,10 @@ pub trait Personenspeicher: Send + Sync {
 pub struct Zustand {
     pub(crate) einstellungen: Einstellungen,
     pub(crate) pruefer: Arc<dyn Nachweispruefer>,
+    /// The checker of the challenge `mcp.handeln` of `brain_mensch` with its own key `schluessel_h1_bm` (addendum 17.12.2026 of
+    /// section 14.1, point 3b). `pruefer` never checks it, and this one checks nothing else. Without it every `mcp.anfragen` of
+    /// `brain_mensch` is refused (`stelle.nachweis_ungueltig`).
+    pub(crate) pruefer_bm: Option<Arc<dyn Nachweispruefer>>,
     /// The store of contract 9 behind `person.pseudonym`, set by the shell; without it there is no pseudonym.
     pub(crate) personen: Option<Arc<dyn Personenspeicher>>,
     /// The rules of the admins for workers, set by the shell from the default; without them every request is refused.
@@ -306,8 +341,22 @@ pub struct Zustand {
     pub(crate) zusagen: BTreeMap<u64, Zusage>,
     /// The counter of promise identifiers: only issued promises count.
     pub(crate) zusage_zaehler: u64,
+    /// The window of the flood limit and the number of `person.pseudonym` of `brain_mensch` in it that passed stage 4
+    /// (addendum `fassung2/pseudonym`, section 4); a restart starts it anew (E1).
+    pub(crate) pseudonym_fenster: (i64, u32),
+    /// The nonces of valid proofs of `brain_mensch` with their `bis_ms` (version 2, section 5): a second use is refused; a
+    /// restart forgets them (E1). The clock `ablauf.pruefen` drops a nonce once its `bis_ms` has come, since the window then
+    /// refuses its proof anyway (addendum 17.12.2026, M3).
+    /// (E1).
+    pub(crate) nonces: BTreeMap<String, i64>,
+    /// The window of the limit of `mcp.anfragen` of `brain_mensch` and the number of valid requests in it (addendum
+    /// 17.12.2026, M3); a restart starts it anew.
+    pub(crate) handeln_fenster: (i64, u32),
     pub(crate) laden_ms: i64,
     pub(crate) zeit_max: i64,
+    /// The time of the last line of the chain at the start, 0 without one (version 2, section 5, addendum 17.12.2026, floor
+    /// against a clock that went back over a restart): a proof `mcp.handeln` needs `bis_ms` more than the window after it.
+    pub(crate) kette_ms: i64,
 }
 
 impl Zustand {
@@ -360,6 +409,22 @@ impl Zustand {
         &self.einstellungen
     }
 
+    /// The state with the own checker of `brain_mensch` for `mcp.handeln` (key `schluessel_h1_bm`, addendum 17.12.2026 of
+    /// section 14.1, point 3b).
+    #[must_use]
+    pub fn mit_pruefer_bm(mut self, pruefer: Box<dyn Nachweispruefer>) -> Self {
+        self.pruefer_bm = Some(Arc::from(pruefer));
+        self
+    }
+
+    /// The state with the time of the last line of its chain (the shell reads it at the start; version 2, section 5, addendum
+    /// 17.12.2026).
+    #[must_use]
+    pub fn mit_kette_ms(mut self, kette_ms: i64) -> Self {
+        self.kette_ms = kette_ms;
+        self
+    }
+
     /// The state with the store of contract 9 behind `person.pseudonym` (section 14.4).
     #[must_use]
     pub fn mit_personen(mut self, personen: Arc<dyn Personenspeicher>) -> Self {
@@ -402,6 +467,7 @@ impl Zustand {
             .iter()
             .map(|(n, a)| {
                 let wert = json!({
+                    "art": a.art.text(), "zweite_person": a.zweite_person,
                     "server": a.server, "werkzeug": a.werkzeug, "sitzung": a.sitzung, "person": a.person,
                     "digest": a.digest, "vorschau": a.vorschau, "vorschau_sha256": a.vorschau_sha256,
                     "zeit_anfrage": a.angefragt_ms, "entscheidend": a.entscheidend,
@@ -429,6 +495,8 @@ impl Zustand {
             "anfragen": anfragen,
             "zusagen": zusagen,
             "zusage_zaehler": self.zusage_zaehler,
+            "pseudonym_fenster": [self.pseudonym_fenster.0, self.pseudonym_fenster.1],
+            "nonces": self.nonces.len(),
             "zaehler": self.zaehler,
             "laden_ms": self.laden_ms,
             "zeit_max": self.zeit_max,
@@ -449,8 +517,8 @@ pub struct Offen {
     pub anfrage: String,
     /// Server key.
     pub server: String,
-    /// Session of the request (section 14.3).
-    pub sitzung: String,
+    /// Session of the request (section 14.3); `None` for a request of `brain_mensch` outside of every session.
+    pub sitzung: Option<String>,
     /// Tool name.
     pub werkzeug: String,
     /// The preview of the hub, or `None`.
@@ -461,6 +529,32 @@ pub struct Offen {
     pub digest: String,
     /// End of the deadline for the decision.
     pub frist_bis_ms: i64,
+}
+
+/// The fields that version 2 adds to the answers of `mcp.anfragen`, `mcp.stand` and `mcp.einloesen` (version 2, section 4.3,
+/// "Antworten fuer das Tor"). Only a request of `brain_mensch` carries them, so the answers of version 1 stay byte for byte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zusatz {
+    /// The deciding human, `None` while nobody released.
+    pub entscheidend: Option<String>,
+    /// The first person with four eyes; this build has no four eyes, so always `None`.
+    pub mitentscheidend: Option<String>,
+    /// Tool name.
+    pub werkzeug: String,
+    /// Whether only another person than the asking one may release.
+    pub zweite_person: bool,
+}
+
+impl Zusatz {
+    fn einfuegen(zusatz: Option<&Self>, mut wert: Value) -> Value {
+        if let (Some(z), Some(o)) = (zusatz, wert.as_object_mut()) {
+            o.insert("entscheidend".to_owned(), json!(z.entscheidend));
+            o.insert("mitentscheidend".to_owned(), json!(z.mitentscheidend));
+            o.insert("werkzeug".to_owned(), json!(z.werkzeug));
+            o.insert("zweite_person".to_owned(), json!(z.zweite_person));
+        }
+        wert
+    }
 }
 
 /// The answer of one event (section 4).
@@ -483,6 +577,8 @@ pub enum Antwort {
         anfrage: String,
         /// `digest` of the call.
         digest: String,
+        /// The fields of version 2 (only `brain_mensch`).
+        zusatz: Option<Zusatz>,
     },
     /// `mcp.anfragen`: the request waits for a human.
     Offen {
@@ -494,6 +590,8 @@ pub enum Antwort {
         frist_bis_ms: i64,
         /// sha256 of the preview, or `None`.
         vorschau_sha256: Option<String>,
+        /// The fields of version 2 (only `brain_mensch`).
+        zusatz: Option<Zusatz>,
     },
     /// `mcp.entscheiden`: released.
     Erteilt {
@@ -513,6 +611,8 @@ pub enum Antwort {
         anfrage: String,
         /// `digest` of the call.
         digest: String,
+        /// The fields of version 2 (only `brain_mensch`).
+        zusatz: Option<Zusatz>,
     },
     /// `mcp.offene`: the open requests, by number.
     Offene(Vec<Offen>),
@@ -524,6 +624,8 @@ pub enum Antwort {
         zustand: Anfragezustand,
         /// End of the running deadline; `None` in the end states.
         frist_bis_ms: Option<i64>,
+        /// The fields of version 2 (only `brain_mensch`).
+        zusatz: Option<Zusatz>,
     },
     /// `ablauf.pruefen`: the number of requests that ran out in this event.
     Geprueft {
@@ -572,17 +674,24 @@ impl Antwort {
                 json!({"ok": true, "ergebnis": "gestartet", "sitzung": sitzung, "route": route, "route_art": route_art.kennung()})
             }
             Self::Lesend => json!({"ok": true, "ergebnis": "lesend"}),
-            Self::OhneFreigabe { anfrage, digest } => {
-                json!({"ok": true, "ergebnis": "ohne_freigabe", "anfrage": anfrage, "digest": digest})
-            }
+            Self::OhneFreigabe {
+                anfrage,
+                digest,
+                zusatz,
+            } => Zusatz::einfuegen(
+                zusatz.as_ref(),
+                json!({"ok": true, "ergebnis": "ohne_freigabe", "anfrage": anfrage, "digest": digest}),
+            ),
             Self::Offen {
                 anfrage,
                 digest,
                 frist_bis_ms,
                 vorschau_sha256,
-            } => {
-                json!({"ok": true, "ergebnis": "offen", "anfrage": anfrage, "digest": digest, "frist_bis_ms": frist_bis_ms, "vorschau_sha256": vorschau_sha256})
-            }
+                zusatz,
+            } => Zusatz::einfuegen(
+                zusatz.as_ref(),
+                json!({"ok": true, "ergebnis": "offen", "anfrage": anfrage, "digest": digest, "frist_bis_ms": frist_bis_ms, "vorschau_sha256": vorschau_sha256}),
+            ),
             Self::Erteilt {
                 anfrage,
                 einloesen_bis_ms,
@@ -592,9 +701,14 @@ impl Antwort {
             Self::Abgelehnt { anfrage } => {
                 json!({"ok": true, "ergebnis": "abgelehnt", "anfrage": anfrage})
             }
-            Self::Eingeloest { anfrage, digest } => {
-                json!({"ok": true, "ergebnis": "eingeloest", "anfrage": anfrage, "digest": digest})
-            }
+            Self::Eingeloest {
+                anfrage,
+                digest,
+                zusatz,
+            } => Zusatz::einfuegen(
+                zusatz.as_ref(),
+                json!({"ok": true, "ergebnis": "eingeloest", "anfrage": anfrage, "digest": digest}),
+            ),
             Self::Offene(liste) => {
                 let offene: Vec<Value> = liste
                     .iter()
@@ -606,9 +720,11 @@ impl Antwort {
                 anfrage,
                 zustand,
                 frist_bis_ms,
-            } => {
-                json!({"ok": true, "ergebnis": "stand", "anfrage": anfrage, "zustand": zustand.text(), "frist_bis_ms": frist_bis_ms})
-            }
+                zusatz,
+            } => Zusatz::einfuegen(
+                zusatz.as_ref(),
+                json!({"ok": true, "ergebnis": "stand", "anfrage": anfrage, "zustand": zustand.text(), "frist_bis_ms": frist_bis_ms}),
+            ),
             Self::Geprueft { abgelaufen } => {
                 json!({"ok": true, "ergebnis": "geprueft", "abgelaufen": abgelaufen})
             }
@@ -671,6 +787,7 @@ pub fn laden(
     Ok(Zustand {
         einstellungen: einstellungen::lesen(einstellungen)?,
         pruefer: Arc::from(pruefer),
+        pruefer_bm: None,
         personen: None,
         worker: None,
         modellklassen: Ok(Vec::new()),
@@ -679,7 +796,11 @@ pub fn laden(
         zaehler: 0,
         zusagen: BTreeMap::new(),
         zusage_zaehler: 0,
+        pseudonym_fenster: (0, 0),
+        nonces: BTreeMap::new(),
+        handeln_fenster: (0, 0),
         laden_ms,
         zeit_max: laden_ms,
+        kette_ms: 0,
     })
 }

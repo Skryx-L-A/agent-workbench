@@ -1,6 +1,9 @@
 //! `werkbank-fenster`: the app window of the pilot.
 //!
 //! ```text
+//! werkbank-fenster                            the window on the service over the local path (DI-L11), with the start file
+//!                                             of the service at /etc/werkbank/kern.json (Linux, macOS; none under Windows)
+//! werkbank-fenster --startdatei <datei>       the same with another start file of the service
 //! werkbank-fenster --attrappe ziel|heute     the window on the mock-up of the local path (target state or today's messages)
 //! werkbank-fenster --attrappe ziel --admin   the same, the viewer an admin of the mock-up (B78)
 //! werkbank-fenster --attrappe ziel --szene <name> --thema hell|dunkel
@@ -9,23 +12,29 @@
 //! werkbank-fenster --bilder <ordner>          the pictures of OF13 without a window (1280 px, light and dark)
 //! werkbank-fenster --licenses                 the notice of the files taken into the crate (the bold font)
 //! ```
-//! Without `--attrappe` the window has no path to the service yet (gap L11) and ends with exit code 2.
+//! Without `--attrappe` the window connects over the local path (`fenster::lokal`) before it opens. When that fails, no frame
+//! goes out: one line `werkbank-fenster: <sentence> (Code <code>)` and an exit code of its own (contract `seite`, addendum
+//! "Client des App-Fensters (DI-L11)").
 //!
 //! Exit codes: 0 the window closed or the call is done; 5 under Windows the search for libraries cannot be narrowed to System32
 //! (`dllsuche`, the first step of `main`); 1 the pictures were not written, `--licenses` failed, or the window ended
-//! with another error of eframe; 2 a wrong call or the missing path to the service; 69 the system offers no usable OpenGL 2.0 for
+//! with another error of eframe; 2 a wrong call, or a start file of the service that is missing, invalid or without `lokal`;
+//! 75 no service listens on the local path (`EX_TEMPFAIL`); 77 a check of the local path refused: the server is not the own
+//! account or cannot be checked, the folder or the channel is wrong, or the own identity cannot be measured (`EX_NOPERM`); 69 the system offers no usable OpenGL 2.0 for
 //! the window (`EX_UNAVAILABLE` of sysexits; the workbench uses 69 for a missing part, fail closed): the window says so in one
 //! line with the way out, and a second line names the error of eframe; 78 under Windows the variable `GLUTIN_WGL_OPENGL_DLL` is
 //! set (`EX_CONFIG` of sysexits), the second step of `main`: glutin would load the OpenGL library named there instead of
 //! `opengl32.dll` of System32, with a path from any folder.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use fenster::attrappe::{Attrappe, Form};
 use fenster::fenster::{Fenster, Szene};
+use fenster::lokal::{self, Wecker};
 use fenster::merken::{self, Merken};
+use fenster::weg::Weg;
 
 /// The exit code when the system offers no usable OpenGL 2.0 (`EX_UNAVAILABLE` of sysexits).
 const OHNE_OPENGL: u8 = 69;
@@ -45,7 +54,7 @@ const GLUTIN_OPENGL_VARIABLE: &str = "GLUTIN_WGL_OPENGL_DLL";
 #[cfg(any(windows, test))]
 const MELDUNG_UMGEBUNG_OPENGL: &str = "werkbank-fenster: Die Umgebungsvariable GLUTIN_WGL_OPENGL_DLL ist gesetzt. Sie wuerde die OpenGL-Bibliothek des Fensters ersetzen. Darum startet das Fenster nicht. Abhilfe: die Variable entfernen.";
 
-const HILFE: &str = "werkbank-fenster --attrappe ziel|heute [--admin] | --attrappe ziel --szene <name> --thema hell|dunkel | --bilder <ordner> | --licenses\n";
+const HILFE: &str = "werkbank-fenster [--startdatei <datei>] | --attrappe ziel|heute [--admin] | --attrappe ziel --szene <name> --thema hell|dunkel | --bilder <ordner> | --licenses\n";
 
 /// A situation of OF13 for a real start: the situation, whether the viewer is an admin, the theme of the system.
 struct Lage {
@@ -141,10 +150,10 @@ fn main() -> ExitCode {
             let _ = write!(std::io::stdout(), "{HILFE}");
             ExitCode::SUCCESS
         }
+        [] => lokal_zeigen(None),
+        ["--startdatei", datei] => lokal_zeigen(Some(Path::new(datei))),
         _ => {
-            melden(
-                "werkbank-fenster: Der lokale Weg zum Dienst (L11) fehlt noch. Start mit --attrappe ziel oder --attrappe heute.",
-            );
+            melden(HILFE);
             ExitCode::from(2)
         }
     }
@@ -177,7 +186,28 @@ impl eframe::App for Szenenstart {
     }
 }
 
+/// The window on the service: first the local path with both checks (DI-L11 point 3), then the window. A refusal ends before
+/// the window with its line and its exit code; no frame went out.
+fn lokal_zeigen(startdatei: Option<&Path>) -> ExitCode {
+    let weg = match lokal::oeffnen(startdatei) {
+        Ok(w) => w,
+        Err(a) => return beenden(a.exit(), &[a.zeile()]),
+    };
+    let wecker = weg.wecker();
+    fenster_laufen(Box::new(weg), Some(wecker), None)
+}
+
 fn fenster_zeigen(form: Form, admin: bool, lage: Option<Lage>) -> ExitCode {
+    let (attrappe, griff) = Attrappe::neu(form);
+    // a situation sets the viewer as the situation does; otherwise `--admin` does (B78)
+    griff
+        .borrow_mut()
+        .admin_setzen(lage.as_ref().map_or(admin, |l| l.admin));
+    fenster_laufen(Box::new(attrappe), None, lage)
+}
+
+/// The window on the path `weg`; `wecker` gets the context of egui, so that the thread of a real path can wake the window.
+fn fenster_laufen(weg: Box<dyn Weg>, wecker: Option<Wecker>, lage: Option<Lage>) -> ExitCode {
     let datei = merken::datei();
     let gemerkt = datei.as_deref().map(Merken::lesen).unwrap_or_default();
     let (b, h) = gemerkt.groesse.unwrap_or((1280.0, 800.0));
@@ -194,18 +224,26 @@ fn fenster_zeigen(form: Form, admin: bool, lage: Option<Lage>) -> ExitCode {
         clipboard_shortcuts: false,
         ..eframe::NativeOptions::default()
     };
-    let (attrappe, griff) = Attrappe::neu(form);
-    // a situation sets the viewer as the situation does; otherwise `--admin` does (B78)
-    griff
-        .borrow_mut()
-        .admin_setzen(lage.as_ref().map_or(admin, |l| l.admin));
     let ergebnis = eframe::run_native(
         "Werkbank",
         optionen,
         Box::new(move |cc| {
             fenster::einrichten(&cc.egui_ctx);
-            #[allow(unused_mut)]
-            let mut f = Fenster::neu(Box::new(attrappe), gemerkt, datei);
+            if let Some(w) = &wecker {
+                w.setzen(cc.egui_ctx.clone());
+            }
+            // OF4 point 1: the font of the system in front of the fixed fonts; without it the fixed fonts stay, with one line
+            let (system, zeilen) = fenster::systemschrift::laden();
+            for z in &zeilen {
+                melden(z);
+            }
+            if system.is_some() {
+                cc.egui_ctx
+                    .set_fonts(fenster::systemschrift::schriften_mit(system.as_ref()));
+            }
+            let mut f = Fenster::neu(weg, gemerkt, datei);
+            // OF14 point 10: the text size of the system, read again when the window gets the focus back
+            f.textgroesse = fenster::systemschrift::textgroesse;
             // B75 under macOS: the menu bar of the system, now that the application exists
             #[cfg(target_os = "macos")]
             f.menueleiste_einrichten(&cc.egui_ctx);
@@ -260,15 +298,19 @@ fn ohne_opengl(e: &eframe::Error) -> bool {
     )
 }
 
-/// Whether the window shows the line of exit code 69 or 78 also in a message window under Windows. Only when all hold: the code
-/// is 69 or 78, stderr is a console (`stderr_konsole`, `is_terminal`), and that console belongs to this process alone (`prozesse` is 1,
+/// Whether the window shows the line of exit code 69, 75, 77 or 78 also in a message window under Windows. Only when all hold:
+/// the code is 69, 75, 77 or 78 (75 and 77: the local path, DI-L11), stderr is a console (`stderr_konsole`, `is_terminal`), and that console belongs to this process alone (`prozesse` is 1,
 /// from `GetConsoleProcessList`). Windows makes such a console for a console program started from Explorer or a shortcut, and
 /// it closes with the process, so the line on stderr is gone unread. A console shared with a shell or a script (2 or more), an
 /// unknown console (0), and stderr in a file or a pipe keep the line on stderr only: no window waits for a click and blocks a
 /// script or a run that reads the redirected stderr.
 #[cfg(any(windows, test))]
 fn meldungsfenster(code: u8, stderr_konsole: bool, prozesse: u32) -> bool {
-    matches!(code, OHNE_OPENGL | UMGEBUNG_OPENGL) && stderr_konsole && prozesse == 1
+    matches!(
+        code,
+        OHNE_OPENGL | UMGEBUNG_OPENGL | lokal::EXIT_NICHT_ERREICHBAR | lokal::EXIT_ABGELEHNT
+    ) && stderr_konsole
+        && prozesse == 1
 }
 
 /// The exit code and the lines on stderr for the result of `eframe::run_native`.
@@ -377,7 +419,7 @@ mod tests {
     /// Another code never shows a window, also on a console of its own: 1 (another error of eframe), 0, 2 and 5.
     #[test]
     fn ein_anderer_code_zeigt_kein_meldungsfenster() {
-        for code in [0, 1, 2, 5, 68, 70, 77, 79] {
+        for code in [0, 1, 2, 5, 68, 70, 74, 76, 79] {
             assert!(!meldungsfenster(code, true, 1), "{code}");
         }
     }
@@ -402,6 +444,18 @@ mod tests {
         assert!(MELDUNG_UMGEBUNG_OPENGL.contains("Abhilfe: die Variable entfernen."));
         assert!(MELDUNG_UMGEBUNG_OPENGL.is_ascii());
         assert!(!MELDUNG_UMGEBUNG_OPENGL.contains('\n'));
+    }
+
+    /// The codes of the local path (75 no service, 77 a refused check) show the window on a console of its own, as 69 does;
+    /// shared, redirected or unknown they do not.
+    #[test]
+    fn die_codes_des_lokalen_wegs_zeigen_das_meldungsfenster() {
+        for code in [75, 77] {
+            assert!(meldungsfenster(code, true, 1), "{code}");
+            assert!(!meldungsfenster(code, true, 2), "{code}");
+            assert!(!meldungsfenster(code, false, 1), "{code}");
+            assert!(!meldungsfenster(code, true, 0), "{code}");
+        }
     }
 
     /// Code 78 on a console of its own shows the window, as 69 does; shared, redirected or unknown it does not.

@@ -8,13 +8,15 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::code::Code;
-use crate::form::{
-    objekt, ohne_steuerzeichen, schluessel_gueltig, zweig_option_gueltig, zweigmuster_gueltig,
-};
+use crate::form::{objekt, ohne_steuerzeichen, zweig_option_gueltig, zweigmuster_gueltig};
 use crate::fund::Art;
 use crate::json;
 use crate::text::{literal_bytes, skelettform, vergleichsform};
 use crate::zielrepo::eintrag_gueltig;
+
+/// The rule of a project key (`push_tor.projekte`, the values of `push_tor.repo_projekte`), public so that a writer of the
+/// options file judges a project by the same rule as this reader and has no second one.
+pub use crate::form::schluessel_gueltig;
 
 /// The branch model `gitflow`.
 pub const GITFLOW: [&str; 5] = ["main", "develop", "feature/*", "release/*", "hotfix/*"];

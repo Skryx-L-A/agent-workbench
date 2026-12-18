@@ -70,12 +70,15 @@ impl Regeln for OpenaiLokal {
         }
     }
 
-    fn pruefe_koerper(&self, koerper: &[u8]) -> Result<(), Code> {
+    fn pruefe_koerper(&self, koerper: &[u8]) -> Result<bool, Code> {
         let Some(Value::Object(objekt)) = lies_streng(koerper) else {
             return Err(Code::JsonUngueltig);
         };
         if objekt.get("model").and_then(Value::as_str) == Some(self.modell.as_str()) {
-            Ok(())
+            Ok(objekt
+                .get("tools")
+                .and_then(Value::as_array)
+                .is_some_and(|liste| !liste.is_empty()))
         } else {
             Err(Code::ModellNichtErlaubt)
         }
@@ -171,8 +174,28 @@ mod tests {
     #[test]
     fn the_model_must_be_a_text_equal_to_the_call() {
         let r = OpenaiLokal::neu("m".to_owned());
-        assert_eq!(r.pruefe_koerper(br#"{"model":"m"}"#), Ok(()));
+        assert_eq!(r.pruefe_koerper(br#"{"model":"m"}"#), Ok(false));
         assert!(r.pruefe_koerper(br#"{"model":["m"]}"#).is_err());
         assert!(r.pruefe_koerper(br#"{"x":{"model":"m"}}"#).is_err());
+    }
+
+    #[test]
+    fn only_a_non_empty_list_of_tools_counts() {
+        let r = OpenaiLokal::neu("m".to_owned());
+        assert_eq!(
+            r.pruefe_koerper(br#"{"model":"m","tools":[{"type":"function"}]}"#),
+            Ok(true)
+        );
+        for ohne in [
+            br#"{"model":"m","tools":[]}"#.as_slice(),
+            br#"{"model":"m","tools":null}"#,
+            br#"{"model":"m","tools":{"a":1}}"#,
+            br#"{"model":"m","tools":"x"}"#,
+            br#"{"model":"m","tool_choice":"auto"}"#,
+            br#"{"model":"m","x":{"tools":[1]}}"#,
+        ] {
+            assert_eq!(r.pruefe_koerper(ohne), Ok(false), "{ohne:?}");
+        }
+        assert!(r.pruefe_koerper(br#"{"model":"x","tools":[1]}"#).is_err());
     }
 }

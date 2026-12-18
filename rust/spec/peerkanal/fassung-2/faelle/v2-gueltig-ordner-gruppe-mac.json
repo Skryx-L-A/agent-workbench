@@ -1,0 +1,32 @@
+{
+ "fassung": 2,
+ "beschreibung": "gültige Vorgabe unter macOS: ordner_gruppe mit Socket 0660, Erlaubnis {uid}",
+ "art": "vorgabe",
+ "ort": [
+  "mac"
+ ],
+ "konten": {
+  "uid_person": 1000000101,
+  "gid_person": 1000000201,
+  "ordner": "/k-beispiel/lauf/pk"
+ },
+ "server": {
+  "name": "k-beispiel",
+  "erlaubt": [
+   {
+    "uid": 1000000101
+   }
+  ],
+  "instanzen": 4,
+  "unix": {
+   "ordner": "/k-beispiel/lauf/pk",
+   "modus": "0660",
+   "ordner_gruppe": 1000000201
+  }
+ },
+ "client": null,
+ "aufbau": [],
+ "handlung": [
+  "Vorgabe prüfen"
+ ]
+}

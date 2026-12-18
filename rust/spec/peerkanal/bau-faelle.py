@@ -308,6 +308,61 @@ fall("n-sandbox-mac", "Client unter Seatbelt mit derselben uid", "aussentest", [
      erw("annehmen", peer=peer_unix("macos", UID, GID, signatur="=client", sandbox=True),
          gemessen=["angenommen: die Bibliothek trennt nicht nach Sandbox, sie meldet sie",
                    "sandbox true, signatur gleich der Signatur des Client-Programms (kennung, team_id, gueltig)"]))
+# Nachtrag 04.12.2026, Punkt 11, und Nachtrag 16.12.2026, Punkt 2: die Felder cdhash, runtime und debugbar der Signatur.
+# Die Bibliothek misst sie nur; die Rolle entscheidet der Aufrufer (Grundsatz 8). Ein Konto reicht, außer wo der Aufbau
+# "braucht Prüfgerät" nennt (Einschluss-Vertrag macOS, Fassung 2, Abschnitt 12).
+fall("n-signatur-runtime-mac", "Client ad-hoc mit Hardened Runtime signiert", "aussentest", ["mac"], KU,
+     sv_unix([{"uid": UID}]), cv_unix(UID),
+     ["Ordner 0700", "Client-Programm ad-hoc mit Hardened Runtime signiert (codesign -s - -o runtime)"],
+     ["Client verbindet"],
+     erw("annehmen", peer=peer_unix("macos", UID, GID, signatur="=client", sandbox=False),
+         gemessen=["signatur.cdhash gleich CDHash aus codesign -dvvv am Client-Programm (40 kleine Hex-Zeichen)",
+                   "signatur.runtime true, signatur.debugbar false, signatur.gueltig true, signatur.team_id null"]))
+fall("n-signatur-linker-mac", "Client nur vom Linker signiert, ohne Hardened Runtime", "aussentest", ["mac"], KU,
+     sv_unix([{"uid": UID}]), cv_unix(UID), ["Ordner 0700", "Client-Programm ohne codesign gebaut (Signatur des Linkers)"],
+     ["Client verbindet"],
+     erw("annehmen", peer=peer_unix("macos", UID, GID, signatur="=client", sandbox=False),
+         gemessen=["angenommen: die Bibliothek entscheidet keine Rolle",
+                   "signatur.runtime false, signatur.debugbar false, signatur.cdhash gleich CDHash aus codesign -dvvv"]))
+fall("n-signatur-debugbar-mac", "Client mit Hardened Runtime und get-task-allow", "aussentest", ["mac"], KU,
+     sv_unix([{"uid": UID}]), cv_unix(UID),
+     ["Ordner 0700", "Client-Programm ad-hoc mit -o runtime und der Berechtigung com.apple.security.get-task-allow signiert"],
+     ["Client verbindet"],
+     erw("annehmen", peer=peer_unix("macos", UID, GID, signatur="=client", sandbox=False),
+         gemessen=["angenommen: die Bibliothek entscheidet keine Rolle",
+                   "signatur.runtime true, signatur.debugbar true"]))
+# Entscheid des Orchestrators, 16.12.2026 (M1 und S2 des Reviews): Das Token folgt dem letzten Sender (gemessen auf macOS
+# 27.2.1). pid und pidversion beim accept müssen nach dem Hallo und vor und nach jedem Lesen gleich bleiben; jeder Wechsel
+# bricht die Verbindung ab. alt (n-pid-wiederverwendung-mac): annehmen mit pk.pidversion_weicht_ab, weil pidversion des
+# Tokens und p_idversion des neuen Prozesses abweichen; nach der Messung stammen beide vom neuen Prozess und weichen nicht ab.
+fall("n-pid-wiederverwendung-mac", "die pid des Clients gehört nach der Annahme einem neuen Prozess", "aussentest", ["mac"],
+     KU, sv_unix([{"uid": UID}], prozess_pflicht=True), None,
+     ["braucht Prüfgerät: macOS-VM mit root, die eine pid erzwungen neu vergibt", "Server liest erst auf Zeichen des Läufers"],
+     ["Client verbindet und sendet das Hallo", "annehmen und bestaetigen",
+      "Client reicht den Socket an ein Kind weiter, das nichts sendet, und endet",
+      "der Läufer startet Prozesse, bis einer die alte pid hat", "Server ruft token_pruefen und liest"],
+     erw("annehmen", peer=peer_unix("macos", UID, GID, signatur="=client", sandbox=False),
+         gemessen=["angenommen mit pid und pidversion des Clients",
+                   "token_pruefen und lesen: pk.prozess_gewechselt (pidversion des Tokens ungleich der beim accept), "
+                   "die Verbindung ist danach getrennt"]))
+fall("n-exec-vor-hallo-mac", "der Client ruft zwischen accept und Hallo exec auf", "aussentest", ["mac"], KU,
+     sv_unix([{"uid": UID}]), None, ["Ordner 0700", "Client sendet das Hallo erst auf Zeichen des Läufers"],
+     ["Client verbindet", "Server nimmt an (Messung beim accept)",
+      "Client ruft exec auf ein anderes Programm auf, der Socket bleibt offen", "das neue Programm sendet das Hallo"],
+     erw("annehmen", "pk.prozess_gewechselt",
+         ereignisse=[ab("pk.prozess_gewechselt", "pk.pidversion_weicht_ab",
+                        peer_unix("macos", UID, GID, signatur="=client", sandbox=False))],
+         gemessen=["Ereignis pk.prozess_gewechselt: pid gleich, pidversion des Tokens nach dem Hallo ungleich der beim accept",
+                   "peer trägt die Werte des Programms vor dem exec"]))
+fall("n-anderer-sender-mac", "ein Kind des Clients sendet auf derselben Verbindung", "aussentest", ["mac"], KU,
+     sv_unix([{"uid": UID}]), cv_unix(UID), ["Ordner 0700"],
+     ["Client verbindet", "annehmen und bestaetigen", "Client startet ein Kind mit dem Socket (fork)",
+      "das Kind sendet einen Rahmen", "Server liest"],
+     erw("annehmen", peer=peer_unix("macos", UID, GID, signatur="=client", sandbox=False),
+         gemessen=["angenommen mit pid und pidversion des Clients",
+                   "lesen: pk.prozess_gewechselt (pid des Tokens ist die des Kinds), die Verbindung ist danach getrennt",
+                   "Restlücke (hergeleitet): schreiben zwei Prozesse kurz nacheinander, bevor der Server liest, "
+                   "nennt das Token nur den letzten"]))
 fall("n-programm-linux", "Bildpfad des Clients über die pidfd, auch ohne Lesbarkeit", "aussentest", ["linux"], KU,
      sv_unix([{"uid": UID}]), cv_unix(UID), ["zwei Clients desselben Programms, der zweite setzt PR_SET_DUMPABLE 0"],
      ["beide verbinden"],
@@ -391,7 +446,20 @@ fall("k-eigene-sid-andere-form-windows", "eigene_sid unter einem Konto, dessen S
 fall("k-eigene-sid-unix", "eigene_sid unter Linux und macOS", "aussentest", UNIX, KU, None, None, [],
      ["Das Prüfprogramm ruft eigene_sid()"],
      erw("auskunft", "pk.nicht_unterstuetzt", gemessen=["Rückgabe pk.nicht_unterstuetzt ohne os_fehler", "kein Systemaufruf, kein Nebeneffekt"]))
-fall("k-dienst-sid", "Sid::dienst rechnet die SID eines virtuellen Dienstkontos", "aussentest", ALLE, {"dienst": DIENST}, None, None,
+# Startprüfung eines Rollenprogramms (Entscheid des Orchestrators, 16.12.2026, M1 Punkt 2). Seite "start": Aufruf vor jedem
+# Socket des Programms.
+fall("s-geerbter-socket-unix", "ein Rollenprogramm erbt einen Unix-Socket", "aussentest", UNIX, KU, sv_unix([{"uid": UID}]),
+     cv_unix(UID), ["Ordner 0700", "der Elternprozess verbindet selbst und startet das Rollenprogramm mit diesem Socket als Deskriptor 3"],
+     ["Das Rollenprogramm ruft geerbte_sockets_pruefen() als Erstes"],
+     erw("start", "pk.geerbter_socket",
+         gemessen=["Rückgabe pk.geerbter_socket ohne os_fehler", "das Rollenprogramm ruft verbinden nicht und endet mit dem Code",
+                   "der Server empfängt vom Rollenprogramm 0 Byte"]))
+fall("s-ohne-geerbten-socket-unix", "ein Rollenprogramm ohne geerbten Socket verbindet selbst", "aussentest", UNIX, KU,
+     sv_unix([{"uid": UID}]), cv_unix(UID),
+     ["Ordner 0700", "der Elternprozess hält einen Unix-Socket mit FD_CLOEXEC; das Rollenprogramm erbt nur 0, 1 und 2"],
+     ["Das Rollenprogramm ruft geerbte_sockets_pruefen() als Erstes", "danach verbinden"],
+     erw("start", gemessen=["Rückgabe ok", "verbinden gelingt über die eigene Verbindung des Rollenprogramms"]))
+fall("k-dienst-sid","Sid::dienst rechnet die SID eines virtuellen Dienstkontos", "aussentest", ALLE, {"dienst": DIENST}, None, None,
      ["Ein Dienstname in Kennungsform, unter Windows der Name eines in der VM angelegten Dienstes"],
      ["Das Prüfprogramm ruft Sid::dienst(<name>) auf jedem System", "unter Windows zusätzlich sc.exe showsid <name>"],
      erw("auskunft", gemessen=["Rückgabe ok: S-1-5-80- und fünf Zahlen, gebildet aus SHA-1 des Namens in Großbuchstaben als UTF-16LE (je vier Byte little-endian)",

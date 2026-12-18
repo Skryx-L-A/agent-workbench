@@ -1,0 +1,32 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "ohne-include",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "config-include",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig des Git-Ordners bindet eine andere Datei ein\n"
+  },
+  {
+   "name": "worktree-include",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stderr": "wb-export-tor: et.hookpfad_falsch\nconfig.worktree bindet eine andere Datei ein oder ist nicht lesbar\n"
+  }
+ ],
+ "gemessen": [
+  "ohne-include: Kopf des Remotes ist der neue Commit",
+  "config-include und worktree-include: Kopf des Remotes bleibt unveraendert, stderr nennt den Grund"
+ ]
+}

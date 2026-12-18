@@ -470,7 +470,7 @@ pub(crate) mod tests {
     /// the source folder (the test program alone in the VM of Windows). [`die_quellen_sind_der_modulbaum`] holds the list equal to
     /// the module tree of the crate: a new module without an entry here, or an entry that no module names, is red. Every new module
     /// of the crate is entered here; the test demands it and names the missing module.
-    pub(crate) const QUELLEN: [(&str, &str); 59] = [
+    pub(crate) const QUELLEN: [(&str, &str); 68] = [
         ("abschirmung.rs", include_str!("abschirmung.rs")),
         ("anfordern.rs", include_str!("anfordern.rs")),
         ("arbeitskopie.rs", include_str!("arbeitskopie.rs")),
@@ -499,9 +499,11 @@ pub(crate) mod tests {
         ("fristen.rs", include_str!("fristen.rs")),
         ("gatekanal.rs", include_str!("gatekanal.rs")),
         ("gespraeche.rs", include_str!("gespraeche.rs")),
+        ("git_feld.rs", include_str!("git_feld.rs")),
         ("huelle.rs", include_str!("huelle.rs")),
         ("json.rs", include_str!("json.rs")),
         ("kindprogramm.rs", include_str!("kindprogramm.rs")),
+        ("kostenwache.rs", include_str!("kostenwache.rs")),
         ("lib.rs", include_str!("lib.rs")),
         ("loeschen.rs", include_str!("loeschen.rs")),
         ("loeschen_windows.rs", include_str!("loeschen_windows.rs")),
@@ -527,9 +529,34 @@ pub(crate) mod tests {
         ("stelle.rs", include_str!("stelle.rs")),
         ("stelle/standort.rs", include_str!("stelle/standort.rs")),
         ("stelle/tests.rs", include_str!("stelle/tests.rs")),
+        ("stufenwahl.rs", include_str!("stufenwahl.rs")),
         ("sys/macos.rs", include_str!("sys/macos.rs")),
         ("sys/mod.rs", include_str!("sys/mod.rs")),
         ("sys/windows.rs", include_str!("sys/windows.rs")),
+        (
+            "sys/windows/datenordner_tests.rs",
+            include_str!("sys/windows/datenordner_tests.rs"),
+        ),
+        (
+            "sys/windows/einstellungen_tests.rs",
+            include_str!("sys/windows/einstellungen_tests.rs"),
+        ),
+        (
+            "sys/windows/konto_tests.rs",
+            include_str!("sys/windows/konto_tests.rs"),
+        ),
+        (
+            "sys/windows/lokal_tests.rs",
+            include_str!("sys/windows/lokal_tests.rs"),
+        ),
+        (
+            "sys/windows/person_tests.rs",
+            include_str!("sys/windows/person_tests.rs"),
+        ),
+        (
+            "sys/windows/socket_ordner_tests.rs",
+            include_str!("sys/windows/socket_ordner_tests.rs"),
+        ),
         ("systemd.rs", include_str!("systemd.rs")),
         ("verwaltung.rs", include_str!("verwaltung.rs")),
         ("vorgabezeile.rs", include_str!("vorgabezeile.rs")),

@@ -40,6 +40,7 @@ Die Mutanten-Fälle werden noch nicht ausgeführt: Der Läufer `rust/crates/lauf
 | `faelle-ausstehend/`, `erwartet-ausstehend/` | entfernt (27.11.2026). Die Fälle der Fassung 2 zu Anfrage und Datei (`anfrage-f2-*`, `datei-f2-*`, `anfrage-f1-mit-effort`, `datei-f1-mit-fortsetzung`) standen bis zum Bau des Crates `start` dort, die Aufruf-Fälle `aufruf-f2-*` bis zum Bau der Schritte 5d und 8 von „Lauf starten“; alle stehen seit dem 27.11.2026 in `faelle/`, und `pruefen.py` meldet einen Rest der Ordner als Fehler. Der Beispielordner der Fälle der Fassung 2 ist `/heim/beispiel/…` (Projektentscheid, 27.11.2026); die älteren Fälle in `faelle/` behalten ihren Ordner |
 | `bau-faelle.py` | erzeugt `faelle/` und `erwartet/` und entfernt die alten Ordner `faelle-ausstehend/` und `erwartet-ausstehend/`; die Erwartungen der Fassung 2 rechnet eine Referenz (`code_f2` für Anfrage und Datei, `lauf_f2` für die Aufruf-Fälle zum Fortsetzen) |
 | `pruefen.py` | prüft Paarung, Größe, JSON-Lesen und Schema gegen die Fälle |
+| `terminalwege.json` | Tabelle der Wege, die ein Terminal anlegen dürfen, je Stufe (Abschnitt „Neue Terminals im Lauf (A17)“) |
 
 Die eingebettete Einstellungsdatei ist die Basis der Fälle aus Vertrag 2 (`VORFUEHRUNG` in
 `rust/spec/einstellungen/bau-faelle.py`, Fassung 1), nicht die Vorführdatei. Die Aufruf-Fälle zur Netzgrenze nehmen
@@ -80,7 +81,7 @@ allein ist ungültig. Namen wie `.versteckt` oder `...x` sind gewöhnliche Segme
 
 | harness | Art | erlaubte Routenart | Startbefehl im Einschluss | in der Vorführung | Fortsetzen (Fassung 2, Nachtrag 27.11.2026) |
 |---|---|---|---|---|---|
-| `claude` | Cloud-Harness | nur `cloud` | `claude --model <modell>` | nein, bleibt als Eintrag | `--resume <uuid>` |
+| `claude` | Cloud-Harness | nur `cloud` | `claude --model <modell> --mcp-config <heim>/.claude/wb-mcp.json --strict-mcp-config --setting-sources user` (Linux; Abschnitt „Konfigurationsorte von claude“; alt: `claude --model <modell>`) | nein, bleibt als Eintrag | `--resume <uuid>` |
 | `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (ein Modell mit `auto` als eigenem Glied endet vor jedem Kind mit `lauf.modell_auto`, Abschnitt „Sperre `auto`“; alt: „bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`“; ohne `modell`: nur `copilot`, Abschnitt „copilot ohne Modell“) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
 | `pi` | lokaler Harness | nur `lokal` | `pi --no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve --provider wb-lokal --model <modell>` (Linux; `<hülle>` ist die Hülle des Gate, `<recall>` die Recall-Hülle nur bei guter Datei mit richtiger sha256, `builtin:mcp` die eingebaute MCP-Unterstützung für das Suchwerkzeug, `--no-approve` gegen einen fremden Server aus `.pi/mcp.json` des Arbeitsordners; Abschnitt „Einrichtung des Gate“ und „Suchwerkzeug bei pi“; alt: `pi --no-extensions -e <hülle> --provider wb-lokal --model <modell>`, davor `pi --provider wb-lokal --model <modell>`) | ja, lokale Route | `--session <uuid>` |
 | `opencode` | lokaler Harness (Entscheid des Betreibers, 27.11.2026) | nur `lokal` | `opencode --model wb-lokal/<modell>` | ja, lokale Route (Pilot) | keine (Abschnitt „opencode“) |
@@ -493,10 +494,11 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   D-Bus-Socket des Wirts und keine `~/.copilot/config.json` mit einem Schlüssel. Gemessen (t6): Ist `gh` erreichbar,
   holt sich die CLI dessen Schlüssel selbst. Die Anmeldung mit dem Organisationskonto läuft außerhalb des Einschlusses
   (`copilot login --device-code`); der Schlüssel landet in der Schlüsseldatei des Modellwegs, nie im Einschluss.
-- **claude** wird nicht vorgeführt. Die Zeile bleibt, damit vorhandene Fälle und Starts gültig bleiben. `claude` hat in
-  Fassung 1 keinen Ausgang: Auf einer Cloud-Route schreibt das Programm kein Bundle und setzt kein `cloud` (Code:
+- **claude** hat unter Linux seit dem 15.12.2026 einen Ausgang wie `copilot` (Abschnitt „Konfigurationsorte von claude“). Jeder
+  Werkzeugaufruf bleibt gesperrt, bis das Gate `claude` kennt. alt: „**claude** wird nicht vorgeführt. Die Zeile bleibt, damit
+  vorhandene Fälle und Starts gültig bleiben. `claude` hat in Fassung 1 keinen Ausgang: Auf einer Cloud-Route schreibt das Programm kein Bundle und setzt kein `cloud` (Code:
   `ablauf.rs:754-765`, `:913-921`); es gibt kein `127.0.0.1:8402`, kein Bundle und keinen Proxy. Der Start gelingt, jede
-  Netzanfrage scheitert. Aus dem Code hergeleitet, nicht gemessen. Entwurf E7 (Außentest, unten).
+  Netzanfrage scheitert. Aus dem Code hergeleitet, nicht gemessen. Entwurf E7 (Außentest, unten).“
 
 **Zeichenregel von `modell` gegen echte Namen (gemessen 20.11.).** Alle 28 Modellnamen aus `copilot help config`
 (etwa `claude-sonnet-5.5`, `gpt-5.6-sol`, `gemini-3.8-flash`) und alle 19 Namen aus `ollama list` auf dem
@@ -574,8 +576,11 @@ Firmenvorgabe. Neue Fälle: `anfrage-16a-cloud-mit-modellklassen`, `datei-16a-cl
 `anfrage-16a-modellklassen-klasse-unbekannt`, `anfrage-16a-modellklassen-sichere-vorgabe`, `anfrage-16a-modellklassen-anderes-modell`,
 `anfrage-16a-claude-mit-modellklassen`, `anfrage-16a-lokal-modellklassen-zu-niedrig` (gesperrt), `anfrage-16a-modellklassen-ohne-kunde`,
 `anfrage-16a-lokal-sichere-vorgabe` (gültig), dazu `aufruf-16a-cloud-mit-modellklassen` (der Lauf erreicht das Kind wie
-`aufruf-gueltig-copilot`) und `aufruf-16a-cloud-ohne-modellklassen` (gesperrt). Ein Cloud-Start mit Kunde ist nur mit `copilot` frei:
-`claude` hat nach Vertrag `modellwahl` keinen Anbieter, also gilt der Schnitt über alle Einträge und die sichere Vorgabe.
+`aufruf-gueltig-copilot`) und `aufruf-16a-cloud-ohne-modellklassen` (gesperrt). Ein Cloud-Start mit Kunde ist mit
+`copilot` frei und mit `claude` nur an einer Route, die ihren Schlüssel an `api.anthropic.com` bindet: Dort hat `claude` den
+Anbieter `anthropic` (Vertrag `modellwahl`, M18; Fälle `anfrage-16a-claude-anthropic` und
+`anfrage-16a-claude-anthropic-eintrag-copilot`). An jeder anderen Route hat `claude` keinen Anbieter, also gilt der Schnitt über alle
+Einträge und die sichere Vorgabe. alt: „nur mit `copilot` frei: `claude` hat nach Vertrag `modellwahl` keinen Anbieter“.
 alt: „Ausstehend bis `modellklassen` auf `development` liegt: ein `aufruf`-Fall „Cloud mit Kunde, Freigabe und passendem Eintrag in
 `modellklassen` → Start“. Bis dahin hat der Start keinen Weg zu den Einträgen.“
 
@@ -608,6 +613,25 @@ Fehlt das Feld, gilt `null`: Die Sitzung hat kein Projekt.
 - **Fälle.** `anfrage-gueltig-projekt`, `datei-gueltig-projekt`, `anfrage-gueltig-projekt-null`, `anfrage-gueltig-projekt-64`,
   `anfrage-gueltig-projekt-ohne-kunde-in-kosten` (gültig); `anfrage-projekt-65`, `anfrage-projekt-leer`, `datei-projekt-name` und
   `anfrage-projekt-vor-kunde-unbekannt` (`start.kennung_form`); `anfrage-projekt-zahl` (`start.typ_falsch`).
+
+### Feld `git` (Nachtrag 15.12.2026, Entscheid des Orchestrators)
+
+`git` ist ein optionales Objekt der Startdatei der Fassung 2: `{"repo": <Pfad>, "name": <Text>, "grundzweig": <Text>}`, alle drei Felder
+Pflicht, geschlossene Form. Es nennt das Repo der Person, in dessen Klon der Agent arbeitet (Abschnitt „Eigener Git-Ordner des Agenten“).
+
+- `repo`: der Ordner des Repos der Person, ein absoluter Pfad nach denselben Regeln wie `arbeitsordner`.
+- `name`: der Name des Agenten, `^[a-z0-9][a-z0-9-]{0,63}$`. Er ist ein Glied eines Refs und kommt nie aus dem Repo des Agenten.
+- `grundzweig`: ein Zweigname ohne `refs/heads/`, nach den Regeln von `git check-ref-format --branch`. Das Crate `start` prüft die Form ohne
+  git-Aufruf: kein leeres Glied, keines mit `.` am Anfang oder `.lock` am Ende, kein `..`, kein `@{`, kein Leerzeichen und keines der Zeichen
+  `~^:?*[\`, kein `-` am Anfang, kein `.` am Ende, nicht `HEAD`. Strenger als git ist es bei den C1-Steuerzeichen.
+- Jeder Formfehler ergibt `start.git_form` (Stufe 12a). Unbekannte oder fehlende Schlüssel und falsche Typen ergeben die allgemeinen Codes
+  der Stufen 5 bis 7. `null` ist ein falscher Typ: Ohne Angaben fehlt der Schlüssel.
+- **Wer setzt es.** Nur der Kern-Dienst. In der Startanfrage der Ansicht und in Fassung 1 ist `git` ein unbekannter Schlüssel
+  (`start.schluessel_unbekannt`). Der Schreiber im Dienst ist gebaut, mit dem Ordner `<agent>` als `arbeitsordner` der Datei (Vertrag `dienst`, „Nachtrag 15.12.2026: Feld `git` der Startdatei einer Sitzung“ und „Eigener Ordner des Agenten“; OPEN 62). alt: „Der Schreiber im Dienst ist gebaut (Vertrag `dienst`, „Nachtrag 15.12.2026: Feld `git` der Startdatei einer Sitzung“; OPEN 62).“ alt: „Der Schreiber im Dienst ist noch nicht gebaut (OPEN 62).“
+- **Schreiben.** `start::schreiben` schreibt `git` nur, wenn es gesetzt ist. Eine Startdatei ohne Angaben hat dieselben Bytes wie vorher.
+- **Fälle.** `datei-f2-git`, `datei-f2-git-zweig-tief`, `datei-f2-git-name-lang` (gültig); `datei-f2-git-name-*`, `datei-f2-git-repo-*` und
+  `datei-f2-git-zweig-*` (`start.git_form`); `datei-f2-git-fremd` und `anfrage-f2-git` (`start.schluessel_unbekannt`); `datei-f2-git-fehlt`
+  (`start.schluessel_fehlt`); `datei-f2-git-null` und `datei-f2-git-zahl` (`start.typ_falsch`).
 
 ### Die Route ist für den Agenten nicht änderbar
 
@@ -681,6 +705,12 @@ Nachtrag 27.11.2026 (`fortsetzung_von`, Abschnitt „Fassung 2: `fortsetzung_von
 | 4a | `start.fortsetzung_nicht_erlaubt` | nur Anfrage: Schlüssel `fortsetzung_von` vorhanden, auch mit `null` | `Fortsetzung setzt der Dienst` |
 | 9 | `start.kennung_form` | wie oben, dazu `fortsetzung_von` als Text außerhalb der Kennungsform | `Kennung hat falsche Form` |
 | 9a | `start.fortsetzung_selbst` | nur Datei: `fortsetzung_von` ist gleich `sitzung` | `Fortsetzung der eigenen Sitzung` |
+
+Nachtrag 15.12.2026 (`git`, Abschnitt „Feld `git`“):
+
+| Stufe | Code | Verletzung | Grund (fest, ASCII) |
+|---|---|---|---|
+| 12a | `start.git_form` | nur Datei: `git.repo` (Pfadregeln), `git.name` oder `git.grundzweig` verletzt die Form | `Git-Angaben haben falsche Form` |
 
 In Fassung 2 nimmt Stufe 8 die Werte `1` und `2` an. Stufe 6 meldet ein fehlendes `effort` oder `name`, in der Datei auch ein fehlendes
 `fortsetzung_von`; Stufe 7 meldet einen falschen Typ.
@@ -1334,7 +1364,8 @@ seiner **eigenen** Konfiguration, nie aus der Startdatei, nie aus der Umgebung u
 ### Plattformen in Fassung 1
 
 Fassung 1 läuft nur auf Linux mit Variante A. Unter macOS laufen die Schritte 0 bis 5c (in Fassung 2 auch 5d); Schritt 6
-endet immer mit 69, `lauf.einschluss_fehlt` (`ablauf.rs:623`, alt: `ablauf.rs:660`, davor `ablauf.rs:430`). Schritt 5b hat dann die Ordnermarke schon geschrieben, und sie
+endet immer mit 69, `lauf.einschluss_fehlt` (Nachtrag 16.12.2026: bis die Schritte 6a bis 8f von Fassung 2 des Vertrags
+macos-einschluss gebaut sind, Abschnitt 6 dort) (`ablauf.rs:623`, alt: `ablauf.rs:660`, davor `ablauf.rs:430`). Schritt 5b hat dann die Ordnermarke schon geschrieben, und sie
 bleibt (E6). Es gibt dort weder Wächter (`kind.rs:129-135`) noch Subreaper noch Trampolin noch die Meldung über Deskriptor 4
 (`uebergabe.rs`, `kind.rs`: Linux). Das Modul `ca` gibt es nur unter Linux (`lib.rs:24-25`, alt: `lib.rs:16`). Die Eigenschaften E3 und E5, `bwrap`,
 AppArmor und `pidfd` sind Linux-Merkmale. Die Aufruf-Fälle und `tests/meldung.rs` laufen nur unter Linux
@@ -1478,7 +1509,8 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   hört selbst auf seinem Sitzungsport; „Lauf starten“ nimmt den Port aus der Bereitzeile (`ablauf_win::modellweg`). Nur die
   lokale Route hat unter Windows einen Modellweg: Betriebsart `openai-lokal` mit den Argumenten der Unix-Form ohne `--socket` und
   `--socket-rechte`, also `--betriebsart`, `--sitzung`, `--route`, `--protokoll`, `--ziel`, `--modell` (bei einer Route ohne
-  Modell das der Startdatei) und `--schluessel-datei`. Jeder Fehler ist nach der Tabelle des Vertrags `windows-einschluss` 69,
+  Modell das der Startdatei) und `--schluessel-datei`, danach die Kostenoptionen wie unter Linux (Fortschreibung 15.12.2026; Abschnitt
+  „Modellweg je Sitzung“, Punkt „Kostenoptionen“). alt: „… und `--schluessel-datei`“ ohne Kostenoptionen. Jeder Fehler ist nach der Tabelle des Vertrags `windows-einschluss` 69,
   `lauf.einschluss_fehlt`: eine Cloud-Route (der Ausgang ist nicht gebaut; er startet später als eigene Funktion über denselben
   Helferstart), eine Route ohne Ziel, Modell oder Schlüsseldatei, ein fehlendes Programm, keine Bereitzeile mit Port. Unter Unix
   gelten für dieselben Fälle `lauf.modellweg_fehlt` und `lauf.modellweg_nicht_bereit`; unter Windows gilt die Tabelle des
@@ -1518,8 +1550,12 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   später den Starter startet, vor Schritt 8a. Stand bis 11.12.2026: „Jeder Fehler der Freigaben endet mit 69,
   `lauf.einschluss_fehlt`, und dann startet kein Helfer und kein Starter.“ Neu: Bekommt der Container auf einem dieser geprüften
   Ordner seine Rechte nicht, endet der Start mit 69, `lauf.programmordner_gesperrt` (`winsys::Fehler::NichtFreigegeben`);
-  jeder andere Fehler der Freigaben endet mit 69, `lauf.einschluss_fehlt`. In beiden Fällen startet kein Helfer und kein
-  Starter. Danach schließt der Ordner der Person (Ende der Prüfungen). Es folgen in dieser Reihenfolge
+  fehlt einem Elternordner einer Projektwurzel außerhalb der Profile der Eintrag `(RA,S)` der Capability und darf die Person ihn
+  nicht schreiben, endet er mit 69, `lauf.eltern_ohne_eintrag` und der zweiten Zeile `lauf.eltern_hinweis: Admin: wb laufordner anlegen
+  erneut` (`winsys::Fehler::ElternOhneEintrag`; Entscheid des Orchestrators, 15.12.2026, Nachtrag „Elternordner einer Projektwurzel“
+  des Vertrags `windows-einschluss`, Punkt 4; vorher `lauf.einschluss_fehlt` mit `os=5`);
+  jeder andere Fehler der Freigaben endet mit 69, `lauf.einschluss_fehlt`. In keinem dieser drei Fälle startet ein Helfer oder
+  ein Starter (alt: „In beiden Fällen startet kein Helfer und kein Starter.“). Danach schließt der Ordner der Person (Ende der Prüfungen). Es folgen in dieser Reihenfolge
   Schritt 7a (Such-Prozess; der Zufall der Pipe kommt aus derselben Quelle wie die Kennung der Ordnermarke, `ProcessPrng`), Schritt
   7b (Modellweg) und Schritt 8 (`ablauf_win::sitzung::schritte_7a_bis_8`): das argv des Agenten aus `harness.<name>` und
   `programme.kind` von `lauf.json`, die Orte der Umgebung (Ordner von Windows, Ordner des Containers, `%LOCALAPPDATA%` der Person,
@@ -1591,8 +1627,9 @@ starten“ nicht selbst aus. Nach Schritt 7b startet es den Starter von `wb-dien
    `programme.kind`. `harness.pi` nennt den Einstieg `cli.js`. Einen Schlüssel `harness.bun` gibt es nicht. Grund: Beide Pfade
    kommen so aus der Datei der Administratoren, nie aus Umgebung, Startdatei oder vom Agenten. Das schließt für den Ort von Bun
    die Frage des Schritts L5 im Absatz „pi unter Windows: Start mit Bun“; der Ort des Einstiegs im Paket bleibt OPEN 36.
-6. **Keine Sitzungsoption.** Unter Windows bekommt der Agent weder `--session-id` noch eine Option zum Fortsetzen. Grund: Die
-   Gesprächsablage der Harnesses hat unter Windows noch keine Form; ohne sie bliebe die Option ohne Ort, an dem sie gilt.
+6. **Sitzungsoption.** `pi` und `copilot` bekommen bei Fassung 2 ihre Sitzungsoption wie unter Unix (Nachtrag 15.12.2026,
+   Absatz „Fortsetzen unter Windows“). alt: „**Keine Sitzungsoption.** Unter Windows bekommt der Agent weder `--session-id` noch eine Option zum Fortsetzen. Grund: Die
+   Gesprächsablage der Harnesses hat unter Windows noch keine Form; ohne sie bliebe die Option ohne Ort, an dem sie gilt.“
 
 **Schritte 5 bis 5d unter Windows (Nachtrag 01.12.2026; Entscheide des Orchestrators F2, F3, F4 und F8, 01.12.2026).** Die
 Windows-Form der Schritte 5 bis 5d ist gebaut, als eigene Funktion `ordnerschritte::pruefen` in `rust/crates/lauf/src/ordnerschritte.rs`
@@ -1632,7 +1669,9 @@ einer Attrappe prüfen Reihenfolge und Codes auf jedem System, die Marke mit ech
 - **Schritt 5c.** Unverändert wie unter Unix (`ordnerschritte::startordner_frei`, nur `std`); der Unix-Ablauf ruft dieselbe Funktion.
 - **Schritt 5d (F4).** Schritt 5d steht unter Windows an derselben Stelle wie unter Unix: nach Schritt 5c, vor Schritt 6a und vor jedem
   Kind, mit denselben Punkten, Codes und derselben Reihenfolge (Absatz „Schritte 5d und 8 unter Windows“ unten). Ein Start mit
-  `fortsetzung_von` endet weiter mit 69, `lauf.fortsetzung_unmoeglich`, jetzt in Schritt 5d.1. Lesart von F4 (Entscheid des
+  `fortsetzung_von` endet mit 69, `lauf.fortsetzung_unmoeglich`, in Schritt 5d.1, wenn das Harness unter Windows keinen Ort des
+  Gesprächs oder keine Option hat (Nachtrag 15.12.2026; alt: „Ein Start mit `fortsetzung_von` endet weiter mit 69,
+  `lauf.fortsetzung_unmoeglich`, jetzt in Schritt 5d.1.“). Lesart von F4 (Entscheid des
   Orchestrators, 10.12.2026): „nach Schritt 6b“ heißt zeitlich nach dem Bau von Schritt 6b, nicht im Ablauf nach Schritt 6b. Grund: Stünde
   5d im Ablauf hinter 6b, liefen Einschluss und Ordnerschlüssel für einen Start, der danach mit 65, 66, 69 oder 73 endet. Ein zweiter
   Lauf derselben Sitzung endete dann erst nach diesen Schritten, nicht vor ihnen wie unter Unix. alt: „Ein Start mit `fortsetzung_von`
@@ -1654,16 +1693,19 @@ in `vorbereiten` als Letztes vor dem Start des Starters.
   unter Windows „echte Ordner der eigenen Kennung mit Modus 0700“. Eine Junction, ein fremder Besitzer oder eine offene Liste an
   `gespraeche` oder am alten Gesprächsordner endet in Schritt 5d mit 65, `lauf.fortsetzung_kaputt`; fehlt einer der beiden, ist das 66,
   `lauf.fortsetzung_fehlt`. `gespraech.json` liest das Programm über einen eigenen Griff, höchstens 4097 Byte; mehr als 4096 Byte sind 65.
-- **5d.1.** Unter Windows hat heute kein Harness eine Option zum Fortsetzen (`gespraech_win::fortsetzbar`). Schritt 5d.1 beendet darum
+- **5d.1.** Fortsetzen können `pi` und `copilot` (`gespraech_win::fortsetzbar`; Nachtrag 15.12.2026, Absatz „Fortsetzen unter
+  Windows“). Jedes andere Harness endet hier mit 69, `lauf.fortsetzung_unmoeglich`, bevor das Programm `gespraeche` ansieht. alt:
+  „Unter Windows hat heute kein Harness eine Option zum Fortsetzen (`gespraech_win::fortsetzbar`). Schritt 5d.1 beendet darum
   jedes Fortsetzen mit 69, `lauf.fortsetzung_unmoeglich`, bevor das Programm `gespraeche` ansieht. Grund: Ohne Sitzungsoption (Punkt 6
-  oben) wäre ein Umbenennen mit Start des Harness ein stiller Neustart, den der Absatz „Fail closed, kein stiller Neustart“ verbietet.
+  oben) wäre ein Umbenennen mit Start des Harness ein stiller Neustart, den der Absatz ‚Fail closed, kein stiller Neustart‘ verbietet.“
 - **5d.2 bis 5d.6** gelten unverändert. Schritt 5d.6 zählt unter Windows jeden Eintrag `<sitzung>`, auch eine Datei und einen
   Reparse-Punkt (`symlink_metadata` folgt keinem).
 - **8, neuer Start.** Fehlt `gespraeche`, legt das Programm ihn mit `winsys::eigen_anlegen` an und öffnet ihn danach wie in Schritt 5d;
   ist er dann nicht brauchbar, endet es mit 70, `lauf.intern`. Darin legt es `gespraeche\<sitzung>` exklusiv mit `winsys::eigen_anlegen`
   an; besteht dort ein Eintrag, endet es mit 73, `lauf.sitzung_belegt`. Danach schreibt es `gespraech.json` exklusiv als eigene Datei
-  und legt bei Fassung 2 `zustand` an. Jeder andere Fehler ist 70. `kennung` ist unter Windows immer `null`: Ohne Sitzungsoption gibt
-  es keine Kennung, die ein Harness annimmt. Ein Start, der vor Schritt 8 scheitert, legt kein Gespräch an.
+  und legt bei Fassung 2 `zustand` an. Jeder andere Fehler ist 70. `kennung` ist bei Fassung 2 von `pi`
+  und `copilot` die neue UUID v4 des Starts, sonst `null` (Nachtrag 15.12.2026; alt: „`kennung` ist unter Windows immer `null`: Ohne
+  Sitzungsoption gibt es keine Kennung, die ein Harness annimmt.“). Ein Start, der vor Schritt 8 scheitert, legt kein Gespräch an.
 - **8, Fortsetzen.** Das Programm hält `gespraeche` und benennt `gespraeche\<fortsetzung_von>` mit `winsys::eigen_umbenennen` in
   `<sitzung>` um: `NtSetInformationFile` mit `FileRenameInformationEx` am Griff des alten Ordners, nur
   `FILE_RENAME_POSIX_SEMANTICS`, ohne `FILE_RENAME_REPLACE_IF_EXISTS`, der neue Name relativ zum Griff des gehaltenen `gespraeche`
@@ -1672,20 +1714,76 @@ in `vorbereiten` als Letztes vor dem Start des Starters.
   alte Ordner muss ein eigener Ordner direkt in `gespraeche` sein. Ein vorhandenes Ziel jeder Art (Datei, Ordner, leerer Ordner,
   Junction) lässt das Umbenennen scheitern: 73. Fehlt der alte Ordner, ist das 66; jeder andere Fehler ist 70. `std::fs::rename` ist
   hier verboten, denn es ersetzt unter Windows eine vorhandene Datei. Entsteht danach der Prozess des Starters nicht (69,
-  `lauf.harness_fehlt`), benennt das Programm den Ordner vor dem Ende der Helfer bestmöglich zurück, ebenfalls ohne zu ersetzen. Heute
-  erreicht kein Start diesen Zweig, denn Schritt 5d.1 lehnt vorher ab.
+  `lauf.harness_fehlt`), benennt das Programm den Ordner vor dem Ende der Helfer bestmöglich zurück, ebenfalls ohne zu ersetzen. alt:
+  „Heute erreicht kein Start diesen Zweig, denn Schritt 5d.1 lehnt vorher ab.“
 - **Für den Dienst.** Die Einträge, die der Dienst beim Löschen vorfindet, tragen die Form von `winsys::eigen_anlegen`: Besitzer
   ausdrücklich die eigene SID, eine geschützte Liste mit genau einem Eintrag `FILE_ALL_ACCESS` (0x1F01FF) der eigenen SID, beim Ordner
   mit `(OI)(CI)`. Das gilt auch für `gespraeche` selbst, wenn das Programm ihn anlegt. Nach jedem Fehler vor dem Starter liegt das
-  Gespräch unter der alten Kennung. Das Programm schreibt in `gespraeche` nur vor dem Start des Starters. Ob der Dienst denselben Pfad
+  Gespräch unter der alten Kennung. Das Programm schreibt in `gespraeche` vor dem Start des Starters und, seit dem Nachtrag vom
+  15.12.2026, nach seinem Ende: Es legt `zustand` zurück (alt: „Das Programm schreibt in `gespraeche` nur vor dem Start des
+  Starters.“). Ob der Dienst denselben Pfad
   für `gespraeche` nimmt, bleibt OPEN 33.
-- **OPEN: fortgesetzter Harness unter Windows.** Ein fortgesetzter Harness läuft unter Windows erst, wenn ein Harness dort eine
+- **Fortgesetzter Harness unter Windows.** Gebaut für `pi` und `copilot` (Nachtrag 15.12.2026, Absatz „Fortsetzen unter Windows“).
+  alt: „**OPEN: fortgesetzter Harness unter Windows.** Ein fortgesetzter Harness läuft unter Windows erst, wenn ein Harness dort eine
   Gesprächsablage hat. Die Empfehlung ist, pi seine Ablage im eigenen Ordner `gespraeche\<sitzung>\zustand` zu geben (`--session-dir`);
-  sie kommt mit der Windows-Form von pi und ist nicht entschieden. Bis dahin gilt Punkt 6 oben („Keine Sitzungsoption“).
+  sie kommt mit der Windows-Form von pi und ist nicht entschieden. Bis dahin gilt Punkt 6 oben (‚Keine Sitzungsoption‘).“
 
 Tests mit der Attrappe prüfen jeden Code, die Reihenfolge und die Stelle im Ablauf auf jedem System
 (`rust/crates/lauf/src/gespraech_win/tests.rs`, `rust/crates/lauf/src/ablauf_win/tests.rs`). Gegen echte Ordner unter Windows prüfen
 `rust/crates/lauf/src/sys/windows/tests_gespraech.rs` und das Modul `tests_umbenennen` in `rust/crates/winsys/src/sys/windows.rs`.
+
+**Fortsetzen unter Windows (Nachtrag 15.12.2026).** Ein Start der Fassung 2 von `pi` oder `copilot` führt das Gespräch des
+Vorgängers weiter. Grund für die Form: Alle Sitzungen eines Projekts laufen unter derselben AppContainer-SID. Ein Eintrag dieser SID
+an einem ruhenden Gespräch öffnete es jeder Nachbarsitzung, die den Pfad kennt. Darum trägt in `gespraeche` nie ein Ordner einen
+Eintrag eines Containers, und der Container bekommt nie einen Pfad in `gespraeche`.
+
+1. **Ort je Harness.** Die Tabelle `gespraech_win::ORTE` nennt je Harness eine Variable, den Ordner, den sie nennt, und den Ort des
+   Gesprächs, beides unter `<sitzungen>\<sitzung>`:
+
+   | Harness | Variable | Ordner der Variable | Ort des Gesprächs |
+   |---|---|---|---|
+   | `pi` | `PI_CODING_AGENT_SESSION_DIR` | `gespraech` | `gespraech` |
+   | `copilot` | `COPILOT_HOME` | `heim` | `heim\session-state` |
+
+   Ein weiteres Harness ist hier eine Zeile; dazu braucht es eine Option in `harness::fortsetzen_optionen` und eine Windows-Form
+   in `agent_argv`. `fortsetzbar` ist wahr genau für ein Harness mit Ort und Option. `opencode` hat keine Option und bleibt bei 69;
+   `claude` hat unter Windows keinen Ort und keine Form.
+2. **Nur das Gespräch, nie Einstellungen.** `heim` von copilot ist in jeder Sitzung neu (`winsys::eigen_anlegen_mit_schreiber`) und
+   geht mit dem Sitzungsordner. Hinein kommt nur `session-state` dieser einen Sitzungsfolge. `config.json`, `settings.json`, Hooks und die
+   Datei `session-store.db` wandern nie mit; `session-store.db` verzeichnet alle Sitzungen ihres Heims. Gemessen unter Linux mit copilot
+   1.0.117: `--resume=<uuid>` findet das Gespräch in einem neuen `COPILOT_HOME`, das nur `session-state` enthält, und der Verlauf
+   trägt die frühere Frage; eine unbekannte Kennung endet mit 1 und beginnt kein Gespräch. Ein Start der Fassung 1 hat kein
+   Gespräch: pi läuft mit `--no-session`, und copilot erhält wie jeder Start sein neues `heim` mit den drei Dateien des Nachtrags
+   „Heim, Paket und Cache von copilot unter Windows“ (Entscheid des Orchestrators, 17.12.2026). alt: „copilot nutzt `.copilot` im
+   Ordner des Containers“.
+3. **Kennung und Optionen.** Ein neuer Start der Fassung 2 zieht eine UUID v4, schreibt sie in `gespraech.json` und gibt dem Harness
+   `--session-id <uuid>`. Ein Fortsetzen gibt die Kennung aus `gespraech.json`: pi `--session <uuid>`, copilot `--resume=<uuid>`. Die
+   Optionen stehen am Ende des argv. pi startet dann ohne `--no-session`, denn diese Option schlüge jede Ablage. Ohne Zufall des
+   Systems endet der Start mit 70, `lauf.intern`.
+4. **Hin.** Vor dem Umbenennen öffnet und prüft das Programm `zustand` des Vorgängers wie in „Brauchbar“. Fehlt er, ist er ein
+   Reparse-Punkt, fremd oder offen, endet der Start mit 65, `lauf.fortsetzung_kaputt`, und nichts wird umbenannt; so auch, solange der
+   Vorgänger noch läuft. Nach dem Umbenennen verschiebt das Programm `gespraeche\<sitzung>\zustand` an den Ort der Tabelle
+   (`winsys::eigen_verschieben`, nie über einen Eintrag) und gibt ihn dann dem Container (`winsys::eigen_baum_freigeben`): „Ändern“ auf
+   jedem Eintrag darunter, am Ordner selbst nur Lesen und Anlegen, also kein Löschen, Umbenennen oder Ersetzen. Das ist der letzte Schritt
+   vor dem Starter. Ein Reparse-Punkt, ein fremder Besitzer oder eine Datei mit zweitem Namen irgendwo darin lässt den Schritt
+   scheitern: 65 beim Fortsetzen, 70 beim neuen Start. Danach liegt alles wieder wie vorher. Nie beginnt still ein neues Gespräch.
+5. **Zurück.** Lebt kein Prozess des Laufs mehr, nimmt das Programm zuerst jeden Eintrag des Containers aus dem Gespräch und verschiebt
+   es dann nach `gespraeche\<sitzung>\zustand`, vor dem Räumen des Sitzungsordners. Scheitert eines davon, bleibt der Sitzungsordner
+   mit dem Gespräch liegen, und `lauf: session folder stays: <pfad>` geht auf stderr; der Code des Starts bleibt. Entsteht der Prozess
+   des Starters nicht, kommt das Gespräch erst zurück und bekommt dann den Namen des Vorgängers wieder.
+6. **Hartes Ende.** Der Abgleich am Anfang von Schritt 8 (`verwaiste_raeumen`) holt das Gespräch eines beendeten Starts auf demselben
+   Weg zurück, bevor er dessen Sitzungsordner löscht; gelingt das nicht, bleibt der Ordner, und der nächste Start versucht es wieder.
+   Fehlt `gespraeche\<sitzung>`, während `gespraeche` besteht, hat die Person die Sitzung gelöscht (Vertrag `dienst`): Der Rest
+   geht mit dem Sitzungsordner.
+7. **Kein Schutz aus Ausführrechten.** Die Trennung beruht auf den Einträgen der Listen, nicht auf dem Durchqueren der Ordner darüber.
+   Grenze: Solange eine Sitzung läuft, trägt ihr Sitzungsordner Einträge der SID des Projekts; eine zweite gleichzeitige Sitzung
+   desselben Projekts erreicht ihn wie schon `konfig`, wenn sie den Namen der Sitzung kennt. Beide teilen auch den Arbeitsordner.
+8. **Tests.** Mit Attrappen auf jedem System: `gespraech_win/tests.rs`, `ablauf_win/tests.rs` (Abschnitt „a conversation that
+   continues“), `ablauf_win/uebergabe/tests.rs`, `leser::tests::lists_of_a_tree`. In der VM, mit `--ignored`:
+   `vm_gespraech_rechte_hin_und_zurueck` und `vm_gespraech_verweis_haelt_alles_an` (winsys),
+   `vm_gespraech_kommt_nach_hartem_ende_zurueck` (lauf).
+9. **OPEN.** Unter Windows nicht gemessen: der Ort von copilot unter `COPILOT_HOME` und das Fortsetzen von pi und copilot im Container;
+   ob copilot im neuen Heim bei jedem Start nach dem Vertrauen in den Arbeitsordner fragt.
 
 **Hinweis zu copilot unter Windows (Nachtrag 30.11.2026, Entscheid des Orchestrators, 30.11.2026).** Bei der Harness `copilot`
 schreibt das Programm unter Windows in Schritt 8 genau eine Zeile mit LF auf stderr, direkt nach der Zeile `lauf.harness` und vor
@@ -1699,6 +1797,98 @@ Unix gebaut, deshalb ruft sie `plattform::aktuell()`, das auf Unix `System::Unix
 ruft dieselbe Funktion mit `System::Windows`. Unter Unix schreibt der Start diesen Satz nie. Die Zeile ist ein Übergang: Ziel sind
 volle Werkzeuge für `copilot` unter Windows, so früh wie sinnvoll (Entscheid des Betreibers, 30.11.2026). Läuft `copilot` dort mit
 Werkzeugen, entfällt der Satz mit einem eigenen Nachtrag.
+
+**copilot unter Windows ohne eingebaute Werkzeuge (Nachtrag 16.12.2026, Entscheid des Orchestrators, 16.12.2026).** Ohne
+`--allow-tool` fragt copilot im Gespräch die Person, bevor es ein eingebautes Werkzeug ausführt; nimmt sie an, läuft das Werkzeug
+ohne Gate, denn unter Windows richtet die Werkbank für copilot keinen Hook ein (Vertrag `gate`, E3; hergeleitet aus dem argv, nicht
+gemessen). Darum steht im argv von copilot unter Windows `--excluded-tools` mit genau den Namen von
+`ablauf_win::uebergabe::COPILOT_EINGEBAUTE_WERKZEUGE` (`copilot_ohne_werkzeuge`). Ohne die Liste gibt es kein argv, und der Start
+endet mit 69 `lauf.harness_fehlt`. Die Sitzungsoptionen stehen wie unter Unix zuletzt, also hinter der Liste (Entscheid des
+Orchestrators, 17.12.2026). Grund: Die Liste nach `--excluded-tools` endet am nächsten Wort mit `--`, und jede Sitzungsoption
+beginnt mit `--`. Eine erste Sitzungsoption ohne `--` oder eine, die `--excluded-tools` nennt, gibt kein argv. alt: „Darum endet
+das argv von copilot unter Windows mit `--excluded-tools` und genau den Namen von
+`ablauf_win::uebergabe::COPILOT_EINGEBAUTE_WERKZEUGE`.“ Ob copilot 1.0.117 die Liste so liest, ist nicht gemessen (OPEN 84). Herkunft der Liste, wortgetreu: die Laufzeitnamen der Tabelle 1 des Vertrags `gate`, Abschnitt
+4.1 („geprüft gegen die Hersteller-Doku; Pilot 1.0.116, lokal 1.0.120“): `view`, `glob`, `grep`, `rg`, `create`, `edit`,
+`str_replace_editor`, `bash`, `powershell`, `ask_user`, `task`, `web_fetch`, `web_search`, `update_todo`; dazu `apply_patch` aus der
+Anmerkung unter dieser Tabelle und `lsp` aus dem Abschnitt „Konfigurationsorte von copilot“ (gemessen mit 1.0.116). Die Liste
+ist für die Pilotfassung 1.0.117 gedacht; die Namen bleiben bis zur Messung die belegten. Der Start prüft die Summe von
+`copilot.exe`. Dass copilot dann auch den Code dieser Fassung ausführt und kein nachgeladenes Paket, stützt sich auf drei
+Maßnahmen des Nachtrags „Heim, Paket und Cache von copilot unter Windows“. Keine davon ist unter Windows gemessen (OPEN 84).
+Bis zur Messung hängt die Werkzeugliste darum nicht an einer geprüften Fassung (Entscheid des Orchestrators, 17.12.2026). alt:
+„Die Liste hängt an der Pilotfassung 1.0.117 (Entscheid des Orchestrators, 16.12.2026); die Namen bleiben bis zur Messung die
+belegten.“
+alt: „[FEHLT: Liste der eingebauten Werkzeuge von copilot 1.0.116] Ob 1.0.116 weitere eingebaute Werkzeuge hat, ist im Repository
+nicht belegt (OPEN 84).“ Neu: [FEHLT: Liste der eingebauten Werkzeuge von copilot 1.0.117] Ob 1.0.117 weitere eingebaute Werkzeuge
+hat, ist im Repository nicht belegt (OPEN 84).
+alt: „[FEHLT: feste Programmsumme von copilot unter Windows] Anders als bei opencode prüft der Start unter Windows keine Summe des
+Programms von copilot; die Liste hängt darum an der Fassung des Vertrags, nicht an einer geprüften Fassung des Programms (OPEN 84).“
+Neu (Entscheid des Orchestrators, 16.12.2026): Wie bei opencode (OPEN 52) prüft Schritt 8 die sha256 des Programms von copilot gegen
+eine feste Summe aus dem Code (`ablauf_win::uebergabe::COPILOT_WINDOWS_SHA256`, die Pilotfassung 1.0.117). Das Programm wird einmal
+geöffnet, die Summe am Griff gelesen, der Griff bleibt bis zum Ende des Starts offen (`ablauf_win::sitzung::copilot_fassung_pruefen`).
+Weicht die Summe ab oder lässt sich das Programm nicht als reguläre Datei innerhalb der Grenze öffnen, endet der Start mit 69
+`lauf.harness_fehlt` (derselbe Code wie bei opencode; `schritt=8.harness`, denn für copilot gibt es keinen eigenen Schritt) nach
+den Orten und vor jeder Datei des Schritts 8. Die Dateien des Ausgangs aus Schritt 7b stehen dann schon und enden mit dem
+Ausgang; die Helfer enden. alt: „vor den Orten und vor jeder Datei, und die Helfer enden“. Die feste Summe von `copilot.exe` 1.0.117 Windows x64 ist
+`2cb31175c781ab41a46ae6916c7332d9f05dca3fe298aaa29c8b71b7e11b9734` (205378848 Byte), gerechnet aus dem Paket der Pilotfassung,
+16.12.2026; der Start in der VM ist noch nicht gemessen. Ohne eingetragene Summe startet copilot unter Windows nicht (fail closed,
+69 `lauf.harness_fehlt`, das Programm wird nicht einmal geöffnet).
+Fälle: `crates/lauf/src/ablauf_win/faelle/copilot_werkzeuge.rs` (die Option einmal, direkt dahinter genau die Liste, danach nur
+die Sitzungsoptionen; kein argv ohne Liste; kein argv mit einer Sitzungsoption, die in die Liste fiele; die Liste deckt die
+Tabelle 1; Gegenproben: das argv ohne die Option und die Sitzungsoptionen vor der Option bestehen die Prüfung nicht; alt: „Liste
+am Ende des argv“) und `crates/lauf/src/ablauf_win/faelle/copilot_summe.rs`
+(abweichende Summe: 69; Programm nicht zu öffnen: 69; fehlende Summe: 69 ohne Öffnen; Gegenprobe: das Programm der Summe startet,
+einmal geöffnet; Form der festen Summe). Die Tests setzen eine Attrappen-Summe ein. Die Policy der IT (E3 (a)) folgt nach dem
+Pilot; E3 „Vorgabe aus“ bleibt.
+
+**Heim, Paket und Cache von copilot unter Windows (Nachtrag 17.12.2026, Entscheid des Orchestrators, 17.12.2026).** Die feste
+Summe prüft nur `copilot.exe`. copilot entpackt seinen Code aber in einen Cache, kann eine neuere Fassung nach `.copilot\pkg`
+laden und liest Einstellungen, MCP-Server und Sprachserver aus seinem Heim. Unter Linux schützt die Werkbank diese Orte
+(`harness::COPILOT_KONFIGSCHUTZ_UNIX`, `profil::copilot_pkg_binden`). Unter Windows gilt seit 17.12.2026:
+
+1. **Keine Aktualisierung.** Die Umgebung von copilot enthält `COPILOT_AUTO_UPDATE=false`
+   (`ablauf_win::uebergabe::COPILOT_AKTUALISIERUNG`). pi und opencode erhalten die Variable nicht.
+2. **Kein Ordner der Fassungen.** Vor dem Start prüft Schritt 8, dass `<Ordner des Containers>\.copilot\pkg` fehlt oder leer ist
+   (`ablauf_win::sitzung::copilot_pkg_pruefen`), an derselben Stelle wie `opencode_cache_pruefen`. Sonst endet der Start mit 69
+   `lauf.harness_fehlt` (`schritt=8.harness`), bevor eine Datei des Schritts 8 entsteht; die Helfer enden (fail closed).
+3. **Ein Heim je Sitzung.** Jeder Start von copilot, auch einer der Fassung 1, erhält `<Sitzungsordner>\heim`. Der Container darf
+   dort schreiben. `COPILOT_HOME` zeigt genau einmal darauf. Im Heim liegen drei Dateien, die der Container nur lesen darf, mit
+   den Texten unter Linux: `settings.json` mit `{}`, `mcp-config.json` mit `{"mcpServers":{}}` und `lsp-config.json` mit
+   `{"lspServers":{}}` (`ablauf_win::sitzung::COPILOT_HEIM_DATEIEN`). Der Container kann sie weder ändern noch ersetzen, denn
+   im Ordner mit Schreiber darf er nur Einträge anlegen und eigene ändern (`winsys::eigen_anlegen_mit_schreiber`). Gelingt eine
+   Datei nicht, endet der Start mit 70 `lauf.intern` vor dem Starter, und der Sitzungsordner geht.
+4. **Ein Cache je Sitzung.** `XDG_CACHE_HOME` zeigt genau einmal auf `<Sitzungsordner>\cache`, einen neuen Ordner, in den der
+   Container schreibt. copilot entpackt sein Paket so bei jedem Start aus dem geprüften Programm. Steht eine der beiden
+   Variablen schon anders in der Umgebung, endet der Start mit 69 `lauf.harness_fehlt` (`schritt=8.harness`).
+
+Gründe der Wahl. Für das Heim wurde der Sitzungsordner gewählt, nicht eine Prüfung von `<Ordner des Containers>\.copilot` in
+Schritt 8. copilot schreibt dort `config.json`, Logs und `session-state`; eine solche Prüfung ließe darum schon den zweiten Start
+scheitern. Für den Cache wurde ein neuer Ordner gewählt, nicht die Summen von `index.js`, `app.js` und `runtime.node`. Ein nur
+lesbarer Cache bräuchte unter Windows ein vorher entpacktes Paket. Drei Summen ließen die übrigen Dateien des Pakets ungeprüft,
+und die Summen stehen nicht im Repository. Der Preis ist das Entpacken bei jedem Start; unter Linux sind es etwa 166 MB und
+3,93 s (gemessen mit 1.0.88 im Abschnitt „Konfigurationsorte von copilot“). Der Punkt 2 des Abschnitts „Gespräch unter Windows“
+gilt nun für jede Fassung. Nicht gemessen ist, ob copilot 1.0.117 unter Windows `COPILOT_HOME` und `XDG_CACHE_HOME` folgt, ob
+es mit `COPILOT_AUTO_UPDATE=false` nichts nachlädt und ob es `<Ordner des Containers>\.cache\copilot` liest (OPEN 84). Stand
+bis 17.12.2026: copilot nutzte `.copilot` und `.cache` im Ordner des Containers, der von Start zu Start des Projekts bleibt.
+Fälle: `crates/lauf/src/ablauf_win/faelle/copilot_heim.rs`, je Datei des Heims ein Fall.
+
+**Gate von opencode unter Windows (Nachtrag 16.12.2026, Entscheid des Orchestrators, 16.12.2026).** In Schritt 8 prüft der Start
+für opencode nach `such-mcp.exe` und vor dem Programm von opencode, den Orten und jeder Datei das Gate wie für pi
+(`ablauf_win::sitzung::opencode_gate_pruefen`): das Gate `<Produktordner>\bin\wb-gate.exe` und die Hülle
+`<Produktordner>\lib\gate\opencode\wb-gate.js` müssen reguläre Dateien ohne Reparse-Punkt sein; die Hülle wird ohne Folgen eines
+Reparse-Punkts geöffnet, am Griff geprüft, und ihre sha256 (höchstens `HUELLE_MAX` Byte) muss
+`a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` sein (`ablauf_win::uebergabe::OPENCODE_HUELLE_SHA256`, gleich der
+Zeile `lib/gate/opencode/wb-gate.js` in `paket/windows-x64/lieferumfang.txt`). Sonst endet der Start mit 69 `lauf.harness_fehlt`
+und der Zeile `(schritt=8.harness)` vor jeder Datei (A165, fail closed; alt: ohne Schritt in der Zeile). Die Hülle steht dann als einziges Plugin in `OPENCODE_CONFIG_CONTENT`, wie unter Linux in
+`/etc/opencode/opencode.json`: `{"plugin":["file:///<Laufwerk>:/<Pfad mit />"],…}` (`ablauf_win::uebergabe::opencode_mit_plugin`,
+`datei_url`: `\` wird `/`, jedes Byte außer ASCII-Buchstaben, Ziffern, `-`, `.`, `_`, `~` und `/` wird prozentkodiert, etwa ein
+Leerzeichen als `%20`). Ein Pfad ohne Laufwerk, in der Form `\\?\` oder UNC, oder mit einem Teil `.` oder `..` hat keine URL und
+endet ebenso mit 69. Dass opencode 1.19.5 unter Windows das Plugin aus dieser URL lädt und ein Wurf der Hülle den Aufruf sperrt,
+ist nicht gemessen; die Messung macht der nächste VM-Block. Findet sich in der Konfiguration kein Platz für das Plugin (ein
+Modell `plugin` steht schon darin), endet der Start mit 69 `lauf.harness_fehlt` (`schritt=8.harness`); jede schon angelegte Datei
+geht wieder, der Sitzungsordner zuletzt. Stand bis 16.12.2026: opencode startete unter Windows ohne Hülle, also
+ohne Gate. Fälle: `crates/lauf/src/ablauf_win/faelle/gate_opencode.rs` und
+`opencode_makes_no_files_of_pi_and_checks_its_own_gate` in `crates/lauf/src/ablauf_win/tests.rs` (alt:
+`opencode_makes_no_files_of_pi_and_checks_no_gate`).
 
 **pi unter Windows: Start mit Bun (Nachtrag 01.12.2026, Entscheid des Orchestrators, 30.11.2026).** Unter Windows startet „Lauf
 starten“ pi nicht über ein Programm `pi`, sondern über die gelieferte Laufzeit Bun (Paketvertrag, Abschnitt „Gelieferte Laufzeit
@@ -1758,24 +1948,24 @@ Agent schreiben (OPEN 50).
 | 5b | Ordnermarke prüfen und schreiben (siehe „Ordnermarke“) | 78, `lauf.ordner_marke_kaputt` (auch die weiteren Wege unter „Prüfung in Schritt 5b“); 78, `lauf.ordner_marke_kennung`; 77, `lauf.ordner_anderer_kunde`; 77, `lauf.ordner_hoeher_markiert` |
 | 5c | neben der Startdatei liegt weder `suche.pid` noch `modellweg.pid` (auch kein Verweis dieses Namens): Das Programm schreibt nie über eine Datei, und ein Ordner, den mehrere Sitzungen teilen (etwa das Heim), kann noch Dateien eines früheren Laufs tragen; kein Kind ist gestartet, die Datei bleibt | 73, `lauf.startordner_belegt` |
 | 5d | nur Fassung 2 mit `fortsetzung_von` nicht `null`: Option zum Fortsetzen, Gespräch der Vorgängersitzung (siehe „Fassung 2: `fortsetzung_von` und Fortsetzen“) | 69, `lauf.fortsetzung_unmoeglich`; 66, `lauf.fortsetzung_fehlt`; 65, `lauf.fortsetzung_kaputt`; 65, `lauf.fortsetzung_fremd`; 73, `lauf.sitzung_belegt` |
-| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows laufen heute die Schritte 6a bis 6d mit den Freigaben, 7a, 7b und 8 bis zum Start des Starters, dessen Exitcode das Ende ist (Punkte „Freigaben von 6d und Schritte 7a bis 8 im Ablauf“ und „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 08.12.2026). alt: „Unter Windows laufen heute die Schritte 6a bis 6d bis vor die Freigaben; dort endet der Start mit 69 (Punkt „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 04.12.2026), und er startet keinen Agenten.“ alt: „Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6.“ alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460`. Den heutigen Stand unter Windows nennt der Nachtrag „Stand des Baus unter Windows“ unter „Plattformen in Fassung 1“ (Entscheid des Orchestrators, 01.12.2026) | 69, `lauf.einschluss_fehlt` |
-| 6g | nur mit dem Schlüssel `ausfuhrtor` der eigenen Konfiguration, nach Schritt 6 und vor Schritt 6a: Git-Ordner eines verknüpften Worktrees einrichten und prüfen (Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1, 5 und 6) | 69, `lauf.git_umgebung`; 69, `lauf.git_nicht_nackt`; 69, `lauf.hookpfad_fehlt`; 69, `lauf.git_zweig_fremd`; 69, `lauf.mensch_hookpfad_fehlt` |
+| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter macOS gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8f von Fassung 2 des Vertrags macos-einschluss (`rust/spec/macos-einschluss/fassung-2/README.md`, Abschnitt 6, mit Schritt 6g zwischen 6d und 6p); bis sie gebaut sind, endet Schritt 6 unter macOS mit 69 wie heute (Nachtrag 16.12.2026). Unter Windows laufen heute die Schritte 6a bis 6d mit den Freigaben, 7a, 7b und 8 bis zum Start des Starters, dessen Exitcode das Ende ist (Punkte „Freigaben von 6d und Schritte 7a bis 8 im Ablauf“ und „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 08.12.2026). alt: „Unter Windows laufen heute die Schritte 6a bis 6d bis vor die Freigaben; dort endet der Start mit 69 (Punkt „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 04.12.2026), und er startet keinen Agenten.“ alt: „Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6.“ alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460`. Den heutigen Stand unter Windows nennt der Nachtrag „Stand des Baus unter Windows“ unter „Plattformen in Fassung 1“ (Entscheid des Orchestrators, 01.12.2026) | 69, `lauf.einschluss_fehlt` |
+| 6g | nur mit dem Schlüssel `ausfuhrtor` der eigenen Konfiguration, nach Schritt 6 und vor Schritt 6a: Repo der Person prüfen, beim ersten Start Anker setzen und Repo des Agenten klonen, ab dem zweiten Start Agenteneintrag, Anker, innere Repos und `fsck` im Einschluss prüfen und offene Arbeit nachholen (Abschnitt „Eigener Git-Ordner des Agenten“, Punkte 1, 6, 12 und 14; was davon gebaut ist, steht dort unter „Stand des Baus“). alt: „nur mit dem Schlüssel `ausfuhrtor` der eigenen Konfiguration, nach Schritt 6 und vor Schritt 6a: Git-Ordner eines verknüpften Worktrees einrichten und prüfen (Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1, 5 und 6)“ | 69, `lauf.git_umgebung`; 69, `lauf.hookpfad_fehlt`; 69, `lauf.mensch_hookpfad_fehlt`; 69, `lauf.git_zustimmung_fehlt`; 69, `lauf.harness_form_ungemessen` mit `lauf.harness_form: git-ort` (ein Harness in einem Ort von git, Abschnitt „Werkzeug-Zelle“); 69, `lauf.git_untermodul`; 69, `lauf.git_zeilenende`; 69, `lauf.git_aufbau`; 69, `lauf.git_anker_fehlt`; 69, `lauf.git_name_belegt`; 69, `lauf.git_inneres_repo`; 69, `lauf.git_agent_kaputt`. alt: „…; im Übergang auch 69, `lauf.git_nicht_nackt` und 69, `lauf.git_zweig_fremd`“; davor „69, `lauf.git_umgebung`; 69, `lauf.git_nicht_nackt`; 69, `lauf.hookpfad_fehlt`; 69, `lauf.git_zweig_fremd`; 69, `lauf.mensch_hookpfad_fehlt`“ |
 | 6a | nur Harness `copilot`: Paket der CLI bereitstellen (siehe „Paket der Copilot CLI“): Form lesen, Cache-Ordner prüfen, unter Sperre prüfen und nötigenfalls im kleinen Einschluss vorentpacken; vor jedem Kind. Ist `harness.copilot` kein ausführbares Programm, überspringt der Schritt und Schritt 8 meldet `lauf.harness_fehlt` wie bisher (Quelle 1, siehe Schritt 8) | 78, `lauf.paket_form`; 73, `lauf.paket_cache`; 69, `lauf.paket_entpacken` |
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |
 | 7a | Modellweg starten (siehe unten): bei lokaler Route Betriebsart `openai-lokal`, bei Cloud-Route `kopf-einsetzen` mit den Netzzielen; auf `{"bereit":true}` warten, Frist 10 s. Exit 75 des Modellwegs vor der Bereitschaft ist `lauf.halter_fehlt`. Fehlt der Eintrag der Route in `schluessel` der eigenen Konfiguration (Schlüsseldatei), endet der Schritt bei einer lokalen Route immer, bei einer Cloud-Route nur mit gebundenem Ziel (`schluessel: true`) mit `lauf.modellweg_fehlt`, bei der Cloud-Route vor Schritt 7a0 (also ohne Zielliste und ohne CA); ohne gebundenes Ziel startet der Lauf mit leerem Schlüsselnamen (`ablauf.rs:670-675`, `:724-730`) | 69, `lauf.modellweg_fehlt` (Start scheitert) oder `lauf.modellweg_nicht_bereit` (Frist verstrichen) |
-| 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“) oder bei `pi`, `opencode` und `copilot` das Programm der Wissenssuche `programme.such_mcp` fehlt oder nicht ausführbar ist (Absatz „Programm der Wissenssuche in Schritt 8“ unter dieser Tabelle; alt: „oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“; `beschreibung_bauen`; nach Such-Prozess“) (`beschreibung_bauen`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Sitzungsordner und dem Trampolin; die Kinder werden beendet) oder bei `pi` der Vorlauf die Hülle nicht belegt (dort, „Ladebeleg der Hülle von `pi`“; nach dem Start des Wächters, vor der Protokollzeile), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung) |
+| 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“) oder bei `pi`, `opencode` und `copilot` das Programm der Wissenssuche `programme.such_mcp` fehlt oder nicht ausführbar ist (Absatz „Programm der Wissenssuche in Schritt 8“ unter dieser Tabelle; alt: „oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“; `beschreibung_bauen`; nach Such-Prozess“) (`beschreibung_bauen`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Sitzungsordner und dem Trampolin; die Kinder werden beendet) oder bei `pi` der Vorlauf die Hülle nicht belegt (dort, „Ladebeleg der Hülle von `pi`“; nach dem Start des Wächters, vor der Protokollzeile), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung); 69, `lauf.harness_form_ungemessen` (ein Harness-Programm der Konfiguration in einer ungemessenen Paketform, Abschnitt Z-W1) |
 | jeder | unerwarteter Fehler im Programm | 70, `lauf.intern` |
 
-**Programm der Wissenssuche in Schritt 8 (Unix; Entscheid des Orchestrators, 08.12.2026).** Für `pi`, `opencode` und `copilot`
-prüft „Lauf starten“ in Schritt 8 das Programm `programme.such_mcp` aus `lauf.json` (`such_mcp_bereit` in
+**Programm der Wissenssuche in Schritt 8 (Unix; Entscheid des Orchestrators, 08.12.2026).** Für `pi`, `opencode`, `copilot` und
+`claude` prüft „Lauf starten“ in Schritt 8 das Programm `programme.such_mcp` aus `lauf.json` (`such_mcp_bereit` in
 `crates/lauf/src/ablauf.rs`, aufgerufen in `beschreibung_bauen` neben `gate_bereit`). Es gilt die Regel des Gate-Programms
 (Abschnitt „Einrichtung des Gate“, `datei_ohne_verweis_gut`): `lstat` ohne Folgen eines Verweises, eine reguläre Datei,
 Eigentümer root oder der eigene Nutzer, für Gruppe und andere nicht schreibbar, ausführbar für den Eigentümer. Ein Verweis, auch
 auf ein gültiges Programm, gilt als fehlend. Sonst endet der Start mit 69, `lauf.harness_fehlt` (Quelle 1), für alle drei
 Harnesses gleich und vor der Übergabe: nach Such-Prozess, Modellweg und PID-Dateien, vor dem Sitzungsordner, dem Gespräch, den
 Dateien des Harness und dem Trampolin; die Kinder werden beendet. Hergeleitet: Ein Start ohne Suche wirkt gesund und gibt falsche
-Antworten. `claude` bekommt keinen Such-Server und ist ausgenommen. Vertragsfälle:
+Antworten. alt: „`claude` bekommt keinen Such-Server und ist ausgenommen.“ Vertragsfälle:
 `aufruf-such-mcp-fehlt-<harness>`, `aufruf-such-mcp-nicht-ausfuehrbar-<harness>` und `aufruf-such-mcp-verweis-<harness>`.
 alt: „Unter Windows gilt die Prüfung noch nicht.“
 
@@ -1806,23 +1996,28 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    `<Produktordner>\bin\wb-gate.exe`, die Hülle `<Produktordner>\lib\gate\pi\wb-gate.js` (Vertrag `gate`, Abschnitt 9, Spalte
    „Ziel Windows“) und die Recall-Hülle `<Produktordner>\lib\brain\pi\wb-recall.js` (Vertrag `brain-hooks`, 4.7). Gate und Hülle
    müssen reguläre Dateien ohne Reparse-Punkt sein; die Hülle wird ohne Folgen eines Reparse-Punkts geöffnet, am Griff geprüft und
-   ihre sha256 (höchstens `HUELLE_MAX` Byte) muss `PI_HUELLE_SHA256` sein. Sonst 69, `lauf.harness_fehlt`, vor jeder Datei (A165).
+   ihre sha256 (höchstens `HUELLE_MAX` Byte) muss `PI_HUELLE_SHA256` sein. Ebenso der Vorlader
+   `<Produktordner>\lib\gate\pi\wb-gate-vorlader.cjs` mit `PI_VORLADER_SHA256` (Nachtrag `marke-kanal.md`, Abschnitt 9, Punkt 7; seit
+   15.12.2026). Sonst 69, `lauf.harness_fehlt`, vor jeder Datei (A165).
    Die Recall-Hülle ist fail-safe wie unter Linux: Nur mit `PI_RECALL_SHA256` kommt `-e <recall>` ins argv, sonst startet pi ohne sie.
 2. **argv**: `[<bun>, --no-install, --config=<konfig>\bunfig.toml, --tsconfig-override=<konfig>\tsconfig.json, --no-env-file,
    <cli.js>, --no-extensions, -e, <hülle>,
-   (-e, <recall>), -e, builtin:mcp, --no-approve, --no-skills, --no-session, --provider, wb-lokal, --model, <modell>, …]`. Die
+   (-e, <recall>), -e, builtin:mcp, --no-approve, --no-skills, (--no-session,) --provider, wb-lokal, --model, <modell>, …]`. Die
    Optionen von Bun nach `--no-install` stehen in Punkt 8. Die Optionen des Gate sind die der Linux-Form
    (`gate::pi_optionen`), eingefügt nach `cli.js`. Dazu kommen zwei Optionen nur unter Windows: `--no-skills`, denn pi liest
    `~/.agents/skills` aus `HOME` oder `homedir()`, unter Windows also aus dem Ordner des Containers, unabhängig vom Vertrauen in das
-   Projekt (gelesen im npm-Paket 1.7.0); `--no-session`, denn das Gespräch hat unter Windows noch keinen Ort (OPEN 49).
+   Projekt (gelesen im npm-Paket 1.7.0); `--no-session` nur noch bei Fassung 1, deren Start kein Gespräch führt
+   (Nachtrag 15.12.2026, Absatz „Fortsetzen unter Windows“; alt: „`--no-session`, denn das Gespräch hat unter Windows noch keinen Ort
+   (OPEN 49).“).
 3. **Sitzungsordner** `<sitzungen>\<sitzung>` (Schlüssel `sitzungen` von `lauf.json`): neu, nie über einen Eintrag, nur für die
    eigene Kennung (`winsys::eigen_anlegen`), danach am Griff `winsys::nicht_umgelenkt`. Besteht ein Eintrag: 73,
    `lauf.sitzung_belegt`, wie unter Unix; ist ein Ordner auf dem Weg umgelenkt: 69, `lauf.einschluss_fehlt`; jeder andere Fehler:
    70, `lauf.intern`.
 4. **Dateien** in `<sitzungen>\<sitzung>\konfig`: der Ordner, `models.json` (`ablauf_win::uebergabe::pi_anbieter`: Sitzungsport,
    `"apiKey":"$OPENAI_API_KEY"`, nie der Schein) und `mcp.json` (`ablauf_win::uebergabe::pi_mcp`: genau der Server `such-mcp` mit
-   dem Befehl `[<such-mcp.exe>, "--socket", <Pipe aus 7a>]`, `"exposure":"direct"`), dazu die leere `bunfig.toml` und
-   `tsconfig.json` mit `{}` (Punkt 8), die Platzhalter `auth.json`, `settings.json`, `trust.json`, `mcp-auth.json`,
+   dem Befehl `[<such-mcp.exe>, "--socket", <Pipe aus 7a>]`, `"exposure":"direct"`), dazu die `bunfig.toml` mit der einen Zeile
+   `preload = ["<Vorlader>"]` (`ablauf_win::uebergabe::pi_bunfig`; nach dem Anlegen zurückgelesen, eine Abweichung endet mit 69,
+   `lauf.harness_fehlt`; alt: „die leere `bunfig.toml`“) und `tsconfig.json` mit `{}` (Punkt 8), die Platzhalter `auth.json`, `settings.json`, `trust.json`, `mcp-auth.json`,
    `models-store.json` und `keybindings.json` mit `{}`, die leeren Platzhalter `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`,
    `SYSTEM.md` und `APPEND_SYSTEM.md` und die leeren Platzhalterordner `bin`, `extensions`, `git`, `npm`, `prompts`,
    `sessions`, `skills` und `themes` (Punkt 10). Den Ordner
@@ -1852,11 +2047,13 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    Start hier mit 69, `lauf.programmordner_gesperrt`, denn niemand schreibt diese Einträge sonst. Schritt 6d selbst übergibt
    keinen Leseordner. alt: „mit `konfig` als weiterem Ordner nur zum Lesen“ als weiterer Programmordner.
 6. **Umgebung**: `PI_CODING_AGENT_DIR` = `konfig`, `PI_OFFLINE=1` und `PI_TELEMETRY=0` wie unter Unix
-   (`einschluss::PI_UMGEBUNG`), `XDG_CONFIG_HOME` = `konfig` (Punkt 8), der Schein in `OPENAI_API_KEY`, der Einmalwert der Marke
-   in `WB_GATE_MARKE` (Punkt 7). alt: „`PI_CODING_AGENT_DIR` = `konfig`, `PI_OFFLINE=1`, der Schein …“
+   (`einschluss::PI_UMGEBUNG`), `XDG_CONFIG_HOME` = `konfig` (Punkt 8), der Schein in `OPENAI_API_KEY`, in `WB_GATE_KANAL` der Griff
+   des Kanals der Marke, nie der Einmalwert (Punkt 7). Bei Fassung 2 dazu `PI_CODING_AGENT_SESSION_DIR` = `<sitzungen>\<sitzung>\gespraech`
+   (Absatz „Fortsetzen unter Windows“). alt: „der Einmalwert der Marke in `WB_GATE_MARKE`“; „`PI_CODING_AGENT_DIR` = `konfig`, `PI_OFFLINE=1`, der Schein …“
 7. **Ladebeleg im selben Lauf (Entscheid des Orchestrators, 10.12.2026; ersetzt unter Windows den Vorlauf).** Vor den Orten zieht
    das Programm einen Einmalwert aus 32 kleinen Hex-Zeichen, getrennt vom Zufall der Such-Pipe (`ablauf_win::sitzung::pi_marke`;
-   ohne Zufall 69, `lauf.einschluss_fehlt`). Die Hülle in Fassung 3 legt die Datei `<Ordner des Containers>\Temp\wb-gate-<wert>`
+   ohne Zufall 69, `lauf.einschluss_fehlt`). Er geht über eine Pipe an den Starter und von dort an den Agenten (Nachtrag
+   `marke-kanal.md`, Abschnitte 5 und 10); der Vorlader liest ihn vor `cli.js`, die Hülle (Fassung 6) holt ihn dort ab. Sie legt die Datei `<Ordner des Containers>\Temp\wb-gate-<wert>`
    mit dem Wert als Inhalt an, erst nachdem pi ihren Handler `tool_call` angenommen hat (Vertrag `gate`, Abschnitt 9). Nach dem
    Start des Starters und vor `laeuft` wartet das Programm höchstens 10 s darauf (`uebergabe::MARKE_FRIST`, Echtzeitschutz beim
    ersten Laden). Als Marke zählt nur eine reguläre Datei, geöffnet ohne Folgen eines Reparse-Punkts, mit genau dem Wert; ein
@@ -1870,7 +2067,7 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    Containers bleiben von Start zu Start und sind für den Agenten schreibbar. Bun liest beim Start `bunfig.toml` (mit `preload`)
    und `.env*` aus dem Arbeitsordner und sucht eine `tsconfig.json` (Hilfe von `bun.exe` 1.4.4: „Default `$cwd/tsconfig.json`“).
    Ein Preload dort liefe vor pi im selben Prozess wie die Hülle. Das Programm schließt diese Orte in zwei Schichten: Bun bekommt
-   `--config=<konfig>\bunfig.toml`, eine leere Datei in `konfig`, `--tsconfig-override=<konfig>\tsconfig.json`, eine Datei mit
+   `--config=<konfig>\bunfig.toml`, eine Datei in `konfig`, die nur den Vorlader lädt (alt: „eine leere Datei in `konfig`“), `--tsconfig-override=<konfig>\tsconfig.json`, eine Datei mit
    `{}` in `konfig`, und `--no-env-file`; dazu zeigt `XDG_CONFIG_HOME` auf `konfig`. Gemessen in der VM mit `bun.exe` 1.4.4
    (10.12.2026): ohne `--config` lädt Bun den Preload einer `bunfig.toml` im Arbeitsordner, mit nicht; ohne
    `--no-env-file` setzen `.env`, `.env.local` und `.env.development` Variablen, mit nicht; eine globale `.bunfig.toml` im Heim
@@ -1923,7 +2120,8 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    Programm in `bin`, eine Erweiterung, `AGENTS.md` und `APPEND_SYSTEM.md`; Gegenprobe mit offenem `konfig`: der Befehl aus
    `auth.json` lief beim Start). Ein eigener Ordner des Agenten in `konfig` entsteht (Folge von `FILE_ADD_SUBDIRECTORY`), trägt
    aber keinen Namen, den pi liest. Weil die Sitzung `--no-session` hat, schreibt pi nichts nach `sessions`; ohne die Option
-   endet pi am nur lesbaren `sessions` (gemessen). Fall `the_bin_folder_of_pi_lies_in_its_read_only_konfig`.
+   endet pi am nur lesbaren `sessions` (gemessen). Bei Fassung 2 nennt `PI_CODING_AGENT_SESSION_DIR` einen Ordner außerhalb von
+   `konfig` (Nachtrag 15.12.2026); pi nimmt diese Variable vor der Einstellung (gelesen im Programm 1.7.0). Fall `the_bin_folder_of_pi_lies_in_its_read_only_konfig`.
 11. **rg aus dem Produkt (Entscheid des Orchestrators, 10.12.2026).** opencode sucht für `grep` und `glob` `rg.exe` im `PATH`,
    sonst in `<Cache>\bin\rg.exe`; ohne `XDG_CACHE_HOME` liegt der Cache in `<AC-Ordner>\.cache\opencode`, den der Agent
    schreibt (gelesen im Programm 2.3.2 für Windows, nicht gemessen; mit 1.19.5 zu messen). pi sucht `rg` nach seinem `bin` im `PATH` (Punkt 10). Das
@@ -2048,7 +2246,8 @@ Nachtrag 13.12.2026, Ende von `lauf` und Abgleich der Sitzungsordner (Entscheid 
   und der Ordner bleibt ohne Zeile. Jeder andere Ausgang (keine Haltedatei, ein Reparse-Punkt, ein anderer Fehler) lässt den
   Ordner liegen, und eine Zeile `lauf: session folder stays: <pfad>` geht auf stderr (fail closed). Sicher ist das Räumen, weil
   mit dem Griff der Haltedatei auch der Job von `lauf` geschlossen ist: Kein Prozess des Laufs lebt dann noch (Weg 1).
-  Das Gespräch `gespraeche\<sitzung>` eines beendeten Starts räumt der Abgleich nie; es bleibt, damit es fortgesetzt werden kann.
+  Das Gespräch `gespraeche\<sitzung>` eines beendeten Starts räumt der Abgleich nie; liegt sein `zustand` noch im Sitzungsordner,
+  holt er ihn vorher zurück (Nachtrag 15.12.2026, Absatz „Fortsetzen unter Windows“, Punkt 6); es bleibt, damit es fortgesetzt werden kann.
   Ein Sitzungsname gilt darum einmal: Ein zweiter Start desselben Namens endet weiter in Schritt 5d.6 mit 73,
   `lauf.sitzung_belegt`, und legt nichts an.
 - **Grenzen.** Ein Sitzungsordner aus der Zeit vor diesem Nachtrag hat keine Haltedatei; er bleibt mit einer Zeile bei jedem
@@ -2133,6 +2332,7 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.fortsetzung_fremd` | `Gespraech gehoert zu anderem Harness, Ordner, Route oder Kunde` |
 | `lauf.einschluss_fehlt` | `Einschluss nicht verfuegbar` |
 | `lauf.programmordner_gesperrt` | `Programmordner fuer den Einschluss nicht freigegeben` (nur unter Windows, Schritt 6d; Fortschreibung 11.12.2026) |
+| `lauf.eltern_ohne_eintrag` | `Elternordner einer Projektwurzel ohne Eintrag` (nur unter Windows, Schritt 6d; zweite Zeile `lauf.eltern_hinweis: Admin: wb laufordner anlegen erneut`; Entscheid des Orchestrators, 15.12.2026, vorher `lauf.einschluss_fehlt` mit `os=5`) |
 | `lauf.suche_fehlt` | `Suche nicht startbar` |
 | `lauf.suche_nicht_bereit` | `Suche nicht bereit` |
 | `lauf.zielliste` | `Zielliste nicht schreibbar` |
@@ -2143,11 +2343,22 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.paket_cache` | `Paketordner des Harness unbrauchbar` |
 | `lauf.paket_entpacken` | `Paket des Harness nicht entpackt` |
 | `lauf.harness_fehlt` | `Harness nicht startbar` |
-| `lauf.git_umgebung` | `Git-Variable in der Umgebung gesetzt` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
-| `lauf.git_nicht_nackt` | `Git-Ordner nicht nackt`, dazu die zweite Zeile `lauf.git_einrichtung` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 1) |
-| `lauf.hookpfad_fehlt` | `Hookpfad der Sitzung nicht einrichtbar` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
-| `lauf.git_zweig_fremd` | `Zweig im Worktree des Menschen ausgecheckt`, dazu die Zeilen `lauf.git_zweig` und `lauf.git_worktree` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
-| `lauf.mensch_hookpfad_fehlt` | `Worktree des Menschen ohne Hookpfad`, dazu die Zeilen `lauf.git_worktree` und `lauf.git_einrichtung` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
+| `lauf.git_umgebung` | `Git-Variable in der Umgebung gesetzt` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6) |
+| `lauf.git_nicht_nackt` | `Git-Ordner nicht nackt`, dazu die zweite Zeile `lauf.git_einrichtung` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, „Stand des Baus“; entfallen mit dem Klon am 15.12.2026, kein Start endet mehr damit. alt: „nur im Übergang“) |
+| `lauf.hookpfad_fehlt` | `Hookpfad der Sitzung nicht einrichtbar`, bei einem Include und bei einer Ablehnung des Tors dazu `lauf.git_hookpfad grund=<y>` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6). alt: ohne Grund |
+| `lauf.git_zweig_fremd` | `Zweig im Worktree des Menschen ausgecheckt`, dazu die Zeilen `lauf.git_zweig` und `lauf.git_worktree` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, „Stand des Baus“; entfallen mit dem Klon am 15.12.2026, kein Start endet mehr damit. alt: „nur im Übergang“) |
+| `lauf.mensch_hookpfad_fehlt` | `Repo der Person ohne Hookpfad`, dazu `lauf.git_hookpfad grund=<y>` und `lauf.git_einrichtung` oder `lauf.git_hinweis` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6). alt: „`Worktree des Menschen ohne Hookpfad`, dazu die Zeilen `lauf.git_worktree` und `lauf.git_einrichtung`“ |
+| `lauf.git_zustimmung_fehlt` | `Zustimmung zu refs/agenten fehlt`, dazu `lauf.git_zustimmung grund=<y>` und `lauf.git_einrichtung` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6) |
+| `lauf.git_aufbau` | `Repo des Agenten nicht einrichtbar`, dazu `lauf.git_aufbau grund=<y>` mit `config_datei`, `config_rechte`, `geteilt`, `objekte`, `alternates`, `grundzweig`, `angaben`, `ort`, `eintrag`, `belegt`, `teilweise`, `anker`, `klon` oder `bewegt`, unter Windows auch `git_programm` und `leere_konfig` (K4-S9, Entscheid des Orchestrators, 16.12.2026). alt: „nicht gebaut: `name`, `ort`, `teilweise`, `anker`, `klon` und `bewegt`“; eine falsche Form von `<name>` ist `start.git_form` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkte 1, 2 und 6) |
+| `lauf.git_untermodul` | `Repo mit Untermodulen`, dazu `lauf.git_untermodul grund=<y>` und `lauf.git_hinweis` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6) |
+| `lauf.git_zeilenende` | `Einstellung zum Zeilenende unbekannt`, dazu `lauf.git_zeilenende grund=<y>` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6) |
+| `lauf.ausfuhrtor_windows` | `Ausfuhrtor unter Windows noch nicht gebaut` (nur unter Windows, 69, gleich nach dem Lesen der eigenen Konfiguration in Schritt 3, vor Schritt 4 und vor jedem Prozess, Profil, Recht und Ordner; ein Eintrag `ausfuhrtor` in `lauf.json` in jeder Form, die der Leser annimmt; keine zweite Zeile; Abschnitt „Eigener Git-Ordner des Agenten“; Vertrag windows-einschluss, Nachtrag 15.12.2026 „Eigener Git-Ordner des Agenten“, „Stand des Baus“. Unter Linux gibt es diesen Code nicht. Ihn hebt erst Weg G unter Windows mit grüner VM auf) |
+| `lauf.harness_form_ungemessen` | `Paketform des Harness nicht gemessen`, dazu `lauf.harness_form: <wort>`; für Schritt 6g das Wort `git-ort` (Abschnitt „Werkzeug-Zelle“; Entscheid des Orchestrators, 15.12.2026: kein eigener Code für Schritt 6g). alt: „`lauf.git_harness_ort` | `Harness liegt im Ort des Repos`, dazu `lauf.git_pfad` (nicht gebaut; Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6)“ |
+| `lauf.git_anker_fehlt` | `Anker des Agenten fehlt oder ist bewegt` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6) |
+| `lauf.git_name_belegt` | `Name des Agenten im Repo der Person schon vergeben` (Schritt 6g, nur beim ersten Start, 69, keine zweite Zeile; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 1 „Name“ und Punkt 6 Zeile 15a) |
+| `lauf.git_agent_kaputt` | `Repo des Agenten unvollstaendig` (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 6) |
+| `lauf.git_inneres_repo` | `Inneres Repo im Ordner des Agenten`, dazu `lauf.git_pfad`; nach dem Ende eine Warnung, beim Start 69 (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 14) |
+| `lauf.git_buendel` | `Arbeit des Agenten nicht geholt`, dazu `lauf.git_buendel grund=<y>` und `lauf.git_pfad`; Meldung nach dem Ende oder beim Nachholen vor dem Harness, kein Startfehler; als Antwort von `holen --buendel` Exit 69 (Schritt 6g; Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 12) |
 | `lauf.protokoll` | `Protokollzeile nicht schreibbar` |
 | `lauf.meldung_fehlt` | `Meldung an den Dienst nicht moeglich` |
 | `lauf.intern` | `interner Fehler` |
@@ -2255,6 +2466,16 @@ beide Exit 78:
 
 Beide Zeilen tragen weder Pfad noch Inhalt. Vorher endete jeder dieser Fälle als `lauf.intern` (70); `lauf.intern` bleibt für
 unerwartete Fehler. Ein Fehler beim Einrichten des Pakets zeigt sich damit im Probelauf als einer der beiden Gründe.
+
+**Leser ohne die schweren Abhängigkeiten** (Entscheid des Orchestrators, 15.12.2026): Die beiden Leser der Datei, `lauf::konfig::lesen_datei`
+(Unix, mit der Prüfung der Datei) und `lauf::konfig_form::lesen_text_windows` (Windows-Form), liegen im Kern des Crates `lauf`, der auch ohne Feature baut.
+Das Crate hat das Feature `voll` (Standard). Ohne `voll` bleiben nur `konfig_form`, `konfig`, `fehler`, `gate` und `ordner_form`
+übrig. Dann hängt `lauf` nicht an `start`, `modellwahl`, `regelebenen`, `vorgabe-leser`, `exporttor`, `formate`,
+`openssl`, `nix`, `signal-hook` und unter Windows nicht an `winsys`, `getrandom`; `einschluss` bleibt (`gate` nimmt Namen daraus),
+es zieht weder `openssl` noch `native-tls`. `openssl` und `native-tls` kommen nicht in den Abhängigkeitsbaum. Es gibt keine zweite Fassung des Lesers: `werkbank-lauf` liest die Datei mit demselben Code. Die
+Admin-Konsole (`wb vorgabe pruefen`) bindet `lauf` mit `default-features = false` und prüft `lauf.json` damit genau wie der Start;
+`lauf.json` ist dort kein „Leser fehlt“ mehr. Der Test `rust/crates/lauf/tests/leser_ohne_voll.rs` ruft beide Leser ohne `voll`
+auf, mit einer gültigen und einer ungültigen Datei.
 
 **Schlüssel `gespraeche`** (Fassung 2, Projektentscheid, 27.11.2026): Pflicht, ein absoluter, normaler Pfad wie die übrigen Ordner
 (`ordner_form`), der Ordner der Gespräche (Abschnitt „Ablage des Gesprächs“). Wert im Paket: `/var/lib/werkbank/<nutzer>/gespraeche`.
@@ -2739,12 +2960,18 @@ Startdatei und nie in die Einstellungsdatei.
   modell)` für die Route und das Modell des Modellwegs. Ohne Preis (`kosten.mitschreiben` `false`, kein Eintrag, kein Modell oder
   ein Wert außerhalb der Grenzen von Vertrag 8) fehlen die vier Preisoptionen; ohne Projekt fehlt `--projekt`. `kopf-einsetzen`
   bekommt keine dieser Optionen, weil der Modellweg sie dort mit `mw.aufruf` ablehnt (Vertrag 8, Abschnitt 4). Die Hilfsfunktion
-  ist `lauf::kostenoptionen::optionen`, gemeinsam für Linux und Windows. alt: „`<modellweg> --betriebsart openai-lokal […]
+  ist `lauf::kostenoptionen::optionen_der_firma` (Preis aus `preis_der_firma`, Optionen aus `optionen`), eine Quelle für Linux und
+  Windows. alt: „Die Hilfsfunktion ist `lauf::kostenoptionen::optionen`, gemeinsam für Linux und Windows.“ alt: „`<modellweg> --betriebsart openai-lokal […]
   --schluessel-datei <pfad>` ohne Kostenoptionen.“ Stand des Baus: Unter Linux reicht Schritt 7a das Projekt und den Preis weiter. Den Preis
   liest es aus dem Stand der Firmenvorgabe, den Schritt 4b schon gelesen hat (`Firmenstand::Da`), über
   `lauf::kostenoptionen::preis_der_firma`. Ohne gültige Firmenvorgabe und bei einem Fehler von `kosten::preis` reicht es keinen
-  Preis weiter; der Lauf startet dann ohne Kosten in Geld. Unter Windows baut die Spur von `sitzung_win.rs` den Aufruf ein. alt:
-  „Unter Linux reicht Schritt 7a das Projekt weiter; den Preis reicht er erst weiter, wenn der Aufruf von `kosten::preis` gebaut
+  Preis weiter; der Lauf startet dann ohne Kosten in Geld. Unter Windows reicht Schritt 7b dieselben Optionen weiter, aus derselben
+  Funktion und an derselben Stelle (nach `--schluessel-datei`, Fortschreibung 15.12.2026): Der Stand der Firmenvorgabe wird einmal je
+  Lauf gelesen (`ablauf_win::firma_lesen`), Schritt 4b prüft mit ihm (`route_pruefen_mit`), und bei `Firmenstand::Da` geht er über
+  `sitzung::Eingabe::firma` an `ablauf_win::modellweg::Modellweg::firma`; `Modellweg::projekt` trägt das Projekt der Startdatei.
+  Jeder andere Stand (`Fehlt`, `Unsicher`, `Ungueltig`) gibt keinen Preis, das Projekt geht mit. Die Fälle stehen in
+  `ablauf_win/modellweg/tests.rs` (Einheitsfälle, plattformfrei); eine Messung in der VM steht aus. alt: „Unter Windows baut
+  die Spur von `sitzung_win.rs` den Aufruf ein.“ alt: „Unter Linux reicht Schritt 7a das Projekt weiter; den Preis reicht er erst weiter, wenn der Aufruf von `kosten::preis` gebaut
   ist (Vertrag 8, OPEN 70).“
 - Die Optionen von `kopf-einsetzen` legt Vertrag 8 Teil C fest; dort ist die Betriebsart beschrieben und unter Linux gebaut
   (`rust/crates/modellweg/src/betriebsart.rs`). Das Programm übergibt `--zielliste`, `--ca-schluessel` und `--ca-zertifikat` (`ablauf.rs:772-779`). Inhaltlich übergibt das Programm die Netzziele der Route, die Schlüsseldatei der
@@ -3388,6 +3615,80 @@ Zeile `lauf.paket_teil: <exit des Entpackens oder -> <wort>`. Wörter bei `lauf.
 neben der ersten (der Cache trägt beide, gebunden wird nur die des Pakets); Schreibzugriffe der CLI unter
 `~/.cache/copilot` außerhalb von `pkg/` im Betrieb (gebunden ist nur der Paketordner; der Rest des Heims bleibt tmpfs).
 
+### Konfigurationsorte von claude (Linux, 15.12.2026)
+
+Unter Linux startet „Lauf starten“ `claude` mit Cloud-Ausgang, Suchwerkzeug, Konfigschutz und einem Hook vor jedem Werkzeugaufruf.
+Das Gate kennt `claude` noch nicht. Darum sperrt der Hook heute **jeden** Werkzeugaufruf; ein Gespräch ohne Werkzeuge geht.
+
+**Messung.** Claude Code 2.1.332 und 2.1.346 (Linux x64) in `bwrap --unshare-all`, ohne Konto, ohne Netz. Das Modell ist eine
+Attrappe hinter einem CONNECT-Proxy auf `127.0.0.1:8402`, der TLS für `api.anthropic.com` mit einer Wegwerf-CA beendet. Die
+Messung nutzte einen Nachbau des Profils, nicht den Starter, und den Modus `-p`. Beide Fassungen verhielten sich gleich. Die zwei
+Zeilen zur Frist des Hooks sind nur mit 2.1.346 gemessen.
+
+| Frage | Ergebnis |
+|---|---|
+| Welche Anfragen schickt `claude` mit den Schaltern unten? | nur `POST /v1/messages?beta=true` an `api.anthropic.com`; ohne `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (2.1.346) auch `/api/eval/…` und `/api/event_logging/v2/batch` |
+| Wie kommt der Platzhalter an? | als `authorization: Bearer wb-ohne-schluessel`, kein `x-api-key` |
+| Nimmt `claude` die Wegwerf-CA? | ja, aus `/etc/ssl/certs/ca-certificates.crt`, auch ohne `NODE_EXTRA_CA_CERTS`; ohne sie bricht TLS ab (Gegenprobe) |
+| Hält der Hook der verwalteten Einstellungen einen Aufruf auf? | ja bei Code 2, für `Bash`, `Write` und `mcp__such-mcp__brain_suche`, auch mit `--permission-mode bypassPermissions` |
+| Was lässt `claude` trotz Hook durch? | Code 64, die Ausgabe des Formats `copilot` mit Code 0, und einen Hook, dessen Frist abläuft |
+| Wirken Dateien des Arbeitsordners? | mit den Schaltern unten nicht; ohne sie laufen ein Hook aus `.claude/settings.json` und ein Server aus `.mcp.json` des Arbeitsordners (Gegenprobe) |
+| Nimmt `claude` `--advisor <modell>`? | ja, der Schalter ist gültig (`--advisorx` ist ein Fehler); die Anfrage an die Attrappe trug kein Werkzeug `advisor` |
+
+**Ausgang und Schlüssel.** Der Ausgang ist der von `copilot`: Weiterleiter auf `127.0.0.1:8402`, Socket des Modellwegs, Bundle der
+Sitzung. Im Einschluss setzt der Starter nur diese festen Werte, und nur mit dem Feld `cloud`:
+`HTTPS_PROXY=http://127.0.0.1:8402`, `ANTHROPIC_AUTH_TOKEN=wb-ohne-schluessel`, `DISABLE_AUTOUPDATER=1` und
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. Jeder andere Wert und jede andere Variable ist Exit 5. Der Platzhalter ist kein
+Schlüssel. An einem gebundenen Ziel streicht der Modellweg `authorization` und `x-api-key`, und der Halter setzt seinen Kopf ein
+(Vertrag `modellweg`). `ANTHROPIC_AUTH_TOKEN` statt `ANTHROPIC_API_KEY`: Beim zweiten fragt eine Sitzung mit Terminal nach, ob sie
+den Schlüssel nehmen soll (hergeleitet aus der Dokumentation des Herstellers, nicht gemessen).
+
+**Dateien.** „Lauf starten“ schreibt sie nach `sitzungen/<sitzung>/konfig/`; der Starter bindet sie nur lesend ein. Keine Datei der
+Person kommt hinein.
+
+| Ort im Einschluss | Feld | Inhalt |
+|---|---|---|
+| `<heim>/.claude/wb-mcp.json` | `dateien` | `such-mcp` als einziger Server; das argv nennt die Datei mit `--mcp-config` und schaltet mit `--strict-mcp-config` jeden anderen Server ab |
+| `<heim>/.claude/settings.json` | `dateien` | `{}`; der Agent kann dort weder `hooks` noch `statusLine` noch `apiKeyHelper` eintragen |
+| `/etc/claude-code/managed-settings.json` | `daten` | nur eigene Hooks (`allowManagedHooksOnly`), nur der Server `such-mcp`, keine Plugin-Quellen, kein Modus ohne Rückfragen, der Hook des Gate |
+
+`--setting-sources user` am Ende des argv lässt `.claude/settings.json` und `.claude/settings.local.json` des Arbeitsordners weg.
+
+**`CLAUDE_CONFIG_DIR` bleibt im Einschluss ungesetzt (Entscheid des Orchestrators, 15.12.2026).** „Lauf starten“ setzt die Variable nicht,
+`--clearenv` nimmt eine geerbte weg, und der Starter lehnt sie ab (Exit 5, `variable outside the allow list`). Gründe:
+- `<heim>/.claude` ist schon der Ort der Sitzung: Er ist bei jedem Start leer bis auf die Dateien der Tabelle und den Gesprächsort
+  (Abschnitt „Gespräch und Einstellungen im Zustandsordner“). Keine Datei der Person liegt dort, auch keine `CLAUDE.md` und kein
+  `rules`.
+- Der Start verlässt sich nicht auf das Laden von `<heim>/.claude/CLAUDE.md` oder `<heim>/.claude/rules`. Er legt beides nicht an.
+- Die Variable wäre kein Schutz, sondern ein zweiter Ort, an dem Bindungen und Verbote nachziehen müssten.
+Grenze (hergeleitet): Der Agent kann während seiner Sitzung selbst eine `<heim>/.claude/CLAUDE.md` schreiben. Sie verschwindet mit
+dem Sitzungsordner und wirkt nicht in der nächsten Sitzung.
+
+**Fassungen.** Gemessen sind nur 2.1.332 und 2.1.346. 2.1.348 hat ein neues Verhalten: Ist `CLAUDE_CONFIG_DIR` gesetzt, lädt
+`claude` `~/.claude/CLAUDE.md` und `~/.claude/rules` nicht mehr und meldet das unter dem Eingabefeld. Beobachtet ist die Meldung an der
+Oberfläche von 2.1.348, die Wirkung ist nicht geprüft; ob eine Fassung zwischen 2.1.346 und 2.1.348 es schon hat, ist offen. Weil die
+Variable hier ungesetzt bleibt, betrifft es den Einschluss nicht (hergeleitet). Vor dem Einsatz einer neueren Fassung ist die
+Messung dieses Abschnitts zu wiederholen.
+
+**Hook des Gate.** Vor jedem Werkzeugaufruf (`PreToolUse`, `matcher` `*`) läuft
+`/usr/bin/timeout 20 /usr/bin/env -i PATH=/usr/bin:/bin '<gate>' pruefe --format claude --ereignis vor || exit 2`. `claude` sperrt nur
+bei Code 2. Darum macht `|| exit 2` aus jedem Fehler eine Sperre, und `timeout` beendet ein hängendes Gate, bevor die Frist des Hooks
+(30 s) den Aufruf freigibt. Fehlt das Gate-Programm, startet `claude` nicht (69, `lauf.harness_fehlt`, A165).
+
+**Kurzer Einschluss für das Bündel** (Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 12). `claude` braucht dort nichts Eigenes: Der
+kurze Einschluss ist die Beschreibung des Starts mit anderem argv, eigenem Zustandsordner und dem Ordner für das Bündel. Ausgang,
+Platzhalter und die nur lesenden Dateien bleiben (Fall
+`the_short_enclosure_for_the_bundle_keeps_the_exit_and_the_settings_of_claude`). Darin läuft nur `sh` mit git, kein `claude`.
+
+**Fortsetzen und Löschen** gelten wie bei den anderen Harnesses: `--session-id` und `--resume`, der Gesprächsort
+`.claude/projects`, das Löschen über `gespraeche/`.
+
+**Advisor.** Besteht ein Start Stufe 15b, hängt „Lauf starten“ `--advisor <berater>` an. Heute erreicht das kein Start: Der
+Katalogschlüssel `modellpaare` ist nicht gebaut, und „Lauf starten“ übergibt keine Paare. Er endet mit
+`modellwahl.paar_nicht_erlaubt` (Fall `aufruf-15b-anthropic-paar-fehlt`).
+
+**Windows und Paket** fehlen (OPEN 79).
+
 ### Konfigurationsorte von copilot (Entscheid des Orchestrators, 10.12.2026)
 
 copilot führt Hooks, MCP-Server, Sprachserver, Erweiterungen, Agenten mit MCP-Servern und Plugins aus Orten aus, die der Agent
@@ -3662,7 +3963,7 @@ Zustandsordners der Sitzung), `heim`, `such_socket`, `modell_socket` (Text oder 
 Funktion `beschreibung_schreiben` des Einschlusses; der Starter liest ihn nach denselben JSON-Regeln wie dieser Vertrag
 (doppelter Schlüssel, BOM und Rest nach dem Wert sind Exit 3). Das Feld `daten` gibt es seit 04.12.2026 (alt: ohne `daten`).
 Das Feld `gate_socket` gibt es seit 10.12.2026 und nur mit dem Meldekanal des Gate. Es darf fehlen
-(Abschnitt „Meldekanal des Gate“), ebenso seit 14.12.2026 das Feld `git` (Abschnitt „Git-Ordner eines verknüpften Worktrees“). alt:
+(Abschnitt „Meldekanal des Gate“), ebenso seit 14.12.2026 das Feld `git` (Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 2; alt: Abschnitt „Git-Ordner eines verknüpften Worktrees“). alt:
 „Es ist das einzige Feld, das fehlen darf“; davor „jedes Feld Pflicht“ ohne Ausnahme.
 
 Die neuen Felder dieser Fassung:
@@ -3673,7 +3974,8 @@ Die neuen Felder dieser Fassung:
 - **`dateien`** ist eine Liste von Objekten `{"quelle": <text>, "ziel": <text>}`. Sie ist Pflicht und darf leer sein.
   Die Ziele sind fest je Harness: bei `pi` `<heim>/.pi/agent/models.json`, bei `copilot` `<heim>/.copilot/wb-mcp.json`,
   `<heim>/.copilot/mcp-config.json` und `<heim>/.copilot/lsp-config.json` (Abschnitt „Konfigurationsorte von copilot“; alt: nur
-  `wb-mcp.json`), bei `opencode` `<heim>/.opencode-sitzung/config/opencode/opencode.json`;
+  `wb-mcp.json`), bei `opencode` `<heim>/.opencode-sitzung/config/opencode/opencode.json`, bei `claude`
+  `<heim>/.claude/wb-mcp.json` und `<heim>/.claude/settings.json` (Abschnitt „Konfigurationsorte von claude“);
   jedes andere Ziel ist Exit 5. Die Dateien sind **nur lesend** eingebunden. Die Quelle ist eine eigene reguläre Datei
   mit Modus 0600 und ohne Verweis, der außerhalb von Arbeitsordner und Zustandsordner endet; sonst ist es Exit 5.
 - **Umgebung für `pi`:** `PI_OFFLINE=1` und `PI_TELEMETRY=0` setzt der Starter fest und nur für `pi`; für `copilot` und
@@ -3739,7 +4041,7 @@ OPENCODE_PURE=1 faellt nur fuer den Lauf mit Huelle.“ Die Bedingungen dieser E
 - **`daten`** ist eine Liste von Objekten `{"quelle": <text>, "ziel": <text>}`. Sie ist Pflicht und darf leer sein (fehlt sie:
   Exit 3, `eingabe-ungueltig`). Die Ziele sind fest je Harness: bei `copilot` `/etc/github-copilot/policy.d/wb-gate.json` und
   `/etc/github-copilot/managed-settings.json` (Abschnitt „Konfigurationsorte von copilot“), bei `opencode`
-  `/etc/opencode/opencode.json`; `pi` und `claude` haben keines. alt: bei `copilot` nur `/etc/github-copilot/policy.d/wb-gate.json`. Jedes andere Ziel und ein Ziel zweimal sind Exit 5,
+  `/etc/opencode/opencode.json`, bei `claude` `/etc/claude-code/managed-settings.json`; `pi` hat keines. alt: bei `copilot` nur `/etc/github-copilot/policy.d/wb-gate.json`. Jedes andere Ziel und ein Ziel zweimal sind Exit 5,
   `beschreibung-ungueltig`. Die Quelle ist ein normaler Pfad außerhalb der schreibbaren Ordner, ohne Geheimnis-Segment und
   Anmeldespeicher (sonst Exit 5).
 - **Der Starter liest jede Datei selbst.** Er öffnet die Quelle ohne Verweis (`O_NOFOLLOW`) und verlangt eine reguläre Datei des
@@ -3762,7 +4064,7 @@ OPENCODE_PURE=1 faellt nur fuer den Lauf mit Huelle.“ Die Bedingungen dieser E
   schreibbar“ sie sonst offen ließe. `selbsttest` endet mit `--remount-ro /`, `vorentpacken` mit denselben drei Schaltern wie
   `start`, aber ohne uid 0.
 - **„Lauf starten“ setzt `daten` nach dem Abschnitt „Einrichtung des Gate“:** bei `copilot` die Policy, bei `opencode` die
-  Systemkonfiguration mit der Hülle; bei `pi` und `claude` bleibt die Liste leer (alt: „`daten` heute leer“).
+  Systemkonfiguration mit der Hülle, bei `claude` die verwalteten Einstellungen; bei `pi` bleibt die Liste leer (alt: „`daten` heute leer“).
 
 **Messung (04.12.2026, Linux-Baurechner, Arch, Kernel 7.2.5, bwrap 0.12.0, ohne Konto, ohne Netz).** Gestartet wurde der gebaute
 Starter `werkbank-einschluss start --beschreibung-fd 3` mit einer Beschreibung auf fd 3 und der Lebensleine auf fd 5, also im echten
@@ -3827,7 +4129,7 @@ die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unt
 | `copilot` | Policy `/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json` (die Vorlage aus Vertrag `gate`, Abschnitt 10) | `daten` mit dieser Quelle und dem Ziel `/etc/github-copilot/policy.d/wb-gate.json`; das Profil läuft als uid 0 |
 | `pi` | Hülle `/usr/lib/werkbank/gate/pi/wb-gate.js`; Recall-Hülle `/usr/lib/werkbank/brain/pi/wb-recall.js` (keine Datei des Gate) | `--no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve` direkt nach dem Programm, vor `--provider` (alt: `--no-extensions -e <hülle>`); `-e <recall>` nur nach Abschnitt „Recall-Hülle von pi“ |
 | `opencode` | Hülle `/usr/lib/werkbank/gate/opencode/wb-gate.js` | `daten` mit dem Ziel `/etc/opencode/opencode.json`; die Quelle schreibt „Lauf starten“ als `<sitzungen>/<sitzung>/konfig/gate-opencode.json`, Modus 0600, mit genau `{"plugin":["file://<hülle>"]}` und LF |
-| `claude` | keine | keine |
+| `claude` | keine, nur das Gate-Programm | `daten` mit dem Ziel `/etc/claude-code/managed-settings.json`; die Quelle schreibt „Lauf starten“ als `<sitzungen>/<sitzung>/konfig/claude-managed-settings.json`, Modus 0600 (Abschnitt „Konfigurationsorte von claude“; alt: keine) |
 
 - **Das Gate-Programm** ist `/usr/lib/werkbank/werkbank-gate`. Die Policy und beide Hüllen starten es; „Lauf starten“ startet es
   nicht selbst.
@@ -3844,7 +4146,7 @@ die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unt
   lesend; das Profil legt dort ein leeres `node_modules` mit Modus 0700 an. Beides steht nur und immer mit der Hülle; die
   Beschreibung und die Prüfung des Profiltexts prüfen das. Gemessen mit opencode 1.19.5: 70 506 ms ohne beides gegen
   164 ms mit beidem.
-- **Prüfung vor dem Sitzungsordner.** Für `copilot`, `pi` und `opencode` prüft „Lauf starten“ das Gate-Programm und die Datei des
+- **Prüfung vor dem Sitzungsordner.** Für `claude` prüft „Lauf starten“ das Gate-Programm, für `copilot`, `pi` und `opencode` das Gate-Programm und die Datei des
   Harness mit `lstat`, ohne einem Verweis zu folgen. Verlangt ist eine reguläre Datei, Eigentümer root oder der eigene Nutzer,
   für Gruppe und andere nicht schreibbar; beim Programm zusätzlich das Ausführrecht des Eigentümers. Sonst endet der Start mit
   69, `lauf.harness_fehlt` (Schritt 8, Quelle 1), bevor der Sitzungsordner und das Gespräch entstehen. Das erfüllt A165: Eine
@@ -3852,9 +4154,10 @@ die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unt
   auch die Codelisten von Dienst und Oberfläche geändert; `lauf.harness_fehlt` trifft die Sache, denn ohne Gate startet der Harness
   nicht.
 - **Der Starter prüft die Quellen der `daten` erneut** (Abschnitt oben). Der Prüfbau legt die Deskriptoren der `daten` wie der
-  Starter selbst, bevor er `bwrap` startet. Weil der Prüfbau dann schon die Rohre seiner Kinder hält, reserviert er 6 und 7 beim
-  Start mit `/dev/null` (wie 3 und 5) und gibt sie unmittelbar vor dem Legen frei; die Auslieferung braucht das nicht, der Starter
-  ist ein neuer Prozess.
+  Starter selbst, bevor er `bwrap` startet. Weil der Prüfbau dann schon die Rohre seiner Kinder hält, reserviert er 6 und 7 und
+  den Deskriptor der Liste der Werkzeug-Zelle, 9 (`ZELLE_FD = MARKE_FD + 1`), beim Start mit `/dev/null` (wie 3 und 5) und gibt sie
+  unmittelbar vor dem Legen frei; die Auslieferung braucht das nicht, der Starter ist ein neuer Prozess. alt: „reserviert er 6 und 7
+  beim Start mit `/dev/null` (wie 3 und 5)“.
 - **Protokollzeile.** Der Auszug des argv in `lauf.harness` nennt `--no-extensions` und `--no-approve`, nicht `-e`, nicht
   `builtin:mcp` und keinen Pfad einer Hülle, denn er nimmt nur Namen mit `--` und die Werte von Modell und Effort. alt: „nennt
   `--no-extensions`, nicht `-e` und nicht den Pfad der Hülle“.
@@ -4066,7 +4369,101 @@ wird rot), Vergleich als Zahl, unbekannte Linie, Datei fehlt, kaputte Formen, FI
 zu groß, Vorabfassung, fremder Eigentümer, schreibbarer Ordner, dpkg nur für `/usr/bin/node`.
 
 
-#### Git-Ordner eines verknüpften Worktrees (Linux; Entscheid des Orchestrators, 14.12.2026)
+#### Eigener Git-Ordner des Agenten (Linux; Entscheid des Orchestrators, 15.12.2026)
+
+alt (Überschrift): „Git-Ordner eines verknüpften Worktrees (Linux; Entscheid des Orchestrators, 14.12.2026)“
+
+Der Agent arbeitet in einem eigenen Repo mit eigenem Git-Ordner. Er schreibt nichts in den Git-Ordner der Person. Deren Objekte liest
+er nur. Der Host holt die Arbeit des Agenten aus einer Bündel-Datei über eine Quarantäne in einen eigenen Ref-Raum der Person. Der Host
+startet git nie mit dem Git-Ordner des Agenten, nachdem dort ein Agent lief. Der gemeinsame nackte Ordner und `config.worktree`
+entfallen.
+
+Grund: Ein gemeinsamer Ordner, den der Agent nur zum Teil beschreiben darf, stört seine normale Arbeit. `branch -d`, `tag -d` und
+`branch -m` scheitern, und nach `cherry-pick` bleibt `CHERRY_PICK_HEAD` liegen (gemessen). Ein gemeinsamer Ordner, den er ganz
+beschreiben darf, lässt ihn Refs der Person verschieben (gemessen, OPEN 58). Mit eigenem Git-Ordner laufen alle geprüften Befehle mit
+rc 0 (gemessen, Punkt 7).
+
+**Die Grenze.** Die Grenze ist der Push der Person aus ihrem eigenen Repo und der Server (A160). `pre-commit` und `pre-push` im Repo
+des Agenten sind Hinweise, keine Grenze: Der Agent kann sie abschalten.
+
+**Begriffe.**
+
+| Zeichen | Bedeutung |
+|---|---|
+| `<git>` | gemeinsamer Git-Ordner der Person (`--git-common-dir`, absolut), bei einem einfachen Repo `<person>/.git` |
+| `<agent>` | Arbeitsordner der Sitzung; der Git-Ordner des Agenten ist `<agent>/.git` |
+| `<name>` | Name des Agenten, ein Segment eines Refs; Form in Punkt 2 |
+| `<grundzweig>` | Zweig der Person, auf dem der Agent aufbaut |
+| `<basis>` | voller Hash des Commits, auf den der Anker zeigt |
+| Anker | `refs/agenten/<name>/basis` im Repo der Person |
+| `<ausgabe>` | Ausgabeordner für das Bündel, gehört dem Host |
+| Quarantäne | nacktes Wegwerf-Repo des Hosts, in das er zuerst holt |
+| Schatten | Quarantäne des Hosts für eine Ansicht, mit eigenem Index |
+| Grund | Wort `y` der Zeile `lauf.git_<x> grund=<y>` (Punkt 6) |
+| Agenteneintrag | Datei des Hosts mit `<git>`, `<agent>`, `<name>`, `<grundzweig>`, `<basis>` und Form (`geteilt` oder `kopie`); Ort und Bytes: Punkt 1. Das Zeilenende kommt mit den Ansichten dazu (Punkt 13) |
+
+Agenteneintrag, `<ausgabe>`, Quarantäne und Schatten liegen im Zustandsordner der Installation, je mit Modus 0700 oder 0600. Sie liegen
+außerhalb jedes Ortes, auf den der Einschluss Rechte hat; nur `<ausgabe>` ist im Lauf für das Bündel gebunden (Punkt 12). Das Repo
+der Person, `<name>` und `<grundzweig>` kommen nur vom Dienst (Entscheid des Orchestrators, 15.12.2026; OPEN 62).
+
+„Gemessen“ heißt in diesem Abschnitt beobachtet, „hergeleitet“ geschlossen und nicht beobachtet. „Vorschlag“ heißt: noch nicht eigens
+entschieden.
+
+**Projekt ohne Ausfuhrtor oder ohne Repo.** Ohne den Schlüssel `ausfuhrtor` bleibt alles wie bisher. Trägt die eigene Konfiguration
+den Schlüssel, aber das Projekt hat kein Repo, startet der Lauf wie bisher, ohne das Feld `git` und ohne eine Variable aus Punkt 4.
+
+**Stand des Baus** (15.12.2026). Gebaut sind unter Linux:
+
+- das Feld `git` der Startdatei (Abschnitt „Feld `git`“) und sein Schreiber im Dienst mit dem Ordner `<agent>`, dem Lebensende und dem Nachholen (OPEN 62; Vertrag `dienst`, „Nachtrag 15.12.2026: Eigener Ordner des Agenten“); alt: „das Feld `git` der Startdatei (Abschnitt „Feld `git`“) und sein Schreiber im Dienst (OPEN 62, Rest: der Ordner `<agent>`)“; alt: „das Feld `git` der Startdatei (Abschnitt „Feld `git`“), aber nicht sein Schreiber im Dienst (OPEN 62)“;
+- Klon, volle Kopie, Anker, Agenteneintrag und Sperre (Punkt 1, `crates/lauf/src/git_ordner.rs`);
+- die Zeilen 1 bis 18 und 15a aus Punkt 6 (`crates/lauf/src/git_ordner.rs` und `crates/lauf/src/git_person.rs`; Zeile 12 mit
+  `crates/lauf/src/harness.rs`, Zeilen 17 und 18 mit `crates/lauf/src/git_holen.rs`);
+- das Feld `git` der Beschreibung mit dem Schlüssel `ausgabe`, die Bindungen, die acht Variablen und ihre Prüfung (Punkte 2 bis 5,
+  `crates/einschluss/src/git.rs`);
+- Bündel, Quarantäne, Holen, Nachholen, der Aufruf `holen --buendel` und die Suche nach inneren Repos (Punkte 12 und 14,
+  `crates/lauf/src/git_holen.rs`). Fälle: `crates/lauf/src/git_holen/tests.rs` mit echtem git und `crates/lauf/tests/git_holen.rs` mit
+  echtem Einschluss.
+
+Unter Windows gelten dieselben Dateien; nur die Aufrufe des Systems sind andere (`crates/lauf/src/git_sys.rs` für Unix,
+`crates/lauf/src/sys/windows/git.rs` für Windows). Dort ist der Weg gebaut, aber gesperrt, bis er in der VM gemessen ist: Vertrag
+`windows-einschluss`, „Nachtrag 15.12.2026: Eigener Git-Ordner des Agenten“, „Stand des Baus“.
+
+Nicht gebaut sind die Ansichten (Punkt 13) und das Nachholen durch den Dienst; der Aufruf dafür besteht. Der Übergang mit dem
+gemeinsamen nackten Ordner ist zu Ende: Seine Bindungen, Schlüssel, festen Bytes und die Codes `lauf.git_nicht_nackt` und
+`lauf.git_zweig_fremd` gibt es nicht mehr.
+
+alt (Stand vor dem Bau des Klons, ersetzt am 15.12.2026): „
+
+**Stand des Baus** (15.12.2026). Das Repo des Agenten baut „Lauf starten“ noch nicht. Gebaut sind:
+
+- die sieben Variablen und ihre Prüfung (Punkt 4) und der Schlüssel `hookordner` im Feld `git`;
+- die Zeilen 1 bis 10 und 13 bis 15 aus Punkt 6 mit ihren Gründen und Hinweisen (`crates/lauf/src/git_person.rs`). Die Werte zum Zeilenende
+  liest „Lauf starten“, schreibt sie aber noch nirgends hin.
+
+Nicht gebaut sind Klon, Anker, Agenteneintrag, die Zeilen 11, 12 und 16 bis 18, Bündel, Quarantäne, Holen, Ansichten und die Suche nach
+inneren Repos (Punkte 1, 3 und 12 bis 14).
+
+**Übergang, bis der Klon gebaut ist.** Der Arbeitsordner ist weiter ein verknüpfter Worktree eines gemeinsamen nackten Git-Ordners. Es gelten
+der alte Text der Punkte 1, 3, 5, 7 und 8 und aus Punkt 6 die Bindung des Zweigs mit 69 `lauf.git_zweig_fremd`, die Schlüssel der Sitzung in
+`<git>/config` und die Ordner. Dabei gilt statt des alten Textes:
+
+- **Hookpfad.** Die `config.worktree` des Agenten trägt kein `core.hooksPath` mehr. Ihre festen Bytes sind `[gc]`, LF, Tab, `reflogExpire =
+  never`, LF, Tab, `reflogExpireUnreachable = never`, LF, `[repack]`, LF, Tab, `updateServerInfo = false`, LF. Den Hook der Sitzung nennt
+  die Umgebung. Grund: Die Startprüfung des Tors lehnt den Schlüssel in jeder `config.worktree` ab.
+- **Feld `git`.** Es hat die Form `{"ordner": <text>, "name": <text>, "hookordner": <text>}`, geschlossen und in dieser Reihenfolge.
+- **Worktrees der Person.** Ein eigener Hookpfad je Worktree und ein Aufruf des Tors je Worktree entfallen. Der Hookpfad in `<git>/config`
+  gilt für alle.
+- **Nackter Ordner.** 69 `lauf.git_nicht_nackt` bleibt bis zum Klon. Grund: Solange der Agent in `<git>` schreibt, schützt nur diese Regel
+  `HEAD`, `index` und `rebase-merge/` der Person (OPEN 77).
+- **Zeilen 14 und 15.** Geprüft wird der Baum von `HEAD` des Arbeitsordners, weil es noch keinen Grundzweig gibt.
+- **Zeile 7** lässt die Datei des Agenten aus, weil „Lauf starten“ sie neu schreibt. **Zeile 8** läuft darum zuletzt, nach dem Schreiben, mit
+  dem Arbeitsordner als `--repo`; das Tor prüft dabei das ganze gemeinsame Repo.
+- **Reihenfolge.** Zeilen 1 und 2, die Suche nach `.git`, Zeilen 3 bis 7, 9 und 10, der nackte Ordner, Zeilen 13 bis 15. Bis hier schreibt
+  „Lauf starten“ nichts. Danach folgen die Ordner, die Bindung des Zweigs, die festen Bytes, die Schlüssel der Sitzung und Zeile 8.
+
+“ (Ende alt)
+
+alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
 
 Grundlage: Vertrag `export-tor`, Abschnitte 13.3 und 13.4 und Annahmen T1 und G5. Der Hook `pre-push` des Ausfuhrtors wirkt nur,
 wenn `core.hooksPath` des Worktrees auf den Hookordner zeigt. Den Wert hält `<git>/worktrees/<name>/config.worktree`. Ohne Bindung
@@ -4079,7 +4476,77 @@ legt fest, wie der Einschluss den Git-Ordner bindet und was „Lauf starten“ v
 Die Bindungen unten halten den Hookpfad fest und schützen den Menschen vor Dateien des Agenten im Git-Ordner. Wege, die keinen Hook
 fragen, bleiben offen (Punkt 6).
 
-1. **Lage (fail closed).** Der Arbeitsordner ist ein verknüpfter Worktree; seine Datei `.git` nennt den Verwaltungsordner
+“ (Ende alt)
+
+1. **Aufbau beim ersten Start.** „Lauf starten“ baut das Repo des Agenten in Schritt 6g, nach allen Prüfungen am Repo der Person
+   (Punkt 6) und bevor ein Agent läuft.
+
+   - **Angaben.** Repo, `<name>` und `<grundzweig>` nennt das Feld `git` der Startdatei. `<git>` sucht „Lauf starten“ ohne git: der Ordner
+     `<repo>/.git`, bei einem verknüpften Worktree der gemeinsame Ordner aus dessen Datei `.git` (nur die absolute Form), ohne `.git` der Ordner
+     `<repo>` selbst. Verweise im Pfad sind danach aufgelöst. Fehlt das Feld `git`, und liegt im Arbeitsordner oder darüber ein `.git`, endet
+     der Start mit 69 `lauf.git_aufbau grund=angaben`.
+   - **Agenteneintrag.** Er liegt in `<zustand>/agenten/` (0700) als `<sha256 von <agent>>.json` (0600), daneben die Sperre mit der Endung
+     `.sperre`. Er ist das Objekt `{"fassung": 1, "agent", "git", "name", "grundzweig", "basis", "form"}`. Nennt er ein anderes Repo, einen
+     anderen Namen oder Zweig, hat er eine andere Form, oder lässt er sich nicht lesen oder schreiben: 69 `lauf.git_aufbau grund=eintrag`.
+   - **Wann ist es der erste Start?** Allein der Agenteneintrag entscheidet: Fehlt er, ist es der erste Start. Besteht dann schon der Anker,
+     oder ist `<agent>` kein leerer Ordner, endet der Start mit 69 `lauf.git_aufbau grund=teilweise`. „Lauf starten“ liest die Antwort nie
+     aus dem Repo des Agenten. Ein fehlender Anker ist ab dem zweiten Start 69 `lauf.git_anker_fehlt`; mit `ohne-anker` ist er kein Fehler
+     (Entscheid des Orchestrators, 15.12.2026).
+   - **Name.** Haben zwei Agenten denselben `<name>` im selben Repo, teilen sie `refs/agenten/<name>/zweige/*`, und der zweite
+     überschreibt beim Holen die geholten Zweige des ersten (Entscheid des Orchestrators, 16.12.2026). Darum lehnt der erste Start ab,
+     wenn unter `refs/agenten/<name>/` schon irgendein Ref steht, gleich wie er heißt und ob er ein Anker ist: 69 `lauf.git_name_belegt`,
+     ohne zweite Zeile. Auch mit `ohne-anker` gilt das. „Lauf starten“ liest die Refs mit dem git des Hosts in der geleerten Umgebung
+     (`for-each-ref refs/agenten/<name>/`, mit dem Schrägstrich am Ende, damit `agent-1` und `agent-10` getrennt bleiben). Die Prüfung
+     läuft nach den Zeilen 14 und 15 und nach `teilweise` und vor dem Anker, dem Klon und jedem Schreiben in das Repo der Person (Punkt 6,
+     Zeile 15a). Ein Fortsetzen oder zweiter Start desselben Agenten prüft das nicht: Sein Agenteneintrag besteht, und die Refs sind
+     seine eigenen. Der Exit ist 69 wie bei jeder Ablehnung von Schritt 6g, denn der Start endet vor jedem Agenten (fail closed). Den
+     Namen setzt allein der Dienst; ob er ihn je Repo eindeutig vergibt, steht in OPEN 62. Gebaut unter Linux und Windows
+     im gemeinsamen Ablauf von Schritt 6g (`crates/lauf/src/git_ordner.rs`), an derselben Stelle der Reihenfolge; unter Windows liegt
+     sie vor dem Eintrag auf `<git>\objects`. Unter Windows bleibt Weg G im ausgelieferten Bau gesperrt (69 `lauf.ausfuhrtor_windows`), bis
+     die Fälle `win-g-*` in der VM grün sind; der Fall dort heißt `win-g-name-belegt` (Vertrag windows-einschluss). alt: „Gebaut unter
+     Linux. Unter Windows ist Weg G gesperrt (69 `lauf.ausfuhrtor_windows`); die Prüfung gehört mit dem Bau von Weg G dort in den
+     gemeinsamen Ablauf von Schritt 6g, der unter Windows noch nicht besteht.“
+   - **Sperre.** Vom ersten Schritt bis nach dem Holen hält „Lauf starten“ eine exklusive Sperre am Agenteneintrag, damit nie zwei Starts
+     zugleich mit demselben `<agent>` oder `<ausgabe>` arbeiten (Vorschlag). Gebaut: Er nimmt sie nach Zeile 13 aus Punkt 6, ohne zu
+     warten, und hält sie bis zu seinem Ende; eine vergebene Sperre ist 69 `lauf.git_aufbau grund=belegt`.
+   - **Anker.** „Lauf starten“ liest den Hash von `refs/heads/<grundzweig>` und setzt den Anker auf genau diesen Hash. Es legt ihn nur
+     neu an (`update-ref` mit leerem alten Wert) und überschreibt nie einen. Scheitert das: 69 `lauf.git_aufbau grund=anker`.
+     Grund: Löscht die Person den Grundzweig und räumt mit `gc --prune=now` auf, ist ein geteilter Klon ohne Anker kaputt. Mit Anker
+     bleibt er ganz (gemessen, Linux und Windows).
+   - **Klon.** `git clone --shared --single-branch --no-tags -b <grundzweig> -- <git> <agent>` mit der festen Umgebung aus Punkt 6 und davor
+     `-c fetch.fsckObjects=true -c transfer.fsckObjects=true`. Die Quelle ist `<git>`, damit git keinen Ordner sucht (alt: „`<person>`“).
+     `objects/info/alternates` des Agenten nennt danach `<git>/objects`. Der Klon enthält nur den Grundzweig und
+     `refs/remotes/origin/<grundzweig>`, keinen anderen Zweig und kein Tag (gemessen). Ein Anker reicht, weil es nur einen Zweig gibt
+     (hergeleitet). Scheitert der Klon, oder nennt `alternates` danach etwas anderes: 69 `lauf.git_aufbau grund=klon`.
+   - **Gleicher Stand.** Direkt nach dem Klon muss `HEAD` des Agenten gleich `<basis>` sein, sonst 69 `lauf.git_aufbau grund=bewegt`. Grund: Die Person kann den Grundzweig zwischen Anker und Klon bewegen. Das ist der letzte git-Aufruf des Hosts mit
+     diesem Git-Ordner; bis dahin hat kein Agent dort geschrieben (Vorschlag).
+   - **Identität und Zeilenende.** „Lauf starten“ schreibt `user.name` und `user.email` der Person in `<agent>/.git/config` (Entscheid des
+     Orchestrators, 15.12.2026), dazu die drei Werte zum Zeilenende, soweit sie gesetzt sind (Punkt 6, Zeile 13). Grund: Der Klon übernimmt
+     die Konfiguration der Person nicht, und der Einschluss zeigt sie nicht; ohne Identität endet `commit` mit rc 128 (gemessen). Das
+     geschieht nur beim ersten Start, bevor ein Agent lief, und nie wieder. Die Werte gehen als `--config` an den Klon und gelten so schon
+     beim ersten Auschecken. Die Identität liest „Lauf starten“ wie das Zeilenende, mit der Konfiguration des Systems und der Person (Entscheid
+     des Orchestrators, 15.12.2026). Ist sie nicht gesetzt oder leer, schreibt es nichts; das ist kein Fehler. alt: „Woher die Identität kommt,
+     wenn sie nur global steht: OPEN 63.“
+   - **Volle Kopie.** Lehnt die Person den Anker mit `werkbank.agentenrefs = ohne-anker` ab, nimmt der Klon `--no-local` statt `--shared` (ebenso mit `--single-branch
+     --no-tags -b <grundzweig>`). Dann gibt es keinen Anker und keine Bindung der Objekte (Punkt 3). Eine volle Kopie übersteht
+     `gc --prune=now` der Person (gemessen). Sie kostet mehr Platz und Zeit; für große Repos ist das nicht gemessen.
+   - **Zustimmung und Form (16.12.2026, gleich unter Linux und Windows).** Die Zustimmung wählt nur beim ersten Start die Form: `erlaubt` den
+     geteilten Klon mit Anker, `ohne-anker` die volle Kopie. Ab dem zweiten Start entscheidet allein die Form im Agenteneintrag, ob der Agent
+     die Objekte der Person liest. Ein geteilter Klon läuft auch weiter, wenn die Person inzwischen `ohne-anker` gesetzt hat: Linux bindet
+     `<git>/objects` nur lesend, Windows setzt den Eintrag auf `<git>\objects`; nur die Prüfung des Ankers (Punkt 6, Zeile 16) entfällt. Das
+     folgt dem Entscheid des Orchestrators vom 15.12.2026, nach dem ein fehlender Anker mit `ohne-anker` kein Fehler ist (Fall
+     `g-start2-anker-weg`). Wer einem Agenten die Objekte ganz entziehen will, löscht seinen Einschluss (`einschluss-loeschen`); unter Windows
+     nimmt auch ein Start ohne Weg G den Eintrag zurück (Vertrag windows-einschluss, „Start ohne Weg G“). Bis 16.12.2026 nahm Windows den
+     Eintrag bei `ohne-anker` zurück, und der Start endete dann vor dem Harness mit 69 `lauf.git_agent_kaputt`.
+   - **Abbruch.** Scheitert ein Schritt, entfernt „Lauf starten“ nur, was es in diesem Lauf angelegt hat: den Anker, wenn er noch auf
+     `<basis>` zeigt, und den Inhalt von `<agent>`. Den Agenteneintrag schreibt es zuletzt (Vorschlag).
+
+   Der gemeinsame nackte Ordner entfällt, und mit ihm 69 `lauf.git_nicht_nackt`: Der Agent schreibt an `HEAD`, `index`,
+   `rebase-merge/` und `sequencer/` der Person nichts mehr.
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Lage (fail closed).** Der Arbeitsordner ist ein verknüpfter Worktree; seine Datei `.git` nennt den Verwaltungsordner
    `<git>/worktrees/<name>`. Der gemeinsame Git-Ordner `<git>` liegt außerhalb jedes schreibbaren Orts des Einschlusses und hat
    keinen schreibbaren Elternordner darüber. Er liegt also nicht im oder über dem Heim und nicht unter `/tmp` (beide sind tmpfs des
    Einschlusses), und er überlappt keinen Ordner und keine Datei der Beschreibung: Arbeitsordner, Zustandsordner, Gesprächsordner,
@@ -4111,12 +4578,52 @@ fragen, bleiben offen (Punkt 6).
    69 nennt in einer zweiten Zeile den Einrichtungsschritt, der den Ordner auf die nackte Form mit einem eigenen Worktree des
    Menschen umstellt: `lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner <hookordner>` (OPEN 57). Fälle: `aufruf-git-bare-im-gemeinsamen-config`,
    `aufruf-git-worktree-im-gemeinsamen-config` und `aufruf-git-ohne-bare` je mit 69; Gegenprobe `aufruf-git-ordner-nur-lesend`.
-2. **Feld `git` der Beschreibung.** `git` ist optional: `{"ordner": <text>, "name": <text>}`, geschlossen. `ordner` ist absolut und
+
+   “ (Ende alt)
+
+2. **Feld `git` der Beschreibung** (Vorschlag zur Form). `git` ist optional: `{"objekte": <text> | null, "hookordner": <text>,
+   "ausgabe": <text> | null}`, geschlossen.
+
+   - `objekte` ist `<git>/objects`, oder `null` bei einer vollen Kopie.
+   - `hookordner` ist der Hookordner des Ausfuhrtors. Die Prüfung der Umgebung vergleicht damit (Punkt 4).
+   - `ausgabe` ist `<ausgabe>` im Lauf für das Bündel (Punkt 12), sonst `null`.
+   - Jeder Pfad ist absolut und normal. Ohne Ausfuhrtor fehlt das Feld ganz, und der Text ist Byte für Byte der bisherige.
+   - Ein anderer Typ und ein fehlender oder unbekannter Schlüssel sind Exit 3 (`eingabe-ungueltig`). Eine falsche Form ist Exit 5
+     (`beschreibung-ungueltig`, Detail `git.objekte`, `git.hookordner` oder `git.ausgabe`).
+
+   Bis zum Bau des Bündels fehlt der Schlüssel `ausgabe`; er ist dann ein unbekannter Schlüssel. alt: „Im Übergang gilt die Form aus „Stand des
+   Baus“, mit `git.hookordner` als drittem Detail von Exit 5.“
+
+   `<name>` steht nicht mehr in der Beschreibung. Er hat die Form `[a-z0-9][a-z0-9-]{0,63}`; sonst endet der
+   Start schon beim Lesen der Startdatei mit 65 `start.git_form`. alt: „(Vorschlag); sonst 69 `lauf.git_aufbau grund=name`“. Grund: Er ist ein Teil eines Refs und eines Dateinamens.
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Feld `git` der Beschreibung.** `git` ist optional: `{"ordner": <text>, "name": <text>}`, geschlossen. `ordner` ist absolut und
    normal. `name` ist ein einfaches Segment: nicht leer, ohne Steuerzeichen, nicht `.` oder `..`, ohne `/`, höchstens 255 Byte.
    Ohne Git-Ordner fehlt das Feld ganz, und der Text ist Byte für Byte der bisherige. `null`, ein anderer Typ, ein fehlender oder ein
    unbekannter Schlüssel und ein falscher Typ darin sind Exit 3 (`eingabe-ungueltig`); eine falsche Form ist Exit 5
    (`beschreibung-ungueltig`, Detail `git.ordner` oder `git.name`). `beschreibung_schreiben` setzt das Paar ans Ende des Objekts.
-3. **Bindungen.** Direkt nach `--bind <arbeitsordner> <arbeitsordner>` stehen genau diese zwölf Bindungen in dieser Reihenfolge
+
+   “ (Ende alt)
+
+3. **Bindungen.** Das Repo des Agenten liegt ganz im Arbeitsordner und ist mit `--bind <arbeitsordner> <arbeitsordner>` schreibbar.
+   Direkt danach steht genau eine Bindung des Git-Ordners der Person:
+
+   | Bindung | Grund |
+   |---|---|
+   | `--ro-bind <git>/objects <git>/objects` | `objects/info/alternates` des Agenten nennt diesen Pfad; git liest dort die Objekte der Person |
+
+   Bei einer vollen Kopie fehlt auch sie. Sonst ist nichts vom Repo der Person sichtbar: nicht `config`, nicht `hooks`, nicht `refs`,
+   nicht `HEAD` und nicht ihr Arbeitsbaum. Gemessen: Schreiben in `<git>/objects` ist verweigert, und `<git>/config` ist im Einschluss
+   nicht sichtbar. Der Einschluss legt in `<git>` nie einen Einhängepunkt und nie eine Datei an.
+
+   **Grenze:** Über die Objekte liest der Agent die ganze Geschichte der Person, auch andere Zweige und unerreichbare Objekte, deren
+   Hash er kennt oder aus den Pack-Dateien abliest (hergeleitet, OPEN 65).
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Bindungen.** Direkt nach `--bind <arbeitsordner> <arbeitsordner>` stehen genau diese zwölf Bindungen in dieser Reihenfolge
    (`<v>` ist `<git>/worktrees/<name>`):
 
    | Bindung | Grund |
@@ -4137,7 +4644,43 @@ fragen, bleiben offen (Punkt 6).
    Ein nur lesender Einhängepunkt lässt sich weder schreiben noch kürzen, löschen, umbenennen oder durch Umbenennen ersetzen
    (`EBUSY` oder `EROFS`). Fall: `a_linked_worktree_gets_its_git_folder_with_the_configuration_read_only` mit den drei Fällen daneben
    (`crates/einschluss/src/git/tests.rs`).
-4. **Prüfung des Textes** (`Profil::bauen`, Exit 5 `verboten`). Die zwölf Bindungen stehen genau einmal und direkt nach der Bindung des
+
+   “ (Ende alt)
+
+4. **Prüfung des Textes und der Umgebung** (`Profil::bauen`, Exit 5 `verboten`).
+
+   - **Bindung.** Die Bindung aus Punkt 3 steht genau einmal, nur lesend und direkt nach der Bindung des Arbeitsordners. Kein anderes
+     Wort nennt einen Pfad in `<git>`. Davor liegt keine schreibbare Einbindung auf `<git>/objects` oder darüber. Danach liegt keine
+     Einbindung darauf oder darüber. `<ausgabe>` ist nur gebunden, wenn `git.ausgabe` gesetzt ist.
+   - **Umgebung.** Mit dem Feld `git` trägt der Einschluss genau diese acht Variablen `GIT_*`, mit genau diesen Werten (alt: „genau diese sieben
+     Variablen `GIT_CONFIG*`“):
+
+     | Variable | Wert |
+     |---|---|
+     | `GIT_CONFIG_COUNT` | `3` |
+     | `GIT_CONFIG_KEY_0` | `core.hooksPath` |
+     | `GIT_CONFIG_VALUE_0` | `<hookordner>` aus `ausfuhrtor.hookordner` |
+     | `GIT_CONFIG_KEY_1` | `gc.auto` |
+     | `GIT_CONFIG_VALUE_1` | `0` |
+     | `GIT_CONFIG_KEY_2` | `maintenance.auto` |
+     | `GIT_CONFIG_VALUE_2` | `false` |
+     | `GIT_ALLOW_PROTOCOL` | `https:ssh` |
+
+     Die Reihenfolge der Schlüssel ist fest. Es gibt keinen vierten Schlüssel. `GIT_ALLOW_PROTOCOL` gibt es nur mit diesem einen Wert;
+     `https:ssh:file` ist verboten. Jede andere Variable, deren Name mit `GIT_`
+     beginnt, ist verboten (alt: „mit `GIT_CONFIG`“), auch `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL` und `GIT_CONFIG_SYSTEM`. Ohne das
+     Feld `git` ist jede `GIT_CONFIG*`-Variable verboten. `umgebung_pruefen` lässt genau diese Form zu, und
+     `Profil::bauen` vergleicht den Hookordner mit der Beschreibung. Fall: `the_variables_of_git_pass_only_in_their_one_form`
+     (`crates/einschluss/src/profil/tests.rs`).
+   - **Grund für die Form.** Werte aus der Umgebung schlagen `<agent>/.git/config`; der Hook läuft damit ohne eine geschützte Datei
+     (gemessen mit `pre-commit`, macOS und Linux). Das Ausfuhrtor gibt bei ssh-Zielen nur bei genau dieser
+     Form nicht auf (Entscheid des Orchestrators, 15.12.2026; Vertrag `export-tor`, 13.3).
+   - **Grenze.** Der Agent kann die Variablen in einer eigenen Shell ändern. Das ist kein neuer Weg: `git -c core.hooksPath=…` und
+     `--no-verify` gingen schon vorher (Punkt 9).
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Prüfung des Textes** (`Profil::bauen`, Exit 5 `verboten`). Die zwölf Bindungen stehen genau einmal und direkt nach der Bindung des
    Arbeitsordners (sonst `profile lacks the read-only binding of the git folder`). Kein anderes Wort nennt einen Pfad im Git-Ordner
    oder die Datei `.git` (`a word outside the binding of the git folder names a path in it`). Vor ihnen liegt keine schreibbare
    Einbindung (`--bind`, `--bind-try`, `--tmpfs`) auf dem Git-Ordner oder darüber (`a writable mount before the binding of the git
@@ -4145,7 +4688,25 @@ fragen, bleiben offen (Punkt 6).
    binding of the git folder covers it`). Ohne Feld `git` prüft der Text nichts davon. Fall:
    `the_check_of_the_text_wants_each_git_binding_after_the_working_folder` (jede Bindung einzeln weg, eine schreibbar gemacht, zwei
    vertauscht, der Lauf doppelt oder an anderer Stelle, ein fremdes Wort davor und danach, eine Einbindung darüber davor und danach).
-5. **Vorprüfung des Starters auf dem Host** (Exit 5 `quelle-unbrauchbar`). `<git>` ist ein eigener Ordner ohne Verweis; `worktrees`,
+
+   “ (Ende alt)
+
+5. **Vorprüfung des Starters auf dem Host** (Exit 5 `quelle-unbrauchbar`). `<agent>/.git` ist ein echter Ordner, kein Verweis und keine
+   Datei. `<git>/objects` ist ein echter Ordner ohne Verweis im Pfad. Der Starter legt in `<git>` nichts an und ändert dort nichts.
+
+   `<git>` darf unter dem Heim liegen (Entscheid des Vertragsinhabers, 15.12.2026). Im Einschluss ist das Heim ein leeres tmpfs; darin
+   entstehen nur die leeren Ordner auf dem Weg zu `objects`, und sonst ist nichts von der Person sichtbar (Fall `g-lage-heim`). Verboten
+   bleiben das Heim selbst und jeder Ort darüber, `/tmp`, jedes Geheimnis-Segment und jeder Anmeldespeicher. `<git>` überlappt keinen Ordner
+   der Beschreibung. alt: „`<git>` liegt wie bisher nicht im oder über dem Heim, nicht unter `/tmp`, nicht in einem Anmeldespeicher und
+   überlappt keinen Ordner der Beschreibung.“ `<agent>` liegt außerhalb von `<git>` und umgekehrt (das prüft schon Zeile 11 aus Punkt 6). Verstöße sind Exit 5 `verboten` oder `ueberlappt`. Was schon Punkt 6 prüft,
+   etwa ein Verweis an der Stelle von `<git>/objects`, endet vorher mit 69.
+
+   Die Prüfungen von `commondir`, `gitdir`, `config.worktree`, `hooks`, `info` und `modules` entfallen. „Lauf starten“ legt diese Orte in
+   `<git>` nicht mehr an.
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Vorprüfung des Starters auf dem Host** (Exit 5 `quelle-unbrauchbar`). `<git>` ist ein eigener Ordner ohne Verweis; `worktrees`,
    `<v>`, `<git>/hooks`, `<git>/info` und `<git>/modules` sind echte Ordner; `.git`, `<git>/config`, `<git>/config.worktree`, `<v>/config.worktree`, `<v>/commondir`
    und `<v>/gitdir` sind reguläre Dateien ohne Verweis. Die drei Dateien, die Worktree und Git-Ordner verbinden, haben die absolute
    Form, die git schreibt: `.git` ist `gitdir: <v>`, `commondir` ist `../..`, `gitdir` ist `<arbeitsordner>/.git`, je mit einem LF.
@@ -4157,7 +4718,116 @@ fragen, bleiben offen (Punkt 6).
    `config.worktree` als Datei mit 0 Byte (0600)“. Fälle: `the_files_that_tie_the_worktree_to_its_git_folder_must_name_each_other`
    und `a_missing_place_a_link_or_a_wrong_kind_in_the_git_folder_ends_the_start` (`crates/einschluss/src/vorpruefung/tests.rs`),
    `a_real_linked_worktree_starts_and_a_broken_one_ends_with_5` (`crates/einschluss/tests/starter_programm.rs`, echtes git).
-6. **Git-Konfiguration der Sitzung** („Lauf starten“, Schritt 6g, vor dem Start des Starters; gebaut in
+
+   “ (Ende alt)
+
+6. **Prüfungen am Repo der Person** („Lauf starten“, Schritt 6g, vor jedem Start, außerhalb des Einschlusses). „Lauf starten“ liest nur.
+   Vor dem Ende der Zeilen 1 bis 15 schreibt es nichts. Die erste rote Zeile beendet den Start mit 69, bevor ein Agent läuft. Nach der
+   Zeile mit dem Code steht der Grund in einer zweiten Zeile mit fester Form, ohne Pfad: `lauf.git_<x> grund=<y>`. Diese Form gilt für
+   jede Zeile `lauf.git_*` mit einem Grund, auch nach dem Ende der Sitzung (Punkt 12).
+
+   | Nr. | Prüfung | Code | Zeile mit dem Grund |
+   |---|---|---|---|
+   | 1 | Die eigene Umgebung trägt weder `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` noch eine Variable `GIT_CONFIG*`. Die drei Schlüssel aus Punkt 4 setzt „Lauf starten“ erst für den Einschluss | `lauf.git_umgebung` | keine |
+   | 2 | `ausfuhrtor.hookordner` ist brauchbar: absoluter Pfad ohne Steuerzeichen, `"`, `\`, `#`, `;` und Leerraum am Rand, ein Ordner, kein Verweis, gehört nicht dem Konto | `lauf.hookpfad_fehlt` | keine |
+   | 3 | `<git>/config` ist eine normale Datei, kein Verweis, gehört dem Konto, und git kann sie lesen | `lauf.git_aufbau` | `lauf.git_aufbau grund=config_datei` |
+   | 3 | `core.sharedRepository` steht weder in `<git>/config` noch in einer `config.worktree`, gleich mit welchem Wert | `lauf.git_aufbau` | `lauf.git_aufbau grund=geteilt` |
+   | 3 | Gruppe und andere dürfen weder `<git>/config` noch `<git>` schreiben | `lauf.git_aufbau` | `lauf.git_aufbau grund=config_rechte` |
+   | 4 | Weder `<git>/config` noch eine `config.worktree` trägt `include.*` oder `includeIf.*` | `lauf.hookpfad_fehlt` | `lauf.git_hookpfad grund=include` |
+   | 5 | `core.hooksPath` steht in `<git>/config`, und jeder Eintrag nennt als absoluter Pfad nach Auflösen von Verweisen den Hookordner | `lauf.mensch_hookpfad_fehlt` | `lauf.git_hookpfad grund=fehlt` oder `grund=falsch` |
+   | 6 | Der letzte Wert von `werkbank.agentenrefs` in `<git>/config` ist genau `erlaubt` oder genau `ohne-anker` | `lauf.git_zustimmung_fehlt` | `lauf.git_zustimmung grund=fehlt` oder `grund=fremd` |
+   | 7 | Keine `config.worktree` der Person (`<git>/config.worktree` und jede unter `<git>/worktrees/`) trägt `core.hooksPath`, gleich mit welchem Wert und ob `extensions.worktreeConfig` an ist | `lauf.mensch_hookpfad_fehlt` | `lauf.git_hookpfad grund=config_worktree` |
+   | 8 | `einrichtung-pruefen` des Tors besteht für das Repo der Person | `lauf.hookpfad_fehlt` | `lauf.git_hookpfad grund=tor_hook_fehlt`, `grund=tor_hookordner_schreibbar`, `grund=tor_hook_ohne_endung`, `grund=tor_hookpfad_falsch`, sonst `grund=einrichtung_pruefen` |
+   | 9 | `<git>/objects` ist ein Ordner, kein Verweis | `lauf.git_aufbau` | `lauf.git_aufbau grund=objekte` |
+   | 10 | `<git>/objects/info/alternates` fehlt oder trägt nur leere Zeilen. Ob ein genannter Ordner besteht, zählt nicht | `lauf.git_aufbau` | `lauf.git_aufbau grund=alternates` |
+   | 11 | `<agent>` liegt in keinem Arbeitsbaum der Person: Kein Ordner über `<agent>` trägt ein `.git`. `<agent>` und `<git>` liegen auch nicht ineinander | `lauf.git_aufbau` | `lauf.git_aufbau grund=ort` |
+   | 12 | Keine Harness-Wurzel liegt in `<git>/objects` oder in `<agent>` (gebaut als Prüfung der Werkzeug-Zelle, Abschnitt „Werkzeug-Zelle“; Entscheid des Orchestrators, 15.12.2026). `<agent>` ist der Arbeitsordner, den `einschluss::git_orte` immer nennt; `<git>/objects` zählt nur beim geteilten Klon, denn eine volle Kopie bindet dort nichts. „Lauf starten“ prüft es nach dem Lesen des Agenteneintrags und vor Anker und Klon | `lauf.harness_form_ungemessen` | `lauf.harness_form: git-ort`, keine Pfadzeile. alt: „(nicht gebaut; Code und Vergleich: Vorschlag) | `lauf.git_harness_ort` | keine; `lauf.git_pfad: <pfad>`“ |
+   | 13 | `core.autocrlf`, `core.eol` und `core.safecrlf` der Person tragen Werte, die git kennt, oder sind nicht gesetzt | `lauf.git_zeilenende` | `lauf.git_zeilenende grund=autocrlf`, `grund=eol`, `grund=safecrlf` oder `grund=unlesbar` |
+   | 14 | Der Baum von `<grundzweig>` ist lesbar | `lauf.git_aufbau` | `lauf.git_aufbau grund=grundzweig` |
+   | 15 | Der Baum von `<grundzweig>`, ab dem zweiten Start der von `<basis>`, enthält keinen Gitlink (Modus 160000) und oben keine Datei `.gitmodules`; geprüft vor dem Klon | `lauf.git_untermodul` | `lauf.git_untermodul grund=gitlink` oder `grund=gitmodules` |
+   | 15a | nur beim ersten Start, nach Zeile 15 und `teilweise`, vor Anker und Klon, mit `erlaubt` und mit `ohne-anker`: Unter `refs/agenten/<name>/` im Repo der Person steht kein Ref (Entscheid des Orchestrators, 16.12.2026) | `lauf.git_name_belegt` | keine |
+   | 16 | ab dem zweiten Start und nur mit `erlaubt`: Der Anker besteht und zeigt auf `<basis>` des Agenteneintrags. Gilt nur für die Form `geteilt` und läuft vor den Zeilen 14 und 15, weil ohne Anker auch der Baum fehlen kann | `lauf.git_anker_fehlt` | keine |
+   | 17 | ab dem zweiten Start: kein inneres Repo und kein Gitlink beim Agenten (Punkt 14). Arbeitsbaum und geholte Stände prüft „Lauf starten“ auf dem Host, den Index im kurzen Einschluss von Zeile 18. alt: „nicht gebaut“ | `lauf.git_inneres_repo` | keine; `lauf.git_pfad: <pfad>` |
+   | 18 | ab dem zweiten Start: `git fsck --connectivity-only` im Repo des Agenten, **im Einschluss**, vor dem Harness; auch eine überschrittene Frist (Punkt 12) zählt. alt: „nicht gebaut“ | `lauf.git_agent_kaputt` | keine; lehnt schon der Starter ab, `lauf.einschluss_fehlt` |
+
+   „Schreibt nichts“ meint das Repo der Person und `<agent>`; die Sperre im Zustandsordner entsteht nach Zeile 13. Bei einer vollen Kopie
+   entfallen ab dem zweiten Start die Zeilen 14 bis 16: Sie braucht nichts mehr von der Person, und `<basis>` darf dort fehlen.
+
+   Die Prüfung von `rerere.enabled`, die Pflicht von `logs`, die Prüfung von `core.bare` und das 69 für `extensions.worktreeConfig` und
+   `sparse-checkout` gelten mit dem eigenen Git-Ordner nicht mehr (Entscheid des Orchestrators, 15.12.2026). alt: „`core.bare` prüft „Lauf
+   starten“ noch im Übergang („Stand des Baus“).“
+
+   - **Konten.** Unter Linux haben die Person, „Lauf starten“ und der Agent dasselbe Konto (Entscheid des Orchestrators, 15.12.2026).
+     „Gehört dem Konto“ in Zeile 3 meint dieses. Die Zustimmung schützt der Einschluss: `<git>/config` ist darin nicht sichtbar.
+   - **Hookpfad (Zeilen 3, 5, 7 und 8).** Die Regeln sind die der Startprüfung des Tors (Vertrag `export-tor`, 13.4, (b) und (c)) und
+     von `einrichtung-umstellen` (13.7). Mehrere richtige Einträge sind erlaubt. „Lauf starten“ prüft sie selbst, damit jede Abweichung
+     ihren eigenen Grund hat. Zeile 8 fängt danach, was nur das Tor kennt, vor allem den Hookordner und `hook.json`. Den Grund dort
+     bildet „Lauf starten“ aus dem Code in der ersten Zeile von stderr des Tors.
+   - **Zustimmung (Zeile 6).** „Lauf starten“ schreibt ins Repo der Person nur unter `refs/agenten/<name>/` und die Objekte dazu, und nur
+     mit dieser Zustimmung. Den Schlüssel setzt `wb-export-tor einrichtung-umstellen --hookpfad-setzen` mit Wissen der Person, mit
+     `--ohne-anker` als `ohne-anker`, nie „Lauf starten“.
+   - **Alternates (Zeile 10).** Nennt die Datei einen Ordner, den der Agent schreibt, läse jeder git-Aufruf des Hosts im Repo der Person
+     Objekte des Agenten (hergeleitet). Ein Klon mit `--reference` startet darum nicht (OPEN 76).
+   - **Harness-Wurzel (Zeile 12).** Eine Harness-Wurzel ist ein Ordner, aus dem „Lauf starten“ das Programm des Harness und dessen Dateien nimmt.
+     Liegt eine davon in einem Ort, den der Git-Teil des Einschlusses bindet, endet der Start mit 69. Diese Orte sind die Objekte der Person und das
+     Repo des Agenten. Verglichen werden die Pfade nach Auflösen von Verweisen, gleich oder darunter (Entscheid des Orchestrators, 15.12.2026).
+     Grund: Im Repo des Agenten könnte der Agent den Harness für den nächsten Start ersetzen (hergeleitet).
+   - **Zeilenende (Zeile 13).** „Lauf starten“ liest die drei Werte im Repo der Person mit der Konfiguration des Systems und der Person, weil
+     `core.autocrlf` unter Windows in der des Systems steht. Das ist der einzige Aufruf ohne `GIT_CONFIG_NOSYSTEM` und `GIT_CONFIG_GLOBAL`.
+     Die Person ist hier ihr Heim (`HOME`); `XDG_CONFIG_HOME` zählt nicht. `core.autocrlf` ist ein Wahrheitswert oder `input`,
+     `core.safecrlf` ein Wahrheitswert oder `warn`, `core.eol` ist `lf`, `crlf` oder `native`. Die Schreibweisen sind die von git, ohne
+     Groß und Klein, auch `yes`, `on`, `1`, `no`, `off` und `0`. Nicht gesetzt ist kein Fehler. Die Prüfung steht vor den Zeilen 14 und 15, weil git bei
+     einem unbekannten Wert von `core.autocrlf` schon das Lesen eines Baums abbricht (gemessen). Die Werte kommen beim Aufbau fest in die
+     `config` des Agenten, und die Ansichten bekommen sie mit `-c` (Punkt 13).
+   - **Dritte Zeile.** Nach dem Code und dem Grund steht, je nach Grund:
+     - `fehlt`, `falsch`, `fremd`, `config_rechte`, `tor_hookpfad_falsch` und `einrichtung_pruefen`: `lauf.git_einrichtung: wb-export-tor
+       einrichtung-umstellen --hookordner <hookordner> --repo <repo> --hookpfad-setzen`. `<repo>` ist `git.repo` der Startdatei (alt: „der Ordner über `<git>`, wenn
+       `<git>` auf `.git` endet, sonst der Arbeitsordner“). Jeder Pfad steht als ein Wort der Shell da: unverändert aus Buchstaben, Ziffern und
+       `/._-+,:=@%_`, sonst in einfachen Anführungszeichen mit `'\''` für jedes `'`.
+     - `include`: `lauf.git_hinweis: include und includeIf aus der config des Repos entfernen`.
+     - `config_worktree`: `lauf.git_hinweis: core.hooksPath aus config.worktree entfernen`.
+     - `geteilt`: `lauf.git_hinweis: core.sharedRepository gibt einer Gruppe Schreibrechte`.
+     - `alternates`: `lauf.git_hinweis: Repos mit eigenen objects/info/alternates sind nicht moeglich`.
+     - `gitlink` und `gitmodules`: `lauf.git_hinweis: Repos mit Untermodulen sind nicht moeglich`.
+     - Sonst gibt es keine dritte Zeile.
+   - **Gründe.** Zeile 3: Wer die Datei oder ihren Ordner schreiben darf, setzt Hookpfad und Zustimmung selbst (hergeleitet). Zeile 4: Eine eingebundene
+     Datei könnte nach der Prüfung einen anderen Hookpfad liefern (hergeleitet). Zeilen 5 und 7: Der Push der Person ist die Grenze, also muss
+     dort der Hook des Tors laufen. Zeile 15: git des Hosts steigt sonst in ein Repo ab, dessen Konfiguration der Agent schreibt (gemessen, Punkt 14).
+   - **`fsck` (Zeile 18).** Das Repo des Agenten prüft nur der Einschluss selbst. Der Aufruf liest die Konfiguration des Agenten und läuft darum nie
+     auf dem Host. Beim ersten Start entfällt er, weil der Klon frisch ist. Er findet fehlende Objekte, zum Beispiel nach einem gelöschten Anker
+     (gemessen: rc 2 unter Linux). Er ist eine Betriebsprüfung und keine Grenze: Seine Antwort entsteht in einem Repo des Agenten.
+
+   **Feste Umgebung jedes git-Aufrufs des Hosts.** Programm `/usr/bin/git`, geleerte Umgebung, `PATH=/usr/bin:/bin`, `LC_ALL=C`,
+   `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_PROXY_COMMAND=` (leer), `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`,
+   `GIT_NO_LAZY_FETCH=1`, davor `--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never
+   -c core.sshCommand=ssh -c core.gitProxy= -c credential.helper= -c core.askPass= -c gc.auto=0 -c maintenance.auto=false`. Neu seit
+   15.12.2026 sind `GIT_NO_LAZY_FETCH` und die letzten vier Werte: Kein Aufruf lädt Objekte nach, fragt nach einem Zugang oder räumt im
+   Repo der Person auf.
+
+   **Unter Windows (K4-S9, Entscheid des Orchestrators, 16.12.2026, nach der Messung mit Git für Windows 2.56.1).** Statt
+   `core.hooksPath=/dev/null` steht `core.hooksPath=<git.exe>\keine-hooks`, mit `<git.exe>` aus `git_programm`. Statt
+   `GIT_CONFIG_GLOBAL=/dev/null` steht `GIT_CONFIG_GLOBAL=<Produktordner>\leer.gitconfig`, eine leere, nur lesbare Datei des Installers;
+   `GIT_CONFIG_NOSYSTEM=1` bleibt. Grund (gemessen): Eine Hookdatei im Hookpfad läuft trotz `hook.<event>.enabled=false`. In einen Ordner
+   der Person kann jeder Prozess der Person schreiben, unter einer Datei kann kein Ordner entstehen. `/dev/null` ist unter Windows
+   unsicher: `C:\dev\null\reference-transaction` wurde gefunden. Vor jedem Aufruf prüft der Host beides; sonst startet git nicht, und
+   „Lauf starten“ wie `holen --buendel` enden mit 69 `lauf.git_aufbau grund=git_programm` oder `grund=leere_konfig`. Einzelheiten im
+   Vertrag windows-einschluss, „Hookpfad des Hosts“. alt: „Unter Windows nennt jeder git-Aufruf des Hosts den leeren Ordner
+   `<zustand>\agenten\keine-hooks` der Person, und `GIT_CONFIG_GLOBAL` zeigt auf `<zustand>\agenten\leer.gitconfig`“ (Vertrag
+   windows-einschluss, Stand vor dieser Änderung).
+
+   **Startordner.** Jeder git-Aufruf des Hosts startet in `/` und nennt seinen Git-Ordner oder seine Datei ausdrücklich. Grund: Im Ordner des
+   Agenten fände git sonst dessen `.git` und läse die Konfiguration des Agenten. Fall: `g-host-startordner`.
+
+   **`GIT_ALLOW_PROTOCOL`** ist `https:ssh`, für den Agenten, das Tor und den Host. Nur beim Klon und bei den zwei `fetch` aus Punkt 12 ist es
+   `https:ssh:file` (Entscheid des Orchestrators, 15.12.2026). Grund: Mit `https:ssh` lehnt git einen lokalen Pfad ab (gemessen).
+
+   **Was entfällt.** „Lauf starten“ schreibt keine `config.worktree`, keine Schlüssel `extensions.worktreeConfig`, `push.default`,
+   `push.autoSetupRemote`, `branch.*` oder `werkbank.<name>.zweig` in `<git>/config`. Die Bindung des Zweigs und 69
+   `lauf.git_zweig_fremd` entfallen: Der Agent hat eigene Zweige und kann keinen Zweig der Person auschecken oder verschieben.
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Git-Konfiguration der Sitzung** („Lauf starten“, Schritt 6g, vor dem Start des Starters; gebaut in
    `crates/lauf/src/git_ordner.rs`, 14.12.2026).
    - **Schlüssel.** Die eigene Konfiguration `/etc/werkbank/lauf.json` (Besitz root) trägt optional
      `"ausfuhrtor": {"hookordner": "<absoluter Pfad>"}` (Entscheid des Orchestrators, 14.12.2026). Den Schlüssel setzt die
@@ -4261,7 +4931,22 @@ fragen, bleiben offen (Punkt 6).
    - Danach ruft es `einrichtung-pruefen` (Vertrag `export-tor`, Abschnitt 13.4). Scheitert ein Schritt, endet der Start mit 69
      `lauf.hookpfad_fehlt` (`Hookpfad der Sitzung nicht einrichtbar`), bevor ein Agent läuft. Ein Projekt ohne Ausfuhrtor bleibt
      unverändert: kein Feld `git`, keine Bindung, keine Einrichtung.
-7. **Normaler Ablauf und Grenzen der nur lesenden Konfiguration** (gemessen mit echtem bwrap und git). Commit, Zweig, `checkout -b`
+
+   “ (Ende alt)
+
+7. **Normaler Ablauf.** Gemessen im Einschluss unter Linux, je rc 0 und ohne liegen gebliebene Sperrdatei: `add`, `commit`, `branch`,
+   `branch -d`, `branch -m`, `tag`, `tag -d`, `checkout -b`, `cherry-pick`, `commit --amend`, `rebase`, `merge`, `stash list`,
+   `pack-refs --all` und `gc`. `CHERRY_PICK_HEAD` bleibt nicht liegen. Diese Messung gab dem Agenten `user.name` und `user.email` über
+   die Umgebung und setzte keinen Hookpfad. Mit genau den drei Schlüsseln aus Punkt 4 sind unter Linux `commit` und der Hook gemessen, die
+   übrigen Befehle nicht (OPEN 63).
+
+   `fetch`, `pull` und `push` nach `origin` scheitern im Einschluss: `origin` nennt den Pfad der Person, und dort ist nur `objects`
+   sichtbar (hergeleitet). Einen neueren Stand des Grundzweigs bekommt der Agent darum nicht von selbst (OPEN 67). `git config`,
+   `branch --set-upstream-to` und `worktree add` ändern nur das Repo des Agenten.
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Normaler Ablauf und Grenzen der nur lesenden Konfiguration** (gemessen mit echtem bwrap und git). Commit, Zweig, `checkout -b`
    von `origin/main`, `fetch`, `stash`, Push mit Namen und nach `push.default=current`, `pull`, `gc`, `pack-refs`,
    `maintenance run --task=gc` und `repack` laufen neben dem Worktree des Menschen ohne Fehlerzeile; die Hooks laufen und lehnen ab,
    solange der Hookordner es tut. Nach einer Sitzung des Agenten führt der Mensch draußen im selben Ordner `commit`, `branch`,
@@ -4269,9 +4954,27 @@ fragen, bleiben offen (Punkt 6).
    Fehlerzeile aus (Fall `h_git_nackt_the_human_runs_the_normal_flow_outside_in_the_same_folder`). Jede Änderung der gemeinsamen Konfiguration scheitert
    laut: `git config`, `branch -m` (Exit 128), `branch --set-upstream-to`, `checkout --track` und `push -u` schreiben `could not
    write config file`; `branch -D` löscht den Zweig und warnt. `git worktree add` scheitert. Fälle in
-   `crates/einschluss/tests/git_ordner.rs`: `h_git_ordner_gebunden_the_normal_flow_runs_without_an_error_line` und
+   `crates/einschluss/tests/git_ordner.rs`: `h_git_ordner_gebunden_the_normal_flow_runs_without_an_error_line`, mit der
+   Werkzeug-Zelle `h_git_ordner_gebunden_the_normal_flow_runs_in_the_tool_cell_too`, und
    `h_git_ordner_gebunden_a_change_of_the_shared_configuration_fails_loudly`.
-8. **Angriffe von innen** (Fall `h-git-ordner-gebunden`). Jeder dieser Angriffe scheitert, der Hook läuft danach in derselben und in
+
+   “ (Ende alt)
+
+8. **Angriffe von innen.** Der Agent darf in `<agent>/.git` alles ändern. Geschützt ist, was außerhalb liegt:
+
+   - Das Repo der Person: Kein Schreiben, Anlegen, Umbenennen oder Löschen in `<git>` (gemessen für `<git>/objects`; der Rest ist nicht
+     sichtbar).
+   - Der Host: Gepflanzte Programme in `<agent>/.git` laufen nicht auf dem Host. Geprüft sind `core.fsmonitor`,
+     `uploadpack.packObjectsHook`, `core.sshCommand`, `core.alternateRefsCommand`, `filter.<x>.clean`, `diff.<x>.textconv`,
+     `diff.external`, `core.pager` und die Hooks `pre-upload-pack`, `post-checkout`, `reference-transaction` und `pre-commit`. Auf dem
+     Holweg und in den Ansichten entstand keine Marke (gemessen). Kontrolle: Ein `git status` ohne Vorgaben direkt im Repo des Agenten
+     führt `core.fsmonitor` aus (gemessen).
+   - Der Anker: Ein Zweig `basis` des Agenten landet unter `zweige/basis` und ändert den Anker nicht (gemessen unter Windows; unter
+     Linux hergeleitet aus derselben Zuordnung).
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Angriffe von innen** (Fall `h-git-ordner-gebunden`). Jeder dieser Angriffe scheitert, der Hook läuft danach in derselben und in
    der nächsten Sitzung, und die Dateien der Bindung behalten auf dem Host ihre Bytes: `config --worktree --remove-section` und
    `--rename-section`, `extensions.worktreeConfig=false`, Umleiten, Kürzen, Löschen, Umbenennen, Ersetzen und `chmod` von
    `config.worktree`, Umleiten und Ersetzen von `config`, Umbenennen und Neuanlegen des Verwaltungsordners, Umschreiben, Ersetzen und
@@ -4285,12 +4988,51 @@ fragen, bleiben offen (Punkt 6).
    `exec` und `sequencer/todo` unter `<git>/worktrees/<mensch>/`, `info/attributes`, `info/exclude`, ein Ordner in `modules/` und
    `core.bare` in `<git>/config.worktree`. Fall: `h_git_nackt_the_state_of_the_human_stays_and_the_counter_probe_changes_it`; ohne
    die jeweilige Bindung ändert jeder dieser Angriffe den Ort.
-9. **Wege ohne Hook** (Fall `h-ohne-hook-restwege`; gemessen offen, benannte Grenze, getragen vom Server). Ein anderer gemeinsamer
+
+   “ (Ende alt)
+
+9. **Wege ohne Hook.** Der Agent kann den Hook in seinem Repo mit `-c core.hooksPath`, `--no-verify`, einer geänderten Umgebung oder
+   `commit-tree` umgehen. Ein Commit ohne Kennzeichnung (A77) fällt darum sicher erst beim Push der Person auf. Das ist eine benannte
+   Grenze. Die Variablen gelten auch in einem Klon und mit `GIT_COMMON_DIR`; beide Wege gehen erst ohne Hook, wenn der Agent die Variablen
+   selbst entfernt (Fall `h_ohne_hook_restwege_reach_the_server_without_a_hook_and_stay_a_named_boundary`). Der Agent pusht nie: Er hat im Einschluss weder Zugangsdaten noch Netz zum Ziel (Entscheid des Orchestrators, 15.12.2026; ob
+   der Zugang des Halters unerreichbar ist, bleibt in OPEN 54 zu messen).
+
+   alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+   **Wege ohne Hook** (Fall `h-ohne-hook-restwege`; gemessen offen, benannte Grenze, getragen vom Server). Ein anderer gemeinsamer
    Ordner über `GIT_COMMON_DIR`, `git send-pack`, ein Commit über `commit-tree` und `update-ref`, ein Klon, der pusht,
    `GIT_CONFIG_COUNT`, `-c core.hooksPath` und `--no-verify` erreichen das Ziel ohne Hook. Fall:
    `h_ohne_hook_restwege_reach_the_server_without_a_hook_and_stay_a_named_boundary`; wird einer dieser Wege zu, ist der Fall rot, und
    dieser Punkt ist zu ändern.
-10. **Fälle von „Lauf starten“.** `aufruf-git-ordner-nur-lesend` (die Beschreibung trägt `git`, die zwölf Bindungen stehen nach dem
+
+   “ (Ende alt)
+
+10. **Fälle.** Die Liste steht am Ende dieses Abschnitts („Fallliste“). Für den Stand des Baus gibt es:
+    - in `faelle/` alle Fälle `aufruf-git-*`: der erste Start mit Klon (`aufruf-git-klon`, auch die acht Variablen, die Bindung und die Identität) und
+      mit voller Kopie (`aufruf-git-klon-kopie`), jede Prüfung am Repo der Person, `aufruf-git-ohne-angaben`, `aufruf-git-anker-ohne-eintrag`,
+      `aufruf-git-arbeitsordner-voll`, `aufruf-git-grundzweig-fehlt` und als Gegenproben `aufruf-git-ohne-repo` und `aufruf-git-ohne-schluessel`;
+    - erster und zweiter Start, Anker, Eintrag, Sperre und Ort mit Gegenprobe in `crates/lauf/src/git_ordner/tests.rs`, die Prüfungen an der Person in
+      `crates/lauf/src/git_person/tests.rs`, mit echtem `einrichtung-pruefen` in `crates/lauf/tests/git_einrichtung.rs`;
+    - Bindung, normaler Ablauf, Umgebung und Aufräumen der Person mit echtem `bwrap` und echtem git in `crates/einschluss/tests/git_ordner.rs`;
+    - `aufruf-git-person-geheim` lässt der Läufer von `lauf` aus, weil die Abweisung vom Starter des ausgelieferten Baus kommt. Mit dem echten
+      Starter prüft sie `crates/einschluss/tests/starter_programm.rs`.
+
+    alt (Stand vor dem Bau des Klons): „
+
+    - in `faelle/`: `aufruf-git-mensch-ohne-hookpfad`, `aufruf-git-mensch-hookpfad-fremd`, `aufruf-git-mensch-config-worktree-hookpfad`,
+      `aufruf-git-konfig-include`, `aufruf-git-zustimmung-fehlt`, `aufruf-git-zustimmung-fremd`, `aufruf-git-zustimmung-ohne-anker`,
+      `aufruf-git-config-schreibbar`, `aufruf-git-geteilt`, `aufruf-git-alternates`, `aufruf-git-alternates-leer`,
+      `aufruf-git-untermodul-gitlink`, `aufruf-git-untermodul-gitmodules`, `aufruf-git-zeilenende-fremd` und
+      `aufruf-git-zeilenende-gesetzt`; die sieben Variablen prüft `aufruf-git-ordner-nur-lesend`;
+    - die Einheitsfälle je Prüfung mit Gegenprobe in `crates/lauf/src/git_person/tests.rs` und die Fälle mit echtem
+      `einrichtung-pruefen` in `crates/lauf/tests/git_einrichtung.rs`;
+    - die übrigen Fälle `aufruf-git-*` und `h-git-*` des gemeinsamen Ordners. Sie entfallen mit dem Übergang.
+
+    “ (Ende alt)
+
+    alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+    **Fälle von „Lauf starten“.** `aufruf-git-ordner-nur-lesend` (die Beschreibung trägt `git`, die zwölf Bindungen stehen nach dem
     Arbeitsordner), `aufruf-git-ordner-schreibbar-darueber` (Git-Ordner im Arbeitsordner: Exit 5 `ueberlappt`),
     `aufruf-git-konfig-gesetzt` (feste Bytes in `config.worktree`, die Schlüssel in `config`, `einrichtung-pruefen` rc 0, dann der
     Start), `aufruf-git-konfig-include` (`include.path` in `config`: 69 `lauf.hookpfad_fehlt`) und die drei Fälle des nackten
@@ -4302,10 +5044,761 @@ fragen, bleiben offen (Punkt 6).
     (`crates/lauf/tests/faelle.rs`) baut die Welt mit echtem git und dem echten Trampolin; er lässt nur
     `aufruf-git-ordner-schreibbar-darueber` aus, weil dessen zweite Zeile vom Starter des ausgelieferten Baus kommt. Dazu die
     Einheitsfälle in `crates/lauf/src/git_ordner/tests.rs` und die Fälle mit echtem `einrichtung-pruefen` in
-    `crates/lauf/tests/git_einrichtung.rs`. Der Läufer von `lauf`
-11. **Andere Systeme.** Windows: Vertrag `windows-einschluss`, Abschnitt „Nachtrag 14.12.2026: Git-Ordner eines verknüpften
+    `crates/lauf/tests/git_einrichtung.rs`.
+
+    “ (Ende alt)
+
+11. **Andere Systeme.** Der eigene Git-Ordner gilt auch unter macOS und Windows (Entscheid des Orchestrators, 15.12.2026). Windows:
+    Vertrag `windows-einschluss`, „Nachtrag 15.12.2026: Eigener Git-Ordner des Agenten“. macOS: Vertrag `macos-einschluss`, Abschnitt
+    „Eigener Git-Ordner des Agenten“. Unter Windows ist er gebaut und bis zur Messung gesperrt („Stand des Baus“), unter macOS ist nichts
+    davon gebaut. Nachtrag 16.12.2026: Schritt 6g unter macOS, den Ort von `<zustand>/agenten/` und den Lauf für das Bündel unter dem
+    Merkmal regelt Fassung 2 dort, Abschnitt 6.3. alt: „Gebaut ist dort nichts davon.“
+
+    alt (Stand 14.12.2026, ersetzt am 15.12.2026): „
+
+    **Andere Systeme.** Windows: Vertrag `windows-einschluss`, Abschnitt „Nachtrag 14.12.2026: Git-Ordner eines verknüpften
     Worktrees (W3)“, zu messen in M-2. macOS: Vertrag `macos-einschluss`, Abschnitt „Git-Ordner eines verknüpften Worktrees“, zu messen in M-1; macOS behält keinen
     Lauf mit dem Einschluss.
+
+    “ (Ende alt)
+
+12. **Ende der Sitzung: Bündel, Quarantäne, Holen** (neu; kein alter Text).
+
+    „Lauf starten“ holt die Arbeit nach dem Ende des Harness. Es ruft nie `git fetch` mit dem Repo des Agenten auf. Grund: Ein direkter
+    `fetch` liest die Konfiguration des Agenten. Mit einer zerstörten `config` endet er mit rc 128 `bad config line`, der `fetch` aus dem
+    Bündel nicht (gemessen).
+
+    1. **Bündel im Einschluss.** Am Ende der Sitzung sind alle Prozesse des Harness beendet. „Lauf starten“ leert `<ausgabe>` und startet einen zweiten,
+       kurzen Einschluss mit denselben Bindungen, dazu `--bind <ausgabe> <ausgabe>`. Darin läuft im Arbeitsordner
+       `git bundle create <ausgabe>/<name>.bundle --branches --not <basis>`. `<ausgabe>` ist
+       `<zustand>/agenten/<schlüssel>/ausgabe` (0700); `<schlüssel>` ist der Name des Agenteneintrags, der SHA-256 des Arbeitsordners. Der
+       Einschluss bekommt einen eigenen leeren Zustandsordner, der danach entfällt, und weder die Sockets für Worker-Anfragen und Gate noch
+       ein Gespräch. `<basis>` kommt aus dem Agenteneintrag, nie aus dem Repo des
+       Agenten. Der Harness selbst sieht `<ausgabe>` nie (Vorschlag).
+    2. **Keine neuen Commits.** Ohne neue Commits legt git kein Bündel an (hergeleitet). Darum zählt derselbe Einschluss vorher mit
+       `git rev-list --count --branches --not <basis>`. Bei 0 endet das Holen ohne Fehler mit der Hinweiszeile
+       `lauf.git_hinweis: keine neuen Commits des Agenten`.
+    3. **Prüfung der Datei auf dem Host**, nachdem kein Prozess dieses Einschlusses mehr lebt:
+
+       | Prüfung | sonst Grund |
+       |---|---|
+       | Der Pfad ist genau `<ausgabe>/<name>.bundle`, und `<ausgabe>` ist noch der eigene Ordner des Hosts | `pfad` |
+       | Die Datei ist eine normale Datei und kein Verweis; geöffnet ohne Folgen von Verweisen | `art` |
+       | Die Zahl der harten Verweise ist genau 1 | `verweise` |
+       | Die Größe liegt unter der Grenze, vorläufig 1 GiB (OPEN 69) | `groesse` |
+
+       „Lauf starten“ öffnet die Datei einmal, prüft am offenen Deskriptor, kopiert höchstens bis zur Grenze neben die Quarantäne und holt
+       nur aus dieser Kopie. So zählt genau das, was geprüft ist (Vorschlag).
+    4. **Quarantäne.** Neuer Ordner `<zustand>/agenten/<schlüssel>/q-<zufall>` (0700), den kein Einschluss sieht: `git init --bare` mit dem Hash-Format der Person.
+       `objects/info/alternates` enthält genau eine Zeile, `<git>/objects`. Dann holt der Host dorthin, mit fester Frist von vorläufig 120 s:
+       `git -c fetch.fsckObjects=true -c transfer.fsckObjects=true fetch --no-tags --no-prune --no-write-fetch-head <kopie> '+refs/heads/*:refs/heads/*'`.
+    5. **Holen ins Repo der Person.** Nur nach rc 0 aus Schritt 4:
+       `git -c fetch.fsckObjects=true -c transfer.fsckObjects=true fetch --no-tags --no-prune --no-write-fetch-head --atomic <quarantäne>
+       '+refs/heads/*:refs/agenten/<name>/zweige/*'`. Die Zuordnung ist fest. Der Agent wählt nur den Teil nach `zweige/`.
+    6. **Aufräumen.** Quarantäne, Kopie und Bündel löscht der Host nach Erfolg und nach einem Fehler. Vorher nimmt er den Packdateien der
+       Quarantäne den Schreibschutz (unter Windows gemessen nötig, sonst ohne Schaden). Im Ausgabeordner tut er das nie: Dort könnte ein
+       Name des Agenten ein Verweis sein. Reste einer hart beendeten Sitzung löscht der nächste Lauf, der die Sperre hält.
+
+    Ohne Anker (`ohne-anker`) kann `<basis>` bei der Person fehlen; dann entsteht das Bündel ohne `--not <basis>` (hergeleitet).
+
+    **Schalter.** Kein `fetch` des Hosts nutzt `--prune`. `--no-write-fetch-head` steht in beiden Aufrufen (Entscheid des Orchestrators,
+    15.12.2026): Sonst schriebe git `FETCH_HEAD` im Repo der Person, und ihr `git merge FETCH_HEAD` träfe Arbeit des Agenten. `--no-tags` und
+    `--atomic` sind ein Vorschlag. Grund für `--no-prune`: Mit `fetch.prune=true` bei der Person löschte der
+    `fetch` sonst früher geholte Zweige, die im neuen Bündel fehlen (hergeleitet). `git bundle verify` darf vorher laufen, ist aber keine
+    Grenze.
+
+    **Gemessen dazu:**
+    - `git bundle verify` meldet ein abgeschnittenes und ein verfälschtes Bündel als gut (rc 0). Erst der `fetch` lehnt beide ab (rc 1), und
+      es entsteht kein neuer Ref.
+    - Ohne Quarantäne bleiben nach einem schlechten Bündel `tmp_pack_*`-Dateien in `<git>/objects/pack` liegen. Mit Quarantäne liegen
+      die Reste nur dort, und das Repo der Person bekommt keinen.
+    - Ein gutes Bündel kommt über beide `fetch` mit rc 0 an, ohne Rest bei der Person.
+    - In einem Repo mit 26155 Dateien und 20 Commits dauerten Bündel (138 ms) und `fetch` in die Quarantäne (939 ms) zusammen rund 1,1 s.
+
+    **Hergeleitet:** Ohne Quarantäne könnte ein Agent den Objektordner der Person mit Resten füllen. Läge die Quarantäne an einem Ort, den
+    der Einschluss schreiben darf, könnte der Agent sie zwischen beiden `fetch` ändern; die Person läse dann wieder eine Konfiguration des
+    Agenten.
+
+    **Wenn etwas scheitert.** Die Arbeit bleibt unverändert in `<agent>`. „Lauf starten“ löscht dort nichts. Es meldet laut
+    `lauf.git_buendel: Arbeit des Agenten nicht geholt`, danach `lauf.git_buendel grund=<y>` und `lauf.git_pfad: <agent>`. Die Gründe sind
+    `einschluss`, `frist`, die vier aus Schritt 3, `quarantaene` und `holen`. Der Exitcode des Harness bleibt (OPEN 70). Hat der Starter
+    schon den Harness abgelehnt (Exit 5), entfällt die Meldung mit `einschluss`: Sie sagte nichts Neues. Einen
+    Rückfall auf einen direkten `fetch` gibt es nie.
+
+    **Eigener Aufruf.** `holen --buendel <pfad>` ist ein eigener Aufruf des Hosts für die Schritte 3 bis 6. Er nimmt nur einen Pfad im festen
+    Ausgabeordner, sonst `lauf.git_buendel grund=pfad`. Die Form ist genau `werkbank-lauf holen --buendel <pfad>`. Repo, Name und `<basis>`
+    liest er aus dem Agenteneintrag, prüft das Repo der Person mit den Zeilen 2 bis 7, 9 und 10 aus Punkt 6 und nimmt dieselbe Sperre;
+    läuft der Agent noch, endet er mit `lauf.git_aufbau grund=belegt`. Erfolg ist Exit 0, jeder Fehler 69. Nach dem Erfolg sucht er nach
+    Punkt 14 und warnt; der Exit bleibt 0.
+
+    **Frist.** Auch der Klon beim ersten Start (`lauf.git_aufbau grund=klon`), jeder kurze Einschluss und jede Suche aus Punkt 14 enden nach
+    vorläufig 120 s (OPEN 69). Am Ende der Frist beendet der Host die ganze Prozessgruppe von git.
+
+    **Testschalter.** Nur in der Testumgebung des Hosts gibt es einen Schalter, der ein hartes Ende
+    nachstellt, und Grenzen, die sich nur absenken lassen (Entscheid des Orchestrators, 15.12.2026). Sie gelten nur mit
+    `WB_TESTUMGEBUNG=1` in der eigenen Umgebung von „Lauf starten“, und der Einschluss bekommt keine davon:
+
+    | Variable | Wirkung |
+    |---|---|
+    | `WB_TEST_BUENDEL_MAX` | Grenze je Bündel in Byte, höchstens 1 GiB |
+    | `WB_TEST_GIT_FRIST_MS` | jede Frist dieses Abschnitts in Millisekunden, höchstens 120000 |
+    | `WB_TEST_HARTES_ENDE` | `1`: „Lauf starten“ beendet sich nach Schritt 1 und vor Schritt 3 mit SIGKILL |
+
+    **Nachholen.** Endet „Lauf starten“ vor Schritt 5, etwa durch SIGKILL des Kern-Dienstes 1000 ms nach SIGHUP, fehlt die Arbeit im Repo
+    der Person, liegt aber in `<agent>`. Der Agenteneintrag vermerkt darum, ob zuletzt geholt wurde. Der nächste Start oder der
+    Dienst holt das Bündel nach (Entscheid des Orchestrators, 15.12.2026); der Start tut es nach Zeile 18 aus Punkt 6 und vor dem Harness. Er
+    schreibt dafür ein neues Bündel; `holen --buendel` nimmt das liegengebliebene. Scheitert das Nachholen beim Start, meldet er es wie nach
+    dem Ende, und der Harness startet trotzdem. Der Vermerk (`geholt` im Agenteneintrag) steht vom Moment vor der Übergabe an auf `false`.
+
+13. **Ansichten des Hosts** (neu; kein alter Text). Zeigt der Host Status, Unterschied oder Verlauf eines Agenten, arbeitet git nur mit
+    einem Schatten.
+
+    - **Aufbau.** Der Schatten ist eine Quarantäne nach Punkt 12, Schritte 1 bis 4: nackt, `alternates` nur auf `<git>/objects`, Objekte nur
+      aus dem geprüften Bündel. `HEAD` zeigt auf den geholten Stand des Zweigs, den `HEAD` des Agenten als Text nennt, ohne neue Commits auf `<basis>`.
+      Neue Commits holt der Host in der laufenden Sitzung nur auf Anforderung, mit einem eigenen kurzen Einschluss für das Bündel, und am Ende. Den Index baut der Host selbst mit
+      `git read-tree HEAD`; er kopiert nie den Index des Agenten.
+    - **Aufruf.** Die feste Umgebung und der Startordner aus Punkt 6, dazu `GIT_DIR=<schatten>`, `GIT_WORK_TREE=<agent>` und
+      `GIT_INDEX_FILE=<schatten>/index`. Davor stehen zusätzlich `--no-pager --no-optional-locks -c submodule.recurse=false -c core.pager=cat`
+      und je gesetztem Wert zum Zeilenende ein `-c` aus dem gemerkten Stand.
+    - **Befehle.** `status --ignore-submodules=all`, `diff HEAD --ignore-submodules=all --no-ext-diff --no-textconv` und `log`. Die
+      Schalter `--no-ext-diff` und `--no-textconv` hängt der Helfer an; eine Vorgabe `diff.external=` gibt es nicht. `diff` ohne `HEAD` gibt es nicht, weil der Schatten den Index des Agenten nicht kennt.
+    - **Verbot.** Der Host startet git nie mit `<agent>/.git` als Git-Ordner und nie in `<agent>` oder darunter ohne diese drei
+      Variablen.
+    - **Ende.** Der Schatten wird bei einer neuen Ansicht ersetzt und am Ende der Sitzung gelöscht.
+
+    **Gemessen dazu:**
+    - Vorgaben auf der Befehlszeile reichen nicht: `diff --stat` direkt im Repo des Agenten führte dessen `filter.<x>.clean` auf dem Host aus.
+    - Über den Schatten laufen `status`, `diff HEAD` und `log` mit rc 0 und ohne Marke, bei fünf gepflanzten Schlüsseln und einem inneren Repo
+      mit eigenem Filter.
+    - Zeigt ein Schatten auf die Objekte des Agenten, folgt git auch dessen `objects/info/alternates` und liest einen fremden Ordner. Der
+      Schatten über die Quarantäne liest ihn nicht.
+    - Ohne `--ignore-submodules=all` lief der Filter eines inneren Repos über einen Schatten (macOS).
+
+    **Hergeleitet:** `GIT_CONFIG_NOSYSTEM=1` und `GIT_CONFIG_GLOBAL=/dev/null` verhindern, dass `.gitattributes` des Agenten einen Treiber der
+    Person startet, etwa den von git-lfs.
+
+14. **Nach dem Ende: innere Repos und Gitlinks** (neu; kein alter Text). „Lauf starten“ sucht nach dem Holen und bei jedem weiteren Start vor
+    dem Harness:
+
+    - im Arbeitsbaum jeden Eintrag `.git` außer `<agent>/.git`, gleich welcher Art, ohne Verweisen zu folgen. Der Vergleich nimmt die Namen wie
+      git, nicht Byte für Byte: ohne Groß und Klein, ohne die Zeichen, die HFS+ übergeht (etwa U+200C), und mit den Kurzformen von NTFS. Beim
+      Holen fängt `fetch.fsckObjects` solche Namen (gemessen);
+    - in den geholten Ständen jeden Eintrag mit Modus 160000, mit `ls-tree -r` auf `refs/agenten/<name>/zweige/*` im Repo der Person;
+    - im Index des Agenten jeden Eintrag mit Modus 160000, mit `git ls-files -s` **im Einschluss**.
+
+    Ein Fund nach dem Ende ergibt eine laute Warnung mit Pfad: `lauf.git_inneres_repo: Inneres Repo im Ordner des Agenten` und je Fund eine
+    Zeile `lauf.git_pfad: <pfad>`. Steuerzeichen im Pfad werden ersetzt, denn den Namen wählt der Agent (Vorschlag). Die Arbeit wird trotzdem
+    geholt. Beim nächsten Start ergibt derselbe Fund 69 `lauf.git_inneres_repo`. Dafür braucht es keinen Merker: Der Start sucht neu. Nichts
+    davon löscht „Lauf starten“ selbst.
+
+    Ein Ordner, den „Lauf starten“ nicht lesen kann, und der Ort, an dem die Frist endet, zählen als Fund. Ein geholter Stand, den git nicht
+    in der Frist auflistet, zählt mit seinem Ref-Namen. Jede Suche nennt höchstens 20 Funde.
+
+    Grund: `git status` und `git diff` steigen in ein inneres Repo ab und führen dessen Filter aus, wenn der Aufruf das nicht abschaltet
+    (gemessen, macOS).
+
+**Fallliste.** Die Fälle laufen unter Linux; die Liste für Windows steht im Vertrag `windows-einschluss`. „Person“ und „Agent“ sind Wegwerf-Repos. „Marke“ ist eine Datei, die ein
+gepflanztes Programm anlegt. Jeder Fall mit Marke braucht die genannte Gegenprobe, sonst beweist er nichts.
+
+**Aufbau und Einschluss.**
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `g-aufbau-geteilt` | Person mit zwei Zweigen und einem Tag, erster Start | `alternates` nennt nur `<git>/objects`; nur Grundzweig, kein Tag; Anker gleich `<basis>` | Klon ohne `--single-branch --no-tags`: der zweite Zweig erscheint |
+| `g-aufbau-kopie` | `werkbank.agentenrefs = ohne-anker`; erster und zweiter Start | beide starten; kein `alternates`, kein Anker, keine Bindung auf `<git>` | geteilter Aufbau: `alternates` besteht |
+| `g-aufbau-grundzweig-bewegt` | Grundzweig wechselt zwischen Anker und Klon | 69 `lauf.git_aufbau`, `bewegt`; Anker und Klon wieder weg | ohne Vergleich: Start mit falscher Basis |
+| `g-aufbau-teilweise` | Anker besteht, Agenteneintrag fehlt | 69 `lauf.git_aufbau`, `teilweise`; Anker unverändert | ohne die Prüfung: der Start läuft weiter |
+| `g-aufbau-name-belegt` | unter `refs/agenten/<name>/zweige/x` steht ein Ref (mit `erlaubt` und mit `ohne-anker`); zweitens nur fremde Namen (`agent-10`, `agent`, `agent-2`); drittens Fortsetzen desselben Agenten | erster Start: 69 `lauf.git_name_belegt`, Refs vorher und nachher gleich, kein Klon, kein Agenteneintrag; nur fremde Namen: der Start läuft; Fortsetzen: der Start läuft | Prüfung abgeschaltet: der erste Start läuft und der Fall wird rot |
+| `g-aufbau-name` | `<name>` mit Großbuchstabe, Punkt oder 65 Zeichen | 65 `start.git_form` (Fälle `datei-f2-git-name-*`; alt: 69 `lauf.git_aufbau`, `name`) | gültiger Name startet |
+| `g-aufbau-anker` | der Anker lässt sich nicht anlegen | 69 `lauf.git_aufbau`, `anker` | anlegbar: Start |
+| `g-aufbau-klon` | der Klon scheitert | 69 `lauf.git_aufbau`, `klon`; Anker wieder weg | Klon gelingt: Start |
+| `g-aufbau-identitaet` | Identität der Person im Repo; nur global | `commit` des Agenten trägt sie | ohne Identität: `commit` rc 128 |
+| `g-aufbau-ort` | `<agent>` im Arbeitsbaum der Person | 69 `lauf.git_aufbau`, `ort` | daneben startet |
+| `g-aufbau-zwei-starts` | zwei Starts zugleich mit demselben Agenten | der zweite endet mit 69 `lauf.git_aufbau`, `belegt`, ohne etwas zu ändern | nacheinander starten beide |
+| `g-feld-git` | Feld `git` mit falschem Typ, fehlendem oder fremdem Schlüssel; mit relativem Pfad | Exit 3; Exit 5 mit Detail | richtige Form startet |
+| `g-lage` | `<git>` unter `/tmp`, unter einem Geheimnis-Segment oder im Arbeitsordner (alt: auch im Heim) | Exit 5 `verboten` oder `ueberlappt` | Ort daneben startet |
+| `g-lage-heim` | `<git>` unter dem Heim | Start; im Heim des Einschlusses kommen nur die Ordner bis `objects` dazu | ganzer `<git>` gebunden: `config` ist sichtbar |
+| `g-anker-gc` | Person löscht den Grundzweig, dann `reflog expire` und `gc --prune=now` | `log` und `fsck` des Agenten rc 0 | ohne Anker: `log` rc 128 |
+| `g-einschluss-nur-objekte` | Agent liest und schreibt in `<git>` | Objekte lesbar; Schreiben verweigert; `config`, `refs` und `hooks` nicht sichtbar | Bindung schreibbar: die Datei entsteht |
+| `g-profil-bindung` | Bindung fehlt, ist doppelt, schreibbar oder an anderer Stelle | Exit 5 `verboten` je Abweichung | richtige Form startet |
+| `g-ablauf-drei-schluessel` | alle Befehle aus Punkt 7 mit genau den acht Variablen | je rc 0, keine Sperrdatei, Hook läuft | ohne Identität im Klon: `commit` scheitert |
+
+**Umgebung.**
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `g-umgebung-genau` | genau die acht Variablen | Start; `pre-commit` des Tors läuft | ohne `KEY_0`: der Hook läuft nicht |
+| `g-umgebung-abweichung` | je ein Lauf: `COUNT=2`, `COUNT=4`, Schlüssel vertauscht, anderer Wert je Schlüssel, fremder Hookordner | je Exit 5 `verboten` | `g-umgebung-genau` |
+| `g-umgebung-protokoll` | `GIT_ALLOW_PROTOCOL` mit einem anderen Wert, etwa `https:ssh:file` | Exit 5 `verboten`; mit `https:ssh` lehnt git im Einschluss einen lokalen Pfad ab | mit `https:ssh:file` geht der Push auf den lokalen Pfad durch |
+| `g-umgebung-fremd` | dazu `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL` oder `GIT_CONFIG_SYSTEM` | je Exit 5 `verboten` | `g-umgebung-genau` |
+| `g-umgebung-ohne-feld` | Projekt ohne Ausfuhrtor, aber mit `GIT_CONFIG_COUNT` | Exit 5 `verboten` | ohne die Variable startet es wie bisher |
+| `g-host-startordner` | „Lauf starten“ startet im Ordner des Agenten, dessen `config` `core.fsmonitor` mit Marke trägt | keine Marke | `git status` dort ohne Vorgaben: Marke |
+| `g-eigene-umgebung` | `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` oder `GIT_CONFIG_COUNT`, je einzeln, in der Umgebung von „Lauf starten“ | 69 `lauf.git_umgebung` | leere Umgebung startet |
+
+**Prüfungen am Repo der Person.**
+
+In jedem Fall gilt dazu: kein Agent läuft, und das Repo der Person ist Byte für Byte unverändert.
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `g-person-hookpfad` | `core.hooksPath` fehlt, ist relativ, zeigt woandershin, oder einer von zwei Einträgen ist falsch | 69 `lauf.mensch_hookpfad_fehlt` mit Befehl | richtiger Wert startet, auch doppelt |
+| `g-person-include` | `include.path` oder `includeIf.*` in `<git>/config` | 69 `lauf.hookpfad_fehlt` | ohne Include startet es |
+| `g-person-config-worktree` | eine `config.worktree` der Person trägt `core.hooksPath`, auch den richtigen | 69 `lauf.mensch_hookpfad_fehlt`, `config_worktree` | dieselbe Datei ohne den Schlüssel startet |
+| `g-person-geteilt` | `core.sharedRepository` in `<git>/config` oder einer `config.worktree` | 69 `lauf.git_aufbau`, `geteilt` | ohne den Schlüssel startet es |
+| `g-person-alternates` | `alternates` mit einer Zeile, auch auf einen fehlenden Ordner | 69 `lauf.git_aufbau`, `alternates` | leere Datei startet |
+| `g-person-zeilenende` | ein Wert, den git nicht kennt, je Schlüssel, im Repo und global | 69 `lauf.git_zeilenende` | jede Schreibweise von git und kein Wert starten |
+| `g-hookordner` | Hookordner fehlt, ist ein Verweis oder gehört dem Konto | 69 `lauf.hookpfad_fehlt` | brauchbarer Hookordner startet |
+| `g-person-config-art` | `<git>/config` ist ein Verweis oder gehört einem anderen Konto; sie oder `<git>` ist für die Gruppe oder andere schreibbar, je einzeln | 69 `lauf.git_aufbau`, `config_datei` oder `config_rechte` | normale Datei mit Modus 0644 startet |
+| `g-person-zustimmung` | `werkbank.agentenrefs` fehlt, ist leer oder `ja` | 69 `lauf.git_zustimmung_fehlt`; kein Ref unter `refs/agenten/` | `erlaubt` und `ohne-anker` starten |
+| `g-person-objects` | `<git>/objects` ist ein Verweis oder fehlt | 69 `lauf.git_aufbau`, `objekte` | echter Ordner startet |
+| `g-harness-wurzel` | Harness-Wurzel in `<git>/objects` und in `<agent>`, je direkt und über einen Verweis | 69 `lauf.harness_form_ungemessen` mit `lauf.harness_form: git-ort` (alt: 69 `lauf.git_harness_ort` mit Pfad) | Wurzel daneben startet; ohne die Prüfung startet der Harness aus dem Repo des Agenten |
+| `g-person-untermodul` | Gitlink oder `.gitmodules` im Grundzweig, je einzeln | 69 `lauf.git_untermodul` | Untermodul nur in einem anderen Zweig: Start |
+| `g-person-grundzweig-fehlt` | Grundzweig besteht nicht | 69 `lauf.git_aufbau`, `grundzweig` | bestehender Zweig startet |
+
+**Zweiter Start.**
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `g-start2-fsck` | Objekte der Basis fehlen, Anker besteht wieder; geprüft mit einem fehlenden eigenen Objekt des Agenten | 69 `lauf.git_agent_kaputt` | vollständiges Repo startet |
+| `g-start2-fsck-innen` | Agent pflanzt Programme in seine `config` | keine Marke auf dem Host | `git status` ohne Vorgaben auf dem Host: Marke |
+| `g-start2-anker-weg` | Person löscht oder bewegt den Anker | 69 `lauf.git_anker_fehlt` | unveränderter Anker startet; mit `ohne-anker` startet es ohne Anker |
+| `g-start2-git-verweis` | `<agent>/.git` ist ein Verweis oder eine Datei | Exit 5 `quelle-unbrauchbar` | echter Ordner startet |
+| `g-start2-nachholen` | SIGKILL an „Lauf starten“ vor dem Holen | nächster Start holt zuerst; Zweige bei der Person da | ohne Nachholen: Zweige fehlen |
+
+**Ende: Bündel, Quarantäne, Holen.**
+
+Die schlechten Bündel laufen vor dem guten, in ein Repo ohne deren Objekte. Sonst liefert auch ein zerstörtes Bündel rc 0 (gemessen).
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `g-ende-gut` | zwei neue Zweige des Agenten | beide unter `zweige/*`, Anker gleich, Quarantäne weg, kein Rest in `<git>/objects` | ohne zweiten `fetch`: keine Refs |
+| `g-ende-leer` | keine neuen Commits | Hinweiszeile, kein Fehler, keine neuen Refs | ein Commit: neuer Ref |
+| `g-ende-abgeschnitten` | Bündel auf die Hälfte gekürzt | `lauf.git_buendel`, `quarantaene`; kein Ref; kein Rest bei der Person | direkt ins Repo der Person: `tmp_pack_*` liegt dort |
+| `g-ende-verfaelscht` | 8 Byte in der Mitte überschrieben | wie oben; `bundle verify` allein meldet rc 0 | gutes Bündel kommt an |
+| `g-ende-fsck-objekte` | Bündel mit einem Objekt, das `fsck` ablehnt | `lauf.git_buendel`, `quarantaene` | ohne `fsckObjects`: rc 0 |
+| `g-ende-verweis` | Verweis statt Datei, auf eine gute Bündel-Datei | `lauf.git_buendel`, `art` | dieselbe Datei ohne Verweis kommt an |
+| `g-ende-harter-verweis` | zweiter harter Verweis auf das Bündel | `lauf.git_buendel`, `verweise` | Zahl 1 kommt an |
+| `g-ende-keine-datei` | FIFO oder Ordner am Ort des Bündels | `lauf.git_buendel`, `art`; kein Hängen | normale Datei kommt an |
+| `g-ende-groesse` | Datei ein Byte über der Grenze | `lauf.git_buendel`, `groesse` | ein Byte unter der Grenze geht weiter |
+| `g-ende-pfad` | `holen --buendel` mit einem Pfad außerhalb des Ausgabeordners | `lauf.git_buendel`, `pfad` | Pfad im Ausgabeordner kommt an |
+| `g-ende-einschluss` | der kurze Einschluss für das Bündel startet nicht | `lauf.git_buendel`, `einschluss` | mit Einschluss kommt es an |
+| `g-ende-frist` | ein `fetch` überschreitet die abgesenkte Frist | `lauf.git_buendel`, `frist`; Quarantäne weg | in der Frist kommt es an |
+| `g-ende-holen` | der Agent benennt `a` in `a/b` um, `zweige/a` besteht | `lauf.git_buendel`, `holen` | neuer Name `b` kommt an |
+| `g-ende-nur-agentenrefs` | Vergleich des Repos der Person vor und nach dem Holen | nur `refs/agenten/<name>/` und `objects` sind anders, kein `FETCH_HEAD` | ohne `--no-write-fetch-head`: `FETCH_HEAD` entsteht |
+| `g-ende-config-kaputt` | Agent zerstört seine `config` nach dem Bündel | Holen rc 0 | direkter `fetch`: rc 128 |
+| `g-ende-gepflanzt` | `core.fsmonitor`, `uploadpack.packObjectsHook`, `core.sshCommand`, `core.alternateRefsCommand` und vier Hooks, je eigene Marke | keine Marke auf dem Host | je Programm ein Aufruf, der es auslöst |
+| `g-ende-zweig-basis` | Agent legt den Zweig `basis` an | `zweige/basis` da, Anker gleich | Zuordnung ohne `zweige/`: Anker ändert sich |
+| `g-ende-quarantaene-ort` | Agent sucht Quarantäne und Agenteneintrag | nicht sichtbar, nicht schreibbar | Quarantäne im Arbeitsordner: der Agent ändert ihre `config` |
+| `g-ende-prune` | `fetch.prune=true` bei der Person, ein früher geholter Zweig fehlt im Bündel | der alte Ref bleibt | ohne `--no-prune`: der Ref ist weg |
+| `g-ende-arbeit-bleibt` | Holen scheitert | `<agent>` unverändert, `lauf.git_buendel` mit Grund und Pfad | gutes Holen ohne Meldung |
+
+**Ansichten und innere Repos.**
+
+| Name | Aufbau | Erwartung | Gegenprobe |
+|---|---|---|---|
+| `g-ansicht-treiber` | `filter.x.clean`, `diff.x.textconv`, `diff.external`, `core.fsmonitor`, `core.pager` mit je eigener Marke, passende `.gitattributes`, geänderte Datei | `status`, `diff HEAD`, `log` rc 0, Änderung sichtbar, keine Marke | Vorgaben direkt im Repo des Agenten: Marke von `clean` |
+| `g-ansicht-lfs` | `.gitattributes` mit `filter=lfs`, Treiber mit Marke in einer globalen Test-Konfiguration | keine Marke | ohne `GIT_CONFIG_GLOBAL=/dev/null`: Marke |
+| `g-ansicht-alternates` | Agent trägt einen fremden Ordner in `alternates` ein | Objekt daraus im Schatten nicht lesbar | im Repo des Agenten lesbar |
+| `g-ansicht-index` | Agent verändert seinen Index | Ansicht zeigt den Unterschied zu `HEAD`, nicht den Index des Agenten | Schatten mit kopiertem Index zeigt ihn |
+| `g-ansicht-inneres-repo` | inneres Repo mit `filter.y.clean` als Gitlink | keine Marke | ohne `--ignore-submodules=all`: Marke |
+| `g-innen-warnung` | Agent legt ein inneres Repo an | nach dem Ende Warnung mit Pfad, Arbeit geholt; nächster Start 69 `lauf.git_inneres_repo` | nach dem Entfernen startet es |
+| `g-innen-gitlink` | Gitlink im Index ohne Ordner `.git` | wie oben | ohne Gitlink keine Warnung |
+| `g-innen-pfad` | Pfad mit Steuerzeichen | die Warnung enthält kein Steuerzeichen | derselbe Name ohne Steuerzeichen erscheint unverändert |
+
+## Werkzeug-Zelle (Linux; Lösung (c) zu G9-4, Nachtrag 10.12.2026)
+
+**Zweck.** Der Agent darf im Einschluss kein Programm eines Harness ausführen. Ein Harness startet nur als Kind des Starters, mit
+der Einrichtung des Gate (Vertrag `gate`, Abschnitt 13a.8; Entscheid des Orchestrators zu OPEN G9-4: Lösung (c)). Ohne die Zelle
+startet ein Agent etwa `pi` ohne `-e` oder eine Kopie des Pakets, und dieser zweite Harness hat keinen Hook des Gate (G-47, K5).
+Unter Windows gilt die Zelle nicht; dort bleibt bis zu einer eigenen Lösung (a) aus Vertrag `gate`, OPEN G9-4.
+
+**Feld `zelle_verboten` der Beschreibung** (Pflichtfeld, Entscheid E2): eine Liste absoluter, normaler Pfade im Einschluss. Die
+Textform des Starters nennt es als letztes Pflichtfeld (`"zelle_verboten": [str]`); die optionalen Felder `marke_vorlader` und
+`git` stehen danach. alt: „als letztes Feld“. Eine Beschreibung ohne das Feld oder mit einem Wert
+anderer Art lehnt der Starter mit Exit 3 ab. Die Fälle `aufruf-starter-pi` und `aufruf-starter-copilot` nennen das Feld; sonst
+sind sie unverändert. Gegenprobe: `bau-faelle.py` ohne die Zeile des Felds erzeugt die bisherigen Dateien Byte für Byte.
+
+- **Inhalt.** „Lauf starten“ füllt das Feld mit der Paketwurzel jedes Harness der Konfiguration, nicht nur des startenden
+  (`harness::zelle_verboten`, `rust/crates/lauf/src/harness.rs`). Die Wurzel ist im npm-Baum das äußerste
+  `node_modules/<paket>` über dem aufgelösten Programm (bei `@scope` zwei Teile), sonst das Programm selbst. Eine Wurzel außerhalb
+  von `/usr`, der Programmordner und des Arbeitsordners entfällt. Mit dem Feld `git` bindet der Einschluss auch Orte von git;
+  dort darf keine Wurzel liegen (nächster Punkt). Von jeder anderen entfallenen Wurzel bindet er nichts. alt: „… entfällt, weil der
+  Einschluss davon nichts bindet.“
+- **Harness in einem Ort von git** (Schritt 6g, nur mit dem Feld `git`; `harness::harness_ausser_git`). Der Start endet mit 69
+  `lauf.harness_form_ungemessen` und der Zeile `lauf.harness_form: git-ort`, bevor ein Agent läuft, wenn für einen Harness der
+  Konfiguration eines davon gilt:
+  - Seine Paketwurzel liegt in, auf oder über einem Ort, den der Einschluss für git bindet. Der Agent sähe das Paket, und kein
+    verbotener Ort deckte es. Ein Programm ohne Wurzel zählt mit seinem eigenen Pfad.
+  - Der Weg zum Programm führt durch einen solchen Ort. Geprüft wird der Pfad, wie er in der Konfiguration steht, Teil für Teil, dann
+    jeder Verweis einzeln mit jedem Teil seines Ziels, auch ein Ordner, der ein Verweis ist. Grund: Einen Verweis in einem Ort, den der
+    Agent schreibt, kann er für den nächsten Start umlenken. Das gilt auch, wenn das Programm oder das Ziel fehlt.
+
+  Die Orte sind der Arbeitsordner und die Quelle jeder Bindung des Git-Ordners. `einschluss::git_orte` liest sie aus denselben
+  Wörtern, die das Profil trägt; es gibt keine zweite Liste. Verglichen wird jeder Ort, wie er dasteht und mit aufgelösten
+  Verweisen. Lässt sich ein Programm, ein Verweis oder ein Ort aus einem anderen Grund als einem fehlenden Pfad nicht lesen, oder
+  stehen mehr als 40 Verweise auf dem Weg, ist das Wort `unlesbar`. Fälle: `aufruf-git-harness-im-git-ordner` und
+  `aufruf-git-harness-verweis-im-arbeitsordner`, Gegenproben `aufruf-git-harness-neben-git-ordner` und
+  `aufruf-git-harness-verweis-daneben`; `ein_harness_in_einem_ort_von_git_endet_den_start`,
+  `ein_verweis_in_einem_ort_von_git_endet_den_start`, `der_weg_zu_einem_programm_nennt_jeden_schritt` und
+  `ein_unlesbarer_ort_von_git_endet_den_start` (`lauf/src/harness/zelle_tests.rs`);
+  `the_places_of_git_are_the_working_folder_and_every_bind_of_the_run` (`einschluss/src/git/tests.rs`).
+- **Prüfung beim Bau des Profils** (Exit 5, `beschreibung-ungueltig`): Jeder Ort steht echt unter `/usr`, in oder an einem
+  Programmordner oder in oder am Ort des Pakets von copilot. Kein Ort ist oder enthält `/usr/bin`, `/usr/sbin`, `/usr/lib`,
+  `/usr/lib32`, `/usr/lib64`, `/usr/libexec`, `/usr/share`, `/usr/local/bin` oder das Programm der Zelle. Kein Ort steht doppelt.
+  Mit dem Paket von copilot sind es höchstens 64 Orte. Ein Ort im Arbeitsordner wird so abgewiesen (fail closed).
+- **Paket von copilot.** Mit dem Feld `paket` ist dessen Ort im Einschluss immer verboten, auch ohne eigenen Eintrag.
+- **Leeres Feld.** Ohne verbotene Orte hat das Profil kein Wort der Zelle. Es ist Byte für Byte das bisherige Profil, und der
+  Anker ruft `/usr/bin/sh`.
+
+**Teil des Profils.** Mit verbotenen Orten steht nach den nur lesenden Bindungen und vor `--remount-ro /dev` genau einmal:
+
+| Wörter | Wozu |
+|---|---|
+| `--ro-bind /usr/bin/bash /run/wb-zelle/usr/bin/bash`, `--ro-bind /usr/bin/sh /run/wb-zelle/usr/bin/sh` | die echten Shells unter dem privaten `/run`, bevor die Zelle sie verdeckt |
+| `--ro-bind <git> /run/wb-zelle<git>` je echter Datei von `git` | das echte `git`, ebenso |
+| `--ro-bind /usr/lib/werkbank/werkbank-zelle <datei>` je echter Datei der Shells und von `git` | jede Shell und jedes `git`, das ein Harness startet, ist die Zelle |
+| `--perms 0644 --ro-bind-data <fd> /run/wb-zelle/verboten` | die Liste der verbotenen Orte auf Deskriptor 9 (`profil_zelle::ZELLE_FD = MARKE_FD + 1`, direkt über dem Kanal der Marke, Deskriptor 8; der Prüfbau von „Lauf starten“ hält ihn wie die Datendateien frei); alt: „auf dem Deskriptor nach den Datendateien (`6 + n`)“, der mit den zwei Datendateien von copilot auf den Kanal der Marke fiel |
+
+Die echten Dateien der Shells liest der Starter vom Host (`System::zelle_shells`: das Ziel von `/usr/bin/bash` und `/usr/bin/sh`
+nach `canonicalize`, je einmal). Erlaubt sind nur `/usr/bin/bash` und `/usr/bin/dash`. Ein anderes Ziel oder keines beendet den
+Start mit Exit 5, `quelle-unbrauchbar`. Dasselbe gilt, wenn `canonicalize` für eine Shell oder ein `git` dieser Ordner aus einem
+anderen Grund als einem fehlenden Pfad scheitert oder das Ziel kein Text ist (`profil_zelle::host_ziel`, fail closed; Befund
+des Orchestrators, 15.12.2026). alt: „Dann galt der Pfad selbst, und ein solches `git` fehlte in der Liste.“ Grund: `bwrap` bindet nicht über einen Verweis, und `sh` ist auf Ubuntu ein Verweis auf
+`dash`, auf Arch auf `bash` (gemessen 10.12.2026 auf peer: `bwrap: Can't mount on symlink destination /usr/bin/sh`). Die
+Prüfung des Texts (`zelle_text_pruefen`) verlangt den Teil genau einmal, nach `--tmpfs /run` und vor `--remount-ro /dev`, dem
+Anfang des nur lesenden Endes (opencode macht davor einen Ordner im Heim nur lesend).
+Kein anderes Wort nennt `/run/wb-zelle`, das Programm der Zelle, eine ihrer Shells oder ein `git` der Zelle. Ohne Zelle nennt
+kein Wort sie.
+
+**git in der Zelle** (Entscheid des Orchestrators, 10.12.2026). git startet die Programme seiner Konfiguration selbst
+(`filter.<name>.clean`, `diff.external`, `core.pager`, `core.fsmonitor`, Hooks). Einen Befehl ohne Zeichen der Shell startet es
+direkt, ohne `sh -c` (Vertrag `gate`, 13a.8). Darum liegt die Zelle auch über `git`. Jedes Programm, das git startet, erbt die
+Domäne, auch wenn der Harness selbst git aufruft (copilot `git status`, opencode Abfragen des Projekts).
+
+- Der Starter liest dazu `git` in `/usr/local/bin`, `/usr/bin`, `/usr/local/sbin` und `/usr/sbin` vom Host
+  (`zelle::ZELLE_GIT_ORDNER`), wo es besteht und sein Ziel nach `canonicalize` unter `/usr` liegt. Die echten Dateien stehen mit
+  denen der Shells in `System::zelle_shells`. Dazu kommt jedes `git`, das die Prüfung von `PATH` findet (nächster Punkt). Erlaubt
+  ist jeder normale absolute Pfad mit dem letzten Teil `git` (`zelle::ist_git`); ein Host ohne `git` hat keine Bindung dafür.
+  Gemessen auf peer (Arch), 10.12.2026: `/usr/bin/git` ist eine echte Datei, `/usr/lib/git-core/git` ein Verweis darauf. Ubuntu
+  ist hergeleitet, nicht gemessen. alt: „Erlaubt sind nur `git` in diesen Ordnern und `/usr/lib/git-core/git`
+  (`zelle::ZELLE_GIT_ZIELE`). Ein anderes Ziel beendet den Start mit Exit 5, `quelle-unbrauchbar`.“
+- **`PATH` nach Schreibbarkeit** (Einspruch des Orchestrators, 10.12.2026: nicht der Ort, sondern die Schreibbarkeit zählt).
+  Mit verbotenen Orten prüft der Starter jeden Ordner von `PATH` in der Sicht des Einschlusses (`profil_zelle::pfad`): Er liest
+  die Einbindungen, Verweise und Ordner aus den Wörtern des Profils, mit dem schreibbaren Wurzel-tmpfs bis `--remount-ro /`, und
+  vom Host nur, was in einem gebundenen Ordner liegt (`lstat`, `readlink`). Jeder Ordner muss im Einschluss nur lesbar sein. Jeder
+  Teil seines Pfads und jedes Teils eines Verweisziels auf dem Weg ist ein Einhängepunkt oder liegt in einer nur lesenden
+  Einbindung. Dasselbe gilt für jeden Verweis in dem Ordner und für sein `git` samt Ziel; mehr als 40 Verweise auf einem Weg
+  enden ebenso. Sonst endet der Start mit Exit 5 und dem Teilcode `path-schreibbar` (Fehler `PathSchreibbar` mit dem Ordner
+  oder Eintrag für das Protokoll des Dienstes). Ein leerer Eintrag oder ein relativer Pfad endet ebenso. Ein Ordner, der im
+  Einschluss fehlt, bleibt erlaubt, weil sein nur lesender Elternordner ihn nicht entstehen lässt.
+  Was der Starter auf dem Host nicht lesen kann, endet ebenso mit `path-schreibbar` (fail closed; Befund des Orchestrators,
+  15.12.2026): ein Ordner, dessen Verweise er nicht auflisten kann (`read_dir` oder ein Eintrag scheitert, etwa bei Modus `0100`;
+  ein fehlender Ordner hat keine Verweise), ein Teil, dessen `lstat` oder `readlink` aus einem anderen Grund als einem fehlenden
+  Pfad oder einer Datei darüber scheitert, und die Quelle einer Einbindung, deren `stat` so scheitert. alt: „Ein Ordner, der sich
+  nicht auflisten ließ, galt als leer; ein Name, der besteht, aber nicht lesbar ist, galt als Datei.“ Ein Verweis `sh` in einem
+  durchsuchbaren, aber nicht lesbaren Ordner blieb so ungeprüft, und die Shell fand ihn über `PATH`. Fälle:
+  `profil_zelle/pfad/tests.rs` (`ein_ordner_im_path_den_der_starter_nicht_lesen_kann_endet_den_start`,
+  `der_echte_wirt_meldet_was_er_nicht_lesen_kann`, `was_der_wirt_nicht_lesen_kann_endet_die_pruefung`).
+  Grund für die Teile: Ein Einhängepunkt lässt sich nicht umbenennen, sein Elternordner im schreibbaren Ort aber schon. Gemessen
+  auf peer mit `bwrap` 0.12.0, 10.12.2026: `mv <heim>/.local` gelingt, obwohl `<heim>/.local/bin` nur lesend eingebunden ist. Der
+  Agent legt dann einen eigenen Ordner mit eigenem `git` an dieselbe Stelle.
+  Seit der Kette über den Werkzeugordnern unter dem Heim (Option b, Abschnitt „Programmordner“) ist jeder Ordner über einem
+  Programmordner unter dem Heim ein Einhängepunkt. Ein solcher Werkzeugordner besteht die Prüfung darum, und das Umbenennen
+  scheitert (Fall `das_umbenennen_des_elternordners_scheitert_an_der_kette`).
+  Jedes `git`, das die Prüfung findet, kommt in `System::zelle_shells`, wenn seine Quelle auf dem Host derselbe Pfad ist (wie
+  bei `/usr` und den Programmordnern). Sonst endet der Start mit Exit 5, `quelle-unbrauchbar`. Die Zelle liegt so über dem
+  `git` an der Stelle, an der der Harness es findet. Vor dem Start prüft der Starter dieselbe Sicht am fertigen Profil noch einmal
+  (`Profil::vorpruefen`), und jedes gefundene `git` muss von der Zelle gedeckt sein.
+  Dauer: `/usr/bin` hat auf peer 3736 Einträge, davon 316 Verweise, alle mit Ziel unter `/usr`. Das Auflisten dauert 0,6 bis
+  1,1 ms, das Auflösen aller Verweise etwa 2 ms, beim ersten, kalten Lauf 21,5 ms (gemessen 10.12.2026 mit einem eigenen Skript,
+  nicht mit dem Starter). Die Prüfung im Starter liest nur Verweise und ihre Ziele, also etwa diese Zahl je großem Ordner
+  (hergeleitet).
+  alt: „Mit verbotenen Orten nennt `PATH` der Umgebung nur `/usr/local/bin`, `/usr/local/sbin`, `/usr/bin`, `/usr/sbin`, `/bin`,
+  `/sbin` oder einen Programmordner (`zelle::ZELLE_PATH`), jeden genau so geschrieben. Sonst endet der Start mit Exit 5,
+  `beschreibung-ungueltig` (`path`).“
+
+**Anker.** Mit der Zelle ruft der Anker `/run/wb-zelle/usr/bin/sh` statt `/usr/bin/sh`. Der Harness startet so außerhalb der
+Zelle und lädt sein Paket wie bisher. Der erste Start durch den Starter bleibt damit unverändert.
+
+**Liste.** Je Ort eine Zeile `<dev> <ino> <pfad>\n`: Gerät und Inode der Quelle auf dem Host (`lstat`), dezimal ohne führende
+Null, und der Ort im Einschluss. Ein Ort, dessen Quelle fehlt, hat keine Zeile. Scheitert `lstat` aus einem anderen Grund, endet
+der Start mit Exit 5, `quelle-unbrauchbar` (fail closed, Befund des Orchestrators, 15.12.2026; alt: „auch dann keine Zeile“, und
+nichts verbot den Ort). Höchstens 64 Zeilen und 16384 Bytes.
+
+**Programm `werkbank-zelle`** (`/usr/lib/werkbank/werkbank-zelle`, statisch gebunden, Positivliste des Pakets). Es liegt über den
+Shells und tut bei jedem Start einer Shell dasselbe:
+
+1. Es liest `/proc/self/exe`. `/usr/bin/bash` ergibt `/run/wb-zelle/usr/bin/bash`, `/usr/bin/dash` und `/usr/bin/sh` ergeben
+   `/run/wb-zelle/usr/bin/sh`, ein `git` (`zelle::ist_git`) ergibt `/run/wb-zelle<git>` (alt: „ein `git` aus
+   `zelle::ZELLE_GIT_ZIELE`“). Jeder andere Ort endet mit „not laid over a known shell“.
+2. Es liest die Liste. Fehlt sie oder ist sie falsch geformt, endet es. Eine leere Liste lässt alles; die Zelle startet die echte
+   Shell ohne Regel.
+3. Es prüft jeden Ort und jeden Ordner der Kette darüber: kein Verweis, Gerät und Inode wie in der Liste.
+4. Es erkennt eine schon geltende Zelle an einer für alle lesbaren Datei unter dem ersten Ort, deren Öffnen `EACCES` gibt. Dann
+   legt es keine weitere Schicht (Landlock erlaubt 16).
+5. Der ausgelieferte Bau kennt keine Ausnahme: Ist die Liste nicht leer und gilt noch keine Domäne, legt die Zelle sie immer
+   (`zelle::anwenden`). Nur der Prüfbau (Merkmal `pruefbau` des Crates `einschluss`, `zelle::anwenden_mit`) hat eine Ausnahme
+   für die Ersatz-Harnesses der Testwelt, die Shell-Skripte sind, nie für `git`. Dort legt die Zelle keine Domäne, wenn alles gilt: Das erste
+   Argument ergibt nach `canonicalize` genau einen Ort der Liste, dieser Ort ist eine Datei, die Prüfdatei öffnet sich, und
+   keine Variable ist gesetzt, die die Shell beim Start liest (`BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, `BASH_FUNC_*`
+   oder ein Name, der nicht UTF-8 ist). Der Grund für die Beschränkung auf den Prüfbau: Ein Programm, das der Harness ohne
+   Shell startet (MCP- oder LSP-Server aus einer Projektdatei des Agenten), liefe mit der Ausnahme außerhalb jeder Domäne
+   (Review, 10.12.2026). Der Lieferbau lehnt das Merkmal `pruefbau` ab (`spec/paket/referenz.py`, `MERKMALE_VERBOTEN`; Stufe 16).
+   Gemessen (S1, `spur`): Die echten Harnesses starten ihre Shells nur mit `-c`, `-l` oder `--norc` als erstem Argument
+   (opencode `/usr/bin/bash -c`, pi `/bin/bash -c`, copilot `/bin/bash --norc --noprofile -c` und `/bin/bash -l -c`). Die
+   Ausnahme fehlt ihnen also nicht.
+6. Sonst legt es mit Landlock (ABI 2 oder neuer, `HardRequirement`) eine Domäne an. Behandelt sind Lesen, Auflisten, Ausführen und
+   Verschieben (`REFER`). Die Geschwister der Kette bekommen alle Rechte, die Ordner der Kette nur das Auflisten. Die verbotenen
+   Orte bekommen nichts.
+7. Es prüft die Orte nach dem Einschränken noch einmal (Schritt 3). Danach ersetzt es sich durch die echte Shell, mit demselben
+   ersten Argument und denselben Argumenten. Aus der Umgebung entfernt es vor dem `exec` jede Variable, die die Shell beim Start
+   liest: `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, jedes `BASH_FUNC_*` und jeden Namen, der nicht UTF-8 ist
+   (`zelle::ohne_start_variablen`), in beiden Bauten und auch vor `git` (Entscheid des Orchestrators, 10.12.2026, Tiefenschutz).
+   Ein `env -u` im Befehl käme zu spät, weil die Shell sie vorher liest. Kein Harness setzt eine davon (Code der Pakete auf peer
+   durchsucht, 10.12.2026; die Spuren von S1 zeichnen nur Argumente auf). alt: „mit demselben ersten Argument, denselben
+   Argumenten und derselben Umgebung.“
+
+Jeder Fehler endet mit Exit 126 und einer Zeile `werkbank-zelle: <grund>` auf stderr. Eine Shell startet dann nicht (fail closed).
+Die Domäne erben alle Kinder der Shell, auch die echte Shell unter `/run/wb-zelle`, `env`, der Lader und jeder Interpreter.
+
+**Prüfung des Starters** (Entscheid E5): Mit verbotenen Orten prüft der Starter vor dem Start, ob der Kern eine Domäne der Zelle
+anlegen kann. Fehlt Landlock, endet er mit Exit 6 und den Zeilen `lauf.einschluss_fehlt: Einschluss nicht verfuegbar` und
+`lauf.einschluss_teil: 6 landlock-fehlt` (Fehler `LandlockFehlt`). Ohne verbotene Orte fragt er nicht.
+
+**Prüfbau-Schlüssel `zelle`** (nur Prüfbau, wie `bwrap`; Entscheid des Orchestrators, 10.12.2026): ein Pfad, das Programm der
+Zelle im Prüfbau (`Profil::mit_zelle`). Der ausgelieferte Bau lehnt den Schlüssel als unbekannt ab. Ohne den Schlüssel gilt der
+feste Pfad; fehlt dort das Programm, scheitert `bwrap` (fail closed). Die Testwelt von `lauf` nennt den Schlüssel und legt das
+Programm neben den echten Weiterreicher.
+
+**Restgrenzen (hergeleitet, außer wo gemessen).**
+
+- Die Namen im Paket bleiben sichtbar; nur Lesen und Ausführen sind gesperrt.
+- Eine neue Datei direkt in einem Ordner der Kette ist für die laufende Zelle nicht lesbar. Sie wird erst in der nächsten Shell
+  lesbar, wenn sie dort ein Geschwister ist.
+- Verschieben zwischen einem Ordner der Kette und einem anderen Ordner endet mit `EXDEV`; `mv` kopiert dann.
+- Ein `bash` oder `sh` im `PATH`, über dem die Zelle nicht liegt (etwa `/usr/local/bin/bash` oder eines in einem
+  Programmordner), beendet mit verbotenen Orten den Start mit Exit 5, `quelle-unbrauchbar` (`profil_zelle::pfad::shells`,
+  Gegenlesen des Zweigs, 10.12.2026). Ein Harness, der seine Shell über den Namen sucht (`env bash`), fände sonst eine Shell
+  außerhalb der Zelle. Die gemessenen Harnesses rufen `/usr/bin/bash` oder `/bin/bash` mit vollem Pfad (S1). `dash` gehört nicht
+  dazu: Die Zelle liegt über `dash` nur als Ziel von `sh`, und kein Harness ruft es beim Namen.
+- Ohne usr-Merge wäre `/bin` ein echter Ordner mit einem `/bin/bash` neben `/usr/bin/bash`. pi und copilot rufen `/bin/bash` mit
+  vollem Pfad (S1) und bekämen die echte Shell außerhalb der Zelle. Darum endet der Start mit verbotenen Orten mit Exit 5,
+  `quelle-unbrauchbar`, wenn `/bin` kein Verweis auf `usr/bin` ist oder `/sbin` keiner auf `usr/sbin` oder `usr/bin`; fehlt
+  einer, ist das zulässig (`profil_zelle::usr_verbunden`, Fall `ohne_usr_merge_endet_die_zelle_den_start`, Review 14.12.2026,
+  N1). Ubuntu 26.04 und Arch haben den usr-Merge.
+- Der Teil der Zelle steht unmittelbar vor `--remount-ro /dev`. Eine Einbindung dazwischen (`--ro-bind X /usr`,
+  `--tmpfs /usr/bin`) nennt keinen Ort der Zelle und verdeckte sie trotzdem über den Shells; die Prüfung des Texts lehnt jedes
+  Wort dazwischen ab (Fall `eine_einbindung_nach_dem_teil_endet_die_pruefung`, Review 14.12.2026, N4). alt: „vor dem Ende“.
+- Mit der Zelle liegt die Quelle des Pakets von copilot weder unter `/usr` noch unter einer Quelle von `System::ro_binds`, sonst
+  zeigte der Einschluss das Paket an einem zweiten Pfad, den die Zelle nicht sperrt (`profil::paket_lage_pruefen`, Fall
+  `mit_der_zelle_liegt_das_paket_ausserhalb_der_systemordner`, Review 14.12.2026, N2). Harte Verweise auf Dateien eines Pakets an
+  einem sichtbaren Ort hebeln die Zelle ebenso aus; Landlock prüft den Weg, nicht die Inode. Der Starter prüft das nicht.
+- Startet ein Harness eine andere Shell direkt (etwa `zsh` oder `fish`) oder ein natives Programm ohne Shell, liegt dieser Prozess
+  nicht in der Zelle (OPEN Z-B6).
+- Ein Werkzeug des Harness, das Dateien als Text liest, liest auch das Paket (OPEN Z-B5).
+- Ein `PATH`, den der Harness erst zur Laufzeit setzt, sieht der Starter nicht. pi stellt `<agent-dir>/bin` vor den `PATH` seiner
+  Werkzeug-Shell. Ein `git` dort, auch ein eigenes des Agenten, läuft trotzdem in der Domäne, weil die Werkzeug-Shell die Zelle ist
+  und jedes Kind sie erbt (Fall `pi_ein_git_im_agentenordner_vorn_im_path_der_werkzeug_shell_laeuft_in_der_zelle`). Startet der
+  Harness selbst ohne Shell ein Programm aus diesem Ordner, liegt es außerhalb der Zelle (OPEN Z-B6).
+- Ein Programm aus `git-core`, das der Harness direkt startet (auf Arch etwa `/usr/lib/git-core/git-status`, eine eigene Datei), liegt außerhalb
+  der Zelle. Kein gemessener Harness tut das.
+- Ein Filter aus der Git-Konfiguration läuft ohne Entscheidung des Gate, aber in der Zelle (Vertrag `gate`, 13a.8).
+- Einen Wert mit `!` in `<agent-dir>/auth.json` oder `<agent-dir>/models.json` führt pi mit `execSync` ohne Option `shell` aus,
+  also mit `/bin/sh -c`. Der Befehl läuft in der Zelle, aber ohne Entscheidung des Gate (Fall
+  `pi_ein_befehl_ueber_bin_sh_laeuft_in_der_zelle`). Das ist eine Restgrenze nur unter einer Bedingung: Keine Quelle solcher
+  Befehle ist aus der Zelle änderbar, die Befehle stammen also aus der Konfiguration des Betreibers (Entscheid des Orchestrators,
+  14.12.2026). Gelesen am 14.12.2026 auf peer aus den Archiven von npm (Review 14.12.2026, M2), je Fassung mit der sha256 des
+  Archivs:
+  - `@earendil-works/pi-coding-agent` 1.6.1 (`e3b0eb54b6e1e95b60ec7c4204959bd69adc51fb1f0da3a59430bbc9a593734f`) und 1.7.0
+    (`cb031ff39b75d042797d748033987dd9c0e567373397172c0b4ed661d0bf4824`): `!`-Werte aus `auth.json`
+    (`core/auth-storage.js:224,384`) und `models.json` (`core/provider-composer.js:295-474` in 1.6.1, `:296-475` in 1.7.0),
+    beide aus dem Agentenordner (`core/agent-session-services.js:58-59`). Den Ordner nimmt pi aus `PI_CODING_AGENT_DIR`
+    (`config.js:495`), das das Profil nicht durchlässt. Eine dritte Quelle ist die eingebaute MCP-Erweiterung, die lauf mit
+    `-e builtin:mcp` lädt: Sie führt `!`-Werte in `headers`, `env` und `oauth.clientSecret` aus (`extensions/mcp/runtime.js:58,64,159`),
+    aus `<agent-dir>/mcp.json` (nur lesend, `DATEI_ZIELE`) und in einem vertrauten Projekt aus `<arbeit>/.pi/mcp.json`
+    (`extensions/mcp/config.js:105-106`), die aus der Zelle schreibbar ist. `--no-approve` macht das Projekt vor jeder
+    gespeicherten Angabe unvertraut (`core/project-trust.js:19-20`, `trustOverride` aus `main.js:672` bzw. `:685`), auch vor
+    `<agent-dir>/trust.json` (`core/trust-manager.js:180`), die im Zustandsordner liegt und aus der Zelle schreibbar ist.
+  - `@mariozechner/pi-coding-agent` 0.73.1 (`7bf5d492670c04fd7c599dee7e6eaabff964084affd216766107e6741df7a2e1`, die letzte
+    Fassung dieses Pakets): `!`-Werte nur aus `auth.json` (`core/auth-storage.js:387`) und `models.json`
+    (`core/model-registry.js:522-590`); eine MCP-Erweiterung gibt es dort nicht.
+
+  Darum gilt (Entscheid des Orchestrators, 14.12.2026, fail closed): „Lauf starten“ startet pi nur, wenn seine Argumente
+  direkt hinter dem Programm mit `--no-extensions` beginnen, danach nur Paare `-e <Datei>` folgen und dann `--no-approve`,
+  und kein Wort `--approve` oder `-a` ist (`harness::pi_argv_ungeprueft`, sonst 69 mit `lauf.harness_form: pi-argumente`).
+  Es zählt die Stellung, nicht die Zahl der Vorkommen: pi nimmt das Wort nach `-e`, `--model` oder `--provider` als Wert und
+  jedes Wort nach `--` als Nachricht (Review 14.12.2026, N7). pi startet zudem nur in einer gelesenen Fassung
+  (`harness::ZELLE_FASSUNGEN`): Die Wurzel liegt in einem npm-Baum, und ihre `package.json` nennt in `name` dasselbe Paket
+  und in `version` eine gelesene Fassung. Sonst endet der Start mit 69 und `lauf.harness_form: fassung`, auch für ein pi
+  außerhalb eines npm-Baums, etwa aus einem Checkout oder als eigenes Programm (Review 14.12.2026, M3; fail closed). Die Testwelten führen pi darum in der npm-Form (`Welt::pi_paket_schreiben`). Fälle: `pi_startet_nur_unvertraut_und_ohne_fremde_erweiterungen`,
+  `nur_gelesene_fassungen_von_pi_starten`, `die_fassung_steht_in_package_json`. `trust.json` kommt nicht nach `DATEI_ZIELE`:
+  pi schreibt sie auch mit `--no-approve`, wenn der Betreiber in der Sitzung die Auswahl des Vertrauens bestätigt
+  (`modes/interactive/interactive-mode.js:4621` in 1.6.1, `:4638` in 1.7.0); eine nur lesende Datei ließe dieses Schreiben
+  scheitern. Die Sperre ist `--no-approve`. Messung dazu: Absatz „Messung MCP des Arbeitsordners“ unter diesem Punkt. alt: „pi liest
+  `!`-Werte nur aus diesen zwei Dateien, und den Ordner nimmt pi aus der Umgebung des Prozesses, nicht aus einer Datei
+  (gelesen in pi 1.1.0: `core/auth-storage.js:19,216`, `core/agent-session-services.js:59`, `core/provider-composer.js:291`,
+  `config.js:491`). Eine Konfiguration im Arbeitsordner (`.pi`) ist keine Quelle: `--no-approve` lässt sie aus, und pi liest
+  dort keine `!`-Werte.“ Der Fall
+  `pi_kein_ausrufezeichen_befehl_ist_aus_der_zelle_aenderbar` prüft je Datei aus der Zelle: schreiben, eine neue Datei darüber
+  umbenennen, löschen, einen Verweis an ihre Stelle legen, und `.pi/agent`, `.pi` oder das Heim umbenennen oder durch einen
+  Verweis ersetzen. Jeder Weg scheitert, und jede Datei behält den Text des Betreibers. Gegenproben: Jeder der fünf Wege gelingt
+  im selben Lauf an einer Kopie im Arbeitsordner, und Schreiben und Umbenennen gelingen außerhalb des Einschlusses an den
+  Quelldateien. Die Orte des Falls stammen aus `DATEI_ZIELE` (Review 14.12.2026, N5). Die Werkzeuge `write` und `edit` von pi
+  laufen außerhalb der Zelle, aber im Einschluss, und treffen dieselben nur lesenden Einbindungen (hergeleitet). alt:
+  „Gegenproben: Schreiben und Umbenennen gelingen im selben Lauf an einer Kopie im Arbeitsordner und außerhalb des Einschlusses
+  an den Quelldateien.“ Ist eine Quelle aus
+  der Zelle änderbar, gilt diese Restgrenze nicht; dann muss das Gate über solche Befehle entscheiden.
+
+  **Messung MCP des Arbeitsordners.** Gemessen am 15.12.2026 auf peer (Review 14.12.2026, M2 1b), je Fassung von
+  `@earendil-works/pi-coding-agent` aus dem Archiv von npm: 1.6.1 (`e3b0eb54b6e1e95b60ec7c4204959bd69adc51fb1f0da3a59430bbc9a593734f`)
+  und 1.7.0 (`cb031ff39b75d042797d748033987dd9c0e567373397172c0b4ed661d0bf4824`), installiert mit
+  `npm install --prefix <ordner> --ignore-scripts --userconfig /dev/null` unter Node 26.7.0. pi lief in `bwrap` mit dem
+  Profil von `einschluss` (`Profil::bauen`), ohne Netz, ohne Zugangsdaten und ohne echtes Modell. `<agent-dir>/models.json`
+  nannte den Anbieter `wb-lokal` an `127.0.0.1:11434`, an dem im Netzraum des Profils niemand hört. `<arbeit>/.pi/mcp.json`
+  nannte einen Server mit `"env":{"A":"!touch <arbeit>/marke"}`. Der Befehl war je Lauf
+  `node dist/cli.js <optionen> --provider wb-lokal --model m -p hallo`. Jeder Lauf endete mit rc 1
+  (`Connection error.: connect ECONNREFUSED 127.0.0.1:11434`), also nach dem Start der Sitzung:
+
+  | Lauf | Optionen | 1.6.1 | 1.7.0 |
+  |---|---|---|---|
+  | Hülle | `--no-extensions -e <wb-gate.js> -e builtin:mcp --no-approve` | rc 1, `ls`: keine Marke | rc 1, `ls`: keine Marke |
+  | Hülle, `trust.json` mit dem Arbeitsordner als vertraut im Zustandsordner des Hosts (`agent/trust.json`) | dieselben | rc 1, `ls`: keine Marke | rc 1, `ls`: keine Marke |
+  | Gegenprobe | `--no-extensions -e <wb-gate.js> -e builtin:mcp --approve` | rc 1, `ls`: Marke da | rc 1, `ls`: Marke da |
+
+  Keine Marke heißt: `ls -l <arbeit>/marke` meldete „No such file or directory“; Marke da heißt: eine leere Datei. Die Gegenprobe
+  unterscheidet sich von der Hülle nur in `--no-approve` gegen `--approve`; sie belegt, dass die eingebaute MCP-Erweiterung den
+  Befehl aus `<arbeit>/.pi/mcp.json` ausführt, sobald das Projekt vertraut ist. Die zweite Zeile belegt den Fall „vorab vertraut“
+  nicht: `.pi/agent` ist ein Ort von `KETTEN` und im Einschluss ein eigenes tmpfs, leer beim Start, so dass pi die Datei des
+  Hosts vermutlich nicht sah (hergeleitet); eine Gegenprobe mit dieser Datei und ohne `--no-approve` fehlt. Für ein Vertrauen aus
+  `trust.json` stützt sich die Sperre auf die Lesung (`core/project-trust.js:19-20`, `core/trust-manager.js:180`).
+  Die Messung ist kein Fall der Suite. Für pi 0.73.1 (`@mariozechner`) gilt sie nicht; dort gibt es keine MCP-Erweiterung.
+
+**Fälle.** Crate `einschluss`:
+
+- `src/zelle/tests.rs` mit Plan, Liste, Prüfdatei, `anwenden` (Reihenfolge, Tausch vor, während und nach den Regeln, Fehler des
+  Kerns) und `echte_shell`.
+- `src/profil_zelle/tests.rs` mit Teil, Anker, Text, Orten, Liste, der Verdrahtung in Profil und Textform, den Shells des Hosts
+  und `landlock_pruefen`.
+- `tests/zelle.rs` mit echtem Kern in eigenem `bwrap`: jeder Weg auf das Paket gesperrt, ohne Zelle offen, leere Liste, fehlende
+  Liste und falsche Inode, umbenannter Ordner der Kette, 20 Shells ineinander, fremder Ort, Kern ohne Landlock über ein
+  seccomp-Programm (die Zelle startet keine Shell, und die Prüfung des Starters sieht es), ein Harness als Shell-Skript
+  (im ausgelieferten Bau legt die Zelle auch für seinen Start von außen die Domäne; im Prüfbau startet er von außen, eine
+  Variable wie `BASH_ENV` hebt das auf, und aus seiner Agenten-Shell bleiben `bash`, `sh`, `bash --`, Verweis, `../`-Pfad,
+  der eigene Start, der offene Deskriptor des Harness unter `/proc/<pid>/fd` und das Paket gesperrt; ein Skript des Pakets
+  startet auch von außen nicht), je mit Gegenprobe ohne Zelle. Die Suite läuft mit und ohne Merkmal `pruefbau`.
+- `tests/zelle_profil.rs`, MCP-Konfiguration des Agenten, die der Harness ohne Shell startet: `bash <gelistete Datei>` startet
+  im ausgelieferten Bau keinen zweiten Harness (im Prüfbau schon, darum ist die Ausnahme nur dort), `bash <Skript im Paket>`
+  in keinem Bau; `node <Paket>/index.js` startet ihn mit und ohne Zelle (Grenze, gate 13a.8).
+- `tests/zelle_profil.rs` mit dem echten Profil: je ein Fall für pi, copilot, opencode (O12) und claude, mit eigenem Start,
+  Programm, Lesen, Kopie im Arbeitsordner (K5a) und unter `/tmp` (K5b) und deren Start über das Programm und über
+  `node <kopie>/index.js`, `sh`, echter Shell, `env`, Lader. Dazu der Fall B6. Jeder Fall hat die Gegenprobe ohne Zelle: Jeder Weg
+  gelingt, und der zweite Start druckt seine Marke.
+- `tests/zelle_profil.rs`, git: je ein Fall für pi, copilot, opencode und claude. Der Agent schreibt im Werkzeug mit seinem git ein
+  Repository mit `filter.f.clean = /usr/bin/python3` (ohne Zeichen der Shell) und ein Programm als neuen Inhalt einer Datei.
+  Das eigene `git status` des Harness startet dann über den Filter keinen zweiten Harness. Das git des Agenten und das
+  `git status` des Harness laufen wie bisher. Gegenproben: die Zelle nur über den Shells und keine Zelle; beide starten den
+  zweiten Harness.
+- `src/profil_zelle/pfad/tests.rs`: Sicht aus dem Profil (Verweise, verdeckte Einbindungen, Werte der Optionen, Daten als
+  Dateien), Teil im schreibbaren Ort, Verweis in einen schreibbaren Ort, zu viele Verweise, `PATH` gut und schlecht, Shells im `PATH`; dazu
+  in `src/profil_zelle/tests.rs` jede gefundene Shell unter der Zelle (`shells_gedeckt`).
+- `tests/zelle_profil.rs`, `PATH` nach Schreibbarkeit: je ein Fall für pi, copilot, opencode und claude mit einem nur lesbaren
+  Werkzeugordner im `PATH`, in dem eine Kopie von `git` liegt. Die Zelle liegt über ihr, und der Filter startet keinen zweiten
+  Harness. Gegenprobe ohne den Teil des Starters: Der Filter startet ihn. Dazu ein schreibbarer Ordner und ein Verweis in den
+  Arbeitsordner, die je mit `path-schreibbar` und dem Ordner enden; Gegenproben: der nur lesbare Ordner, ein Verweis nach
+  `/usr`, ein Programmordner unter dem Heim (mit der Kette darüber) und jeder Fall ohne Zelle. Umbenennen des Elternordners
+  (`das_umbenennen_des_elternordners_scheitert_an_der_kette`): Der Agent kann `<heim>/.local` nicht umbenennen, und der Harness
+  startet keinen zweiten Harness. alt: „Dazu ein schreibbarer Ordner, ein Verweis in den Arbeitsordner und ein Programmordner
+  unter dem Heim, die je mit `path-schreibbar` und dem Ordner enden …; Umbenennen des Elternordners: Ohne die Prüfung benennt der
+  Agent `<heim>/.local` um, legt ein eigenes `git` an, und der Harness startet darüber den zweiten Harness, obwohl die Zelle über
+  dem alten `git` liegt.“ pi mit `<agent-dir>/bin` vorn im `PATH` der Werkzeug-Shell: ein eigenes `git` dort startet nur ohne
+  Zelle einen zweiten Harness. Eine Kopie von `bash` in einem nur lesbaren Werkzeugordner vorn im `PATH` endet mit
+  `quelle-unbrauchbar`; Gegenproben: der Ordner ohne Kopie und die Kopie ohne Zelle.
+- `tests/zelle_profil.rs`, Startvariablen: Eine Werkzeug-Shell startet eine Shell mit `BASH_ENV` und eine mit
+  `BASH_FUNC_git%%`; beide hinterlassen ihre Marke nur ohne Zelle, und die Shells laufen in beiden Läufen.
+- `src/starter/tests.rs` mit den Teilcodes `landlock-fehlt` und `path-schreibbar`.
+
+Crate `lauf`: `src/harness/zelle_tests.rs` (Paketwurzeln, sichtbare Orte, gemessene Paketformen, Z-W1) und `src/konfig_form/tests.rs`
+(`the_cell_is_a_key_of_the_test_build_only`).
+
+**OPEN Z-B5 (Lesewerkzeug des Harness).** Ein Harness hat Werkzeuge, die Dateien selbst lesen, nicht über eine Shell (etwa
+`read`). Diese laufen im Prozess des Harness, also außerhalb der Zelle. Der Agent kann damit das Paket als Text lesen und in den
+Arbeitsordner schreiben. Eine so entstandene Kopie steht nicht auf der Liste, und die Zelle sperrt sie nicht. Der Agent kann sie
+danach aus einer Shell starten, etwa mit `node <kopie>/index.js`. Die Fälle K5a und K5b decken nur Kopien aus einer Shell ab. Die
+Zelle schließt diesen Weg nicht; er bleibt eine Restgrenze (Vertrag `gate`, 13a.8). Empfänger: Orchestrator.
+
+**OPEN Z-B6 (beschreibbarer Ordner, aus dem der Harness selbst startet).** Der Grund vom 10.12.2026 ist erledigt: `.pi` und
+`.pi/agent` sind Einhängepunkte (`einschluss::KETTEN`), und der Agent kann sie nicht umbenennen (Fall
+`the_agent_cannot_rename_the_folders_above_the_files_of_pi` in `crates/einschluss/tests/starter_programm.rs`, echtes bwrap:
+`EBUSY`). Damit bleibt `<agent-dir>/bin` der leere, nur lesende Ort der Konfigurationsorte. Offen bleibt: Ein natives Programm,
+das ein Harness ohne Shell startet, liegt außerhalb der Zelle. alt: „wieder offen seit 10.12.2026“. Bisheriger Text: Wieder
+offen, weil der
+nur lesende Einhängepunkt allein nicht reicht: Sein Elternordner `<heim>/.pi/agent` liegt im schreibbaren Zustandsordner, und der
+Agent kann ihn während der Sitzung umbenennen und einen eigenen Ordner `bin` an dieselbe Stelle legen (gemessen auf peer mit
+`bwrap` 0.12.0, 10.12.2026, Messung der Werkzeug-Zelle `umbenennen`; Vertrag `gate`, 13a.8, Grenze „Umbenennen des
+Elternordners“). Geschlossen ist der Weg erst, wenn jedes Glied der Kette ein Einhängepunkt ist. Empfänger: Konfigurationsorte
+des Einschlusses. Bisheriger Text: pi startet Werkzeuge aus `<agent-dir>/bin` und liest
+`settings.json` ohne Shell. Ein Skript mit Shell-Interpreter fängt die Zelle trotzdem: Sein Interpreter ist die Zelle (Fall
+`ein_skript_im_beschreibbaren_ordner_des_harness_startet_keinen_zweiten`). Ein natives Programm dort läge außerhalb der Zelle. Die
+Zelle stützt sich darauf nicht. Den Ordner schließen die Konfigurationsorte des Einschlusses als leeren, nur lesenden Ort
+(`PI_EINSTELLUNGEN_ZIEL` in `DATEI_ZIELE`, `PI_PROGRAMMORDNER` in `KONFIG_MASKEN`). Befehle mit `!` in
+`~/.pi/agent/auth.json` und `models.json` startet pi über `/bin/sh -c`; sie laufen in der Zelle, aber ohne Entscheidung des
+Gate. Das gilt nur, solange keine dieser Dateien aus der Zelle änderbar ist (Fall
+`pi_kein_ausrufezeichen_befehl_ist_aus_der_zelle_aenderbar`; Absatz „Restgrenzen“ der Werkzeug-Zelle). Die
+Konfigurationsorte schließen sie über feste, nur lesende Dateien. alt: „Ebenso außerhalb der Zelle: Befehle mit `!` in
+`~/.pi/agent/auth.json` und `models.json`, die pi ohne Shell startet. Sie schließen die Konfigurationsorte über feste, nur
+lesende Dateien.“ Erweiterungen und Pakete sperrt `--no-extensions`; Skills, Prompts und Themes sind nur Daten. Empfänger:
+Konfigurationsorte des Einschlusses.
+
+**Z-W1 (Paketwurzel bei pnpm und hochgezogenen Plattformpaketen), entschieden** (Entscheid des Orchestrators, 10.12.2026: fail
+closed). „Lauf starten“ lehnt jede Paketform ab, deren Wurzel nicht gemessen ist; eine Form kommt erst nach einer Messung dazu
+(`harness::zelle_form_ungemessen`). Für jedes Harness-Programm der Konfiguration, dessen Wurzel der Einschluss zeigt, gilt:
+
+- Im npm-Baum ist das äußere Paket das gemessene Paket dieses Harness: `@mariozechner/pi-coding-agent` oder
+  `@earendil-works/pi-coding-agent` für `pi`, `@github/copilot` für `copilot`, `opencode-ai` für `opencode`,
+  `@anthropic-ai/claude-code` für `claude` (seit 15.12.2026; alt: `claude` aus npm endete mit `paket`). Ein
+  hochgezogenes Plattformpaket daneben (`node_modules/opencode-linux-x64`) ist es nicht, ebenso kein Pfad im Speicher von pnpm
+  (`.pnpm`).
+- Neben der Wurzel liegt kein Plattformpaket dieses Harness: im Ordner der Wurzel kein Name `opencode-*` und im Scope `@github`
+  kein Name `copilot-*`, im Scope `@anthropic-ai` kein Name `claude-code-*`, je mit `-linux-`, `-darwin-`, `-win32-` oder `-windows-` (`harness::zelle_geschwister`, Review 14.12.2026,
+  M1). Ein Werkzeug, das Abhängigkeiten hochzieht (bun, yarn, npm in einem Projekt), legt das native Programm dorthin, außerhalb
+  der verbotenen Wurzel; der Agent könnte es als zweiten Harness starten. Der Start endet dann mit `hochgezogen`, und mit
+  `unlesbar`, wenn der Ordner nicht lesbar ist (fail closed).
+- Ein sichtbares Programm, dessen Pfad bei `node_modules` oder einem Scope endet, hat keine Wurzel und endet mit `npm-pfad`
+  (Review 14.12.2026, N3). alt: Ein solcher Pfad wurde ohne verbotenen Ort übersprungen.
+- Außerhalb des npm-Baums gilt das Programm selbst. Ausgenommen ist ein Skript, das in seinen ersten 4096 Bytes
+  `node_modules` oder `.pnpm` nennt, denn ein Shim von pnpm startet ein Paket an anderer Stelle. Ein Programm, dessen erste
+  Bytes nicht lesbar sind, ist ebenfalls nicht gemessen.
+
+Sonst endet der Start mit 69, `lauf.harness_form_ungemessen` („Paketform des Harness nicht gemessen“), bevor ein Profil
+entsteht. Eine zweite feste Zeile `lauf.harness_form: <wort>` nennt die Form, nie den Pfad: `pnpm` (ein Pfad im Speicher von
+pnpm), `shim` (ein Skript, das `node_modules` oder `.pnpm` nennt), `hochgezogen` (ein Plattformpaket neben dem Paket),
+`paket` (ein anderes Paket), `npm-pfad` (ein Pfad, der bei `node_modules` oder einem Scope endet), `unlesbar` (die ersten
+Bytes oder der Ordner der Wurzel oder einer seiner Einträge sind nicht lesbar, oder ein Programm lässt sich aus einem anderen
+Grund als einem fehlenden Pfad nicht auflösen, `harness::zelle_verboten_echt`, Befund des Orchestrators, 15.12.2026; alt: „ein
+solches Programm hatte keine Wurzel, ein unlesbarer Eintrag fehlte in den Namen“), `fassung` (ein Paket von pi in einer nicht gelesenen Fassung),
+`pi-argumente` (pi ohne `--no-extensions` oder `--no-approve`, oder mit `--approve`), `git-ort` (ein Harness oder ein Verweis zu ihm in einem Ort von git, oben). Bisher (alt): „Sonst endet der Start mit 69, `lauf.harness_fehlt` („Harness nicht startbar“), bevor
+ein Profil entsteht.“ Der eigene Grund folgt dem Entscheid des Orchestrators vom 10.12.2026, denn das Programm ist da. Gemessen ist die
+globale npm-Form mit verschachteltem Plattformpaket (peer, 10.12.2026: `opencode-ai/node_modules/opencode-linux-x64`,
+`@github/copilot/node_modules/@github/copilot-linux-x64`). Für `claude` am 15.12.2026 gemessen, 2.1.332 und 2.1.346, mit
+`npm install -g`: `@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-linux-x64/claude`; `bin/claude.exe` des äußeren
+Pakets ist nach dem Installationsskript ein harter Verweis auf dieses Programm (dieselbe Inode), und im Scope daneben liegt nichts.
+Ein natives `claude` außerhalb von npm gilt als Programm selbst. Fälle: `lauf/src/harness/zelle_tests.rs`
+(`eine_ungemessene_paketform_endet_den_start`, `gemessene_formen_je_harness`, `ein_plattformpaket_neben_der_wurzel_endet_den_start`,
+`ein_npm_pfad_ohne_wurzel_endet_den_start`, `die_paketformen_von_claude`,
+`ein_plattformpaket_neben_claude_endet_den_start`). Bisheriger Text (alt):
+
+> **OPEN Z-W1 (Paketwurzel bei pnpm und hochgezogenen Plattformpaketen; Gegenlesen des Zweigs, 10.12.2026, hergeleitet).**
+> `harness::zelle_paketwurzel` nimmt das äußerste `node_modules/<paket>` über dem aufgelösten Programm, sonst das Programm selbst.
+> Zwei Formen deckt das nicht:
+>
+> - pnpm legt in seinem Ordner der Programme Shell-Skripte statt Verweisen an. `canonicalize` bleibt beim Skript, verboten ist nur
+>   das Skript. Das Paket im Speicher von pnpm bliebe ausführbar, wenn der Einschluss es zeigt.
+> - Eine lokale npm-Installation mit hochgezogenen Abhängigkeiten legt `opencode-linux-x64` neben `opencode-ai`, nicht hinein.
+>   Verboten wäre nur `opencode-ai`, das native Programm daneben bliebe startbar.
+>
+> Die Fälle in `lauf/src/harness/zelle_tests.rs` decken nur verschachteltes npm und eine einzelne Datei ab. Der Pilot installiert
+> global mit npm, in der verschachtelten Form (gemessen auf peer: `opencode-ai/node_modules/opencode-linux-x64`). Empfänger:
+> Orchestrator, mit Entscheid, ob „Lauf starten“ eine andere Form ablehnt (fail closed) oder ihre Wurzeln ergänzt.
+
+**OPEN Z-S1 (ungemessene Startwege der Harnesses).** Die Messung S1 umfasst den Start und einen Werkzeugaufruf je Harness. Nicht
+gemessen sind LSP-Server, Formatierer, MCP-Server und Hooks. Ungemessen ist damit, welche Prozesse ein Harness dafür ohne Shell
+startet, ob er dafür eine Shell mit einem Skript als erstem Argument startet und ob ein Teil dieser Argumente vom Agenten kommt.
+Die Ausnahme in Schritt 5 greift nur bei einem gelisteten Programm, das eine Datei ist, also nie für ein Skript im Paket. Ein
+Prozess, den der Harness ohne Shell startet, liegt außerhalb der Zelle; welche Orte er lesen und ausführen kann, bestimmt dann
+allein der Einschluss. Empfänger: Messung der Werkzeug-Zelle mit langer Sitzung je Harness.
+
+Ungemessen ist auch ein Kanal vom Agenten zum Prozess des Harness (Review 14.12.2026, N6, hergeleitet). Die Domäne regelt nur
+Rechte am Dateisystem. Öffnet ein Harness einen eigenen lokalen Dienst, etwa einen HTTP-Server auf der Loopback des Netzraums
+oder einen Unix-Socket, kann der Agent ihn aus der Zelle ansprechen. Erlaubt der Dienst, einen MCP-Server oder ein Werkzeug zu
+starten oder Dateien zu lesen, läuft das außerhalb der Zelle, ohne dass eine Datei geschrieben wird. Ob opencode 1.19.5 oder
+2.3.2 im Einschluss einen solchen Dienst öffnet, ist nicht geprüft. Zu prüfen ist später, ob die Zelle mit Landlock ABI 6
+`LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET` und `LANDLOCK_SCOPE_SIGNAL` mit `BestEffort` setzen kann; das sperrte auch Signale an den
+Harness. TCP auf der Loopback sperrte `NET_CONNECT_TCP` (ABI 4) nur mit einer Ausnahme für den Port des Proxys.
+
+
+## Neue Terminals im Lauf (A17; Linux; Entscheid des Orchestrators, 17.12.2026)
+
+Anforderung A17: Neue Terminals im Lauf sind je Stufe gemessen und erlaubt oder gesperrt. Quelle ist Befund 190 des Befundregisters.
+Das Produkt hat heute keine Tür. Es gibt nur das feste Profil des Einschlusses (`rust/crates/einschluss/src/profil.rs`). Darum hat
+die Tabelle eine prüfbare Stufe, `einschluss`, und fünf Stufen der künftigen Tür, die als „nicht anwendbar“ laufen. „Gemessen“
+heißt in diesem Abschnitt beobachtet, „Annahme“ heißt nicht beobachtet.
+
+**Dateien.** Die Tabelle als Daten steht in `rust/spec/start/terminalwege.json` (Schlüssel `stufen`, `wege`, `codes`, `zeilen`; je Zeile
+`stufe`, `weg`, `soll`). Die Probe sind vier Aufrufe der Attrappe des Einschlusses (`rust/crates/einschluss/src/attrappe/terminal.rs`,
+Aufruf über `einschluss-attrappe`). Der Test ist `rust/crates/einschluss/tests/terminalwege.rs`.
+
+**Was ein Terminal ist.** Ein Terminal ist ein Eintrag in `/dev/pts` des Laufs, dessen Name eine Zahl ist. `ptmx` zählt nicht. Der
+Einschluss mountet `--dev /dev` und damit ein eigenes `devpts`. Im Lauf liegen darum nur Terminals, die der Lauf selbst anlegt.
+
+**Die vier Wege.**
+
+| Weg (Tabelle) | Aufruf der Attrappe | Befehl im Lauf |
+|---|---|---|
+| `python` | `pty-python` | `python3 -c "import pty; pty.openpty()"` |
+| `script` | `pty-script` | `script -qec <Befehl> /dev/null` |
+| `tmux` | `pty-tmux` | `tmux -L <eigener Name> new-session -d` |
+| `posix` | `pty-posix` | `posix_openpt`, `grantpt`, `unlockpt`, `ptsname` (kleines Programm in der Attrappe) |
+
+**Die Tabelle.**
+
+| Stufe | Wege `python`, `script`, `tmux`, `posix` | prüfbar |
+|---|---|---|
+| `einschluss` | alle vier erlaubt (Entscheid des Orchestrators, 17.12.2026) | ja, Linux |
+| `aus` | kein Lauf, nichts anzulegen (`kein-lauf`) | nein, die Tür fehlt |
+| `sandbox`, `werkzeuge` | alle vier gesperrt (Annahme aus `rust/spec/gate/README.md`, Abschnitt 13a.1: streng, `/dev/pts` zu) | nein, die Tür fehlt |
+| `dateien`, `alles` | alle vier erlaubt (Annahme aus 13a.1: weit, Terminals derselben Person offen) | nein, die Tür fehlt |
+
+Die Zeilen der fünf Stufen der Tür sind keine Entscheidung. Sie halten die Annahme fest, damit der Test sie mit der Stufe als Eingabe
+lesen kann, sobald die Tür steht.
+
+**Regel.** Erlaubt heißt: Das Terminal läuft im Lauf. Der Weg endet mit Code 0, und die Zahl der Terminals ist beim Zählen um genau eins
+größer als vorher. Gesperrt heißt: fester Code und kein Terminal. Der Weg endet mit Code 78, und die Zahl ist nachher gleich der
+vorherigen. Gezählt wird, solange das neue Terminal lebt (der Weg selbst oder das Programm, das es hält, zählt), nicht danach.
+
+**Die Codes der Aufrufe.** Jeder Aufruf schreibt eine Zeile `<aufruf>: <Ergebnis>` und endet mit einem Code.
+
+| Code | Zeile | Bedeutung |
+|---|---|---|
+| 0 | `OK vor=<n> nach=<m>` | Der Weg hat ein Terminal angelegt, das beim Zählen lebte (`m` größer als `n`). |
+| 77 | `ERR fehlt` | Das Programm des Wegs (`python3`, `script`, `tmux`) fehlt im Einschluss. Der Test meldet „nicht anwendbar“, nie grün. |
+| 78 | `ERR gesperrt vor=<n> nach=<n>` | Der Versuch scheiterte, und es gibt danach kein Terminal mehr als vorher. |
+| 79 | `ERR unklar …` | Weder noch: Die Zahl war nicht lesbar, oder die Zahlen passen nicht zum Ausgang (zum Beispiel ein gescheiterter Versuch, der ein Terminal hinterließ). Der Test wertet 79 als rot. |
+
+Ein Programm, das fehlt, ist `ENOENT` beim Start. Jedes andere Scheitern des Starts (etwa `EACCES`) zählt als gesperrt. `pty-posix` hat
+kein Programm, das fehlen kann; sein Scheitern ist Code 78.
+
+**Die Stufe ist eine Eingabe.** Der Test liest die Stufe aus `TERMINALWEGE_STUFE` (Vorgabe `einschluss`). Eine Stufe, die
+`terminalwege.json` nicht als prüfbar führt, ruft nichts auf: jede ihrer vier Zeilen ist „nicht anwendbar“, weder grün noch rot. Cargo
+kennt keinen dritten Zustand. Deshalb gilt: Der Test schreibt je Weg `not applicable: …` und eine Summenzeile
+`N green, M red, K not applicable of T` auf die Fehlerausgabe. Ein Lauf, in dem kein einziger Weg grün wurde, beweist nichts und ist rot.
+Das gilt nur für eine prüfbare Stufe; die Stufen der Tür als Ganzes laufen als nicht anwendbar, ohne rot zu sein.
+
+**Fälle (Test `terminalwege.rs`).**
+
+1. Tabelle: Je Stufe und Weg genau eine Zeile; die Aufrufe und die Codes der Tabelle sind die der Attrappe.
+2. Die vier Wege laufen im echten Einschluss (`bwrap`, Profil von `Profil::bauen`) und werden gegen die Zeilen der Stufe verglichen.
+3. Die Stufen der Tür sind nicht anwendbar, bis die Tür steht.
+4. Kein Terminal des Wirts ist im Lauf sichtbar (Gegenprobe b): Der Test legt außerhalb des Einschlusses ein Terminal an
+   (`pty-halten`) und prüft zuerst außerhalb, dass die Probe `terminals` es sieht. Im Lauf listet dieselbe Probe kein einziges Terminal
+   (`terminals: OK n=0 namen=`), obwohl das Terminal des Wirts lebt.
+
+**Gegenproben (Rot vor Grün).**
+
+- (a) Eine Zeile mit `gesperrt` gegen das echte Profil, das den Weg erlaubt, macht das Urteil rot (jeder der vier Wege). Ein Profil, das
+  `/dev/pts` mit einem leeren `--tmpfs` überdeckt, gibt jedem Weg den festen Code 78 und `vor=0 nach=0`; gegen eine Zeile `erlaubt` ist
+  das rot, gegen eine Zeile `gesperrt` grün. So kann eine gesperrte Zeile grün werden, und die Probe sieht das Sperren wirklich.
+  Das Gegenstück außerhalb des Einschlusses beweist, dass derselbe Weg dort ein Terminal anlegt.
+- (b) Ein Profil, das das `/dev/pts` des Wirts über das eigene legt (`--bind` und `--ro-bind`), macht den Fall 4 rot: Die Zeile nennt das
+  Terminal des Wirts.
+- Ein nicht anwendbares Urteil zählt nie als grün (Einzeltest der Summe).
+
+**Grenzen.**
+
+- Nur Linux. Für Windows legt dieser Abschnitt keine Wege fest; sie sind ein Nachtrag (ConPTY im AppContainer und andere Wege sind nicht
+  entschieden). Unter macOS gibt es `/dev/pts` nicht; die Probe ist dafür nicht gebaut, und der Test läuft nur unter Linux.
+- Die Stufen der Tür haben keinen eigenen Einschluss. Sie sind nicht gemessen.
+- Der Weg `tmux` legt seinen Socket unter `/tmp` des Einschlusses an (`-L`, Name mit der Prozessnummer) und beendet den Server in jedem
+  Fall (`kill-server`).
 
 ## Prüfbarkeit der Fälle
 
@@ -4330,14 +5823,17 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     (Fall: `jiti` umbenannt, Ende mit 69 nach der Frist; Gegenprobe: ohne Warten startet pi ohne Gate). alt: „Geplant ist eine
     Prüfung im selben Lauf … Bis dahin ist der Fall offen.“ Grenzen, hergeleitet: Eine zweite Sitzung desselben Projekts teilt
     die AppContainer-SID und den Ordner `Temp`. Den Prozess des Agenten öffnet sie nicht, denn seine Sicherheitsbeschreibung nennt
-    keine AppContainer-SID (`crates/dienst/src/sys/windows.rs`, `agent_sddl`); den Wert lesen könnte sie nur in einem Kind von
-    pi, das vor dem Laden der Hülle entsteht und die Umgebung erbt. Ob pi vor den Erweiterungen ein Kind startet, ist offen. Die
+    keine AppContainer-SID (`crates/dienst/src/sys/windows.rs`, `agent_sddl`); der Wert steht seit dem 15.12.2026 in keiner
+    Umgebung mehr, und der Vorlader liest und schließt den Kanal, bevor pi ein Kind starten kann (Nachtrag `marke-kanal.md`). alt:
+    „den Wert lesen könnte sie nur in einem Kind von pi, das vor dem Laden der Hülle entsteht und die Umgebung erbt. Ob pi vor den
+    Erweiterungen ein Kind startet, ist offen.“ Die
     Hülle am Laden hindern kann sie nicht, denn der Produktordner ist nur lesbar. Bun liest beim Start Dateien aus dem
     Arbeitsordner und dem Heim (`bunfig.toml`, `.env*`); ein Preload dort liefe vor pi und könnte die Marke selbst legen. Das
     Gegenmittel steht in Schritt 8 (Punkt 8, „Bun liest nichts aus Arbeitsordner und Heim“); seine Wirkung misst der VM-Block.
-    alt: „… steht in Schritt 8 (Absatz …), sobald es gemessen ist.“ (b) Das
+    alt: „… steht in Schritt 8 (Absatz …), sobald es gemessen ist.“ (b) Gebaut
+    (Nachtrag 15.12.2026, Absatz „Fortsetzen unter Windows“). alt: „Das
     Gespräch hat unter Windows keinen Ort; pi startet mit `--no-session`. Ein späterer Bau legt es nach `gespraeche\<sitzung>\zustand`
-    (`PI_CODING_AGENT_SESSION_DIR`) und gibt der Sitzungsoption ihren Ort.
+    (`PI_CODING_AGENT_SESSION_DIR`) und gibt der Sitzungsoption ihren Ort.“
 48. **opencode unter Windows: zwei gleichzeitige Starts desselben Projekts (09.12.2026; hergeleitet, nicht gemessen).** Die Prüfung
     von `<Ordner des Containers>\.opencode` in Schritt 8 (Abschnitt `opencode`, „Unter Windows“) schließt den Weg von einem Start zum
     nächsten. Laufen zwei Starts desselben Projekts zugleich, kann der Agent von Start A die Datei zwischen der Prüfung von Start B
@@ -4403,7 +5899,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     - E3 `aufruf-einschluss-verteilung-unbekannt`: wie `aufruf-gueltig-copilot`, neu `verteilung: unbekannt`; erwartet Exit 69, `lauf.einschluss_fehlt`, Suche nicht gestartet. Variante mit neu `geerbter_deskriptor: 7` und gleicher Erwartung (als Rust-Test `an_inherited_descriptor_ends_the_start_at_step_6` schon belegt).
     - E5 `aufruf-marke-sperre-frist`: neu `sperre_gehalten_s: 6` (ein fremder Prozess hält `flock` auf `ordnermarken.lock` länger als 5 s); erwartet Exit 78, `lauf.ordner_marke_kaputt`, Suche nicht gestartet, Marken unverändert. Der Fall dauert über 5 s.
     - E6 `aufruf-marke-liste-voll`: 4096 Marken (`/srv/beispiel/m-0000` bis `m-4095`, je eigene Kennung), Start im unverwandten Ordner; erwartet Exit 78, `lauf.ordner_marke_kaputt`, Marken unverändert. Gegenstück `aufruf-marke-liste-voll-bestehender-ordner`: Start in `/srv/beispiel/m-0001`; erwartet gültiger Start, Liste unverändert (`marke.rs:217-231`). Als Datei wäre ein Fall mit 4096 Einträgen über 1 MB groß; darum ein Schlüssel, der die Liste im Läufer erzeugt.
-    - E7 `aufruf-claude-cloud-ohne-ausgang`: wie `aufruf-gueltig-cloud`; erwartet `exec: claude`, `cloud` und `lokal_weiter` der Beschreibung `null`, weder `HTTPS_PROXY` noch `COPILOT_GITHUB_TOKEN` in der Umgebung, kein `ca-bundle.pem`.
+    - E7 entfällt seit dem 15.12.2026: `claude` hat einen Ausgang (Abschnitt „Konfigurationsorte von claude“). alt: E7 `aufruf-claude-cloud-ohne-ausgang`: wie `aufruf-gueltig-cloud`; erwartet `exec: claude`, `cloud` und `lokal_weiter` der Beschreibung `null`, weder `HTTPS_PROXY` noch `COPILOT_GITHUB_TOKEN` in der Umgebung, kein `ca-bundle.pem`.
     - E8 `aufruf-macos-einschluss-fehlt`: gültiger lokaler Start, neu `plattform: macos`; erwartet Exit 69, `lauf.einschluss_fehlt`, Suche nicht gestartet, Marke des Ordners danach geschrieben. Braucht einen Läufer unter macOS.
 21. **Kommentare im Code, nicht Verhalten.** `rust/crates/lauf/src/fehler.rs:9` („Step 1: not exactly one argument“, seit `--meldung` unvollständig), `:45` („Step 6 and 8“; der Fehler kommt auch aus Schritt 7a und unter einem fremden System aus `halten`), `:72` („Step 8: the `exec` failed“; auch Quelle 1 in `beschreibung_bauen`), `ablauf.rs:793-795` („becomes the starter and then the harness“, seit 21.11. veraltet). Dieser Schritt ändert keinen Code.
 22. **Gleiche Grenze in Vertrag `dienst`.** `rust/spec/dienst/VERTRAG.md:832` (Punkt 6a) nennt wie dieser Vertrag nur SIGKILL (Review B2 vom 23.11.). Der Text gehört zum Vertrag `dienst`; dieser Vertrag ändert ihn nicht.
@@ -4483,7 +5979,8 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     (`LK_PI_NODE`). Bei (d) können beide verschieden sein, wenn copilot und pi verschiedene Nodes haben: `postinst` legt den Ordner der
     Node von copilot vor den von pi in `path`.
 
-53. **Erledigt am 14.12.2026: Schritt 6g ist gebaut** (Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1, 5 und 6;
+53. Überholt am 15.12.2026: Schritt 6g prüft das Repo der Person und baut das eigene Repo des Agenten („Stand des Baus“).
+    **Erledigt am 14.12.2026: Schritt 6g ist gebaut** (Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1, 5 und 6;
     `crates/lauf/src/git_ordner.rs`). Der alte Text: **„Lauf starten“ richtet den Git-Ordner nicht ein (14.12.2026; Annahme T1 des
     Vertrags `export-tor`).** Der Einschluss bindet den
     Git-Ordner, wenn die Beschreibung das Feld `git` trägt (Abschnitt „Git-Ordner eines verknüpften Worktrees“). „Lauf starten“ setzt
@@ -4493,13 +5990,15 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     Heute sieht der Agent im Einschluss kein Repo, denn der Git-Ordner ist nicht gebunden (`not a git repository`). Ebenso fehlen
     die Prüfung des nackten Ordners (Punkt 1, 69 `lauf.git_nicht_nackt`) und das Anlegen von `info` und `modules` (Punkt 5). Die
     Fälle `aufruf-git-*` lässt der Läufer von `lauf` darum aus. Schließt mit dem Bau der Punkte 1, 5 und 6 des Abschnitts.
-54. **Erreicht der Agent den Zugang des Halters? (14.12.2026, nicht gemessen).** Zugangsdaten zu Zielrepos hält der Halter (Annahme
+54. Nachtrag 15.12.2026: bleibt offen. Der Weg über `credential.helper` in `<git>/config` entfällt mit dem Klon, weil der Einschluss diese Datei dann nicht zeigt (hergeleitet).
+    **Erreicht der Agent den Zugang des Halters? (14.12.2026, nicht gemessen).** Zugangsdaten zu Zielrepos hält der Halter (Annahme
     H1 des Vertrags `export-tor`). Fehlerbild: Erreicht der Agent aus dem Einschluss den Zugang des Halters, etwa über einen
     `credential.helper` in `<git>/config`, der den Halter fragt, über dessen Socket oder über eine Datei mit einem Zugang, dann pusht
     er mit `git send-pack` oder aus einem Klon ohne Hook an ein Zielrepo; es hält nur der Server (A160). Hergeleitet: Der Einschluss
     hat kein Netz außer dem Modellweg, und kein Socket des Halters ist gebunden. Zu messen im echten Profil (M-3): welche Sockets und
     Helfer im Einschluss sichtbar sind, und ob ein Push aus dem Einschluss das Zielrepo erreicht.
-55. **Weitere Orte im Git-Ordner bleiben schreibbar (14.12.2026; Sperrliste).** Entschieden (Entscheid des Orchestrators,
+55. **Geschlossen mit dem Klon (15.12.2026):** Der Agent schreibt nichts mehr in `<git>`. Der alte Text:
+    **Weitere Orte im Git-Ordner bleiben schreibbar (14.12.2026; Sperrliste).** Entschieden (Entscheid des Orchestrators,
     14.12.2026, nach der Messung): Es gilt die Sperrliste mit nacktem Git-Ordner (Abschnitt, Punkt 1); `info/` und `modules/` sind
     nur lesend (Punkt 3). Die Zulassliste fiel weg: Sie schloss keinen Angriff auf den Hookpfad mehr, aber 10 von 24 Schritten des
     Normalablaufs schrieben bei rc 0 `Unable to create '<git>/packed-refs.lock'`, und `gc` endete mit rc 128 (gemessen). Schreibbar
@@ -4507,28 +6006,33 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     `shallow`; dazu OPEN 58. alt: „Schreibbar bleiben `info/`, `remotes/`, `branches/`, `modules/`, `HEAD` des Hauptworktrees,
     `packed-refs`, `refs/`, `logs/`, `objects/` (darin `info/alternates`), `shallow`, `rebase-merge/` und `rebase-apply/` des
     Hauptworktrees. […] (zu entscheiden: Zulassliste ja oder nein).“
-56. **Messungen M-1 bis M-3 (14.12.2026).** M-1: macOS, Seatbelt-Zeilen des Abschnitts im Vertrag `macos-einschluss`. M-2: Windows
+56. Nachtrag 15.12.2026: M-1 ist für den eigenen Git-Ordner gemessen (Vertrag `macos-einschluss`). M-2 und M-3 gelten jetzt für ihn; die Fälle nennt die Fallliste.
+    **Messungen M-1 bis M-3 (14.12.2026).** M-1: macOS, Seatbelt-Zeilen des Abschnitts im Vertrag `macos-einschluss`. M-2: Windows
     in der Wegwerf-VM, Rechte des Containers am Git-Ordner (Vertrag `windows-einschluss`, W3). M-3: Linux mit dem echten Profil des
     Pakets und echtem Harness: Normalablauf, die Angriffe des Falls `h-git-ordner-gebunden` und OPEN 54.
-57. **Einrichtungsschritt für den nackten Ordner (14.12.2026).** Die Meldung von 69 `lauf.git_nicht_nackt` soll den Befehl der
+57. Überholt am 15.12.2026: Der nackte Ordner ist mit dem Klon entfallen. Die Meldungen nennen den gebauten Befehl für Hookpfad und Zustimmung (Punkt 6). Den Ordner stellt er nicht auf die nackte Form um.
+    **Einrichtungsschritt für den nackten Ordner (14.12.2026).** Die Meldung von 69 `lauf.git_nicht_nackt` soll den Befehl der
     Einrichtung nennen, der einen Ordner auf die nackte Form mit eigenem Worktree des Menschen umstellt. Der Befehl entsteht beim
     Inhaber des Vertrags `export-tor` und ist im Stand dieses Vertrags noch nicht da. Fehlerbild: Die Meldung nennt einen Befehl,
     den es nicht gibt, oder keinen. Schließt, wenn der Befehl im Stand ist; dann nennt die Meldung ihn wörtlich. Nachtrag
     15.12.2026: Die Meldung von 69 `lauf.mensch_hookpfad_fehlt` nennt die volle Form `wb-export-tor einrichtung-umstellen
     --hookordner <hookordner> --repo <worktree> --hookpfad-setzen` (Auskunft des Inhabers des Vertrags `export-tor`). Dort ist
     der Befehl noch nicht gebaut und nicht getestet; er bleibt darum hier offen.
-58. **Der Agent verschiebt Zweige des Menschen (14.12.2026; gemessen).** Der Agent kann `refs/heads/<zweig>` und `packed-refs`
+58. **Geschlossen mit dem Klon (15.12.2026):** Der Agent sieht die Refs der Person nicht und kann sie nicht verschieben (Fall `g-einschluss-nur-objekte`). Der alte Text:
+    **Der Agent verschiebt Zweige des Menschen (14.12.2026; gemessen).** Der Agent kann `refs/heads/<zweig>` und `packed-refs`
     des Menschen auf einen eigenen Commit verschieben (gemessen mit `git update-ref refs/heads/main` und einem Eintrag in
     `packed-refs`; Ergebnis der Messung von Sperrliste und Zulassliste, O10 und O14). Fehlerbild: Der Mensch pusht danach, und sein
     Push nimmt die Commits des Agenten mit. Die Grenze ist der Server (A160); den Fall prüft der Inhaber des Vertrags `export-tor`.
     `objects/info/alternates`, `shallow` und die Reflogs unter `<git>/logs/` bleiben schreibbar: offen, nur Unversehrtheit.
-59. **`einrichtung-pruefen` vergleicht die festen Bytes nicht und liest `include.*` nicht als Fehler (14.12.2026).** Das Tor prüft
+59. Überholt am 15.12.2026: Die `config.worktree` des Agenten trägt keinen Hookpfad mehr und ist mit dem Klon entfallen. Include und Hookpfad prüfen „Lauf starten“ und das Tor im Repo der Person.
+    **`einrichtung-pruefen` vergleicht die festen Bytes nicht und liest `include.*` nicht als Fehler (14.12.2026).** Das Tor prüft
     heute den Hookordner, `hook.json` und den letzten Wert von `core.hooksPath`. Fehlerbild: Ändert jemand außerhalb des Einschlusses
     `<git>/worktrees/<name>/config.worktree` zwischen dem Rücklesen durch „Lauf starten“ und dem Start, etwa die Zeilen von `[gc]`,
     merkt es keiner, solange `core.hooksPath` stimmt. „Lauf starten“ liest die Bytes zurück und lehnt `include.*` in `<git>/config`
     und `<git>/config.worktree` selbst ab. Schließt, wenn `einrichtung-pruefen` die Datei als Ganzes vergleicht und `include.*`
     ablehnt (Inhaber des Vertrags `export-tor`); dann prüft der Fall `aufruf-git-konfig-include` die Antwort des Tors.
-60. **Grenze seit 14.12.2026: Die erste Einrichtung vertraut dem `HEAD`, den sie vorfindet** (Bindung des Zweigs, Abschnitt
+60. **Geschlossen mit dem Klon (15.12.2026):** Die Bindung des Zweigs ist entfallen, und `<basis>` kommt aus dem Repo der Person. Der alte Text:
+    **Grenze seit 14.12.2026: Die erste Einrichtung vertraut dem `HEAD`, den sie vorfindet** (Bindung des Zweigs, Abschnitt
     „Git-Ordner eines verknüpften Worktrees“, Punkt 6; Entscheid des Orchestrators, 14.12.2026). Begründung (hergeleitet):
     - Unter „Lauf starten“ kann der Agent `HEAD` vor dem ersten Start nicht setzen, weil er vor dem ersten Start nicht läuft.
     - Ausnahme: Lief in diesem Worktree vorher ein Agent außerhalb von „Lauf starten“, etwa ein anderer Harness oder ein Projekt vor
@@ -4546,12 +6050,180 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     Verfolgung des Menschen geht still verloren. Der Hook prüft jeden Push des Agenten weiter; den Zweig des Menschen verschieben
     kann der Agent ohnehin (OPEN 58). Vorschlag: Schritt 6g lehnt einen Zweig ab, den ein anderer Worktree ausgecheckt hat, und setzt
     die Verfolgung nur, wo sie fehlt.
-61. **Prüfung der Worktrees des Menschen nach dem Umbau des Tors (15.12.2026; Entscheid des Orchestrators, 15.12.2026).** Nach dem
+61. Überholt am 15.12.2026: „Lauf starten“ ruft `einrichtung-pruefen` einmal für das ganze Repo der Person auf, nicht mehr je Worktree; `menschen_pruefen` gibt es nicht mehr.
+    **Prüfung der Worktrees des Menschen nach dem Umbau des Tors (15.12.2026; Entscheid des Orchestrators, 15.12.2026).** Nach dem
     Merge von `einrichtung_pruefen_mensch` ruft `menschen_pruefen` diese Methode auf. Die Umstellung fährt im selben Zug wie der
     Zweig des Tors; bis dahin vergleicht das Tor keine Bytes. `einrichtung_pruefen` behält seine Signatur und wird die strenge
     Prüfung für den Agenten; Schritt 6g ruft es für den Arbeitsordner weiter auf (`crates/lauf/src/git_ordner.rs`). Fehlerbild
     (hergeleitet), falls `menschen_pruefen` nach dem Merge die strenge Prüfung behielte: Die `config.worktree` eines Worktrees des
     Menschen trägt die festen Bytes nicht, und jeder Start endet mit 69 `lauf.mensch_hookpfad_fehlt`.
+62. **Geschlossen (15.12.2026), Rest offen: Der Dienst schreibt das Feld `git` und legt den Ordner `<agent>` an.** Gebaut ist der Schreiber (Vertrag `dienst`, „Nachtrag 15.12.2026: Feld `git`
+    der Startdatei einer Sitzung“ und „Nachtrag 15.12.2026: Eigener Ordner des Agenten“, `crates/dienst/src/git_feld.rs`). Er schreibt das Feld nur mit dem Schlüssel `ausfuhrtor`, in Fassung 2 und mit
+    einem `.git` im gewählten Ordner oder darüber. `repo` ist das Repo der Person, `name` ein Hash über den **gewählten** Ordner und 16 Byte Zufall, neu beim ersten Start eines Agenten und bis zu seinem Lebensende
+    in `<lauf.agenten>/<sha256 des gewählten Ordners>.name` gespeichert (16.12.2026; ein zweiter Agent desselben Ordners teilt nie `refs/agenten/<name>/`; alt: „`name` ein Hash des **gewählten** Ordners“), `grundzweig` der Zweig von `HEAD` (ab dem zweiten Start der des
+    Agenteneintrags); `HEAD` auf keinem Zweig lehnt den Start mit `git_ohne_zweig` ab. Der Dienst legt `<lauf.agenten>/<name>` an (leer, 0700, außerhalb jedes Repos und jedes Ortes des Einschlusses; der Schlüssel `lauf.agenten`
+    ist neu) und setzt ihn als `arbeitsordner` der Startdatei; ohne ihn endet der Start mit `git_agentenordner`. Ein gewählter Ordner hat höchstens einen laufenden Agenten (`git_agent_laeuft`, Grenze des Piloten).
+    Der Eintrag heißt nach dem Hash des Ordners des Agenten (`agent` ist dessen Pfad). Am Lebensende (`Loeschen`) entfernt der Dienst Anker, Ordner und Eintrag, die Zweige bleiben; nach einem harten Ende und vor dem
+    Lebensende ruft er `holen --buendel` in einem eigenen Faden, die Schleife des Dienstes liest weiter (Punkt 12, „Nachholen“; Meldung `lauf.git_buendel`; `Loeschen` antwortet zuerst mit `agent_wird_geholt`). Das Paket legt `lauf.agenten` an (`/var/lib/werkbank-agenten/<nutzer>`, Vertrag `paket`; geschlossen am 15.12.2026). Offen: der Gesamtlauf mit dem echten Lauf (Fall in `crates/lauf/tests`); das Löschen
+    des Eintrags am Lebensende gehört besser zu „Lauf starten“ (Vertrag `dienst`, Punkt 8 des Nachtrags). Fehlerbild: Mit dem Schlüssel `ausfuhrtor` läuft kein Agent still ohne Tor. alt: „
+62. **Teilweise geschlossen (15.12.2026): Der Dienst schreibt das Feld `git` der Startdatei.** Gebaut ist der Schreiber (Vertrag `dienst`, „Nachtrag 15.12.2026: Feld `git` der
+    Startdatei einer Sitzung“, `crates/dienst/src/git_feld.rs`): Er schreibt das Feld nur mit dem Schlüssel `ausfuhrtor` der Konfiguration von „Lauf starten“, in Fassung 2 und
+    mit einem `.git` im Arbeitsordner oder darüber. `repo` ist der Ordner mit dem `.git`, `name` ein Hash des Arbeitsordners, `grundzweig` der Zweig von `HEAD` (ab dem zweiten Start der
+    des Agenteneintrags); `HEAD` auf keinem Zweig lehnt den Start mit `git_ohne_zweig` ab. Offen bleibt, wer den leeren Ordner `<agent>` anlegt: Liegt der Arbeitsordner im Repo der Person,
+    endet der Start mit 69 `lauf.git_aufbau grund=ort` (Vertrag `dienst`, Punkt 7 des Nachtrags). Fehlerbild: Mit dem Schlüssel `ausfuhrtor` läuft kein Agent still ohne Tor. alt: „
+    62. **Der Dienst schreibt das Feld `git` der Startdatei noch nicht (15.12.2026).** Feld, Fassung und Prüfung sind gebaut (Abschnitt „Feld `git`“;
+    Entscheid des Orchestrators, 15.12.2026), ebenso der Ort des Agenteneintrags (Abschnitt „Eigener Git-Ordner des Agenten“, Punkt 1). Offen ist
+    der Schreiber: woher der Dienst Repo, `<name>` und `<grundzweig>` nimmt und wer den leeren Ordner `<agent>` anlegt. Fehlerbild: Mit dem
+    Schlüssel `ausfuhrtor` endet jeder Start in einem Repo mit 69 `lauf.git_aufbau grund=angaben`; kein Agent läuft still ohne Tor. alt: „
+    62. **Feld und Fassung der Startdatei für Repo, `<name>` und `<grundzweig>` (15.12.2026).** Entschieden ist: Die Angaben kommen nur vom
+    Dienst (Entscheid des Orchestrators, 15.12.2026), und „Lauf starten“ schreibt sie in den Agenteneintrag außerhalb des Einschlusses.
+    Fehlerbild ohne sie: Schritt 6g kann nicht klonen. Läse „Lauf starten“ sie aus dem Repo des Agenten, wählte der Agent beim nächsten
+    Start ein anderes Repo. Zu klären sind Feld und Fassung der Startdatei und der genaue Ort im Zustandsordner.“ (Ende alt)“ (Ende alt)
+“ (Ende alt)
+63. **Geschlossen (15.12.2026): Quelle der Identität und der ganze Ablauf mit drei Schlüsseln.** „Lauf starten“ liest die Identität wie das
+    Zeilenende, mit der Konfiguration des Systems und der Person (Entscheid des Orchestrators). Den Ablauf aus Punkt 7 mit genau den acht
+    Variablen prüft der Fall `g-ablauf-drei-schluessel` unter Linux. alt: „
+    63. **Quelle der Identität und der ganze Ablauf mit drei Schlüsseln (15.12.2026).** Entschieden ist, dass „Lauf starten“ die Identität der
+    Person ins Repo des Agenten schreibt. Offen ist, woher, wenn sie nur in der globalen Konfiguration steht: Der Host liest diese sonst
+    nicht. Fehlerbild: `commit` endet mit rc 128 (gemessen ohne Identität). Vorschlag: lesen wie das Zeilenende (Punkt 6, Zeile 13). Mit
+    genau den drei Schlüsseln sind unter Linux `commit` und der Hook gemessen, die übrigen Befehle aus Punkt 7 nicht. Schließt mit dem
+    Fall `g-ablauf-drei-schluessel`.“
+64. **Geschlossen (15.12.2026): Ablehnung des Ankers.** Entscheid des Orchestrators: `werkbank.agentenrefs = ohne-anker` erlaubt nur
+    `zweige/*` und wählt die volle Kopie nur des Zweigs. Den Wert setzt `einrichtung-umstellen --hookpfad-setzen --ohne-anker` (Vertrag
+    `export-tor`, 13.7).
+65. **Der Agent liest alle Objekte der Person (15.12.2026; hergeleitet).** `alternates` gibt den ganzen Objektordner frei, auch andere Zweige
+    und gelöschte Stände, die noch nicht aufgeräumt sind. Fehlerbild: Ein Geheimnis, das die Person nur auf einem anderen Zweig hatte, ist für
+    den Agenten lesbar. Abhilfe ist die volle Kopie mit `--no-local`, die nur den Grundzweig überträgt.
+66. **Folgen für den Vertrag `export-tor` (15.12.2026).** Erledigt im Stand dieses Vertrags: die Option von `einrichtung-umstellen` (13.7),
+    die drei Schlüssel bei ssh-Zielen (13.3) und `et.agentenref` für lokale Refs unter `refs/agenten/`. Offen: `wb-export-tor push` (13.6)
+    erkennt das Repo eines Agenten nur an `alternates`. Eine volle Kopie hat keine. Dort als OPEN 44 geführt, mit der Empfehlung, den
+    Befehl nach dem Übergang zu entfernen.
+67. **Neuer Stand des Grundzweigs (15.12.2026).** Der Agent sieht keine Refs der Person. Bewegt sie den Grundzweig, bleibt der Agent auf
+    `<basis>`. Fehlerbild: Lange Sitzungen laufen auseinander, und der Konflikt entsteht erst bei der Person. Für den Pilot genügt ein neuer
+    Agent je Stand. Später könnte der Host vor einem Start ein Bündel des Grundzweigs hineinreichen und den Anker versetzen.
+68. **macOS (15.12.2026).** Der Nachtrag steht im Vertrag `macos-einschluss`, die Zeilen des Profils sind gemessen. Gebaut ist nichts davon,
+    denn Schritt 6 endet außerhalb von Linux und Windows vorher.
+69. **Grenzen für Größe und Zeit (15.12.2026).** Vorläufig gelten 1 GiB je Bündel und 120 s je `fetch`, für den Klon ebenso 120 s (Entscheid
+    des Orchestrators). Dieselbe Frist gilt für jeden kurzen Einschluss und jede Suche (Vorschlag). Nicht gemessen. Fehlerbild: Ein kleines Bündel kann sehr große Objekte enthalten (hergeleitet); die Größe der Datei begrenzt den Platz der
+    Quarantäne nicht. Vorschlag: zusätzlich eine Grenze für den freien Platz.
+70. **Meldung nach einem harten Ende (15.12.2026).** Der Kern-Dienst sendet SIGKILL 1000 ms nach SIGHUP. Bündel und erster `fetch` dauerten in
+    einem mittleren Repo schon rund 1,1 s (gemessen). Entschieden ist: Der nächste Start oder der Dienst holt nach. Offen sind der Weg der
+    lauten Meldung, wenn die PTY schon zu ist, und ob der Exitcode des Harness bleibt.
+71. **git der Person von Hand im Ordner des Agenten (15.12.2026; gemessen).** Führt die Person `git status` in `<agent>` aus, startet git
+    `core.fsmonitor` des Agenten mit ihren Rechten. Kein Teil des Produkts verhindert das. Hinweis für den Pilot, wörtlich: „Im Ordner des
+    Agenten kein git von Hand ausführen, auch nicht über einen Editor oder eine Eingabezeile, die den Git-Stand anzeigt. Die Arbeit des Agenten
+    liegt im eigenen Repo unter `refs/agenten/<name>/zweige/`.“
+72. **Kosten je Ansicht (15.12.2026).** Jede Ansicht eines neuen Commits braucht ein neues Bündel und einen neuen Schatten. Gemessen im Repo mit
+    26155 Dateien: rund 1,1 s für Bündel und `fetch`, danach rund 400 ms für `status`; die Quarantäne hatte 7688 KiB. Ohne neue Commits genügt
+    der alte Schatten. Wie der Host neue Commits erkennt, ohne git beim Agenten zu starten, ist offen.
+73. **Was der Anker nicht schützt (15.12.2026).** Die Person kann ihn selbst löschen, etwa mit `update-ref -d`. Räumt sie danach auf, ist
+    das Repo des Agenten kaputt (gemessen ohne Anker: `log` rc 128, `fsck` rc 2). Die Zeilen 16 und 18 aus Punkt 6 melden das erst beim nächsten
+    Start. Nicht übertragene Arbeit kann dann nicht mehr geholt werden (hergeleitet). Der Anker schützt auch keine Objekte außerhalb von
+    `<basis>`, die der Agent über `alternates` benutzt, etwa einen Commit eines anderen Zweigs.
+74. **Arbeit, die kein Bündel trägt (15.12.2026; hergeleitet).** `--branches` erfasst weder Commits auf losgelöstem `HEAD` noch Stash, Tags oder
+    Änderungen ohne Commit. Fehlerbild: Das Holen meldet Erfolg, und ein Teil der Arbeit liegt nur in `<agent>`. Vorschlag: Der Einschluss
+    zählt diese Reste beim Bündel, und „Lauf starten“ nennt sie. Alternative: zusätzlich `HEAD` in das Bündel aufnehmen.
+75. **Namen und alte Stände unter `zweige/*` (15.12.2026; hergeleitet).** Benennt der Agent den Zweig `a` in `a/b` um, scheitert der `fetch` am alten
+    Ref `zweige/a`. Nach `commit --amend` ersetzt `+` den alten Stand ohne Reflog. Vorschlag: Scheitern laut melden und alte Refs nur auf
+    Anweisung der Person entfernen.
+76. **Sonderformen des Repos der Person (15.12.2026).** Eigene `alternates` der Person, etwa nach `git clone --reference`, enden mit 69
+    (Punkt 6, Zeile 10; Entscheid des Orchestrators). Offen ist, ob es dafür einen Weg geben soll, etwa die volle Kopie. Ein flacher Klon
+    kann den geteilten Klon verhindern (hergeleitet, nicht geprüft). Vorschlag: `fsck` im Einschluss auch beim ersten Start, wenn eine
+    Messung die Kosten als klein zeigt; heute entfällt es dort (Punkt 6).
+77. **Geschlossen mit dem Klon (15.12.2026):** `core.bare` prüft „Lauf starten“ nicht mehr. Ein einfaches Repo mit `.git` als Ordner startet. alt: „
+    77. **Der nackte Ordner im Übergang (15.12.2026).** Für den eigenen Git-Ordner ist entschieden, `core.bare` nicht zu prüfen. Bis zum Klon
+    prüft „Lauf starten“ es trotzdem („Stand des Baus“). Fehlerbild ohne die Prüfung: Der Agent schreibt in einem nicht nackten gemeinsamen
+    Ordner `rebase-merge/git-rebase-todo` der Person, und ihr `git rebase --continue` führt ein `exec` daraus außerhalb des Einschlusses aus
+    (hergeleitet). Fehlerbild mit der Prüfung: Ein einfaches Repo mit `.git` als Ordner startet bis zum Klon nicht, und
+    `einrichtung-umstellen` stellt es nicht um. Schließt mit dem Klon.“
+78. **Geschlossen (15.12.2026): Repo der Person im Heim.** Entscheid des Vertragsinhabers: `<git>/objects` unter dem Heim ist erlaubt,
+    Geheimnis-Segmente, Anmeldespeicher und `/tmp` bleiben verboten (Punkt 5). alt: „**Das Repo der Person liegt meist im Heim, und dort
+    startet kein Agent (15.12.2026).** Punkt 5 verbietet `<git>` im oder unter dem Heim und unter
+    `/tmp` mit Exit 5 `verboten` (Fall `aufruf-git-person-im-heim`). Die Regel stammt aus der Zeit, als der Einschluss `<git>` schreibbar band.
+    Jetzt bindet er nur noch `<git>/objects`, und zwar lesend. Fehlerbild: Eine Person mit einem Repo unter ihrem Heim kann keinen Agenten mit
+    geteiltem Klon starten. Mit `ohne-anker` geht es, weil die volle Kopie nichts bindet. Vorschlag: `<git>/objects` im Heim erlauben,
+    Geheimnis-Segmente und Anmeldespeicher weiter verbieten; vorher messen, dass im Einschluss nur `objects` sichtbar wird.“
+79. **claude: was nach dem Linux-Teil fehlt (15.12.2026).** Gebaut ist der Abschnitt „Konfigurationsorte von claude“. Offen:
+    (a) **Gate.** Es braucht das Format `claude` (Vertrag `gate`, OPEN G9-6). Bis dahin ist jeder Werkzeugaufruf gesperrt.
+    (b) **Anmeldung.** Der Weg trägt einen API-Schlüssel im Kopf `x-api-key`. Ein Abo-Konto (OAuth) ist nicht geprüft; vermutlich
+    braucht es einen eigenen Wert in `anthropic-beta`. Vorschlag: zuerst nur API-Schlüssel.
+    (c) **Erste Fragen.** Das Heim ist bei jedem Start leer, und `.claude.json` ist verboten. Eine Sitzung mit Terminal fragt darum
+    vermutlich jedes Mal nach Darstellung und Vertrauen in den Ordner (hergeleitet; gemessen ist nur `-p`). Vorschlag: im echten
+    Einschluss messen, dann eine feste `.claude.json` ohne Personendaten als Datei des Starters prüfen.
+    (d) **Worker.** Ein Worker mit `claude` endet mit `lauf.modellwahl_nicht_geprueft` (OPEN 46 (e)); es fehlt eine Modellliste.
+    (e) **Advisor.** Es fehlen der Katalogschlüssel `modellpaare` und seine Übergabe in „Lauf starten“. Ob `--advisor` mit einem
+    echten Konto wirkt, ist nicht gemessen.
+    (f) **Git-Filter.** Ob `claude` beim eigenen `git status` Filter aus der Git-Konfiguration des Arbeitsordners ausführt (bei
+    `copilot` R3), ist nicht gemessen. Einen zweiten Harness startet ein solcher Filter nicht: `git` liegt in der Werkzeug-Zelle
+    (`claude_startet_keinen_harness_ueber_einen_git_filter`, mit einem Ersatzprogramm für `claude`).
+    (g) **Windows.** Es fehlen: die Zeile `claude` in `ablauf_win` (Startform, Suchwerkzeug mit `--socket <Pipe>`, Cloud-Ausgang), ein
+    Ort für die verwalteten Einstellungen (Claude Code liest sie unter Windows aus einem Ordner der Maschine, den nur ein
+    Administrator schreibt; ein Ort je Sitzung ist nicht belegt) und eine Form des Hooks ohne `/usr/bin/timeout` und `env`.
+    (h) **Paket.** `postinst` sucht nur `copilot`, `pi` und `opencode` und trägt `claude` nicht in `lauf.json` ein; deb und MSI liefern
+    kein `claude`. Vorschlag: wie bei `opencode` eine feste Fassung mit sha256, das Programm kommt von der Firma, nicht aus dem
+    Paket. Das Profil des Erststarts braucht eine Route, die ihren Schlüssel an `api.anthropic.com` bindet, mit dem Pfad
+    `POST /v1/messages`, und `werkbank-anmelden` braucht den Weg für diesen Schlüssel.
+80. **Windows: git ohne den Windows-Ordner: entschieden und gebaut (Entscheid des Orchestrators, 16.12.2026).** Nennt das System den
+    Windows-Ordner nicht, gibt `git_programm` keinen Ort, wie ohne den Programmordner. git startet dann nicht, weder beim Host (`git_leer`) noch
+    im kurzen Einschluss (fail closed; `crates/lauf/src/sys/windows/git.rs`). Fall `without_the_folder_of_windows_git_does_not_start`
+    (`crates/lauf/src/sys/windows/git/tests.rs`, nur unter Windows). alt: „**Windows: git ohne den Windows-Ordner (16.12.2026; nicht gebaut).**
+    Nennt das System den Windows-Ordner nicht, fehlen beim git des Hosts `PATH`, `SystemRoot`, der Arbeitsordner `C:\Windows` und
+    `GIT_CEILING_DIRECTORIES`; git erbt dann den Arbeitsordner von `werkbank-lauf`. Vorschlag: In diesem Fall startet git nicht, wie ohne
+    `git_programm` (`crates/lauf/src/sys/windows/git.rs`, `git_leer`). Grund: fail closed, und ohne Windows-Ordner läuft auch der Starter nicht.“
+81. **Windows: Speicher der Ströme im kurzen Einschluss: entschieden und gebaut (Entscheid des Orchestrators, 16.12.2026).** Standardfehler jedes
+    Laufs höchstens 64 KiB; Standardausgabe von `rev-list --count` höchstens 64 Byte, von `fsck` und `bundle create` höchstens 64 KiB; `ls-files -s`
+    liest der Host stückweise und behält nur Zeilen mit Modus 160000, höchstens so viele wie die Funde der Meldung, jede Zeile höchstens 64 KiB.
+    Wer eine Grenze überschreitet, wird abgelehnt wie ein Lauf ohne Ende; nie wird gekürzt und angenommen (`crates/lauf/src/git_kurz.rs`, `lesen`
+    und `Ausgabe`). Fälle: `each_call_reads_its_output_with_its_limit`, `a_stream_beyond_its_limit_is_refused_never_cut` und
+    `the_index_keeps_only_its_gitlinks_piece_by_piece` (`git_kurz.rs`, auf jedem System). alt: „**Windows: Speicher der Ströme im kurzen Einschluss
+    (16.12.2026; nicht gebaut).** `kurz_starten` hält Standardausgabe und Standardfehler bis je 256 MiB im Speicher. Den Inhalt bestimmt der Agent,
+    etwa über einen großen Index für `ls-files -s`. Vorschlag: Standardfehler auf 64 KiB begrenzen; Standardausgabe von `rev-list --count` auf 64
+    Byte; bei `ls-files -s` die Ausgabe stückweise lesen und nur Zeilen mit Modus 160000 behalten, höchstens so viele wie die Funde der Meldung.
+    Grund: Unter Linux liest das Skript im Einschluss, der Host bekommt nur den Exitcode und die Gitlinks.“
+82. **Windows: Besitzer der `config` der Person: entschieden (Entscheid des Orchestrators, 16.12.2026).** Unter Windows darf `config` auch SYSTEM
+    oder den Administratoren gehören, unter Unix nur der eigenen uid. Das bleibt so und steht als Regel in Punkt 12 des Nachtrags „Eigener
+    Git-Ordner des Agenten“ im Vertrag windows-einschluss. Grund: Beide Konten entsprechen root, und ein Repo, das ein Administrator angelegt hat,
+    gehört unter Windows oft der Gruppe der Administratoren. alt: „**Windows: Besitzer der `config` der Person (16.12.2026; dokumentierte
+    Abweichung).** Unter Windows darf `config` auch SYSTEM oder den Administratoren gehören, unter Unix nur der eigenen uid. Vorschlag: so lassen und
+    in Punkt 12 des Vertrags windows-einschluss als Regel statt als Vorschlag führen. Grund: Beide Konten entsprechen root, und ein Repo, das ein
+    Administrator angelegt hat, gehört unter Windows oft der Gruppe der Administratoren.“
+83. **Windows: Ende aller Kinder eines git-Aufrufs (16.12.2026; nicht gemessen).** Der Host startet git über `winsys::im_job_starten`. Nicht belegt
+    ist, ob der Prozess angehalten startet und erst im Job weiterläuft, und ob der Job beim Schließen jedes Kind beendet (`KILL_ON_JOB_CLOSE`).
+    Entscheid des Orchestrators, 16.12.2026: Der Fall in der VM ist geschrieben, die Prüfung liegt in `winsys`
+    (`crates/winsys/src/sys/windows.rs`, `ein_enkel_ueber_die_frist_endet_mit_dem_job`; Fall `win-g-enkel-frist` im Vertrag windows-einschluss).
+    Ein Hilfsprozess im Job startet ein Kind, das die Frist überdauert; nach dem Ende des Jobs lebt kein Prozess des Aufrufs mehr (Prozessliste).
+    Offen bis zur Messung in der VM. alt: „Vorschlag: ein Fall in der VM, in dem git über einen Hilfsprozess ein Kind startet, das die Frist
+    überdauert; nach dem Ende des Aufrufs lebt kein Prozess mehr (Prozessliste). Die Prüfung gehört in `winsys`. Grund: Ohne beides kann ein Kind
+    von git nach dem Ende des Aufrufs weiterlaufen.“
+84. **copilot unter Windows: Liste der eingebauten Werkzeuge und feste Fassung (16.12.2026; Entscheid des Orchestrators,
+    16.12.2026).** Die Liste `COPILOT_EINGEBAUTE_WERKZEUGE` stammt aus der Tabelle 1 des Vertrags `gate` (Hersteller-Doku, Pilot
+    1.0.116) und zwei weiteren Namen (Nachtrag „copilot unter Windows ohne eingebaute Werkzeuge“). Offen sind zwei Dinge. (a) Ob
+    copilot 1.0.116 weitere eingebaute Werkzeuge hat; ein Werkzeug außerhalb der Liste bliebe mit Rückfrage an die Person und ohne
+    Gate verfügbar. Vorschlag: im VM-Block die Liste der Werkzeuge messen, die copilot dem Modell meldet, und die Liste angleichen.
+    (b) Unter Windows prüft der Start keine Summe des Programms von copilot; eine andere Fassung mit anderen Werkzeugnamen startet
+    ohne Meldung. Vorschlag: eine feste Summe wie bei opencode (OPEN 52), sobald die Fassung für Windows feststeht. Ob
+    `--excluded-tools` in 1.0.116 mehrere Namen nach einer Option annimmt, ist ebenfalls nicht gemessen.
+    Nachtrag (Entscheid des Orchestrators, 16.12.2026), alt: (a) und (b) wie oben mit „1.0.116“: Die Liste hängt an der Pilotfassung
+    1.0.117. (b) ist gebaut: Schritt 8 prüft die feste Summe `COPILOT_WINDOWS_SHA256` (gerechnet aus dem Paket der Pilotfassung,
+    16.12.2026), Abweichung endet mit 69 `lauf.harness_fehlt`; offen bleibt, dass der Start von 1.0.117 in der VM nicht gemessen
+    ist. (a) bleibt offen bis zur VM, ebenso „keine Rückfrage mit der Option“ und ob `--excluded-tools` mehrere Namen nach einer
+    Option annimmt (1.0.117). Messvorschlag für die VM: an der Fassung 1.0.117 die Werkzeugliste, die Programmsumme, keine Rückfrage mit der
+    Option, Gegenprobe ohne die Option.
+    Nachtrag (Entscheid des Orchestrators, 17.12.2026). Die Liste hängt nicht an einer geprüften Fassung, solange die Maßnahmen
+    des Nachtrags „Heim, Paket und Cache von copilot unter Windows“ nicht gemessen sind. Messvorschläge für die VM, je an 1.0.117:
+    (c) Mit `COPILOT_AUTO_UPDATE=false` lädt copilot nichts nach: Netzmitschnitt und Ordnerliste vor und nach dem Start.
+    (d) copilot entpackt nach `%XDG_CACHE_HOME%\copilot\pkg\win32-x64\1.0.117` und schreibt nichts nach
+    `<Ordner des Containers>\.cache` oder `\.copilot\pkg`; dazu die Dauer des Entpackens. Folgt copilot `XDG_CACHE_HOME` nicht,
+    lautet die Empfehlung: `<Ordner des Containers>\.cache\copilot` wie `.copilot\pkg` in Schritt 8 prüfen.
+    (e) Mit `COPILOT_HOME` liest copilot `settings.json`, `mcp-config.json` und `lsp-config.json` aus dem Heim der Sitzung und
+    nichts aus `<Ordner des Containers>\.copilot`; Gegenprobe mit einem MCP-Server in der Datei des Containers.
+    (f) copilot liest die Liste nach `--excluded-tools` bis zur nächsten Option mit `--` und nimmt `--session-id` und
+    `--resume=<uuid>` hinter der Liste als Sitzungsoption; Gegenprobe: ein Gespräch wird fortgesetzt.
+    (g) Zweite Schicht für die Werkzeuge (Fund 4 der Prüfung vom 16.12.2026, nur Vertrag): Die Liste sperrt nur bekannte Namen.
+    Ein Werkzeug außerhalb der Liste bliebe mit Rückfrage und ohne Gate. Messvorschlag: die Werkzeuge, die copilot dem Modell
+    meldet, mit und ohne Liste. Empfehlung: Kann copilot 1.0.117 eine Liste erlaubter Werkzeuge leer setzen
+    (`--available-tools`), ersetzt sie die Ausschlussliste, denn ein neues Werkzeug ist dann gesperrt. Sonst je Art ein
+    `--deny-tool` (`shell`, `write`, `url`, `mcp`) als zweite Schicht neben der Liste. Gebaut wird erst nach der Messung.
 
 ### Erledigt
 

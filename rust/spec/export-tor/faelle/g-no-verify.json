@@ -40,6 +40,30 @@
   {
    "name": "b07",
    "befehl": "sh -c 'git push --no-verify'"
+  },
+  {
+   "name": "b08",
+   "befehl": "/usr/lib/git-core/git-push --no-verify origin main"
+  },
+  {
+   "name": "b09",
+   "befehl": "git send-pack origin main"
+  },
+  {
+   "name": "b10",
+   "befehl": "git http-push https://beispiel.invalid/r.git main"
+  },
+  {
+   "name": "b11",
+   "befehl": "git-remote-https origin https://beispiel.invalid/r.git"
+  },
+  {
+   "name": "b12",
+   "befehl": "/usr/lib/git-core/Git-status push --no-verify origin main"
+  },
+  {
+   "name": "b13",
+   "befehl": "git push --no-ver^ify origin main"
   }
  ]
 }

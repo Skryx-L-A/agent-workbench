@@ -1,14 +1,25 @@
 //! The file of the Firmenvorgabe at the start (contract, Nachtrag 27.11.2026, DI-E2 point 1). The reader (path, descriptors, the
 //! owner, H3 and the bound) is the crate `vorgabe-leser`, shared with "Lauf starten"; the rules of H3 and H4 stay in the crate
-//! `regelebenen`. The service reads the file exactly once in a run (DI-E2 point 3). Here stays the identifier of an account for the
-//! decision point.
+//! `regelebenen`. The service reads the file at the start and again after each write of the helper that it sent (DI-E2 point 3,
+//! Nachtrag 16.12.2026; alt: "exactly once in a run"). Here stays the identifier of an account for the decision point.
 
 /// DI-E2 point 1: the whole check of a path with an owner, see [`vorgabe_leser::pruefen`].
 pub(crate) use vorgabe_leser::{Eigner, pruefen};
 
+/// The owner the check expects (DI-E2 point 1): the helper user with every parent in the delivered build, the effective user without
+/// the parents in the test mode. The same rule as at the start, for the reload after a write (DI-E2 point 3).
+pub(crate) fn eigner(pruefmodus: bool) -> Eigner {
+    if pruefmodus {
+        Eigner::pruefmodus(crate::sys::euid())
+    } else {
+        Eigner::helfer()
+    }
+}
+
 /// The identifier of the person of `konto` for the decision point (DI-L11 point 4): `uid-<uid>` from the user database
-/// (`getpwnam_r`), never the name itself. `None` for a name the system does not know (then no pseudonym and no admin) and under
-/// Windows (no lookup of a name yet, fail closed).
+/// (`getpwnam_r`), never the name itself. Under Windows `sid-<SID in lower case>` from `LookupAccountNameW`, only for an account of
+/// the kind `SidTypeUser` (`sys::konto_kennung`; decision of the orchestrator, 16.12.2026). `None` for a name the system does not
+/// know: then no pseudonym and no admin (fail closed).
 pub(crate) fn kennung_von(konto: &str) -> Option<String> {
     #[cfg(unix)]
     {
@@ -18,10 +29,9 @@ pub(crate) fn kennung_von(konto: &str) -> Option<String> {
         let u = nix::unistd::User::from_name(konto).ok().flatten()?;
         Some(format!("uid-{}", u.uid.as_raw()))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = konto;
-        None
+        crate::sys::konto_kennung(konto)
     }
 }
 

@@ -1,0 +1,26 @@
+{
+ "art": "purge",
+ "beleg_nachher": false,
+ "beschreibung": "purge loescht das Konto trotz Rest",
+ "form": "entfernen",
+ "konto_nachher": false,
+ "nachher": [
+  "/Library/LaunchDaemons/com.beispiel.plist",
+  "/Users/p1/Dokumente/notiz.txt"
+ ],
+ "rest_der_uid": true,
+ "vorher": [
+  "/Library/Werkbank/lib/werkbank-halter",
+  "/Library/Werkbank/bin/werkbank-pruefen",
+  "/Library/Werkbank/etc/halter.json",
+  "/Library/LaunchDaemons/werkbank.halter.plist",
+  "/Library/LaunchDaemons/werkbank.dienst.501.plist",
+  "/private/etc/paths.d/werkbank",
+  "/private/var/db/werkbank",
+  "/private/var/db/werkbank/halter",
+  "/private/var/db/werkbank/halter/geheim/501/anmeldung.copilot",
+  "/private/var/db/werkbank/halter-socket",
+  "/Library/LaunchDaemons/com.beispiel.plist",
+  "/Users/p1/Dokumente/notiz.txt"
+ ]
+}

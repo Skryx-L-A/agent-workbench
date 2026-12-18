@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use crate::cli::{db_paths, embedder_of, parse_args};
+use crate::cli::{Args, db_paths, embedder_of, parse_args};
 use crate::embed::Embedder;
 use crate::notes::is_key;
 use crate::vdb::DbPaths;
@@ -11,7 +11,7 @@ use crate::vdb::DbPaths;
 use super::plattform::{Plattform, aufruf_ok, paket_sid_ok};
 
 /// The options of the process; each stands at most once and only in full.
-const OPTIONS: [&str; 13] = [
+const OPTIONS: [&str; 15] = [
     "--socket",
     "--route",
     "--sitzung",
@@ -25,6 +25,8 @@ const OPTIONS: [&str; 13] = [
     "--embed-timeout-ms",
     "--marker",
     "--marker-zaehlung",
+    "--dienst",
+    "--kunde",
 ];
 
 /// The option of the package SID: required under Windows, unknown elsewhere (addendum for Windows, section 2).
@@ -32,6 +34,13 @@ const PAKET_SID: &str = "--paket-sid";
 
 /// The option of the rights of the socket: under Windows a usage error, because the DACL alone sets the rights.
 const SOCKET_RECHTE: &str = "--socket-rechte";
+
+/// The option of the service mode (addendum "Anfrage des Dienstes", section 2) and its one value.
+const DIENST: &str = "--dienst";
+const DIENST_BRAIND: &str = "braind";
+
+/// The option of the customer of the corpus: only with `--dienst`.
+const KUNDE: &str = "--kunde";
 
 /// The five options that are required.
 const REQUIRED: [&str; 5] = [
@@ -100,6 +109,10 @@ pub struct Konfig {
     pub probelauf: Option<Probelauf>,
     /// The `AppContainer` SID of the project (`--paket-sid`): always set under Windows, never elsewhere.
     pub paket_sid: Option<String>,
+    /// The service mode for `braind` (`--dienst braind`): the corpus of a stage and the fields for its peer.
+    pub dienst: bool,
+    /// The customer of the corpus (`--kunde`), only in the service mode; it must be in `kunden` of the settings (exit 78).
+    pub kunde: Option<String>,
 }
 
 impl Konfig {
@@ -179,6 +192,7 @@ impl Konfig {
             }),
             _ => return None,
         };
+        let (dienst, kunde) = dienst_lesen(plattform, &parsed, schalter)?;
         let dbs = db_paths(&parsed).ok()?;
         let embedder = embedder_of(&parsed, dbs.as_ref()).ok()?;
         let vektoren = match dbs {
@@ -197,6 +211,39 @@ impl Konfig {
             embedder,
             probelauf,
             paket_sid,
+            dienst,
+            kunde,
         })
     }
+}
+
+/// The service mode and the customer (addendum "Anfrage des Dienstes", section 2). `None` is a usage error: `--dienst` with
+/// another value than `braind`, `--dienst` with the probe run (`--probelauf`, `--marker`, `--marker-zaehlung`), `--dienst`
+/// with `--socket-rechte` other than `0600`, `--dienst` under Windows, `--kunde` without `--dienst`, and `--kunde` that is
+/// no key. Whether the customer is in the settings is checked with them (exit 78).
+fn dienst_lesen(
+    plattform: Plattform,
+    parsed: &Args,
+    schalter: usize,
+) -> Option<(bool, Option<String>)> {
+    let kunde = parsed.option(KUNDE);
+    let Some(wert) = parsed.option(DIENST) else {
+        return kunde.is_none().then_some((false, None));
+    };
+    if wert != DIENST_BRAIND || plattform == Plattform::Windows {
+        return None;
+    }
+    if schalter > 0 || parsed.count("--marker") > 0 || parsed.count("--marker-zaehlung") > 0 {
+        return None;
+    }
+    if parsed
+        .option(SOCKET_RECHTE)
+        .is_some_and(|rechte| rechte != "0600")
+    {
+        return None;
+    }
+    if kunde.is_some_and(|kunde| !is_key(kunde)) {
+        return None;
+    }
+    Some((true, kunde.map(str::to_owned)))
 }

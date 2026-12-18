@@ -93,8 +93,9 @@ pub(crate) fn optionen_lesen(
 pub(crate) trait Regeln: Send + Sync {
     /// Stages 4 and 5: path and method.
     fn pruefe_kopf(&self, kopf: &Anfragekopf) -> Result<(), Code>;
-    /// Stages 9 and 10: the body.
-    fn pruefe_koerper(&self, koerper: &[u8]) -> Result<(), Code>;
+    /// Stages 9 and 10: the body. `Ok` says whether the request carries a non-empty list `tools` (section 8a, item 4);
+    /// nothing else of the content is kept.
+    fn pruefe_koerper(&self, koerper: &[u8]) -> Result<bool, Code>;
     /// The exact bytes to the target for a request that passed every stage.
     fn an_ziel(
         &self,

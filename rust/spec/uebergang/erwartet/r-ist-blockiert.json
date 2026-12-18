@@ -1,0 +1,54 @@
+{
+ "befunde": [
+  {
+   "art": "niedriger-als-heute",
+   "rel": "projekte/garten"
+  }
+ ],
+ "blockiert": true,
+ "exit": 5,
+ "klassenstand": {
+  "einheiten": [
+   {
+    "geerbt": "vertraulich",
+    "herkunft": "zuordnung",
+    "klasse": null,
+    "kunden": [],
+    "rel": "projekte/garten/beet.md",
+    "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+   }
+  ],
+  "fassung": 1,
+  "regeln_sha256": "d339d16ba4d7713fcf5760cfafe5b1d971924130ce4997c4cca20d145b63dc91"
+ },
+ "ordner": [
+  {
+   "herkunft": "zuordnung",
+   "ist": "vertraulich",
+   "klasse": "vertraulich",
+   "kunden": [],
+   "rel": "projekte/garten"
+  }
+ ],
+ "regeldatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {},
+  "fassung": 1,
+  "klassen_sha256": "291de5d04b0c4a6390022ed43fbf6320f04d7f4427d922d6852b6c22a8c87116",
+  "ordner": {
+   "projekte/garten": {
+    "herkunft": "zuordnung",
+    "klasse": "vertraulich",
+    "kunden": []
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regeln_sha256": "d339d16ba4d7713fcf5760cfafe5b1d971924130ce4997c4cca20d145b63dc91",
+ "stand_sha256": "452b67ad779f3ce40727d22f53c4cb86383af5e90631ef9b04369ad1366c9c12"
+}

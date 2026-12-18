@@ -34,12 +34,16 @@ impl Plattform {
 pub const SOCKET_MAX_MACOS: usize = 103;
 
 /// Whether the socket path is usable for the platform: under macOS it is absolute and at most 103 bytes long; under Windows it
-/// is a pipe name of the form of the addendum (`crate::pipe::name_ok`).
+/// is a pipe name of the form of the addendum (`crate::pipe::name_ok`). Absolute under macOS means a leading `/`, by the rule
+/// of macOS and not of the host that runs the check: under Windows `/tmp/s` has no drive and `Path::is_absolute` says no.
 #[must_use]
 pub fn pfad_ok(plattform: Plattform, pfad: &Path) -> bool {
     match plattform {
         Plattform::Linux => true,
-        Plattform::MacOs => pfad.is_absolute() && pfad.as_os_str().len() <= SOCKET_MAX_MACOS,
+        Plattform::MacOs => {
+            pfad.as_os_str().as_encoded_bytes().first() == Some(&b'/')
+                && pfad.as_os_str().len() <= SOCKET_MAX_MACOS
+        }
         Plattform::Windows => pfad.to_str().is_some_and(crate::pipe::name_ok),
     }
 }
@@ -115,4 +119,20 @@ fn eigene_euid() -> u32 {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn eigene_euid() -> u32 {
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Plattform, pfad_ok};
+
+    /// The rule of macOS on every host: the checks of the call also run under Linux and Windows with `MacOs`.
+    #[test]
+    fn under_macos_absolute_is_a_leading_slash_on_every_host() {
+        assert!(pfad_ok(Plattform::MacOs, Path::new("/tmp/s")));
+        assert!(!pfad_ok(Plattform::MacOs, Path::new("tmp/s")));
+        assert!(!pfad_ok(Plattform::MacOs, Path::new("C:\\tmp\\s")));
+        assert!(!pfad_ok(Plattform::MacOs, Path::new("\\tmp\\s")));
+    }
 }

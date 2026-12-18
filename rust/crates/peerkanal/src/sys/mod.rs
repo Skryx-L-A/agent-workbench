@@ -1,9 +1,15 @@
 //! The system calls. Windows: Win32 over `windows-sys` in the submodule `windows`, the only place of the crate with `unsafe`
 //! (decision E1). Other systems: version 1 of this crate has no Unix side yet; the stand-in [`Os`] refuses every call.
+//! macOS: the measurement of the second stage at the audit token in the submodule `macos`, the only place of the crate under
+//! Unix with `unsafe` (decision of the orchestrator, 16.12.2026: E1 extended to macOS).
 
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub(crate) mod macos;
 
 #[cfg(windows)]
 pub(crate) use windows::{Os, job_oeffnen};

@@ -1,0 +1,21 @@
+{
+ "fall": "rueckspiel-datei-zu-viel",
+ "anforderung": [
+  "A140"
+ ],
+ "ebene": "fall",
+ "beschreibung": "Eine Datei liegt, die das Manifest nicht nennt.",
+ "dienst": "stelle",
+ "dateien_b64": {
+  "personenbezug/fremd.json": "e30=",
+  "personenbezug/schluessel.json": "eyJmYXNzdW5nIjoxLCJzY2hsdWVzc2VsIjpbXX0K",
+  "personenbezug/zuordnung.json": "eyJmYXNzdW5nIjoxLCJwZXJzb25lbiI6e319Cg=="
+ },
+ "manifest": "{\"dienst\":\"stelle\",\"eintraege\":[{\"groesse\":30,\"pfad\":\"personenbezug/schluessel.json\",\"sha256\":\"9c901552d421a1e410836d7491943cce2c404c7b02c6b4cd5351630d47ad30eb\"},{\"groesse\":28,\"pfad\":\"personenbezug/zuordnung.json\",\"sha256\":\"54fdb65ae894bbf3c215bf7f379000f98c692e17f65d09c3c46e5744384fe913\"}],\"erstellt_ms\":1797000000000,\"fassung\":1}",
+ "liste": "richtig",
+ "erwartet": {
+  "code": "rueckspiel.pruefsumme",
+  "uebernommen": [],
+  "ordner_danach": "unveraendert"
+ }
+}

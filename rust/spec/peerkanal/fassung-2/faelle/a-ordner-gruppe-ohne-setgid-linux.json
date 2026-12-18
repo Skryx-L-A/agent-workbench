@@ -1,6 +1,6 @@
 {
  "fassung": 2,
- "beschreibung": "Ordner 0750 mit der Rollengruppe, ohne setgid-Bit",
+ "beschreibung": "Ordner 0710 mit der Rollengruppe, ohne setgid-Bit",
  "art": "aussentest",
  "ort": [
   "linux"
@@ -29,7 +29,7 @@
  "client": null,
  "aufbau": [
   "Server läuft unter uid_halter, Mitglied keiner Rollengruppe",
-  "ordner gehört uid_halter:g_hub mit Modus 0750"
+  "ordner gehört uid_halter:g_hub mit Modus 0710"
  ],
  "handlung": [
   "Server::anlegen"

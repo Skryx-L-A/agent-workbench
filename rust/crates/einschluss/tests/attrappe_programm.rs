@@ -30,6 +30,11 @@ fn a_wrong_call_ends_with_exit_code_2_and_a_usage_line() {
         &["cloud", "/x"][..],
         &["cloud", "/x", "p"][..],
         &["cloud", "/x", "p", "m", "zuviel"][..],
+        &["pty-python", "zuviel"][..],
+        &["pty-script", "zuviel"][..],
+        &["pty-tmux", "zuviel"][..],
+        &["pty-posix", "zuviel"][..],
+        &["pty-halten", "zuviel"][..],
         &["unbekannt"][..],
     ] {
         let (status, aus, fehler) = aufruf(args);

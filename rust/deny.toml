@@ -41,6 +41,10 @@ exceptions = [
     # "(MIT OR Apache-2.0) AND Unicode-3.0", reached through proc-macro2 and syn (the macros of serde and thiserror).
     # Licence text into the bill of materials.
     { allow = ["Unicode-3.0"], crate = "unicode-ident" },
+    # Approved on 17.12.2026 for this crate only: subtle 2.6.1 is BSD-3-Clause, a mandatory dependency of poly1305 and
+    # universal-hash for constant-time comparisons (reached through chacha20poly1305 0.10.1, crate `sicherung`).
+    # Licence text into the bill of materials.
+    { allow = ["BSD-3-Clause"], crate = "subtle" },
     # Approved on 21.11.2026 for these crates only (decision of 21.11.2026, LIZENZEN FREI for the crate `ansicht`): dioxus-core
     # 0.7.10 depends on them without a feature that could switch them off. const_format 0.2.37, const_format_proc_macros
     # 0.2.37, konst 0.2.20, konst_macro_rules 0.2.19 and slotmap 1.1.1 are Zlib (permissive, OSI approved); libloading

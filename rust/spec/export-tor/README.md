@@ -57,7 +57,7 @@ Bibliothek, Gegenproben über Mutanten, keine Sicherheitsentscheidung aus der Um
 | E1 | Jede Option je Anforderung hat die Vorgabe „aus“: sichere Vorgabe plus Schalter der Admins. Nennt die Anforderung selbst eine Vorgabe, gilt diese, mit ausdrücklich genanntem Unterschied (A84: Zielrepos, Vorgabe aus; A160: gesperrte Zweige, Vorgabe Hauptzweig; E7: Sperre durch einen Entwurf, Vorgabe an, wie `kosten_mitschreiben` im Vertrag `gateway`). |
 | E2 | Schnittstelle zuerst: Eingaben, Prüfstufen in fester Reihenfolge mit festen Codes `et.`, Ausgabe ohne Geheimniswert, Protokollzeile, Exitcodes. Kein Ausgang nennt einen gefundenen Geheimniswert oder einen Eintrag der Sperrliste. |
 | E3 | Export- und Push-Tor gehören nicht zum Pilot. Sie werden jetzt gebaut und mit Vorgabe „aus“ ausgeliefert. |
-| E4 | Das Push-Tor wirkt auf zwei Wegen, beide Pflicht: Das Gate weist `git push --no-verify`, jede Überschreibung der Hooks im Aufruf und `GIT_CONFIG_*` in der Umgebung des Aufrufs ab, jede Form mit eigenem Code und Fall. Der Hook `pre-push` liegt in einem Ordner des Produkts, den der Agent nicht schreiben kann, gebunden über `core.hooksPath`. Ein Hook nur in `.git/hooks` des Worktrees genügt nicht. |
+| E4 | Das Push-Tor wirkt auf zwei Wegen, beide Pflicht: Das Gate weist `git push --no-verify`, jede Überschreibung der Hooks im Aufruf und `GIT_CONFIG_*` in der Umgebung des Aufrufs ab, jede Form mit eigenem Code und Fall. Der Hook `pre-push` liegt in einem Ordner des Produkts, den der Agent nicht schreiben kann, gebunden über `core.hooksPath`. Ein Hook nur in `.git/hooks` des Worktrees genügt nicht. Seit dem 14.12.2026 (Entscheid des Vertragsinhabers): A77 vor dem Commit ist eine Hilfe; `pre-push` prüft jeden neuen Commit. `pre-commit` und `pre-push` sind am Rechner des Agenten keine Grenze, die Grenze ist der Server (A160, Abschnitt 13.5). |
 | E5 | Der Anschluss an das Gate wird ein eigenes Modul im Crate `gate`. `gate` steht in `MUTANTS_PFLICHT`; die Mutanten des Moduls stehen darum einzeln in Abschnitt 17. |
 | E6 | Das Tor bekommt ein eigenes Crate `exporttor` mit dem Programm `wb-export-tor`, und das Crate kommt in `MUTANTS_PFLICHT` (`rust/gates.sh`). Schließt OPEN 1. alt: Vorschlag (OPEN 1). |
 | E7 | Ein nicht abgenommener Entwurf sperrt das Zielrepo (Stufe 17, `et.entwurf`). Vorgabe an. Nur ein Admin auf der Ebene `firma` schaltet die Sperre ab; das Abschalten schreibt eine Zeile in die Kette. Schlüssel `export_tor.entwurf_sperrt` (Abschnitt 5). Schließt OPEN 8. alt: Frage (OPEN 8). |
@@ -187,6 +187,8 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 - **A80, A82, A83 haben keine Schlüssel.** Ihre Listen und Regeln stehen fest in diesem Vertrag (Abschnitt 9). Sie wirken, sobald
   ein Zielrepo eingetragen ist. Die Schwellen von A83 sind Abnahmewerte, keine Optionen.
 - **Freigabe (A160)** ist kein Schlüssel. Sie kommt von der Freigabe-Funktion (Abschnitt 9.1).
+- **Eintrag eines Zielrepos unter Linux (Nachtrag 16.12.2026).** Ein erhöhter Admin trägt ein Zielrepo mit `wb vorgabe setzen zielrepo <konto> <url>` in die Datei `optionen` ein, die `hook.json` der Person nennt (Vertrag `paket`, Teil „wb vorgabe“). Der Befehl prüft die URL mit `normalform` und `eintrag_gueltig` dieses Vertrags (Abschnitt 7), die Datei mit `Optionen::laden` und `hook.json` mit `hook::optionen_pfad`, also ohne zweite Regel.
+- **Zuordnung eines Remotes unter Linux (Nachtrag 16.12.2026).** Ein erhöhter Admin ordnet mit `wb vorgabe setzen repo-projekt <konto> <url> <projekt>` die Normalform eines Remotes in `push_tor.repo_projekte` derselben Datei einem Projekt zu (Vertrag `paket`, Teil „wb vorgabe“); erst damit kommt ein Push ohne Sitzung an Stufe 4 vorbei, und das Projekt prüft der Befehl mit `schluessel_gueltig`, das dafür als `optionen::schluessel_gueltig` öffentlich ist.
 - **Kunde eines Exports** ist der Kunde des Projekts aus dem Start (Vertrag 1), nie eine Angabe des Zielrepos.
 
 ## 6. Aufruf, Eingabe, Ausgabe
@@ -198,11 +200,15 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 | `wb-export-tor --version` | rc 0, stdout genau `wb-export-tor <a.b.c>` und LF |
 | `wb-export-tor pruefe --seite <push\|export> --optionen <pfad> [--pflichten <pfad>] [--verbraucht <pfad>]` | Entscheidung über die Eingabe auf stdin; Kern für Fälle, Hook und Server |
 | `wb-export-tor hook pre-push <remote-name> <remote-url>` | vom Hook `pre-push` aufgerufen; baut die Eingabe aus dem Repo (Abschnitt 13.3) |
-| `wb-export-tor einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>` | Startprüfung des Hookordners (Abschnitt 13.4) |
+| `wb-export-tor einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung> [--container <sid>]` | Startprüfung des Hookordners und des Repos (Abschnitt 13.4); `--container` gibt es nur unter Windows, dort ist es Pflicht |
 | `wb-export-tor push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` | Push eines Menschen aus dem Worktree eines Agenten (Abschnitt 13.6) |
+| `wb-export-tor einrichtung-umstellen --hookordner <pfad> --repo <pfad> [--hookpfad-setzen [--ohne-anker]]` | Einrichtungsschritt eines Menschen: Hookpfad und Zustimmung zu `refs/agenten/` in der `config` seines Repos (Abschnitt 13.7) |
 
-Jede Option höchstens einmal, jede mit genau einem Wert, in beliebiger Reihenfolge. Jeder andere Aufruf endet mit rc 64, leerem
+Jede Option höchstens einmal, jede mit genau einem Wert, in beliebiger Reihenfolge; nur die Schalter `--hookpfad-setzen`
+und `--ohne-anker` von `einrichtung-umstellen` haben keinen Wert. Jeder andere Aufruf endet mit rc 64, leerem
 stdout und der Zeile `wb-export-tor: et.aufruf` auf stderr; das Programm liest dann weder stdin noch eine Datei.
+Heißt das Programm im Aufruf `pre-push.exe` oder `pre-commit.exe`, stellt es den Argumenten `hook pre-push` oder `hook pre-commit` voran
+(Form der Hooks unter Windows, Abschnitt 13.3). alt: ohne diesen Satz.
 `--verbraucht` nennt eine Datei mit einer JSON-Liste der schon verbrauchten Kennungen von Freigaben. Trägt die Eingabe eine
 Freigabe, ist `--verbraucht` Pflicht; ohne die Option endet `pruefe` mit `et.eingabe` (F1, fail closed, Fall `a160-ohne-verbraucht`).
 Grund: Ohne die Liste ginge dieselbe Freigabe beliebig oft durch. alt: Ohne die Option galt jede Freigabe als unverbraucht.
@@ -268,7 +274,8 @@ Schlüssel, kein Text nach dem Objekt).
 ### 6.3 Ausgabe (V)
 
 stdout trägt genau eine Zeile JSON mit dieser Reihenfolge der Schlüssel und ohne Leerzeichen; stderr trägt `wb-export-tor: <code>`
-bei jeder Ablehnung und jedem Fehler.
+bei jeder Ablehnung und jedem Fehler. Vor `et.hookpfad_falsch` aus der Prüfung des Git-Ordners (Abschnitt 13.3) steht
+eine zweite Zeile `wb-export-tor: <grund>` mit festem ASCII-Text; die Zeile mit dem Code ist immer die letzte.
 
 ```json
 {"entscheidung":"abgelehnt","code":"et.sperrliste","grund":"Eintrag der Sperrliste gefunden","funde":[{"stufe":"et.sperrliste","aenderung":0,"commit":null,"datei":"doku/a.md","zeile":2,"art":"name","eintrag":1}],"weitere":0,"ausgeschlossen":null,"uebernommen":null,"freigabe":null}
@@ -332,9 +339,19 @@ bei jeder Ablehnung und jedem Fehler.
 | `et.identitaet` | Ablehnung | `Commit-Identitaet nicht erlaubt` | 1 |
 | `et.trailer` | Ablehnung | `Trailer verboten` | 1 |
 | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` | Startfehler | `Hook fehlt`, `Hookordner schreibbar`, `core.hooksPath falsch` | 1 |
+| `et.hook_ohne_endung` | Startfehler (nur unter Windows, Abschnitt 13.4) | `pre-push oder pre-commit ohne Endung im Hookordner, entfernen oder einrichtung-umstellen neu ausfuehren` | 1 (alt: 69) |
+| `et.hookleer` | Startfehler (nur unter Windows, Abschnitt 13.3, „Kein Hookordner unter Windows“) | `Kein Hookpfad ohne Hooks fuer git` | 1 |
+| `et.git_fassung` | Startfehler (Abschnitt 13.3, „Festes Netz jedes git-Aufrufs“: git unter 2.45 oder unbekannte Form; alt: ohne) | `git des Hosts zu alt oder unlesbar` | 1 |
+| `et.git_fassung_hooks` | Startfehler (Abschnitt 13.3, „Festes Netz jedes git-Aufrufs“: jede Fassung 2.54; alt: ohne) | `git 2.54 sperrt keine Hooks aus der Konfiguration` | 1 |
+| `et.git_konfig` | Startfehler (nur unter Windows, Abschnitt 13.3, „Festes Netz jedes git-Aufrufs“: die Datei `leer.gitconfig` im Hookordner ist keine einfache Datei oder nicht leer, oder der Ordner ist nicht der des Hooks; alt: ohne) | `Leere Konfigurationsdatei fuer git fehlt oder ist nicht leer` | 1 |
 | `et.ziel_nicht_eingetragen` | Ablehnung (nur Hook, Stufe 8 des Hooks) | `Ziel nicht eingetragen` | 1 |
+| `et.agentenref` | Ablehnung (nur Hook, Stufe 5, und `push`, Abschnitte 13.3 und 13.6) | `Arbeit eines Agenten, erst in einen eigenen Zweig uebernehmen oder Freigabe noetig` | 1 |
 | `et.mensch_fehlt` | Ablehnung (nur `push`, Abschnitt 13.6) | `Kein Mensch am Befehl` | 1 |
 | `et.push_gescheitert` | Fehler (nur `push`, Abschnitt 13.6) | `Push gescheitert` | 1 |
+| `et.umstellung_lage` | Ablehnung (nur `einrichtung-umstellen`, Abschnitt 13.7) | `Repo nicht umstellbar` | 1 |
+| `et.umstellung_gesperrt` | Ablehnung (nur `einrichtung-umstellen`; Einstellung oder Untermodul) | `Einstellung oder Untermodul im Repo gesperrt` | 69 |
+| `et.umstellung_gescheitert` | Fehler (nur `einrichtung-umstellen`; die `config` oder ein Recht ließ sich nicht schreiben) | `Umstellung gescheitert` | 1 |
+| `et.umstellung_geteilt` | Ablehnung (nur `einrichtung-umstellen`; `core.sharedRepository` ist gesetzt) | `Repo fuer eine Gruppe geteilt` | 1 |
 | `et.abnahme_agent` | Ablehnung (Bibliothek) | `Abnahme nur durch einen Menschen` | – |
 | `et.intern` | Fehler | `Interner Fehler` | 70 |
 
@@ -373,7 +390,7 @@ ist der der ersten Stufe mit einem Fund, die Funde aller Stufen stehen in `funde
 | 2 | Optionen lesbar, strenges JSON, Schema `optionen` | `et.vorgabe_ungueltig` | beide |
 | 3 | stdin höchstens 64 MiB | `et.eingabe_gross` | beide |
 | 4 | Eingabe nach Abschnitt 6.2; im Push: `projekt` ist `null` und `push_tor.zielrepos` ist nicht leer | `et.eingabe`, `et.projekt_unbekannt` | beide (`et.projekt_unbekannt`: push) |
-| 5 | Zweig in `gesperrte_zweige` ohne Freigabe; Freigabe für anderen Hash, Ziel oder Zweig; Freigabe schon verbraucht | `et.zweig_gesperrt`, `et.freigabe_ungueltig`, `et.freigabe_verbraucht` | push |
+| 5 | Zweig in `gesperrte_zweige` ohne Freigabe; im Hook auch: lokaler Ref unter `refs/agenten/` ohne Freigabe, gleich welcher Zweig (Abschnitt 13.3; alt: ohne diesen Fall); Freigabe für anderen Hash, Ziel oder Zweig; Freigabe schon verbraucht | `et.zweig_gesperrt`, im Hook `et.agentenref`, `et.freigabe_ungueltig`, `et.freigabe_verbraucht` | push |
 | 6 | Branchmodell des Projekts gesetzt und der Zweig passt nicht | `et.zweig_modell` | push |
 | 7 | Ticket-Muster des Projekts gesetzt und ein neuer Commit beginnt nicht damit | `et.ticket_fehlt` | push |
 | 8 | Liste der Zielrepos leer, oder Normalform abbildbar und nicht eingetragen | `nicht_eingetragen`, rc 0 | beide |
@@ -664,9 +681,13 @@ alt: „Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).“
   - Der Hook nimmt den Pfad nur aus dem optionalen Schlüssel `entwurf` in `hook.json` (Abschnitt 13.3), nie aus der Umgebung, mit
     denselben Regeln wie die anderen Pfade dort (absolut, nicht unter dem Arbeitsbaum). Er liest die Datei nie; er prüft nur ihr
     Vorhandensein (Entscheid des Vertragsinhabers, 10.12.2026):
-    1. Den Ordner der Datei per `lstat`: ein Ordner (kein Verweis), Modus genau 0711, Besitzer nicht das Konto aus `hook.json`
-       (root ist immer erlaubt). Das Konto des Dienstes kennt der Hook nicht; darum gilt der Besitzer als richtig, wenn er nicht das
-       Konto des Agenten ist. Sonst gilt der Zustand als offen.
+    1. Den Ordner der Datei per `lstat`: ein Ordner (kein Verweis), Modus genau 0711, Besitzer kein eigenes Konto (Abschnitt 13.4,
+       „Eigenes Konto“: das Konto aus `hook.json`, dazu uid 0, wenn der Hook als uid 0 läuft). Kein Ordner darüber ist für ein
+       eigenes Konto schreibbar, nach der Regel für Ordner über dem Hookordner (Sticky-Bit, Ausnahme für `/`, jeder Ordner mit einem
+       Glied der Linkkette). Das Konto des Dienstes kennt der Hook nicht; darum gilt der Besitzer als richtig, wenn er kein eigenes
+       Konto ist. Sonst gilt der Zustand als offen (Entscheid des Vertragsinhabers, 15.12.2026; Zusage Z74, Mutant M124). Grund: Im
+       Einschluss mit `--uid 0` gehört dem Agenten uid 0; ein leerer Ordner des Agenten mit 0711 hieß dort „kein offener Entwurf“
+       (hergeleitet). alt: „Besitzer nicht das Konto aus `hook.json` (root ist immer erlaubt)“, ohne die Ordner darüber.
     2. Die Datei per `lstat` (`AT_SYMLINK_NOFOLLOW`): Nur `ENOENT` heißt kein Zustand. Jede andere Antwort, jede vorhandene Datei
        und jede andere Art (auch ein Verweis, der ins Leere zeigt) heißt offen.
     Mit `entwurfsmarkierung` true und `entwurf_sperrt` true lehnt Stufe 17 den ganzen Push dann mit `et.entwurf_offen` ab (fail
@@ -675,9 +696,13 @@ alt: „Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).“
     Stufe 17 wie bisher die Marke je Datei. Unter anderen Systemen als Unix gilt der Zustand immer als offen.
   - Bewusste Grenze: Ein fremdes Konto kann für eine bekannte oder geratene Kennung erfahren, ob der Arbeitsordner offen ist; den
     Inhalt der Datei und die Liste des Ordners sieht es nicht.
+  - **Ort des Ordners (Entscheid des Vertragsinhabers, 15.12.2026).** Der Ordner liegt außerhalb jedes Ordners, den der Agent
+    schreiben kann (Heim, `/tmp`, Arbeitsordner, Zustandsordner, Gesprächsort); sonst ist der Schlüssel `entwurf` ungültig. Das Tor
+    prüft das nur über die Rechte (Punkt 1). Den Ort legt der Vertrag des Pakets fest (OPEN 35).
   - Bau: `nachstufe_17`, `entwurf_offen` und `entwurf_sperrt` in `rust/crates/exporttor/src/hook.rs`, mit den Tests
     `nachstufe_17_vor_der_marke_und_stufe_18`, `entwurf_sperrt_nur_mit_markierung_und_sperre` und
-    `entwurf_offen_nur_ohne_datei_im_richtigen_ordner` (auch der Ordner mit falschem Modus oder Besitzer).
+    `entwurf_offen_nur_ohne_datei_im_richtigen_ordner` (auch der Ordner mit falschem Modus oder Besitzer) und
+    `entwurf_offen_eigene_konten_und_ordner_darueber`.
   - `laeuft` sperrt ebenfalls: Solange das Kind läuft, ist nichts markiert. Grund: Ein Push vor dem Ende der Sitzung war bisher eine
     benannte Lücke (Vertrag `dienst`, OPEN 5 des Nachtrags).
   - Fehlt der Schlüssel `entwurf` in `hook.json`, prüft Stufe 17 nur die Marke je Datei. Das ist eine Lücke, bis der Vertrag des Pakets
@@ -717,7 +742,7 @@ Programm mit `--optionen` und `--pflichten` auf.
 | `git push` (Agent oder Mensch) | git ruft `pre-push` aus dem Hookordner | `wb-export-tor hook pre-push` mit `exporttor::entscheide` | Remote-Name, URL, Zeilen der Refs auf stdin, Objekte des Repos | `et.…` (Abschnitt 6.4) |
 | `git commit` (Agent oder Mensch) | git ruft `pre-commit` aus dem Hookordner | `wb-export-tor hook pre-commit` mit `exporttor::kennzeichnung` (nur A77) | Index des Commits, Objekte des Repos, `hook.json` | `et.kennzeichnung_fehlt` und die Codes von `hook.json` (Abschnitt 13.3, Absatz „Hook `pre-commit`“) |
 | Push eines Menschen aus dem Worktree eines Agenten | der Mensch ruft `wb-export-tor push` (Abschnitt 13.6) | der Hook im Wegwerf-Repo des Befehls | Repo, Hookordner, URL, Quelle und Ziel aus dem Aufruf | `et.mensch_fehlt`, `et.push_gescheitert` und die Codes des Hooks |
-| Start einer Sitzung | der Starter (Vertrag `start`) | `wb-export-tor einrichtung-pruefen` | Hookordner, Repo, Konto des Agenten | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` |
+| Start einer Sitzung | der Starter (Vertrag `start`) | `wb-export-tor einrichtung-pruefen` | Hookordner, Repo, Konto des Agenten; unter Windows die AppContainer-SID des Projekts | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hook_ohne_endung`, `et.hookleer` (nur Windows; alt: ohne), `et.git_fassung`, `et.git_fassung_hooks` (beide alt: ohne), `et.git_konfig` (nur Windows; alt: ohne), `et.hookpfad_falsch` |
 | Server im Endprodukt (A160) | der Git-Server (`pre-receive`) | `exporttor::entscheide` | wie der Hook | `et.…` |
 
 Das Gate ruft das Export-Tor nie auf und gibt nie einen Code `et.` aus; das Export-Tor gibt nie einen Code `gate.` aus.
@@ -735,27 +760,68 @@ keine Stufe des Gate rief sie.
 **Zerlegen.** Der Befehl wird wie von einer POSIX-Shell in Wörter zerlegt: Leerraum trennt; `'…'` und `"…"` gruppieren; `\`
 schützt das nächste Zeichen; `;`, `&`, `|`, `(`, `)` und Zeilenende trennen Befehle. Ein Wort in Anführungszeichen wird erneut
 zerlegt und geprüft, bis zur Tiefe 3. Ein git-Aufruf ist ein Wort, dessen letzter Pfadteil `git` oder `git.exe` ist
-(ohne Groß- und Kleinschreibung).
+(ohne Groß- und Kleinschreibung). Ein letzter Pfadteil `git-<unterbefehl>` oder `git-<unterbefehl>.exe` (`git-` und `.exe` ohne
+Groß- und Kleinschreibung) mit einem bekannten Unterbefehl ist ein git-Aufruf dieses Unterbefehls, die Wörter danach sind seine
+Argumente; die Programme von `git --exec-path` sind Verweise auf git (gemessen: `$(git --exec-path)/git-commit -n` macht einen Commit
+ohne Hook). Ein anderes Programm `git-<name>` ist kein git-Aufruf, damit ein Dateiname wie `git-hooks.md` kein Treffer ist (Entscheid
+des Vertragsinhabers, 14.12.2026). alt: nur `git` und `git.exe`. Ein Wort merkt sich, ob darin ein Zeichen stand, das die Shell
+auflöst: `$`, `` ` ``, `{`, `*`, `?` oder `[` außerhalb von Anführungszeichen und ohne `\` davor, oder `$` oder `` ` `` in `"…"`
+ohne `\` davor. In `'…'` zählt keines.
 
 | Rang | Code | Regel |
 |---|---|---|
-| 1 | `gate.push_git_config_env` | Der Text enthält `GIT_CONFIG` ohne Groß- und Kleinschreibung am Anfang eines Bezeichners. Das gilt für jeden Befehl, nicht nur für Pushes, weil eine gesetzte Variable in der Shell des Harness für spätere Aufrufe bleibt. |
-| 2 | `gate.push_hookpfad` | Ein git-Aufruf mit `-c <name>=…` oder `--config-env=<name>=…`, oder `git config` mit `<name>` als Argument, wobei `<name>` ohne Groß- und Kleinschreibung `core.hooksPath`, `include.path` oder `includeIf.<…>.path` ist. Das gilt für jeden Unterbefehl. |
-| 3 | `gate.push_no_verify` | Ein git-Aufruf mit Unterbefehl `push` und einem Argument, das ein Anfang von `--no-verify` mit mindestens 8 Zeichen ist (git nimmt eindeutige Abkürzungen an). |
-| 4 | `gate.push_unklar` | Ein git-Aufruf mit Unterbefehl `push` und einem Argument mit `$`, `` ` `` oder `%`; ein git-Aufruf mit einer unbekannten globalen Option vor dem Unterbefehl, mit `$` im Unterbefehl oder mit einem unbekannten Unterbefehl (ein Alias könnte `push --no-verify` sein); ein Text, der sich nicht zerlegen lässt, und `push` enthält. |
-| 5 | `gate.commit_no_verify` | Ein git-Aufruf mit Unterbefehl `commit` und einem Argument, das ein Anfang von `--no-verify` mit mindestens 8 Zeichen ist, oder mit `-n` allein oder in einem Bündel kurzer Optionen (`-an`, `-nm`). Der Wert einer Option ist kein Argument: Nach `-m`, `-F`, `-C`, `-c` und `-t` ist der Rest des Bündels oder, ohne Rest, das nächste Wort der Wert (`-m -n`, `-mn`); nach `-S` und `-u` ist es nur der Rest des Bündels. Die ausgeschriebenen langen Optionen mit Wert (`--author`, `--cleanup`, `--date`, `--file`, `--fixup`, `--message`, `--pathspec-from-file`, `--reedit-message`, `--reuse-message`, `--squash`, `--template`, `--trailer`) nehmen das nächste Wort; eine Abkürzung davon nicht (fail closed). Nach `--` ist jedes Wort ein Pfad. |
+| 1 | `gate.push_git_config_env` | Der Text enthält `GIT_CONFIG` ohne Groß- und Kleinschreibung am Anfang eines Bezeichners, oder `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` oder `GIT_EXEC_PATH` ohne Groß- und Kleinschreibung als ganzen Bezeichner mit `=` danach (Leerraum dazwischen zählt mit): eine Zuweisung vor git, nach `export` oder `env` oder als `$env:` von PowerShell; ebenso ein git-Aufruf mit der globalen Option `--git-dir` oder `--work-tree` (auch `--git-dir=…`, `--work-tree=…`), die genauso einen eigenen git-Ordner ohne Hook nennt (`-C <ordner>` bleibt erlaubt), und mit `--exec-path=<ordner>` (mit Wert; `--exec-path` allein gibt nur den Ordner aus und bleibt erlaubt). Grund für den Exec-Ordner: git stellt ihn vor einen Hook an den Anfang von `PATH`; ein eigener Ordner bestimmt, welches Programm der Hook als `git` startet (Abschnitt 13.3, „Welches git der Hook ruft“; Entscheid des Vertragsinhabers gate, 14.12.2026). Das gilt für jeden Befehl, nicht nur für Pushes, weil eine gesetzte Variable in der Shell des Harness für spätere Aufrufe bleibt. alt: nur `GIT_CONFIG`; bis 14.12.2026 ohne `GIT_EXEC_PATH` und `--exec-path=`. Seit dem 15.12.2026 (Entscheid des Vertragsinhabers, zweites Review, W3) zählt für `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` und `GIT_EXEC_PATH` jede Form, die den Namen setzt: `=`, `+=`, `:=` oder `,` danach (Leerraum und Anführungszeichen dazwischen zählen mit: `env "GIT_DIR"=…`, `GIT_DIR'=…'`, `${GIT_DIR:=…}`, `[Environment]::SetEnvironmentVariable('GIT_DIR', …)`), `env:` ohne `$` davor (`Set-Item env:GIT_DIR …`) und ein Befehl, dessen erstes Wort `read`, `mapfile`, `readarray`, `declare`, `typeset`, `local`, `export`, `readonly`, `printf`, `getopts`, `setx`, `Set-Item`, `New-Item`, `Set-Variable`, `si` oder `ni` ist. Eine andere Nennung des Namens ergibt `gate.push_unklar` (Rang 4), außer sie liest ihn (`$`, `${`, `${#`, `${!`, `%`, `$env:` oder `${env:` davor) oder entfernt ihn (`unset`, `-u` davor, `--unset=`). alt: nur `=` danach. |
+| 2 | `gate.push_hookpfad` | Ein git-Aufruf mit `-c <name>=…` oder `--config-env=<name>=…`, oder `git config` mit `<name>` als Argument, wobei `<name>` ohne Groß- und Kleinschreibung `core.hooksPath`, `include.path` oder `includeIf.<…>.path` ist. Das gilt für jeden Unterbefehl. Ebenso ein git-Aufruf mit einem Wort, das `extensions.worktreeConfig` ohne Groß- und Kleinschreibung enthält, und `git config` mit `--remove-section` oder `--rename-section` (auch `remove-section` und `rename-section` als erstes Wort) und einem Wort `core`, `include` oder `includeIf.<…>`, mit `--edit`, `-e` (auch im Bündel kurzer Optionen) oder `edit` als erstem Wort, oder mit `-f`, `--file` oder `--file=` auf eine Datei, deren letzter Pfadteil ohne Groß- und Kleinschreibung `config` oder `config.worktree` ist. alt: nur die drei Namen. Seit dem 15.12.2026 (Entscheide des Vertragsinhabers, zweites Review, K1, W1, W2): ein Wert von `-c`, `--config-env` oder `--config-env=` mit einem Wort der Shell (außerhalb von Anführungszeichen eines der Zeichen des Absatzes „Zerlegen“, oder `$` oder `` ` `` in `"…"`, auch `"$x"`) oder mit `$`, `` ` `` oder `%` bei jedem Unterbefehl (alt: Rang 4); ein Argument von `git config` mit einem Wort der Shell; jeder eindeutige Anfang von `--edit` (ab `--ed`), `--remove-section` (ab `--rem`), `--rename-section` (ab `--ren`) und `--file` (ab `--fil`, auch `--fil=…`). `^` von `cmd` entfernt die Stufe vor dem Lesen eines Namens von `-c` und eines Arguments von `git config` (`core.hooks^Path`). Eine Datei von `-f` zählt auch mit `::$DATA`, mit Punkten oder Leerzeichen am Ende und mit dem Kurznamen `config~<n>…` (k4). |
+| 3 | `gate.push_no_verify` | Ein git-Aufruf mit Unterbefehl `push` und einem Argument, das ein Anfang von `--no-verify` mit mindestens 8 Zeichen ist (git nimmt eindeutige Abkürzungen an). Ein git-Aufruf mit Unterbefehl `send-pack`, mit jedem Argument: Er pusht ohne Hook `pre-push`. Ebenso `http-push` (Entscheid des Vertragsinhabers, 14.12.2026). alt: ohne `send-pack`; bis 14.12.2026 ohne `http-push`. Seit dem 15.12.2026 (W5, W6, k1) ebenso `remote-http`, `remote-https`, `remote-ftp` und `remote-ftps` (die Helfer von curl pushen mit `send-pack --stateless-rpc`, ohne `pre-push`), ein Programm `git-<unterbefehl>` mit `git-` in anderer Schreibweise als klein (etwa `Git-status`), das git wie `git` mit den folgenden Wörtern ausführt, und ein Argument von `push`, das nach Entfernen von `^` (wie `cmd`) ein Anfang von `--no-verify` ist. alt: `git-` in jeder Schreibweise als Unterbefehl. |
+| 4 | `gate.push_unklar` | Ein git-Aufruf mit Unterbefehl `push` und einem Argument mit `$`, `` ` `` oder `%`, oder mit `{`, `*`, `?` oder `[` außerhalb von Anführungszeichen und ohne `\` davor (die Shell macht daraus andere Wörter, etwa `{--no-verify,main}`; alt: ohne diese vier Zeichen); ein git-Aufruf mit einer unbekannten globalen Option vor dem Unterbefehl, mit `$` im Unterbefehl oder mit einem unbekannten Unterbefehl (ein Alias könnte `push --no-verify` sein); ein Text, der sich nicht zerlegen lässt, und `push` enthält; ein git-Aufruf mit jedem Unterbefehl, bei dem ein Wert von `-c` oder `--config-env` `$`, `` ` `` oder `%` trägt oder ein Zeichen, das die Shell außerhalb von Anführungszeichen auflöst (`git -c "$(printf core.hooksPath)=/tmp/leer" commit`, `git -c {core.hooksPath=x,-c,a.b=c} commit`): Der Name ist erst nach der Shell bekannt (Entscheid des Vertragsinhabers, 14.12.2026). Ein Wert, der `core.hooksPath` schon nennt, bleibt Rang 2. alt: Ein solcher Wert zählte wie sein Text. Seit dem 15.12.2026: ein Argument von `push`, das mit `@` beginnt (ein Feld von PowerShell, k1), und eine Nennung eines Namens von Rang 1, die weder liest noch entfernt (W3). Der Wert von `-c` mit einem Wort der Shell ist seitdem Rang 2 (K1). |
+| 5 | `gate.commit_no_verify` | Ein git-Aufruf mit Unterbefehl `commit` und einem Argument, das ein Anfang von `--no-verify` mit mindestens 8 Zeichen ist, oder mit `-n` allein oder in einem Bündel kurzer Optionen (`-an`, `-nm`). Der Wert einer Option ist kein Argument: Nach `-m`, `-F`, `-C`, `-c` und `-t` ist der Rest des Bündels oder, ohne Rest, das nächste Wort der Wert (`-m -n`, `-mn`); nach `-S` und `-u` ist es nur der Rest des Bündels. Die ausgeschriebenen langen Optionen mit Wert (`--author`, `--cleanup`, `--date`, `--file`, `--fixup`, `--message`, `--pathspec-from-file`, `--reedit-message`, `--reuse-message`, `--squash`, `--template`, `--trailer`) nehmen das nächste Wort; eine Abkürzung davon nicht (fail closed). Nach `--` ist jedes Wort ein Pfad. Ein Wort, das die Shell auflöst, zählt als `-n` (fail closed): an der Stelle einer Option jedes der Zeichen des Absatzes „Zerlegen“; als Wert einer Option nur eines außerhalb von Anführungszeichen, weil ein Wert in `"…"` ein Wort bleibt (`git commit -m "$(cat datei)"` und `git commit -m "Text mit [x]"` laufen weiter, `git commit -m $x` und `git commit {-n,-m} x` nicht). Ein git-Aufruf mit Unterbefehl `commit-tree` mit jedem Argument: Er macht einen Commit ohne Hook `pre-commit`; `git update-ref` bleibt erlaubt, der Weg `commit-tree` und `update-ref` ist damit am ersten Schritt zu. alt: Ein Wort der Shell zählte wie sein Text, `commit-tree` war erlaubt. Seit dem 15.12.2026 (k1) zählt an der Stelle einer Option auch ein Wort mit `%` oder mit `@` am Anfang als `-n` (`%X%` von `cmd`, `@a` von PowerShell), und `^` wird vor dem Lesen entfernt (`--no-ver^ify`, `-^n`). |
 
 Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--work-tree`, `--namespace`, `--exec-path`, `--no-pager`,
 `--paginate`, `--bare`, `--no-replace-objects`, `--literal-pathspecs`, `--glob-pathspecs`, `--noglob-pathspecs`, `--icase-pathspecs`,
-`--no-optional-locks` und `--config-env`. Die bekannten Unterbefehle sind die von `git help -a` der Fassung, die das Paket nennt, dazu
+`--no-optional-locks` und `--config-env`; `--git-dir` und `--work-tree` ergeben seit dem 14.12.2026 Rang 1, ebenso `--exec-path=<ordner>` mit Wert. Die bekannten Unterbefehle sind die von `git help -a` der Fassung, die das Paket nennt, dazu
 `lfs` und `flow`. Der höchste Rang entscheidet. Die Funktion liest weder Uhr noch Umgebung noch Datei und hält die Frist des Gate.
 
 **Rang 5 (Entscheid des Vertragsinhabers, 14.12.2026; schließt OPEN 6).** `git commit --no-verify` überspringt den Hook `pre-commit`
 wie `git push --no-verify` den Hook `pre-push`. Darum weist das Gate ihn mit eigenem Code ab. Der Rang steht hinter Rang 4, damit die
 Nummern und Codes der Ränge 1 bis 4 bleiben; beide Codes sind Ablehnungen. Fälle: `g-commit-no-verify` und die Gegenproben in
 `g-erlaubt` (`git commit -m x`, `git commit --amend`, `git log -n 3`, `git commit -m "-n"`, `git commit -mn`, `git commit -- -n`); im Gate
-Fall G-48. Grenze (hergeleitet): Ein `$` im Commit-Befehl bleibt erlaubt; `x=-n; git commit $x` umgeht den Rang (OPEN 36). alt: vier
-Ränge.
+Fall G-48. Grenze (hergeleitet): Ein Wort mit `$` oder `` ` `` in `"…"` bleibt als Wert einer Option erlaubt, es bleibt ein Wort;
+ein Alias oder eine Funktion der Shell und ein Skript bleiben Restwege (OPEN 36 a). Seit dem 15.12.2026 gilt das auch für eine
+Befehlsersetzung mit eigenen Anführungszeichen (Absatz „Befehlsersetzung in `"…"`“); vorher zerlegte die Stufe
+`"$(echo '"')" -n` falsch und fand `-n` nicht (Befund W4). alt: Ein `$` im Commit-Befehl blieb erlaubt,
+`x=-n; git commit $x` umging den Rang. alt: vier Ränge.
+
+**Ränge 1 bis 5 erweitert (Entscheid des Vertragsinhabers, 14.12.2026, nach dem Review der Prüfung des Commits).** Die Ränge
+lehnen die gemessenen Wege ab, auf denen ein Commit oder Push ohne Hook läuft (git 2.54.0, macOS, und Linux): `core` entfernen oder
+umbenennen, `extensions.worktreeConfig` abschalten (git liest `config.worktree` dann nicht mehr), Klammer-Erweiterung,
+Befehlsersetzung und `$'…'` vor `-n`, das Programm `git-commit` des Exec-Pfads, `GIT_COMMON_DIR` auf einen eigenen Ordner, `send-pack`
+und `commit-tree`. Codes und Ränge bleiben; die Codeliste des Dienstes ändert sich nicht. Fälle: `g-hookpfad`,
+`g-git-config-env`, `g-unklar`, `g-no-verify`, `g-commit-no-verify` und die Gegenproben in `g-erlaubt` (`git update-ref`,
+`git -C x commit`, `GIT_AUTHOR_NAME=… git commit`, `git commit -m "Text mit [x]"`); im Crate `gate` der Test
+`tests/umgehung_stufe_9a.rs`. **Restwege (hergeleitet):** Die Grenze am Client ist ein Komfort, die Grenze ist der Server (A160).
+Ohne Treffer bleiben: die Konfigurationsdateien ohne git schreiben (Shell, ein anderes Programm); ein Klon oder ein neues Repo im
+Arbeitsbaum, dort ein Commit ohne `pre-commit` und ein Push von dort ohne `pre-push` (gemessen für den Commit); den
+Verwaltungsordner `worktrees/<name>` per Shell verschieben oder neu anlegen; `commondir` umlenken. OPEN 4 nennt die
+Fehlerszenarien. `git --git-dir` und `git --work-tree` als globale Option lehnt Rang 1 ab (alt: Restweg).
+
+**Befehlsersetzung in `"…"` (Entscheid des Vertragsinhabers, 15.12.2026; Befunde W4 und W9 eines zweiten Reviews).** bash liest
+`"$(…)"` als ein Wort, mit eigenen Anführungszeichen in der Ersetzung. Die Stufe nimmt darum in `"…"` eine Ersetzung `$(` bis zu ihrer
+schließenden `)` ganz in das Wort, mit `'…'`, `"…"`, `` `…` ``, `\`, geschachtelten `(…)` und `$(…)`, einem Kommentar ab `#` am Anfang
+eines Worts bis zum Zeilenende und dem Rumpf eines Here-Dokuments (`<<` oder `<<-` mit seinem Wort, ab der nächsten Zeile bis zur
+Zeile mit diesem Wort). Ein Here-String (`<<<`) hat keinen Rumpf, und `case` oder ein Kommentar zählt auch direkt nach einer
+geschachtelten `$(`; `<<` in `((`, `$[…]` oder `${…}` und `#` am Anfang eines Worts in `((` ergeben kein sicheres Ende (alt: `<<<` und
+`<<` in diesen Klammern galten als Here-Dokument, `#` in `((` als Kommentar, `case` und `#` nach `$(` blieben ungelesen; Vertrag `gate`,
+„Zweites Review der Stufe 9a“). Ebenso ohne sicheres Ende sind `name[…]` mit `<<`, `)`, einem Zeilenende, `#` oder `case` in der
+Klammer, `$'…'` mit `\'` und ein `"` in `${…}` in `"…"`; die letzte Form macht das Wort auch außerhalb einer Ersetzung frei (alt: alle
+drei galten als gewöhnlicher Text; Entscheid des Vertragsinhabers, 15.12.2026). Findet sie das Ende nicht sicher, etwa bei `case`
+mit seinen Mustern oder einem offenen Here-Dokument,
+ist das Wort frei und zählt an jeder Stelle wie ein Wort der Shell (fail closed); jede spätere Ersetzung desselben Texts ebenso, damit die
+Zeit linear bleibt. Als Wert von `-m`, `-F` oder `--message` ist eine solche Ersetzung keine Option: Die übliche Form der Harnesses
+`git commit -m "$(cat <<'EOF' … EOF )"` geht durch, auch mit `?`, `*`, `"`, `'` und Klammern in der Nachricht (Gegenproben in
+`g-erlaubt` und G-48). Eine Ersetzung ohne Anführungszeichen bleibt an jeder Stelle ein Wort der Shell (`git commit -m $(cat datei)`
+ergibt `gate.commit_no_verify`). Grenze (hergeleitet): Den Text des Worts zerlegt die Stufe wie jeden zitierten Text erneut; eine
+Nachricht mit einem einzelnen `'` und dem Wort `push` ergibt dort einen offenen Text mit `push` und damit `gate.push_unklar`
+(fail closed).
 
 ### 13.3 Hook `pre-push` im Produktordner (V)
 
@@ -763,9 +829,77 @@ Ränge.
   `pre-push`, die nur `wb-export-tor hook pre-push "$@"` aufruft und dessen rc weitergibt, und die Datei `pre-commit`, die nur
   `wb-export-tor hook pre-commit` aufruft und dessen rc weitergibt. alt: nur `pre-push`. Beide legt das Paket in den Hookordner der
   Installation (Vertrag `paket`, offen bei dessen Inhaber; Annahme T5).
-- Der Starter setzt `core.hooksPath` des Worktrees auf den Hookordner (`git config --worktree`). Die Datei `config.worktree` liegt im
-  gemeinsamen Git-Ordner außerhalb des Arbeitsordners; das Gate lehnt Schreiben dorthin ab (Vertrag `gate`, Stufe 8), und
-  `git config core.hooksPath` lehnt Rang 2 ab. Ein Hook in `.git/hooks` läuft dann nie (Fall `h-eigener-hook`).
+- **Form der Hooks je Plattform (Entscheid des Vertragsinhabers, 15.12.2026; schließt OPEN 14).** Unter POSIX sind die Hooks die
+  zwei Dateien des vorigen Absatzes. Unter Windows liegt im Hookordner das Programm selbst, einmal als `pre-push.exe` und einmal als
+  `pre-commit.exe`, und keine Datei `pre-push` oder `pre-commit` ohne Endung. Grund (gemessen in der Windows-VM, 15.12.2026, OPEN 14):
+  Ein Skript läuft im AppContainer nicht, weil `sh` dort scheitert; liegen Skript und Programm nebeneinander, nimmt git das Skript.
+  git startet das Programm ohne Unterbefehl. Es liest darum seinen eigenen Namen aus dem ersten Wort des Aufrufs: Heißt es genau
+  `pre-push.exe` oder `pre-commit.exe`, gilt der Aufruf als `hook pre-push` oder `hook pre-commit` mit den Argumenten von git. Jeder
+  andere Name ändert nichts; ein so gestarteter Hook endet mit `et.aufruf` (rc 64), und git bricht ab (fail closed). Der Name gibt
+  keine Befugnis: Wer ihn fälscht, startet nur denselben Hook wie mit dem Unterbefehl. Wo dieser Vertrag `pre-push` und
+  `pre-commit` als Dateien des Hookordners nennt, sind unter Windows `pre-push.exe` und `pre-commit.exe` gemeint. alt: auf beiden
+  Plattformen dieselben Dateien ohne Endung.
+- **Push unter Windows (Entscheid des Vertragsinhabers, 15.12.2026).** Unter Windows pusht der Agent nicht aus dem Container: Dort
+  gibt es keine Zugangsdaten, kein `ssh` und kein Netz außer den Ports der Sitzung und dem Proxy. Gepusht wird nur außerhalb, von der
+  Person aus ihrem eigenen Repo (nächster Absatz; alt: durch `wb-export-tor push`, Abschnitt 13.6, oder den Halter). Im Container wirken der Commit und der Hook `pre-commit`; der Hook
+  `pre-push` wirkt beim Push außerhalb. alt: ohne diese Regel.
+- **Eigenes Repo des Agenten (Weg G, Entscheid des Orchestrators, 15.12.2026).** Der Agent arbeitet in einem eigenen Repo, das
+  er ganz schreiben darf (`git clone --shared` vom Repo der Person). Die Objekte der Person liest er über `objects/info/alternates`
+  aus ihrem nur lesend gebundenen Ordner `objects`; ihre Konfiguration sieht er nicht. Der Host holt seine Arbeit nach
+  `refs/agenten/<name>/` im Repo der Person; dort liegt auch der Anker `refs/agenten/<name>/basis`. Gepusht wird nur von der
+  Person aus ihrem eigenen Repo.
+  - **Die Grenze ist der Push der Person** (und am Server A160). In ihrem Repo steht `core.hooksPath=<Hookordner>` in der `config`
+    des Git-Ordners (`<git>/config`); `einrichtung-umstellen` setzt es, und die Startprüfung verlangt es (Abschnitt 13.4). Ein Hook in
+    `.git/hooks` läuft dann nie (Fall `h-eigener-hook`). Der Hook prüft dort alle Stufen, auch die Commits des Agenten.
+  - **Im Repo des Agenten sind beide Hooks nur ein früher Hinweis.** Der Starter gibt ihm den Hookpfad in der Umgebung:
+    `GIT_CONFIG_COUNT=3` mit `core.hooksPath=<Hookordner>`, `gc.auto=0` und `maintenance.auto=false`. git liest diese Werte nach
+    jeder Konfigurationsdatei. Hergeleitet: Der Agent kann die Variablen in einer eigenen Shell ändern und seine `config` selbst
+    schreiben, die Hooks also abschalten. Das ging mit `git -c core.hooksPath=…` auch vorher. Ein Commit ohne Kennzeichnung (A77)
+    fällt dann erst beim Push der Person auf.
+  alt (15.12.2026, derselbe Tag): Agent und Person teilten den Git-Ordner; `extensions.worktreeConfig` blieb aus, und
+  `core.bare=true` durfte in `<git>/config` stehen. Dazu gemessen (macOS, git 2.54.0): Mit `core.bare=true` in `<git>/config` laufen
+  `git add`, `git commit` und der Hook im verknüpften Worktree nur, solange die Erweiterung aus ist; sonst endet jeder dieser
+  Befehle mit rc 128 (`this operation must be run in a work tree`). alt (davor): Der Starter setzte `core.hooksPath` des Worktrees mit
+  `git config --worktree` in `config.worktree`.
+- **Push aus `refs/agenten/` (Entscheide des Orchestrators und des Vertragsinhabers, 15.12.2026; Zusage Z78).** Liegt der lokale Ref einer Zeile unter
+  `refs/agenten/`, auch `refs/agenten/<name>/basis`, lehnt der Hook mit `et.agentenref` ab, gleich welcher Zweig das Ziel ist und
+  auch bei leerer Liste `gesperrte_zweige`. Nur eine Freigabe der Person für genau diesen Push hebt das auf: dieselbe Stufe 5 mit
+  demselben Vergleich von Hash, Ziel und Zweig (Abschnitt 9.1), und sie gilt einmal. Alle weiteren Stufen prüfen danach wie immer.
+  Grund: So landet Arbeit eines Agenten nie unbemerkt am Ziel. Die Person übernimmt sie in einen eigenen Zweig (`merge`,
+  `cherry-pick`) und pusht diesen; dafür braucht sie keine Freigabe, und der Hook prüft jeden Commit (Fall `h-agentenref`).
+  - **Namen.** Es zählt der lokale Ref, den git dem Hook nennt, mit oder ohne `refs/` am Anfang und in der Faltung der Zweigsperre
+    (Abschnitt 9.1, D4; alt: ohne ASCII-Groß- und Kleinschreibung). Grund (gemessen, macOS): Auf einem Dateisystem, das Groß- und Kleinschreibung nicht trennt, findet git denselben Ref
+    unter `refs/Agenten/`. Auch ein Ausdruck, der so beginnt (`refs/agenten/x/arbeit^0`), zählt.
+  - **Folge (hergeleitet).** `git push --mirror` schickt auch `refs/agenten/` und wird abgelehnt.
+  - **Andere Wege zur selben Arbeit (Entscheid des Vertragsinhabers, 15.12.2026).** Nennt die Person `HEAD`, einen Hash oder einen
+    Ausdruck, steht dieser Text statt eines Refs in der Zeile (hergeleitet; Fall `h-agentenref`). Der Hook fragt darum git nach dem Ref
+    hinter dem Text (`rev-parse --symbolic-full-name`), auch durch symbolische Refs; liegt er unter `refs/agenten/`, gilt die Regel.
+    Ein Name unter `refs/heads/` oder `refs/tags/` ist erlaubt, also auch `HEAD` auf einem eigenen Zweig der Person mit demselben
+    Commit, ebenso jeder andere volle Ref-Name. Bleibt kein Name (abgehängter `HEAD`, Hash, Ausdruck wie `main^0`), vergleicht der Hook
+    den gepushten Hash mit den Spitzen unter `refs/agenten/`, bei einem annotierten Tag auch mit dessen Commit; ein Treffer braucht die
+    Freigabe. Antwortet git nicht, gilt der Push als Arbeit eines Agenten (fail closed). Gemessen (macOS, git 2.54.0): Ein abgehängter
+    `HEAD` ergibt `HEAD`, ein voller oder gekürzter Hash eine leere Zeile. alt: Nur der Text in der Zeile zählte. Grenze: OPEN 44.
+- **Übergang, bis der Agent im eigenen Repo arbeitet: Hookpfad und Bindung des Git-Ordners (Entscheid des Orchestrators, 14.12.2026;
+  Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“).** Auch im verknüpften Worktree bekommt die Sitzung den
+  Hookpfad seit dem 15.12.2026 aus der Umgebung (`GIT_CONFIG_COUNT=3`, Absatz „Eigenes Repo des Agenten“). „Lauf starten“ schreibt
+  `<git>/worktrees/<name>/config.worktree` des Agenten mit festen Bytes: eine neue Datei, dann Umbenennen, dann Rücklesen; nie
+  `git config --worktree`. Die Bytes tragen nur die Zeilen von `gc` und `repack`, kein `core.hooksPath` (Vertrag `start`; am Code
+  gelesen). Zeile (c) in Abschnitt 13.4 gilt darum ohne Ausnahme. alt: Die Bytes setzten auch `core.hooksPath` auf den Hookordner; die
+  Startprüfung lehnte das seit dem 15.12.2026 ab, und ein Start mit dem Schlüssel `ausfuhrtor` endete mit 69 (hergeleitet).
+  Der Einschluss bindet nur lesend: `<git>/config`,
+  `<git>/worktrees/<name>/config.worktree`, `commondir` und `gitdir` des Verwaltungsordners, die Datei `.git` des Arbeitsordners
+  und den Ordner `<git>/worktrees`. Dazu kommen die Wege zum Menschen außerhalb des Einschlusses (Befund E11): `<git>/config.worktree`
+  des Hauptworktrees und `<git>/hooks`. Fehlt `<git>/hooks`, legt „Lauf starten“ ihn als leeren Ordner an; fehlt
+  `<git>/config.worktree`, ist der Ordner nicht nackt, und der Start endet mit 69 `lauf.git_nicht_nackt` (Vertrag `start`, Punkte 1
+  und 5). Der Agent ändert diese Dateien darum weder mit git noch per Shell; die Variablen kann er in einer eigenen Shell ändern
+  (Grenze unten). alt: Er ändert den Hookpfad weder mit git noch per Shell. Rang 2 des Gate (Abschnitt 13.2) ist die zweite Schicht.
+  Ein Hook in `.git/hooks` läuft nie (Fall `h-eigener-hook`). Die Bindungen prüfen die Fälle h-git-ordner-gebunden und
+  h-git-nackt des Vertrags `start` (`crates/einschluss/tests/git_ordner.rs`); dieser Vertrag nennt sie nur.
+  **Grenze:** Die einzige Grenze ist der Server (A160); `pre-commit` und `pre-push` sind am Rechner des Agenten Hilfen, keine
+  Grenze. Ohne Hook erreichen das Ziel: ein anderer gemeinsamer Ordner über `GIT_COMMON_DIR`, `git send-pack`, ein Commit über
+  `commit-tree` und `update-ref`, ein Klon, der pusht, `GIT_CONFIG_COUNT`, `-c core.hooksPath` und `--no-verify` (gemessen mit echtem
+  bwrap und git; Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 9). Das Gate lehnt die meisten davon als
+  Befehl ab; als Skriptdatei bleiben sie offen (Abschnitt 13.5). alt: „Der Starter setzt `core.hooksPath` des Worktrees auf den Hookordner (`git config --worktree`). Die Datei `config.worktree` liegt im gemeinsamen Git-Ordner außerhalb des Arbeitsordners; das Gate lehnt Schreiben dorthin ab (Vertrag `gate`, Stufe 8), und `git config core.hooksPath` lehnt Rang 2 ab, ebenso `git config --remove-section` und `--rename-section` auf `core`, `include` und `includeIf.<…>`, jedes Nennen von `extensions.worktreeConfig`, `git config --edit` und `-e` und `git config -f` auf `config` oder `config.worktree` (Entscheid des Vertragsinhabers, 14.12.2026). Ein Hook in `.git/hooks` läuft dann nie (Fall `h-eigener-hook`). Offen bleiben die Restwege von Abschnitt 13.2 (Konfigurationsdateien ohne git schreiben, ein Klon oder ein neues Repo im Arbeitsbaum, `worktrees/<name>` und `commondir`; OPEN 4); die dauerhafte Abhilfe ist eine Bindung der Konfiguration ohne Schreibrecht im Einschluss (Antrag an den Inhaber des Vertrags `einschluss`, offen). alt: Rang 2 lehnte nur `git config core.hooksPath` ab.“
 - `hook pre-push` liest die Zeilen `<lokaler ref> <lokaler hash> <remote ref> <remote hash>` von stdin. Je Zeile baut er eine Eingabe
   nach Abschnitt 6.2: Zweig aus dem Remote-Ref ohne `refs/heads/`, jeder andere Ref mit vollem Namen (Z1); die neuen Commits bis
   `<lokaler hash>` (Absatz „Menge der neuen Commits“); Änderungen als Unterschied der Bäume mit vollem Inhalt, dazu jede Fassung
@@ -827,18 +961,33 @@ Ränge.
 - Optionen und Pflichtendatei liest der Hook aus der Sitzung neben der Regeldatei des Gate; Projekt und Kunde aus dem Start der
   Sitzung (Annahme T2). Lehnt eine Zeile ab oder scheitert etwas, endet der Hook mit rc ungleich 0; git bricht dann den ganzen Push ab.
 - **Bau-Vermerk: Datei `hook.json` im Hookordner (Entscheid des Orchestrators, 08.12.2026).** Der Hook findet die Dateien der
-  Sitzung über `hook.json` neben `pre-push`: `{"fassung": 1, "konto": "<uid>", "optionen": "<pfad>", "pflichten": "<pfad>"}`, dazu
+  Sitzung über `hook.json` neben `pre-push`: `{"fassung": 1, "konto": "<uid>", "optionen": "<pfad>", "pflichten": "<pfad>"}` (unter Windows ist `konto` die SID der Person in
+  Textform, Abschnitt 13.4), dazu
   wahlweise `"sitzung"`, `"freigabe"`, `"verbraucht"` und `"entwurf"` (je ein Pfad oder `null`; `entwurf` seit dem 10.12.2026, die
-  Zustandsdatei des Entwurfs der Sitzung nach Abschnitt 10.3). Die Sitzungsdatei hat die Form
+  Zustandsdatei des Entwurfs der Sitzung nach Abschnitt 10.3) und seit dem 15.12.2026 `"git"` (Absatz „Welches git der Hook ruft“).
+  Die Sitzungsdatei hat die Form
   `{"projekt": "<projekt>", "kunde": "<kunde>" | null}`. Grund: Eine Umgebungsvariable oder ein Aufrufargument wäre eine
-  Sicherheitsentscheidung aus der Umgebung (Grundsatz 8); Rang 2 des Gate sperrt nur `core.hooksPath` und `include`, nicht andere
+  Sicherheitsentscheidung aus der Umgebung (Grundsatz 8; die eine Ausnahme ist `core.hooksPath` selbst, Ausnahme (a) im Absatz „Feste
+  Umgebung jedes git-Aufrufs“); Rang 2 des Gate sperrt nur `core.hooksPath` und `include`, nicht andere
   Schlüssel der git-Konfiguration, und git reicht der Hook-Datei keine eigenen Argumente durch. Regeln, bei jedem Lauf des Hooks
   geprüft (fail closed):
-  - `hook.json` und Hookordner haben dieselben Rechte wie in der Startprüfung (Abschnitt 13.4): Besitzer nicht das Konto aus
-    `hook.json`, kein Schreibrecht für Gruppe und andere, Links aufgelöst. Ist das rot, endet der Hook mit `et.hookordner_schreibbar`;
+  - `hook.json` und Hookordner haben dieselben Rechte wie in der Startprüfung (Abschnitt 13.4): Besitzer kein eigenes Konto
+    (Abschnitt 13.4, „Eigenes Konto“; alt: nicht das Konto aus `hook.json`), kein Schreibrecht für Gruppe und andere, Links aufgelöst. Ist das rot, endet der Hook mit `et.hookordner_schreibbar`;
     fehlt `hook.json` oder ist sie keine Datei, mit `et.hook_fehlt` (Fall `h-eigener-hook`, Schritt `hook-json-schreibbar`).
   - Jeder Pfad ist absolut; ein relativer Pfad ist `et.hook_fehlt`. Ein Pfad unter dem Arbeitsbaum des Repos (nach Auflösen von
-    Links) ist `et.hookordner_schreibbar`.
+    Links) ist `et.hookordner_schreibbar`; das gilt auch für `git`.
+  - **Schlüssel `git` (Entscheid des Vertragsinhabers, 15.12.2026).** Nennt `hook.json` einen Pfad `git`, startet jeder git-Aufruf
+    nach dem Lesen von `hook.json` dieses Programm. Der Hook vertraut ihm nur nach den Regeln des Hookordners: Links aufgelöst, eine
+    Datei, weder sie noch ihr Ordner für das Konto aus `hook.json` schreibbar oder in seinem Besitz, kein Ordner darüber für das
+    Konto schreibbar (dort schützt das Sticky-Bit wie beim Hookordner). Fehlt die Datei oder ist sie keine Datei, endet der Aufruf
+    mit `et.hook_fehlt`, sonst bei einer roten Prüfung mit `et.hookordner_schreibbar`; einen Rückfall auf die Systempfade gibt es
+    nicht. Dieselbe Prüfung macht die Startprüfung (Abschnitt 13.4), der Hook `pre-commit` und der Befehl `push` (Abschnitt 13.6).
+    Jeder Eintrag zählt nach der Regel des Hookordners (Funktion `eintrag_schreibbar`): mit den eigenen Konten, der Ausnahme für `/`
+    und jedem Ordner, der ein Glied der Linkkette hält (alt: nur das Konto aus `hook.json`, ohne Ausnahme und ohne die Glieder).
+    Grund: der Prüfbau (der Läufer der Fälle leitet so jede https-Abfrage auf seinen Ersatz) und eine Installation mit git außerhalb
+    der Systemordner. Der Vertrag `start` muss den Schlüssel nicht schreiben. Fall `e-einrichtung`, Schritte `git-schreibbar` und
+    `git-fehlt`; Unit-Test `git_aus_der_hookdatei`. Die Aufrufe vor dem Lesen von `hook.json` (Arbeitsbaum und `core.hooksPath`)
+    nehmen immer das vertraute git der Systempfade.
   - `optionen` und `pflichten` müssen als Datei vorhanden sein: sonst `et.vorgabe_ungueltig` oder `et.pflichten_ungueltig`, die
     Pflichtendatei auch für ein Repo ohne Eintrag (Fall `h-eigener-hook`, Schritt `pflichten-fehlt`). `sitzung`, `freigabe` und
     `verbraucht` dürfen fehlen; fehlt die Sitzungsdatei, gilt der Absatz „Projekt ohne Sitzung“. Liegt eine Freigabe vor und nennt
@@ -869,13 +1018,14 @@ Ränge.
   Ohne Treffer ist `projekt` `null`. Dann lehnt der Hook mit `et.projekt_unbekannt` ab, sobald `push_tor.zielrepos` nicht leer ist,
   auch für einen Remote, der kein Zielrepo ist (fail closed; Schritt `ohne-zuordnung-kein-zielrepo`, OPEN 22). Ist die Liste leer,
   prüft der Hook ohne Projekt weiter: A152 gilt dann nicht, die Zweigsperre schon. alt: OPEN 3 ohne Entscheid.
-- Der Hook fängt auch den Push eines Menschen im selben Worktree (Fall `h-push-ausserhalb`), weil `core.hooksPath` für jeden Aufruf
-  von git im Worktree gilt.
+- Der Hook fängt auch den Push eines Menschen im selben Worktree (Fall `h-push-ausserhalb`), weil `core.hooksPath` in
+  `<git>/config` für jeden Aufruf von git in jedem Worktree des Repos gilt. alt: weil `core.hooksPath` für jeden Aufruf von git im
+  Worktree gilt.
 - **Hook `pre-commit` (Entscheid des Vertragsinhabers, 14.12.2026; schließt OPEN 7).** A77 gilt nach der Anforderung „vor Commit und
   Export“. Vor dem Commit prüft der Hook `pre-commit` desselben Hookordners; das Gate prüft beim Schreiben nicht (die Prüfung mit
   `create` bleibt außerhalb dieses Entscheids). `hook pre-commit` hat kein weiteres Argument und liest stdin nicht. Er läuft so:
   1. `hook.json` und Hookordner wie beim Hook `pre-push`: dieselbe Rechteprüfung, dieselben Regeln für die Pfade und dieselbe feste
-     Umgebung jedes git-Aufrufs. Fehlt `pre-commit` im Hookordner, gilt `et.hook_fehlt` auch für `pre-push`, weil beide dieselbe Prüfung
+     Umgebung jedes git-Aufrufs, auf beiden Plattformen. Fehlt `pre-commit` im Hookordner, gilt `et.hook_fehlt` auch für `pre-push`, weil beide dieselbe Prüfung
      des Ordners haben (Abschnitt 13.4).
   2. Der Kunde kommt aus der Sitzungsdatei; ohne Sitzung ist er unbekannt (wie im Hook `pre-push`, OPEN 29). Eine Sitzungsdatei, die
      sich nicht lesen lässt, ist `et.eingabe`.
@@ -892,10 +1042,15 @@ Ränge.
   Der Hook prüft nur A77. Sperrliste, Geheimnisse, Fragen, Entwurfsmarkierung, Identität und Trailer prüft weiter nur der Hook
   `pre-push`. Grund: Ein Fund der anderen Stufen hängt am Ziel des Pushs; A77 hängt nur am Kunden der Sitzung.
   **Grenzen (hergeleitet).** git ruft `pre-commit` nicht bei einem Merge ohne Konflikt (dort `pre-merge-commit`), nicht bei
-  `cherry-pick`, `revert` und `rebase` und nicht bei `commit-tree`. Diese Commits prüft A77 erst der Hook `pre-push` (OPEN 36).
+  `cherry-pick`, `revert` und `rebase` und nicht bei `commit-tree`. Diese Commits prüft A77 erst der Hook `pre-push` (OPEN 36);
+  `git commit-tree` lehnt seit dem 14.12.2026 schon Rang 5 der Stufe 9a ab (Abschnitt 13.2). Die Fälle decken auch `--amend`, eine
+  Löschung, ein Umbenennen (die neue Datei zählt als neu) und einen verknüpften Worktree ab (`a77-vor-dem-commit`). alt: ohne diese
+  Fälle.
   Bau: `rust/crates/exporttor/src/vorcommit.rs`, Unit-Tests `gestagte_dateien_mit_inhalt`, `basis_vor_und_nach_dem_ersten_commit`
-  und `a77_vor_dem_commit`.
-- **Push eines Menschen aus dem Worktree eines Agenten (Entscheid des Orchestrators, 10.12.2026).** Das Produkt pusht nie mit der
+  und `a77_vor_dem_commit`. **Seit Weg G (15.12.2026)** ist dieser Hook im Repo des Agenten ein früher Hinweis, keine Grenze: Die
+  Kennzeichnung prüft verbindlich der Hook `pre-push` beim Push der Person (alt: ohne diesen Satz).
+- **Push eines Menschen aus dem Worktree eines Agenten (Entscheid des Orchestrators, 10.12.2026).** Seit Weg G (15.12.2026) gilt dieser
+  Absatz nur noch im Übergang, für Worktrees mit dem gemeinsamen Git-Ordner der Person (Abschnitt 13.6; alt: für jeden Worktree). Das Produkt pusht nie mit der
   Repo-Konfiguration des Agenten. Ein Mensch pusht aus dem Worktree eines Agenten über einen Befehl des Produkts, der git mit
   derselben festen Umgebung startet wie der Hook (Absatz „Feste Umgebung jedes git-Aufrufs“). Die Ziel-URL nennt das Produkt, nie
   das Repo. Weil sich `url.<…>.insteadOf` und `url.<…>.pushInsteadOf` mit `-c` nicht entfernen lassen (Mehrfachschlüssel), darf der
@@ -920,16 +1075,31 @@ Ränge.
   `core.sshCommand` oder `GIT_SSH` gesetzt (in dieser Reihenfolge), muss der Befehl genau dieses Programm nennen; Argumente sind
   erlaubt, außer `-F`, `-J`, `-o ProxyCommand` und `-o ProxyJump` in jeder Schreibweise, und ein Zeichen der Shell im Befehl. Sonst
   muss das erste `ssh` in `PATH` dieses Programm sein. Erreicht eine Variable `GIT_CONFIG*` außer `GIT_CONFIG_NOSYSTEM` den Hook, kann git ein anderes
-  `core.sshCommand` gelesen haben. Trifft eine Regel nicht zu, oder nennt die Ausgabe von `-G` nicht genau einen Host, ist das Ziel
+  `core.sshCommand` gelesen haben. **Eine Ausnahme (Lockerung des decision 2026-12-15):** Die Variablen des Starters halten die
+  Abbildung nicht auf, wenn es genau diese sieben sind: `GIT_CONFIG_COUNT=3`, `GIT_CONFIG_KEY_0=core.hooksPath` mit einem Wert, der nach
+  Auflösen von Links der Ordner des laufenden Hooks ist, `GIT_CONFIG_KEY_1=gc.auto` mit `0` und `GIT_CONFIG_KEY_2=maintenance.auto`
+  mit `false`. Zahl, Schlüssel und Werte gelten Zeichen für Zeichen, auch in Groß- und Kleinschreibung. Jede andere Zahl, Reihenfolge,
+  jeder andere Schlüssel oder Wert und jede weitere Variable `GIT_CONFIG*`, auch `GIT_CONFIG_PARAMETERS`, gilt wie bisher als nicht
+  abbildbar. Grund: Der Starter setzt diese Variablen in jeder Sitzung, und keiner der drei Schlüssel berührt ssh; ohne die Ausnahme
+  bräuchte jeder Push des Agenten an ein ssh-Ziel eine Freigabe (Zusage Z77, Fall `h-ssh-sitzung`; alt: ohne Ausnahme). Ist eine Variable `GIT_*` kein UTF-8, ist das Ziel ebenfalls nicht
+  abbildbar (alt: der Hook überging eine solche Variable). **Der Wert von `core.sshCommand` (Entscheid des Vertragsinhabers,
+  15.12.2026; Zusage Z82)** hat drei Ausgänge: nicht gesetzt, gesetzt, nicht lesbar. Nicht lesbar heißt: git scheitert, oder die Ausgabe
+  ist kein UTF-8; das Ziel ist dann nicht abbildbar. Der Hook liest mit `-z` und trennt nur an NUL; ein Zeilenumbruch oder Tabulator
+  gehört zum Wert, und mit einem Zeilenumbruch ist der Befehl nicht vertraut. `GIT_CONFIG_NOSYSTEM` heißt nur mit `1` oder `true`
+  „ohne Systemkonfiguration“; jeder andere Wert macht das Ziel nicht abbildbar, weil git die Systemkonfiguration dann lesen kann. Steht
+  `GIT_SSH_COMMAND` oder `GIT_SSH` in anderer Groß- und Kleinschreibung in der Umgebung, ist das Ziel auf jeder Plattform nicht
+  abbildbar: Windows unterscheidet die Schreibweisen nicht, und anderswo liest git eine solche Variable nicht. alt: Ein nicht lesbarer
+  Wert galt als nicht gesetzt; der Hook trennte an Zeilen und nahm so den Rest eines Werts als eigenen Wert; jeder Wert von
+  `GIT_CONFIG_NOSYSTEM` hieß „ohne“; eine andere Schreibweise überging er. Trifft eine Regel nicht zu, oder nennt die Ausgabe von `-G` nicht genau einen Host, ist das Ziel
   nicht abbildbar und gilt als eingetragen (Abschnitt 7, Punkt 5; fail closed). Fälle: `h-alias-ssh-config`, `h-ssh-github-443`,
-  `h-ssh-im-path-fremd`, `h-sshcommand-fremd`, `h-proxycommand`. Grund: Ein Alias in der ssh-Konfiguration führt einen fremden Namen
+  `h-ssh-im-path-fremd`, `h-sshcommand-fremd`, `h-proxycommand`, `h-ssh-sitzung`. Grund: Ein Alias in der ssh-Konfiguration führt einen fremden Namen
   auf ein Zielrepo; ein ssh, das der Agent wählt, könnte jeden Host nennen. Gemessen: `ssh -G` liest die Nutzerkonfiguration aus dem
   Heimordner der Passwortdatenbank, nicht aus `HOME`. Die Fälle setzen den Alias darum mit `-o HostName` in `core.sshCommand`.
   Die Abbildung über `ssh -G` gilt nur, wo `ssh -G` seine Konfiguration lesen kann; sonst prüft der Hook den Inhalt
   (Entscheid des Vertragsinhabers, 08.12.2026). Gemessen: Im Einschluss der Mutanten (Nutzer-Namensraum) gehören die Dateien
   unter `/etc/ssh` scheinbar `nobody`, und `ssh -G` endet mit rc 255. Der Läufer stellt das mit einem eigenen Aufruf fest; dann
-  gilt für die drei Schritte, die die Abbildung zeigen, die Erwartung `ohne_ssh_g` (Inhaltsprüfung), und er schreibt
-  „ssh -G hier nicht messbar, 3 Schritte nur fail closed“.
+  gilt für die vier Schritte, die die Abbildung zeigen (alt: drei), die Erwartung `ohne_ssh_g` (Inhaltsprüfung), und er schreibt
+  „ssh -G hier nicht messbar, 4 Schritte nur fail closed“.
 - **Stufe 8 des Hooks: nicht eingetragene Ziele (Entscheid des Orchestrators, 08.12.2026).** Nach dem Kern lehnt der Hook jedes
   Ergebnis `nicht_eingetragen` mit `et.ziel_nicht_eingetragen` ab (Grund `Ziel nicht eingetragen`, rc 1). Ist
   `push_tor.zielrepos` leer, ist kein Ziel eingetragen, und der Hook lehnt jeden Push ab. Die einzige Ausnahme ist der Schlüssel
@@ -947,12 +1117,28 @@ Ränge.
   schreibt der Agent; nur das echte Ziel sagt, wohin der Inhalt geht.
 
 - **Feste Umgebung jedes git-Aufrufs (Entscheid des Orchestrators, 10.12.2026).** Jeder git-Aufruf des Crates `exporttor` (Hook
-  und Startprüfung) entsteht in einer einzigen Funktion. Sie entfernt aus der Umgebung jede Variable `GIT_CONFIG*`, `GIT_SSH`,
-  `GIT_SSH_COMMAND` und `GIT_PROXY_COMMAND` und setzt `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`,
+  und Startprüfung) entsteht in einer einzigen Funktion. Sie leert die Umgebung und übernimmt nur `HOME` und `SSH_AUTH_SOCK`
+  (Namen ohne Groß- und Kleinschreibung, wie Windows sie liest; seit dem 15.12.2026 ohne `PATH`, das fest gesetzt wird, siehe
+  „Welches git der Hook ruft“; alt: auch `PATH`), im Repo des Hooks dazu die Variablen, die git dem Hook für das Repo
+  setzt (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`;
+  `pre-commit` braucht `GIT_INDEX_FILE`), und für das Lesen wie der Push (Ausnahme b) `XDG_CONFIG_HOME`, damit derselbe Ort der
+  Nutzerkonfiguration gilt (Entscheid des Vertragsinhabers, 14.12.2026). Fehlt einer Antwort deshalb etwas, etwa hinter einem Proxy
+  oder mit einer eigenen CA, scheitert die Abfrage, und alle Commits zählen als neu (fail closed). Fall `h-umgebung-erlaubnisliste`
+  (`GIT_SSL_NO_VERIFY=1` und `https_proxy` des Agenten erreichen keinen Aufruf des Hooks). Die Aufrufe im Wegwerf-Repo des Befehls
+  `push` (Abschnitt 13.6) behalten die Umgebung des Menschen ohne die Liste von „alt“. alt: Sie entfernte aus der Umgebung jede
+  Variable `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND` und `GIT_PROXY_COMMAND`. Danach setzt sie `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`,
   `GIT_ALLOW_PROTOCOL=https:ssh` (die Formen mit Normalform, Abschnitt 7; eine Liste des Aufrufers verengt sie, erweitert sie nie),
-  `GIT_PROXY_COMMAND` leer, `GIT_TERMINAL_PROMPT=0` und `GIT_OPTIONAL_LOCKS=0`. Vor den Unterbefehl setzt sie
-  `--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never -c core.sshCommand=ssh
-  -c core.gitProxy=`. Grund: Der Agent schreibt jeden Schlüssel der Repo-Konfiguration außer `core.hooksPath` und `include*`;
+  `GIT_PROXY_COMMAND` leer, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` und `PATH` fest (seit dem 15.12.2026). Vor den Unterbefehl setzt sie
+  das feste Netz (Unterpunkt „Festes Netz jedes git-Aufrufs“, seit dem 16.12.2026; es enthält `--no-replace-objects`,
+  `-c protocol.ext.allow=never`, `-c core.sshCommand=ssh` und `-c core.gitProxy=`). alt: `--no-replace-objects -c core.hooksPath=/dev/null
+  -c core.fsmonitor=false -c protocol.ext.allow=never -c core.sshCommand=ssh -c core.gitProxy=`. Seit dem 15.12.2026 setzt sie bei jedem Aufruf in einem Repo danach auch `-c credential.helper=` (ein leerer Wert
+  leert die Liste), `-c core.askPass=` und `-c log.showSignature=false` sowie die Variable `GIT_NO_LAZY_FETCH=1`; ausgenommen sind nur
+  `fetch` und `push` des Befehls `push` in seinem Wegwerf-Repo, denn dort gilt die Anmeldung des Menschen (Abschnitt 13.6; Entscheid des
+  Vertragsinhabers, 15.12.2026; Zusage Z81, Mutant M142). Grund: Fehlt ein Objekt und nennt die Konfiguration einen Remote mit
+  `promisor`, holt git es auch bei `cat-file` nach und startet dabei dessen Weg und die Programme der Anmeldung. Gemessen (macOS, git
+  2.54.0, je mit einer Marke als Programm): `-c credential.helper=` allein schließt `credential.helper`, aber nicht `core.askPass`; mit
+  beiden Werten startet keines; `cat-file -t` auf ein fehlendes Objekt startet ohne die Variable den Remote, mit ihr nicht. Dass
+  `log.showSignature=false` `gpg.program` schließt, ist hergeleitet. alt: Diese vier Werte fehlten. Grund der ersten Werte: Der Agent schreibt jeden Schlüssel der Repo-Konfiguration außer `core.hooksPath` und `include*`;
   ohne feste Umgebung startete `diff-tree` `core.fsmonitor` und `ls-remote` `core.sshCommand`, `core.gitProxy` und `ext::`, außerhalb
   des Einschlusses mit den Rechten eines Menschen (Fall `h-git-haertung`, je Weg ein Schritt mit Gegenprobe). Gemessen (macOS,
   git 2.54.0, je Maßnahme einzeln): `-c core.fsmonitor=false` schließt fsmonitor; `GIT_CONFIG_GLOBAL=/dev/null` und
@@ -961,11 +1147,238 @@ Ränge.
   auf `ext::`, `-c protocol.allow=never` allein nicht; `-c core.gitProxy=` allein schließt `core.gitProxy` des Repos **nicht**
   (git nimmt den ersten passenden Wert, die Befehlszeile kommt zuletzt), `GIT_PROXY_COMMAND` leer und `GIT_ALLOW_PROTOCOL` schon. Kein
   Unterbefehl des Hooks startet einen Hook aus `.git/hooks`; `-c core.hooksPath=/dev/null` sichert spätere Unterbefehle.
-  Ausnahmen in der Funktion: (a) `core.hooksPath` liest der Hook mit `--show-scope` und nimmt den letzten Wert, der nicht von der
-  Befehlszeile kommt; er liest damit nur Repo und Worktree, wo der Starter den Wert setzt (Annahme T1). (b) `core.sshCommand` für die
+  - **Kein Hookordner unter Windows (Entscheid des Orchestrators, 16.12.2026; Befund K4-S9 eines Reviews).** Unter Unix bleibt
+    `-c core.hooksPath=/dev/null`: `/dev/null` ist ein Gerät und kein Ordner, darunter liegt kein Hook. Unter Windows setzt die
+    Funktion an dieselbe Stelle `-c core.hooksPath=<git>\keine-hooks`. `<git>` ist das Programm, das der Aufruf startet (das
+    vertraute git oder der Schlüssel `git` von `hook.json`, aufgelöst, ohne den Vorsatz `\\?\`). Grund (hergeleitet, nicht
+    gemessen): Git für Windows kann `/dev/null` als Ordner unter der Wurzel des Laufwerks lesen, etwa `C:\dev\null`. Dort darf jedes
+    angemeldete Konto Ordner anlegen; ein fremdes Konto legte `C:\dev\null\reference-transaction` an, und git startete es unter dem
+    Konto der Person. Unter einer Datei kann kein Ordner entstehen; das Programm git schreibt nach Abschnitt 13.3 („Welches git der
+    Hook ruft“) weder das Konto noch ein anderes Konto ohne Verwaltungsrecht. Vor jedem Aufruf prüft die Funktion: `<git>` ist eine
+    Datei und kein Link, und unter `<git>` steht nichts. Ist das nicht so, startet git nicht (fail closed). Jeder Befehl (Hook
+    `pre-push`, Hook `pre-commit`, Startprüfung, `push`, `einrichtung-umstellen`) prüft das gleich nach dem vertrauten git und
+    noch einmal nach dem Schlüssel `git` von `hook.json` und endet bei Rot mit `et.hookleer` (rc 1). Unit-Tests
+    `ohne_hooks_je_plattform`, `ohne_hooks_unter_windows_lehnt_ab` und `jeder_aufruf_unter_windows_ohne_hookordner`
+    (`crates/exporttor/src/hook.rs`). Die Wirkung unter Git für Windows ist in der Windows-VM zu messen (Fall `win-g-hookpfad`):
+    `git -c core.hooksPath=<git.exe>\keine-hooks rev-parse --git-path hooks/x` und ein Aufruf mit Ref-Änderung im Wegwerf-Repo, der
+    keinen Hook startet. Bis dahin ist die Regel gebaut und am Mac über die Naht `ohne_hooks(programm, windows)` geprüft, unter
+    Windows ungelaufen.
+    Bestandsaufnahme (am Code gelesen, 16.12.2026): Heute kann unter Windows kein Aufruf mit `/dev/null` einen Hook auslösen. Nur
+    `fetch` und `push` im Wegwerf-Repo des Befehls `push` ändern Refs (`crates/exporttor/src/mensch.rs:78-89`, `:331-345`); der
+    Befehl endet unter Windows vorher mit `et.mensch_fehlt`, denn `mensch_konto` gibt dort immer `false`
+    (`crates/exporttor/src/mensch.rs:45-47`, `:133-143`). Alle übrigen Aufrufe lesen nur (`rev-parse`, `config`, `cat-file`, `log`,
+    `rev-list`, `diff-index`, `ls-remote`, `hash-object` ohne `-w`) und laufen mit `GIT_OPTIONAL_LOCKS=0`. Darum fährt diese Regel
+    nicht vor dem großen Zug des 16.12.2026.
+    alt: Unter beiden Systemen `-c core.hooksPath=/dev/null`.
+  - **Festes Netz jedes git-Aufrufs (Entscheid des Orchestrators, 16.12.2026; Fassungsregel am selben Tag geändert).**
+    Jeder git-Aufruf der Funktion trägt dasselbe Netz wie die Aufrufe von `lauf` (Vertrag `start`). Das Crate hängt nicht an
+    `lauf`; es hat eigene Listen mit denselben Werten in derselben Reihenfolge. Vor den Argumenten des Aufrufers stehen:
+    1. `--no-pager`, `--no-replace-objects` und `--no-optional-locks`;
+    2. je nach `-c`: `core.hooksPath=/dev/null` (unter Windows `<git>\keine-hooks`, Unterpunkt oben), `core.fsmonitor=false`,
+       `log.showSignature=false`, `diff.external=` (leer), `commit.gpgSign=false`, `core.editor=false`, `sequence.editor=false`,
+       `gc.auto=0`, `maintenance.auto=false`, `protocol.ext.allow=never`, `core.sshCommand=ssh` und `core.gitProxy=`;
+    3. bei jedem Aufruf in einem Repo `-c credential.helper=` und `-c core.askPass=` (nicht bei `fetch` und `push` des Befehls
+       `push` im Wegwerf-Repo, wo die Anmeldung des Menschen gilt; nur dort weicht das Netz von dem von `lauf` ab);
+    4. ab git 2.55 `-c hook.<event>.enabled=false` für jedes der 28 Ereignisse von `githooks`: `applypatch-msg`,
+       `pre-applypatch`, `post-applypatch`, `pre-commit`, `pre-merge-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`,
+       `pre-rebase`, `post-checkout`, `post-merge`, `pre-push`, `pre-receive`, `update`, `proc-receive`, `post-receive`,
+       `post-update`, `reference-transaction`, `push-to-checkout`, `pre-auto-gc`, `post-rewrite`, `sendemail-validate`,
+       `fsmonitor-watchman`, `p4-changelist`, `p4-prepare-changelist`, `p4-post-changelist`, `p4-pre-submit` und
+       `post-index-change`.
+
+    Danach folgt nur noch beim Push im Wegwerf-Repo `-c core.hooksPath=<hookordner>` (Abschnitt 13.6). Das Netz gilt für jeden
+    Aufruf: im Repo des Hooks, im Repo des Agenten oder der Person, außerhalb jedes Repos und im Wegwerf-Repo, dort auch für `fetch`
+    und `push`. Der Hook des Tors beim Push im Wegwerf-Repo läuft trotzdem: Ein Hook im Ordner von `core.hooksPath` läuft auch mit
+    `hook.<event>.enabled=false` (gemessen mit 2.55.0 und 2.56.0 für `pre-push` und `reference-transaction`). Die Listen für den
+    Test gegen den Code (Unit-Test `netz_wie_im_vertrag`, `crates/exporttor/src/hook.rs`) stehen je in einer Zeile, die Werte durch
+    Leerzeichen getrennt; `netz-werte` nennt die Werte von Punkt 2 und 3 in dieser Reihenfolge:
+
+    ```text
+    netz-optionen --no-pager --no-replace-objects --no-optional-locks
+    netz-werte core.hooksPath=/dev/null core.fsmonitor=false log.showSignature=false diff.external= commit.gpgSign=false core.editor=false sequence.editor=false gc.auto=0 maintenance.auto=false protocol.ext.allow=never core.sshCommand=ssh core.gitProxy= credential.helper= core.askPass=
+    netz-ereignisse applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit prepare-commit-msg commit-msg post-commit pre-rebase post-checkout post-merge pre-push pre-receive update proc-receive post-receive post-update reference-transaction push-to-checkout pre-auto-gc post-rewrite sendemail-validate fsmonitor-watchman p4-changelist p4-prepare-changelist p4-post-changelist p4-pre-submit post-index-change
+    ```
+
+    Grund (gemessen am 16.12.2026 mit git 2.54.0 von Apple, 2.55.0 auf dem Linux-Prüfrechner und 2.56.0 von Homebrew): Ab git
+    2.54 gibt es Hooks aus der Konfiguration (`hook.<name>.command` mit `hook.<name>.event`, `RelNotes/2.54.0.adoc:67`). Der Agent
+    schreibt sie in die Konfiguration seines Repos. `core.hooksPath` sperrt sie in keiner der drei Fassungen; sie liefen für
+    `reference-transaction`, `pre-commit`, `post-commit`, `post-checkout`, `pre-push`, `post-merge`, `post-rewrite` und
+    `pre-auto-gc`. `-c hook.<event>.enabled=false` sperrt ab 2.55.0 jeden Hook des Ereignisses, auch unter einem neuen Namen und
+    gegen `hook.<event>.enabled=true` im Repo; 2.54.0 kennt den Schalter nicht. `-c core.fsmonitor=false` sperrt den fsmonitor des
+    Repos. `log.showSignature=false` sperrt `gpg.program` bei `log` und `show` eines Commits mit `gpgsig`; `diff.external=` sperrt
+    das externe Diff bei `git diff`. `gc.auto=0` und `maintenance.auto=false` sperren `pre-auto-gc` über `gc --auto` und über die
+    Wartung nach `commit`. `--no-optional-locks` verhindert `post-index-change` bei `status`. `core.editor`, `sequence.editor`,
+    `commit.gpgSign` und `--no-pager` sind nicht gemessen; nach der Doku von git schließen sie das Programm des Editors, das
+    Signieren und den Pager. Ergebnis und Rohdaten: Bericht über Hooks aus der Konfiguration vom 16.12.2026.
+
+    **Fassungsregel.** Jeder Befehl liest die Fassung des Programms git einmal je Programm und Prozess mit `git --version` und
+    merkt sie sich. Der Aufruf hat eine leere Umgebung außer dem festen `PATH` und liest weder System- noch Nutzerkonfiguration.
+    Erlaubt sind 2.45 bis 2.53 und ab 2.55. Unter 2.45 bis 2.53 trägt das Netz keinen Schalter `hook.<event>.enabled`: Diese
+    Fassungen haben keine Hooks aus der Konfiguration, und der Schlüssel ist dort unbekannt. Gemessen ist, dass Ubuntu 26.04 git
+    `2.53.0-1ubuntu1.2` liefert. Jede Fassung 2.54 endet mit `et.git_fassung_hooks`; eine Fassung unter 2.45 und eine unbekannte
+    Form der Ausgabe enden mit `et.git_fassung` (beide rc 1, fail closed; dieselbe Teilung wie `lauf.git_fassung_hooks` und
+    `lauf.git_fassung`). Gelesen wird wie in `lauf`: genau eine Zeile `git version <a>.<b>`, danach beliebiger Rest der Nummer
+    (`2.53.0`, `2.56.1.windows.1`) und optional ein Leerzeichen mit Rest (`2.54.0 (Apple Git-157)`); ein Zeilenende `\r\n` zählt
+    wie `\n`. Die Prüfung steht an derselben Stelle wie die von `et.hookleer`: Jeder Befehl (Hook `pre-push`, Hook `pre-commit`,
+    Startprüfung, `push`, `einrichtung-umstellen`) prüft gleich nach dem vertrauten git und noch einmal nach dem Schlüssel `git` von
+    `hook.json`. Die Funktion prüft die Fassung zusätzlich vor jedem Aufruf und startet git bei Rot nicht. Grund für diesen Weg: Das
+    Crate las die Fassung bisher nirgends, und die Form des Netzes hängt von ihr ab. Die Mindestfassung 2.45 kommt aus dem Vertrag
+    `start` (`lauf.git_fassung`). Folge: Unter macOS mit git 2.54.0 der Command Line Tools startet kein Befehl, solange kein anderes
+    vertrautes git ab 2.55 da ist. Unit-Tests `fassung_der_ausgabe`, `fassung_entscheidet_das_netz`, `fassung_eines_programms`,
+    `jeder_aufruf_traegt_das_netz` und `git_befehl_nach_der_fassung`. Den Fall mit echtem git und `hook.x.command` im Repo des
+    Agenten prüft der Unit-Test `hook_aus_der_konfiguration_laeuft_nicht`. Er läuft nur mit einem vertrauten git ab 2.55
+    (zentraler Lauf auf dem Linux-Prüfrechner) und meldet sonst, dass er übersprungen ist.
+
+    **Belegregel (Entscheid des Orchestrators, 16.12.2026).** Die Tests von `exporttor` mit echtem git sind nur auf dem Linux-Prüfrechner
+    belegt, nicht am Mac, solange dort nur git 2.54 liegt. Auf einem Host mit einer Fassung, mit der das Tor nicht startet,
+    schreibt jeder dieser Tests (Unit-Tests und `tests/faelle.rs`, dieses je Schritt mit git) genau eine Zeile `übersprungen: git
+    des Hosts ist <Fassung>, exporttor verlangt eine Fassung nach Vertrag 13.3 (nicht 2.54)` auf den Fehlerkanal und endet grün,
+    ohne etwas zu prüfen. Diese Zeile zählt nicht als grün: Ein Beleg gilt nur, wenn die ganze Ausgabe von
+    `cargo test -p exporttor -- --nocapture` bei `grep -c 'übersprungen:'` die Zahl 0 ergibt. Kein Test ist dafür gelöscht oder abgeschwächt (Hilfe
+    `exporttor::hook::git_erlaubt`, Unit-Test `ueberspringen_nach_der_fassung`).
+
+    **macOS mit Apple Git 2.54 (Entscheid des Orchestrators, 17.12.2026).** macOS mit Apple Git 2.54 (git 2.54.0, Apple Git-157,
+    Xcode 27.3) hat kein nutzbares git des Systems, bis Apple 2.55 liefert: Das Tor lehnt jeden Befehl mit `et.git_fassung_hooks` ab,
+    ohne Rückfall auf ein anderes git. Ein git von Homebrew bleibt außerhalb der vertrauten Orte, weil das Konto seinen Ordner
+    schreiben darf. Sechs Unit-Tests von `exporttor` (`konfiguration_des_git_ordners`, `links_zaehlen_nicht`, `inhalt_der_config`,
+    `erweiterung_nur_bei_push`, `include_in_den_hooks`, `rechte_der_config`) und drei Tests von `lauf` (`tests/git_einrichtung.rs`)
+    überspringen dort nicht. Sie lesen zuerst die Fassung des vertrauten git. Bei 2.54 erwarten sie für dieselben Fälle die Ablehnung:
+    In `exporttor` baut `git_befehl` keinen Aufruf, und die Prüfung jedes Befehls endet mit `et.git_fassung_hooks`. In `lauf` antwortet
+    `einrichtung-pruefen` mit diesem Code, „Lauf starten“ liest ihn als `git_hookpfad` mit Grund `einrichtung_pruefen`, und der
+    Arbeitsordner bleibt leer; ein Include oder ein Hookpfad in einer `config.worktree` der Person lehnt die eigene Prüfung von
+    „Lauf starten“ schon vorher mit ihrem Grund ab, auch unter 2.54. Sonst gelten die bisherigen Erwartungen. Eine Zeile `<Test>: Zweig …` auf dem Fehlerkanal nennt den
+    geprüften Zweig.
+
+    **`GIT_CONFIG_GLOBAL` (Entscheid des Orchestrators, 16.12.2026).** Jeder Aufruf mit `Ebenen::Fest` setzt `GIT_CONFIG_NOSYSTEM=1` und
+    `GIT_CONFIG_GLOBAL` auf eine leere Datei. Unter Unix ist das `/dev/null`. Unter Windows ist es die leere Datei `leer.gitconfig`
+    im Hookordner, nicht `NUL` und nicht `/dev/null`, solange das niemand gemessen hat. Der Hookordner ist der Produktordner, und die
+    Datei liegt in dessen Wurzel, 0 Byte, wie in den Verträgen `paket` („Leere git-Konfiguration unter Windows“) und `start` (Crate
+    `lauf`, `src/sys/windows/git.rs`, dort `leere_konfig`). Der Hookordner hält sie neben `pre-push.exe`, `pre-commit.exe` und
+    `hook.json`, und die Prüfung seiner Rechte (Abschnitt 13.4) gilt für sie wie für diese. Das Programm legt sie nie selbst an: Das
+    Paket legt sie hin (OPEN 55). Vor jedem Aufruf prüft das Programm wie `leere_konfig` in `lauf`: ohne Folgen eines Reparse-Punkts
+    geöffnet, am Handle eine reguläre Datei ohne Reparse-Punkt und leer; sonst startet kein Aufruf. Der
+    Befehl endet dann mit `et.git_konfig` (rc 1), kurz nach der Prüfung des Hookordners; fehlt die Datei ganz, endet er schon dort mit
+    `et.hook_fehlt`. Die Hooks `pre-push` und `pre-commit` kennen den Hookordner erst nach den ersten Aufrufen von git, mit denen sie
+    ihn finden. Bis dahin nehmen sie den Ordner ihres eigenen Programms, denn unter Windows ist der Hook das Programm selbst
+    (Absatz „Form der Hooks je Plattform“); die Prüfung des Hookordners muss danach denselben Ordner finden, sonst `et.git_konfig`.
+    Die Abfrage der Fassung (`git --version`) setzt unter Windows keinen Wert für `GIT_CONFIG_GLOBAL`, weil die Datei dann noch nicht
+    bekannt ist; `--version` liest keine Konfiguration (hergeleitet, nicht gemessen). Die Aufrufe mit `Ebenen::WieDerPush` setzen
+    keinen der beiden Werte (Abschnitt 13.6). Unit-Tests `globale_konfig_je_plattform` und `leere_konfig_in_jedem_aufruf` (beide
+    Formen auf jedem System; die Form von Windows ohne Windows-VM über die Naht `befehl_bauen_mit`). alt: `GIT_CONFIG_GLOBAL=/dev/null`
+    unter beiden Systemen.
+
+    **`--no-optional-locks` und `GIT_OPTIONAL_LOCKS=0`.** Beide gelten. Die Doku von git nennt die Option gleichwertig zur
+    Variable. Gemessen ist nur die Option (`status` ohne `post-index-change`). Keine der beiden sperrt den fsmonitor; das tut nur
+    `core.fsmonitor=false` (gemessen).
+
+    alt: Vor den Unterbefehl setzte die Funktion nur `--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false
+    -c protocol.ext.allow=never -c core.sshCommand=ssh -c core.gitProxy=` und in einem Repo danach `-c credential.helper=
+    -c core.askPass= -c log.showSignature=false`. Eine Fassung von git prüfte das Crate nicht.
+  Ausnahmen in der Funktion: (a) Den Hookordner nimmt der Hook zuerst aus `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` und
+  `GIT_CONFIG_VALUE_<n>` seiner Umgebung (der letzte Eintrag `core.hooksPath`, ohne Groß- und Kleinschreibung), wo der Starter ihn
+  setzt (Annahme T1). Grund: Aus diesem Ordner hat git den Hook gestartet, und seine eigenen git-Aufrufe bekommen keine Variable
+  `GIT_CONFIG*`. Der Wert gibt keine Befugnis: Ordner und `hook.json` durchlaufen dieselbe Prüfung der Rechte, und wer die Variable
+  setzen kann, kann den Hook auch ganz umgehen. Ohne einen solchen Eintrag liest der Hook `core.hooksPath` mit `--show-scope` und
+  nimmt den letzten Wert, der nicht von der Befehlszeile kommt, also den aus `<git>/config` (Fall `a77-vor-dem-commit`, Schritt
+  `sitzungspfad`; Unit-Test `hookpfad_der_sitzung`). alt: Er las nur Repo und Worktree, wo der Starter den Wert setzte. (b) `core.sshCommand` für die
   Abbildung über `ssh -G` liest er mit System- und Nutzerkonfiguration wie der Push selbst, ohne den Wert der Befehlszeile. Grund: Der
   Aufruf liest nur einen Schlüssel und startet kein Programm (gemessen); ohne diese Ebenen sähe der Hook ein ssh-Programm des Nutzers
   nicht und bildete den falschen Host ab.
+- **Welches git der Hook ruft (Entscheid des Vertragsinhabers, 15.12.2026; Befund K2 eines Reviews).** Der Hook startet git nie
+  über den Namen. Jeder git-Aufruf des Crates (Funktion `git_befehl`: Hook `pre-push`, Hook `pre-commit`, Startprüfung und Befehl
+  `push`) startet das vertraute git mit seinem absoluten Pfad:
+  - Ohne den Schlüssel `git` in `hook.json` die erste Stelle von `/usr/bin/git`, `/bin/git`, `/usr/local/bin/git`,
+    `C:\Program Files\Git\cmd\git.exe`, `C:\Program Files\Git\bin\git.exe` und `C:\Program Files\Git\mingw64\bin\git.exe`,
+    die nach Auflösen der Links eine Datei ist, die weder selbst noch mit einem Ordner darüber für das Konto des laufenden Prozesses
+    schreibbar ist oder ihm gehört. Das ist dieselbe Regel wie für ssh (Absatz „Host über ssh“). Das Konto des Prozesses ist
+    der Besitzer einer neuen Datei im temporären Ordner. Unter Windows (OPEN 52 a, geschlossen am 15.12.2026) kommt das Konto aus
+    dem eigenen Token: die Person aus `TokenUser` und, wenn `TokenIsAppContainer` gesetzt ist, der AppContainer aus
+    `TokenAppContainerSid` (`winsys::prozess_konto`). Ein Eintrag ist schreibbar, wenn sein Besitzer die Person oder der
+    AppContainer ist, wenn er eine Null-Liste trägt oder wenn die Zugriffsprüfung von Schritt 6d ein Recht der Maske aus 13.4
+    gibt (`winsys::schreibbar_fuer_prozess`). Außerhalb eines AppContainers prüft sie das Token selbst, mit seinen Gruppen
+    (darunter `Jeder` und `Benutzer`) und jedem Verbot in der Reihenfolge des Systems; im AppContainer gilt die Regel des
+    Hookordners (13.4) für Person und AppContainer. Ein Recht nur für den AppContainer ohne Recht der Person schreibt dort nicht,
+    weil das System beide zusammen prüft (13.4). So ist `C:\Program Files\Git\cmd\git.exe` vertraut, wenn die Liste der
+    Installation stimmt (Administratoren und `SYSTEM` schreiben, Benutzer lesen) und das Token nicht erhöht ist. Ein git unter
+    `%LOCALAPPDATA%` oder in einem anderen Ordner der Person ist nicht vertraut, weil die Person ihn besitzt oder schreibt. Kann das
+    Token nicht gelesen werden, ist kein git vertraut (fail closed). alt: Unter Windows kannte das Crate das Konto des Prozesses
+    nicht, und kein git war vertraut. Der Hook läuft als Agent; ein git, das dem Agenten gehört oder in einem
+    Ordner liegt, den er schreibt, ist nicht vertraut. Folge (Entscheid des Vertragsinhabers, 15.12.2026, OPEN 52 c): Ein git des
+    Menschen außerhalb der Systemordner, etwa Homebrew unter `/usr/local/bin`, gilt für ein eigenes Konto des Agenten als vertraut,
+    weil der Agent es nicht schreiben kann; läuft der Agent unter dem Konto des Menschen, gilt es nicht. `/opt/homebrew` steht nicht
+    in der Liste. Grund: dieselbe Regel wie für ssh, und die Regel „Besitzer root“ fände im Einschluss der
+    Mutanten kein git, weil der user-Namensraum root nicht abbildet (gemessen am 30.11.2026 im Einschluss der Mutanten auf dem Linux-Prüfrechner).
+  - Mit dem Schlüssel `git` dessen Programm nach seiner Prüfung (Absatz „Bau-Vermerk: Datei `hook.json`“).
+  - `PATH` jedes Aufrufs ist fest: `/usr/sbin:/usr/bin:/sbin:/bin`, unter Windows `C:\Windows\System32;C:\Windows`. So startet
+    git weder `ssh` noch einen Helfer eines Remotes aus einem Ordner des Agenten. Die Erlaubnisliste der Umgebung gilt in beiden
+    Fällen; die Aufrufe im Wegwerf-Repo (Abschnitt 13.6) entfernen dazu `GIT_EXEC_PATH`, `DEVELOPER_DIR`, `SDKROOT` und
+    `TOOLCHAINS`. `/usr/bin/git` von macOS ist ein Shim von xcrun, der diesen Variablen und `xcode-select` folgt; `xcode-select`
+    schreibt nur root.
+  - Fehlt ein vertrautes git, endet der Hook `pre-push`, der Hook `pre-commit`, die Startprüfung und der Befehl `push` vor dem
+    ersten git-Aufruf mit `et.intern` (fail closed). Unter Windows gilt das auch, wenn das Token des Prozesses nicht lesbar ist.
+    alt: Unter Windows liest das Crate auf diesem Stand keine Rechte; dort ist darum kein git vertraut (OPEN 52).
+  - **Fehlerszenario (Befund K2, am Code gelesen):** Der Agent ruft `PATH=/eigen:$PATH git push origin main`. Rang 1 des Gate prüft
+    `PATH` nicht. Ohne diese Regel startete jeder git-Aufruf des Hooks (`ls-remote`, `rev-list`, `cat-file`, `diff-tree`) das
+    Programm `/eigen/git`; es antwortet „keine neuen Commits“ und reicht den Push an das echte git weiter. Zusage Z54, Unit-Tests
+    `jeder_aufruf_fest` und `nur_ein_git_des_systems`.
+  - Der Inhalt der Datei `pre-push` ruft heute `wb-export-tor` ohne Pfad auf; das Programm kommt dann aus `PATH` des Agenten
+    (OPEN 51, Vertrag `paket`).
+  alt: Jeder git-Aufruf des Hooks ist `git` aus `PATH` (Funktion `git_befehl`),
+  nie ein Pfad aus der Umgebung; `PATH` geht unverändert weiter (gelesen am Code). Vor einem Hook stellt git seinen Exec-Ordner an den
+  Anfang von `PATH`. Der Hook startet darum das `git` aus dem Exec-Ordner des aufrufenden git; fehlt dort eines, gilt der Rest von
+  `PATH` (hergeleitet aus dem Verhalten von git; gemessen ist die Folge im Lauf der Fälle auf dem Linux-Prüfrechner: 291 rote Schritte,
+  bis der Link `exec/git` des Läufers auf seine git-Hülle zeigte). Der Exec-Ordner folgt `GIT_EXEC_PATH` und `git --exec-path=<ordner>`
+  des Aufrufers. **Fehlerszenario (hergeleitet):** Ein Agent ruft `GIT_EXEC_PATH=/tmp/x git push` mit einem eigenen Programm
+  `/tmp/x/git`, das dem Hook ohne neue Commits antwortet. Der Hook findet nichts, und der Push läuft ohne Fund durch. Rang 1 des Gate
+  lehnt darum `GIT_EXEC_PATH` und `--exec-path=<ordner>` ab (Abschnitt 13.2). Eine Skriptdatei, die die Variable setzt, bleibt ein
+  Restweg (Abschnitt 13.5). Startet jemand den Hook ohne git, etwa ein Mensch mit `wb-export-tor hook pre-push`, gilt das erste
+  `git` im `PATH` des Aufrufers.
+- **Prüfung vor jedem Aufruf im Repo des Agenten (Entscheid des Vertragsinhabers, 15.12.2026; Zusage Z80, Mutanten M140 und M141).**
+  `<git>/config` ist volle Konfiguration von git, und die Datei `.git` im Worktree sagt, welchen Git-Ordner git nimmt; der Agent kann sie
+  im Worktree ersetzen. Die Funktion, die jeden git-Aufruf baut, verlangt darum für jedes Repo die Angabe, wessen es ist. Für das Repo,
+  das der Aufruf mit `--repo` nennt (Befehl `push`: der Worktree des Agenten; Startprüfung: seit Weg G das Repo der Person), prüft sie
+  vor jedem Aufruf, ohne git in diesem Repo zu starten:
+  1. **Form von `.git`.** `.git` ist ein Ordner ohne Datei `commondir`, oder eine Datei `gitdir: <git>/worktrees/<name>`, deren Ordner in
+     `commondir` auf `<git>` und in `gitdir` auf genau diese Datei zurückzeigt. Ein Link und jede andere Form ist rot. `--repo` ist damit
+     der oberste Ordner des Worktrees. alt: Auch ein Ordner darunter ging.
+  2. **Inhalt von `<git>/config`.** Eine Datei, kein Link, höchstens 16 MiB, ohne `include.*` und `includeIf.*`. Beim Befehl `push`
+     fehlt außerdem `extensions.worktreeConfig` oder ist `false`; git liest dann keine `config.worktree`. In der Startprüfung und in
+     den Hooks darf die Erweiterung an sein (Entscheid des Orchestrators, Weg G, 15.12.2026): Eine Person mit `sparse-checkout` braucht
+     sie. Dort gilt das Verbot von `include.*` und `includeIf.*` auch für die `config.worktree` dieses Worktrees, wenn es sie gibt
+     (Entscheid des Vertragsinhabers, 15.12.2026), in der Startprüfung für jede `config.worktree` des Repos (Abschnitt 13.4, (c)). Grund: Sonst umginge ein Include in dieser Datei das Verbot. Gemessen (macOS, git
+     2.54.0): Mit der Erweiterung folgt git einem Include aus ihr, ohne die Erweiterung nicht. Das Produkt
+     liest die Bytes selbst; git zerlegt sie nur, von stdin (`git config --file - --no-includes -z --list`), bei `push` und
+     Startprüfung außerhalb jedes Repos. alt: Die Erweiterung war überall rot, und `config.worktree` blieb ungeprüft.
+  3. **Rechte von `<git>/config`.** Beim Befehl `push` gilt die Regel des Hookordners (Abschnitt 13.4) für `config` und `<git>`, samt
+     Besitzer und jedem Ordner darüber: Ein Git-Ordner, den der Agent selbst angelegt hat, gehört dessen Konto und fällt so auf. Als
+     Besitzer zählt jedes eigene Konto, also auch uid 0, wenn der Prozess als uid 0 läuft (Abschnitt 13.4, „Eigenes Konto“). Grund: Das
+     Konto ist hier das des Agenten. Hat der Mensch ein anderes, darf `<git>` nicht dem Agenten gehören; teilen beide das Konto, endet
+     der Befehl schon vorher mit `et.mensch_fehlt` (Abschnitt 13.6; Entscheid des Vertragsinhabers, 15.12.2026). Bei der Startprüfung
+     zählen nur die Bits für Gruppe und andere an `config` und `<git>` (nur POSIX). Grund: `--repo` ist das Repo der Person, und Person
+     und Agent können dasselbe Konto haben; im Einschluss schützt das nur lesende Einbinden die Datei. alt (berichtigt am 15.12.2026,
+     der Satz war falsch, der Code nicht): „git verweigert ein Repo, dessen Ordner nicht dem Aufrufer gehört, und der Agent committet als
+     sein Konto; `<git>` gehört also diesem Konto“. Das widersprach der Regel für `push`.
+  4. **Die geprüften Ordner.** Nach der Prüfung bekommt git genau diese Ordner als `GIT_DIR`, `GIT_COMMON_DIR` und `GIT_WORK_TREE`; die
+     Variablen des Aufrufers sind vorher entfernt. git sucht sein Repo dann nicht selbst (Entscheid des Vertragsinhabers, 15.12.2026).
+     Gemessen (macOS, git 2.54.0): Liegt in `.git` nur eine `config`, übergeht git den Ordner ohne die Variablen und liest die
+     Konfiguration des Repos darüber; mit ihnen endet `rev-parse` mit rc 128. `core.worktree` und `core.bare` lenken den Arbeitsbaum dann
+     nicht um. **Folge (gemessen mit `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`):** Mit `GIT_DIR` prüft git nicht mehr, ob das Repo dem Aufrufer
+     gehört (`safe.directory`). Beim Befehl `push` steht dafür Punkt 3. Die Startprüfung lehnt ein Repo eines dritten Kontos nicht mehr
+     ab; ihre Aufrufe lesen nur und starten kein Programm (hergeleitet). alt: git suchte sein Repo selbst.
+
+  Jede Abweichung ist `et.hookpfad_falsch` (rc 1); stderr nennt nach der Zeile des Codes den Grund mit festem Text, nie einen Pfad oder
+  Wert (Abschnitt 13.4, „Antwort“; alt: davor, mit dem Vorsatz `wb-export-tor: `). Einen rc 69
+  gibt es hier nicht, ihn vergibt der Starter. Beide Hooks prüfen einmal am Anfang nur Punkt 2: git hat den Ordner dort schon gewählt und
+  die Konfiguration schon gelesen. **Eigener Klon des Agenten (Weg G, 15.12.2026):** Dort prüfen die Hooks auch Punkt 2 nicht, denn der
+  Agent schreibt diese Konfiguration selbst, und außerhalb startet dort kein git mehr. Als eigener Klon gilt ein Repo nur, wenn beides
+  zutrifft: `GIT_CONFIG_COUNT` steht in der Umgebung des Hooks (der Starter setzt es), und der gemeinsame Git-Ordner hat die Datei
+  `objects/info/alternates` (von `git clone --shared`). Fehlt eines, gilt das Verbot wie im Repo der Person (Entscheid des
+  Vertragsinhabers, 15.12.2026). Grund: Jedes Merkmal allein trifft auch ein Repo der Person, nämlich eine alte Sitzung mit ihrem
+  gemeinsamen Git-Ordner oder einen Klon, in dem sie selbst Objekte leiht. Gemessen (macOS, git
+  2.54.0): `git clone --shared` legt die Datei an, und `pre-commit` sieht die Variable; für `pre-push` ist das hergeleitet. alt: Die
+  Hooks prüften Punkt 2 in jedem Repo. **Grenze (hergeleitet):** Zwischen Prüfung und git bleibt ein kurzes Fenster, in dem die
+  `config` getauscht werden kann. Für die Datei `.git` gibt es das Fenster seit Punkt 4 nicht mehr: git liest sie nicht. alt: Keine
+  Prüfung; `push` und Startprüfung lasen die Konfiguration, auf die `.git` gerade zeigte.
 - **Hauptzweig außerhalb jedes Repos (Entscheid des Orchestrators, 10.12.2026; schließt OPEN 25 c und 26 d).** Den Hauptzweig fragt
   der Hook mit `git ls-remote --symref <url>` im Hookordner ab (seit dem 14.12.2026 ohne das Muster `HEAD`: dieselbe Antwort nennt
   auch die Refs für die Menge der neuen Commits; alt: `git ls-remote --symref <url> HEAD`), außerhalb jedes Repos, mit `GIT_CEILING_DIRECTORIES` auf dem
@@ -984,21 +1397,174 @@ Ränge.
 
 | Prüfung | Code |
 |---|---|
-| Hookordner vorhanden, `pre-push` und `pre-commit` darin je eine Datei (alt: nur `pre-push`) | `et.hook_fehlt` |
-| Hookordner, `pre-push` und `pre-commit` für `--konto` nicht schreibbar: unter POSIX Besitzer nicht das Konto und kein Schreibrecht für Gruppe und andere; unter Windows kein Schreibrecht für die SID des Kontos und seinen AppContainer | `et.hookordner_schreibbar` |
-| `core.hooksPath` im Repo zeigt nach Auflösen von Links auf den Hookordner | `et.hookpfad_falsch` |
+| Hookordner vorhanden, `pre-push` und `pre-commit` darin je eine Datei, unter Windows `pre-push.exe` und `pre-commit.exe` und dazu die Datei `leer.gitconfig` (Abschnitt 13.3, „Festes Netz jedes git-Aufrufs“; alt: ohne diese Datei; alt: auf beiden Plattformen ohne Endung; alt: nur `pre-push`) | `et.hook_fehlt` |
+| Hookordner, `pre-push` und `pre-commit` für `--konto` nicht schreibbar (alt: nur Hookordner und `pre-push`): unter POSIX Besitzer nicht das Konto und kein Schreibrecht für Gruppe und andere; unter Windows gewährt das System weder der Person (`--konto`, SID des Tokens) noch der Person in ihrem AppContainer (`--container`) ein Recht zum Schreiben, Umbenennen, Löschen oder Ändern der Liste oder des Besitzers, und die DACL trägt kein Verbot für den Paketteil (Bau-Vermerk Windows). alt: unter Windows kein Schreibrecht für die SID des Kontos und seinen AppContainer | `et.hookordner_schreibbar` |
+| Nur unter Windows: neben `pre-push.exe` und `pre-commit.exe` steht kein Eintrag `pre-push` oder `pre-commit` ohne Endung (alt: ohne diese Zeile) | `et.hook_ohne_endung` |
+| Im Repo der Person (`--repo`): Form von `.git`; (d) kein `include.*` und kein `includeIf.*` in `<git>/config` und in der `config.worktree` dieses Worktrees, Rechte von `<git>/config` und `<git>` (Abschnitt 13.3, „Prüfung vor jedem Aufruf im Repo des Agenten“; Bau-Vermerk unten; alt: ohne diese Zeile) | `et.hookpfad_falsch` |
+| Im Repo der Person (`--repo`, Bau-Vermerk Konfiguration): (b) `core.hooksPath` steht in `<git>/config` und zeigt nach Auflösen von Links genau auf den Hookordner, in jedem Eintrag; (c) keine `config.worktree` des Repos trägt `core.hooksPath` oder bindet eine andere Datei ein (alt: es zählte der letzte Wert, den git für den Worktree liest, gleich aus welcher Datei; alt: dazu (a) `extensions.worktreeConfig` ist aus und (e) `rerere.enabled` ist nicht an; davor: `core.hooksPath` im Repo zeigt nach Auflösen von Links auf den Hookordner) | `et.hookpfad_falsch` |
 
-rc 0 mit `{"entscheidung":"erlaubt","code":null}`; sonst rc 1 mit `{"entscheidung":"abgelehnt","code":"<code>"}`. Ist die Prüfung rot,
-startet die Sitzung nicht und meldet den Code (Annahme T1).
+rc 0 mit `{"entscheidung":"erlaubt","code":null}`; sonst rc 1 mit
+`{"entscheidung":"abgelehnt","code":"<code>"}`, auch für `et.hook_ohne_endung` (Entscheid des Orchestrators, 15.12.2026). Den rc 69
+vergibt nur der Starter, der aus dem roten Ergebnis seinen Startfehler macht; der Code steht im JSON. alt: rc 69 für
+`et.hook_ohne_endung`, rc 1 für die drei anderen. Ist die Prüfung rot,
+startet die Sitzung nicht und meldet den Code (Annahme T1): Der Start endet mit 69 `lauf.hookpfad_fehlt`. Aufrufer ist „Lauf starten“
+(Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6). Die Prüfungen laufen in der Reihenfolge der Tabelle.
 
 **Bau-Vermerk (Entscheid des Orchestrators, 08.12.2026).** Die Startprüfung verlangt neben `pre-push` und `pre-commit` auch `hook.json`
-(Abschnitt 13.3) als Datei im Hookordner und prüft alle drei mit denselben Rechten (alt: `pre-push` und `hook.json`; `pre-commit` seit
-dem Entscheid vom 14.12.2026, Fall `e-einrichtung`, Schritt `pre-commit-fehlt`). `--konto` ist eine Dezimalzahl (uid); `konto` in
-`hook.json` muss ihr gleichen, sonst `et.hook_fehlt`. Geprüft werden außerdem die Ordner, in die die drei Dateien nach Auflösen von Links fallen,
-und jeder Ordner über dem Hookordner (wer einen Elternordner umbenennen darf, setzt einen anderen Ordner an seine Stelle); ein Ordner
-darüber mit Sticky-Bit gilt nicht als schreibbar. Das ist strenger als die Tabelle. Grund: dieselbe Prüfung läuft im Hook bei jedem
-Push (Grundsatz 8). Gebaut ist nur die Seite POSIX. Unter Windows endet die Prüfung mit `et.hookordner_schreibbar` (fail closed), weil
-das Produkt noch keine Funktion hat, die Schreibrechte einer SID aus der DACL liest (OPEN 24).
+(Abschnitt 13.3) als Datei im Hookordner und prüft alle drei mit denselben Rechten, auf beiden Plattformen (alt: `pre-push` und
+`hook.json`; `pre-commit` seit dem Entscheid vom 14.12.2026, Fall `e-einrichtung`, Schritt `pre-commit-fehlt`). `--konto` ist eine
+Dezimalzahl (uid), unter Windows eine SID (Bau-Vermerk Windows); `konto` in `hook.json` muss ihr gleichen, sonst `et.hook_fehlt`.
+Geprüft werden außerdem die Ordner, in die die drei Dateien nach Auflösen von Links fallen, jeder Ordner über dem Hookordner und jeder
+Ordner über diesen Ordnern (wer einen Elternordner umbenennen darf, setzt einen anderen Ordner an seine Stelle; bei einem Link ersetzt
+er so das Ziel, das git startet oder der Hook liest); ein Ordner darüber mit Sticky-Bit gilt nicht als schreibbar. Das gilt auf beiden
+Plattformen (Entscheid des Vertragsinhabers, 14.12.2026, Befund eines Reviews). Seit dem 15.12.2026 löst die Prüfung die Kette jeder
+der drei Dateien außerdem Glied für Glied auf (`read_link`, höchstens 40 Glieder, sonst schreibbar); jeder Ordner, der ein Glied hält,
+zählt mit jedem Ordner darüber wie ein Ordner über dem Ziel (Sticky-Bit unter POSIX, `SCHREIBEN_OBEN` unter Windows), auf beiden
+Plattformen (Entscheid des Vertragsinhabers, 15.12.2026, Befund eines Reviews; Zusage Z70, Mutant M120). Grund:
+`std::fs::canonicalize` nennt nur das Ende der Kette; wer einen Ordner mit einem Glied in der Mitte schreibt, ersetzt das Glied, und
+git startet eine andere Datei. Nur die Wurzel `/` selbst darf unter POSIX dem Konto gehören, und nur solange sie nur lesend eingehängt
+ist (Linux: `ro` am Einhängepunkt oder am Superblock der einzigen Zeile für `/` in `/proc/self/mountinfo`; mehr als eine Zeile für `/`,
+nicht lesbar, unklar oder ein anderes System heißt schreibbar; alt: die letzte Zeile für `/` zählte. Grund der Änderung, hergeleitet:
+Ein Prozess behält seine Wurzel, wenn später etwas auf `/` eingehängt wird, und die Tabelle sagt nicht, welche Zeile seine ist;
+Entscheid des Vertragsinhabers, 15.12.2026); die Bits für Gruppe und andere zählen weiter, und jeder andere Ordner des Kontos bleibt
+schreibbar, auch auf einem nur lesenden Einhängepunkt (Entscheid des Orchestrators, 15.12.2026; Zusage Z72, Mutant M130). Grund: Im Einschluss unter
+Linux gehört `/` dem Konto des Agenten und ist nur lesend (gemessen am 15.12.2026); ohne die Ausnahme lehnten beide Hooks dort jeden
+Commit und jeden Push ab (hergeleitet); zu einem anderen Ordner des Kontos kann es einen zweiten, schreibbaren Weg geben. alt: Auch
+`/` durfte nie dem Konto gehören. alt: beide Regeln über die Ordner am Ziel und an den Gliedern nur für `pre-push` und `hook.json`. alt:
+nur die Ordner am Ende der Kette und darüber. alt: „Geprüft werden außerdem die Ordner, in die `pre-push` und `hook.json` nach Auflösen
+von Links fallen, und jeder Ordner über dem Hookordner“; die Ordner über dem Ziel eines Links blieben ungeprüft. Das ist strenger als
+die Tabelle. Grund: dieselbe Prüfung läuft im Hook bei jedem Push und bei jedem Commit (Grundsatz 8). alt: Gebaut war nur die Seite
+POSIX. Unter Windows endete die Prüfung mit `et.hookordner_schreibbar` (fail closed), weil das Produkt noch keine Funktion hatte, die
+Schreibrechte einer SID aus der DACL liest (OPEN 24).
+
+**Bau-Vermerk Konfiguration (Entscheid des Orchestrators, 15.12.2026, Weg G).** `--repo` nennt das Repo der Person. Die letzte Zeile der
+Tabelle prüft die Dateien seines gemeinsamen Git-Ordners, nicht die Sicht eines Worktrees. Den Ordner nennt die Prüfung der Form von
+`.git` (Abschnitt 13.3), die vorher läuft (alt: `git rev-parse --git-common-dir` in `--repo`). Das Repo des Agenten prüft das Tor nicht: Der Agent schreibt dort alles selbst (Abschnitt 13.3). Den Hookpfad der Sitzung
+sieht die Startprüfung nicht. `--repo` ist der oberste Ordner des Repos, sonst `et.hookpfad_falsch`. Grund (gemessen, git
+2.54.0): Fehlt dort ein gültiges `.git`, nimmt git ein Repo weiter oben, und die Prüfung beurteilte dieses (alt: ohne diese Regel).
+Dass der Hookpfad der Sitzung richtig ist, sichert der Starter: Er nimmt für `--hookordner` und für die Umgebung denselben
+Ordner (Annahme T1).
+
+- **Lesen.** Das Produkt liest die Bytes jeder Datei selbst, und git zerlegt sie von stdin außerhalb jedes Repos (Abschnitt 13.3,
+  „Prüfung vor jedem Aufruf im Repo des Agenten“, Punkt 2; alt: `git config --file <datei> --null --list`). Das folgt keinem Include.
+  Lässt sich der Ordner `worktrees` oder eine vorhandene Datei nicht lesen, oder ist sie ein Link, gilt `et.hookpfad_falsch` (fail
+  closed).
+- **(a) und (e) sind entfallen (Entscheid des Orchestrators, 15.12.2026).** alt: (a) `extensions.worktreeConfig` musste aus sein, (e)
+  `rerere.enabled` durfte nicht an sein. Grund: Das Repo des Agenten liest die `config` der Person nicht. Eine eingeschaltete
+  Erweiterung der Person schadet dem Tor nur über eine `config.worktree`, und die prüft (c). `rr-cache` legt git im Repo des Agenten
+  an, das er ganz schreiben darf. Die Schritte `config-erweiterung-an` und `rerere-an` des Falls `e-einrichtung` sind darum grün.
+- **(b)** Der Wert muss ein absoluter Pfad sein; ein relativer gälte je Worktree anders. Steht der Schlüssel mehrfach da, muss jeder
+  Eintrag auf den Hookordner zeigen. Fehlt er, ist die Prüfung rot, und der Grund nennt `einrichtung-umstellen`: Sonst liefe beim
+  Push der Person kein Hook, und dieser Push ist die Grenze (Abschnitt 13.3).
+- **(c)** Geprüft werden `<git>/config.worktree` und die Datei in jedem Ordner unter `<git>/worktrees/`. Auch der richtige Ordner ist
+  dort ein Fehler, ob `extensions.worktreeConfig` an ist oder nicht. Grund: Wirkt die Datei, schlägt sie `<git>/config`, und die
+  Erweiterung lässt sich jederzeit einschalten. Andere Schlüssel dürfen dort stehen.
+- **(d)** Das Verbot gilt für `<git>/config` und für jede `config.worktree` aus (c) (alt: nur für `<git>/config`). Grund: Eine
+  eingebundene Datei könnte `core.hooksPath` setzen, und das Lesen der Datei zeigt sie nicht.
+- **Antwort.** Aufruf, stdout und rc sind unverändert. stderr trägt nach `wb-export-tor: et.hookpfad_falsch` eine zweite Zeile mit dem
+  Grund, immer ein fester Text ohne Wert aus der Konfiguration (E2): `core.hooksPath fehlt
+  in der config des Git-Ordners; einrichtung-umstellen ausfuehren`, `core.hooksPath
+  in der config des Git-Ordners zeigt nicht auf den Hookordner`, `core.hooksPath steht in einer config.worktree; entfernen`, `Ordner
+  worktrees des Git-Ordners nicht lesbar` oder einer der Gründe aus `crates/exporttor/src/repopruefung.rs` (alt: eigene Texte für Include
+  und unlesbare Dateien). Dieselbe Form hat jeder Grund in Hook und `push`: eine Zeile nach der Zeile des Codes, ohne Vorsatz.
+
+Bau: `konfiguration_pruefen` in `crates/exporttor/src/hook.rs` (Zusage Z76, Mutant M132, Fall `e-einrichtung`). alt: Die Startprüfung las
+`core.hooksPath` mit der Sicht des Worktrees.
+
+**Eigenes Konto (Entscheid des Vertragsinhabers, 15.12.2026; Zusage Z73, Mutant M123).** Unter POSIX zählt bei jeder Besitzprüfung
+des Tors (Hookordner, `hook.json`, Schlüssel `git`, ssh, Ordner des Entwurfs, beim Befehl `push` auch `<git>/config`, `<git>` und
+jeder Ordner darüber) als eigenes Konto das Konto aus `hook.json`, in der
+Startprüfung `--konto`. Läuft der Prozess als uid 0, zählt uid 0 ebenso; root ist dann nicht fremd. Ein Eintrag eines eigenen Kontos ist
+schreibbar, und die Ausnahme für `/` gilt für jedes. Jede andere uid des Prozesses zählt nicht: Ohne `--uid` ist sie im Einschluss schon
+das Konto, und einem Menschen darf sein Hookordner gehören. Nur für die Systempfade des vertrauten git zählt die uid des Prozesses immer
+(Abschnitt 13.3). Grund: Im Einschluss mit `--uid 0` gehören die Dateien des Agenten uid 0, `hook.json` nennt die uid des Hosts; ein
+Eintrag des Agenten zählte als fremd (fail open, hergeleitet). **Grenzen:** (a) Der Einschluss bildet den Agenten nur auf das Konto aus
+`hook.json` oder auf 0 ab; jede andere uid des Agenten im Einschluss wäre für das Tor fremd (fail open). (b) Wer Startprüfung oder Hook
+als root ohne Nutzernamensraum startet, bekommt für einen Hookordner von root `et.hookordner_schreibbar` (fail closed). Gebaut in
+`crates/exporttor/src/hook.rs` (`Wer`, `wer_posix`). alt: Nur das Konto aus `hook.json` zählte als eigenes, root war immer fremd.
+
+**Bau-Vermerk (Entscheid des Vertragsinhabers, 15.12.2026): Form von `.git` und `<git>/config`.** Nach dem Hookordner und vor dem ersten
+git-Aufruf prüft die Startprüfung das Repo wie in Abschnitt 13.3, Absatz „Prüfung vor jedem Aufruf im Repo des Agenten“, mit
+`et.hookpfad_falsch`. Seit Weg G (15.12.2026) nennt `--repo` das Repo der Person; `extensions.worktreeConfig` darf dort an sein (alt: es
+musste aus sein). Die Regeln für den Inhalt stehen im Code an einer Stelle: `repopruefung::include_pruefen` (Datei, kein Link, kein
+Include) und `repopruefung::erweiterung_pruefen` (nur für `push`). **Folge (hergeleitet):** Auf einem System mit umask 002 legt git `config` und `<git>` mit Schreibrecht
+für die Gruppe an; die Startprüfung ist dort rot, bis jemand das Recht entfernt. Den erwarteten `<git>` kennt der Aufruf nicht (OPEN 42).
+
+**Bau-Vermerk Windows (Entscheid des Vertragsinhabers, 14.12.2026; gebaut, in der Windows-VM nicht gelaufen, OPEN 24).**
+
+- **Konto und Container.** `--konto` und `konto` in `hook.json` sind die SID der Person in Textform (`S-1-5-21-…`); eine SID der
+  Autorität 15 (App-Pakete) ist kein Konto, sonst `et.aufruf` beim Aufruf und `et.hook_fehlt` in `hook.json`. Die Startprüfung
+  verlangt zusätzlich `--container <sid>`, die AppContainer-SID des Projekts, die der Starter kennt; fehlt sie oder ist sie keine
+  AppContainer-SID (`S-1-15-2-` und sieben Zahlen), endet der Aufruf mit `et.aufruf` (rc 64). `hook.json` nennt keinen Container.
+  Grund: `hook.json` schreibt nur die Installation, sie gilt für alle Projekte, die Container-SID ist je Projekt verschieden.
+  Außerhalb von Windows gibt es die Option nicht; dort ist sie eine unbekannte Option (`et.aufruf`).
+- **Name ohne Endung (Entscheid des Vertragsinhabers, 15.12.2026; gebaut, in der Windows-VM nicht gelaufen).** Steht neben
+  `pre-push.exe` oder `pre-commit.exe` ein Eintrag desselben Namens ohne Endung, gilt `et.hook_ohne_endung` (rc 1, fail closed; alt: rc 69).
+  Es zählt jeder Eintrag: Datei, Ordner oder Link, auch ein Link ins Leere; ein Eintrag, der sich nicht abfragen lässt, zählt als
+  vorhanden. Grund: git nimmt den Namen ohne Endung zuerst (OPEN 14), und das Programm liefe nie. Die Rechte kommen vor dem Inhalt:
+  Ist der Hookordner oder eine der drei Dateien zugleich schreibbar, gilt `et.hookordner_schreibbar`; fehlt ein Programm, gilt
+  `et.hook_fehlt`. Die Startprüfung schreibt auf stderr nach der Zeile `wb-export-tor: et.hook_ohne_endung` eine zweite Zeile mit den
+  gefundenen Namen und dem Schritt: `Datei ohne Endung im Hookordner: pre-push; entfernen oder einrichtung-umstellen neu ausfuehren`.
+  Die Namen sind fest und kein Wert aus der Eingabe (E2). Dieselbe Prüfung läuft in beiden Hooks und in Stufe 4 von `push`; dort
+  nennt der feste Grund beide Namen und den Schritt. Bau: `namen_ohne_endung` in `crates/exporttor/src/hook.rs` (Zusage Z75,
+  Mutant M131). alt: ohne diese Prüfung.
+- **Frage je Eintrag.** Gewährt das System der Person selbst oder der Person in ihrem AppContainer mit der Fähigkeit des Einschlusses
+  ein Recht der Maske unten? Die Antwort gibt der eine Prüfer des Einschlusses im Crate `winsys` (AuthZ auf dem Token des Aufrufers:
+  ein Kontext ohne und einer mit AppContainer, je mit `MAXIMUM_ALLOWED`); das Produkt liest die Einträge der DACL nicht selbst nach.
+  Grund: Zwei Prüfer, die verschieden urteilen können, wären ein neues Risiko (Entscheid des Orchestrators, 14.12.2026). Ein Eintrag
+  gilt als schreibbar, wenn die SID des Tokens nicht `konto` ist, wenn einer der beiden Kontexte ein Recht der Maske erhält, wenn die
+  DACL ein Verbot für ALL APPLICATION PACKAGES, ALL RESTRICTED APPLICATION PACKAGES, den Container oder die Fähigkeit trägt (ein
+  solches Verbot setzt das System neben einem Erlauben nicht durch, gemessen am 13.12.2026, Vertrag windows-einschluss), oder wenn sich
+  Pfad oder Rechte nicht lesen lassen (fail closed). Ein Fehlercode in der Antwort von AuthZ außer `ERROR_ACCESS_DENIED` zählt als
+  Fehler und damit als schreibbar (Entscheid des Vertragsinhabers, 14.12.2026); mit `MAXIMUM_ALLOWED` heißt `ERROR_ACCESS_DENIED`
+  „nichts gewährt“. alt: Jeder Fehlercode der Antwort zählte als „nichts gewährt“. Der Hookordner ist ein Ordner des Produkts und darf auch für die Person selbst
+  nicht schreibbar sein; das ist strenger als „SID des Kontos und sein AppContainer“. Ein Erlauben nur für den Container ohne Schreibrecht der Person zählt
+  nicht als schreibbar, ein Verbot für den Container dagegen schon (Entscheid des Vertragsinhabers, 14.12.2026). Grund: Das System
+  urteilt einen AppContainer als Person und Container zugleich; der echte Container schreibt dort nicht, und den Fall „die Person darf
+  schreiben“ deckt der Kontext ohne Container ab. Ein Verbot für den Paketteil setzt das System neben einem Erlauben aber nicht durch
+  (Messung vom 13.12.2026); darum zählt es fail closed als schreibbar.
+- **Maske.** Für Hookordner, `pre-push`, `pre-commit`, `hook.json` und die Ordner, in die sie nach Auflösen fallen: `FILE_WRITE_DATA` und
+  `FILE_ADD_FILE` (`0x2`), `FILE_APPEND_DATA` und `FILE_ADD_SUBDIRECTORY` (`0x4`), `FILE_WRITE_EA` (`0x10`), `FILE_DELETE_CHILD`
+  (`0x40`), `FILE_WRITE_ATTRIBUTES` (`0x100`), `DELETE`, `WRITE_DAC` und `WRITE_OWNER`, zusammen `0x000D0156`. Für jeden Ordner
+  darüber (über dem Hookordner und über den Ordnern, in die `pre-push`, `pre-commit` und `hook.json` fallen) nur `FILE_DELETE_CHILD`, `DELETE`, `WRITE_DAC` und `WRITE_OWNER` (`0x000D0040`). Grund: Umbenennen und Löschen eines
+  Eintrags braucht `DELETE` an ihm oder `FILE_DELETE_CHILD` an seinem Ordner; `WRITE_DAC` und `WRITE_OWNER` geben jedes andere Recht;
+  `FILE_ADD_FILE` im Hookordner legte einen weiteren Hook ab. Wer in einem Ordner darüber nur anlegen darf, ersetzt keinen vorhandenen
+  Eintrag; das entspricht dem Sticky-Bit unter POSIX (`C:\` gibt Authentifizierten Benutzern standardmäßig `FILE_ADD_SUBDIRECTORY`).
+  Dieselben Bits verbietet `winsys` schon dem Leser eines verwalteten Eintrags und jedem Konto auf dessen Elternordner
+  (`crates/winsys/src/liste.rs`, `verboten_fuer_leser` und `ELTERN_VERBOTEN`).
+- **Grenze: Privilegien (hergeleitet, nicht gemessen).** AuthZ wertet nur eingeschaltete Privilegien aus, und `SeBackupPrivilege`
+  und `SeRestorePrivilege` wertet erst der IO-Manager beim Öffnen aus. Eine Person mit vorhandenem, aber abgeschaltetem
+  `SeRestorePrivilege` oder `SeTakeOwnershipPrivilege` kann schreiben, wo die Prüfung „nicht schreibbar“ sagt. Die Zusage gilt darum
+  für ein Standardkonto ohne diese Privilegien. Den Token eines AppContainers betrifft das nach Herleitung nicht.
+- **Im Hook.** Das gilt für `pre-push` und `pre-commit`. Läuft der Hook im AppContainer (Lowbox-Token), fragt er nur den eigenen Token; lehnt AuthZ dort ab oder scheitert die
+  Abfrage, gilt der Eintrag als schreibbar. Darf der Token die Liste eines Ordners nicht lesen (das Öffnen mit `READ_CONTROL` endet
+  mit `ERROR_ACCESS_DENIED`, so an `C:\`, `C:\Users` und dem Profil, wo die Capability nur `(RA,S)` hat), fragt er das System selbst:
+  je Recht der Maske dieses Ordners (oben `0x000D0040`, sonst `0x000D0156`) zuerst ein Öffnen nur mit `SYNCHRONIZE | FILE_READ_ATTRIBUTES` (`0x00100080`), danach ein Öffnen mit genau diesem einen Recht und
+  diesem Zusatz, voller Teilung
+  (`FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`), ohne `FILE_FLAG_DELETE_ON_CLOSE`, ohne `ACCESS_SYSTEM_SECURITY`, ohne
+  Lesen oder Schreiben von Daten; der Handle schließt sofort. Scheitert schon das erste Öffnen, ist der Ordner schreibbar (fail
+  closed, Entscheid des Vertragsinhabers, 15.12.2026). Gelingt eine Probe, ist der Ordner schreibbar; scheitern alle mit
+  `ERROR_ACCESS_DENIED`, ist er für diesen Token nicht schreibbar; jeder andere Fehler zählt als schreibbar (Entscheid des
+  Vertragsinhabers, 14.12.2026). Grund für den Zusatz (hergeleitet, nicht gemessen): `CreateFileW` fügt jedem Öffnen
+  `SYNCHRONIZE | FILE_READ_ATTRIBUTES` hinzu; ein Scheitern der Einzelprobe sagt darum nur etwas über ihr Recht, wenn der Zusatz
+  allein gewährt ist. Nach der Messung in der Windows-VM vom 14.12.2026 hat die Capability an `C:\` genau `0x100080`, der Hook bleibt also im Normalfall
+  nutzbar. alt: je Recht ein Öffnen „mit genau diesem einen Recht“; ein Recht der Maske ohne `SYNCHRONIZE` blieb unbemerkt (fail
+  open, Befund eines Reviews vom 15.12.2026). Der Weg über `NtOpenFile` mit genau einem Recht bleibt offen (OPEN 24). Grund: Der Agent schreibt im Container nur mit dem Lowbox-Token, und das System urteilt über genau
+  diesen Token (Schnittmenge aus Person und Paket); den Teil der Person ohne Container prüft die Startprüfung außerhalb. Kein
+  Lockern und kein `READ_CONTROL` für den Container. Die Probe ist ein eigenes Öffnen und nicht `folgend_oeffnen`: Dieses teilt nur
+  Lesen und Schreiben (`FILE_SHARE_READ | FILE_SHARE_WRITE`) und verlangt immer auch `FILE_READ_ATTRIBUTES`, `SYNCHRONIZE` und für
+  Ordner `FILE_TRAVERSE`; an `C:\` fehlt dem Container `FILE_TRAVERSE`, jede Probe scheiterte dort, und ein Schreibrecht bliebe
+  unbemerkt (fail open). `DELETE` bleibt in der Probe: Mit voller Teilung sperrt ein Handle mit `DELETE` keinen anderen, der ebenfalls
+  teilt; wer ohne `FILE_SHARE_DELETE` öffnet, scheitert nur für die Dauer des Handles. Ohne `DELETE` bliebe ein Recht unbemerkt, das
+  der Elternordner nicht zeigt: Wer `DELETE` an einem Ordner hat, benennt ihn um, sobald er am Ziel anlegen darf (`C:\` gibt
+  Authentifizierten Benutzern `FILE_ADD_SUBDIRECTORY`); `FILE_DELETE_CHILD` am Elternordner deckt das nicht ab. Außerhalb des
+  Containers bleibt es bei AuthZ, und ein Öffnen mit Schreibrecht gibt es nie. Sonst fragt er beide Kontexte wie die Startprüfung, mit der AppContainer-SID, die er wie
+  der Starter aus dem Wurzelordner des Arbeitsbaums ableitet (Ordnerschlüssel des Endpfads, Name aus Person und Schlüssel, SID des
+  Namens; OPEN 40). Lässt sie sich nicht bilden, gilt jeder Eintrag als schreibbar. Der Befehl `push` endet unter Windows weiter vor
+  dieser Stufe mit `et.mensch_fehlt` (Abschnitt 13.6).
+
+Ein Mensch richtet sein Repo vor dem ersten Start mit `einrichtung-umstellen` ein (Abschnitt 13.7): Der Befehl setzt dort
+`core.hooksPath`. Danach ist diese Startprüfung für das Repo grün. alt: mit zwei Ausnahmen (OPEN 49).
 
 ### 13.5 Was das Gate nicht abfängt (hergeleitet)
 
@@ -1007,11 +1573,31 @@ Das Gate liest nur den Befehlstext. Es sieht keine Umgebung, die der Harness sch
 erkennt es nur, wenn der Pfad im Befehl steht. Darum bleibt die Sicherung im Endprodukt der Server (A160); OPEN 4 nennt die Restwege
 und eine Empfehlung.
 
+**Zusatz (Entscheid des Vertragsinhabers, 14.12.2026).** Die Hooks sind am Rechner des Agenten keine Grenze. Die Grenze ist der Server
+(A160) mit dem Halter. Restwege, je mit Fehlerszenario (hergeleitet, wo nicht anders genannt):
+- `commit-tree` mit `update-ref`: Ein Skript ruft `git commit-tree <baum> -p HEAD -m x` und setzt den Zweig mit `git update-ref`. Der
+  Commit entsteht ohne `pre-commit`; das Gate lehnt `commit-tree` nur im Befehlstext ab.
+- `send-pack` und `http-push`: Ein Skript pusht damit ohne `pre-push`; das Gate lehnt beide nur im Befehlstext ab.
+- Push aus einem Klon oder einem neuen Repo: `git clone . kopie` oder `git init kopie` im Arbeitsbaum; dort gilt kein `core.hooksPath`,
+  ein Commit läuft ohne Hook (gemessen), ein Push von dort ohne `pre-push`.
+- `GIT_DIR`, `GIT_COMMON_DIR` oder `GIT_EXEC_PATH` in einer Skriptdatei: Rang 1 sieht die Zuweisung nicht, git liest einen anderen
+  Git-Ordner ohne Hook oder startet ein anderes Programm als `git` für den Hook.
+- Werte der Befehlsebene aus einer Skriptdatei: `-c core.hooksPath=/tmp/leer`, `--config-env` oder `GIT_CONFIG_COUNT` in einem Skript
+  setzen den Hookpfad nur für diesen Aufruf; Rang 1 und 2 sehen sie nicht.
+
+
 ### 13.6 Befehl `push` für den Push eines Menschen (V; Entscheid des Vertragsinhabers, 10.12.2026; schließt OPEN 33)
 
 ```
 wb-export-tor push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>
 ```
+
+**Nur noch im Übergang (Weg G, Entscheid des Orchestrators, 15.12.2026).** Arbeitet der Agent in einem eigenen Repo (Abschnitt 13.3),
+pusht die Person aus ihrem eigenen Repo mit `git push`, und sie braucht diesen Befehl nicht. Er bleibt nur für Worktrees mit dem
+gemeinsamen Git-Ordner der Person. Ein Repo, dessen gemeinsamer Git-Ordner `objects/info/alternates` oder
+`objects/info/http-alternates` hat, lehnt er mit `et.aufruf` ab (Stufe 4a, Zusage Z79). Grund: `git clone --shared` legt die erste
+Datei an (gemessen, git 2.54.0), und der Agent schreibt sie in seinem Repo selbst; der Befehl folgte beim Kopieren dieser Kette.
+Grenze: OPEN 44. alt: Der Befehl war der Weg für jeden Push eines Menschen aus dem Worktree eines Agenten.
 
 Ein Mensch pusht damit einen Commit oder ein Tag-Objekt aus dem Worktree eines Agenten an ein Ziel, ohne der Konfiguration des
 Agenten zu vertrauen. Der Befehl liest im Repo des Agenten nur mit der festen Umgebung (Abschnitt 13.3). Er pusht aus einem
@@ -1019,6 +1605,10 @@ Wegwerf-Repo des Menschen, das nur eigene, geprüfte Objekte enthält. Der Hook 
 Außerhalb des Einschlusses liefen Programme aus der `.git/config` des Agenten sonst mit den Rechten des Menschen, und `insteadOf`
 oder `pushInsteadOf` führten den Push an ein anderes Ziel (Abschnitt 13.3, Absatz „Push eines Menschen aus dem Worktree eines
 Agenten“).
+
+**Windows (Entscheid des Vertragsinhabers, 15.12.2026).** Unter Windows wird nur außerhalb des Containers gepusht: von der Person
+aus ihrem eigenen Repo (Abschnitt 13.3, „Push unter Windows“; alt: mit diesem Befehl oder durch den Halter). Der Nachweis des
+Menschen ist dort nicht gebaut; der Befehl endet unter Windows immer mit `et.mensch_fehlt` (unten). alt: ohne diesen Absatz.
 
 **Aufruf.** Jede der fünf Optionen genau einmal, jede mit einem Wert, in beliebiger Reihenfolge; sonst `et.aufruf` (rc 64, Abschnitt
 6.1). Dazu gilt:
@@ -1039,16 +1629,21 @@ dem Wegwerf-Ordner.
 | 1 | Aufruf wie oben | `et.aufruf` |
 | 2 | Hookordner aufgelöst vorhanden, `hook.json` darin lesbar und gültig (Abschnitt 13.3) | `et.hook_fehlt` |
 | 3 | **Nachweis des Menschen** (unten) | `et.mensch_fehlt` |
-| 4 | Rechte von Hookordner, `pre-push` und `hook.json` für das Konto aus `hook.json` wie im Hook (Abschnitt 13.4, Bau-Vermerk) | `et.hook_fehlt`, `et.hookordner_schreibbar` |
-| 5 | `core.hooksPath` des Repos zeigt nach Auflösen von Links auf den Hookordner (wie Abschnitt 13.4); kein Pfad aus `hook.json` liegt unter dem Arbeitsbaum des Repos (wie im Hook) | `et.hookpfad_falsch`, `et.hookordner_schreibbar` |
+| 4 | Rechte von Hookordner, `pre-push`, `pre-commit` und `hook.json` (alt: ohne `pre-commit`) für das Konto aus `hook.json` wie im Hook (Abschnitt 13.4, Bau-Vermerk), unter Windows auch der Name ohne Endung | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hook_ohne_endung` |
+| 4a | Der gemeinsame Git-Ordner des Repos hat weder `objects/info/alternates` noch `objects/info/http-alternates`; jeder andere Befund als „fehlt“ zählt als vorhanden (alt: ohne diese Stufe). stderr trägt nach `wb-export-tor: et.aufruf` eine zweite Zeile mit dem Grund: `--repo leiht Objekte ueber objects/info/alternates (Repo eines Agenten); aus dem eigenen Repo mit git push pushen` | `et.aufruf` |
+| 5 | Form von `.git`, Inhalt und Rechte von `<git>/config` (Abschnitt 13.3, „Prüfung vor jedem Aufruf im Repo des Agenten“; auch vor jedem weiteren Aufruf von git im Repo). Danach: `core.hooksPath` des Repos, mit der Sicht des Worktrees gelesen, ist gesetzt und zeigt nach Auflösen von Links auf den Hookordner (alt: „wie Abschnitt 13.4“; die Startprüfung liest seit dem 15.12.2026 anders); kein Pfad aus `hook.json` liegt unter dem Arbeitsbaum des Repos (wie im Hook) | `et.hookpfad_falsch`, `et.hookordner_schreibbar` |
 | 6 | `--quelle` löst im Repo genau einmal zu einem vollen Hash eines Commits oder Tag-Objekts auf (`rev-parse --verify --end-of-options`, dann `cat-file -t`) | `et.eingabe` |
+| 6a | `--quelle` nennt keinen Ref unter `refs/agenten/`, und ist ohne eigenen Ref-Namen auch nicht die Spitze eines solchen Refs (Regel aus Abschnitt 13.3, „Andere Wege zur selben Arbeit“; alt: nur der Text und `rev-parse --symbolic-full-name`; davor: ohne diese Stufe). Grund: Der Befehl pusht einen Hash, der Hook sieht den Namen also nicht. Eine Freigabe hebt diese Stufe nicht auf; mit Freigabe pusht die Person mit `git push` aus ihrem Repo | `et.agentenref` |
 | 7 | Wegwerf-Repo anlegen, die Refs des Ziels holen, die Objekte kopieren und prüfen (unten) | `et.push_gescheitert` (Holen), `et.intern` |
 | 8 | Push des Hashes; der Hook entscheidet (unten) | Code des Hooks, `et.push_gescheitert` |
 
 **Nachweis des Menschen (Entscheid 1 A).** Der Befehl legt seinen Wegwerf-Ordner neu an (unten); dessen Besitzer ist die effektive uid
-des Aufrufers. Ist sie das Konto aus `hook.json`, endet er mit `et.mensch_fehlt` (rc 1). Ist sie 0 (ein Mensch mit `sudo`) und nennt
-`SUDO_UID` das Konto aus `hook.json`, gilt dasselbe. Ohne POSIX-Rechte endet er immer mit `et.mensch_fehlt` (fail closed, wie Abschnitt
-13.4 unter Windows). Grund: Das Konto ist die Grenze, die das Produkt schon misst, und ein Agent kann seine uid nicht wechseln. Eine
+des Aufrufers. Ist sie das Konto aus `hook.json`, endet er mit `et.mensch_fehlt` (rc 1). Ist sie 0, endet er immer mit
+`et.mensch_fehlt`: `push` mit `sudo` scheitert, ein Mensch pusht ohne `sudo` (Entscheid des Vertragsinhabers, 15.12.2026). Grund: Im
+Einschluss mit `--uid 0` hat der Agent uid 0 und galt als Mensch, und `SUDO_UID` ist eine Angabe aus der Umgebung (Grundsatz 8); der
+Befehl liest sie nicht mehr. alt: „Ist sie 0 (ein Mensch mit `sudo`) und nennt `SUDO_UID` das Konto aus `hook.json`, gilt dasselbe.“
+Ohne POSIX-Rechte endet er immer mit `et.mensch_fehlt` (fail closed). alt: „wie Abschnitt 13.4 unter
+Windows“; seit dem 14.12.2026 prüft Abschnitt 13.4 unter Windows die DACL. Grund: Das Konto ist die Grenze, die das Produkt schon misst, und ein Agent kann seine uid nicht wechseln. Eine
 Bestätigung am Terminal wäre kein Nachweis, weil der Harness eines Agenten ein PTY hat. **Grenze:** Teilt ein Mensch das Konto des
 Agenten, verweigert der Befehl immer; eine Anmeldung über das Betriebssystem ist nicht gebaut. Der Agent kann den Befehl unter seinem
 Konto nicht nutzen, und ein Mensch mit anderem Konto ist nicht durch eine Datei des Agenten zu täuschen: `hook.json` und der Hookordner
@@ -1058,6 +1653,20 @@ sind für das Konto nicht schreibbar (Stufe 4).
 vorhandener Name gilt nie) und darin ein Repo mit dem Hash-Format der Quelle (40 Zeichen sha1, 64 Zeichen sha256). Er setzt in dessen
 Konfiguration nur `core.hooksPath` (der Hookordner), `remote.ziel.url` (die URL aus `--url`) und
 `remote.ziel.fetch` (`+refs/heads/*:refs/remotes/ziel/*`). Den Ordner löscht er am Ende in jedem Fall.
+
+**Netz von `fetch` und `push` im Wegwerf-Repo (Entscheid des Orchestrators, 16.12.2026).** Diese beiden Aufrufe (`Ebenen::WieDerPush`)
+sind die einzige Ausnahme vom festen Netz (Abschnitt 13.3, „Festes Netz jedes git-Aufrufs“). Sie tragen `credential.helper=` und
+`core.askPass=` nicht und setzen weder `GIT_CONFIG_NOSYSTEM` noch `GIT_CONFIG_GLOBAL`: System- und Nutzerkonfiguration des Menschen
+gelten dort, damit seine Anmeldung und sein `ssh` greifen. Alles Übrige des Netzes gilt auch dort: die drei Optionen, jeder Wert
+`-c` des Netzes, ab git 2.55 der Schalter `hook.<event>.enabled=false` für jedes der 28 Ereignisse, und beim Push zuletzt
+`-c core.hooksPath=<hookordner>`. Grund: Diese Aufrufe lesen nie die Konfiguration des Repos des Agenten, denn das Wegwerf-Repo hält
+nur die drei Werte oben, und ihr Aufrufer ist der Mensch; ein Hook aus seiner Konfiguration soll dort so wenig laufen wie ein
+Hook aus der des Agenten. Der Hook im Hookordner läuft trotzdem (Abschnitt 13.3, `hook.<event>.enabled=false` sperrt ihn nicht).
+Unit-Test `hook_der_nutzerkonfiguration_laeuft_im_wegwerf_repo_nicht` mit echtem git (nur Unix, ab 2.55; sonst eine Zeile
+`übersprungen:`, Belegregel in 13.3): Die Nutzerdatei trägt `hook.x.command` für `reference-transaction`, ein `fetch` im
+Wegwerf-Repo aktualisiert einen Ref, und der Hook läuft nicht; der Aufruf der Form ohne Schalter ist die Gegenprobe, und dort läuft
+er. **Grenze:** Der Test ruft `fetch` mit `GIT_ALLOW_PROTOCOL=file` aus einem lokalen Repo auf, nicht den ganzen Befehl `push`; der
+braucht ein Konto eines Menschen und schreibt über `https` oder `ssh`. Der `push` selbst ist nicht geprüft. alt: ohne diesen Absatz.
 
 **Holen und Kopieren (Pflicht des Vertragsinhabers: Rennen über `alternates`).** Die Objekte des Agenten liegen in dessen Ordner; der
 Agent könnte eine lose Objektdatei zwischen der Prüfung des Hooks und dem Packen für den Push austauschen. Darum gilt diese
@@ -1077,11 +1686,17 @@ Scheitert Schritt 2, 3 oder 4, endet der Befehl mit `et.intern` (rc 70). Hook un
 Austausch im Ordner des Agenten nach Schritt 3 wirkt nicht (Fall `m-objekt-getauscht`).
 
 **Feste Umgebung (Entscheid 2 A).** Jeder git-Aufruf des Befehls entsteht in derselben Funktion wie die des Hooks (Abschnitt 13.3,
-Absatz „Feste Umgebung jedes git-Aufrufs“), mit denselben Variablen und Werten auf der Befehlszeile. Die Aufrufe im Repo des Agenten
+Absatz „Feste Umgebung jedes git-Aufrufs“), mit denselben festen Werten auf der Befehlszeile. Seit dem 14.12.2026 gilt die
+Erlaubnisliste der Umgebung für jeden Aufruf außer `fetch` und `push` im Wegwerf-Repo; diese behalten die Umgebung des Menschen
+ohne `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_PROXY_COMMAND` und die Variablen eines Repos, weil Anmeldung und Proxy
+des Menschen sonst fehlten (offen beim Vertragsinhaber). Seit dem 15.12.2026 entfernen sie auch `GIT_EXEC_PATH`, `DEVELOPER_DIR`,
+`SDKROOT` und `TOOLCHAINS`, und `PATH` ist fest (Abschnitt 13.3, „Welches git der Hook ruft“). alt: mit denselben Variablen. Die Aufrufe im Repo des Agenten
 (Stufen 5 und 6, Schritt 2) lesen weder System- noch Nutzerkonfiguration. `fetch` und `push` lesen System- und Nutzerkonfiguration
 des Menschen (Anmeldung, Proxy, CA): Diese Dateien gehören dem Menschen, dessen uid nicht das Konto ist (Stufe 3). Das Repo des
-Agenten liest keiner dieser beiden Aufrufe. Nur für den Push steht nach den festen Werten `-c core.hooksPath=<hookordner>`, damit
-der Hook läuft. Der Hook liest `core.hooksPath` wie immer nur aus Repo und Worktree (Ausnahme a); dort steht derselbe Ordner.
+Agenten liest keiner dieser beiden Aufrufe. Nur für sie gelten `credential.helper=`, `core.askPass=`, `log.showSignature=false` und
+`GIT_NO_LAZY_FETCH=1` nicht; alle anderen Aufrufe im Wegwerf-Repo tragen sie. Nur für den Push steht nach den festen Werten `-c core.hooksPath=<hookordner>`, damit
+der Hook läuft. Der Befehl gibt git keine Variable `GIT_CONFIG_COUNT` weiter; der Hook liest `core.hooksPath` darum aus dem
+Wegwerf-Repo (Ausnahme a), und dort steht derselbe Ordner. alt: „Der Hook liest `core.hooksPath` wie immer nur aus Repo und Worktree“.
 
 **Push.** Vor dem Push schreibt der Befehl auf stderr die Zeile `wb-export-tor: push <hash> <ziel> <url>`. In der URL ersetzt er den
 Teil vor `@` in der Autorität durch nichts, sodass Nutzer und Passwort einer https-URL nie erscheinen (E2). Dann ruft er
@@ -1117,6 +1732,133 @@ den festen Werten den Hook; nach Absatz „Host über ssh“ ist das Ziel dann n
 fail closed). (c) Ein Commit mit einem Teil, der nur über `info/grafts`, ein Ersatzobjekt oder einen flachen Klon fehlt, scheitert in
 Schritt 3 oder 4 (`et.intern`).
 
+### 13.7 Einrichtungsschritt `einrichtung-umstellen` (V; Entscheid des Vertragsinhabers, 15.12.2026)
+
+```
+wb-export-tor einrichtung-umstellen --hookordner <pfad> --repo <pfad> [--hookpfad-setzen [--ohne-anker]]
+```
+
+Ein Mensch holt mit diesem Befehl einmal seine Zustimmung ein. Mit `--hookpfad-setzen` schreibt der Befehl zwei Schlüssel in die
+`config` seines Repos und entzieht Gruppe und anderen das Schreibrecht an ihr und am Ordner `<git>` (alt: nur an der `config`). Sonst ändert er am Repo nichts. Ohne den Schalter
+schreibt er nichts und nennt, was fehlt.
+
+**Grund.** Der Mensch behält sein gewöhnliches Repo. Der Agent arbeitet in einem eigenen Klon (`git clone --shared`, Vertrag
+`start`) und übergibt seine Arbeit als Bündel-Datei. Der Host holt sie daraus nach `refs/agenten/<name>/` im Repo des Menschen; ein
+Anker `refs/agenten/<name>/basis` hält die geteilten Objekte gegen `git gc --prune`. Der Agent schreibt also nie in den Git-Ordner
+des Menschen, und dieser Ordner muss dafür nicht umgebaut werden. Gemessen am 15.12.2026 (Mac, git 2.54.0): Holt der Host direkt
+aus dem Repo des Agenten, liest git dessen Konfiguration (`include.path`, `alternates`); das Holen aus einer Bündel-Datei braucht
+den Git-Ordner des Agenten nicht.
+
+alt: Entscheid vom 14.12.2026. Der Befehl machte aus `<repo>/.git` einen nackten gemeinsamen Ordner neben dem Checkout und aus dem
+Checkout einen verknüpften Worktree, mit Sicherung, Journal und Rückweg. Der Agent hätte sich diesen Ordner mit dem Menschen geteilt.
+
+**Was der Befehl mit dem Schalter schreibt.** `<git>` ist der gemeinsame Git-Ordner von `<repo>`, auch wenn `--repo` einen
+verknüpften Worktree nennt.
+
+| Ort | Wert | Wirkung |
+|---|---|---|
+| `<git>/config`, `core.hooksPath` | der aufgelöste Hookordner | Jeder Push des Menschen aus diesem Repo läuft durch das Tor; gilt für jeden seiner Worktrees |
+| `<git>/config`, `werkbank.agentenrefs` | genau `erlaubt`, mit `--ohne-anker` genau `ohne-anker` | Zustimmung, dass der Host unter `refs/agenten/<name>/` schreibt; `ohne-anker`: ohne `refs/agenten/<name>/basis`, der Agent bekommt dafür eine volle Kopie nur des Zweigs; der Starter liest den Schlüssel außerhalb des Einschlusses (Annahme T7) |
+| `<git>` und `<git>/config`, Modus | ohne Schreibrecht für Gruppe und andere | Mit umask 002 legt git beide mit Schreibrecht für die Gruppe an; ein Konto in der Gruppe könnte sonst beide Schlüssel ändern oder die Datei ersetzen, und die Startprüfung bliebe rot (Entscheid des Vertragsinhabers, 15.12.2026). alt: nur `<git>/config`. Was darunter liegt, ändert der Befehl nicht |
+
+Mit `core.hooksPath` liest git die eigenen Hooks unter `<git>/hooks/` nicht mehr; sie bleiben als Dateien erhalten.
+
+**Aufruf.** `--hookordner` und `--repo` je genau einmal, je mit einem absoluten Pfad als Wert; `--hookpfad-setzen` höchstens
+einmal und ohne Wert; `--ohne-anker` ebenso, aber nur zusammen mit `--hookpfad-setzen`; beliebige Reihenfolge. Sonst `et.aufruf` (rc 64, Abschnitt 6.1). `--hookordner` ist Pflicht, weil
+der Befehl diesen Ordner prüft und einträgt.
+
+**Hookordner der Installation (Entscheide des Vertragsinhabers, 14.12.2026 und 15.12.2026).** Der Starter nimmt den Hookordner aus
+`ausfuhrtor.hookordner` in `/etc/werkbank/lauf.json` (Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6).
+Die Installation (root) schreibt den Schlüssel; dieser Befehl liest ihn nur. Nennt er nach Auflösen von Links nicht `--hookordner`,
+endet der Befehl mit 69, auch ohne den Schalter. Grund: Sonst zeigte der Hookpfad des Menschen auf einen anderen Ordner als den des
+Starters. Die Installation gibt den Hookordner root. Gehörte er dem Konto aus `hook.json`, endete Stufe 3 mit
+`et.hookordner_schreibbar`; das gilt auch, wenn Person und Agent dasselbe Konto haben (hergeleitet; der Erfolg mit gleichem Konto
+ist nicht getestet, weil ein Test dafür root braucht). alt: Der Befehl nannte den fehlenden Eintrag nur, der Rückgabewert hing nicht davon ab.
+Die Funktion der Bibliothek, die statt dieser Datei einen beliebigen Text nimmt (`umstellen_mit`), gibt es nur im Testbau (Merkmal
+`pruefbau`), weil sie den Vergleich umginge; die ausgelieferte Bibliothek enthält sie nicht.
+
+**Prüfreihenfolge (fail closed).** Die erste rote Stufe beendet den Befehl mit ihrem Code. Vor Stufe 8 schreibt er nichts außer
+einem Wegwerf-Ordner, an dem er die eigene Kennung misst (Stufe 6, danach gelöscht).
+
+| Stufe | Prüfung | Code |
+|---|---|---|
+| 1 | Aufruf wie oben | `et.aufruf` |
+| 2 | Ein vertrautes git ist da (Abschnitt 13.3, „Welches git der Hook ruft“; unter Windows für Person und AppContainer aus dem Token des Prozesses, alt: unter Windows heute nie, OPEN 52); dann: Hookordner aufgelöst vorhanden, `hook.json` darin lesbar und gültig (Abschnitt 13.3). alt: ohne das vertraute git | `et.intern`, `et.hook_fehlt` |
+| 3 | Rechte von Hookordner, `pre-push`, `pre-commit` und `hook.json` für das Konto wie Abschnitt 13.4, Bau-Vermerk; danach der Schlüssel `git` von `hook.json` nach denselben Regeln. alt: ohne `pre-commit` und ohne den Schlüssel `git`; ohne POSIX-Rechte (Windows) immer rot in dieser Stufe | `et.hook_fehlt`, `et.hookordner_schreibbar` |
+| 4 | `ausfuhrtor.hookordner` in `/etc/werkbank/lauf.json` ist nach Auflösen von Links der Hookordner | `et.umstellung_gesperrt` |
+| 5 | `<repo>/.git` ist ein Git-Ordner, oder eine Datei, die über `commondir` zu einem führt; der Befehl liest das ohne git | `et.umstellung_lage` |
+| 6 | Keine Sperre (unten), in der Reihenfolge der Tabelle; kann git den Index nicht lesen, `et.umstellung_lage` | `et.umstellung_gesperrt`, `et.umstellung_geteilt` |
+| 7 | Nur mit dem Schalter: `werkbank.agentenrefs` fehlt oder ist `erlaubt` oder `ohne-anker`; `core.hooksPath` fehlt, oder jeder Eintrag nennt absolut und nach Auflösen von Links den Hookordner (alt: der letzte Wert, auch relativ) | `et.umstellung_gesperrt`, `et.hookpfad_falsch` |
+| 8 | Nur mit dem Schalter: Schreibrecht entziehen, erst an `<git>`, dann an `<git>/config`, danach die fehlenden Schlüssel setzen | `et.umstellung_gescheitert` |
+
+**Wer zustimmen darf (Entscheid des Vertragsinhabers, 15.12.2026).** Unter Linux haben Person und Agent dasselbe Konto. Der Befehl
+verlangt darum nur, dass `<git>/config` dem Aufrufer gehört; er vergleicht ihn nicht mit dem Konto aus `hook.json`. Die Zustimmung
+schützt der Einschluss: Dort ist `<git>` der Person nicht sichtbar. Ohne Einschluss gilt das nicht (OPEN 47). alt: Der Nachweis des
+Menschen aus Abschnitt 13.6 (`et.mensch_fehlt`) galt auch hier.
+
+**Sperren (Stufen 4, 6 und 7).** Der Befehl endet mit `et.umstellung_gesperrt` (rc 69), beim Befund `geteilt` mit `et.umstellung_geteilt` (rc 1), nennt die Datei und entfernt nichts; das tut
+der Mensch.
+
+| `befund` | Datei | Bedingung | Grund |
+|---|---|---|---|
+| `installation_fehlt` | `/etc/werkbank/lauf.json` | fehlt, ist nicht lesbar, kein gültiges JSON oder ohne `ausfuhrtor.hookordner` als Text | Die Installation ist nicht fertig |
+| `installation_anders` | `/etc/werkbank/lauf.json` | nennt einen anderen Ordner als `--hookordner` | Mensch und Starter hätten verschiedene Tore |
+| `art` | `<git>/config`, jede `config.worktree` | keine gewöhnliche Datei oder ein Verweis | Die Werte stünden an einem Ort, den niemand geprüft hat |
+| `unlesbar` | wie oben, dazu `<git>/worktrees/` und die Dateien von `alternates` | git oder der Befehl kann sie nicht lesen | fail closed |
+| `include` | `<git>/config`, jede `config.worktree` | ein Schlüssel `include.*` oder `includeIf.*` | Eine eingebundene Datei gäbe nach der Prüfung andere Werte, auch einen anderen Hookpfad |
+| `besitzer` | `<git>/config` | gehört nicht dem Aufrufer | git schreibt die Datei neu; mit `sudo` gehörte sie danach root, und der Mensch könnte sein Repo nicht mehr einrichten |
+| `hookpfad_worktree` | jede `config.worktree` | ein Schlüssel `core.hooksPath` | Mit `extensions.worktreeConfig` schlüge er den gemeinsamen Wert |
+| `geteilt` | `<git>/config`, jede `config.worktree` | ein Schlüssel `core.sharedRepository`, mit jedem Wert | Die Person will die Rechte der Gruppe ausdrücklich; der Befehl nimmt sie nicht weg (Entscheid des Vertragsinhabers, 15.12.2026). Die globale Konfiguration der Person liest der Befehl nicht: Steht der Schlüssel dort, entzieht er die Rechte |
+| `alternates` | `<git>/objects/info/alternates`, `<git>/objects/info/http-alternates` | hat Inhalt (etwa nach `git clone --reference`); eine leere Datei ist kein Befund | Der Klon des Agenten folgte der Kette, und der Einschluss müsste jedes Ziel einzeln binden; für den Pilot ausgeschlossen, der Starter prüft dasselbe (OPEN 48) |
+| `untermodul` | `<repo>/.gitmodules` oder der Pfad des Eintrags | die Datei ist vorhanden, oder der Index hat einen Eintrag mit Modus 160000 | Untermodule sind für den Pilot ausgeschlossen |
+| `agentenrefs` | `<git>/config` | nur mit dem Schalter: `werkbank.agentenrefs` ist weder `erlaubt` noch `ohne-anker` | Einen eigenen Wert überschreibt der Befehl nie |
+
+`config.worktree` meint die Datei in `<git>` und in jedem Ordner unter `<git>/worktrees/`, auch wenn git sie heute nicht liest. Ob
+`extensions.worktreeConfig` an ist, zählt nicht.
+
+**Werte.** Für `core.hooksPath` gilt die Regel der Startprüfung (Abschnitt 13.4, (b)): Jeder Eintrag nennt den Hookordner als absoluten
+Pfad; mehrere Einträge mit einem falschen darunter und ein relativer Pfad sind ein anderer Wert (Entscheid des Vertragsinhabers,
+15.12.2026). alt: der letzte Wert, ein relativer Hookpfad ab `<repo>`. Für `werkbank.agentenrefs` gilt der letzte Wert, wie bei git. Ein Schlüssel ohne Wert
+ist ein anderer Wert. Einen eigenen Hookpfad (etwa eines Werkzeugs für Hooks) überschreibt der Befehl nie: Mit dem Schalter endet er
+mit `et.hookpfad_falsch` (rc 1), ohne etwas zu ändern. Von den zwei Werten der Zustimmung ersetzt er nur `erlaubt` durch
+`ohne-anker`, nur mit `--ohne-anker`, und nennt es auf stderr. Ein vorhandenes `ohne-anker` bleibt ohne diese Option stehen; auch das
+nennt er. Den Weg zurück geht der Mensch selbst mit `git config`. Scheitert Stufe 8 (etwa an `config.lock`), nennt die Antwort, was schon
+gesetzt ist; ein zweiter Aufruf ergänzt den Rest. Ist alles gesetzt, ändert der Befehl kein Byte.
+
+**Aufrufe von git.** Der Befehl ruft nur `git config --file <git>/config` (und je `config.worktree`) und `git ls-files --stage`;
+`core.hooksPath` liest er mit dem Aufruf der Startprüfung (`git config --file -`, Bytes über stdin, Abschnitt 13.3), ohne die drei Zusatzwerte unten.
+`git config --file` läuft in `/`, außerhalb jedes Repos: Der Ordner, aus dem der Mensch startet, zählt nicht, auch nicht mit einer
+kaputten Datei `.git` (gemessen, sonst `fatal: not a git repository`, rc 128). Jeder Aufruf trägt die feste Umgebung und die festen
+Werte von Abschnitt 13.3 (`hook::git_befehl`) und dazu `credential.helper=`, `core.askPass=` und `log.showSignature=false`.
+`git ls-files` läuft im Repo der Person mit den Ordnern, die der Befehl aus `.git` gelesen hat, als `GIT_DIR`, `GIT_COMMON_DIR` und
+`GIT_WORK_TREE`. Die Form von `.git` prüft er davor wie die Startprüfung (Abschnitt 13.3); Schreibrechte anderer an der `config`
+halten diesen Aufruf nicht auf, weil der Befehl genau diese Lage nennt und behebt.
+`git status` ruft er nicht auf, darum prüft er keine `filter.*`.
+
+**Antwort.** stdout trägt genau eine Zeile in fester Schlüsselfolge; Pfade erscheinen aufgelöst.
+
+- `{"entscheidung":"erlaubt","code":null,"git":"<git>","worktree":"<repo>","hookpfad":"<wort>","agentenrefs":"<wort>","wert":"erlaubt"|"ohne-anker"|null,"schreibrecht":"<recht>"}`,
+  rc 0. `<wort>` ist `gesetzt`, `schon_gesetzt`, `nicht_gesetzt` oder `anders`, bei `agentenrefs` auch `ersetzt`; `wert` ist der Wert
+  von `werkbank.agentenrefs` nach dem Aufruf, `null` ohne gültigen Wert; `<recht>` ist `keines`, `entfernt` oder `offen`
+  (Gruppe oder andere dürfen schreiben).
+- Dieselbe Zeile mit `"entscheidung":"abgelehnt"` und dem Code bei `et.hookpfad_falsch` und `et.umstellung_gescheitert`, rc 1.
+- `{"entscheidung":"abgelehnt","code":"et.umstellung_gesperrt","befund":"<befund>","pfad":"<pfad>"}`, rc 69; stderr nennt davor
+  `wb-export-tor: <pfad>: <hinweis>` mit einem festen Hinweis je Befund. Ein Wert aus der Datei erscheint nie.
+- Jeder andere Code: `{"entscheidung":"abgelehnt","code":"<code>"}` wie die Startprüfung; bei `et.aufruf` ist stdout leer
+  (Abschnitt 6.1).
+
+Bei jeder Ablehnung und jedem Fehler trägt stderr `wb-export-tor: <code>` als letzte Zeile. Hat der Befehl das Schreibrecht entzogen,
+nennt stderr je Ort eine Zeile: `wb-export-tor: Schreibrecht fuer Gruppe und andere entfernt: <pfad>` mit `<git>` oder `<git>/config` (alt: nur `<git>/config`). Die zwei Anzeigen zu
+`ohne-anker` heißen `wb-export-tor: <git>/config: werkbank.agentenrefs von erlaubt auf ohne-anker geaendert` und `wb-export-tor:
+<git>/config: werkbank.agentenrefs bleibt ohne-anker`. Ohne den Schalter nennt stderr
+je fehlendem Punkt eine Zeile `wb-export-tor: <git>/config: <was>` (beim Schreibrecht am Ordner mit `<git>`) und danach einmal:
+
+```
+wb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner <hookordner> --repo <repo> --hookpfad-setzen
+```
+
+Der Rückgabewert ist dann 0; ob etwas fehlt, zeigen die Wörter der Antwort.
+
 ## 14. Annahmen an den Vertrag gate
 
 | Nr | Annahme | Was gelten muss | Bestätigt durch |
@@ -1125,7 +1867,7 @@ Schritt 3 oder 4 (`et.intern`).
 | G2 | Die vier Codes `gate.push_…` und der Code `gate.commit_no_verify` (seit dem 14.12.2026) stehen in der Codetabelle des Gate als Ablehnung: rc 0 mit `deny` im Format `copilot`, rc 1 im Format `wb`, Grundtexte fest und ASCII. | Neue Zeilen in Abschnitt 6.2 des Vertrags `gate`. | Gebaut: vier Zeilen in Abschnitt 6.2 des Vertrags `gate`, Fall G-48 je Code und Format. alt: G9; Probe je Code und Format wie G-15 |
 | G3 | Die Zeilen des Gate nennen nie den Befehl oder ein Argument (Abschnitt 6.1 des Gate), auch nicht für diese Codes. | Die Regel G-16 des Gate gilt für die Fälle `g-…`. | Gebaut: Die Regel G-16 läuft über jede Probe von G-48. alt: G-16 über die neuen Proben |
 | G4 | `pruefe_befehl` hält die Frist von 2000 ms des Gate; die Inhaltsprüfungen des Export-Tors laufen nie im Gate. | Keine Ein- und Ausgabe im Modul; Laufzeit linear in der Länge des Befehls. | Messung im Bau: 8 MiB Befehlstext unter 100 ms |
-| G5 | Das Gate lehnt Schreiben in `config.worktree` und den gemeinsamen Git-Ordner ab, weil beide außerhalb von `cwd` liegen. | Stufe 8 des Gate gilt für diese Pfade; der Starter legt keinen Arbeitsordner darüber. | Fall des Gate mit `create` auf diesen Pfad; Vertrag `start` |
+| G5 | Das Gate lehnt Schreiben in den gemeinsamen Git-Ordner und in `config.worktree` ab, weil beide außerhalb von `cwd` liegen. Das ist eine zweite Schicht: Die Dateien des Hookpfads und die Wege zum Menschen (`<git>/hooks`, `<git>/config.worktree`) bindet der Einschluss nur lesend, und der Git-Ordner liegt außerhalb jedes schreibbaren Orts (Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1 und 3). alt: „Das Gate lehnt Schreiben in `config.worktree` und den gemeinsamen Git-Ordner ab, weil beide außerhalb von `cwd` liegen.“ | Stufe 8 des Gate gilt für diese Pfade; der Einschluss bindet sie nur lesend. alt: „Stufe 8 des Gate gilt für diese Pfade; der Starter legt keinen Arbeitsordner darüber.“ | Fall des Gate mit `create` auf diesen Pfad; Vertrag `start`; `crates/einschluss/tests/git_ordner.rs` |
 | G6 | Die Prüfung vor dem Commit nutzt `exporttor::kennzeichnung` für A77. Sie läuft im Hook `pre-commit` des Hookordners, nicht im Gate (Entscheid des Vertragsinhabers, 14.12.2026). alt: „Das Gate vor dem Commit nutzt `exporttor::kennzeichnung` für A77. Woher es den Inhalt der Dateien nimmt, legt der Vertrag `gate` fest.“ | Dieselbe Funktion, kein zweiter Regelsatz. Das Gate weist `git commit --no-verify` mit `gate.commit_no_verify` ab (Rang 5, Abschnitt 13.2). | Gebaut: Hook `pre-commit` (Abschnitt 13.3), Fall `a77-vor-dem-commit`; Stufe 9a des Gate mit Rang 5, Fall G-48. alt: G9; OPEN 7 |
 | G7 | `gate` bleibt in `MUTANTS_PFLICHT`; die Mutanten GM1 bis GM12 (Abschnitt 17) werden gefangen. | 0 MISSED für das Modul `push`. | Mutantentor nach dem Bau |
 
@@ -1137,11 +1879,13 @@ Schritt 3 oder 4 (`et.intern`).
 | K2 | `regelebenen` | Die Pflichtendatei `regelebenen::pflichten::datei` liegt in der Sitzung neben der Regeldatei des Gate, mit denselben Rechten, RFC 8785. Sie hat vier Felder in der Reihenfolge `entwurf_sperrt`, `entwurfsmarkierung`, `fassung`, `ki_kennzeichnung`. alt: drei Felder. | Fall `p-fail-closed` |
 | K3 | `regelebenen` | Der Lader setzt die neuen Regeln um: Werte der Sperrliste mindestens 3 Zeichen; Doppel in `push_tor.zielrepos` und Schlüssel in `push_tor.repo_projekte` ohne Groß- und Kleinschreibung abgelehnt; Trailer-Namen ohne Doppel ohne Groß- und Kleinschreibung; Muster ohne `<` und `>`; `push_tor.projekte` nur auf der Ebene `firma`. Jeder Wert unterhalb von `firma` ist `ebenen.ebene_gesperrt`. | Fälle `v-…`; Fälle des Eigentümers in `faelle-setzen/` (Abschnitt 15.17) |
 | R1 | `regelebenen`, `protokollzeile` | Jede angenommene Änderung von `export_tor.entwurf_sperrt`, `export_tor.identitaeten` und `export_tor.trailer_verboten` schreibt die Zeile `regel.geaendert` in die Kette. Das Abschalten der Sperre und das Leeren einer Liste sind damit sichtbar. Ob `regelebenen` das für jeden Schlüssel des Katalogs schon tut, bestätigt der Eigentümer des Katalogs: Der Text von Abschnitt 15.6 sagt „jede Prüfung von `setzen` ergibt eine Zeile“ (angenommen wie abgelehnt) mit `alt` und `neu` als Prüfsumme über `{"schluessel", "wert"}`; ein Klartext von Schlüssel oder Wert steht nie in der Zeile. Das ist hergeleitet, nicht für diese Schlüssel gemessen. Ein eigenes Feld für den Schlüssel in der Zeile bräuchte Vertrag `protokollzeile` (Abschnitt 6.6); diese Fassung verlangt es nicht. | Stand des Eigentümers; Fälle des Eigentümers zu `setzen` |
-| T1 | `start` | Der Starter setzt `core.hooksPath` per `git config --worktree`, ruft `einrichtung-pruefen` und startet bei rc ungleich 0 nicht. | Fall `e-einrichtung`; Vertrag `start` |
-| T2 | `start` | Projekt und Kunde der Sitzung (Vertrag 1) liegen für den Hook lesbar und für den Agenten nicht schreibbar neben der Regeldatei des Gate. Der Start entfernt `GIT_CONFIG_*` aus der Umgebung des Harness. | Vertrag `start`; Abschnitt 13.3 (Projekt ohne Sitzung) |
+| T6 | `start` | Der Host holt die Arbeit eines Agenten nur nach `refs/agenten/<name>/` im Repo der Person, nie in einen ihrer Zweige. | Vertrag `start`; Abschnitt 13.3 (Weg G) |
+| T1 | `start` | `--repo` ist das Repo der Person (alt: das Repo mit dem Worktree des Agenten). Der Starter gibt dem Agenten `core.hooksPath`, `gc.auto=0` und `maintenance.auto=false` über `GIT_CONFIG_COUNT` (Abschnitt 13.3), nimmt dafür denselben Ordner wie für `--hookordner` (alt: er setzt `core.hooksPath` per `git config --worktree`), ruft `einrichtung-pruefen` und startet bei rc ungleich 0 nicht. Dieser Starter ist in `crates/lauf` noch nicht gebaut. Bis dahin gilt der gebaute Starter, den die Startprüfung seit dem 15.12.2026 ablehnt (Abschnitt 13.3, „Übergang“): Der Starter („Lauf starten“, Schritt 6g, nur mit dem Schlüssel `ausfuhrtor` in `/etc/werkbank/lauf.json`) schreibt `<git>/worktrees/<name>/config.worktree` mit festen Bytes (neue Datei, dann Umbenennen, dann Rücklesen; nie `git config --worktree`), setzt die Schlüssel der Sitzung in `<git>/config`, ruft `einrichtung-pruefen` für den Worktree des Agenten und für jeden Worktree des Menschen und startet bei rc ungleich 0 nicht (69 `lauf.hookpfad_fehlt` beziehungsweise `lauf.mensch_hookpfad_fehlt`). Der Starter setzt `core.hooksPath` damit auch im Worktree des Menschen voraus; Abschnitt 13.6 bleibt der Weg des Menschen. Gebaut in `crates/lauf/src/git_ordner.rs` (alt: nicht gebaut). Fehlerszenario: Ohne T1 läuft kein Hook, wenn niemand `core.hooksPath` setzt; der Agent committet und pusht dann ohne `pre-commit` und `pre-push`, und nur der Server (A160) prüft. alt: „Der Starter setzt `core.hooksPath` per `git config --worktree`, ruft `einrichtung-pruefen` und startet bei rc ungleich 0 nicht.“ | Fall `e-einrichtung`; Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“ |
+| T2 | `start` | Projekt und Kunde der Sitzung (Vertrag 1) liegen für den Hook lesbar und für den Agenten nicht schreibbar neben der Regeldatei des Gate. Der Start entfernt `GIT_CONFIG_*` aus der Umgebung des Harness und setzt danach nur die sieben Variablen aus Abschnitt 13.3 (alt: ohne den zweiten Halbsatz). | Vertrag `start`; Abschnitt 13.3 (Projekt ohne Sitzung) |
 | T3 | `start` | Die Identität, unter der eine Sitzung committet, stammt aus der Anmeldung des Menschen und nicht aus einer Datei, die der Agent schreibt. Ohne das prüfte Stufe 18 eine Angabe, die der Agent selbst gesetzt hat (OPEN 20). | Vertrag `start`; OPEN 20 |
 | T4 | `start` | Aus einem Projektschlüssel folgt der Kunde nach Vertrag 1. Gemessen: `rust/spec/start/README.md` (Zeile 68) kennt `kunde` nur je Sitzung als Pflichtfeld der Startdatei, keine Zuordnung Projekt zu Kunde; der Hook ohne Sitzung braucht sie (Abschnitt 13.3, OPEN 22). | Vertrag `start` |
 | T5 | `paket` | Das Paket legt `pre-push`, `pre-commit` und `hook.json` in den Hookordner der Installation, für das Konto des Agenten nicht schreibbar (Abschnitte 13.3, 13.4). Ohne `pre-commit` lehnen Startprüfung und beide Hooks mit `et.hook_fehlt` ab. Gemessen im Stand dieses Zweigs: Der Vertrag `paket` nennt den Hookordner noch nicht; die Änderung liegt bei dessen Inhaber. | Vertrag `paket`; Fall `e-einrichtung` |
+| T7 | `start` | „Lauf starten“ ändert die Konfiguration des Menschen nie selbst. Es liest `core.hooksPath` und `werkbank.agentenrefs` aus `<git>/config` außerhalb des Einschlusses mit fester Umgebung. Fehlt einer der Werte, startet es nicht, und die Meldung nennt `wb-export-tor einrichtung-umstellen --hookordner <hookordner> --repo <worktree> --hookpfad-setzen`. Ohne `erlaubt` oder `ohne-anker` in `werkbank.agentenrefs` schreibt der Host nichts unter `refs/agenten/`. | Vertrag `start`; Fall `u-umstellen` |
 | S1 | `stelle` | Die Freigabe-Funktion liefert `{kennung, hash, ziel, zweig}` nur auf den Nachweis eines Menschen (Abschnitt 6) und legt sie für den Hook in der Sitzung ab; der Agent kann sie nicht schreiben. | Fall `a160-umgehungswege`; OPEN 15 |
 | S2 | `stelle` | Der Aufrufer `mensch` oder `agent` ist gemessen (Abschnitt 3), nie aus dem Ergebnis gelesen. | Fall `a78-abnahme`; bestätigt durch Vertrag `stelle` Abschnitt 17 (Stufe 2 erlaubt `entwurf.abnehmen` nur `mensch`) |
 | H1 | `halter` | Zugangsdaten zu Zielrepos hält der Halter; der Agent liest sie nicht. Das schützt im Endprodukt zusammen mit dem Server. | Vertrag `halter`; OPEN 16 |
@@ -1191,10 +1935,48 @@ Repos mit Unsinn), `ziel_fehlt` (der Remote hinter der URL antwortet nicht), `zi
 und `hookpfad` (`core.hooksPath` des Repos zeigt auf einen anderen Ordner).
 
 **Seite `commit` (Abschnitt 13.3, Hook `pre-commit`).** Jeder Schritt baut Hookordner, `hook.json` und ein Repo mit einem leeren ersten
-Commit; `pre-commit` des Hookordners ruft `wb-export-tor hook pre-commit`. Dann schreibt er die Dateien von `gestagt`, fügt sie mit
-`git add` hinzu, schreibt die Dateien von `im_baum` ohne `add` in den Arbeitsbaum und ruft `befehl` (Wörter ohne Anführungszeichen)
-mit dem echten git. Er prüft rc, stdout und stderr des Hooks wie im Schritt über `pre-push` und dass `HEAD` nur nach rc 0 weiterrückt.
-Den Befehl prüft zusätzlich `gate` (`tests/push.rs`): Er muss durchgehen.
+Commit; `pre-commit` des Hookordners ruft `wb-export-tor hook pre-commit`. Die Dateien von `vorher` legt er vor diesem Hook in einen
+Commit `Vorher`; mit `verknuepft` arbeitet der Schritt in einem verknüpften Worktree `{wurzel}/nebenbaum` mit demselben `core.hooksPath`.
+Dann schreibt er die Dateien von `gestagt`, fügt sie mit `git add` hinzu, schreibt die Dateien von `im_baum` ohne `add` in den
+Arbeitsbaum, löscht die Pfade von `entfernt` im Arbeitsbaum und ruft `befehl` (Wörter ohne Anführungszeichen) mit dem echten git.
+alt: ohne `vorher`, `verknuepft` und `entfernt`. Jeder Prozess eines Schritts findet als `git` ein Programm des Läufers, das
+`GIT_EXEC_PATH` auf den Exec-Ordner mit dem https-Ersatz setzt und das git aus `PATH` startet, weil jeder git-Aufruf des Hooks seine
+Umgebung leert (Absatz „Feste Umgebung jedes git-Aufrufs“). Seit dem 15.12.2026 nennt `hook.json` jedes Schritts dieses Programm
+im Schlüssel `git`, weil der Hook kein git über den Namen startet; Programm und Ordner erfüllen die Regeln des Hookordners für das
+Konto des Schritts. alt: `GIT_EXEC_PATH` stand in der Umgebung jedes Prozesses. Er prüft rc, stdout und stderr des Hooks wie im Schritt über `pre-push` und dass `HEAD` nur nach rc 0 weiterrückt.
+Den Befehl prüft zusätzlich `gate` (`tests/push.rs`): Er muss durchgehen. Mit `umgebung` bekommt der Befehl diese Variablen
+(`{hookordner}` ersetzt), und `core.hooksPath` in `<git>/config` nennt einen Ordner, den es nicht gibt.
+
+Ein Schritt über den Hook mit `refs` setzt diese Refs vor dem Push auf den Kopf; `quelle` nennt, was er statt `HEAD`
+pusht, einen lokalen Ref oder mit `<hash>` und `<hash-kurz>` den Hash des Kopfes; `symbolisch` legt symbolische Refs an, `abgehaengt`
+löst `HEAD` vom Zweig (Fall `h-agentenref`). Auf der Seite `mensch` gilt `refs` ebenso, und `alternates` legt `objects/info/alternates` an.
+
+**Seite `einrichtung` (Abschnitt 13.4).** Der Name des Schritts bestimmt den Aufbau. `stderr` der Erwartung nennt den ganzen Text mit der
+Zeile des Grunds; ohne das Feld ist es nur die Zeile des Codes.
+
+**Seite `umstellung` (Abschnitt 13.7).** Jeder Schritt baut in einem eigenen Testordner `{wurzel}` den Hookordner mit `hook.json`
+(ein anderes Konto als der Läufer, außer mit `konto_selbst`), den Inhalt von `lauf.json` mit `ausfuhrtor.hookordner` auf den Hookordner
+(`lauf`: `fehlt`, `ohne-schluessel`, `anders` mit `{wurzel}`, `verweis` mit einem Verweis auf den Hookordner) und ein Repo
+`{wurzel}/repo` mit einem Commit, dessen `config` Modus 0644 und dessen `.git` Modus 0755 hat, außer mit `umask`. Das Programm liest immer
+`/etc/werkbank/lauf.json`, und diese Datei schreibt kein Test. Darum ruft der Läufer je Schritt in einem eigenen Prozess die
+Bibliothek mit diesem Inhalt auf (`exporttor::umstellen_mit`), nicht das Programm. Diese Funktion gibt es nur mit
+dem Merkmal `pruefbau`, darum laufen die Fälle dieser Seite nur damit. Ohne das Merkmal decken Unit-Tests den Ablauf ab.
+`tests/naht.rs` zeigt, dass der Befehl keine Variable der Umgebung liest und die Funktion im Auslieferbau fehlt. `lage` ändert es: `einfach` (nichts), `verknuepft` (`--repo` nennt den verknüpften Worktree `{wurzel}/zweig`), `sparse`
+(`extensions.worktreeConfig` an, `config.worktree` nur mit `core.sparseCheckout`), `kein-repo`,
+eine Sperre (`include`, `includeif`, `config-verweis`, `hookpfad-config-worktree`, `hookpfad-worktree`, `alternates`, `http-alternates`,
+`untermodul`, `gitlink`), `alternates-leer` (beide Dateien leer), `hookpfad-zweimal` (`core.hooksPath` erst `/eigene`, dann der
+Hookordner), `geteilt` (`core.sharedRepository = group`, `.git` 0775, `config` 0664),
+`umask` (`git init` mit umask 002: `.git` 0775, `config` 0664, und der Befehl läuft mit umask 002; alt: nur die `config` auf 0664 gesetzt), `ordner-schreibbar` (`.git` 0777), `config-schreibbar` (Modus 0646) oder `config-lock`. `konfiguration` setzt
+vorher Schlüssel in der `config`. In `{wurzel}`, dem Startordner jedes Aufrufs, liegt eine kaputte Datei `.git` (`gitdir: fehlt`). Im
+Repo steht `maintenance.auto = false`: Sonst änderte die Wartung im Hintergrund die Dateien, die der Läufer vergleicht. Er ruft erst
+jeden Aufruf aus `vorlauf` (rc 0 erwartet), dann `aufruf` oder ohne `aufruf` `einrichtung-umstellen --hookordner {hookordner} --repo
+{repo} --hookpfad-setzen`. `stdout` und `stderr` der Erwartung sind exakt; `{repo}`, `{git}` (`{wurzel}/repo/.git`), `{wurzel}` und
+`{hookordner}` setzt er ein. Danach prüft er:
+
+- in jedem Schritt: jede Datei unter `{wurzel}/repo` und `{wurzel}/zweig` außer `{git}/config` unverändert, kein Wegwerf-Ordner übrig;
+- nach rc 0 mit dem Schalter: die `config` trägt die zwei Schlüssel mit den Werten der Antwort, jeder andere ist gleich, ihr Modus ist 0644, der von `{git}` 0755, und `einrichtung-pruefen` endet
+  für `{repo}` mit 0;
+- sonst: Bytes und Modus der `config` und Modus von `{git}` unverändert.
 
 **Prüfer.** Er prüft Paarung, strenges JSON, Schema, Codes je Seite, rc je Code, Entscheidung, Funde gegen Eingabe und Sperrliste,
 Abdeckung (jede Anforderung mit einem Kriteriumsfall, jeder Code außer `et.intern` mit einem Fall und einer Gegenprobe), Beispielwerte
@@ -1212,7 +1994,7 @@ Schritts. Er endet mit Exit 0 nur bei 0 Fehlern. alt: keine Mailadresse; die Fun
 | Z3 | Nicht abbildbar und Liste nicht leer: Das Tor greift; bei leerer Liste nicht. | `a84-nicht-abbildbar`, `a84-nicht-abbildbar-leer` |
 | Z4 | Z1 nimmt an, Z2 nimmt verbotenen Inhalt nie an, auch nicht mit `--no-verify`; sauberer Inhalt geht durch (A84). | `a84-z1-z2` |
 | Z5 | Ein eigener Hook des Agenten in `.git/hooks` hebelt das Tor nicht aus; der Hook fängt auch Pushes eines Menschen. | `h-eigener-hook`, `h-push-ausserhalb` |
-| Z6 | Der Hookordner ist nicht schreibbar, `core.hooksPath` zeigt dorthin; sonst startet die Sitzung nicht. | `e-einrichtung` |
+| Z6 | Der Hookordner ist nicht schreibbar, und die Konfiguration des Git-Ordners steht dem Hookpfad nicht entgegen (Z76); sonst startet die Sitzung nicht. alt: `core.hooksPath` zeigt dorthin. | `e-einrichtung` |
 | Z7 | Das Gate weist `--no-verify` bei Push und Commit, Überschreibungen der Hooks, `GIT_CONFIG_*` und unlesbare Pushes ab, je mit eigenem Code; gewöhnliche Befehle lässt es durch. alt: ohne Commit. | `g-no-verify`, `g-commit-no-verify`, `g-hookpfad`, `g-git-config-env`, `g-unklar`, `g-erlaubt` |
 | Z8 | Der Export schließt die sechs Arten aus; ein Push mit Agenten-Datei wird abgelehnt (A80). | `a80-export-sechs-arten`, `a80-push-agentendatei`, `a80-gross-klein`, `a80-harness-dateien`, `a80-aehnliche-namen`, `a80-geloescht` |
 | Z9 | Die Sperrliste trifft Name, Host und Kunde mit Datei und Zeile, ohne Groß- und Kleinschreibung, als ganzes Wort, in Pfad, Inhalt, Commit-Nachricht und Binärdatei; leer trifft sie nie (A81). | `a81-drei-eintraege`, `a81-leere-liste`, `a81-wortgrenze`, `a81-gross-klein`, `a81-treffer-im-pfad`, `a81-commit-nachricht`, `a81-binaer` |
@@ -1236,13 +2018,39 @@ Schritts. Er endet mit Exit 0 nur bei 0 Fehlern. alt: keine Mailadresse; die Fun
 | Z28 | Ein Mensch pusht aus dem Worktree eines Agenten mit `wb-export-tor push`: nur mit einer uid außer dem Konto, nie mit Konfiguration, Remote oder Umleitung des Agenten, nur mit eigenen, nachgerechneten Objekten, und der Hook prüft wie bei jedem Push (Abschnitt 13.6). | `m-push`, `m-mensch-fehlt`, `m-repo-konfiguration`, `m-objekt-getauscht`, `m-aufruf`, `m-vorstufen`, `m-push-gescheitert` |
 | Z29 | Neue Commits sind die gepushten Commits, die kein Ref des Remotes (`HEAD`, Zweig oder Tag) erreicht, wie das Remote ihn meldet; ein lokaler Ref und ein Ref aus einem anderen Namensraum (`refs/pull/…`) zählt nie; ohne Antwort zählen alle (Abschnitt 13.3, OPEN 21). | `h-neue-commits`, `i-hook` |
 | Z30 | Stufe 17 erkennt die Marke in den ersten fünf Zeilen nach Leerraum und Kommentar- oder Auszeichnungszeichen (BOM, `## `, `/// `, Shebang-Zeile, YAML-Front-Matter), gleicht BOM, NFC und CRLF an und nennt die Zeile der Marke; die Marke mitten im Satz, hinter der fünften Zeile, mit Text dahinter, in einer Datei ohne UTF-8 und mit `entwurfsmarkierung` false sperrt nichts (OPEN 28). | `a78-marke-zeilen`, `a78-push`, `a78-sperre` |
+| Z31 | Die Ordner über dem Ziel eines Links: Ist `pre-push`, `pre-commit` oder `hook.json` ein Link in einen Ordner unter einem Ordner, den der Agent schreiben darf (ohne Sticky-Bit), ist der Hookordner schreibbar; mit Sticky-Bit oder ohne Schreibrecht nicht. Unter Windows zählt jeder Fehlercode der Antwort von AuthZ außer `ERROR_ACCESS_DENIED` als schreibbar (Abschnitt 13.4). | Unit-Tests `ueber_dem_ziel_von_pre_push` (`crates/exporttor/src/hook.rs`), `urteil_ueber_die_antwort` (`crates/winsys/src/schreibrecht.rs`) |
+| Z32 | Im AppContainer urteilt über einen Ordner ohne lesbare Liste das System je Recht der Maske: ein gewährtes Öffnen ist schreibbar, nur Verweigerungen mit `ERROR_ACCESS_DENIED` sind nicht schreibbar, jeder andere Fehler ist schreibbar (Abschnitt 13.4, „Im Hook“). | Unit-Tests `einzelrechte_der_masken`, `urteil_ueber_die_proben` (`crates/winsys/src/schreibrecht.rs`); unter Windows ungelaufen bis zum VM-Fall 15 |
+| Z70 | Die Glieder der Kette: Liegt ein Link auf dem Weg von `pre-push`, `pre-commit` oder `hook.json` (auch ein Link auf einen Ordner in der Mitte) in einem Ordner, den der Agent schreiben darf (ohne Sticky-Bit), oder unter einem solchen Ordner, ist der Hookordner schreibbar; mit Sticky-Bit oder ohne Schreibrecht nicht; eine Kette mit mehr als 40 Gliedern oder ein unlesbares Glied ist schreibbar (Abschnitt 13.4, Bau-Vermerk vom 08.12.2026). | Unit-Tests `glied_einer_linkkette`, `glieder_der_kette` (`crates/exporttor/src/hook.rs`) |
+| Z71 | Im AppContainer gilt ein Ordner ohne lesbare Liste als schreibbar, wenn schon das Öffnen mit `SYNCHRONIZE \| FILE_READ_ATTRIBUTES` allein scheitert; jede Probe verlangt ihr Recht und diesen Zusatz (Abschnitt 13.4, „Im Hook“). | Unit-Tests `urteil_ueber_die_proben`, `zusatz_ohne_recht_der_maske` (`crates/winsys/src/schreibrecht.rs`); unter Windows ungelaufen bis zum VM-Fall 15 und OPEN 24 (c) |
+| Z72 | Die Wurzel im Einschluss: Gehört `/` dem Konto und ist sie nur lesend eingehängt, zählt ihr Besitzer nicht, die Bits für Gruppe und andere schon; schreibbar eingehängt, mit mehr als einer Zeile für `/`, mit unlesbarer oder unklarer Einhängetabelle und bei jedem anderen Ordner des Kontos ist der Hookordner schreibbar (Abschnitt 13.4, Bau-Vermerk vom 08.12.2026). | Unit-Tests `wurzel_des_kontos`, `wurzel_in_der_einhaengetabelle` (`crates/exporttor/src/hook.rs`) |
+| Z75 | Form der Hooks unter Windows: Der Hookordner hält `pre-push.exe` und `pre-commit.exe`; ein Eintrag desselben Namens ohne Endung daneben ist `et.hook_ohne_endung` (rc 1; alt: rc 69), nach der Prüfung der Rechte; das Programm erkennt den Hook an seinem Namen (Abschnitte 13.3 und 13.4). Kein Fall in `faelle/`: Der Läufer führt die Startprüfung nur unter POSIX aus, und dort gibt es den Code nicht. | Unit-Tests `hook_dateien_je_plattform`, `name_ohne_endung_neben_der_exe`, `startfehler_nennt_die_datei_ohne_endung` (`crates/exporttor/src/hook.rs`), `hookname_aus_dem_programm` (`crates/exporttor/src/aufruf.rs`), Test `der_name_des_programms_nennt_den_hook` (`crates/exporttor/tests/hookname.rs`); unter Windows ungelaufen (OPEN 24) |
+| Z77 | Nur genau die Variablen des Starters halten die Abbildung über `ssh -G` nicht auf; jede andere Variable `GIT_CONFIG*` und jede Variable `GIT_*` ohne UTF-8 macht ein ssh-Ziel nicht abbildbar (Abschnitt 13.3, „Host über ssh“). | `h-ssh-sitzung`; Unit-Tests `umgebung_des_starters_vor_ssh`, `umgebung_vor_ssh_ohne_utf8` (`crates/exporttor/src/hook.rs`) |
+| Z82 | Ein `core.sshCommand`, den der Hook nicht sicher lesen kann, ein unklares `GIT_CONFIG_NOSYSTEM` und eine andere Schreibweise von `GIT_SSH_COMMAND` oder `GIT_SSH` machen ein ssh-Ziel nicht abbildbar (Abschnitt 13.3, „Host über ssh“). | Unit-Tests `sshcommand_im_testrepo`, `sshcommand_nicht_gesetzt`, `sshcommand_nach_scope`, `ohne_system_nur_mit_der_variable`, `ssh_programm_und_umgebung`, `umgebung_fuer_git` (`crates/exporttor/src/hook.rs`) |
+| Z78 | Ein Push, dessen lokaler Ref unter `refs/agenten/` liegt oder der ohne Ref-Namen (abgehängter `HEAD`, Hash) auf einer Spitze darunter steht, braucht eine Freigabe für genau diesen Push, sonst `et.agentenref`; ein eigener Zweig mit denselben Commits braucht keine und wird wie immer geprüft (Abschnitt 13.3). | `h-agentenref`, `m-vorstufen` (Schritt `quelle-agentenref`); Unit-Tests `stufe_5_agentenref_braucht_eine_freigabe` (`crates/exporttor/src/entscheid.rs`), `namen_der_agentenrefs`, `arbeit_eines_agenten_ohne_namen` (`crates/exporttor/src/hook.rs`), `quelle_unter_refs_agenten` (`crates/exporttor/src/mensch.rs`) |
+| Z79 | `wb-export-tor push` lehnt ein Repo ab, das Objekte über `alternates` leiht (Abschnitt 13.6, Stufe 4a). | `m-vorstufen` (Schritt `repo-des-agenten`); Unit-Test `repo_mit_geliehenen_objekten` (`crates/exporttor/src/mensch.rs`) |
+| Z76 | Hookpfad der Sitzung und der Person: Die Startprüfung lehnt im Repo der Person einen fehlenden oder anderen `core.hooksPath` in `<git>/config`, jeden in einer `config.worktree`, jedes `include` und `includeIf` und eine unlesbare Konfiguration ab und nennt den Grund (alt: auch `extensions.worktreeConfig` und `rerere.enabled`); der Hook nimmt den Ordner aus `GIT_CONFIG_COUNT` vor dem des Repos (Abschnitte 13.3 und 13.4). | `e-einrichtung`, `a77-vor-dem-commit` (Schritt `sitzungspfad`); Unit-Tests `urteil_ueber_die_config`, `konfiguration_des_git_ordners`, `hookpfad_der_sitzung` (`crates/exporttor/src/hook.rs`) |
+| Z73 | Eigenes Konto: Ein Eintrag des Kontos aus `hook.json` ist schreibbar, ein Eintrag von uid 0 genau dann, wenn der Prozess als uid 0 läuft; uid 0 ist nie ein Nachweis des Menschen (Abschnitt 13.4, „Eigenes Konto“; Abschnitt 13.6). | Unit-Tests `eigene_konten`, `einrichtung_ohne_container`, `git_aus_der_hookdatei` (`crates/exporttor/src/hook.rs`), `nachweis_des_menschen` (`crates/exporttor/src/mensch.rs`) |
+| Z74 | Ordner des Entwurfs: Gehört er einem eigenen Konto oder ist ein Ordner darüber schreibbar, gilt der Entwurf als offen (Abschnitt 10.3). | Unit-Test `entwurf_offen_eigene_konten_und_ordner_darueber` (`crates/exporttor/src/hook.rs`) |
+| Z80 | Vor jedem git-Aufruf im Repo des Agenten steht die Prüfung: Eine gelenkte Datei `.git`, ein `commondir` im Ordner `.git`, ein Include und eine für andere schreibbare `<git>/config` ergeben `et.hookpfad_falsch` mit Grund, und git startet dort nicht; nach der Prüfung bekommt git genau die geprüften Ordner und sucht kein anderes Repo; rot ist beim Befehl `push` auch eingeschaltetes `extensions.worktreeConfig` und eine `config` oder ein `<git>` des Kontos, bei der Startprüfung auch ein Include in `config.worktree`. Die Hooks lehnen ein Include ab, außer im eigenen Klon eines Agenten (Abschnitt 13.3; alt: die Erweiterung war überall rot). | `e-einrichtung`, `m-vorstufen`, `h-include`, `h-include-commit`; Unit-Tests `form_von_git`, `gewoehnlicher_checkout`, `links_zaehlen_nicht`, `inhalt_der_config`, `erweiterung_nur_bei_push`, `include_in_den_hooks`, `rechte_der_config`, `vor_jedem_aufruf`, `git_bekommt_die_geprueften_ordner`, `grund_nach_dem_code` (`crates/exporttor/src/repopruefung.rs`) |
+| Z81 | Jeder git-Aufruf in einem Repo läuft ohne Anmeldeprogramm, ohne Signaturprüfung und ohne Nachholen fehlender Objekte; nur `fetch` und `push` im Wegwerf-Repo behalten die Anmeldung des Menschen (Abschnitt 13.3). | Unit-Tests `jeder_aufruf_fest` (`crates/exporttor/src/hook.rs`), `git_im_wegwerf_repo` (`crates/exporttor/src/mensch.rs`) |
 | Z24 | Die Formen der neuen Schlüssel: Untergrenze der Sperrliste, Doppel ohne Groß- und Kleinschreibung, Zuordnung, Identitäten, Trailer-Namen. | `v-sperrliste-kurz`, `v-sperrliste-drei-zeichen`, `v-zielrepo-doppelt-gross-klein`, `v-repo-projekte-gueltig`, `v-repo-projekte-schema`, `v-identitaeten-gueltig`, `v-identitaet-ohne-mail`, `v-identitaet-doppelt`, `v-trailer-gueltig`, `v-trailer-form`, `v-trailer-doppelt-gross-klein` |
+| Z40 | Stufe 9a lehnt die Wege des Reviews vom 14.12.2026 ab: Rang 1 eine Zuweisung an `GIT_DIR`, `GIT_COMMON_DIR` und `GIT_WORK_TREE` und die globalen Optionen `--git-dir` und `--work-tree`; Rang 2 Entfernen und Umbenennen von `core`, `include` und `includeIf.<…>`, `extensions.worktreeConfig`, `git config --edit` und `-f` auf eine Konfigurationsdatei des git-Ordners; Rang 3 `send-pack` und das Programm `git-push`; Rang 4 `{`, `*`, `?` und `[` außerhalb von Anführungszeichen im Push; Rang 5 ein Wort der Shell vor `-n`, das Programm `git-commit` und `commit-tree`. `git update-ref`, `git -C x commit`, `GIT_AUTHOR_NAME=… git commit` und `git commit -m "Text mit [x]"` laufen weiter (Abschnitt 13.2). | `g-git-config-env`, `g-hookpfad`, `g-no-verify`, `g-unklar`, `g-commit-no-verify`, `g-erlaubt` |
+| Z41 | Jeder git-Aufruf des Hooks erhält nur `HOME`, `SSH_AUTH_SOCK`, die Variablen des Repos des Hooks und die festen Werte mit festem `PATH` (alt: auch `PATH` des Agenten); `GIT_SSL_NO_VERIFY` und ein Proxy des Agenten erreichen ihn nicht (Abschnitt 13.3, „Feste Umgebung jedes git-Aufrufs“). | `h-umgebung-erlaubnisliste` |
+| Z42 | `pre-commit` prüft A77 auch bei `--amend`, zählt eine Löschung nicht und eine umbenannte Datei als neu, und er läuft im verknüpften Worktree (Abschnitt 13.3). | `a77-vor-dem-commit` |
+| Z50 | Stufe 9a lehnt `GIT_EXEC_PATH` und `git --exec-path=<ordner>` mit Rang 1 ab, einen Wert von `-c` oder `--config-env` mit `$`, `` ` ``, `%` oder einem Zeichen der Shell bei jedem Unterbefehl mit Rang 2 (seit dem 15.12.2026; alt: Rang 4) und `http-push` mit Rang 3; `git --exec-path` ohne Wert geht durch (Abschnitt 13.2). | `g-git-config-env` (b14, b15), `g-hookpfad` (b15 bis b17), `g-no-verify` (b10), `g-erlaubt` (b23, b24); Gate G-48 |
+| Z53 | `einrichtung-pruefen` verlangt `core.hooksPath` in `<git>/config`, und jeder Eintrag dort nennt den Hookordner; ein Wert in einer `config.worktree` ist rot, ob `extensions.worktreeConfig` an ist oder nicht (Abschnitt 13.4). alt: Es zählte der letzte Wert, den git für den Worktree liest. | `e-einrichtung` (`pfad-falsch-vor-richtig`, `hookpfad-in-config-worktree`, `hookpfad-zweimal`, `worktree-config-aus`); Unit-Test `einrichtung_mit_dem_hookpfad_der_person` |
+| Z54 | Jeder git-Aufruf des Crates startet das vertraute git mit absolutem Pfad und festem `PATH`; ohne vertrautes git endet der Aufruf mit `et.intern` (Abschnitt 13.3, „Welches git der Hook ruft“). | Unit-Tests `jeder_aufruf_fest`, `nur_ein_git_des_systems`; Fälle mit https-Remote über den Schlüssel `git` |
+| Z55 | Der Schlüssel `git` von `hook.json` gilt nur nach den Regeln des Hookordners, ohne Rückfall auf die Systempfade (Abschnitt 13.3, Bau-Vermerk `hook.json`). | `e-einrichtung` (`git-schreibbar`, `git-fehlt`); Unit-Tests `git_aus_der_hookdatei`, `hook_datei_form` |
+| Z56 | Stufe 9a lehnt die weiteren Formen einer Zuweisung an `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` und `GIT_EXEC_PATH` mit Rang 1 ab und eine Nennung, die weder liest noch entfernt, mit Rang 4 (Abschnitt 13.2, Rang 1). | `g-git-config-env` (b16 bis b19), `g-unklar` (b11), `g-erlaubt` (b27, b28); Unit-Test `rang_1_weitere_formen`; Gate G-48 |
+| Z57 | Stufe 9a lehnt jeden eindeutigen Anfang von `--edit`, `--remove-section`, `--rename-section` und `--file` und jedes Argument von `git config` mit einem Wort der Shell mit Rang 2 ab, `remote-http(s)`, `remote-ftp(s)`, `Git-<unterbefehl>` und `--no-ver^ify` mit Rang 3 (Abschnitt 13.2). | `g-hookpfad` (b18 bis b21), `g-no-verify` (b11 bis b13); Unit-Test `befunde_eines_reviews`; Gate G-48 |
+| Z58 | Stufe 9a nimmt eine Befehlsersetzung in `"…"` ganz in das Wort; `git commit -m "$(cat <<'EOF' … EOF )"` geht durch, `-n` nach einer Ersetzung mit eigenen Anführungszeichen nicht, eine Ersetzung ohne sicheres Ende ist frei (Abschnitt 13.2, „Befehlsersetzung in `"…"`“). | `g-erlaubt` (b25, b26), `g-commit-no-verify` (b16); Unit-Tests `befunde_eines_reviews`, `ende_einer_ersetzung`; Gate G-48 |
+| Z60 | Ein Mensch stimmt mit `einrichtung-umstellen` einmal zu: Der Befehl setzt Hookpfad und `werkbank.agentenrefs` in der `config` seines Repos und entzieht Gruppe und anderen das Schreibrecht an ihr und an `<git>`, nur mit `--hookpfad-setzen`, nie über einen eigenen Wert, und ändert sonst nichts; `--ohne-anker` ersetzt `erlaubt` nur ausdrücklich und genannt; ein zweiter Aufruf ändert nichts; Include, Hookpfad je Worktree, geliehene Objekte und Untermodule lehnt er ab, ebenso einen anderen Hookordner als den der Installation; die `config` gehört dem Aufrufer (Abschnitt 13.7). | `u-umstellen`, `u-hookpfad`, `u-agentenrefs`, `u-rechte`, `u-geteilt`, `u-gesperrt`, `u-installation`, `u-aufruf`, `u-vorstufen` |
 
 ## 17. Gegenproben für den Bau (Mutanten)
 
 Jeder Mutant muss mindestens einen genannten Fall rot machen. Der Katalog nach Vertrag `mutationskatalog` bekommt die Einträge mit dem
 Code (A152 verlangt den Eintrag ausdrücklich). Das Crate `exporttor` steht in `MUTANTS_PFLICHT` (E6; `rust/gates.sh`); für jeden Mutanten
-aus M1 bis M73 gilt 0 MISSED. alt: M1 bis M69; davor M1 bis M66, M1 bis M59, M1 bis M56 und M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
+aus M1 bis M73, M80 bis M82, M110 bis M118 sowie M120, M121, M123, M124 und M130 gilt 0 MISSED. alt (zwei Stände vor dem Zusammenführen): ohne M110 bis M118; M1 bis M66 und M110 bis M118. alt (zwei Stände vor dem Zusammenführen): M1 bis M73, M80 bis M82 sowie M120 bis M124; M1 bis M73, M80 bis M82 sowie M120, M121 und M130. alt: M1 bis M73, M80 bis M82 sowie M120 und M121. alt (zwei Stände vor dem Zusammenführen): M1 bis M73 ohne M80 und höher; M1 bis M67, M80 bis M82 sowie M120 und M121. alt: M1 bis M69; M1 bis M67 sowie M80 bis M82; davor M1 bis M67 sowie M80 und M81; davor M1 bis M67; davor M1 bis M66; davor M1 bis M59; davor M1 bis M56 und M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
 
 **Crate `exporttor`:**
 
@@ -1304,10 +2112,10 @@ aus M1 bis M73 gilt 0 MISSED. alt: M1 bis M69; davor M1 bis M66, M1 bis M59, M1 
 | M54 | Freigabe ohne `--verbraucht` angenommen, oder der Hook trägt den Verbrauch nicht ein | `a160-ohne-verbraucht`, `a160-jeder-ref` (Schritt `hook-tag-freigabe`) |
 | M55 | ein Ref ohne Zweig frei von Zweigsperre oder A152 | `a160-jeder-ref` |
 | M56 | Löschpush mit Inhalts- oder A152-Prüfung, ohne Zweigsperre, oder Null-Hash an anderer Stelle angenommen | `a160-loeschpush` |
-| M57 | ein Wert der festen Umgebung fehlt (eine Variable oder ein `-c`), oder ein git-Aufruf geht an der Funktion vorbei | `h-git-haertung`; Unit-Test `jeder_aufruf_fest` |
+| M57 | ein Wert der festen Umgebung fehlt (eine Variable oder ein `-c`), oder ein git-Aufruf geht an der Funktion vorbei | `h-git-haertung`; Unit-Tests `jeder_aufruf_fest`, `andere_aufrufe_fest` |
 | M58 | `ls-remote` im Repo des Agenten statt außerhalb, über ssh mit Argumenten des Agenten, über ssh mit dem einen vertrauten Programm nicht gefragt, oder eine URL außer https und ssh gefragt | `h-git-haertung` (Schritt `insteadof-hauptzweig`); Unit-Test `abfrage_nur_https_und_ssh_mit_einem_programm` |
 | M59 | gescheiterte Abfrage als Hauptzweig `main` statt als gepushter Zweig gelesen | `h-hauptzweig-unbekannt` |
-| M60 | `push` ohne Nachweis des Menschen, mit dem Konto als uid, oder `SUDO_UID` nicht beachtet | `m-mensch-fehlt`; Unit-Test des Nachweises |
+| M60 | `push` ohne Nachweis des Menschen, mit dem Konto als uid oder mit uid 0 (alt: oder `SUDO_UID` nicht beachtet) | `m-mensch-fehlt`; Unit-Test `nachweis_des_menschen` |
 | M61 | eine Stufe vor dem Push von `push` ausgelassen (Rechte, `core.hooksPath`, Arbeitsbaum, Quelle) | `m-vorstufen` |
 | M62 | eine Regel des Aufrufs von `push` gelockert (`:` oder `-` in `--quelle`, Ziel ohne `refs/heads/` oder `refs/tags/`, URL ohne https oder ssh, Option doppelt) | `m-aufruf`; Unit-Test des Aufrufs |
 | M63 | `fetch` oder `push` im Repo des Agenten, mit seiner Konfiguration, seinem Remote oder seiner Umleitung | `m-repo-konfiguration` |
@@ -1321,6 +2129,39 @@ aus M1 bis M73 gilt 0 MISSED. alt: M1 bis M69; davor M1 bis M66, M1 bis M59, M1 
 | M71 | Ein Zeichen des Vorspanns fehlt (`#` nur einmal, `///`, `//!`, `/*!`, `%`, `>`, `'`) oder eine Folge von Zeichen wird nicht zerlegt, oder eine unbekannte Zeichenfolge davor gilt als Vorspann | `a78-marke-zeilen` (Schritte `doppeltes-kreuz`, `doc-kommentar`, `front-matter-zeile-4`); Unit-Test `jedes_zeichen_des_vorspanns_zaehlt` |
 | M72 | BOM oder NFC werden nicht angeglichen, ein BOM mitten im Text zählt, oder CRLF wird nicht wie LF behandelt | `a78-marke-zeilen` (Schritte `bom`, `nfd`, `crlf`); Unit-Tests `vorspann_bom_shebang_und_front_matter`, `nfc_und_crlf` |
 | M73 | Die Marke mitten im Satz oder mit Text dahinter gilt als Marke, ein Schlusszeichen ist nicht erlaubt oder zwei sind erlaubt, oder der Fund nennt stets die Zeile 1 | `a78-marke-zeilen` (Schritte `mitten-im-satz`, `text-hinter-der-marke`, `front-matter-zeile-4`, `zeile-5`); Unit-Tests `die_marke_mitten_im_satz_zaehlt_nicht`, `hinter_der_marke_nur_leerraum_oder_ein_schlusszeichen`, `kennzeichnung_je_kunde_und_entwurf` (Zeile des Fundes) |
+| M80 | Ordner über dem Ziel von `pre-push`, `pre-commit` oder `hook.json` nicht geprüft, nicht für jede der drei Dateien, oder mit der vollen Maske statt der Regel für Ordner darüber (Sticky-Bit) | Unit-Test `ueber_dem_ziel_von_pre_push` |
+| M81 | Ein Fehlercode der Antwort von AuthZ außer `ERROR_ACCESS_DENIED` als „nicht schreibbar“ gelesen, oder `ERROR_ACCESS_DENIED` als Fehler | Unit-Test `urteil_ueber_die_antwort` (Crate `winsys`) |
+| M82 | Probe im Container: ein Recht der Maske fehlt oder ist mehrfach, ein gewährtes Öffnen zählt nicht, ein anderer Fehler als `ERROR_ACCESS_DENIED` zählt als „nicht schreibbar“, oder keine Probe zählt als „nicht schreibbar“ | Unit-Tests `einzelrechte_der_masken`, `urteil_ueber_die_proben` (Crate `winsys`) |
+| M90 | Ein git-Aufruf des Hooks behält eine Variable außerhalb der Erlaubnisliste (`GIT_SSL_NO_VERIFY`, `https_proxy`, `GIT_EXEC_PATH`), oder die Liste gilt außerhalb jedes Repos nicht | `h-umgebung-erlaubnisliste`; Unit-Tests `umgebung_fuer_git`, `jeder_aufruf_fest` |
+| M91 | Die Variablen des Repos fallen im Repo des Hooks weg (`GIT_INDEX_FILE` von `pre-commit`), oder `XDG_CONFIG_HOME` fehlt beim Lesen wie der Push | `a77-vor-dem-commit` (Schritte `commit-a`, `commit-pfad`); Unit-Test `umgebung_fuer_git` |
+| M92 | Der Zitierschlüssel von A83 hängt an der letzten Klammer statt an der Anzahl der Klammern | Unit-Test `zitierschluessel_in_eckigen_klammern` |
+| M93 | `pre-commit` liest eine Löschung als Fund, eine Umbenennung nicht als neue Datei, oder `--amend` und der verknüpfte Worktree laufen ohne Prüfung | `a77-vor-dem-commit` (Schritte `loeschen`, `umbenennen`, `amend-ohne-kennzeichnung`, `verknuepft-ohne-kennzeichnung`) |
+| M102 | Nur der erste oder nur der letzte Wert von `core.hooksPath` zählt (alt: der erste statt des letzten), oder der Vergleich mit dem Hookordner entfällt | `e-einrichtung` (`pfad-git-hooks`, `pfad-falsch-vor-richtig`, `hookpfad-zweimal`); Unit-Test `einrichtung_mit_dem_hookpfad_der_person` |
+| M104 | Ein git-Aufruf startet `git` über den Namen oder behält `PATH` des Agenten, ein git des Kontos oder in einem für das Konto schreibbaren Ordner gilt als vertraut, oder ohne vertrautes git läuft der Aufruf weiter | Unit-Tests `jeder_aufruf_fest`, `nur_ein_git_des_systems`, `umgebung_fuer_git` |
+| M105 | Der Schlüssel `git` von `hook.json` gilt ohne Prüfung, eine rote Prüfung fällt auf die Systempfade zurück, oder der Schlüssel wird nicht gelesen | `e-einrichtung` (`git-schreibbar`, `git-fehlt`); Unit-Tests `git_aus_der_hookdatei`, `hook_datei_form` |
+| M110 | Der Besitzer von `<git>/config` nicht mit dem Aufrufer verglichen, oder eine nicht messbare Kennung gilt als gleich | Unit-Test der Sperren |
+| M111 | Eine Stufe vor den Sperren ausgelassen (vertrautes git, `hook.json`, Rechte, Schlüssel `git`, Git-Ordner) oder der Git-Ordner eines verknüpften Worktrees falsch gefunden | `u-vorstufen`, `u-umstellen`; Unit-Test des gemeinsamen Ordners |
+| M112 | Eine Sperre nicht erkannt (auch `core.sharedRepository`, mit eigenem Code), eine harmlose `config.worktree` gesperrt, mit anderem Befund oder Pfad gemeldet, oder der Befehl entfernt den Eintrag | `u-gesperrt`, `u-geteilt`; Unit-Tests der Sperren |
+| M113 | Ohne den Schalter etwas geschrieben, oder ein fehlender Punkt nicht genannt | `u-umstellen`, `u-hookpfad`, `u-agentenrefs`, `u-rechte` (Schritte `…ohne-schalter`) |
+| M114 | `erlaubt` ohne `--ohne-anker` ersetzt oder `ohne-anker` ohne Anzeige behandelt, einen eigenen Hookpfad (auch vor dem richtigen Eintrag, auch relativ) oder einen anderen Wert von `werkbank.agentenrefs` überschrieben, oder vor der Ablehnung schon etwas geändert | `u-hookpfad`, `u-agentenrefs`; Unit-Test der Werte |
+| M115 | Schreibrecht an `<git>` oder `<git>/config` nicht entzogen, nicht genannt, oder andere Bits geändert; ein gescheitertes Schreiben als Erfolg gemeldet | `u-rechte`; Unit-Test des Schreibrechts |
+| M116 | Ein Aufruf von git ohne die festen Werte, oder `git config --file` läuft im Startordner des Aufrufers | Unit-Test der festen Werte; jeder Fall `u-…` (kaputte Datei `.git` im Startordner) |
+| M117 | Eine Regel des Aufrufs gelockert (relativer Pfad, Option doppelt, Schalter doppelt oder mit Wert, `--ohne-anker` allein) | `u-aufruf`; Unit-Test des Aufrufs |
+| M118 | Den Hookordner der Installation nicht verglichen, ohne Auflösen von Links verglichen, oder ein fehlender Eintrag gilt als richtig | `u-installation`; Unit-Test des Hookordners der Installation |
+| M120 | Glieder der Kette von `pre-push`, `pre-commit` oder `hook.json`: ein Ordner mit einem Glied in der Mitte nicht geprüft, ein Link auf einen Ordner übersehen, `..` oder ein absolutes Ziel falsch aufgelöst, die Ordner über einem solchen Ordner nicht geprüft, die volle Maske statt der Regel für Ordner darüber (Sticky-Bit), die Grenze von 40 Gliedern verschoben, oder ein unlesbares Glied als „nicht schreibbar“ | Unit-Tests `glied_einer_linkkette`, `glieder_der_kette` |
+| M121 | Probe im Container: ein gescheitertes erstes Öffnen mit dem Zusatz allein zählt als „nicht schreibbar“, oder der Zusatz teilt ein Bit mit einer Maske | Unit-Tests `urteil_ueber_die_proben`, `zusatz_ohne_recht_der_maske` (Crate `winsys`) |
+| M123 | Eigenes Konto: uid 0 zählt auch ohne einen Prozess mit uid 0, oder mit ihm nicht; eine andere uid des Prozesses zählt; oder nur eines der beiden Konten zählt | Unit-Tests `eigene_konten`, `git_aus_der_hookdatei` |
+| M124 | Ordner des Entwurfs: ein Ordner eines eigenen Kontos gilt als fremd, die Ordner darüber oder die Ordner mit einem Glied bleiben ungeprüft, oder es gilt die volle Maske statt der Regel für Ordner darüber (Sticky-Bit) | Unit-Test `entwurf_offen_eigene_konten_und_ordner_darueber` |
+| M130 | Wurzel im Einschluss: die Ausnahme gilt für einen anderen Ordner des Kontos oder für eine schreibbare Wurzel, sie lässt auch die Bits für Gruppe und andere weg, nur eine der beiden Stellen für `ro` zählt, von mehreren Zeilen für `/` zählt eine, oder eine kaputte Zeile oder unlesbare Tabelle gilt als nur lesend | Unit-Tests `wurzel_des_kontos`, `wurzel_in_der_einhaengetabelle` |
+| M140 | Form von `.git`: der Rückverweis `gitdir`, die Lage unter `<git>/worktrees` oder `commondir` im Ordner `.git` nicht geprüft, ein Link angenommen, oder git bekommt einen der drei geprüften Ordner nicht | Unit-Tests `form_von_git`, `gewoehnlicher_checkout`, `links_zaehlen_nicht`, `git_bekommt_die_geprueften_ordner`; `e-einrichtung` (Schritt `git-ordner-leer`) |
+| M141 | `<git>/config`: Include oder Rechte nicht geprüft, Erweiterung bei `push` nicht geprüft oder auch bei Startprüfung oder Hook verlangt, Include in `config.worktree` übersehen, nur eines der beiden Merkmale für den eigenen Klon verlangt, ein anderer Wert als `false` als „aus“ gelesen, Besitzer oder Ordner darüber bei `push` weggelassen oder bei der Startprüfung verlangt, `git_befehl` ohne die Prüfung, oder einer der beiden Hooks ohne die Prüfung an seinem Anfang | Unit-Tests `inhalt_der_config`, `erweiterung_nur_bei_push`, `include_in_den_hooks`, `rechte_der_config`, `vor_jedem_aufruf`; `e-einrichtung`, `m-vorstufen`, `h-include`, `h-include-commit` |
+| M142 | einer der Werte `credential.helper=`, `core.askPass=`, `log.showSignature=false` oder `GIT_NO_LAZY_FETCH=1` fehlt, oder er gilt auch für `fetch` und `push` im Wegwerf-Repo | Unit-Tests `jeder_aufruf_fest`, `git_im_wegwerf_repo` |
+| M131 | Form der Hooks unter Windows: ein Name ohne Endung neben dem Programm zählt nicht, nur als Datei oder nur für einen der beiden Hooks, er zählt vor den Rechten oder auch unter POSIX, der Code endet nicht mit rc 1, die zweite Zeile der Startprüfung fehlt oder steht auch bei einem anderen Code, oder der Name des Programms nennt den falschen oder keinen Hook | Unit-Tests `name_ohne_endung_neben_der_exe`, `startfehler_nennt_die_datei_ohne_endung`, `hook_dateien_je_plattform`, `hookname_aus_dem_programm`, `text_grund_und_rc_nach_der_tabelle`; Test `der_name_des_programms_nennt_den_hook` |
+| M143 | ssh: ein nicht lesbarer `core.sshCommand` gilt als nicht gesetzt, der Wert wird an Zeilen oder Tabulatoren geteilt, `GIT_CONFIG_NOSYSTEM` mit `0` oder `false` heißt „ohne System“ oder wird übergangen, eine andere Schreibweise von `GIT_SSH_COMMAND` oder `GIT_SSH` wird übergangen oder als gesetzt gelesen | Unit-Tests `sshcommand_im_testrepo`, `sshcommand_nach_scope`, `ohne_system_nur_mit_der_variable`, `ssh_programm_und_umgebung`, `umgebung_fuer_git` |
+| M134 | `refs/agenten/`: ein abgehängter `HEAD`, ein Hash, ein Ausdruck oder ein symbolischer Ref auf die Arbeit geht durch, `HEAD` auf einem eigenen Zweig wird abgelehnt; der Push geht ohne Freigabe durch, oder nur bei einem gesperrten Zweig nicht; eine Freigabe für einen anderen Zweig oder eine verbrauchte zählt; nur der volle oder nur der klein geschriebene Name zählt; ein eigener Zweig mit denselben Commits wird abgelehnt; `push` nimmt eine solche Quelle an | `h-agentenref`, `m-vorstufen`; Unit-Tests `stufe_5_agentenref_braucht_eine_freigabe`, `namen_der_agentenrefs`, `arbeit_eines_agenten_ohne_namen`, `quelle_unter_refs_agenten` |
+| M135 | `push` nimmt ein Repo mit `alternates` oder `http-alternates` an, prüft nur eine der beiden Dateien oder nur den Git-Ordner des Worktrees, oder lehnt ein Repo ohne sie ab | `m-vorstufen`; Unit-Test `repo_mit_geliehenen_objekten` |
+| M133 | Die Ausnahme für die Variablen des Starters gilt bei einer anderen Zahl, einem anderen Schlüssel, Wert oder Ordner, einer anderen Reihenfolge, einer Lücke oder einer Variable mehr, oder sie gilt nie; eine Variable `GIT_*` ohne UTF-8 wird übergangen | `h-ssh-sitzung`; Unit-Tests `umgebung_des_starters_vor_ssh`, `umgebung_vor_ssh_ohne_utf8` |
+| M132 | Hookpfad: eine der Prüfungen (b) bis (d) fehlt, ein Ordner unter dem Repo oder ohne gültiges `.git` geht durch, eine Einstellung der Person ohne Wirkung auf den Hookpfad ist rot, ein fehlender `core.hooksPath` geht durch, gilt nur für den ersten oder letzten Eintrag oder nur für eine der Dateien `config.worktree`; ein relativer Pfad, ein Name ohne Wert oder eine unlesbare Datei geht durch; der Grund fehlt oder nennt die falsche Prüfung; der Hook nimmt den Pfad des Repos vor dem der Sitzung, den ersten statt des letzten oder einen hinter der Zahl | `e-einrichtung` (Schritte `pfad-leer`, `config-erweiterung-an`, `pfad-git-hooks`, `pfad-person-falsch`, `pfad-falsch-vor-richtig`, `pfad-in-config-worktree`, `pfad-in-worktree`, `config-include`, `include-if`, `rerere-an`), `a77-vor-dem-commit` (Schritt `sitzungspfad`); Unit-Tests `urteil_ueber_die_config`, `konfiguration_des_git_ordners`, `hookpfad_der_sitzung` |
 
 **Modul `push` im Crate `gate` (einzeln, weil `gate` in `MUTANTS_PFLICHT` steht):**
 
@@ -1340,15 +2181,35 @@ aus M1 bis M73 gilt 0 MISSED. alt: M1 bis M69; davor M1 bis M66, M1 bis M59, M1 
 | GM12 | Rangfolge vertauscht oder ein Treffer in gewöhnlichen Befehlen | `g-git-config-env` (b07), `g-erlaubt` |
 | GM13 | `-n` nur allein und nicht im Bündel erkannt, oder der Wert von `-m` als Option gelesen | `g-commit-no-verify` (b03, b04), `g-erlaubt` (b13, b14); Unit-Test `rang_5_commit_no_verify` |
 | GM14 | `--` beendet die Optionen nicht, oder `commit --no-verify` nicht erkannt | `g-erlaubt` (b15), `g-commit-no-verify` (b01, b05) |
+| GM15 | Rang 1 ohne `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `--git-dir` oder `--work-tree`, oder einer dieser Namen ohne `=` oder als Teil eines längeren Namens getroffen | `g-git-config-env` (b08 bis b13), `g-erlaubt` (b21, b22); Unit-Test `rang_1_am_anfang_eines_namens` |
+| GM16 | Rang 2 ohne Entfernen oder Umbenennen der Abschnitte, ohne `extensions.worktreeConfig`, ohne `--edit` oder ohne `-f` auf eine Konfigurationsdatei, oder ein anderer Abschnitt getroffen | `g-hookpfad` (b10 bis b14), `g-erlaubt` (b19); Unit-Test `rang_2_ueberschreibungen` |
+| GM17 | `{`, `*`, `?` oder `[` außerhalb von Anführungszeichen im Push nicht unklar, oder auch in Anführungszeichen | `g-unklar` (b08, b09), `g-erlaubt` (b18); Unit-Tests `zeichen_der_expansion`, `rang_4_unklar` |
+| GM18 | Ein Wort der Shell vor `-n` im Commit erlaubt, oder ein Wert in `"…"` abgelehnt | `g-commit-no-verify` (b10 bis b13), `g-erlaubt` (b16, b17); Unit-Test `rang_5_commit_no_verify` |
+| GM19 | Das Programm `git-<unterbefehl>` des Exec-Pfads ist kein git-Aufruf | `g-no-verify` (b08), `g-commit-no-verify` (b14); Unit-Test `hilfsfunktionen` |
+| GM20 | `send-pack` oder `commit-tree` erlaubt, oder `update-ref` abgelehnt | `g-no-verify` (b09), `g-commit-no-verify` (b15), `g-erlaubt` (b20) |
+| GM21 | Rang 1 ohne `GIT_EXEC_PATH` oder `--exec-path=`, oder `--exec-path` ohne Wert getroffen | `g-git-config-env` (b14, b15), `g-erlaubt` (b23); Unit-Test `rang_1_am_anfang_eines_namens` |
+| GM22 | Ein Wert von `-c` oder `--config-env` mit `$`, `` ` ``, `%` oder einem Wort der Shell erlaubt oder nicht als Rang 2 gewertet, oder ein gewöhnlicher Wert abgelehnt (alt: Rang 4) | `g-hookpfad` (b15 bis b17, b21), `g-erlaubt` (b24); Unit-Test `werte_der_befehlsebene_mit_ersetzung` |
+| GM23 | `http-push` erlaubt | `g-no-verify` (b10); Unit-Test `rang_3_no_verify` |
+| GM24 | Eine Form von Rang 1 (`+=`, `:=`, `,`, `env:`, ein Befehl aus der Liste, die setzen) nicht erkannt, eine lesende oder entfernende Nennung abgelehnt, oder eine andere Nennung erlaubt | `g-git-config-env` (b16 bis b19), `g-unklar` (b11), `g-erlaubt` (b27, b28); Unit-Test `rang_1_weitere_formen` |
+| GM25 | Ein eindeutiger Anfang einer langen Option von `git config`, ein Wort der Shell in `git config` oder `^` von `cmd` erlaubt, oder ein kürzerer, mehrdeutiger Anfang getroffen | `g-hookpfad` (b18 bis b20); Unit-Tests `befunde_eines_reviews`, `hilfsfunktionen` |
+| GM26 | Ein Helfer von curl, `Git-<unterbefehl>` oder `--no-ver^ify` erlaubt, oder `git-` klein nicht mehr als Unterbefehl gelesen | `g-no-verify` (b11 bis b13); Unit-Tests `befunde_eines_reviews`, `hilfsfunktionen` |
+| GM27 | Eine Befehlsersetzung in `"…"` endet an der falschen Stelle, ein Here-Dokument oder Kommentar wird nicht übersprungen, oder eine Ersetzung ohne sicheres Ende gilt nicht als frei | `g-erlaubt` (b25, b26), `g-commit-no-verify` (b16); Unit-Tests `ende_einer_ersetzung`, `befunde_eines_reviews`, `grosser_text_in_der_frist` |
+| GM28 | `%` oder `@` an der Stelle einer Option von `commit`, oder `@` als Argument von `push` erlaubt | `g-commit-no-verify` (b17, b18), `g-unklar` (b10); Unit-Test `befunde_eines_reviews` |
 
 ## 18. Gemessen und hergeleitet
 
 **Gemessen:** Der Prüfer endet am Stand des Commits mit Exit 0; der Erzeuger schreibt die Fälle ohne Unterschied neu (Ergebnis des
 Laufs im Bericht zum Zweig). Die Gate-Codes, Stufen und Grenzen des Vertrags `gate` stammen aus dessen README.
 
-**Hergeleitet** (nicht gemessen): dass git den Hook `pre-push` aus `core.hooksPath` der Datei `config.worktree` nimmt und `.git/hooks`
-dann nicht liest; dass git eindeutige Abkürzungen von `--no-verify` annimmt; dass `GIT_CONFIG_COUNT` und `GIT_CONFIG_PARAMETERS`
-`core.hooksPath` setzen können; dass git für Windows den Hook über seine eigene Shell startet (OPEN 14); dass `git log` mit den Formen
+**Gemessen (14.12.2026):** git nimmt `pre-commit` und `pre-push` aus `core.hooksPath` in `config.worktree` (Linux mit git 2.55.0 auf
+dem Prüfrechner, macOS mit git 2.54.0). alt: „dass git den Hook `pre-push` aus `core.hooksPath` der Datei `config.worktree` nimmt und
+`.git/hooks` dann nicht liest“ stand unter „Hergeleitet“. Dass git
+den Hook ebenso aus `core.hooksPath` in `<git>/config` nimmt, zeigt der Fall `h-eigener-hook`.
+
+**Hergeleitet** (nicht gemessen): dass git eindeutige Abkürzungen von `--no-verify` annimmt
+(alt: hier stand auch, dass `GIT_CONFIG_COUNT` `core.hooksPath` setzen kann; gemessen am 15.12.2026, git 2.54.0: git startet
+`pre-commit` aus diesem Ordner, und ein `-c` auf der Befehlszeile kommt danach); dass git für Windows dem Programm im Hookordner dessen Pfad als erstes Wort des
+Aufrufs gibt (Abschnitt 13.3; alt: dass git für Windows den Hook über seine eigene Shell startet, seit dem 15.12.2026 gemessen, OPEN 14); dass `git log` mit den Formen
 `%an`, `%ae`, `%cn` und `%ce` die Angaben des Commits ohne `.mailmap` liefert (E8); welche Zeilen GitHub, GitLab und andere Hosts als
 Trailer lesen (Abschnitt 9.7); dass `regelebenen` für jeden neuen Schlüssel die Zeile `regel.geaendert` schreibt (Annahme R1, aus dem
 Text von Abschnitt 15.6 des Eigentümers). Alle Namen, Codes, Grenzen (64 MiB, 100 Funde, 512 und 256 Byte, Rang der Gate-Codes) und die
@@ -1377,6 +2238,27 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 4. **Restwege am Gate vorbei** (Abschnitt 13.5): Skriptdatei mit `--no-verify`, Umleitung in `config.worktree`, eigenes git-Programm.
    Empfehlung: Die Pfadregel des Gate schützt den gemeinsamen Git-Ordner (Annahme G5); der Server bleibt im Endprodukt die Sicherung
    (A160); eine Messung im Einschluss prüft die drei Wege, bevor das Tor als „ohne Umweg“ gilt.
+   **Stand 14.12.2026 (Entscheid des Vertragsinhabers).** Rang 2 lehnt Entfernen und Umbenennen von `core`, `include` und
+   `includeIf.<…>`, jedes Nennen von `extensions.worktreeConfig`, `git config --edit` und `git config -f` auf eine Konfigurationsdatei
+   des git-Ordners ab; Rang 1 eine Zuweisung an `GIT_DIR`, `GIT_COMMON_DIR` und `GIT_WORK_TREE` und die globalen Optionen
+   `--git-dir` und `--work-tree`; Rang 3 `send-pack`; Rang 5 ein Wort
+   der Shell vor `-n`, das Programm `git-commit` und `commit-tree` (Abschnitt 13.2). Offen bleiben, je mit Fehlerszenario:
+   (a) Die Konfigurationsdateien ohne git schreiben: `printf` oder ein anderes Programm entfernt `hooksPath` aus `config.worktree`
+   oder setzt `extensions.worktreeConfig = false` in `config`; der nächste Commit läuft ohne `pre-commit` und der nächste Push ohne
+   `pre-push`. Die Pfadregel des Gate (Stufe 8) fängt das nur, wenn der Pfad im Befehl steht. (b) Ein Klon oder ein neues Repo im
+   Arbeitsbaum: `git clone . kopie` oder `git init kopie`; dort gilt kein `core.hooksPath`, ein Commit läuft ohne Hook (gemessen) und
+   ein Push von dort ohne `pre-push`. (c) Den Verwaltungsordner `worktrees/<name>` per Shell verschieben oder neu anlegen: git liest
+   dann ein anderes oder kein `config.worktree`. (d) `commondir` umlenken: Die Datei `commondir` des Worktrees nennt einen eigenen
+   Ordner ohne `core.hooksPath`, wie `GIT_COMMON_DIR` (gemessen auf Linux für die Variable). (e) `git --git-dir` und
+   `git --work-tree` als globale Option: geschlossen durch Rang 1 (Entscheid des Vertragsinhabers, 14.12.2026; alt: offen). Offen
+   bleiben ein Alias oder eine Funktion der Shell und ein Skript. Die Grenze am Client ist ein Komfort;
+   die Grenze ist der Server (A160). Dauerhafte Abhilfe: Der Einschluss bindet die Konfiguration des Repos und `worktrees/` ohne
+   Schreibrecht (Antrag an den Inhaber des Vertrags `einschluss`, offen). alt: drei Wege.
+   **Stand 15.12.2026.** Die Bindung ist im Vertrag `start` beschrieben (Abschnitt 13.3, „Hookpfad und Bindung des Git-Ordners“);
+   (a), (c) und (d) fängt sie im Einschluss. Rang 1 lehnt zusätzlich `GIT_EXEC_PATH` und `--exec-path=<ordner>` ab, Rang 3
+   `http-push`, Rang 4 einen Wert von `-c` mit einer Ersetzung. Offen bleiben die Restwege von Abschnitt 13.5, Zusatz: `commit-tree`
+   mit `update-ref`, `send-pack` und `http-push`, ein Klon oder ein neues Repo, `GIT_DIR` und `GIT_EXEC_PATH` in einer Skriptdatei
+   und Werte der Befehlsebene aus einer Skriptdatei. Die Grenze ist der Server (A160).
 5. **Fehlalarme von `gate.push_unklar`.** `git push origin $ZWEIG` und unbekannte Unterbefehle werden abgelehnt. Empfehlung: so lassen
    (fail closed) und die Liste der Unterbefehle aus der Fassung des Pakets erzeugen.
 6. **Entschieden und gebaut (Entscheid des Vertragsinhabers, 14.12.2026): `git commit --no-verify`.** Das Gate weist ihn mit dem
@@ -1495,12 +2377,29 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     (Abschnitt 7, Punkt 4). Der Lader lehnt zwei Einträge von `push_tor.zielrepos` ab, die nach ASCII-Kleinschreibung gleich sind; dasselbe
     gilt für die Schlüssel von `push_tor.repo_projekte` (Fälle `v-zielrepo-doppelt-gross-klein`, `v-repo-projekte-doppelt-gross-klein`). Die
     Normalform selbst bleibt unverändert. alt: Hinweis an den Eigentümer des Katalogs ohne diese Regel.
-14. **Hook unter Windows.** Ob git für Windows `pre-push` aus dem Hookordner mit seiner Shell startet und den rc weitergibt, ist nicht
-    gemessen. Empfehlung: Messung in der Windows-VM vor dem Bau des Hooks.
+14. **Geschlossen (Entscheid des Vertragsinhabers, 15.12.2026): Hook unter Windows.** Unter Windows sind die Hooks `pre-push.exe` und
+    `pre-commit.exe`, ohne Datei ohne Endung daneben (Abschnitte 13.3 und 13.4; Zusage Z75, Mutant M131). Gemessen am 15.12.2026 in
+    der Windows-VM (Messreihe M-2, Block 4): (H1) Ein Hook als `sh`-Skript läuft im AppContainer nicht; `sh` scheitert an
+    `\BaseNamedObjects` mit `0xC0000022`, und der Commit scheitert. (H2) `pre-commit.exe` und `pre-push.exe` laufen im Container.
+    (H3) Liegen Skript und Programm nebeneinander, nimmt git das Skript. (H4) rc 1 des Programms hält git an, rc 0 lässt durch.
+    (H5) Ohne Anlegerecht legt der Container im Hookordner keine Datei ohne Endung an; ein Anlegerecht nur für den Container reicht
+    dafür nicht. Nicht gemessen ist dieses Programm selbst unter den beiden Namen (OPEN 24). alt: Ob git für Windows `pre-push` und
+    `pre-commit` aus dem Hookordner mit seiner Shell startet und den rc weitergibt, ist nicht gemessen. Empfehlung: Messung in der
+    Windows-VM vor dem Bau des Hooks.
+    **Umgebung unter Windows (14.12.2026, offen mit Richtung):**
+    Die Erlaubnisliste der Umgebung jedes git-Aufrufs (Abschnitt 13.3) übernimmt `SYSTEMROOT` und `WINDIR` nicht; git für Windows
+    leitet daraus Systempfade ab und kann ohne sie scheitern. Richtung (Entscheid des Vertragsinhabers): Der Hook setzt beide aus dem
+    System (dem Windows-Verzeichnis, das das Betriebssystem nennt), nie aus der Umgebung des Agenten. Fall dazu in der Windows-VM: der
+    Hook mit `SYSTEMROOT` und `WINDIR` des Agenten auf einen eigenen Ordner; erwartet sind die Werte des Systems in jedem git-Aufruf
+    und dieselbe Entscheidung wie ohne die Variablen. Bis dahin kein Code.
 15. **Ablage der Freigabe für den Hook.** Form und Ort der Freigabe und der Liste `verbraucht` im Hook legt der Vertrag `stelle` fest
     (Annahme S1). Empfehlung: eine Datei je Sitzung, nur von der Stelle schreibbar.
 16. **Server im Endprodukt (A160).** `pre-receive` mit `exporttor::entscheide` und Zähler am Server. Empfehlung: eigener Schritt nach dem
-    Hook, mit den Fällen dieses Vertrags als Abnahme.
+    Hook, mit den Fällen dieses Vertrags als Abnahme. **Jeder Push (Entscheid des Vertragsinhabers, 14.12.2026):** A160 prüft den
+    Inhalt jedes Pushs auf ein Zielrepo, gleich ob ein Mensch oder ein Agent sendet. Grund: Ein Commit trägt keine verlässliche
+    Herkunft, und der Agent kann `refs/heads/<zweig>` des Menschen und `packed-refs` auf einen eigenen Commit verschieben (gemessen;
+    Vertrag `start`, OPEN 58). Der Starter setzt `core.hooksPath` auch im Worktree des Menschen (Annahme T1); Abschnitt 13.6 bleibt
+    der Weg des Menschen. Der alte Text oben bleibt gültig.
 17. **Dauer großer Pushs: gemessen am 14.12.2026; Empfehlung bestätigt (keine Frist im Hook); Speicher entschieden und behoben am 14.12.2026.** Gemessen
     auf peer (Linux, 16 Kerne) mit dem Release-Bau von `wb-export-tor` (Bau vor dem Entscheid vom 14.12.2026) und echtem git 2.55.0: Befehl
     `bash rust/spec/export-tor/messung/push-dauer.sh <programm> <ordner> <form> <mib> 3`, je Größe und Form 3 Pushs in ein neues nacktes
@@ -1578,10 +2477,45 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     `hook.json`; das trägt nur, solange die Startprüfung mit dem Konto aus der Anmeldung vorher grün war. Empfehlung: Der Vertrag des
     Pakets übernimmt die Form aus Abschnitt 13.3 und legt fest, dass der Starter `hook.json` unter einem eigenen Konto schreibt und
     danach `einrichtung-pruefen` ruft.
-24. **Startprüfung und Hook unter Windows.** Gebaut ist nur die Rechteprüfung unter POSIX. Unter Windows meldet jeder Eintrag
-    `et.hookordner_schreibbar` (fail closed), denn das Produkt hat keine Funktion, die aus der DACL liest, ob eine SID und ihr
-    AppContainer schreiben dürfen. Empfehlung: eine solche Lesefunktion im Windows-Teil des Produkts bauen und dann die Zeile der
-    Tabelle in Abschnitt 13.4 für Windows mit eigenen Fällen nachziehen; zusammen mit der Messung aus OPEN 14.
+24. **Gebaut, in der VM offen (Entscheid des Vertragsinhabers, 14.12.2026): Startprüfung und Hook unter Windows.** Die Rechteprüfung
+    unter Windows fragt den Prüfer des Einschlusses in `winsys` für die Person und ihren AppContainer (Abschnitt 13.4, Bau-Vermerk
+    Windows; Option `--container`). Offen ist der Lauf in der Windows-VM: die Fälle der Startprüfung und des Hooks, ob AuthZ einen
+    Lowbox-Token als Container urteilt, und die Form der Hooks mit dem gebauten Programm: Start durch git unter den Namen
+    `pre-push.exe` und `pre-commit.exe`, `et.hook_ohne_endung` und die Reihenfolge Rechte vor Inhalt (Abschnitt 13.4). alt: „und die
+    Messung aus OPEN 14“ (seit dem 15.12.2026 geschlossen). Bis dahin ist die Seite Windows nie grün gelaufen. Offen sind
+    auch die Mutanten der Windows-Seite: 8 in `crates/exporttor/src/sys/windows.rs` und 16 in `crates/winsys/src/sys/windows.rs`
+    (gezählt mit `cargo mutants --list --no-config --in-diff` gegen den Stand vor dem Bau). Unter Linux sind sie nicht prüfbar,
+    weil der Linux-Lauf diese Dateien nie baut (`.cargo/mutants.toml`). Bis die VM-Fälle der Startprüfung und des Hooks gelaufen
+    sind, decken nur sie diese Stellen. Die Mutanten der Windows-Seite laufen nicht erhöht: Erhöht erwarten fast alle Fälle in
+    `crates/exporttor/src/sys/windows.rs` „schreibbar“ (`winsys::erhoeht()`), und ein Mutant „immer schreibbar“ überlebt. Nach
+    Herleitung ändert der Kontext mit AppContainer das Ergebnis außerhalb des Containers nie, weil das System einem AppContainer nur
+    gewährt, was auch die Person erhält; die Mutanten an `im_container` und am zweiten Kontext überleben darum jeden Fall außerhalb
+    des Containers, und der Zweig im Container hat nur den VM-Fall des Hooks im Container. Unter Windows sind die Schritte
+    `einrichtung`, `hook`, `commit` und `mensch` der Fallsuite rot (`crates/exporttor/tests/faelle.rs`); ohne eigenen Windows-Fall sind bis dahin:
+    fehlendes `--container` (rc 64), `konto` der Autorität 15 in `hook.json`, der Zweig im Container und die Ableitung im Hook (OPEN
+    40). Zwei VM-Fälle aus einem Review (14.12.2026): (a) Gemessen am 14.12.2026 in der Windows-VM, in einem AppContainer aus
+    einem Eigenbau wie der Starter (Abweichung: kein Job, keine Verengung des Tokens): `icacls` endet im Container für `C:\Users`,
+    das Profil der Person, `AppData`, `AppData\Local` und `Packages` mit rc 5, außerhalb mit rc 0; für `C:\Program Files` und den
+    Hookordner mit rc 0. An `C:\` und `C:\Users` hat die Capability nur `0x100080` (`FILE_READ_ATTRIBUTES | SYNCHRONIZE`), kein
+    `READ_CONTROL`; ALL APPLICATION PACKAGES und ALL RESTRICTED APPLICATION PACKAGES stehen nur an `C:\Program Files` und am
+    Hookordner. `C:\` selbst ist nicht direkt gemessen (der Helfer startete im Container nicht), nur über die Liste hergeleitet.
+    Folge vor dem Entscheid: Der Hook im Container lehnte jeden Push ab (fail closed). Gebaut ist seither die Probe je Recht
+    (Bau-Vermerk Windows, „Im Hook“), ungelaufen. Offen: der Fall über den echten Start des Dienstes statt des Eigenbaus und der
+    VM-Fall 15 mit der Erwartung „Push geht“ bei sauberem Hookordner, „abgelehnt“ mit Schreibrecht für Person und Container. alt:
+    „Erwartung nach dem Code `Err(Os(5))`; vorläufige Richtung: `READ_CONTROL` für den Container auf der Kette“. (b) Ein Eintrag mit dem
+    Label Low (`icacls <ordner> /setintegritylevel (OI)(CI)L`) und Schreibrecht für Person und Container, geprüft im Container:
+    Erwartung `et.hookordner_schreibbar`. Die Prüfung liest das Label nicht (`LABEL_SECURITY_INFORMATION` fehlt); wertet AuthZ das
+    Standard-Label Medium gegen den Low-Token aus, sagte sie „nicht schreibbar“, wo der Container schreibt (fail open). Zwei VM-Fälle zur
+    Probe im Container (Entscheid des Vertragsinhabers, 15.12.2026): (c) Person und Capability erhalten an einem Ordner über dem
+    Hookordner nur ein Recht der Maske ohne `(S)` (etwa `icacls <ordner> /grant *<SID>:(WDAC)`), geprüft im Container: Erwartung
+    `et.hookordner_schreibbar` (das erste Öffnen scheitert, oder die Probe gelingt). (d) Person und Capability erhalten am Hookordner nur
+    `FILE_ADD_FILE` mit `(S,RA)` (`icacls <ordner> /grant *<SID>:(WD,S,RA)`): Erwartung `et.hookordner_schreibbar`; offen ist, ob NTFS
+    ein Öffnen eines Ordners mit nur `FILE_ADD_FILE` zulässt. Offen bleibt der Weg über `NtOpenFile` mit genau einem Recht ohne Zusatz;
+    er braucht neues `unsafe` (Entscheid des Orchestrators). alt: Gebaut war
+    nur die Rechteprüfung unter POSIX. Unter Windows meldete jeder Eintrag `et.hookordner_schreibbar` (fail closed), denn das Produkt
+    hatte keine Funktion, die aus der DACL liest, ob eine SID und ihr AppContainer schreiben dürfen. Empfehlung war: eine solche
+    Lesefunktion im Windows-Teil des Produkts bauen und dann die Zeile der Tabelle in Abschnitt 13.4 für Windows mit eigenen Fällen
+    nachziehen; zusammen mit der Messung aus OPEN 14.
 25. **Grenzen des gebauten Hooks (hergeleitet, nicht gemessen).** (a) Geschlossen: Der Hook prüft jeden Commit einzeln (Abschnitt
     13.3). alt: Eine Datei, die ein Zwischen-Commit anlegt und ein späterer wieder löscht, prüfte der Hook nicht. (b) Geschlossen
     (K2, 08.12.2026): Ein Löschpush prüft nur das Ziel (Abschnitt 8). alt: Mit eingeschalteter Stufe 18 oder Ticket-Pflicht lehnte das
@@ -1605,7 +2539,11 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     (`&nbsp;`, `%20`, `\u00a0` im Quelltext) gleicht die Vergleichsform nicht an; Schreibungen mit `-` oder `_` statt des Leerzeichens
     auch nicht (Fall `a81-normalisierung`, Schritte `homoglyph-offen` und `escape-offen`). Grund: Eine Tabelle der Homoglyphen (Unicode
     `confusables`) und eine Dekodierung je Format brauchen eigene Fälle gegen Fehlalarme; diese Formen setzen Absicht voraus.
-    Empfehlung: mit OPEN 11 als eigener Schritt, Entscheidung beim Vertragsinhaber.
+    Empfehlung: mit OPEN 11 als eigener Schritt, Entscheidung beim Vertragsinhaber. **Dieselbe Grenze bei A83 (14.12.2026,
+    hergeleitet):** Die Muster der Regeln 3 und 4 von Abschnitt 9.6 vergleichen die Bytes der Zeile ohne Normalform; `(?i)` faltet nur
+    einfache Fälle. Ein Text in NFD (`pru`, U+0308, `fen`) trifft `bitte prüfen` und `könntest` nicht. Regel 1 nimmt nur `[a-z0-9]`:
+    `@аnna bitte` mit kyrillischem `а` trifft Regel 1 nicht (Regel 4 trifft hier trotzdem). Das ist vertragsgemäß und bleibt offen wie
+    die Sperrliste.
 28. **Erledigt (Entscheid des Vertragsinhabers, 14.12.2026): Entwurfsmarkierung (E1 des Reviews vom 08.12.2026).** Stufe 17 erkennt die
     Marke in den ersten fünf Zeilen nach Vorspann, BOM, NFC und CRLF (Abschnitt 10.3, Stufe 17; `marke_zeile` in
     `rust/crates/exporttor/src/kennzeichnung.rs`; Fall `a78-marke-zeilen`; Mutanten M70 bis M73). Die Richtung ist strenger: Was bisher
@@ -1649,12 +2587,177 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 35. **Zustand des Entwurfs ohne `hook.json` (10.12.2026).** Der Betrieb `export` und ein Hook ohne den Schlüssel `entwurf` kennen die
     Zustandsdatei nicht (Abschnitt 10.3); dort sperrt nur die Marke je Datei. Empfehlung: Der Vertrag des Pakets nimmt `entwurf` in
     `hook.json` auf (mit OPEN 23), und `export` bekommt einen Schalter `--entwurf <pfad>` mit derselben Regel.
-36. **Restwege vor dem Commit (14.12.2026, hergeleitet).** (a) Ein `$` im Commit-Befehl bleibt erlaubt: `x=-n; git commit $x`
-    umgeht Rang 5. Ein Alias ist ein unbekannter Unterbefehl und bleibt `gate.push_unklar`. (b) git ruft
+36. **Restwege vor dem Commit (14.12.2026, hergeleitet).** (a) Entschieden (Entscheid des Vertragsinhabers, 14.12.2026): Im
+    Argument von `commit` und `push` gelten `$`, `` ` ``, `{`, `*`, `?` und `[` als unklar; `commit` lehnt mit `gate.commit_no_verify`
+    ab, `push` mit `gate.push_unklar` (Abschnitt 13.2). Es zählen nur Zeichen außerhalb von Anführungszeichen; als Wert einer Option
+    von `commit` bleibt `"$x"` erlaubt, weil es ein Wort bleibt, und `git commit -m "Text mit [x]"` läuft weiter. Ein Alias der Shell
+    (`alias gc='git commit -n'`), eine Funktion der Shell und ein Skript bleiben offen (OPEN 4 e). alt: Ein `$` im Commit-Befehl blieb
+    erlaubt, `x=-n; git commit $x` umging Rang 5. Ein Alias von git ist ein unbekannter Unterbefehl und bleibt `gate.push_unklar`. (b) git ruft
     `pre-commit` nicht bei einem Merge ohne Konflikt, bei `cherry-pick`, `revert`, `rebase` und `commit-tree`. Für beide Wege prüft A77
-    erst der Hook `pre-push`, für den Server im Endprodukt `pre-receive` (A160). Empfehlung: (a) einen Commit mit `$` in einer Option
-    wie bei `push` als unklar abweisen, mit eigenem Code; (b) so lassen, weil der Push jeden neuen Commit prüft (Abschnitt 13.3, „Jeder
+    erst der Hook `pre-push`, für den Server im Endprodukt `pre-receive` (A160). Empfehlung zu (b): so lassen, weil der Push jeden neuen Commit prüft (Abschnitt 13.3, „Jeder
     Commit einzeln“). Entscheidung beim Vertragsinhaber.
+37. **Links im rohen Pfad von `core.hooksPath` (14.12.2026, Befund eines Reviews, hergeleitet).** Startprüfung und Hook prüfen den
+    aufgelösten Hookordner und die Ordner darüber, nie die Glieder des rohen Pfads aus `core.hooksPath`. Liegt ein Link oder eine
+    Junction dieses Pfads in einem Ordner, den der Agent schreiben darf, biegt er ihn nach der Startprüfung auf einen eigenen Ordner
+    um; git startet dann dessen `pre-push` oder `pre-commit`, und die Prüfung im Hook läuft nicht. Offen: ob der Starter einen Pfad ohne Links setzen
+    muss oder die Startprüfung jedes Glied des rohen Pfads wie einen Ordner darüber prüft. Kein Code bis zum Entscheid. Schwester:
+    OPEN 38 (die Glieder der Kette von `pre-push`, `pre-commit` und `hook.json`, seit dem 15.12.2026 geprüft); dieselbe Auflösung
+    Glied für Glied (`glied_ordner` in `crates/exporttor/src/hook.rs`) passte auch für den rohen Pfad.
+38. **Geschlossen (14.12.2026): Ordner über dem Ziel eines Links von `pre-push` oder `hook.json` (Befund eines Reviews).**
+    Fehlerszenario: `pre-push` im Hookordner ist ein Link nach `…/offen/innen/pre-push`; `offen` ist für den Agenten schreibbar,
+    `innen` und die Datei nicht. Die Startprüfung prüfte nur `innen`, nie `offen`, und meldete „nicht schreibbar“. Der Agent benennt
+    `innen` um und legt einen eigenen `innen/pre-push` an; git startet beim nächsten Push dessen Hook, und die Prüfung im Hook läuft
+    nicht mehr. Erledigt durch die Regel in Abschnitt 13.4 (Bau-Vermerk vom 08.12.2026): Jeder Ordner über dem Ordner, in den
+    `pre-push` und `hook.json` fallen, zählt wie ein Ordner über dem Hookordner, auf beiden Plattformen (Zusage Z31, Mutant M80).
+    **Nachtrag (15.12.2026, Befund eines Reviews): Glieder in der Mitte der Kette, geschlossen.** Fehlerszenario: `pre-push` ist ein
+    Link nach `…/offen/glied`, und `glied` ist ein Link nach `…/sicher/innen/pre-push` (oder `glied` zeigt als Link auf den Ordner
+    `innen`). `std::fs::canonicalize` nannte nur `innen`; `offen` blieb ungeprüft, und wer `offen` schreibt, ersetzt `glied`. Erledigt
+    durch die Auflösung Glied für Glied in Abschnitt 13.4 (Zusage Z70, Mutant M120). Schwester: OPEN 37 (roher Pfad von
+    `core.hooksPath`), offen. **Offen (hergeleitet):** Liegt ein Glied in einem Ordner mit Sticky-Bit und gehört es dem Agenten,
+    ersetzt der Agent es dort selbst; die Regel für Ordner darüber prüft den Eigentümer des Glieds nicht (unter Windows `DELETE` am
+    Glied selbst, das die Prüfung nicht liest, weil sie Links folgt). Vorschlag: das Glied selbst wie einen Eintrag prüfen (POSIX:
+    Eigentümer aus `symlink_metadata`; Windows: Öffnen mit `FILE_FLAG_OPEN_REPARSE_POINT`). Kein Code bis zum Entscheid.
+    **`pre-commit` (Entscheid vom 14.12.2026, Abschnitt 13.3):** Beide Regeln gelten ebenso für `pre-commit`, auf beiden Plattformen.
+40. **AppContainer-SID im Hook (alt: OPEN 36; 14.12.2026; Entscheid des Vertragsinhabers, offen bis zur Messung).** Der Hook leitet
+    unter Windows die AppContainer-SID wie der Starter aus dem Wurzelordner des Arbeitsbaums ab (Abschnitt 13.4, Bau-Vermerk Windows). Das ist
+    hergeleitet, nicht gemessen. Offen: ob die SID dieselbe ist wie die des Starters; was bei einem Worktree außerhalb des
+    Projektordners geschieht (der Starter nimmt den Arbeitsordner, der Hook den Wurzelordner des Arbeitsbaums). Lässt sich die
+    Ableitung nicht sicher bilden, gilt jeder Eintrag als schreibbar (fail closed). Empfehlung: Messung in der Windows-VM mit einem
+    Worktree im Projektordner und einem außerhalb.
+41. **Ersetzte `config.worktree` im Einschluss (15.12.2026; mit Weg G nur noch im Übergang, Abschnitt 13.3).** Bei Weg G ist der
+    Git-Ordner der Person im Einschluss nicht schreibbar gebunden; der Punkt betrifft nur noch Sitzungen mit gemeinsamem Git-Ordner.
+    alt: offen beim Einschluss. Gemessen am 15.12.2026 unter
+    Linux: Ist im schreibbar gebundenen Git-Ordner eine einzelne Datei (`config`, `config.worktree`) nur lesend gebunden, wird sie im
+    Einschluss wieder schreibbar, sobald der Host sie ersetzt; git schreibt `<name>.lock` und benennt um. Folge für das Tor
+    (hergeleitet): Führt die Person während einer Sitzung `git config --worktree` aus, kann der Agent danach `core.hooksPath`
+    umsetzen, und git ruft `pre-commit` nicht mehr. Die Startprüfung sieht das erst bei der nächsten Sitzung. Den Push außerhalb
+    fängt das Tor, und am Server prüft A160. Empfehlung: Die Abhilfe liegt im Einschluss, nicht in diesem Crate: der Git-Ordner nur
+    lesend, schreibbar nur `objects`, `refs` und `logs`. Der Entscheid des Orchestrators steht aus. **Nachtrag (15.12.2026,
+    hergeleitet):** Seit der Hookpfad der Sitzung aus der Umgebung kommt und `extensions.worktreeConfig` aus bleibt (Abschnitt 13.3),
+    setzt der Agent ihn über keine der beiden Dateien mehr um. Offen bleibt `<git>/config` für die Person: Wird die Datei im
+    Einschluss schreibbar, kann der Agent dort den Hookpfad der Person und jeden anderen Schlüssel ändern, und die Startprüfung sieht
+    es erst bei der nächsten Sitzung.
+42. **Erwarteter Git-Ordner bei der Startprüfung (15.12.2026, hergeleitet).** Die Startprüfung sieht an der Form von `.git` nicht, ob der
+    Git-Ordner der richtige ist: Gehört alles dem Konto, kann ein Agent in einer früheren Sitzung einen eigenen Git-Ordner mit passender
+    Form angelegt und die Datei `.git` darauf gelenkt haben. Beim Befehl `push` fällt das am Besitzer auf (Abschnitt 13.3), hier zählt
+    der Besitzer nicht. Vorschlag: Der Aufruf bekommt `--git-ordner <pfad>` vom Starter, der `<git>` kennt, und die Prüfung vergleicht.
+    Keine Option bis zur Abstimmung der Schnittstelle mit dem Vertrag `start` (Entscheid des Vertragsinhabers, 15.12.2026). Seit Weg G
+    nennt `--repo` das Repo der Person, in das der Agent nicht schreibt; die Frage bleibt nur für den Übergang (hergeleitet).
+43. **`rerere.enabled` in der globalen Konfiguration (15.12.2026; für Linux beantwortet, offen für Windows und für macOS ohne
+    Einschluss).** Die Prüfung (e) in Abschnitt 13.4 ist mit Weg G entfallen; der Punkt betrifft nur noch Sitzungen mit gemeinsamem
+    Git-Ordner. Ihr Grund schickte den Schalter in die globale Konfiguration der Person. Liest die Sitzung
+    des Agenten diese Datei und fehlt `rr-cache`, endet sein Commit mit derselben Meldung. Gemessen (macOS, git 2.54.0, Git-Ordner
+    ohne Schreibrecht): Der Commit entsteht vor der Meldung; gibt es `rr-cache` schon, kommt die Meldung nicht, auch wenn der Ordner
+    nicht schreibbar ist. **Antwort für Linux:** Im Einschluss liest git nur `<git>/config` und das Heim des Agenten, ein eigenes
+    tmpfs; die globale Konfiguration der Person liest die Sitzung dort nicht, das Verschieben hilft also. Quelle: Auskunft des
+    the maintainers vom 15.12.2026, im Profil des Einschlusses (`profil.rs`) gelesen und unter Linux gemessen; hier nicht nachgemessen.
+    **Offen:** Windows (Messreihe M-2, Block 5) und der Betrieb unter macOS ohne Einschluss. Kein Code.
+44. **Grenzen von `et.agentenref` und der Stufe 4a (15.12.2026, hergeleitet, offen beim Vertragsinhaber).** (a) Pusht die Person ohne
+    Ref-Namen (abgehängter `HEAD`, Hash) einen älteren Commit aus der Arbeit eines Agenten, der keine Spitze unter `refs/agenten/` ist,
+    greift `et.agentenref` nicht; die Stufen am Inhalt prüfen den Push. Umgekehrt braucht ein Push ohne Ref-Namen auch dann eine
+    Freigabe, wenn der Commit der Person gehört und nur als Anker `basis` dort steht; mit dem Namen ihres Zweigs braucht sie keine.
+    Die Regel folgt dem Entscheid des Vertragsinhabers vom 15.12.2026. alt: Jeder Push eines Hashes und jeder von `HEAD` ging an der Regel
+    vorbei. (b) `wb-export-tor push` erkennt das Repo eines Agenten nur an `alternates`. Ein Agent, der die Datei löscht und alle
+    Objekte selbst hält oder sie nach der Prüfung anlegt, wird nicht erkannt. Empfehlung: den Befehl entfernen, sobald keine Sitzung mit
+    gemeinsamem Git-Ordner mehr läuft.
+45. **Geschlossen (15.12.2026; bis zum Zusammenführen OPEN 42): ssh-Ziel mit `GIT_CONFIG_COUNT` (hergeleitet).** Entscheid des the maintainers: Genau die Variablen des
+    Starters halten die Abbildung nicht auf (Abschnitt 13.3, „Host über ssh“; Z77, M133). alt: Die Abbildung über `ssh -G` (Abschnitt
+    13.3, „Host über ssh“) gibt auf, sobald eine Variable `GIT_CONFIG*` außer `GIT_CONFIG_NOSYSTEM` den Hook erreicht. Der Starter
+    setzt jetzt immer `GIT_CONFIG_COUNT`. Folge: Bei jedem Push des Agenten an ein ssh-Ziel ist das Ziel nicht abbildbar, der Hook fragt
+    den Hauptzweig nicht ab, und der gepushte Zweig gilt als Hauptzweig; mit der Vorgabe `["@hauptzweig"]` braucht dann jeder solche Push eine
+    Freigabe (fail closed). https ist nicht betroffen. Empfehlung war, `GIT_CONFIG_COUNT` zuzulassen, wenn jeder Schlüssel
+    einer der drei des Starters ist; der Entscheid verlangt auch Zahl, Werte und Reihenfolge.
+46. **Der echte Pfad von `lauf.json` (Abschnitt 13.7; bis zum Zusammenführen OPEN 36).** Der echte Pfad wird erst im Einschluss-Fall der Installation geprüft. Bis
+    dahin belegen die Fälle `u-…` den Ablauf mit dem Inhalt der Datei als Eingabe der Bibliothek, und ein Test am gebauten Programm
+    belegt nur die Ablehnung mit diesem Pfad. alt: `exporttor` in `NAHT_CRATES` aufnehmen; die Naht dafür gibt es nicht mehr.
+47. **Zustimmung ohne Einschluss (Abschnitt 13.7; bis zum Zusammenführen OPEN 37).** Am Mac ohne Einschluss kann ein Agent, der als Person läuft, `<git>/config`
+    selbst schreiben oder `einrichtung-umstellen` aufrufen und so zustimmen. Unter Linux verhindert das der Einschluss. Empfehlung:
+    Die Grenze am Mac in der Beschreibung des Produkts nennen; die sichere Grenze bleibt dort der Server (A160).
+48. **Klone mit geliehenen Objekten (Abschnitt 13.7; bis zum Zusammenführen OPEN 38).** Ein Repo mit Inhalt in `objects/info/alternates` oder
+    `objects/info/http-alternates` (etwa ein Klon mit `--reference`) ist für den Pilot gesperrt. Empfehlung: erst messen, wie der
+    Klon des Agenten der Kette folgt und welche Ordner der Einschluss dafür binden muss, dann entscheiden.
+49. **Geschlossen (15.12.2026): Startprüfung rot nach `einrichtung-umstellen` (hergeleitet).** Entscheid des Vertragsinhabers: beides
+    gebaut (Abschnitt 13.7). (a) Der Schritt entzieht Gruppe und anderen das Schreibrecht auch an `<git>` und nennt es; mit
+    `core.sharedRepository` ändert er nichts und endet mit `et.umstellung_geteilt`. (b) Für `core.hooksPath` gilt im Schritt dieselbe
+    Regel wie in der Startprüfung (Abschnitt 13.4, (b)), im Code dieselbe Funktion (`hook::config_urteil`). Belegt durch `u-rechte`
+    (Schritt `umask`: `git init` mit umask 002, danach ist die Startprüfung grün), `u-geteilt` und `u-hookpfad`. alt: (a) Mit umask
+    002 legt git auch den Ordner `<git>` mit Schreibrecht für die Gruppe an; der Schritt entzog das Recht nur an `<git>/config`, die
+    Startprüfung urteilt auch über `<git>`. (b) Der Schritt las den letzten Wert und nahm einen relativen Pfad an. In beiden Lagen
+    endete der Schritt mit rc 0 und die Startprüfung mit `et.hookpfad_falsch`.
+50. **Eigenes nacktes Repo des Agenten (14.12.2026, offen; Nummer 50, weil die Zweige der Windows-Prüfung 36 bis 38 schon
+    vergeben).** Heute teilen Agent und Mensch einen gemeinsamen Git-Ordner; der Agent
+    verschiebt darin Zweige des Menschen (OPEN 16, Vertrag `start`, OPEN 58). Fehlerszenario: Der Mensch pusht danach, und sein Push
+    nimmt die Commits des Agenten mit. Empfehlung: Der Agent bekommt ein eigenes nacktes Repo; der Mensch holt per `fetch` und `merge`,
+    die Objekte des Menschen kommen per `objects/info/alternates` nur lesend. Dann erreicht kein Ref des Agenten einen Zweig des
+    Menschen. Entscheidung nach dem Test im Team.
+51. **`pre-push` ruft `wb-export-tor` ohne Pfad (15.12.2026, offen beim Vertrag `paket`).** Abschnitt 13.3 beschreibt die Datei
+    `pre-push` als Aufruf `wb-export-tor hook pre-push`; den Inhalt legt das Paket fest (Annahme T5). Ohne Pfad startet die Shell
+    des Hooks das Programm aus `PATH` des Agenten, denn git reicht `PATH` an den Hook weiter. **Fehlerszenario (hergeleitet):** Der
+    Agent ruft `PATH=/eigen:$PATH git push origin main` mit einem eigenen Programm `/eigen/wb-export-tor`, das mit rc 0 endet. Der
+    ganze Hook ist ersetzt, und der Push läuft ohne Prüfung durch. Empfehlung: Der Inhalt von `pre-push` und `pre-commit` nennt das
+    Programm mit absolutem Pfad. Den Antrag an den Vertrag `paket` stellt der Vertragsinhaber.
+52. **Vertrautes git unter Windows (15.12.2026, geschlossen).** (a) Geschlossen (15.12.2026): `wer_des_prozesses` liest unter
+    Windows die Person (`TokenUser`) und, im AppContainer, dessen SID (`TokenAppContainerSid`) aus dem eigenen Token
+    (`winsys::prozess_konto`). Jeder Eintrag auf dem Weg des git wird mit `winsys::schreibbar_fuer_prozess` geprüft: Besitz der
+    Person oder des AppContainers, Null-Liste oder ein Schreibrecht aus der Zugriffsprüfung von Schritt 6d (Gruppen und Verbote wie
+    dort) machen ihn schreibbar (Abschnitt 13.3). Ein nicht lesbares Token ergibt kein vertrautes git und damit `et.intern`.
+    Unit-Tests: `token::tests` und `sys::windows::token::tests` in `winsys`, `ohne_konto_kein_git`, `tests_git_windows` und
+    `wer_aus_dem_token` in `exporttor`; die Tests mit echten Rechten laufen nur unter Windows. Noch nicht gemessen: der Lauf im
+    AppContainer der Windows-VM (Weg G). alt: Das Crate liest unter Windows die Zugriffslisten, kennt dort aber das Konto des
+    laufenden Prozesses nicht (Funktion `wer_des_prozesses`); darum ist dort kein git der Systempfade vertraut, und jeder Aufruf
+    endet mit `et.intern`. Offen: die Person und ihr AppContainer aus dem Token des Prozesses; dann gilt dieselbe Regel für
+    `C:\Program Files\Git`, und ein git aus einem Ordner eines Nutzers ist nicht vertraut. alt: Das Crate liest unter Windows keine
+    Rechte. (b) Geschlossen (15.12.2026): `git_pruefen` prüft jeden Eintrag mit `eintrag_schreibbar` und die Glieder der Kette mit
+    `glied_ordner`, wie `ordner_pruefen` (Unit-Test `git_aus_der_hookdatei`). alt: nur das Ende der Kette. (c) Entschieden (Entscheid des Vertragsinhabers, 15.12.2026): Die Regel für das vertraute git der Systempfade ist
+    dieselbe wie für ssh: Datei und jeder Ordner darüber sind für das Konto des laufenden Prozesses nicht schreibbar und nicht in
+    seinem Besitz, kein Besitzer root verlangt. Folge: Ein git des Menschen außerhalb der Systemordner (Homebrew unter
+    `/usr/local`) gilt für ein eigenes Konto des Agenten als vertraut; läuft der Agent unter dem Konto des Menschen, gilt es nicht.
+    Grund: gleiche Regel an beiden Stellen, und der Einschluss der Mutanten zeigt root als uid 65534. Abweichung vom Hinweis des
+    Vertrags `paket` (Homebrew nie vertraut).
+53. **Kleine Befunde des zweiten Reviews der Stufe 9a (15.12.2026; Urteil des Bearbeiters, offen beim Vertragsinhaber).**
+    (a) k1 (`cmd` und PowerShell) ist gebaut: `^`, `%` und `@` (Abschnitt 13.2, Ränge 3 bis 5). (b) k4 (Namen einer Datei von `-f`
+    unter Windows) ist gebaut (Rang 2). (c) k2: `git hash-object -t commit -w --stdin` mit `git update-ref` und `git fast-import`
+    machen einen Commit ohne `pre-commit` (hergeleitet). Nicht gebaut: `pre-push` prüft diese Commits weiter, und der Satz zu
+    `commit-tree` bleibt wörtlich wahr; ein Weg aus vielen gewöhnlichen Befehlen ließe sich nur mit hohen Kosten der Verfügbarkeit
+    sperren. (d) k3: Ein neuer Worktree aus `git worktree add` hat keine `config.worktree` mit `core.hooksPath`; ein Commit dort läuft
+    ohne `pre-commit`, ein Push ohne `pre-push` (hergeleitet aus Abschnitt 13.3). Nicht gebaut, weil es die Arbeit mit Worktrees
+    ändert; Empfehlung: `git worktree add` mit Rang 2 ablehnen, Entscheidung beim Vertragsinhaber; bis dahin ist die Grenze der
+    Server (A160). (e) k5: `-c core.worktree=…` wirkt wie `--work-tree` nur bei einem relativen `core.hooksPath`; die festen Bytes
+    (Vertrag `start`) nennen einen absoluten Pfad. Nicht gebaut. (f) k6: Ein Fall unter Windows für die Ordner über dem Ziel eines
+    Links fehlt; er gehört zum Zweig der Windows-Prüfung (OPEN 52).
+54. **Geschlossen (15.12.2026): Ort von `core.hooksPath`, kein Bytevergleich von `config.worktree`, kein `--mensch`.** Der Starter
+    schreibt keinen Hookpfad mehr in eine `config.worktree`; die Sitzung bekommt ihn aus der Umgebung (Abschnitt 13.3; am Code von
+    `crates/lauf` und `crates/einschluss` gelesen). Zeile (c) in Abschnitt 13.4 gilt darum ohne Ausnahme, auch für die Datei des
+    Agenten. Die Startprüfung urteilt über jeden Eintrag in `<git>/config` (`hook::config_urteil`) und lehnt den Schlüssel in jeder
+    `config.worktree` ab; der letzte Wert allein zählt nicht mehr (Z53, Z76). **Ohne Bytevergleich bleibt (hergeleitet):** Solange der
+    Agent in einem verknüpften Worktree arbeitet, trägt seine `config.worktree` die Zeilen von `[gc]` und `[repack]`. Ändert jemand
+    sie außerhalb des Einschlusses nach dem Rücklesen durch „Lauf starten“, merkt das Tor es nicht. Den Hookpfad trifft das nicht:
+    Der Schlüssel und ein Include in der Datei sind rot, und die Werte der Umgebung gelten vor jeder Datei. Im eigenen Repo des
+    Agenten gibt es die Datei nicht.
+    alt (derselbe Tag): Offen war, dass „Lauf starten“ die Datei noch mit `core.hooksPath` schrieb.
+    alt (vorübergehende Lockerung, Entscheid des Orchestrators und des
+    Vertragsinhabers): Die Startprüfung vergleicht die `config.worktree` des Agenten nicht mit den festen
+    Bytes, die „Lauf starten“ schreibt (Abschnitt 13.3), und kennt keinen Schalter `--mensch`. **Verlust:** Ändert jemand außerhalb des
+    Einschlusses die Datei zwischen dem Rücklesen durch „Lauf starten“ und dem Start, etwa die Zeilen von `[gc]` oder `[repack]`, merkt
+    das Tor es nicht, solange der letzte Wert von `core.hooksPath` stimmt. Ein Include in der Datei lehnt es ab. Dasselbe Fehlerbild
+    nennt der Vertrag `start`, OPEN 59. Grund der Lockerung: Nach Weg G steht `core.hooksPath` im Repo
+    der Person in `<git>/config`, und die strenge Regel lehnte genau das ab. Der Punkt schloss erst mit `einrichtung-umstellen` und
+    dem Umbau des Starters.
+    alt (gebaut am 15.12.2026, vor dem Zusammenführen zurückgenommen): Ohne Schalter war die eigene `config.worktree` Byte für Byte
+    gleich den festen Bytes; `core.hooksPath` hatte genau einen Wert, und der stand in dieser Datei; `extensions.worktreeConfig` stand
+    nur in `<git>/config` und war `true`. Mit `--mensch` entfiel nur der Bytevergleich.
+55. **Ort und Prüfung der leeren Konfigurationsdatei unter Windows (16.12.2026, Ort entschieden vom Orchestrator).** Die Datei
+    `leer.gitconfig`, 0 Byte, in der Wurzel des Produktordners; das Paket legt sie hin (Vertrag `paket`), und `lauf` prüft sie mit
+    `leere_konfig`. Hier steht dieselbe Datei, geprüft mit der Liste der Hookdateien (Abschnitt 13.3, „`GIT_CONFIG_GLOBAL`“). Fehlt sie
+    oder ist ihre Prüfung rot, startet kein Aufruf (`et.hook_fehlt`, `et.git_konfig`). Offen: (a) Der letzte Teil der Prüfung von
+    `lauf`, `winsys::gitordner::nur_verwaltung_schreibt` (nur `SYSTEM` und die Administratoren besitzen und schreiben die Datei), liegt
+    in diesem Stand von `winsys` nicht vor, und ein Aufruf von `lauf` ist nicht erlaubt (Abhängigkeit). Hier gilt statt dessen die Prüfung
+    der Rechte des Hookordners (`schreibbar` für Person und AppContainer, nach 13.4), die sagt, dass die Datei nicht schreibbar ist; sie
+    sagt nicht, dass nur Verwaltung sie besitzt. Empfehlung: Sobald `winsys` die Funktion hat, ruft `exporttor` sie in `leere_datei`
+    mit auf. (b) Dass der Hookordner der Produktordner ist, nehme ich aus dem Vertrag („Hook `pre-push` im Produktordner“); ist die
+    Wurzel des Produktordners ein anderer Ordner als der Hookordner, muss der Ort geändert werden. (c) Die Messung in der Windows-VM, ob
+    `NUL` oder eine leere Datei für `GIT_CONFIG_GLOBAL` gilt und ob `git --version` ohne den Wert eine Nutzerdatei liest. (d) Der Bau
+    ist ohne Windows-Compiler geschrieben; der zentrale Lauf auf `x86_64-pc-windows-gnu` und `-msvc` prüft ihn.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `SKILL.md` `pi` `work`.

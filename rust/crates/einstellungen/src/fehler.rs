@@ -18,7 +18,7 @@ pub enum Fehler {
     TypFalsch,
     /// Stage 7: `fassung` is an integer, but none of `1`, `2` and `3`.
     FassungUnbekannt,
-    /// Stage 8: a list is outside its bounds.
+    /// Stage 8: a list is outside its bounds, or `tiefe` of `llm_sortierung` (version 3) is outside 2 to 50.
     Anzahl,
     /// Stage 9: a key does not have the form of a key.
     KennungForm,
@@ -30,7 +30,7 @@ pub enum Fehler {
     KlasseUnbekannt,
     /// Stage 13: `vorgabestufe` is not in `klassen`.
     VorgabestufeUnbekannt,
-    /// Stage 14: a route named in `erlaubt`, `verboten` or a release is not in `routen`.
+    /// Stage 14: a route named in `erlaubt`, `verboten`, a release or `llm_sortierung` (version 3) is not in `routen`.
     RouteUnbekannt,
     /// Stage 15: a release names a customer that is not in `kunden`.
     KundeUnbekannt,
@@ -66,7 +66,8 @@ pub enum Fehler {
     VerbindenMitSchluessel,
     /// Stage 31: a target with `schluessel: true` is in subdomain form.
     SchluesselUnterdomaene,
-    /// Stage 32: version 2, a deadline of a server in the block `mcp` is outside 1 to 86400000.
+    /// Stage 32: version 2, a deadline of a server in the block `mcp` is outside 1 to 86400000; version 3, `frist_ms` of
+    /// `llm_sortierung` is outside 500 to 60000.
     FristBereich,
     /// Stage 33: version 2, a tool name stands in `lesen` and in `schreiben` of one server.
     McpDoppelt,
@@ -88,6 +89,20 @@ pub enum Fehler {
     /// Stage 41: version 2, a target with `verbinden` is a Git host (port 22, or `github.com` or `gitlab.com` with any
     /// subdomain).
     VerbindenGitHost,
+    /// Stage 42: version 3, a key of `rollen` or a member of a group in `gruppen` is no pseudonym `^ps_[0-9a-f]{32}$`.
+    PseudonymForm,
+    /// Stage 43: version 3, a role in `rollen` is a text, but neither `admin` nor `einsicht`.
+    RolleUnbekannt,
+    /// Stage 44: version 3, `rollen` has entries, but no person with the role `admin`.
+    AdminFehlt,
+    /// Stage 45: version 3, a pseudonym stands more than once among the members of the groups in `gruppen`.
+    MitgliedDoppelt,
+    /// Stage 46: version 3 (addendum 17.12.2026), `vorbelegung_mensch` of the block `schreiben` is a text, but neither `auto`
+    /// nor `keine`.
+    VorbelegungUnbekannt,
+    /// Stage 47: version 3 (addendum 17.12.2026), `ordner` of a rule of the block `schreiben` or of an entry of `orte` is a
+    /// text that breaks the form of a folder.
+    OrdnerForm,
 }
 
 impl Fehler {
@@ -136,6 +151,12 @@ impl Fehler {
             Self::LeseklassePseudonym => "einst.leseklasse_pseudonym",
             Self::OeffentlichOhneName => "einst.oeffentlich_ohne_name",
             Self::VerbindenGitHost => "einst.verbinden_git_host",
+            Self::PseudonymForm => "einst.pseudonym_form",
+            Self::RolleUnbekannt => "einst.rolle_unbekannt",
+            Self::AdminFehlt => "einst.admin_fehlt",
+            Self::MitgliedDoppelt => "einst.mitglied_doppelt",
+            Self::VorbelegungUnbekannt => "einst.vorbelegung_unbekannt",
+            Self::OrdnerForm => "einst.ordner_form",
         }
     }
 
@@ -184,6 +205,12 @@ impl Fehler {
             Self::LeseklassePseudonym => "Nutzer der Leseklasse ohne Pseudonym",
             Self::OeffentlichOhneName => "oeffentliches Ziel ohne Namen",
             Self::VerbindenGitHost => "Tunnel zu einem Git-Host",
+            Self::PseudonymForm => "Pseudonym hat falsche Form",
+            Self::RolleUnbekannt => "Rolle unbekannt",
+            Self::AdminFehlt => "kein Admin in den Rollen",
+            Self::MitgliedDoppelt => "Mitglied mehrfach in den Gruppen",
+            Self::VorbelegungUnbekannt => "Vorbelegung unbekannt",
+            Self::OrdnerForm => "Ordner hat falsche Form",
         }
     }
 
@@ -231,6 +258,12 @@ impl Fehler {
             Self::LeseklassePseudonym => 39,
             Self::OeffentlichOhneName => 40,
             Self::VerbindenGitHost => 41,
+            Self::PseudonymForm => 42,
+            Self::RolleUnbekannt => 43,
+            Self::AdminFehlt => 44,
+            Self::MitgliedDoppelt => 45,
+            Self::VorbelegungUnbekannt => 46,
+            Self::OrdnerForm => 47,
         }
     }
 }
@@ -486,6 +519,42 @@ mod tests {
                 41,
                 "einst.verbinden_git_host",
                 "Tunnel zu einem Git-Host",
+            ),
+            (
+                Fehler::PseudonymForm,
+                42,
+                "einst.pseudonym_form",
+                "Pseudonym hat falsche Form",
+            ),
+            (
+                Fehler::RolleUnbekannt,
+                43,
+                "einst.rolle_unbekannt",
+                "Rolle unbekannt",
+            ),
+            (
+                Fehler::AdminFehlt,
+                44,
+                "einst.admin_fehlt",
+                "kein Admin in den Rollen",
+            ),
+            (
+                Fehler::MitgliedDoppelt,
+                45,
+                "einst.mitglied_doppelt",
+                "Mitglied mehrfach in den Gruppen",
+            ),
+            (
+                Fehler::VorbelegungUnbekannt,
+                46,
+                "einst.vorbelegung_unbekannt",
+                "Vorbelegung unbekannt",
+            ),
+            (
+                Fehler::OrdnerForm,
+                47,
+                "einst.ordner_form",
+                "Ordner hat falsche Form",
             ),
         ];
         for (fehler, stufe, code, grund) in tabelle {

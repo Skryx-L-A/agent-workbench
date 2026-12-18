@@ -1,5 +1,5 @@
 //! Tests of the account of the orchestrator under Linux: the form of an ACL, the rights from an ACL, the measurement of
-//! real folders with real ACLs under a folder of the test, and the groups of the own account against `id -Gn`.
+//! real folders with real ACLs under a folder of the test, and the groups of the own account against `id -G`.
 
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
@@ -336,15 +336,33 @@ fn einrichtung(konto: Kontolage) -> pruefbefehl::Einrichtung {
     }
 }
 
-/// Duty 1 against the real account of the run: the groups match `id -Gn`, and the rule says admin exactly when one of
-/// them is on the closed list. No fixed value: the account of the run decides.
+/// The name of the group `gid` as `getent group` gives it: the text before the first `:`, which may hold a space (a
+/// group of a directory service such as `domain users`); `gid:<n>` if the group database has no entry.
+fn name_der_gruppe(gid: u32) -> String {
+    let aus = std::process::Command::new("/usr/bin/getent")
+        .arg("group")
+        .arg(gid.to_string())
+        .env_clear()
+        .output()
+        .expect("getent");
+    if !aus.status.success() {
+        return format!("gid:{gid}");
+    }
+    let zeile = String::from_utf8(aus.stdout).expect("UTF-8");
+    let (name, _) = zeile.split_once(':').expect("an entry of getent group");
+    name.to_owned()
+}
+
+/// Duty 1 against the real account of the run: the groups match `id -G` by gid, each gid named by `getent group`, and
+/// the rule says admin exactly when one of them is on the closed list. No fixed value: the account of the run decides.
+/// The gids are compared because `id -Gn` separates names with a space and a name of a directory service may hold one.
 #[test]
 fn the_groups_of_the_own_account_as_id_shows_them() {
     let konto = nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(eigene_uid()))
         .expect("user database")
         .expect("own account");
     let aus = std::process::Command::new("/usr/bin/id")
-        .arg("-Gn")
+        .arg("-G")
         .arg(&konto.name)
         .env_clear()
         .output()
@@ -353,12 +371,12 @@ fn the_groups_of_the_own_account_as_id_shows_them() {
     let mut id: Vec<String> = String::from_utf8(aus.stdout)
         .expect("UTF-8")
         .split_whitespace()
-        .map(str::to_owned)
+        .map(|g| name_der_gruppe(g.parse().expect("a numeric gid")))
         .collect();
     let mut g = gruppen(&konto.name, konto.gid, &[]).expect("groups");
     let admin = id
         .iter()
-        .any(|n| pruefbefehl::ADMIN_GRUPPEN.contains(&n.as_str()));
+        .any(|n| n.starts_with("gid:") || pruefbefehl::ADMIN_GRUPPEN.contains(&n.as_str()));
     assert_eq!(gruppen_admin(Some(g.as_slice())), admin, "{g:?}");
     id.sort();
     id.dedup();
@@ -464,6 +482,22 @@ fn names_of_groups_by_gid() {
     assert!(!gruppen_admin(Some(
         gruppen_namen(&[1000, 27], name_von, &[]).as_slice()
     )));
+}
+
+/// A name with a space, as a directory service gives it (`domain users`), stays one name; a second word is never a group
+/// of its own, and an admin name inside it does not make an admin.
+#[test]
+fn a_name_of_a_group_with_a_space_stays_one_name() {
+    let name_von = |g: u32| match g {
+        1000 => Some("orch".to_owned()),
+        5001 => Some("domain users".to_owned()),
+        5002 => Some("sudo users".to_owned()),
+        _ => None,
+    };
+    let admin: [(&str, u32); 1] = [("sudo", 27)];
+    let namen = gruppen_namen(&[1000, 5001, 5002], name_von, &admin);
+    assert_eq!(namen, ["orch", "domain users", "sudo users"]);
+    assert!(!gruppen_admin(Some(namen.as_slice())));
 }
 
 /// The lines of a status of a process: four uids and the groups, also none; without a line, without a uid or with

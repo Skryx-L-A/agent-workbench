@@ -3,6 +3,8 @@
 //! A pure library. It opens no file, uses no network, reads no clock, draws no random number and starts no process.
 //! The caller hands in bytes and the results of `fstat`; the library hands back values and fixed codes.
 //!
+//! - [`ansicht::wirksam`] and [`ansicht::pruefen`]: the view per person, window, browser or both, from the field `ansicht` of the
+//!   company default (15.21, A162).
 //! - [`vorgabe`]: the company default. [`vorgabe::laden`] reads its bytes (stage H4), [`vorgabe::h3`] checks file, folder
 //!   and parents from the data of `fstat` (stage H3), [`vorgabe::Firmenvorgabe::stand`] builds the [`Stand`] with the
 //!   mapping of accounts to pseudonyms that the caller owns (15.2, DI-L11).
@@ -20,6 +22,7 @@
 //! - [`inventar::inventar`]: the inventory of routes, models, harnesses and MCP servers with its export (A94, 15.19.3).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
+pub mod ansicht;
 pub mod auswertung;
 pub mod einstellung;
 pub mod einstellungsdatei;

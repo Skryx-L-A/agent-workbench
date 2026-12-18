@@ -44,6 +44,7 @@ fn muster() -> Beschreibung {
         marke_vorlader: None,
         git: None,
         system: System::usr_merge(1000),
+        zelle_verboten: Vec::new(),
     }
 }
 
@@ -343,10 +344,16 @@ fn the_table_of_exit_codes_and_lines() {
         (Abbruch::Fehler(Fehler::Verboten("x")), 5, fest),
         (Abbruch::Fehler(Fehler::Ueberlappt("x")), 5, fest),
         (Abbruch::Fehler(Fehler::QuelleUnbrauchbar("x")), 5, fest),
+        (
+            Abbruch::Fehler(Fehler::PathSchreibbar(std::path::PathBuf::from("/x"))),
+            5,
+            fest,
+        ),
         (Abbruch::Fehler(Fehler::NichtVerfuegbar), 6, fest),
         (Abbruch::Fehler(Fehler::BwrapFehlt), 6, fest),
         (Abbruch::Fehler(Fehler::BwrapNichtAusfuehrbar), 6, fest),
         (Abbruch::Fehler(Fehler::TiocstiOffen), 6, fest),
+        (Abbruch::Fehler(Fehler::LandlockFehlt), 6, fest),
         (Abbruch::Fehler(Fehler::NamensraumGesperrt), 7, fest),
         (
             Abbruch::Fehler(Fehler::Probelauf {
@@ -420,6 +427,14 @@ fn the_second_line_names_the_exit_code_and_the_check() {
             Some("lauf.einschluss_teil: 6 tiocsti-offen"),
         ),
         (
+            Abbruch::Fehler(Fehler::LandlockFehlt),
+            Some("lauf.einschluss_teil: 6 landlock-fehlt"),
+        ),
+        (
+            Abbruch::Fehler(Fehler::PathSchreibbar(std::path::PathBuf::from("/x"))),
+            Some("lauf.einschluss_teil: 5 path-schreibbar"),
+        ),
+        (
             Abbruch::Fehler(Fehler::NamensraumGesperrt),
             Some("lauf.einschluss_teil: 7 namensraum-gesperrt"),
         ),
@@ -475,6 +490,7 @@ fn the_selbsttest_arguments_follow_the_host_layout() {
         uid: 1,
         symlinks: vec![],
         ro_binds: vec![],
+        zelle_shells: vec![],
     };
     assert_eq!(
         selbsttest_argumente(&leer).join(" "),

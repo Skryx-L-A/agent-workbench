@@ -871,7 +871,9 @@ pub(crate) fn einstellungen(a: A, seite: &'static str) -> Element {
     // the protection layers in effect: information on the page "Aufsicht und Meldungen", only with the message (OF8 point 3)
     let schutz = k.schutz.clone();
     let fristen = k.fristen.clone();
-    let auskunft = schutz.is_some() || fristen.is_some();
+    // the budget warnings in operation: only an admin gets the message (`kosten-auswertung` 15.6)
+    let budgets = k.budgets.clone();
+    let auskunft = schutz.is_some() || fristen.is_some() || budgets.is_some();
     drop(k);
     let hat = |seite: &str| {
         werte
@@ -907,7 +909,8 @@ pub(crate) fn einstellungen(a: A, seite: &'static str) -> Element {
     let ist_admin_seite = seite.starts_with("admin.");
     let schutz_hier = schutz.filter(|_| seite == "admin.aufsicht");
     let fristen_hier = fristen.filter(|_| seite == "admin.aufsicht");
-    let auskunft_hier = schutz_hier.is_some() || fristen_hier.is_some();
+    let budgets_hier = budgets.filter(|_| seite == "admin.aufsicht");
+    let auskunft_hier = schutz_hier.is_some() || fristen_hier.is_some() || budgets_hier.is_some();
     rsx! {
         div { class: "fenster-grund" }
         div { class: "fenster einstellungen", id: "einstellungen-fenster", role: "dialog", "aria-modal": "true", "aria-label": "Einstellungen",
@@ -954,6 +957,9 @@ pub(crate) fn einstellungen(a: A, seite: &'static str) -> Element {
                     {aussehen_seite(a)}
                 } else {
                     {werte_seite(seite, werte.unwrap_or_default(), auskunft_hier)}
+                    if let Some(b) = budgets_hier {
+                        {budget_teil(b)}
+                    }
                     if let Some(f) = fristen_hier {
                         {fristen_teil(f)}
                     }
@@ -1072,6 +1078,62 @@ fn zeit_text(ms: f64) -> String {
         d.get_hours(),
         d.get_minutes()
     )
+}
+
+/// The budget warnings in operation (message `Budgetwarnungen`, contract `kosten-auswertung`, section 15.6): one row per budget
+/// and month with the sum and the limit in the currency and the time of the cost line that went over; a disturbance of the watch as
+/// a row of its own with its code. Information only: no control.
+fn budget_teil(b: ziel::Budgetwarnungen) -> Element {
+    let zeilen: Vec<(String, String)> = b
+        .warnungen
+        .iter()
+        .map(|w| {
+            let budget = match (&w.projekt, &w.kunde) {
+                (Some(p), _) => format!("{} {p}", woerter::BUDGET_PROJEKT),
+                (None, Some(k)) => format!("{} {k}", woerter::BUDGET_KUNDE),
+                (None, None) => String::new(),
+            };
+            let tag = w.zeit.get(..10).map_or_else(|| w.zeit.clone(), datum_text);
+            (
+                format!("{budget}, {}", w.monat),
+                format!(
+                    "{} {} {} {} {}, {} {tag}",
+                    w.summe,
+                    w.waehrung,
+                    woerter::BUDGET_VON,
+                    w.grenze,
+                    w.waehrung,
+                    woerter::BUDGET_SEIT
+                ),
+            )
+        })
+        .collect();
+    let stoerung = b.stoerung;
+    rsx! {
+        div { class: "gruppe", "data-testid": "budgets",
+            h3 { class: "gruppe-titel", {woerter::BUDGETS} }
+            p { class: "fenster-hinweis", {woerter::BUDGETS_KURZ} }
+            div { class: "karte",
+                if let Some(code) = stoerung {
+                    div { class: "einst-zeile", "data-testid": "budget-stoerung",
+                        div { class: "zeile-text", div { class: "zeile-name", {woerter::BUDGET_STOERUNG} } }
+                        span { class: "zeile-wert", "{code}" }
+                    }
+                }
+                if zeilen.is_empty() {
+                    div { class: "einst-zeile",
+                        div { class: "zeile-text", div { class: "zeile-name", {woerter::BUDGETS_KEINE} } }
+                    }
+                }
+                for (i, (name, wert)) in zeilen.into_iter().enumerate() {
+                    div { key: "b{i}", class: "einst-zeile", "data-testid": "budget-warnung",
+                        div { class: "zeile-text", div { class: "zeile-name", "{name}" } }
+                        span { class: "zeile-wert", "{wert}" }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The reason of `lauf` in plain text.
@@ -1540,6 +1602,42 @@ mod tests {
             grund_text("lauf.ort_fremd"),
             "Ort der Vorgaben nicht auf dem Systemlaufwerk"
         );
+    }
+
+    #[test]
+    fn an_unmeasured_package_form_reads_plainly() {
+        assert_eq!(
+            grund_text("lauf.harness_form_ungemessen"),
+            "Paketform des Programms nicht gemessen"
+        );
+    }
+
+    /// Every reason of the code list of `lauf` (every string `"lauf.<word>"` in its source, also a code on the line after
+    /// its pattern) has a word, each once, and no word stands for a reason that `lauf` does not have.
+    #[test]
+    fn every_reason_of_lauf_has_a_word() {
+        let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../lauf/src/fehler.rs");
+        let text = std::fs::read_to_string(pfad).expect("fehler.rs of lauf readable");
+        let mut codes: Vec<&str> = text
+            .split('"')
+            .filter(|c| {
+                c.strip_prefix("lauf.").is_some_and(|w| {
+                    !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+                })
+            })
+            .collect();
+        codes.sort_unstable();
+        codes.dedup();
+        assert!(codes.len() >= 40, "{codes:?}");
+        let mut woerter: Vec<&str> = crate::woerter::LAUF_GRUENDE
+            .iter()
+            .map(|(k, _)| *k)
+            .collect();
+        woerter.sort_unstable();
+        let vorher = woerter.len();
+        woerter.dedup();
+        assert_eq!(woerter.len(), vorher, "a reason twice");
+        assert_eq!(woerter, codes);
     }
     use serde_json::json;
 

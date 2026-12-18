@@ -22,7 +22,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::antwort::{Antwort, Code, Zustand};
 use crate::ereignis::{self, Anlass, Quelle};
@@ -33,7 +33,9 @@ use crate::wfp;
 
 pub mod helfer;
 
-/// How long `lauf_zustand` waits for the confirmation of `leer` while the run is `offen` (contract `dienst`, 21a point 13 (k)).
+/// How long `lauf_zustand` waits for the confirmation of `leer` while the run is `offen` (contract `dienst`, 21a point 13 (k)):
+/// at most so many steps, and at most so long on the clock of the system part from the start of the request ([`System::jetzt`]),
+/// whichever ends first (decision of the orchestrator, 17.12.2026).
 pub const ZUSTAND_WARTEN: Duration = Duration::from_secs(1);
 /// The step of that wait.
 pub const ZUSTAND_SCHRITT: Duration = Duration::from_millis(10);
@@ -210,6 +212,9 @@ pub trait System {
     fn beenden(&self, job: &Self::Job);
     /// Waits `dauer`; `false` when the service stops meanwhile.
     fn schlafen(&self, dauer: Duration) -> bool;
+    /// The present moment on the clock of the system part (`Instant::now()` under Windows). A loaded machine sleeps longer than
+    /// asked, so `lauf_zustand` bounds its wait by this clock beside its steps.
+    fn jetzt(&self) -> Instant;
     /// The lock of the state is poisoned (decision of the orchestrator, 02.12.2026): the service ends. The system part writes one
     /// protocol line with only the code [`VERGIFTET_ZEILE`] and then ends the process with [`VERGIFTET_CODE`], without
     /// `SERVICE_STOPPED`, also when the line fails. The service control manager counts that as a crash and starts the service
@@ -841,6 +846,7 @@ impl<S: System> Kern<S> {
             panic!("vergiftung_test: Panik unter dem Lock");
         }
         let schluessel = schluessel(aufrufer, sitzung);
+        let beginn = self.system.jetzt();
         let mut gewartet = Duration::ZERO;
         loop {
             let faellig = self.stand()?.tabelle.zu_bestaetigen(&schluessel);
@@ -850,6 +856,7 @@ impl<S: System> Kern<S> {
             let zustand = self.stand()?.tabelle.zustand(&schluessel)?;
             if zustand != Zustand::Offen
                 || gewartet >= ZUSTAND_WARTEN
+                || self.system.jetzt().saturating_duration_since(beginn) >= ZUSTAND_WARTEN
                 || !self.system.schlafen(ZUSTAND_SCHRITT)
             {
                 return Ok(Antwort::Zustand(zustand));
@@ -1135,6 +1142,10 @@ mod vergiftung {
         fn schlafen(&self, _dauer: Duration) -> bool {
             unreachable!()
         }
+        fn jetzt(&self) -> Instant {
+            // `lauf_zustand` reads the clock before the lock; the clock is no question to the system
+            Instant::now()
+        }
         fn vergiftet(&self) {
             self.vergiftet.fetch_add(1, Ordering::SeqCst);
         }
@@ -1165,17 +1176,83 @@ mod vergiftung {
         }
     }
 
-    /// Poisons the lock of `k` the way a panic in `antworten` would: a thread panics while it holds the guard.
+    std::thread_local! {
+        /// Whether a panic of this thread stays without its message ([`still`]).
+        static STILL: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Ends the silence of this thread when [`still`] returns or unwinds.
+    struct Laut;
+
+    impl Drop for Laut {
+        fn drop(&mut self) {
+            STILL.with(|s| s.set(false));
+        }
+    }
+
+    /// Runs `f` so that a panic of this thread prints no message (the panics these tests make on purpose). The panic hook is the
+    /// whole process's: a hook swapped for a silent one while other tests run would swallow their messages, and two swaps at
+    /// once left the silent hook standing for the rest of the run. So a filter is put in front of the hook once, and it hands
+    /// every panic of another thread on to that hook.
+    fn still<R>(f: impl FnOnce() -> R) -> R {
+        static FILTER: std::sync::Once = std::sync::Once::new();
+        FILTER.call_once(|| {
+            let vorher = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                if !STILL.with(Cell::get) {
+                    vorher(info);
+                }
+            }));
+        });
+        STILL.with(|s| s.set(true));
+        let _laut = Laut;
+        f()
+    }
+
+    /// Poisons the lock of `k` the way a panic in `antworten` would: a thread panics while it holds the guard (no panic message
+    /// on stderr while we do it on purpose).
     fn vergiften(k: &Kern<NieGefragt>) {
         std::thread::scope(|s| {
             let _ = s
                 .spawn(|| {
-                    let _g = k.stand.lock().expect("lock");
-                    panic!("test poison");
+                    still(|| {
+                        let _g = k.stand.lock().expect("lock");
+                        panic!("test poison");
+                    })
                 })
                 .join();
         });
         assert!(k.stand.is_poisoned(), "the lock is poisoned");
+    }
+
+    /// The test program run by [`die_stille_gilt_nur_dem_eigenen_faden`] alone in a child: a panic of another thread during
+    /// [`still`] keeps its message, the own one has none. Outside that child it does nothing.
+    #[test]
+    fn stille_zeuge() {
+        if !crate::allein::im_kind(STILLE_ZEUGE) {
+            return;
+        }
+        still(|| {
+            let fremd = std::thread::spawn(|| panic!("a foreign panic keeps its message")).join();
+            assert!(fremd.is_err());
+            let eigen = std::panic::catch_unwind(|| panic!("the own panic is silent"));
+            assert!(eigen.is_err());
+        });
+    }
+
+    const STILLE_ZEUGE: &str = "kern::vergiftung::stille_zeuge";
+
+    /// The silence of [`still`] holds for its own thread alone: a test that runs beside it keeps the message of its panic.
+    #[test]
+    fn die_stille_gilt_nur_dem_eigenen_faden() {
+        let aus = crate::allein::kind(STILLE_ZEUGE);
+        let fehler = String::from_utf8_lossy(&aus.stderr);
+        assert!(aus.status.success(), "{fehler}");
+        assert!(
+            fehler.contains("a foreign panic keeps its message"),
+            "{fehler}"
+        );
+        assert!(!fehler.contains("the own panic is silent"), "{fehler}");
     }
 
     #[test]
@@ -1185,11 +1262,8 @@ mod vergiftung {
         assert!(!k.stand.is_poisoned());
         assert!(!k.vergiftet());
 
-        // a panic under the lock poisons it (no panic message on stderr while we do it on purpose)
-        let haken = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
+        // a panic under the lock poisons it
         vergiften(&k);
-        std::panic::set_hook(haken);
 
         let sitzung = Sitzung::aus_text("s1").expect("session");
         let ordner = Ordner::aus_text(&"a".repeat(64)).expect("folder");
@@ -1221,10 +1295,7 @@ mod vergiftung {
     #[test]
     fn intern_aus_dem_vergifteten_lock_nennt_die_quelle() {
         let k = Kern::neu(NieGefragt::default());
-        let haken = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
         vergiften(&k);
-        std::panic::set_hook(haken);
         let a = wer();
         let ordner = Ordner::aus_text(&"a".repeat(64)).expect("folder");
         let sitzung = Sitzung::aus_text("s1").expect("session");
@@ -1247,10 +1318,7 @@ mod vergiftung {
         let k = Kern::neu(NieGefragt::default());
         k.nach_panik();
         assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 0, "whole lock");
-        let haken = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
         vergiften(&k);
-        std::panic::set_hook(haken);
         assert!(k.vergiftet());
         k.nach_panik();
         assert_eq!(
@@ -1291,12 +1359,11 @@ mod vergiftung {
     fn mit_merkmal_vergiftet_die_testsitzung_den_lock() {
         let k = Kern::neu(NieGefragt::default());
         let sitzung = Sitzung::aus_text(VERGIFTUNG_SITZUNG).expect("session");
-        let haken = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
-        let aus = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            k.antworten(&Anfrage::LaufZustand { sitzung }, &wer())
-        }));
-        std::panic::set_hook(haken);
+        let aus = still(|| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                k.antworten(&Anfrage::LaufZustand { sitzung }, &wer())
+            }))
+        });
         assert!(aus.is_err(), "the switch panics");
         assert!(k.vergiftet(), "the lock is poisoned");
         k.nach_panik();
@@ -1307,10 +1374,7 @@ mod vergiftung {
     #[test]
     fn vergifteter_mutex_haelt_die_aufraeumer_an() {
         let k = Kern::neu(NieGefragt::default());
-        let haken = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
         vergiften(&k);
-        std::panic::set_hook(haken);
         // neither of them panics or calls `beenden` (would be `unreachable!`)
         k.null_gemeldet(1);
         k.aufrufer_beendet(1);

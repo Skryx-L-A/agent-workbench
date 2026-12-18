@@ -70,18 +70,8 @@
     "partner": 1001,
     "wert": [
      {
-      "ebene": "gruppe",
-      "wer": "g-eins",
-      "klasse": "intern"
-     },
-     {
       "ebene": "nutzer",
       "wer": "konto-nutzer",
-      "klasse": "kundendaten"
-     },
-     {
-      "ebene": "nutzer",
-      "wer": "konto-nutzer-zwei",
       "klasse": "oeffentlich"
      }
     ],
@@ -115,18 +105,7 @@
   {
    "schreiben": {
     "partner": 1002,
-    "wert": [
-     {
-      "ebene": "gruppe",
-      "wer": "g-eins",
-      "klasse": "intern"
-     },
-     {
-      "ebene": "nutzer",
-      "wer": "konto-nutzer",
-      "klasse": "oeffentlich"
-     }
-    ],
+    "wert": [],
     "fehler": []
    }
   }

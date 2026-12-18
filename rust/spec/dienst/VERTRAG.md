@@ -318,7 +318,7 @@ Die Brücke (`rust/spec/bruecke/`) ist der Gegenstand des Vertrags `bruecke`; si
    7. **Antwort:** Alle Betrachter bekommen die neue `Sitzungsliste` (Punkt 5); **danach** bekommt nur der Absender die Nachricht `Gestartet {"sitzung": "<kennung>"}` (Rahmen Art 6). Für jeden schon verbundenen Betrachter hat der Dienst vorher `Verbinden` an den neuen Kern gegeben.
    Die Gründe sind **feste Wörter**: `start_pruefung` (Stufen 1 bis 17 der Prüfstelle `start`, Punkt 4), `start_form` (nur die Form des **Ereignisses** `Starten`: kein `start`, ein fremder Schlüssel, ohne `lauf`), `einst_unlesbar`, `zu_viele_sitzungen`, `nummern_erschoepft`, `start_ordner`, `programm_nicht_startbar`, `meldung_kanal` (nur der Bau, Abschnitt 18), `dienst.systemroot` (nur unter Windows, Abschnitt 21g). `Ablehnung` ist der Rahmen 0x07, nur an den Sender (DI3). **Jede Ablehnung von `Starten` trägt (Nachtrag 20.11.2026) `grund`, `code` und `text`:**
    `{"grund": "<wort>", "code": "<wort>", "text": "<fester Text>"}`. In der Referenz sind `code` und `grund` für die Gründe des Dienstes dasselbe Wort; bei `start_pruefung` ist `code` der Code der Stufe (`start.<code>`) und `text` der feste Text der Stufe aus the maintainers Vertrag 1, **unverändert** (Nachtrag; vorher stand der Code auch in `grund`). Die Texte der Referenz: `start_form` „Start hat falsche Form“, `einst_unlesbar` „Einstellungsdatei nicht lesbar“,
-   `zu_viele_sitzungen` „Zu viele Sitzungen“, `nummern_erschoepft` „Keine Sitzungsnummer frei“, `start_ordner` „Ordner der Sitzung nicht anlegbar“, `programm_nicht_startbar` „Programm nicht startbar“, `meldung_kanal` „Meldekanal der Sitzung nicht anlegbar“ (nur der Bau), `dienst.systemroot` „SystemRoot fehlt oder weicht ab“ (nur unter Windows, Abschnitt 21g). Die Brücke gibt `code` und `text` unverändert an die Seite (Vertrag `bruecke`). Die Ablehnungen des Kerns und die übrigen des Dienstes (`Beenden`, Routing) tragen nur `grund`.
+   `zu_viele_sitzungen` „Zu viele Sitzungen“, `nummern_erschoepft` „Keine Sitzungsnummer frei“, `start_ordner` „Ordner der Sitzung nicht anlegbar“, `programm_nicht_startbar` „Programm nicht startbar“, `meldung_kanal` „Meldekanal der Sitzung nicht anlegbar“ (nur der Bau), `dienst.systemroot` „SystemRoot fehlt oder weicht ab“ (nur unter Windows, Abschnitt 21g), `git_ohne_zweig` „Repo der Person steht auf keinem Zweig“ und `git_nicht_lesbar` „Zweig des Repos der Person nicht lesbar“ (nur unter Unix, Nachtrag 15.12.2026 „Feld `git` der Startdatei“), `git_agentenordner` „Ordner des Agenten nicht anlegbar“ und `git_agent_laeuft` „Fuer diesen Ordner laeuft schon ein Agent“ (nur unter Unix, Nachtrag 15.12.2026 „Eigener Ordner des Agenten“). Die Brücke gibt `code` und `text` unverändert an die Seite (Vertrag `bruecke`). Die Ablehnungen des Kerns und die übrigen des Dienstes (`Beenden`, Routing) tragen nur `grund`.
 4. **Prüfstelle `start` (Nachträge; gebaut im Nachtrag).** Der Dienst ruft **vor dem Start des Kindes** an der einen Stelle (`start_form`, Punkt 3.1) `start::lesen_anfrage` und nach dem Lesen der Einstellungen (Punkt 3.2) `start::pruefen(start, einstellungen)`; die Einstellungen liest er mit `einstellungen::lesen` aus `lauf.einstellungen`.
    Bei einem Fehler schickt er `Ablehnung {"grund": "start_pruefung", "code": "start.<code>", "text": "<fester Text>"}`: Code und Text sind die der Prüfstelle, **unverändert**, der Dienst führt keine eigene Liste; dann startet kein Kind. Die Datei `start.json` schreibt er mit `start::schreiben` (Startdatei = Anfrage mit eingesetztem `sitzung`, in der Form von Vertrag 1); das Startprogramm prüft danach noch einmal (zweite Linie).
    Der Pfad der Einstellungsdatei und der Pfad der Startdatei kommen **nie** aus der Anfrage der Ansicht (`start.schluessel_unbekannt` ist die Antwort der Prüfstelle).
@@ -1005,7 +1005,7 @@ Stand des Baus: abgenommen 25.11.2026. `wb-dienst` läuft unter Windows 11 (Buil
 1. **`unsafe` nur in `src/sys/windows.rs`.** `std` hat unter Windows weder `AF_UNIX` noch Zugriffslisten, und keine Abhängigkeit des Crates bietet beides ohne `unsafe` (`rustix` 1.1.6 kennt `SocketAddrUnix` nur unter Unix). Das Modul erklärt die nötigen Win32-Aufrufe selbst (`ws2_32`, `advapi32`, `kernel32`, `bcrypt` ist nur in `bruecke`); es kommt kein Paket hinzu. Die Lints des Crates sind die des Workspace mit `unsafe_code = "deny"` statt `forbid`, damit nur dieses Modul es erlauben kann (wie im Crate `peerkanal`). Unter Unix enthält das Crate weiter kein `unsafe`.
 2. **Socket: `AF_UNIX`, keine Named Pipe.** Gemessen am 25.11.2026 in der Windows-VM: `bind` legt im Ordner einen Eintrag an (Reparse-Punkt mit dem Tag `IO_REPARSE_TAG_AF_UNIX`), `bind` auf einen bestehenden Pfad (Socket oder Datei) scheitert mit `WSAEADDRINUSE`, der Eintrag bleibt nach `closesocket`, bis er entfernt wird; `WSAPoll` meldet Hörer und Verbindung bereit; `SIO_AF_UNIX_GETPEERPID` nennt den Prozess der Gegenseite. Ein gewöhnlicher zweiter Benutzer bekommt `WSAEACCES`, wenn die Zugriffsliste des Eintrags oder des Ordners ihn nicht nennt, und verbindet sich, wenn sie ihn nennt. Eine Named Pipe lässt sich nicht mit `WSAPoll` warten (`WSAENOTSOCK`) und liegt nicht in einem Ordner; DI2 Punkte 1, 4 und 7 hätten keinen Gegenstand. Die Plattformschicht mit Peer-Prüfung über eine Named Pipe (Crate `peerkanal`) bleibt davon unberührt.
 3. **DI2 mit Zugriffslisten.** Der Ordner (Punkte 1 bis 3): ein Ordner, kein Reparse-Punkt (kein Link, keine Junction), Besitzer ist der eigene Benutzer (SID), die Liste ist geschützt (kein geerbter Eintrag), und jeder erlaubende Eintrag nennt den eigenen Benutzer oder `SYSTEM`; ein verbietender Eintrag stört nicht. Das ist die Entsprechung von 0700 (`SYSTEM` entspricht `root`). Die Prüfung läuft am geöffneten Griff; der Dienst hält den Ordner ohne `FILE_SHARE_DELETE` offen bis zum Ende, niemand kann ihn umbenennen, verschieben oder löschen. Der Socket-Pfad (Punkt 4) darf nicht bestehen. Der Eintrag des Sockets (Punkt 5) bekommt den eigenen Benutzer als Besitzer und eine geschützte Liste mit genau einem Eintrag, voller Zugriff für den eigenen Benutzer (Entsprechung von 0600); der Dienst liest sie zurück und beendet sich sonst mit Code 1. Punkt 6 gilt unverändert: kein TCP, kein UDP.
-4. **Abweichungen von DI2 unter Windows.** (a) Ein Prozess mit erhöhtem Administrator-Token und `SeBackupPrivilege` oder `SeRestorePrivilege` verbindet sich trotz der Liste (gemessen); das entspricht `root` unter Unix. (b) Ein erhöhter Prozess legt Ordner mit dem Besitzer `Administrators` an; der Dienst lehnt einen solchen Ordner mit Code 3 ab, bis der Besitzer der eigene Benutzer ist. (c) Unter `loeschen_windows.rs` geht das Entfernen über den Pfad unter dem gehaltenen Ordner, nicht über `openat`; `std::fs::remove_dir_all` folgt keinem Link und keiner Junction.
+4. **Abweichungen von DI2 unter Windows.** (a) Ein Prozess mit erhöhtem Administrator-Token und `SeBackupPrivilege` oder `SeRestorePrivilege` verbindet sich trotz der Liste (gemessen); das entspricht `root` unter Unix. (b) Ein erhöhter Prozess legt Ordner mit dem Besitzer `Administrators` an; der Dienst lehnt einen solchen Ordner mit Code 3 ab, bis der Besitzer der eigene Benutzer ist. (c) Unter `loeschen_windows.rs` geht das Entfernen über den Pfad unter dem gehaltenen Ordner, nicht über `openat`; `std::fs::remove_dir_all` folgt keinem Link und keiner Junction. (d) **Der Dienst legt `socket.ordner` beim Start selbst an (Entscheid des Orchestrators, 16.12.2026; Abweichung von DI2 Punkt 1 nur für Windows).** Liegt an diesem Pfad nichts (`NotFound`), legt der Dienst den Ordner als die Person mit `winsys::eigen_anlegen` an: Besitzer die Person, eine geschützte Liste ohne geerbten Eintrag, die der Aufruf am Griff zurückliest. Danach gilt die Prüfung von Punkt 3 am Griff wie bei jedem Start. Ein Eintrag am Pfad, gleich welcher Art (fremder Besitzer, offene Liste, Datei, Reparse-Punkt), wird nie angefasst und nie repariert; die Prüfung von Punkt 3 beendet den Start dann mit Exitcode 3. Scheitert das Anlegen, endet der Start mit Exitcode 3 und der Zeile `wb-dienst: Ordner des Sockets nicht anlegbar: <code>`, `<code>` einer von `socket_ordner.eltern_fehlt`, `socket_ordner.form`, `socket_ordner.umgelenkt`, `socket_ordner.zurueckgelesen` und `socket_ordner.nicht_anlegbar`. Angelegt wird nur der Ordner `socket.ordner` der gelesenen Startdatei; jeder andere Ordner nach DI2 (etwa der Ordner von `lauf.bestand`) wird nur geprüft. Gebaut in `socket_ordner_anlegen` (`src/sys/windows.rs`), Fälle `sys::windows::socket_ordner_tests` (Windows, VM). Unter Linux und macOS gilt DI2 Punkt 1 unverändert: Ein fehlender Ordner beendet den Start mit Exitcode 3. Hinweis: `winsys::eigen_anlegen` schreibt genau einen Eintrag, vollen Zugriff der Person mit `(OI)(CI)`, und keinen Eintrag für `SYSTEM`; die Prüfung von Punkt 3 nimmt diese Liste an.
 5. **Signale.** SIGTERM und SIGINT sind unter Windows die Konsolenereignisse `CTRL_BREAK_EVENT` und `CTRL_C_EVENT` (über `signal-hook`, sichere Schnittstelle). Der Aufrufer startet den Dienst in einer eigenen Prozessgruppe (`CREATE_NEW_PROCESS_GROUP`) an derselben Konsole und schickt `CTRL_BREAK_EVENT`; das Ende ist dann wie in Abschnitt 2 (Socket weg, Kind beendet, Code 0). `TerminateProcess` lässt sich nicht abfangen und entspricht SIGKILL: Der Eintrag des Sockets bleibt, der nächste Start lehnt ihn nach DI2 Punkt 4 ab.
 6. **Kind (DI8).** Das Kind läuft in einer Pseudokonsole (`ConPTY`, über `traeger`). `portable-pty` setzt `SHELL` nur unter Unix, und der Träger leert die Umgebung; darum startet das Programm unter Windows direkt, ohne die Hülle `--exec`, und die Umgebung ist genau `kind.env`. `kind.env` und `lauf.env` müssen unter Windows `SystemRoot` nennen (Abschnitt 21g); der Dienst setzt nichts ein. Ein Programm braucht unter Windows kein Ausführungsbit, jede Datei gilt als Programm. Es gibt kein SIGHUP und kein SIGKILL: `Beenden` (DI12 Punkt 6) schickt nichts; das Kind endet, wenn der Dienst die Pseudokonsole schließt (Sitzungsende, Dienstende). Ein Kind, das trotz geschlossener Pseudokonsole weiterläuft, beendet der Dienst nicht (offen, Job-Objekt).
 7. **Kernabbild (Abschnitt 16).** `kernabbild` hat unter Windows keine Abschirmung; der Dienst startet ohne sie. Das ist eine Abweichung von Abschnitt 16 (dort Code 5) und braucht eine Entscheidung. **Nachtrag 01.12.2026:** alt; es gilt Abschnitt 16 Punkt 10 (Ausschluss aus Windows Error Reporting, sonst Exitcode 5).
@@ -1109,7 +1109,7 @@ Stand: **gebaut 29.11.2026** für die Sitzung aus `kind`. Dieser Nachtrag ersetz
     - (h) **125 ist mehrdeutig (Punkt 9).** Endet der Agent selbst mit 125, meldet der Dienst `beendet_einschluss`: Der Rohcode des Trägers unterscheidet 125 des Agenten nicht von 125 des Starters. Dasselbe gilt für die festen Codes 64, 69, 124 und 127, wenn das Programm selbst mit ihnen endet.
     - (i) **`GA` für den AppContainer auf dem Agentenprozess (Punkt 8).** Die Beschreibung gibt dem AppContainer vollen Zugriff auf den Prozess des Agenten. Der Agent braucht ihn für sich selbst nicht (ein Prozess erreicht sich über `GetCurrentProcess`), und zwei Läufe unter derselben AppContainer-SID hätten damit vollen Zugriff aufeinander. Heute hat jeder Lauf den Namen aus seiner Startdatei; dass zwei Läufe einen Namen teilen, schließt nichts in diesem Crate aus. Vor Stufe 2 ist die Maske zu begründen oder zu verengen und dann zu messen.
     - (j) **Eine Sitzung aus `Starten` trägt keinen `kind.einschluss` und braucht keinen (Projektentscheid 30.11.2026).** Ihr Kind ist der Starter nach Vertrag 1, der unter Windows Ordner-Schlüssel, AppContainer und Sitzungsports selbst bildet und `lauf_start` selbst schickt (Vertrag `windows-einschluss`, Schritte 6a bis 8c). Der Dienst startet ihn ohne `--einschluss`. Zugesichert ist der Einschluss der Sitzung aus `Starten` durch den Starter: Ohne Einschluss startet er keinen Agenten: Unter Windows endet er heute vor Schritt 0 mit Exit 2 (der Crate `lauf` ist dort leer), nach dem Bau des Wegs unter Windows in Schritt 6 mit 69 `lauf.einschluss_fehlt`; unter macOS endet er in Schritt 6 mit 69 (Berichtigung 30.11.2026; alt: „Er endet ohne Einschluss mit 69 `lauf.einschluss_fehlt` und startet keinen Agenten.“). Der Dienst prüft nicht, dass `lauf.programm` dieser Starter ist; die Startdatei gehört dem Betreiber (unter Linux schreibt das Paket den Starter des Pakets ein, unter Windows gibt es noch keinen Weg, der eine Startdatei schreibt). Die Zusage hängt darum am Schreibschutz der Startdatei: Nur ein Administrator (unter Windows auch `SYSTEM`, unter Linux root) darf sie schreiben, und der Installer trägt `lauf.programm` fest auf den installierten Starter ein. Wer die Startdatei schreiben kann, könnte auch den Starter ersetzen; eine Prüfung „nur der Starter des Pakets“ im Dienst brächte darum keinen Schutz und entfällt (Projektentscheid 30.11.2026). Heute prüft der Dienst weder unter Linux noch unter Windows, wer die Startdatei schreiben kann (`startdatei::lesen` liest sie nur); das ist ein offener Punkt des Wegs unter Windows. alt: „Eine Sitzung aus `Starten` läuft ohne Einschluss (Punkt (a)). Eine Startdatei darf `lauf` und `kind.einschluss` zugleich tragen. „Die Startdatei verlangt einen Einschluss“ heißt darum nicht, dass jede Sitzung dieser Startdatei einen hat: Zugesichert ist er nur für die Sitzung aus `kind`, und im Datenmodell ist der Unterschied nicht sichtbar.“
-    - (k) **`lauf_zustand` gleich nach dem Ende des Agenten.** Der Starter fragt `lauf_zustand`, sobald der Griff des Agenten signalisiert ist. In der Attrappe zählte der Sicherheits-Job dann noch einen aktiven Prozess (`ActiveProcesses` von `JobObjectBasicAccountingInformation`): Ein Agent, der selbst mit 0 oder 3 geendet hatte, ergab in 3 von etwa 85 Läufen `offen` und damit 125. Die Attrappe fragt darum bis zu 1 s erneut. Der echte Plattformdienst muss „leer“ ebenso nach dem Ende des letzten Prozesses feststellen und nicht nach einem einzelnen Blick auf den Zähler; sonst endet ein gewöhnlicher Lauf gelegentlich mit 125 (fail closed, aber falsch gemeldet).
+    - (k) **`lauf_zustand` gleich nach dem Ende des Agenten.** Der Starter fragt `lauf_zustand`, sobald der Griff des Agenten signalisiert ist. In der Attrappe zählte der Sicherheits-Job dann noch einen aktiven Prozess (`ActiveProcesses` von `JobObjectBasicAccountingInformation`): Ein Agent, der selbst mit 0 oder 3 geendet hatte, ergab in 3 von etwa 85 Läufen `offen` und damit 125. Die Attrappe fragt darum bis zu 1 s erneut. Der echte Plattformdienst muss „leer“ ebenso nach dem Ende des letzten Prozesses feststellen und nicht nach einem einzelnen Blick auf den Zähler; sonst endet ein gewöhnlicher Lauf gelegentlich mit 125 (fail closed, aber falsch gemeldet). **Nachtrag 17.12.2026 (Entscheid des Orchestrators, 17.12.2026):** Die Wartezeit von 1 s des Plattformdienstes läuft nach der Uhr ab dem Beginn der Frage, unter Windows wie unter Unix, nicht nach der Zahl der Schritte; die Frage endet nach höchstens 1 s Wartezeit, auch wenn einzelne Schritte länger dauern als vorgesehen, und antwortet mit dem Zustand, den der Lauf dann hat.
 14. **Mutanten und gewöhnliches Konto (Nachtrag 29.11.2026).**
     - **Weg.** In der VM ist keine Rust-Werkzeugkette. Jeder Mutant entsteht darum unter Linux als Querbau `x86_64-pc-windows-gnu` (Profil `dev`, Prüfbau, das Testprogramm der lib und `wb-dienst.exe`); die VM fährt nur die Testprogramme, je Mutant die Filter `sys::windows` und `startdatei::` mit einer Frist von 240 s, zwei Mutanten zugleich. Mutanten von Code, der Prozesse beendet oder Jobs schließt, laufen nur dort. Die Liste kommt aus `cargo mutants --list` und ist auf die neuen und geänderten Zeilen des Starters begrenzt: die Funktionen in `src/sys/windows.rs` ohne Testcode und ohne Code nur des Prüfbaus, dazu die kurzen Formen in `dienst.rs`, `sitzung.rs` und `startdatei.rs`.
     - **Erster Lauf:** 190 Mutanten (169 in `src/sys/windows.rs`, 19 in `startdatei.rs`, 3 in `dienst.rs`), 9 nicht übersetzbar. Von den ersten 95: 70 gefangen, 19 überlebt, 2 im Zeitlimit. Die Überlebenden, die Mutanten 96 bis 190 und die von `konto_sid` liefen danach auf einem Stand mit neuen Fällen: 114 Mutanten, 74 gefangen, 35 überlebt, 5 ohne Ergebnis (2 im Zeitlimit; einer hängt, `breit` gibt einen leeren Vektor und der Starter wartet ohne Programm; 2 liefen nach einem Abbruch des Blocks nicht).
@@ -1448,6 +1448,9 @@ dahinter `Agenten`, wenn sich die Liste der Worker geändert hat (DI-L1 Punkt 4)
    `bestaetigung`, `sitzung` ein Text); unbekannt: `sitzung_unbekannt`; die Sitzung aus `kind`: `nicht_loeschbar`; die Sitzung läuft:
    `sitzung_laeuft`; `bestaetigung` fehlt oder ist nicht genau die Kennung: `bestaetigung_fehlt`; die Sitzung ist Orchestrator eines laufenden
    Workers: `worker_laeuft`.
+   Seit dem 16.12.2026 darf zusätzlich der Schlüssel `verlust` (ein Text) stehen: die zweite, eigene Bestätigung eines Verlusts nach Punkt 9 des
+   Nachtrags „Eigener Ordner des Agenten“ (Entscheid des Orchestrators, 15.12.2026); ein anderer Typ ist `loeschen_form`. alt: „Schlüssel nur `art`,
+   `sitzung` und `bestaetigung`“ ohne diese Ausnahme.
 5. **Was `Loeschen` entfernt:** den Eintrag in der Liste und im Bestand mit Name, Ordner, Projekt, Code und gespeicherter Start-Struktur; den Kern und
    den Träger der Sitzung; jedes Abo auf sie (die Betrachter bekommen keinen Rahmen dieser Nummer mehr, die Nummer ist frei); die Einträge der beendeten
    Worker dieses Orchestrators; das Gespräch des Harness unter `lauf.gespraeche` für jeden dieser Einträge (Nachtrag 27.11.2026, DI-E4).
@@ -1505,6 +1508,9 @@ dahinter `Agenten`, wenn sich die Liste der Worker geändert hat (DI-L1 Punkt 4)
 3. **Anfragen holen.** Solange ein Betrachter verbunden ist, fragt der Dienst je Sekunde `mcp.offene`. Jede offene Anfrage, deren `sitzung` eine Sitzung
    dieses Dienstes ist und die der Kern noch nicht kennt, gibt er dem Kern dieser Sitzung als Ereignis `Anfrage` mit `id`, `sitzung`, `werkzeug`,
    `vorschau` und `frist` (die Frist in der Uhr des Dienstes: jetzt plus der Rest bis `frist_bis_ms`).
+   Ein Eintrag mit `sitzung` `null` (eine Anfrage ohne Sitzung, Vertrag `stelle` 4.3) gehört keinem Kern dieses Dienstes: Der Dienst liest ihn in voller Form, lässt ihn
+   aber einzeln aus; die übrigen Einträge bleiben, und eine Freigabe für ihn ergibt `anfrage_unbekannt`. Jede andere Form von `sitzung` (keine Kennung, kein Text,
+   fehlendes Feld) macht die ganze Antwort weiter ungültig.
 4. **`Freigabe`** `{"art": "Freigabe", "anfragen": [<id>], ("entscheidung"), ("begruendung")}`, ohne `sitzung` und ohne `nachweis`; jeder andere
    Schlüssel, auch `sitzung`, und eine Liste `anfragen`, die nicht nur Texte trägt, ergeben `ereignis_ungueltig`. Den Nachweis bildet der Dienst,
    nie die Ansicht (Nachtrag „Kanal zur Stelle (L6, Nr. 98)“, Punkt 17; geändert am 27.11.2026). Prüffolge, in beiden Betriebsarten: zuerst DI3
@@ -1534,6 +1540,20 @@ Sicherheitsstelle: das Projekt liest sie selbst.
 1. **Schlüssel `lokal`** der Startdatei, optional, in beiden Betriebsarten: `{"kanal": "<Kanalname>"}`, Kanalname nach `peerkanal`
    (`^[a-z0-9][a-z0-9._-]{0,63}$`). Unter Linux und macOS ist der Weg der Unix-Socket `<socket.ordner>/<kanal>.sock` (höchstens 100 Byte wie DI1,
    nicht gleich `socket.name`), unter Windows die Named Pipe `\\.\pipe\<kanal>`. Ohne `lokal` gibt es keinen lokalen Weg; alles bleibt wie bisher.
+   **Abweichung nur für Windows (Entscheid der the maintainers als Inhaberin von `dienst`, 16.12.2026).** Unter Windows prüft der Dienst nicht
+   die Länge von `<socket.ordner>/<kanal>.sock`, denn der lokale Weg ist dort die Pipe und kein Pfad im Ordner. Er prüft stattdessen, dass
+   der Name `\\.\pipe\<kanal>` höchstens 256 Zeichen hat (`PIPE_NAME_MAX` in `startdatei.rs`, die Grenze von `lpName` bei
+   `CreateNamedPipeW`); mit einem Kanal von höchstens 64 Zeichen ist das immer erfüllt. Die Regel „`<kanal>.sock` ist nicht gleich
+   `socket.name`“ gilt weiter auf jedem System. Unter Linux und macOS bleibt die Grenze von 100 Byte. Der Socket des Dienstes
+   (`socket.ordner`/`socket.name`, DI1) und der Meldeweg bleiben unter Windows unverändert. Gebaut in `lokal_lesen_fuer`, Tests
+   `startdatei::tests::lokal` und `startdatei::tests::lokal_unter_windows_ohne_pfadgrenze`. Fall: Ein Profilname mit 40 Zeichen
+   (`socket.ordner` = `/Users/<40>/AppData/Local/agent-workbench/dienst`, 84 Byte) bekommt unter Windows den lokalen Weg
+   (`ein_profilname_mit_40_zeichen_bekommt_unter_windows_den_lokalen_weg`). Gegenfall, Stand heute und hier nicht geändert: Mit diesem
+   Ordner hat `<ordner>/s-<n>/meldung.sock` schon ab `s-1` 101 Byte (bei `s-255` 103). Der Meldesocket bleibt auch unter Windows ein
+   `AF_UNIX`-Socket mit der Grenze von 100 Byte; der Dienst lehnt jeden Start mit dem Code `meldung_kanal` ab („Meldekanal der Sitzung
+   nicht anlegbar“), nicht mit `start_ordner` (`mit_diesem_ordner_ist_der_meldesocket_zu_lang`). Ob sich diese Grenze ändert, entscheidet
+   der Orchestrator. alt: „Die Regel gilt auf jedem System, damit
+   eine Startdatei überall dasselbe bedeutet.“ (Doku von `lokal_lesen`)
 2. **Bau auf `peerkanal` Fassung 1** (`rust/spec/peerkanal/README.md`), als Server mit genau einer Erlaubnis: unter Unix `{"uid": <effektive uid des
    Dienstes>}` ohne `gid`, unter Windows `{"sid": <eigene SID>, "appcontainer_sid": null}`. Dazu `instanzen` 8, `hallo_frist` 2 s, `prozess_pflicht`
    true, unter Unix Modus 0600. Nach dem Hallo spricht die Verbindung das Protokoll dieses Vertrags (DI3 bis DI12); jede Verbindung ist ein Betrachter
@@ -1546,6 +1566,10 @@ Sicherheitsstelle: das Projekt liest sie selbst.
    `Administrators`, `INTERACTIVE`, `NETWORK`, `ANONYMOUS` oder einen AppContainer; kein Label; `PIPE_REJECT_REMOTE_CLIENTS` und
    `FILE_FLAG_FIRST_PIPE_INSTANCE`. Ist der Name belegt, endet der Start mit Exitcode 3: Ein Prozess, der den Namen vorher anlegt, bekommt nie eine
    Verbindung des Dienstes, und die Ansicht prüft den Server mit der erwarteten Kennung des eigenen Benutzers (peerkanal, Client).
+   Test (Windows, `sys::windows::lokal_tests`): Der Test legt den Server des lokalen Wegs mit `Lokal::anlegen` an, öffnet die Pipe mit
+   `READ_CONTROL` und liest die Liste am Griff mit `GetSecurityInfo` (`DACL_SECURITY_INFORMATION`) zurück: geschützt, Besitzer die eigene SID,
+   genau ein Eintrag `ACCESS_ALLOWED` mit der eigenen SID und der Maske `0x12019F`. Dazu `lokal_konto` mit der eigenen SID (Name gleich
+   `LookupAccountSidW`), mit einem fremden System und mit einer unbekannten SID (kein Konto) und `lokal_erlaubnis` gleich der eigenen SID.
 4. **Das Konto kommt allein aus dem Verbindungspartner.** Unix: die uid aus `SO_PEERCRED` (Linux) oder `LOCAL_PEERCRED`, also `getpeereid` (macOS),
    gemessen vom Kernel beim `connect`. Windows: `TokenUser` des Tokens des Clients über `ImpersonateNamedPipeClient` und `OpenThreadToken`.
    Der Dienst bildet daraus einmal je Verbindung, vor dem ersten Rahmen, den Wert **`wer`**: `{"system": "linux"|"macos"|"windows", "uid": <Zahl>
@@ -1563,6 +1587,22 @@ Sicherheitsstelle: das Projekt liest sie selbst.
    **Admin hängt allein am Verbindungspartner.** Ob ein Betrachter Admin ist, entscheidet der Dienst nur mit dem Pseudonym aus `wer` des lokalen Wegs.
    Kein Feld eines Ereignisses, keine Startdatei und keine Angabe der Ansicht macht einen Betrachter zum Admin. Ein Betrachter über `dienst.sock`
    hat keinen gemessenen Partner (DI2 Punkt 8, Punkt 7 unten); er ist nie Admin, auch wenn das eigene Konto des Dienstes in der Kontenliste steht.
+   **Kennung der Person unter Windows (Entscheid des Orchestrators, 16.12.2026).** Die Kennung ist `sid-` und die ganze SID in Kleinbuchstaben,
+   so wie die Stelle sie annimmt (Vertrag 2: nur `a-z0-9._-`). Prüfwert: `S-1-5-21-1-2-3-1001` ergibt `sid-s-1-5-21-1-2-3-1001`. Dieselbe Form
+   gilt für die Kennung eines Admins der Firmenvorgabe und für die Schlüssel in `lauf.stelle.nachweis.konten`; dort ist die große Form `sid-S-…`
+   ungültig (`lauf_stelle_ungueltig`). Gebaut in `stelle::sid_kennung`, `stelle::konto_aus` und `stelle::konto_form`. alt: Bis 16.12.2026 bildete
+   der Code `sid-<SID>` mit dem großen `S` von `ConvertSidToStringSidW`; die Stelle wies diese Kennung zurück, und unter Windows entstand nie ein
+   Pseudonym.
+   **Admins unter Windows (Entscheid des Orchestrators, 16.12.2026).** `firmenvorgabe::kennung_von` gibt jeden Namen der Kontenliste an
+   `LookupAccountNameW` auf diesem Rechner (`sys::konto_kennung` in `src/sys/windows.rs`). Nur ein Konto der Art `SidTypeUser` zählt; seine SID
+   muss die Form von `peerkanal::Sid::neu` haben; dann folgt die Kennung wie oben. Ein Konto von Entra ID (`S-1-12-1-…`) ist ein solches Konto
+   und wird als Admin aufgelöst. Ein unbekannter Name, eine Gruppe, ein Alias, eine bekannte SID und ein Dienstkonto geben keine Kennung, also
+   keinen Admin (fail closed). Das System erreichen nur Namen der Form der Firmenvorgabe und der Name des eigenen Kontos. Das eigene Konto
+   ist `DOMÄNE\name` der SID aus `peerkanal::eigene_sid` über `LookupAccountSidW` (`sys::eigenes_konto`). Fälle (Windows, VM):
+   `sys::windows::konto_tests`. alt: „`kennung_von` gibt unter Windows immer `None` (kein Nachschlagen eines Namens, fail closed).“
+   **Getrennt davon der Kanal des lokalen Wegs.** Der Kanalname des lokalen Wegs unter Windows hasht den unveränderten Text von
+   `ConvertSidToStringSidW` mit großem `S`, nicht die Kennung oben. Prüfwert: `S-1-5-21-1-2-3-1001` ergibt `werkbank-fenster-c169ebe52e9c0ba4`.
+   Diesen Namen bildet `peerkanal::kanal`, nicht der Dienst.
 5. **Verwerfen eines fremden Nutzers.** Das System lässt ihn gar nicht verbinden (Ordner 0700, DACL); dann gibt es kein Ereignis. Erreicht er den
    Server doch (etwa als root, mit `SeBackupPrivilege` oder durch eine spätere Zugriffsliste), verwirft `peerkanal` ihn mit `pk.kennung_nicht_erlaubt`
    und dem Grund `pk.uid_nicht_erlaubt` (Unix) oder `pk.sid_nicht_erlaubt` (Windows); ein Prozess in einem AppContainer mit `pk.appcontainer_falsch`,
@@ -1614,6 +1654,53 @@ Sicherheitsstelle: das Projekt liest sie selbst.
 10. Unter Windows steht der Code des Dienstes für den lokalen Weg in `src/sys/windows.rs` (Abschnitt 21 Punkt 17); `peerkanal` kapselt die Aufrufe von
    Win32 selbst. Abschnitt 21 Punkt 2 (`dienst.sock` als `AF_UNIX`) gilt weiter. Grund für die Named Pipe beim lokalen Weg: Nur sie gibt das Token des
    Clients; `SIO_AF_UNIX_GETPEERPID` nennt nur eine pid, und eine pid lässt sich neu vergeben.
+
+#### DI-L11 Nachtrag 16.12.2026: Kanalname und Startdatei aus dem Paket (Entscheid des Orchestrators, 16.12.2026)
+
+1. **Linux und macOS.** Das Paket schreibt `lokal` als `{"kanal": "fenster"}`. Unter Linux steht der Schlüssel in
+   `/etc/werkbank/kern.json` (`postinst`, Block `dienst.json`, Funktion `dk_kern_text`); der Weg ist `<run>/werkbank/fenster.sock` mit
+   höchstens 42 Byte. Er ist kein Admin-Feld.
+2. **Windows: Kanalname.** Das Paket schreibt `lokal` als `{"kanal": "werkbank-fenster-<h>"}`. `<h>` sind die ersten 16 Hexziffern
+   (klein) von SHA-256 über den Text der SID der Person, genau so, wie `ConvertSidToStringSidW` ihn liefert (ASCII, großes `S`, ohne
+   Zeilenende), ohne Umformung. Prüfwert: `S-1-5-21-1-2-3-1001` ergibt `werkbank-fenster-c169ebe52e9c0ba4`, `S-1-5-21-1-2-3-1002` ergibt
+   `werkbank-fenster-bf923dcfaa98b42d`. Die eine Quelle der Regel ist `peerkanal::kanal::fenster` (unter Linux und macOS `fenster`) und
+   `fenster_windows` (`rust/crates/peerkanal/src/kanal.rs`); Paket und Fenster rufen sie.
+3. **Windows: Kennung der Person.** `betrachter.person` und der Schlüssel in `anfang.personen` sind `sid-` und die ganze SID in
+   Kleinbuchstaben. Prüfwert: `S-1-5-21-1-2-3-1001` ergibt `sid-s-1-5-21-1-2-3-1001`. Die längste SID einer Person (`S-1-5-21` und vier
+   Zahlen mit zehn Ziffern) ergibt 56 Zeichen, unter den 64 einer Kennung nach Vertrag 2. Die Kleinschreibung gilt nur hier; der Kanal
+   (Punkt 2) hasht den Text unverändert.
+4. **Windows: Startdatei.** `wb laufordner anlegen` schreibt je Person `<ProgramData>\agent-workbench\lauf\<SID>\kern.json` (Besitzer
+   die Administratoren, die Person liest nur; Paketvertrag, „Laufordner einer Person“, Schritt 6g). Die SID kommt immer aus dem System,
+   nie aus dem Text eines Arguments. `<ProgramData>` kommt auf allen Seiten (Paket, Dienst, Fenster) nur aus `winsys::programmdaten()`
+   (`rust/crates/winsys/src/lib.rs:224-230`), nie aus der Umgebung. Die MSI startet den Dienst bei der Anmeldung über
+   `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` mit `wb-dienst.exe --startdatei-der-person`; der Dienst bildet den Pfad selbst
+   und legt seinen Socket-Ordner selbst an (Teil der Dienstseite).
+5. **Vorbelegter Name.** Die SID ist öffentlich. Ein fremdes Konto kann den Namen deshalb vorher belegen. Dann endet der Start des
+   Dienstes mit Exitcode 3 (`pk.name_belegt`), und die Ansicht meldet den Ausfall mit Code. Das ist ein Ausfall, kein Durchgriff: Die
+   Sicherheit kommt allein aus der Prüfung der Serverkennung durch den Client (Punkt 3 von DI-L11).
+6. **Grenze der Länge (Entscheid des Orchestrators, 16.12.2026).** Unter Windows gilt die Grenze von 100 Byte für
+   `<socket.ordner>/<kanal>.sock` (DI-L11 Punkt 1) nicht; der Dienst prüft dort nur die Länge des Pipe-Namens (`CreateNamedPipeW`, 256
+   Zeichen). Linux und macOS bleiben bei 100 Byte. `dienst.sock` bleibt unter Windows ein `AF_UNIX`-Pfad mit höchstens 100 Byte (DI1); mit
+   dem Profil `C:\Users\<name>` hätte der längste Name darum 44 Byte (UTF-8). Enger sind die Sockets jeder Sitzung
+   (`<socket.ordner>/s-<n>/meldung.sock`, `gate.sock`): Länge von `socket.ordner` + 1 + (2 + d) + 1 + 12 höchstens 100 Byte, `d` die
+   Ziffern von `lauf.nummer_max` oder von 255. Der Profilname hat also höchstens 40 − d Byte, ohne `nummer_max` 37. `wb` lehnt längere mit
+   `wb.profil_lang` (69) ab (`laufdateien::sitzung_socket_laenge`); der Dienst pinnt dieselben Werte (d = 1, 3, 9). alt: „hat der
+   längste Name darum 44 Byte (UTF-8), und `wb` lehnt längere mit `wb.ort_fremd` ab.“ alt: „DI-L11
+   Punkt 1 prüft `<socket.ordner>/<kanal>.sock` mit höchstens 100 Byte auf jedem System, auch unter Windows, wo der Weg eine Named Pipe
+   ist. Mit `socket.ordner` `/Users/<name>/AppData/Local/agent-workbench/dienst` passt ein Profilname bis 17 Zeichen; `wb` lehnt längere
+   mit `wb.ort_fremd` ab, damit der Dienst nie eine Startdatei bekommt, die er ablehnt. Ob der Dienst unter Windows stattdessen die Länge
+   des Pipe-Namens prüft, entscheidet die Dienstseite.“
+7. **Fälle für die Windows-VM (Soll):**
+   - `kern.json` aus `wb laufordner anlegen` wird vom Dienst angenommen (`lokal`, `lauf.protokoll`, `SystemRoot`). Gegenprobe: Ohne
+     `lauf.protokoll` gilt eine eingetragene Firmenvorgabe nicht (`firmenvorgabe.protokoll`).
+   - Falscher Name: Ein Client mit einem anderen Kanal findet keine Pipe. Das Ergebnis ist ein Fehler mit Code, keine Verbindung.
+   - Fehlende Datei: Ohne `kern.json` startet kein Dienst, also gibt es keinen lokalen Weg. Das Fenster meldet das mit Code und weicht nie
+     auf einen anderen Namen aus.
+   - Name durch ein anderes Konto vorbelegt: Der Dienst endet mit Exitcode 3 (`pk.name_belegt`), und der Client verbindet sich nicht;
+     auch dann nicht, wenn der fremde Server antwortet, weil die Serverkennung falsch ist.
+   - Fremder Besitzer des Socket-Ordners: Der Dienst endet mit Exitcode 3 (DI2 unter Windows, Abschnitt 21 Punkt 3).
+   - Der Wert unter `Run` besteht nach der Installation unter `HKLM`, zeigt auf `bin\wb-dienst.exe` im Produktordner und startet bei der
+     Anmeldung genau einen Dienst der Person. Gegenprobe: ohne den Wert kein Dienst nach der Anmeldung.
 
 ### L4 und L10 im Dienst (Verweis)
 
@@ -1773,18 +1860,34 @@ Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. 
    - `vorgabe_helfer`: der Socket des Helfers (das Paket schreibt unter Linux `/run/werkbank-vorgabe/vorgabe.sock`).
    Der Dienst liest beide nur aus seiner Startdatei. Ohne `firmenvorgabe` gibt es keine Firmenvorgabe und keinen Admin. Ohne `vorgabe_helfer`
    endet jede Änderung mit `firmenvorgabe.helfer_nicht_erreichbar`; das gilt auch unter macOS und Windows, solange es dort keinen Helfer gibt.
-3. **Ablauf im Dienst** für ein `EinstellungSetzen` mit `ebene` `firma` und `schluessel` `leseklassen` („L4 und L10 im Dienst“ Punkt 6,
-   `regelebenen` 15.12.3). Die erste verletzte Stufe gibt genau einen Code:
+3. **Ablauf im Dienst** für ein `EinstellungSetzen` mit `ebene` `firma` und `schluessel` `leseklassen` oder einem Schlüssel des Felds
+   `werte` der Firmenvorgabe („L4 und L10 im Dienst“ Punkt 6, `regelebenen` 15.12.3 und 15.12.6; Nachtrag 16.12.2026). alt: „mit `ebene`
+   `firma` und `schluessel` `leseklassen`“. Ein Schlüssel von `werte` ist jeder Schlüssel des Katalogs mit Bereich `admin`, der auf der
+   Ebene `firma` stehen darf, außer `leseklassen` (`vorgabe::ist_firmenwert`). Jeder andere Schlüssel der Ebene `firma` bleibt beim Dienst
+   wie bisher. Die erste verletzte Stufe gibt genau einen Code:
    - Stufe 0: Konto aus `wer` des lokalen Wegs (DI-L11 Punkt 4), Pseudonym über die Stelle, Zuordnung jedes Kontos im Wert.
    - Stufe 0a: Der Dienst ist gesperrt (DI-E2 Punkt 4): `firmenvorgabe.zustand_unklar`. Er spricht den Helfer nicht an.
    - Stufe 1: Das Pseudonym steht nicht in `stand.admins`: `ebenen.nicht_befugt`. Er spricht den Helfer nicht an. Ein Betrachter über
      `dienst.sock` endet immer hier (DI-L11 Punkt 4), ebenso jeder Betrachter, wenn die Firmenvorgabe beim Start nicht geladen ist (DI-E2).
    - Stufe 2: `setzen` auf einer Kopie des Stands lehnt ab: dessen Code, etwa `ebenen.wert_ungueltig`.
+   - Stufe 2a (`leseklassen` oder ein Schlüssel von `werte`, Nachtrag 16.12.2026): Die Änderung lockert die Ebene `firma` (`regelebenen`
+     15.12.7, `katalog::lockert_firma`; für `leseklassen` mit Pseudonymen auf beiden Seiten). Nennt der Stand weniger als zwei Admins:
+     `ebenen.lockerung_ein_admin`, sonst `ebenen.lockerung_ohne_bestaetigung`. Er spricht den Helfer nicht an. Die Lockerung bleibt der
+     IT mit Systemrechten. alt: „(nur ein Schlüssel von `werte`, Nachtrag 16.12.2026)“; `leseklassen` seit dem zweiten Teil des
+     Nachtrags (Entscheid des Orchestrators, 16.12.2026, `regelebenen` OPEN 35 b).
+   - Grenze beim Helfer (Entscheid des Orchestrators, 16.12.2026): Der Helfer nimmt eine Lockerung nur vom Dienst oder von root an und
+     erkennt beide am Partner des Sockets (`regelebenen` 15.12.3, Stufe H10a, und 15.12.7). Jeder andere Admin verschärft über den Socket
+     nur; eine Lockerung von ihm lehnt der Helfer mit `firmenvorgabe.lockerung_nicht_befugt` ab. Grund: Sonst lockert ein einzelner Admin
+     ohne Root am Dienst vorbei, und G4 wäre wirkungslos. Unter Linux ist root der Weg der IT nach G4. Weil der Dienst unter dem Konto der
+     Person läuft (DI2) und kein eigenes Konto hat, gilt heute kein Partner als Dienst (fail closed; `regelebenen` OPEN 35 g). Das ändert
+     nichts am Weg des Dienstes: Stufe 2a lehnt jede Lockerung ab, bevor er den Helfer anspricht.
    - Stufe 3: `connect` an `lauf.vorgabe_helfer` scheitert: `firmenvorgabe.helfer_nicht_erreichbar`. Der Dienst hat nichts gesendet.
    - Stufe 4: Anfrage und Antwort nach Punkt 4 und 5.
 4. **Was der Dienst an den Helfer gibt.** Eine Verbindung, ein JSON-Objekt, dann `shutdown(SHUT_WR)`:
    `{"art": "Ersetzen", "fassung": 1, "basis": "<sha256 hex klein der zuletzt geladenen Bytes>", "inhalt": <die ganze neue Firmenvorgabe>}`.
    `inhalt` ist der zuletzt geladene Inhalt, in dem nur `leseklassen` den neuen Wert in der Kontoform trägt, in der der Admin ihn eingegeben hat.
+   Für einen Schlüssel von `werte` trägt nur `werte` den neuen Wert unter diesem Schlüssel, und `inhalt` hat dann immer ein Feld `werte`;
+   ein Wert `null` nimmt den Schlüssel heraus (Nachtrag 16.12.2026). `admins` ist immer der zuletzt geladene Wert.
    Der Dienst sendet nie ein Pseudonym, nie `wer` und nie das Konto des Partners: Der Helfer misst seinen Partner selbst und vertraut dem Dienst
    nicht. Partner des Helfers ist der Prozess des Dienstes, also das Konto des Nutzers, das in der Kontenliste der gültigen Datei stehen muss.
 5. **Wie der Dienst die Antwort weiterreicht.** Er wartet höchstens 10 s ab dem Verbinden auf genau ein JSON-Objekt mit genau `code` und
@@ -1792,6 +1895,10 @@ Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. 
    - `{"code": null, "sha256": "<64 Zeichen hex klein>"}`: Der Dienst übernimmt den gesendeten Inhalt als neuen Stand und `sha256` als neue
      Basis. Er schreibt die Zeile `regel.geaendert` aus `setzen` und schickt jedem Betrachter, dessen `sicht` sich ändert, eine neue Nachricht
      `Einstellungen` („L4 und L10 im Dienst“ Punkt 2). Erst dann wirkt die Änderung, auch im Tor.
+     **Nachtrag 16.12.2026:** Danach liest der Dienst die Datei neu (DI-E2 Punkt 3). Der neue Stand und die neue Basis sind die der neu
+     gelesenen Datei, nicht der gesendete Inhalt. Die neuen Sichten gehen an jeden Betrachter, dessen `sicht` sich gegenüber dem Stand vor
+     der Änderung ändert. Scheitert das Neuladen, gilt DI-E2 Punkt 3 b. alt: „Der Dienst übernimmt den gesendeten Inhalt als neuen Stand
+     und `sha256` als neue Basis.“
    - `{"code": "<Code>", "sha256": null}` mit einem Code der Form `firmenvorgabe.<name>` (`name` aus `[a-z_]`): `Ablehnung {"grund": <Code>}`
      nur an den Sender, der Code unverändert. Der Stand bleibt; die Zeile heißt `regel.abgelehnt`. Bei `firmenvorgabe.zustand_unklar` sperrt der
      Dienst zusätzlich (DI-E2 Punkt 4).
@@ -1804,16 +1911,26 @@ Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. 
 
    | Ort | Codes |
    |---|---|
-   | Dienst, bei der Änderung | `firmenvorgabe.zustand_unklar` (Stufe 0a, Stufe 4 ohne gültige Antwort), `ebenen.nicht_befugt` (Stufe 1), Codes von `setzen` (Stufe 2), `firmenvorgabe.helfer_nicht_erreichbar` (Stufe 3) |
+   | Dienst, bei der Änderung | `firmenvorgabe.zustand_unklar` (Stufe 0a, Stufe 4 ohne gültige Antwort), `ebenen.nicht_befugt` (Stufe 1), Codes von `setzen` (Stufe 2), `ebenen.lockerung_ein_admin` und `ebenen.lockerung_ohne_bestaetigung` (Stufe 2a), `firmenvorgabe.helfer_nicht_erreichbar` (Stufe 3) |
    | Dienst, beim Start (DI-E2), nur Zeile und Zustand, keine Ablehnung | `firmenvorgabe.datei_unsicher`, `firmenvorgabe.ladefehler` |
-   | Helfer, vom Dienst unverändert durchgereicht | `firmenvorgabe.partner_unbekannt`, `firmenvorgabe.partner_eingeschlossen`, `firmenvorgabe.datei_unsicher`, `firmenvorgabe.ladefehler`, `firmenvorgabe.partner_nicht_admin`, `firmenvorgabe.anfrage_zu_gross`, `firmenvorgabe.anfrage_frist`, `firmenvorgabe.anfrage_ungueltig`, `firmenvorgabe.veraltet`, `firmenvorgabe.ausser_leseklassen`, `firmenvorgabe.temp_fehlgeschlagen`, `firmenvorgabe.fsync_fehlgeschlagen`, `firmenvorgabe.rename_fehlgeschlagen`, `firmenvorgabe.ordner_fsync_fehlgeschlagen`, `firmenvorgabe.zustand_unklar` |
+   | Dienst, beim Neuladen nach dem Schreiben (DI-E2 Punkt 3 b), Ablehnung an den Sender | `firmenvorgabe.datei_unsicher`, `firmenvorgabe.ladefehler` |
+   | Helfer, vom Dienst unverändert durchgereicht | `firmenvorgabe.partner_unbekannt`, `firmenvorgabe.partner_eingeschlossen`, `firmenvorgabe.datei_unsicher`, `firmenvorgabe.ladefehler`, `firmenvorgabe.partner_nicht_admin`, `firmenvorgabe.anfrage_zu_gross`, `firmenvorgabe.anfrage_frist`, `firmenvorgabe.anfrage_ungueltig`, `firmenvorgabe.veraltet`, `firmenvorgabe.admins_geaendert`, `firmenvorgabe.ausser_leseklassen`, `firmenvorgabe.wert_ungueltig`, `firmenvorgabe.lockerung_nicht_befugt` (H10a; über den Dienst nicht erreichbar, weil Stufe 2a vorher ablehnt), `firmenvorgabe.temp_fehlgeschlagen`, `firmenvorgabe.fsync_fehlgeschlagen`, `firmenvorgabe.rename_fehlgeschlagen`, `firmenvorgabe.ordner_fsync_fehlgeschlagen`, `firmenvorgabe.zustand_unklar` |
 
    Nach `firmenvorgabe.veraltet` hat die IT die Datei geändert. Der Dienst lädt sie im Pilot nicht neu (DI-E2 Punkt 3): Jede weitere Änderung
-   endet mit demselben Code, bis der Dienst neu gestartet ist.
+   endet mit demselben Code, bis der Dienst neu gestartet ist. Nachtrag 16.12.2026: Das gilt weiter; neu geladen wird nur nach einer eigenen
+   Antwort ohne Code (DI-E2 Punkt 3). Ein Neuladen auch nach `veraltet` ist offen (`regelebenen` OPEN 35).
 7. **Protokoll.** Jede Stufe, auch eine Ablehnung, ergibt genau eine Zeile nach `regelebenen` 15.6 mit dem Pseudonym des Partners. Keine Zeile
    und keine Nachricht an die Ansicht nennt ein Konto, einen Pfad oder den Inhalt der Datei.
 8. **Fälle.** Den Weg prüfen die Fälle `faelle-schreiben/` des Vertrags `regelebenen` (15.12.5); der Bau des Dienstes übernimmt sie als
    Außentest. Eigene Fälle des Dienstes zu DI-E1 gibt es nicht, weil die Referenz des Dienstes `EinstellungSetzen` im Lauf nicht ausführt.
+   Nachtrag 16.12.2026: Neu sind `schreiben-werte-erfolgreich`, `schreiben-werte-ungueltig`, `schreiben-lockerung-ein-admin` und
+   `schreiben-lockerung-ohne-bestaetigung`. Das Neuladen, den Ladefehler beim Neuladen und die Lockerung prüfen Einheitstests in
+   `rust/crates/dienst/src/ebenen/tests.rs`, den Weg im Lauf `rust/crates/dienst/tests/aufsicht.rs`.
+   Nachtrag 16.12.2026, zweiter Teil: Neu sind `schreiben-lockerung-leseklassen` und `schreiben-lockerung-leseklassen-ein-admin`
+   und der Einheitstest `eine_lockerung_von_leseklassen_ohne_zweiten_admin_ist_abgelehnt`. Die Schritte, die `leseklassen` schreiben,
+   verschärfen jetzt, mit demselben Code und Ausgang je Schritt (`regelebenen` 15.12.5). In `aufsicht.rs` trägt die Datei den Eintrag des
+   Admins vom Start an; die erste Änderung schreibt dieselbe Liste, die zweite die leere. alt: Die Datei begann mit `[]`, und die erste
+   Änderung nahm den Eintrag auf, seit Stufe 2a für `leseklassen` eine Lockerung.
 
 ### DI-E2 Firmenvorgabe beim Start, Sperre und Neuladen (Entscheid 2)
 
@@ -1836,10 +1953,25 @@ Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. 
    schreibt der Dienst je Hinweis des Ladens eine Zeile `wb-dienst: firmenvorgabe hinweis: <code>` nach stderr, ohne Konto, Pfad und
    Inhalt. Heute gibt es nur `firmenvorgabe.konto_unterstrich`: ein Konto mit `_` am Anfang in `admins`, das kein Admin ist; je solchem
    Konto eine Zeile. Das Tor entsteht, und Start und Exitcode ändern sich nicht. Neu, ohne alte Fassung.
-3. **Neuladen heißt Neustart.** Der Dienst liest die Datei in einem Lauf genau einmal, beim Start. Eine Änderung von Hand mit `sudo` oder über
-   einen anderen Weg zum Helfer wirkt erst nach einem Neustart des Dienstes. Einen eigenen Weg zum Neuladen gibt es im Pilot nicht: kein Signal,
-   kein Ereignis, kein Beobachten der Datei. Übernimmt der Dienst nach DI-E1 Punkt 5 eine eigene Änderung, ist das kein Neuladen: Er kennt den
-   Inhalt, den er gesendet hat, und die Prüfsumme aus der Antwort.
+3. **Neuladen nach dem eigenen Schreiben (Nachtrag 16.12.2026).**
+   a. Nach einer Antwort des Helfers ohne Code (DI-E1 Punkt 5) liest der Dienst die Datei `lauf.firmenvorgabe` neu, mit derselben Prüfung
+      wie beim Start (Punkt 1, `firmenvorgabe::pruefen` mit demselben Eigentümer) und derselben Zuordnung der Konten. Das Lesen und das
+      Warten auf die Stelle laufen im Faden des Schreibwegs, nie in der Schleife; das Ergebnis kommt mit der Antwort über den Weckweg zurück.
+      Ein Konto, das der Dienst schon zugeordnet hat, behält sein Pseudonym; nur ein neues Konto geht an die Stelle. Was die Datei nicht
+      trägt, bleibt: die Ebenen der Gruppen und der Personen, Werte der Ebene `firma`, die die alte Datei nicht trug, und die
+      Einstellungsdatei.
+   b. **Ladefehler beim Neuladen.** Scheitert die Prüfung (`firmenvorgabe.datei_unsicher`, `firmenvorgabe.ladefehler`), bleibt der Stand vor
+      der Änderung stehen: Stand, Basis und Zuordnung wie vorher, fail closed für die Änderung, nicht für den Dienst. Das Tor bleibt, und
+      die Sperre entsteht nicht. Der Sender bekommt `Ablehnung {"grund": <Code>}`, die Zeile heißt `regel.abgelehnt` mit diesem Code, und
+      der Dienst schreibt eine Zeile `wb-dienst: firmenvorgabe nicht neu geladen: <code>` nach stderr, ohne Pfad und Inhalt. Weil der Helfer
+      die Datei ersetzt hat, ist die alte Basis veraltet: Jede weitere Änderung bekommt `firmenvorgabe.veraltet`, bis ein Laden gelingt.
+   c. Sonst liest der Dienst die Datei in einem Lauf nur beim Start. Eine Änderung von Hand mit `sudo` oder über einen anderen Weg zum Helfer
+      wirkt erst nach einem Neustart des Dienstes oder nach dem nächsten eigenen Schreiben. Es gibt kein Signal, kein Ereignis und kein
+      Beobachten der Datei.
+   alt: „**Neuladen heißt Neustart.** Der Dienst liest die Datei in einem Lauf genau einmal, beim Start. Eine Änderung von Hand mit `sudo`
+   oder über einen anderen Weg zum Helfer wirkt erst nach einem Neustart des Dienstes. Einen eigenen Weg zum Neuladen gibt es im Pilot nicht:
+   kein Signal, kein Ereignis, kein Beobachten der Datei. Übernimmt der Dienst nach DI-E1 Punkt 5 eine eigene Änderung, ist das kein
+   Neuladen: Er kennt den Inhalt, den er gesendet hat, und die Prüfsumme aus der Antwort.“
 4. **Die Sperre bleibt.** Nach `firmenvorgabe.zustand_unklar` sperrt der Dienst bis zu seinem Ende. Jedes weitere `EinstellungSetzen` mit
    `ebene` `firma` bekommt `{"grund": "firmenvorgabe.zustand_unklar"}`, ohne den Helfer anzusprechen (Stufe 0a). Der Dienst übernimmt keinen
    neuen Stand und baut kein neues Tor; es gilt der Stand vor der gescheiterten Änderung. Andere Ereignisse bleiben unberührt. Die Sperre lebt nur
@@ -1853,6 +1985,17 @@ Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. 
    `Starten` geht weiter. Die Referenz prüft Dateiart, Modus von Datei und Ordner, Größe und Form. Eigentümer und Eltern prüft der Bau mit einem
    Einheitstest, denn ein Fall kann keine Datei eines anderen Kontos anlegen; die Zuordnung der Konten kommt mit dem Kanal zur Stelle. Die Sperre
    prüft der Fall `schreiben-sperre-bis-neuladen` in `regelebenen` 15.12.5; dort heißt `neuladen` für den Dienst: Neustart.
+7. **Wirkung des Neuladens auf laufende Sitzungen (Nachtrag 16.12.2026; `regelebenen` OPEN 35, G5).** Die Trennung:
+   - **Ab dem nächsten Zugriff:** Was der Dienst bei jedem Zugriff aus seinem Stand liest. Das sind die Nachricht `Einstellungen` an jeden
+     Betrachter, `Schutzstand` und `Fristen`, die Prüfung eines neuen `Starten` (Stufe 16a, `modellklassen`) und die Admins der nächsten
+     Änderung. Klassen und Freigaben, die Datentor oder Stelle bei jedem Zugriff prüfen, wirken ab ihrem nächsten Zugriff, aber nur ohne
+     Umbau des Laufs.
+   - **Erst beim nächsten Start:** Ein laufender Agent behält die Werte seines Starts: Einschluss, Netz und Modell. Das Modell einer
+     laufenden Sitzung bleibt bis zu ihrem Ende; die Ansicht zeigt dazu einen Hinweis. Nach einer Lockerung gilt sie erst für die nächste
+     Sitzung.
+   - **Erst beim nächsten Start des Dienstes:** Die Arbeitskopie der Einstellungsdatei (Nachtrag „Arbeitskopie nach E4“) schreibt der Dienst
+     beim Start. Werte, die nur über sie wirken, etwa die Optionen und die Grenzen des Effort, ändern sich mit dem Neuladen nicht.
+   - Ist unklar, zu welcher Seite ein Wert gehört, gilt: erst beim nächsten Start (`regelebenen` OPEN 35).
 
 ### DI-E3 Worker anfordern (Entscheid 3)
 
@@ -2043,14 +2186,14 @@ bestehender Fall prüft weniger als vorher. Mit dem Feld steht die Nachricht an 
 Grundlage: DI-L6 und DI-L11 des Nachtrags „Oberfläche L1, L2, L3, L5, L6, L11“, Vertrag `stelle` Abschnitt 14 (Transport) und Vertrag `peerkanal` Fassung 1. Dieser Nachtrag legt fest, wie der Dienst die Stelle erreicht. Was DI-L6 und DI-L11 über Ereignisse, Gründe und Nachrichten an Kern und Ansicht sagen, gilt unverändert; wo dieser Nachtrag nichts sagt, gelten DI1 bis DI12 und die Abschnitte 15 bis 21c.
 
 1. **Ort.** Der Kanal sitzt in einem eigenen Modul des Dienstes (`src/stelle.rs`). An die Schleife ist er an genau zwei Stellen angebunden: an die Wirkung `an_stelle` des Kerns (Abschnitt 5, letzter Punkt; bisher nicht weitergegeben) und an das Ereignis `Freigabe` im Lauf (DI-L6 Punkt 4).
-2. **Schlüssel `lauf.stelle`. Dieser Punkt ersetzt DI-L6 Punkt 2** (Nachtrag „Oberfläche L1, L2, L3, L5, L6, L11“); es gibt nur diese eine Form. Er trägt die erwartete Kennung der Stelle: `{"ordner": "/abs/pfad", "erwartet": {"uid": <Zahl>}}` unter Unix, `{"erwartet": {"sid": "<SID>"}}` unter Windows. Die Kanalnamen sind fest: `stelle-mensch` für `mcp.offene` und `mcp.entscheiden`, `stelle-kern` für `person.pseudonym` und `worker.anfordern` (Vertrag `stelle` Abschnitt 14.1). `erwartet` ist Pflicht. Dazu kommt wahlweise `nachweis` (Punkt 17): `{"schluessel": "/abs/pfad", "konten": {"uid-<uid>": "ps_<32 Hex>", …}}`, unter Windows mit `sid-<SID>`, höchstens 256 Konten. Fehlt der Schlüssel oder hat `lauf.stelle` eine andere Form, ist die Startdatei ungültig (Exitcode 2, Grund `lauf_stelle_ungueltig`), und es gibt keinen Kanal. Es gibt keinen Rückfall auf „wer auch immer am Socket sitzt“. Ohne `lauf.stelle` gibt es keinen Kanal; eine Freigabe des lokalen Wegs ist dann `stelle_nicht_erreichbar` (DI-L6 Punkt 5), eine über `dienst.sock` immer `freigabe_nur_lokal`.
+2. **Schlüssel `lauf.stelle`. Dieser Punkt ersetzt DI-L6 Punkt 2** (Nachtrag „Oberfläche L1, L2, L3, L5, L6, L11“); es gibt nur diese eine Form. Er trägt die erwartete Kennung der Stelle: `{"ordner": "/abs/pfad", "erwartet": {"uid": <Zahl>}}` unter Unix, `{"erwartet": {"sid": "<SID>"}}` unter Windows. Die Kanalnamen sind fest: `stelle-mensch` für `mcp.offene` und `mcp.entscheiden`, `stelle-kern` für `person.pseudonym` und `worker.anfordern` (Vertrag `stelle` Abschnitt 14.1). `erwartet` ist Pflicht. Dazu kommt wahlweise `nachweis` (Punkt 17): `{"schluessel": "/abs/pfad", "konten": {"uid-<uid>": "ps_<32 Hex>", …}}`, unter Windows mit `sid-<SID in Kleinbuchstaben>` (DI-L11 Punkt 4; Entscheid des Orchestrators, 16.12.2026; alt: „unter Windows mit `sid-<SID>`“), höchstens 256 Konten. Fehlt der Schlüssel oder hat `lauf.stelle` eine andere Form, ist die Startdatei ungültig (Exitcode 2, Grund `lauf_stelle_ungueltig`), und es gibt keinen Kanal. Es gibt keinen Rückfall auf „wer auch immer am Socket sitzt“. Ohne `lauf.stelle` gibt es keinen Kanal; eine Freigabe des lokalen Wegs ist dann `stelle_nicht_erreichbar` (DI-L6 Punkt 5), eine über `dienst.sock` immer `freigabe_nur_lokal`.
 3. **Prüfung der Gegenseite.** Der Dienst verbindet als Client von `peerkanal` (`verbinden` mit `erwartet` aus Punkt 2, Frist 2 s). `peerkanal` misst die Kennung des Servers am verbundenen Socket oder an der Pipe, bevor ein Nutzbyte geht. Passt sie nicht, gibt es keine Verbindung. Ein Pfad, ein Kanalname oder ein Text der Gegenseite zählen nie als Beleg.
 4. **Eine Verbindung je Anfrage.** Je Vorgang öffnet der Dienst eine neue Verbindung, schreibt genau eine Zeile nach Vertrag `stelle` Abschnitt 13.3, liest genau eine Antwortzeile (höchstens 2 097 152 Byte mit dem LF, wie der Rahmen; Frist 5 s) und schließt. Der Kanal läuft in einem eigenen Faden; die Schleife blockiert nie an der Stelle. Die Antwort kommt über den Wecksocket in die Schleife und wird dort in der Reihenfolge des Eingangs verarbeitet. Es gibt einen Wecksocket für alle Fäden des Dienstes. Jede Nachricht trägt ihre Art als Aufzählung mit einem Wert je Quelle (lokaler Weg, Stelle); die Schleife verteilt nach der Art und liest keine Daten, deren Art sie nicht geprüft hat. Gebaut ist in dieser Stufe: Der Faden legt jede Antwort in eine eigene Warteschlange, und die Schleife holt sie in jeder Runde ab (`stelle::Faden::abholen`). Eine Runde der Schleife wartet ohnehin höchstens ihren Takt von 2 ms; einen eigenen Deckel für den Kanal braucht sie darum nicht. Den gemeinsamen Wecksocket mit der Art je Quelle legt an, wer den lokalen Weg baut (DI-L11); dann ergänzt der Kanal seinen Wert. Die Frist hält auch unter Signalen (Nachtrag 29.11.2026): Jedes Lesen der Antwort geht über `frist::Strom` mit 5 s je Lesen; ein `EINTR` ist kein Fehler und nie `stelle_nicht_erreichbar`. Test (Linux): `ein_signal_beim_warten_auf_die_antwort_endet_die_frist_nicht` in `rust/crates/dienst/tests/frist.rs` (Prüfbau).
 5. **Ausfall ist nie eine Freigabe (fail closed).** Scheitert die Verbindung, die Prüfung der Gegenseite, das Schreiben, das Lesen oder eine Frist, oder ist die Antwort nicht von der Form unten, gilt für `Freigabe` der Grund `stelle_nicht_erreichbar` bzw. `stelle_antwort_ungueltig`. Beide gehen wie die übrigen Ablehnungen von DI-L6 nur an den Sender, als `Ablehnung {"grund", "code", "text"}`: `{"grund": "stelle_nicht_erreichbar", "code": "stelle_nicht_erreichbar", "text": "Stelle nicht erreichbar"}` bzw. `{"grund": "stelle_antwort_ungueltig", "code": "stelle_antwort_ungueltig", "text": "Antwort der Stelle ungueltig"}`. Der Kern bleibt unverändert, die Anfrage bleibt offen. Es gibt keinen zweiten Versuch über einen anderen Weg und keinen Weg ohne Prüfung, auch nicht im Prüfmodus.
 6. **Form der Antworten.** Der Dienst nimmt von `mcp.entscheiden` nur `{"ok": true, "ergebnis": "erteilt", "anfrage": <gesendete Kennung>, "einloesen_bis_ms": <Ganzzahl>}` oder `{"ok": true, "ergebnis": "abgelehnt", "anfrage": <gesendete Kennung>}` an, genau diese Schlüssel. `{"ok": false, "code": <Code der Form stelle.*>, "grund": <Text>}` ist eine Ablehnung der Stelle (DI-L6 Punkt 5, `stelle_abgelehnt` mit `code`). Alles andere ist `stelle_antwort_ungueltig`. Erst eine angenommene Antwort `erteilt` oder `abgelehnt` gibt dem Kern `AnfrageStand`.
 7. **Was an die Stelle geht.** Die Eingabe von `mcp.entscheiden` baut der Dienst aus genau drei Werten: `anfrage` und `entscheidung` des Ereignisses und dem `nachweis`, den er selbst bildet (Punkt 17). Die `begruendung` bleibt beim Dienst (DI-L6 Punkt 4) und geht in `AnfrageStand` an den Kern, nie an die Stelle.
 8. **Anfragen holen** (DI-L6 Punkt 3). `mcp.offene` je Sekunde, solange ein Betrachter verbunden ist. Scheitert der Abruf, entstehen keine neuen Ereignisse `Anfrage`; bekannte Anfragen bleiben, wie der Kern sie kennt. Der Dienst gibt eine offene Anfrage nur dem Kern der Sitzung, deren Kennung in `sitzung` der Antwort steht (Vertrag `stelle` 14.3).
-9. **Konto zu Pseudonym** (DI-L11 Punkt 4). Je Verbindung des lokalen Wegs fragt der Dienst einmal `person.pseudonym` mit der Kennung `uid-<uid>` oder `sid-<SID klein>` aus `wer`. Der Name des Kontos geht nie an die Stelle. Gibt die Stelle kein Pseudonym (Ausfall, Ablehnung, falsche Form `^ps_[0-9a-f]{32}$`), hat der Betrachter kein Pseudonym: Er ist nie Admin, und `setzen` bekommt `wer: null` (fail closed). Die Admins (`stand.admins`) bildet der Dienst beim Laden ebenso; ein Konto ohne Pseudonym ist kein Admin.
+9. **Konto zu Pseudonym** (DI-L11 Punkt 4). Je Verbindung des lokalen Wegs fragt der Dienst einmal `person.pseudonym` mit der Kennung `uid-<uid>` oder `sid-<SID in Kleinbuchstaben>` aus `wer` (Entscheid des Orchestrators, 16.12.2026: `S-1-5-21-1-2-3-1001` ergibt `sid-s-1-5-21-1-2-3-1001`; alt: „`sid-<SID klein>`“). Der Name des Kontos geht nie an die Stelle. Gibt die Stelle kein Pseudonym (Ausfall, Ablehnung, falsche Form `^ps_[0-9a-f]{32}$`), hat der Betrachter kein Pseudonym: Er ist nie Admin, und `setzen` bekommt `wer: null` (fail closed). Die Admins (`stand.admins`) bildet der Dienst beim Laden ebenso; ein Konto ohne Pseudonym ist kein Admin.
 10. **Worker anfordern** (Projektentscheid, 27.11.2026). Der Agent im Einschluss erreicht den Dienst nie direkt; er fordert über den Meldeweg von `lauf` (Abschnitt 18) an. Die Seite von `lauf` baut dessen Eigentümer. Die Zeile kommt aus dem Einschluss und ist darum eine fremde Eingabe:
     - **Grammatik:** genau `anfordern <rolle> <harness> <modell> <effort>` mit LF, die vier Felder durch genau ein Leerzeichen getrennt, jedes in der Form einer Kennung (`^[a-z0-9][a-z0-9._-]{0,63}$`), die ganze Zeile höchstens 256 Byte. Alles andere verwirft der Dienst. Er zählt verworfene Zeilen und schreibt nur die Zahl ins Betriebsprotokoll, nie den Inhalt.
     - **Orchestrator:** `sitzung` von `worker.anfordern` ist die Sitzung des Laufs, über dessen Meldeweg die Zeile kam, nie ein Wert der Zeile.
@@ -2078,7 +2221,7 @@ Grundlage: DI-L6 und DI-L11 des Nachtrags „Oberfläche L1, L2, L3, L5, L6, L11
     - `erwartet-ausstehend/dil6_freigabe_lauf.json`: alt `ereignis_ungueltig`, `begruendung_nur_bei_ablehnen`, `begruendung_ungueltig`, `sammelfreigabe`, `nachweis_fehlt`, `nachweis_ungueltig`, `anfrage_unbekannt`, `ereignis_ungueltig`, `anfrage_unbekannt`; neu neunmal `freigabe_nur_lokal`. Auch dieser Fall sendet keinen `nachweis` mehr.
 17. **Nachweis des Dienstes (Nachtrag 27.11.2026).** Den Nachweis für `mcp.entscheiden` bildet der Dienst, nie die Ansicht. Fail closed: Ohne Nachweis gibt es keine Entscheidung, auch nicht für `ablehnen`.
     - **Weg.** Über `dienst.sock` (Brücke, Browser) gibt es kein Freigeben: fester Grund `freigabe_nur_lokal`, vor jeder Anfrage an die Stelle. Auf dem lokalen Weg nimmt der Dienst das Konto aus der Verbindung (DI-L11, das von `peerkanal` gemessene Konto des Partners), nie aus dem Ereignis und nie aus der Startdatei.
-    - **Konto zu Pseudonym.** `lauf.stelle.nachweis.konten` ordnet dem Konto (`uid-<uid>`, `sid-<SID>`) das Pseudonym zu. Fehlt das Konto dort oder fehlt `nachweis`: `konto_ohne_person`.
+    - **Konto zu Pseudonym.** `lauf.stelle.nachweis.konten` ordnet dem Konto (`uid-<uid>`, `sid-<SID in Kleinbuchstaben>`; alt: „`sid-<SID>`“) das Pseudonym zu. Fehlt das Konto dort oder fehlt `nachweis`: `konto_ohne_person`.
     - **Schlüssel.** 32 Byte in der Datei `lauf.stelle.nachweis.schluessel`: eine gewöhnliche Datei des eigenen Benutzers mit dem Modus genau 0600, ohne Folgen eines Links geöffnet und am Deskriptor geprüft (`stelle::schluessel_h1`). Fehlt sie, ist sie nicht 0600 oder hat sie nicht genau 32 Byte: `schluessel_fehlt`. Der Dienst liest den Schlüssel erst für diese eine Freigabe, direkt vor `mcp.entscheiden`. Er geht nie an die Ansicht, nie in eine Protokollzeile und nie in ein Log. Unter Windows liest der Dienst keinen Schlüssel; jede Freigabe endet dort mit `schluessel_fehlt`.
     - **Nachweis.** Nach allen Prüfungen von DI-L6 bildet der Dienst `h1:<Pseudonym>:<hex>` nach Vertrag `stelle` Abschnitt 6 über die Herausforderung mit `digest` und `vorschau_sha256` aus `mcp.offene` (je 64 kleine Hexziffern; `vorschau_sha256` auch `null`), nie aus dem Ereignis. Herausforderung und HMAC kommen aus dem Crate `stelle` (`herausforderung`, `nachweis_h1`), derselben Quelle wie der Prüfer `PrueferH1`.
     - **Felder.** `nachweis`, `wer`, `konto`, `person`, `uid` und `sid` in `Freigabe` sind der Fehler `feld_verboten` nach DI3 (DI-L11 Punkt 7), ohne `mcp.entscheiden`.
@@ -2087,7 +2230,7 @@ Grundlage: DI-L6 und DI-L11 des Nachtrags „Oberfläche L1, L2, L3, L5, L6, L11
 18. **Merge mit DI-E5 und dem lokalen Weg (Nachtrag 27.11.2026).** Der Nachtrag „Ereignisse des Dienstes beim Verbinden“ (DI-E5) und der lokale Weg (DI-L11, `lokal.rs`) kamen nach diesem Nachtrag in denselben Bau. Wo DI-E5 und dieser Nachtrag verschieden lauten, gilt DI-E5.
     - **Weiche.** Die festen Gründe `freigabe_nur_lokal` und `stelle_nicht_erreichbar` vor DI-L6 Punkt 4 gibt allein `weiche::weiche` (`rust/crates/dienst/src/weiche.rs`), aufgerufen in `ereignis_rahmen` vor `freigabe_ereignis`. Der Quelltest `nur_hier_wird_gewiesen` gilt unverändert: `stelle.rs` nimmt `stelle_nicht_erreichbar` für einen Ausfall der Stelle (Punkt 5) als `weiche::STELLE_NICHT_ERREICHBAR` und nennt `freigabe_nur_lokal` nicht mehr. `freigabe_ereignis` erreicht nur noch eine `Freigabe` des lokalen Wegs mit `lauf.stelle`.
     - **Prüffolge mit DI-E5.** DI-E5 Punkt 4 setzt die festen Ablehnungen direkt nach `feld_verboten` von DI3. Die Felder von DI3 sind seit diesem Punkt `t`, `betrachter`, `nachweis`, `konto`, `wer`, `person`, `uid` und `sid` (`VERBOTEN` in `dienst.rs`, mit dem Eigentümer von DI3 abgestimmt). Eine `Freigabe` mit einem der sechs Felder von Punkt 17 ist darum auf beiden Wegen der Fehler `feld_verboten`, vor der Weiche und vor DI-L6 Punkt 4; die Verbindung endet. Kein Fall unter `faelle/` und `faelle-ausstehend/` sendet `nachweis`; keine Erwartung ändert sich. In `tests/stelle.rs` verlangen die Tests über `dienst.sock` (mit und ohne Lauf) jetzt `feld_verboten` für `nachweis`. alt bis 27.11.2026: Über `dienst.sock` ergab `nachweis` `freigabe_nur_lokal`, weil es nicht unter den Feldern von DI3 stand.
-    - **Konto.** Das Konto einer `Freigabe` kommt aus der Messung des lokalen Wegs: `uid-<uid>` oder `sid-<SID>` aus `lokal::Wer` des Betrachters (`stelle::konto_aus`, `Dienst::konto_von`). Ein Betrachter von `dienst.sock` hat keins. Fehlt die Messung oder hat sie nicht genau eines von `uid` und `sid`, ist das `konto_ohne_person`, wie ein Konto ohne Eintrag in `lauf.stelle.nachweis.konten`. Die Prüfung des Kontos steht nach DI-L6 Punkt 4, direkt vor dem Schlüssel (Punkt 15, Schritt 4). `stelle::OhneMessung` und `Stand::konten` gibt es nicht mehr.
+    - **Konto.** Das Konto einer `Freigabe` kommt aus der Messung des lokalen Wegs: `uid-<uid>` oder `sid-<SID in Kleinbuchstaben>` (DI-L11 Punkt 4; Entscheid des Orchestrators, 16.12.2026; alt: „`sid-<SID>`“) aus `lokal::Wer` des Betrachters (`stelle::konto_aus`, `Dienst::konto_von`). Ein Betrachter von `dienst.sock` hat keins. Fehlt die Messung oder hat sie nicht genau eines von `uid` und `sid`, ist das `konto_ohne_person`, wie ein Konto ohne Eintrag in `lauf.stelle.nachweis.konten`. Die Prüfung des Kontos steht nach DI-L6 Punkt 4, direkt vor dem Schlüssel (Punkt 15, Schritt 4). `stelle::OhneMessung` und `Stand::konten` gibt es nicht mehr.
     - **Widerspruch zu DI-L6 Punkt 2.** DI-L6 Punkt 2 nennt die Form `{"kanal": "<Kanalname>", "ordner": "/abs/pfad"}`. Punkt 2 dieses Nachtrags ersetzt sie; es gibt nur seine Form mit `erwartet`. Der Text von DI-L6 Punkt 2 bleibt stehen. Gebaut ist allein die Form von Punkt 2; die Form mit `kanal` ist `lauf_stelle_ungueltig`. Darum trägt der Fall `die5_liste_lokal_stelle` (DI-E5 Punkt 11) jetzt `"stelle": {"ordner": "@ordner", "erwartet": {"uid": 0}}` statt `{"kanal": "stelle"}`. Der Fall verbindet sich nie mit der Stelle; er braucht nur `lauf.stelle` in der Startdatei. Seine Erwartung ändert sich nicht.
     - **Geprüft im Programm.** `rust/crates/dienst/tests/stelle.rs` startet den Dienst zusätzlich mit dem lokalen Weg. Über `fenster.sock` verlangt der Test die `Ereignisliste` mit `Freigabe` und die Gründe `ereignis_ungueltig`, `begruendung_nur_bei_ablehnen`, `sammelfreigabe` und `anfrage_unbekannt` ohne Anfrage an die Stelle. Dann verlangt er genau ein `mcp.entscheiden` mit genau `anfrage`, `entscheidung` und `nachweis`. Der Nachweis besteht `PrueferH1` mit dem Schlüssel der Datei und ergibt das Pseudonym aus `nachweis.konten`. Die Antwort `erteilt` der Attrappe erreicht den Kern. Eine zweite Freigabe derselben Anfrage ergibt `nicht_offen`. `nachweis` ist auf diesem Weg `feld_verboten`, und die Verbindung endet. Eine Ablehnung mit Begründung einer zweiten Anfrage erreicht den Kern als `abgelehnt` mit dieser Begründung; an die Stelle geht sie nicht. Ohne Eintrag des eigenen Kontos in `nachweis.konten` ergibt die Freigabe `konto_ohne_person` ohne Anfrage an die Stelle.
     - **Behobener Fehler.** `stelle_entschieden` gab dem Kern `AnfrageStand` immer mit `"begruendung": null`. Der Kern nimmt `begruendung` nur als Text (R-L6 Punkt 2) und lehnte jedes `erteilt` ohne Begründung mit `ereignis_ungueltig` ab; die Entscheidung der Stelle kam nie im Kern an. Jetzt fehlt der Schlüssel ohne Begründung. Der neue Test war vor der Korrektur rot und ist danach grün.
@@ -2712,6 +2855,99 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
    `einst_unlesbar`, und sobald eine gültige Datei da ist, läuft der nächste Start. Grund wie in Punkt 2b: Eine fehlende Datei startet
    nichts, und eine später angelegte Datei ist eine spätere Änderung nach Punkt 8. Jede andere Lage am Pfad sperrt weiter als
    `ebenen.datei_unsicher` (Punkt 4): keine reguläre Datei, ein Verweis und jeder andere Fehler beim Öffnen als `ENOENT`.
+   **Nur unter Windows (Entscheid des Orchestrators, 16.12.2026).** Nach einer frischen Installation legt niemand die Datei an, und jeder
+   Start endete mit `einst_unlesbar`. Darum gilt unter Windows für eine fehlende Datei:
+   - Fehlt die Datei im gehaltenen Ordner (`STATUS_OBJECT_NAME_NOT_FOUND` oder `STATUS_OBJECT_PATH_NOT_FOUND` beim Öffnen relativ zum
+     Ordner, Nachtrag 09.12.2026 Punkt 3), legt der Dienst sie beim Start einmal an, als die Person. Fehlt der Ordner selbst, bleibt es
+     bei diesem Punkt 2c ohne Anlage.
+   - Der Inhalt ist `vorgabe.json` aus dem Laufordner der Person (`<ProgramData>\agent-workbench\lauf\<SID>\vorgabe.json`,
+     `<ProgramData>` aus `winsys::programmdaten`, `<SID>` aus `TokenUser` des eigenen Tokens), byte-gleich, höchstens 65 536 Byte.
+   - Gelesen wird `vorgabe.json` mit `winsys::verwaltet_oeffnen` (Art Datei, Leser die Person): kein Reparse-Punkt auf dem Weg, Besitzer
+     die Administratoren oder `SYSTEM`, die Person liest nur, geprüft am Griff. Scheitert das Lesen, ist die Datei länger oder fehlt
+     `vorgabe.json`, legt der Dienst nichts an. Der Code ist dann `ebenen.vorgabe_unlesbar` (Text „Vorgabe der Einstellungen nicht
+     lesbar“), und nach Punkt 6 startet nichts.
+   - Angelegt wird mit `datei_anlegen_eigen` (`src/sys/windows.rs`): `CREATE_NEW`, ohne einem Reparse-Punkt zu folgen; Besitzer die
+     Person; eine geschützte Liste nur mit der Person, ohne `SYSTEM`. Der Dienst überschreibt nie. Grund für die Liste ohne `SYSTEM`: Die
+     Prüfung einer Datei (`datei_liste_gut`, Nachtrag 09.12.2026 Punkt 3) lässt nur die eigene SID als erlaubenden Eintrag zu; eine Datei
+     mit `SYSTEM` lehnte derselbe Dienst danach mit `ebenen.datei_unsicher` ab (in der VM gemessen). alt: „Die neue Datei gehört der Person
+     und hat eine geschützte Liste (Person, SYSTEM).“
+   - Jede andere Lage am Pfad bleibt `ebenen.datei_unsicher` wie bisher: ein Reparse-Punkt (auch ein toter Link), ein Ordner, ein
+     anderer Fehler. Ein Eintrag, der zwischen Prüfen und Anlegen entsteht, lässt das Anlegen scheitern und ist ebenso
+     `ebenen.datei_unsicher`.
+   - Danach liest und prüft der Dienst die Datei wie bei jedem Start (Nachtrag 09.12.2026 Punkt 3). Die angelegte Datei gilt als spätere
+     Änderung nach Punkt 8 und wird wie jede Datei mit der Ebene `firma` verengt (Punkt 5).
+   - Der Dienst schreibt eine Protokollzeile `wb-dienst: einstellungen_angelegt` nach stderr, ohne Pfad und ohne Inhalt. Die Zeile
+     schreibt `einstellungen_angelegt_melden` außerhalb des Moduls `arbeitskopie`; dessen Quelltext bleibt ohne Schreiben nach stderr
+     (Fall W-T25, Nachtrag 09.12.2026 Punkt 5).
+   - Fälle (Windows, VM): `sys::windows::arbeitskopie::einstellungen_tests` mit
+     `eine_fehlende_datei_wird_angelegt_und_besteht_die_eigene_pruefung`, `eine_vorhandene_datei_bleibt_byte_gleich`,
+     `eine_vorgabe_mit_falschem_besitzer_legt_nichts_an`, `ein_reparse_punkt_am_ziel_legt_nichts_an`,
+     `eine_vorgabe_der_administratoren_wird_gelesen` (braucht ein erhöhtes Token für `/setowner`) und
+     `die_zeile_nennt_weder_pfad_noch_inhalt`.
+   **Route `lokal` nachziehen, nur unter Windows (Entscheid des Orchestrators, 16.12.2026).** Setzt die IT die Route `lokal` in
+   `vorgabe.json` neu, trägt die Arbeitskopie noch das alte Ziel, und jeder Start endete mit `lauf.vorgabe_route_abweichend`. Darum gilt
+   unter Windows, am selben Ort wie die Anlage und vor jedem Start von `lauf`:
+   - Besteht die vorhandene Datei die Prüfung jedes Starts (Besitzer die Person, `datei_liste_gut`, kein Reparse-Punkt; Nachtrag 09.12.2026
+     Punkt 3), liest der Dienst `vorgabe.json` wie oben (höchstens 65 536 Byte). Ist sie nicht lesbar, ändert er hier nichts; die Prüfung
+     von `lauf` beim Start bleibt wie heute. Scheitert die Prüfung der Datei, schreibt er nichts, und es bleibt bei `ebenen.datei_unsicher`.
+   - Weichen `ziel` oder `modell` der Route `lokal` von der Vorgabe ab, ersetzt er nur diese zwei Werte durch die der Vorgabe (`modell`
+     nur, wenn die Vorgabe eines festlegt). Die Bytes sind RFC 8785 mit Zeilenvorschub, wie der Lader der Arbeitskopie sie schreibt; eine
+     Datei des Laders behält damit jedes andere Byte, jede andere Datei bleibt semantisch gleich.
+   - Er schreibt nur, wenn das Ergebnis `einstellungen::lesen` (Vertrag 2) mit derselben Fassung besteht und jede Route danach mit ihrer
+     Route der Vorgabe in Art, Klasse, Rang, Ziel und Modell übereinstimmt (der Teil `lauf.vorgabe_route_fremd` und
+     `lauf.vorgabe_route_abweichend` der Schnittregel von `lauf`). Eine Abweichung in einer anderen Route zieht er nie nach; dann schreibt
+     er nichts, und `lauf` lehnt wie heute mit `lauf.vorgabe_route_abweichend` ab. Fehlt die Route `lokal` in der Vorgabe oder in der
+     Datei, ändert er nichts.
+   - Er schreibt nie über die Datei hinweg: Daneben entsteht eine neue Datei mit `FILE_CREATE` relativ zum gehaltenen Ordner, Besitzer die
+     Person, geschützte Liste nur der Person von der Anlage an; dann ersetzt sie die alte atomar mit `FileRenameInformationEx`
+     (POSIX-Semantik, Ersetzen) relativ zum gehaltenen Ordner. Das ist derselbe Weg wie das Schreiben der Arbeitskopie (Nachtrag 09.12.2026
+     Punkt 4). Abweichung vom Auftrag, der `datei_anlegen_eigen` und `MoveFileExW` oder `ReplaceFileW` nannte: Beide gehen über Pfade;
+     der Weg über den gehaltenen Ordner schließt einen Tausch des Ordners zwischen Prüfen und Ersetzen aus, und die Liste ist dieselbe.
+     Scheitert ein Schritt, bleibt die alte Datei, und der Code ist `ebenen.datei_schreiben`.
+   - Danach verengt der Lader die Datei wie jede Datei mit der Ebene `firma` (Punkt 5). Eine Protokollzeile
+     `wb-dienst: einstellungen_route_nachgezogen` geht nach stderr, ohne Werte und ohne Pfad (geschrieben außerhalb des Moduls
+     `arbeitskopie` wie die Zeile oben).
+   - Fälle (Windows, VM): `sys::windows::arbeitskopie::einstellungen_tests` mit
+     `eine_abweichende_route_lokal_wird_nachgezogen_und_der_rest_bleibt`, `eine_gleiche_route_lokal_laesst_die_datei_unberuehrt`,
+     `eine_abweichung_in_einer_anderen_route_schreibt_nichts`, `eine_fremde_liste_der_alten_datei_schreibt_nichts` und
+     `ohne_route_lokal_in_der_vorgabe_aendert_sich_nichts`, je mit Gegenprobe.
+   **Datenordner der Person, nur unter Windows (Entscheid des Orchestrators, 16.12.2026).** Nach einer frischen Installation fehlen
+   die Datenordner, und `werkbank-lauf` endete mit 78 `lauf.ordner_marke_kaputt`. Darum gilt unter Windows, beim Start des Dienstes
+   vor der Einstellungsdatei:
+   - Der Dienst liest `lauf.json` aus dem Laufordner der Person (`<ProgramData>\agent-workbench\lauf\<SID>\lauf.json`) wie
+     `vorgabe.json` (`verwaltet_lesen`, höchstens 65 536 Byte). Ist sie nicht lesbar oder fehlt einer der Schlüssel, legt er nichts an;
+     `lauf` lehnt dann wie heute mit 78 ab.
+   - Fehlen sie, legt er als die Person an: `vault`, `zustand`, `laufzeit`, `sitzungen`, `gespraeche` und `heim`, vorher ihren
+     gemeinsamen Elternordner `<Profil>\AppData\Local\agent-workbench` (`winsys::profilordner`), wenn einer der sechs direkt darunter
+     liegt.
+   - Er legt nur bei `NotFound` an (ohne einem Verweis zu folgen). Einen vorhandenen Ordner ändert er nie, auch nicht bei anderer Liste;
+     dann lehnt sein Leser ab (fail closed). Jede andere Lage am Pfad, etwa ein Reparse-Punkt, eine Datei oder ein Ordner, der sich nicht
+     anlegen lässt, ist kein Start: Code `ebenen.datenordner_unsicher`, Text „Datenordner der Person nicht anlegbar“ (Punkt 6, jedes
+     `Starten` abgelehnt). Ordner vor diesem bleiben angelegt.
+   - Die Liste jedes Ordners ist die, die sein Leser verlangt. Zuordnung (Funktionen statt Zeilen, denn Zeilen wandern):
+
+     | Ordner | Leser | Form | Datei |
+     |---|---|---|---|
+     | `zustand` | `OrdnerSystem::ablage` mit `winsys::eigen_oeffnen(.., Art::Ordner, true)` | `eigen_anlegen(.., Art::Ordner)` | `lauf/src/sys/windows.rs` |
+     | `gespraeche` | `GespraechSystem::gespraech_ordner` mit `winsys::eigen_oeffnen(.., Art::Ordner, true)` (über `gespraech_win::pruefen`, `zurueck`) | `eigen_anlegen(.., Art::Ordner)` | `lauf/src/sys/windows.rs`, `lauf/src/gespraech_win.rs` |
+     | `sitzungen` | `SitzungSystem::sitzungsordner_namen` (`eintraege`, `std::fs::read_dir` als die Person, aus `verwaiste_raeumen`); die Sitzungsordner darin legt `harnessordner_anlegen` selbst an | `eigen_anlegen(.., Art::Ordner)` | `lauf/src/sys/windows.rs`, `lauf/src/ablauf_win/sitzung.rs` |
+     | `vault` | kein Öffnen in `lauf` unter Windows; der Pfad geht als Text an den Suchprozess (`ablauf_win::hilfe::starten`), der außerhalb des Einschlusses als die Person läuft | `eigen_anlegen(.., Art::Ordner)` | `lauf/src/ablauf_win/hilfe.rs` |
+     | `laufzeit` | kein Leser unter Windows gefunden (der lokale Weg ist dort eine Pipe) | `eigen_anlegen(.., Art::Ordner)` | – |
+     | `heim` | kein Leser in `ablauf_win` gefunden | `eigen_anlegen(.., Art::Ordner)` | – |
+     | Elternordner `agent-workbench` | die Sperre der Datenordner `datenordner::datenordner` (`winsys::global_ordner_oeffnen`, nur der Endpfad) | `eigen_anlegen(.., Art::Ordner)` | `lauf/src/datenordner.rs` |
+
+     `eigen_anlegen` mit `Art::Ordner` schreibt die Person als Besitzer und eine geschützte Liste nur mit der Person, `(OI)(CI)`, die
+     einzige Liste, die `winsys::eigen_oeffnen` annimmt. `_mit_leser`, `_mit_unterordnern` und `_mit_schreiber` geben einem
+     AppContainer Rechte; kein Datenordner wird von einem AppContainer geöffnet (die Rechte darin setzt `lauf` an den Unterordnern je
+     Sitzung). Kommt ein Ordner mit einem anderen Leser hinzu, gehört er in diese Tabelle.
+   - Eine Protokollzeile `wb-dienst: datenordner_angelegt` geht nach stderr, wenn mindestens ein Ordner angelegt wurde, ohne Pfade.
+   - Den Code 78 von `lauf` für einen fehlenden Ordner ändert dieser Absatz nicht.
+   - Fälle (Windows, VM): `sys::windows::datenordner_tests` mit `die_pfade_kommen_aus_den_sechs_schluesseln_von_lauf_json`,
+     `jeder_neue_ordner_besteht_die_pruefung_seines_lesers` (je Ordner `winsys::eigen_oeffnen`, Besitzer, ein Eintrag),
+     `ein_vorhandener_ordner_mit_fremder_liste_bleibt_unberuehrt`, `ein_reparse_punkt_am_pfad_legt_nichts_an`,
+     `eine_datei_am_pfad_legt_nichts_an`, `der_elternordner_nur_wenn_ein_ordner_direkt_darunter_liegt`, `die_zeile_nennt_keine_pfade`.
+   Unter Linux legt postinst die Datenordner an; dort bleibt alles gleich.
+   Unter Linux und macOS bleibt dieser Punkt 2c unverändert.
 3. **Ohne Werte der Firma.** Fehlt `lauf.firmenvorgabe`, oder lädt der Dienst die Firmenvorgabe nicht (etwa wegen falscher Rechte,
    Vertrag 2), ruft der Dienst den Lader mit dem Stand ohne Werte der Ebene `firma`.
    Er verengt also alles: kein Block `effort`, die leere Liste ohne Rückfrage, kein Ziel der Telemetrie. Die Datei wird geschrieben
@@ -2756,11 +2992,16 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
        `getpwuid_r`). Unter Linux läuft der Dienst als Dienst des Benutzers (`systemd --user`), nie als root (Abschnitt 11,
        Punkt „Benutzerdienst“); das Konto ist also das der Person. Unter macOS startet ihn die Person selbst, ebenso nie als root
        (hergeleitet aus dem Grundsatz am Anfang dieses Vertrags; ein Paket für macOS gibt es nicht).
-     - **Windows: `None`.** `wb-dienst` läuft unter Windows als die Person (Abschnitt 16 Punkt 10), nicht als Systemdienst. Trotzdem
+     - **Windows (Entscheid des Orchestrators, 16.12.2026).** `wb-dienst` läuft unter Windows als die Person (Abschnitt 16 Punkt 10),
+       nicht als Systemdienst. Das Konto ist `DOMÄNE\name` der SID aus `TokenUser` des eigenen Tokens (`peerkanal::eigene_sid`, dann
+       `LookupAccountSidW`, `sys::eigenes_konto`). `kennung_von` führt genau diesen Namen und jeden Namen der Form der Firmenvorgabe über
+       `LookupAccountNameW` zur SID zurück (DI-L11 Punkt 4, Absatz „Admins unter Windows“); andere Texte erreichen das System nie.
+       Ob dort eine Firmenvorgabe lädt, regelt `regelebenen` (OPEN 26); ohne geladene Firmenvorgabe bleibt `wer` `None` wie oben.
+       alt: „**Windows: `None`.** `wb-dienst` läuft unter Windows als die Person (Abschnitt 16 Punkt 10), nicht als Systemdienst. Trotzdem
        gibt der Dienst dort keine Person mit: `kennung_von` löst unter Windows keinen Namen auf, und jede Firmenvorgabe ist dort
        `firmenvorgabe.datei_unsicher` (`firmenvorgabe.rs`, OPEN 26 von `regelebenen`). `eigenes_konto` ist unter Windows darum
        `None`. Der Dienst rät nie ein Konto aus einer Sitzung. Läuft der Dienst auf einem System nicht als Konto der Person, gilt dort
-       ebenso `None`; heute gibt es kein solches System.
+       ebenso `None`; heute gibt es kein solches System.“
      - Fälle des Baus (`src/arbeitskopie.rs`): `the_own_account_with_a_mapping_and_the_company_on_turns_herabstufen_on`,
        `an_account_of_the_company_file_takes_its_pseudonym_from_the_mapping_of_the_start`,
        `the_person_off_keeps_herabstufen_off`, `an_account_without_a_mapping_keeps_herabstufen_off`,
@@ -3774,6 +4015,255 @@ Grundlage: Entscheide des Orchestrators vom 10.12.2026 zu OPEN 33 (A1, B1) und d
    des Falls endet; einen Rest eines früheren Falls an F1 entfernt der nächste Fall vor dem Verschieben, aber nur mit der Marke
    `gespraeche.wb-pruefclient` neben F1, die der Prüfclient vor dem Verschieben setzt. Ein F1 ohne Marke und jeder andere Eintrag in
    `agent-workbench` beenden den Fall, bevor etwas geändert ist: Das Paket der Fälle läuft nur in einem Konto ohne installiertes Produkt.
+
+## Nachtrag 15.12.2026: Feld `git` der Startdatei einer Sitzung (OPEN 62 des Vertrags `start`; Unix)
+
+Der Dienst ist der einzige Schreiber des Felds `git` in `<kennung>/start.json` (Vertrag `start`, Abschnitte „Feld `git`“ und „Eigener Git-Ordner des
+Agenten“, Punkt 2). Die Ansicht kann es nie setzen: Eine Start-Struktur mit dem Schlüssel `git` endet in Stufe 5 mit `start.schluessel_unbekannt`
+(Crate `start`, Fall `anfrage-f2-git`). Der Schreiber ist `rust/crates/dienst/src/git_feld.rs`.
+
+1. **Wann.** Der Dienst schreibt das Feld nur, wenn Schritt 6g von „Lauf starten“ für diesen Start läuft, und zwar genau dann, wenn alles gilt:
+   - Die Fassung der Start-Struktur ist 2. Fassung 1 hat kein Feld `git`.
+   - Die eigene Konfiguration von „Lauf starten“ trägt den Schlüssel `ausfuhrtor` als Objekt. Der Dienst liest dazu `lauf.json` mit den Regeln von „Lauf
+     starten“ für die Datei: eine gewöhnliche Datei, die kein anderer Nutzer schreiben darf, Besitzer root oder das eigene Konto, höchstens 65 536 Byte, ein
+     JSON-Objekt. Jeder Fehler gilt als „kein Schlüssel“. Das ist sicher: „Lauf starten“ liest die Datei mit der vollen Prüfung noch einmal und beendet einen
+     Start in einem Repo ohne das Feld mit 69 `lauf.git_aufbau grund=angaben`. Die Datei steht im Prüfbau (Startdatei des Dienstes mit `pruefmodus`) an dem Ort, den
+     `lauf.laufkonfig` nennt, sonst neben dem Programm `lauf.programm`; der ausgelieferte Bau liest `/etc/werkbank/lauf.json`.
+   - Im Arbeitsordner der Sitzung oder in einem Ordner darüber liegt ein `.git` (Datei, Ordner oder anderes; ein Ort, den der Dienst nicht ansehen kann, zählt
+     als Fund). Sonst fehlt der Schlüssel, und der Start läuft wie bisher.
+   In jedem anderen Fall fehlt der Schlüssel `git`, und die Datei ist Byte für Byte die bisherige.
+2. **Die drei Angaben.**
+   - `repo`: der erste Ordner von `arbeitsordner` aufwärts (der Ordner selbst eingeschlossen), der ein `.git` trägt; ein Pfad, wie ihn das Crate `start` für `arbeitsordner`
+     geprüft hat (absolut, normal, ohne `..`).
+   - `name`: `a-` und die ersten 32 Hexzeichen von SHA-256 über den Pfad des Arbeitsordners, also 34 Zeichen der Form `[a-z0-9][a-z0-9-]{0,63}`. Derselbe Arbeitsordner ist derselbe
+     Agent und hat denselben Namen, auch beim Fortsetzen und nach einem Neustart des Dienstes; ein anderer Arbeitsordner hat einen anderen Namen. Der Name kommt aus keinem
+     Text, den die Ansicht frei wählt. Grund: „Lauf starten“ vergleicht den Agenteneintrag, der nach dem Hash des Arbeitsordners benannt ist, mit dem Namen und lehnt einen anderen
+     Namen mit 69 `lauf.git_aufbau grund=eintrag` ab. alt (Vorschlag im Auftrag): „fest je Projekt und Sitzung aus Kennungen des Dienstes; neue Sitzung, neuer Name“ (die Kennung `s-<n>`
+     zählt nach einem Neustart neu und trüge den Namen eines früheren Agenten).
+   - `grundzweig`: der Zweig, auf dem der Arbeitsbaum der Person beim Start steht. Der Dienst liest ihn mit einem Aufruf von git: `/usr/bin/git`, Start in `/`, leere Umgebung außer den
+     neun festen Werten von „Lauf starten“ (`PATH`, `LC_ALL`, `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL`, `GIT_ALLOW_PROTOCOL`, `GIT_PROXY_COMMAND`, `GIT_TERMINAL_PROMPT`,
+     `GIT_OPTIONAL_LOCKS`, `GIT_NO_LAZY_FETCH`), `--no-replace-objects`, die neun festen `-c`-Werte (darunter `credential.helper=` und `core.askPass=`), ein ausdrücklicher
+     `--git-dir=` (`<repo>/.git`, bei einem verknüpften Arbeitsbaum der Ordner aus der Datei `.git`, nur die absolute Form) und `symbolic-ref -q HEAD`. Keine geerbte Variable `GIT_*` geht durch.
+     Die Werte stehen im Dienst und in „Lauf starten“ je einmal (Programm und Umgebung in `crates/lauf/src/git_sys.rs`, die festen Werte in `crates/lauf/src/git_ordner.rs`; der Dienst hängt nicht von `lauf` ab); gleich halten.
+     **Ab dem zweiten Start** (es gibt den Agenteneintrag `<zustand>/agenten/<sha256 des Arbeitsordners>.json` von „Lauf starten“ mit gleichem `agent` und gleichem `name`) ist es der
+     `grundzweig` dieses Eintrags, und git wird nicht gerufen. Grund: „Lauf starten“ lehnt einen anderen Zweig als den des Eintrags ab; die Person wechselt ihren Zweig oft.
+     Ein Eintrag in anderer Form, eine Verknüpfung statt einer Datei oder ein fehlender Zustandsordner zählt als „kein Eintrag“; „Lauf starten“ urteilt dann selbst.
+3. **`HEAD` auf keinem Zweig** (Entscheid des Orchestrators, 15.12.2026, Vorschlag aus dem Auftrag; der Vertragsinhaber bestätigt): Der Dienst schreibt den Schlüssel nicht und lehnt den Start
+   mit `Ablehnung git_ohne_zweig` ab (`text` „Repo der Person steht auf keinem Zweig“), bevor ein Ordner angelegt ist. Kann git den Zweig nicht lesen (kein Repo, kein
+   `HEAD`, ein Zweigname ohne `refs/heads/`), ist es `git_nicht_lesbar` („Zweig des Repos der Person nicht lesbar“). Beide Gründe tragen `code` gleich `grund` und stehen in der Liste der Gründe von
+   Punkt 3 des Abschnitts „Starten“ (DI12).
+4. **Die Bytes.** `start::schreiben` hat keine Setzfunktion für `git`; der Dienst setzt das Objekt `{"repo":…,"name":…,"grundzweig":…}` in der Reihenfolge des Schreibers ein (nach `berater`,
+   vor `marker`, in Textform wie `start::schreiben`) und liest das Ergebnis mit `start::lesen_datei`. Weicht eine Angabe vom Gelesenen oder `start::schreiben(gelesen)` von den
+   eingesetzten Bytes ab, ist die Form falsch (zum Beispiel `grundzweig` `HEAD` oder ein Name mit Großbuchstaben): Es gibt keine Datei, und der Start endet mit `start_ordner`.
+   Dieselben Bytes gehen an die Stelle (`sitzung.starten`, Stufe 2) und in die Datei.
+5. **Windows.** Unter Windows gibt es Schritt 6g nicht (Vertrag `windows-einschluss`, „Nachtrag 15.12.2026: Eigener Git-Ordner des Agenten“: nichts davon gebaut). Der Dienst schreibt das Feld dort
+   nie; `git_feld::feld_bestimmen` gibt unter Windows `None` und liest weder `lauf.json` noch git. Der Rest des Weges (`Wartestart`, `startdatei_inhalt_git`) ist derselbe Code für
+   beide Systeme. Baut ein Windows-Schritt 6g, ist der Schreiber dort um die Bestimmung von `repo` und `grundzweig` (Windows-Pfade, `git.exe`) zu erweitern.
+6. **Fälle.** Außenfälle (der echte Dienst mit einem Kind aus `/bin/sh`, das seine Startdatei kopiert; Lesen mit `start::lesen_datei`) in `rust/crates/dienst/tests/git_feld.rs`:
+   `mit_ausfuhrtor_in_einem_repo_schreibt_der_dienst_das_feld_und_der_leser_nimmt_es_an`, `der_zweig_ist_der_aktuelle_und_ein_abgetrennter_kopf_beendet_den_start`,
+   `ohne_ausfuhrtor_ohne_repo_oder_in_fassung_1_fehlt_der_schluessel`, `ohne_git_bleibt_die_datei_byte_fuer_byte_wie_ohne_das_feld`,
+   `ab_dem_zweiten_start_gilt_der_zweig_des_eintrags_von_lauf`, `die_ansicht_kann_das_feld_nicht_setzen`. Einheitstests in `src/git_feld.rs`, Modul `tests`: Form und Platz des Felds,
+   falsche Formen, Zweig und abgetrennter Kopf, verknüpfter Arbeitsbaum, die Regeln für die Datei von `lauf.json`, Ort der Konfiguration, Name und Eintrag, Wurzel des Repos.
+7. **Geschlossen am 15.12.2026 durch den Nachtrag „Eigener Ordner des Agenten“ (unten).** alt: „**Offen (OPEN 62, Rest).** Der Dienst findet `repo` aus dem Arbeitsordner der Start-Struktur. „Lauf starten“ verlangt aber, dass der Arbeitsordner in keinem Arbeitsbaum liegt
+   und beim ersten Start leer ist (`git_ordner.rs`, `ort_pruefen`, Grund `ort`). Ein Arbeitsordner unter dem Repo der Person endet darum mit 69 `lauf.git_aufbau grund=ort`, und ein leerer Arbeitsordner
+   außerhalb eines Repos läuft ohne Tor. Wer den leeren Ordner `<agent>` anlegt und woher der Dienst dann `repo` nimmt, ist nicht entschieden. Empfehlung: Der Dienst legt für einen Start
+   in einem Repo einen eigenen leeren Ordner an, setzt ihn als `arbeitsordner` der Startdatei und schreibt das Repo als `repo`; `name` bleibt der Hash dieses neuen Ordners.“ (Ende alt) Entschieden ist: `name` bleibt der Hash des gewählten Ordners.
+
+## Nachtrag 15.12.2026: Eigener Ordner des Agenten (OPEN 62 des Vertrags `start`, Rest; Unix)
+
+Der Dienst legt für jeden Start in einem Repo der Person einen eigenen leeren Ordner an, den „Lauf starten“ als `<agent>` nimmt (Vertrag `start`, Abschnitt „Eigener Git-Ordner des
+Agenten“). Der Schreiber ist `rust/crates/dienst/src/git_feld.rs`. Dieser Nachtrag ersetzt Punkt 7 („Offen“) des Nachtrags „Feld `git` der Startdatei einer Sitzung“; die Punkte 1 bis 6 dort gelten
+weiter, mit den Änderungen in Punkt 3. Unter Windows gibt es nichts davon (Schritt 6g ist dort nicht gebaut); `feld_bestimmen`, `agent_entfernen` und `nachholen` tun dort nichts.
+
+1. **Der Ordner.** Für einen Start, für den das Feld `git` gilt (Punkt 1 des Nachtrags „Feld `git`“), legt der Dienst `<lauf.agenten>/<name>` an: Modus 0700, Besitzer das Konto des Dienstes, leer.
+   **Der Name** (Entscheid des Inhabers des Startvertrags, 16.12.2026; ersetzt die Regel für `name` in Punkt 2 des Nachtrags „Feld `git`“): `<name>` ist `a-` und die ersten 32 Hexzeichen von SHA-256 über den Pfad
+   des **von der Person gewählten** Ordners, ein Nullbyte und 16 Byte aus dem Zufall des Systems (`git_feld::zufall`: unter Unix `/dev/urandom`, unter Windows `ProcessPrng` über `getrandom` 0.3.4, dieselbe Fassung wie in `fenster`, `lauf` und `stelle`; scheitert die Quelle, gibt es keinen Namen und keinen Start; alt: „(`/dev/urandom`)“, das es unter Windows nicht gibt). Form und Länge bleiben (34 Zeichen, `[a-z0-9][a-z0-9-]{0,63}`). Der Dienst bildet ihn neu beim ersten Start
+   eines Agenten, also wenn für den gewählten Ordner kein Name gespeichert ist, und speichert ihn vor dem Anlegen des Ordners in `<lauf.agenten>/<sha256 des gewählten Ordners>.name` (genau der Name, 34 Byte,
+   Modus 0600; neue Datei `.name.neu` exklusiv, `fsync`, Umbenennen, `fsync` des Ordners). Jeder spätere Start desselben gewählten Ordners, das Fortsetzen, das Nachholen (Punkt 6) und das Lebensende (Punkt 5)
+   nehmen den gespeicherten Namen, auch nach einem Neustart des Dienstes; keine Stelle berechnet ihn aus dem Ordner neu. Damit hat ein zweiter Agent für denselben gewählten Ordner nach dem Lebensende
+   des ersten einen anderen Namen, und sein Holen nach `refs/agenten/<name>/zweige/*` überschreibt die Zweige des ersten nie. Ein neuer Name übernimmt nie einen Ordner, den es schon
+   gibt. Eine Namensdatei, die eine Verknüpfung, keine gewöhnliche Datei des eigenen Kontos oder kein Name der Form ist, beendet den Start mit `git_agentenordner`, `Loeschen` mit `agent_ordner_nicht_entfernt` und das
+   Nachholen mit `lauf.git_buendel` (fail closed). Ist der Zufall nicht lesbar, endet der Start mit `git_agentenordner`. Ein Start, der vor dem Ordner endet (etwa an `git_ohne_zweig`), speichert keinen Namen.
+   alt: „`<name>` ist der Name des Agenten aus dem Hash des **von der Person gewählten** Ordners (Punkt 2 dort: `a-` und 32 Hexzeichen); derselbe gewählte Ordner ist derselbe Agent, auch beim Fortsetzen und nach
+   einem Neustart des Dienstes.“ Ein Ordner, den es schon gibt (der Klon eines früheren Starts), muss ein echter Ordner des eigenen Kontos mit Modus 0700 sein; sonst endet der Start. Der Dienst legt nie etwas
+   in einem vorhandenen Ordner an und ändert nie dessen Inhalt. Ein Start, der danach scheitert (zum Beispiel an der Stufe 5), lässt den leeren Ordner liegen.
+2. **`lauf.agenten` (neu).** Optionaler Schlüssel von `lauf` in der Startdatei des Dienstes, ein absoluter Pfad wie `lauf.bestand`: der Datenbereich des Dienstes für die Agenten. Das Paket legt ihn an (Besitzer das Konto des
+   Dienstes, Modus 0700) und trägt ihn ein; er liegt **außerhalb jedes Repos**, getrennt vom Zustandsordner von „Lauf starten“ (`/var/lib/werkbank/<nutzer>`, im Einschluss geschützt) und von jedem Ort des Dienstes.
+   Der Dienst prüft bei jedem Start, dass er ein echter Ordner ist (keine Verknüpfung im Pfad, `canonicalize` ändert ihn nicht), dem eigenen Konto gehört, Modus 0700 hat, in keinem Arbeitsbaum liegt (kein `.git`
+   im Ordner oder darüber) und sich mit **keinem** der folgenden Orte überschneidet (einer liegt im anderen oder beide sind gleich): `heim`, `zustand`, `sitzungen`, `gespraeche`, `laufzeit` und jeder Ordner von `programmordner` aus
+   `lauf.json`; der Socket-Ordner des Dienstes, `lauf.sitzungen`, `lauf.gespraeche`, `lauf.ziellisten`, `lauf.laufzeit`, `lauf.entwurf`, `lauf.protokoll`, `lauf.marker_ordner`, `lauf.bestand` und `lauf.einstellungen`. Ein Ort, der sich nicht beurteilen
+   lässt, gilt als Überschneidung. Fehlt der Schlüssel oder besteht eine Prüfung nicht, endet der Start in einem Repo mit `Ablehnung git_agentenordner` (`text` „Ordner des Agenten nicht anlegbar“,
+   `code` gleich `grund`), bevor ein Ordner angelegt ist; ohne Repo oder ohne Tor braucht der Start den Schlüssel nicht. alt (Punkt 7 des Nachtrags „Feld `git`“): „Wer den leeren Ordner `<agent>` anlegt … ist nicht entschieden.“
+3. **Die Startdatei.** `arbeitsordner` der Datei `<kennung>/start.json` ist der Ordner des Agenten, `git.repo` das Repo der Person, `git.name` der Name, `git.grundzweig` der Zweig (Punkt 2 dort).
+   `start::schreiben` hat keinen Setzer für `arbeitsordner` mit `git`; der Dienst ersetzt den Wert in den Bytes des Schreibers und prüft das Ergebnis wie das Feld: Lesen mit `start::lesen_datei`, gleiche
+   Werte, `start::schreiben(gelesen)` gleich den Bytes; sonst gibt es keine Datei und der Start endet mit `start_ordner`. Die Start-Struktur der Ansicht, die Liste, der Bestand, `Fortsetzen` und die Entwurfsmarken behalten den
+   **gewählten** Ordner (L9: die Ansicht sieht nie den Ordner des Agenten). Der Eintrag des Agenten von „Lauf starten“ heißt jetzt `<zustand>/agenten/<sha256 des Ordners des Agenten>.json`
+   (`agent` ist der Pfad des Ordners des Agenten, `name` der Name aus dem gewählten Ordner); der Dienst liest daraus ab dem zweiten Start den `grundzweig` (Punkt 2 dort). alt: „… `<sha256 des Arbeitsordners>.json` …“.
+4. **Ein Agent je gewähltem Ordner (Grenze des Piloten).** Läuft für denselben gewählten Ordner schon eine Sitzung, die nicht beendet ist (eine ruhende zählt mit), oder wartet ein Start dafür auf die Stelle,
+   lehnt der Dienst den zweiten Start mit `Ablehnung git_agent_laeuft` ab (`text` „Fuer diesen Ordner laeuft schon ein Agent“), bevor eine Kennung, ein Ordner der Sitzung oder eine Nummer vergeben ist. Grund:
+   Der Ordner des Agenten ist der Klon dieses einen Agenten; zwei Läufe darin brächten „Lauf starten“ gegeneinander (Sperre `belegt`). Ein beendeter Agent kann mit demselben Ordner neu starten oder fortgesetzt werden.
+   Die Sperre hängt nicht am Namen des Agenten: Ihr Schlüssel ist allein der gewählte Ordner (derselbe, dessen SHA-256 die Namensdatei benennt), wie vor dem 16.12.2026. Seit dem 16.12.2026 stammt der Name nicht mehr nur
+   aus dem gewählten Ordner (Punkt 1); die Grenze bleibt trotzdem, bis sie jemand aufhebt (offen). alt: „Aufheben lässt sie sich erst, wenn der Name des Agenten nicht mehr nur aus dem gewählten Ordner stammt (offen).“
+5. **Lebensende.** Löscht die Person ein Gespräch (`Loeschen`), und kein anderer Eintrag der Liste hat denselben gewählten Ordner, entfernt der Dienst für jede betroffene Sitzung mit Weg G, in dieser Reihenfolge und nach dem
+   Entfernen der Gespräche (DI-E4): (a) holt er nach, was nur im Ordner des Agenten liegt (Punkt 6); (b) entfernt er den Anker `refs/agenten/<name>/basis` im Repo der Person mit denselben festen Aufrufen von git wie Punkt 2
+   des Nachtrags „Feld `git`“ (`for-each-ref`, dann `update-ref -d`; das Repo ist der erste Ordner aufwärts vom gewählten Ordner mit `.git`, bei einem verknüpften Arbeitsbaum der gemeinsame Git-Ordner; kein Anker, etwa bei einer
+   vollen Kopie, ist kein Fehler); (c) entfernt er `<lauf.agenten>/<name>` über den Deskriptor des Ordners der Agenten ohne Verknüpfungen zu folgen; (d) entfernt er den Eintrag `<hash>.json`, `.neu` und `.sperre` im Zustandsordner;
+   (e) entfernt er zuletzt den gespeicherten Namen `<lauf.agenten>/<sha256 des gewählten Ordners>.name` (Punkt 1). `<name>` ist in jedem Schritt der gespeicherte Name. Die Zweige
+   `refs/agenten/<name>/zweige/*` bleiben: Sie sind die Arbeit des Agenten und gehören der Person. Scheitert ein Schritt, ändert `Loeschen` nichts an Liste, Bestand, Kernen und Abonnements; es antwortet mit `Ablehnung` und dem
+   `grund` `agent_nicht_geholt` (a), `agent_anker_nicht_entfernt` (b: das Repo ist weg, keine Rechte, git scheitert; nichts anderes wurde entfernt) oder `agent_ordner_nicht_entfernt` (c, d) und schreibt eine Zeile ohne Pfad
+   auf die Fehlerausgabe (e wie c, d). Ein zweiter Aufruf wiederholt die Schritte, die noch fehlen. Ist kein Name gespeichert, tut der Dienst nichts. Gibt es den Ordner des Agenten nicht, entfallen (b) und (c), (d) und (e) gelten.
+   alt: „Gibt es den Ordner des Agenten nicht, tut der Dienst nichts.“ Alle drei Gründe sind feste Gründe von `Loeschen` und tragen nur `grund`. Dazu der Zwischenstand `agent_wird_geholt` (Punkt 6, b), der keinen Fehler meldet.
+   Ausnahme seit dem 16.12.2026 (Punkt 9): Steht `Loeschen` mit `agent_nicht_geholt` ohne Bündel oder mit `agent_anker_nicht_entfernt`, weil das Repo weg ist, trägt die Ablehnung zusätzlich das Feld `verlust`; eine zweite, eigene
+   Bestätigung nimmt den Verlust an.
+6. **Nachholen** (Vertrag `start`, Punkt 12, „Nachholen“; `lauf holen --buendel`). Endet „Lauf starten“ vor dem Holen (Schritt 5) hart, liegt das Bündel in `<zustand>/agenten/<sha256 des Ordners des Agenten>/ausgabe/<name>.bundle`.
+   (a) *Nach einem harten Ende.* Endet das Kind einer Sitzung mit Weg G durch ein Signal (`Kindende` mit `code` über 128) und liegt dieses Bündel als gewöhnliche Datei da, ruft der Dienst einmal
+   `<lauf.programm> holen --buendel <pfad>` mit der Umgebung von `lauf.env`, Start in `/`, Standardfehlerausgabe auf die des Dienstes, in einem eigenen Faden (Nachtrag 15.12.2026, Auftrag 3: Die Schleife liest und antwortet weiter; Ende des Aufrufs
+   als `Botschaft::Holen` über den Weckweg DI-L11). Der Faden wartet höchstens 150 s (mehr als die 120 s je Schritt von „Lauf starten“; danach wird der Aufruf beendet und
+   gilt als gescheitert). Läuft für denselben Ordner des Agenten schon ein Aufruf, startet der Dienst keinen zweiten. Das Kind des Aufrufs ist ein eigenes Kind des Dienstes: Die Jagd des Subreapers (Abschnitt 17) läßt seine pid aus, solange der Aufruf läuft, sonst erntet sie das beendete Kind vor dem Faden (`ECHILD`; gemessen als gelegentliches Scheitern des Falls `vor_dem_lebensende_holt_der_dienst_nach_und_scheitert_es_bleibt_alles_stehen`). Das Listenfeld `grund` ändert sich erst, wenn der Aufruf endete (bis dahin steht dort nichts). alt: „… und wartet höchstens 150 s; in dieser
+   Zeit liest der Dienst sonst nichts“ (bis 15.12.2026). Jeder Exitcode außer 0 (nach Vertrag `start` 69 mit `lauf.git_buendel`), der Ablauf der Frist und ein Aufruf, der nicht startet, setzen `grund` des Listeneintrags auf `lauf.git_buendel`, wenn dort noch keiner steht; der Dienst macht nicht still
+   weiter. Ein gewöhnliches Ende ruft nichts auf. (b) *Vor dem Lebensende* (Punkt 5, Schritt a) holt der Dienst ebenso nach, wenn das Bündel da ist, ebenfalls im eigenen Faden: `Loeschen` antwortet sofort mit `Ablehnung` und dem Zwischenstand `grund` `agent_wird_geholt` (ein Stand, kein Fehler: nichts
+   wurde entfernt, die Sitzung steht in der Liste), merkt sich die Anfrage am Aufruf und läuft nach dessen Ende (Exitcode 0) noch einmal von vorn und schließt ab (Gespräche, Anker, Ordner, Eintrag, Liste); jede weitere `Loeschen` derselben Sitzung in dieser Zeit hängt sich an
+   denselben Aufruf (ein Aufruf je Ordner, ein Zwischenstand je Anfrage). Scheitert der Aufruf, bleiben Ordner und Anker stehen, und jede wartende `Loeschen` endet mit `agent_nicht_geholt` wie bisher. Ein Betrachter, der inzwischen gegangen ist, bekommt
+   keine Antwort; die Löschung läuft trotzdem zu Ende, denn die Bestätigung liegt der Anfrage bei. alt: `Loeschen` blockierte die Schleife bis zum Ende des Aufrufs (höchstens 150 s) und antwortete einmal. Liegt kein Bündel
+   da, sagt der Eintrag aber `geholt: false` (das Kind endete hart, während der Harness lief, und es gibt nichts zu holen), endet `Loeschen` ebenfalls mit `agent_nicht_geholt`: Die Arbeit liegt dann nur im Ordner des Agenten, und erst der nächste Start von „Lauf starten“ für denselben Ordner holt sie.
+7. **Fälle.** Außenfälle in `rust/crates/dienst/tests/git_feld.rs` (der echte Dienst, echtes git, ein Kind aus `/bin/sh`, das die Startdatei kopiert und den Aufruf `holen --buendel` aufzeichnet): `der_dienst_legt_den_leeren_ordner_des_agenten_an`,
+   `ein_zweiter_start_fuer_denselben_ordner_wird_mit_eigenem_code_abgelehnt`, `ohne_den_ordner_der_agenten_endet_der_start_in_einem_repo_mit_eigenem_code`, `am_lebensende_gehen_ordner_eintrag_und_anker_und_die_zweige_bleiben`,
+   `ein_anker_der_nicht_weg_geht_ist_ein_eigener_code_und_die_liste_bleibt`, `nach_einem_harten_ende_holt_der_dienst_das_buendel_nach`, `ein_normales_ende_ruft_holen_nicht_auf`,
+   `vor_dem_lebensende_holt_der_dienst_nach_und_scheitert_es_bleibt_alles_stehen`, `ein_vermerk_nicht_geholt_ohne_buendel_haelt_das_loeschen_an`, `waehrend_das_nachholen_haengt_beantwortet_der_dienst_andere_anfragen_in_unter_einer_sekunde`
+   (der Ersatz von `holen --buendel` wartet 10 s; währenddessen beantwortet der Dienst `Zustand` und den Start einer anderen Sitzung zusammen in unter 1 s, das Bündel liegt noch; Gegenprobe: derselbe Fall mit dem Stand vor dem Faden scheitert, weil die Antwort bis zum
+   Ende des Aufrufs wartet), `ein_loeschen_antwortet_sofort_mit_dem_zwischenstand_und_schliesst_nach_dem_holen_ab`. Zum Namen (Punkt 1, 16.12.2026; das Holen ist dort ein echtes `git fetch` mit dem Refspec von „Lauf starten“):
+   `zwei_agenten_nacheinander_haben_verschiedene_namen_und_die_zweige_des_ersten_bleiben` (für denselben gewählten Ordner; Gegenprobe: mit der alten Ableitung aus dem Ordner allein scheitert er),
+   `waehrend_der_erste_agent_laeuft_lehnt_der_dienst_einen_zweiten_fuer_denselben_ordner_ab` (kein neuer Name, kein neuer Ordner; nach dem Ende derselbe Name),
+   `nach_einem_neustart_des_dienstes_findet_das_lebensende_den_gespeicherten_namen` (mit Bestand). Der Vergleich der doppelten Werte (`GIT`, `UMGEBUNG`, `FESTE_WERTE`, `KONFIG_PFAD`,
+   die Namen im Zustandsordner) mit den Quellen von `lauf`: `rust/crates/dienst/tests/lauf_git.rs`. Einheitstests in `src/git_feld.rs` (Ordner, Überschneidungen, Anker, verknüpfter Arbeitsbaum, Eintrag, gespeicherter Name
+   und seine falschen Formen, neuer Name je Aufruf).
+8. **Offen.**
+   - Geschlossen am 15.12.2026 (Auftrag 3, Punkt 6): Der Dienst ruft `holen --buendel` in einem eigenen Faden auf (Punkt 6); `Loeschen` antwortet mit `agent_wird_geholt`. alt: „Der Dienst ruft `holen --buendel` in seiner Schleife und wartet bis zu 150 s; in dieser Zeit liest er
+     sonst nichts.“
+   - Geschlossen am 15.12.2026 (Auftrag 3): Das Paket legt `lauf.agenten` an und trägt es ein: `/var/lib/werkbank-agenten/<nutzer>` (Modus 0700, Besitzer der Nutzer, `/var/lib/werkbank-agenten` 0755 `root:root`; `postinst` Schritt 2, dritter Teil, Code 31;
+     `purge` entfernt den Bereich; Vertrag `paket`, Fall `dienstkonfig-agenten-folgt-dem-nutzernamen`). alt: „Das Paket muss `lauf.agenten` anlegen und eintragen; bis dahin lehnt der Dienst jeden Start in einem Repo mit `git_agentenordner` ab.“
+   - Der Dienst entfernt den Ordner `<zustand>/agenten/<sha256>/` (Ablage mit `ausgabe`) nicht; er gehört „Lauf starten“. Ein Agent, den der Dienst entfernt hat, hinterlässt dort höchstens einen leeren Ordner.
+   - Der Eintrag `<hash>.json` gehört „Lauf starten“; der Dienst löscht ihn am Lebensende, weil der Folgestart desselben gewählten Ordners sonst mit `lauf.git_aufbau grund=eintrag` endet. Besser wäre ein Aufruf von „Lauf starten“ dafür.
+   - Der Gesamtlauf mit dem echten `werkbank-lauf` (Schritt 6g, Einschluss, `holen --buendel` mit echtem Bündel) liegt in der Testwelt von `lauf` (`crates/lauf/tests`) und ist hier nicht gebaut; der Dienst prüft Form, Ordner und Aufruf,
+     „Lauf starten“ nimmt den Ordner nach den eigenen Regeln (`ort_pruefen`: außerhalb jedes Arbeitsbaums, leer beim ersten Start, nicht in oder um `<git>`) an. Empfehlung: ein Fall in `lauf/tests` mit dem Ordner `<lauf.agenten>/<name>` aus diesem Nachtrag.
+   - Die Entwurfsmarken des Dienstes (`entwurf_anfang`) beobachten den gewählten Ordner, nicht den Ordner des Agenten.
+   - `Startdatei::mit_git` im Crate `start` (statt Einsetzen in die Bytes) ist nicht gebaut; das Crate `start` war nicht Teil dieses Auftrags.
+   - Geschlossen am 16.12.2026 (Punkt 9): Ein hartes Ende während der Harness lief und ein Repo, das dauerhaft weg ist, ließen `Loeschen` für immer stehen. alt: „Entscheidung offen, ob eine zweite
+     Löschbestätigung den Verlust in Kauf nehmen darf.“
+   - Die Zahl der nicht geholten Commits kennt der Dienst nur als 0 (Eintrag `geholt: true`); sonst nennt er `unbekannt`. Er liest den Klon des Agenten nie auf dem Wirt, denn „Lauf starten“ liest ihn nur in seinem kurzen
+     Einschluss. Eine genaue Zahl bräuchte einen Aufruf von „Lauf starten“ dafür (offen).
+   - Die Referenz `dienst_ref.py` (Brücke) kennt das Feld `verlust` nicht; kein Fall der Referenz sendet es.
+9. **Verlust annehmen** (Entscheid des Orchestrators, 15.12.2026; gebaut am 16.12.2026; Unix). Für zwei Lagen darf die Person den Verlust annehmen: (a) `agent_nicht_geholt` ohne Bündel, der Eintrag von „Lauf starten“
+   sagt `geholt: false` (hartes Ende, während der Harness lief; Punkt 6, letzter Satz); (b) `agent_anker_nicht_entfernt`, weil das Repo der Person weg ist: Kein Ordner vom gewählten Ordner aufwärts hat ein `.git` (jeder Blick
+   sagt „nicht da“), oder die Datei `.git` eines verknüpften Arbeitsbaums nennt einen gemeinsamen Git-Ordner, den es nicht gibt. Ein Ort, der sich nicht ansehen lässt, gilt nicht als weg (fail closed). Beide Lagen gelten nur,
+   wenn der Name gespeichert ist und der Ordner des Agenten da ist. Die Prüfung sieht nur Dateien an und ruft nichts auf (`git_feld::verlust_bestimmen`).
+   - **Erste Antwort.** Endet `Loeschen` ohne das Feld in einer dieser Lagen, trägt die `Ablehnung` neben `grund` das Feld
+     `verlust`: `{"kennung": "v-<16 hex>", "agenten": [{"grund": "agent_nicht_geholt" | "agent_anker_nicht_entfernt", "ordner": "<lauf.agenten>/<name>", "commits": <Zahl> | "unbekannt"}]}`. `ordner` ist der Ordner unter `lauf.agenten`, der mit allem darin geht.
+     `commits` ist die Zahl der Commits des Agenten, die das Repo der Person nicht erreicht haben: 0, wenn der Eintrag `geholt: true` sagt, sonst `unbekannt`. `kennung` ist `v-` und 16 Hexzeichen von SHA-256 über die Kennung der Sitzung
+     und je Agent Grund, Ordner und Zahl (`git_feld::verlust_kennung`); derselbe Stand gibt dieselbe Kennung. Die Sitzung merkt sich die Kennung als Angebot, nur im Speicher (nach einem Neustart des Dienstes ist das Angebot weg).
+     Sonst bleibt alles wie in Punkt 5: Nichts wurde entfernt.
+   - **Zweite, eigene Bestätigung.** `Loeschen` mit dem zusätzlichen Schlüssel `verlust` (ein Text; ein anderer Typ ist `loeschen_form`). Die Regeln von DI-L3 Punkt 4 gelten vorher unverändert (beendet, `bestaetigung` gleich der Kennung). Dann:
+     ohne Angebot für diese Sitzung `Ablehnung verlust_ohne_angebot` (das Feld ist nie der erste Schritt); ist `verlust` nicht genau das letzte Angebot, oder gibt der Stand jetzt eine andere Kennung (etwa weil inzwischen ein Bündel liegt
+     oder kein Verlust mehr besteht), `Ablehnung verlust_stand_falsch`. In beiden Fällen wird nichts entfernt. Beide Gründe tragen nur `grund`. Gilt die Kennung, holt der Dienst für diese Agenten nichts nach und entfernt
+     (Punkt 5, c bis e) den Ordner des Agenten, den Eintrag und den gespeicherten Namen; den Anker `refs/agenten/<name>/basis` entfernt er nur, wenn das Repo noch da ist, und scheitert das, endet es mit `agent_anker_nicht_entfernt`.
+     Die Zweige `refs/agenten/<name>/zweige/*`, jeder andere Ref und der Arbeitsbaum der Person bleiben unberührt; die Ablage `<zustand>/agenten/<sha256>/` auch. Andere Agenten derselben `Loeschen` gehen den gewöhnlichen Weg.
+   - **Protokoll.** Je angenommenem Verlust schreibt der Dienst nach dem Entfernen genau eine Zeile auf seine Fehlerausgabe: `wb-dienst: agent_verlust_angenommen <sitzung> <grund> commits <Zahl|unbekannt>`, ohne Pfad, ohne Namen, ohne Inhalt.
+   - **Nie die Voreinstellung.** Ohne das Feld bleibt jedes `Loeschen` wie vor dem 16.12.2026 stehen. Die Ansicht sendet das Feld heute nicht (`ansicht::ziel::loeschen` kennt nur `sitzung` und `bestaetigung`); sie zeigt die Gründe von `Loeschen` nicht als eigenen Text.
+   - **Unter Windows** gibt es keine Lage; das Feld führt dort immer zu `verlust_ohne_angebot` oder zum gewöhnlichen Weg.
+   - **Fälle.** Außenfälle in `rust/crates/dienst/tests/git_feld.rs`: `ein_zweites_loeschen_nimmt_den_verlust_der_nicht_geholten_arbeit_an` (Lage a: die erste Anfrage mit dem Feld abgewiesen, das Angebot mit Kennung, Ordner und
+     `unbekannt`, dieselbe Kennung bei gleichem Stand, falsche Kennung abgewiesen, ein inzwischen gelegtes Bündel macht das Angebot ungültig, nach jeder Ablehnung bleiben Ordner, alle Refs und Listeneintrag; nach der Bestätigung sind
+     Ordner, Namensdatei, Eintrag und Anker weg, jeder andere Ref steht mit seinem Objekt, `holen --buendel` lief nie, genau eine Protokollzeile) und `ein_zweites_loeschen_nimmt_den_verlust_an_wenn_das_repo_weg_ist` (Lage b: Angebot mit
+     `commits` 0, falsche Kennung abgewiesen, nach der Bestätigung Ordner, Eintrag und Name weg; das Repo zurück an seinem Ort hat alle Refs wie vorher, auch den Anker; die Protokollzeile). Gegenprobe ohne Bestätigung: die Fälle
+     `ein_anker_der_nicht_weg_geht_ist_ein_eigener_code_und_die_liste_bleibt` und `ein_vermerk_nicht_geholt_ohne_buendel_haelt_das_loeschen_an` bleiben unverändert grün. Einheitstests in `src/git_feld.rs`:
+     `ein_verlust_gilt_nur_fuer_die_zwei_gruende_und_seine_kennung_folgt_dem_stand`, `mit_angenommenem_verlust_geht_der_anker_eines_vorhandenen_repos_wie_immer`.
+
+## Nachtrag 16.12.2026: Fester Aufruf unter Windows (Zusage an das Paket; Entscheid des Orchestrators, 16.12.2026)
+
+Das Paket startet den Dienst unter Windows mit einem festen Aufruf ohne Pfad. Der Dienst findet die Startdatei der Person selbst.
+
+1. **Aufruf.** `wb-dienst.exe --startdatei-der-person`. Das Argument steht allein. Mit einem weiteren Argument (auch einem Pfad oder
+   `--version`) und unter Linux und macOS überhaupt endet das Programm mit Exitcode 2 und genau der Zeile
+   `wb-dienst: Aufruf: wb-dienst.exe --startdatei-der-person steht allein und gilt nur unter Windows` auf der Fehlerausgabe. Es liest
+   dann keine Startdatei und startet nichts. Ohne das Argument bleibt jeder Aufruf wie bisher (`programm`).
+2. **Pfad.** `<ProgramData>\agent-workbench\lauf\<SID>\kern.json`.
+   - `<ProgramData>` kommt aus `winsys::programmdaten`, nie aus der Umgebung und nie aus einem Argument.
+   - `<SID>` ist die SID aus `TokenUser` des eigenen Tokens (`winsys::eigene_sid`), in der Form von `ConvertSidToStringSidW` mit
+     großem `S`.
+   - Abweichung vom Wortlaut des Entscheids: Der Entscheid nennt `SHGetKnownFolderPath(FOLDERID_ProgramData)`. `winsys::programmdaten`
+     ist der eine Ort dieses Ordners. Es liest `ProgramData` aus `ProfileList`, denn `SHGetKnownFolderPath` folgt `%SystemDrive%` des
+     Prozesses (in der VM gemessen am 02.12.2026, Doku von `winsys::programmdaten`). Damit hält der Bau die Regel „nie aus der Umgebung“.
+3. **Geprüfte Rechte.** Die Datei wird mit `winsys::verwaltet_oeffnen` (Art Datei, Leser die Person) geöffnet und am Griff geprüft:
+   - kein Reparse-Punkt auf dem Weg und am Eintrag, der Pfad nicht umgelenkt, auf dem Datenträger von Windows;
+   - Besitzer die Administratoren (`BA`);
+   - die geschützte Liste genau `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)` in dieser Reihenfolge, ohne Flagge und ohne weiteren Eintrag,
+     gelesen am Griff mit `winsys::deskriptor` (`person_liste_genau` in `src/sys/windows.rs`).
+   Jede Abweichung endet mit Exitcode 2 und der Zeile `wb-dienst: Startdatei der Person ungueltig: <code>`. `<code>` ist einer von
+   `person.sid`, `person.programmdaten`, `person.fehlt`, `person.umgelenkt`, `person.art`, `person.volume`, `person.besitzer`,
+   `person.liste`, `person.form` und `person.nicht_lesbar`.
+4. **Start.** Danach härtet der Dienst die Suche nach DLLs wie in `programm` und startet `programm` mit genau diesem Pfad. Die Prüfung
+   der Startdatei nach DI1a (Nachtrag 10.12.2026) gilt dann unverändert; sie nimmt den Besitzer `BA` an.
+5. **Ort im Code.** `aufruf` in `src/lib.rs` (ruft `main`), `person_aufruf` und `startdatei_der_person` in `src/sys/windows.rs`.
+   Neues `unsafe`: keines.
+6. **Fälle.** Alle Systeme: `tests/startdatei_der_person.rs` (das Argument mit einem Pfad, doppelt und mit `--version`; unter Unix
+   allein; ohne das Argument wie bisher). Windows (VM): `sys::windows::person_tests` (der Pfad, die genaue Liste mit elf Abweichungen,
+   die Codes, die Startdatei der Person auf dem Rechner).
+
+## Nachtrag 16.12.2026: Kostenwache (DI-K1; Vertrag `kosten-auswertung`, Abschnitt 15)
+
+Der Dienst ist der Ort der Kostenwache aus Abschnitt 15 des Vertrags `kosten-auswertung` (A86). Dort stehen der Kern, die Meldung und ihre Fehler; dieser Nachtrag legt fest,
+wie der Dienst sie betreibt. Freigabe: Entscheide des Orchestrators, 16.12.2026 (OPEN 8 und 9 des Vertrags `kosten-auswertung`; Anschluss in Dienst und Ansicht). Der Bau ist
+`rust/crates/dienst/src/kostenwache.rs`; der Dienst nimmt das Crate `kosten` als Pfadabhängigkeit.
+
+**DI-K1.**
+
+1. **Start.** Nach dem Laden der Ebenen (DI-E2) bildet der Dienst die Einstellung mit `kosten::anschluss::aus_stand` aus seinem geladenen Stand und baut die Wache über
+   `lauf.protokoll` mit dem Fenster aus Vormonat und laufendem Monat nach seiner Uhr in UTC. Hat ihr Kern keine Meldung (Option aus oder kein Budget), gibt es keinen Faden und
+   keine Meldung. Ohne `lauf` oder ohne `lauf.protokoll` gibt es ebenfalls keinen Faden. Eine Änderung der vier Schlüssel `kosten.*` wirkt erst nach einem Neustart des Dienstes.
+2. **Eigener Faden.** Der Faden `kostenwache` liest und rechnet allein; er ruft sofort einen Takt und danach alle `kosten::betrieb::TAKT_MS` (5000 ms) einen weiteren. Hat sich der
+   Inhalt der Meldung ohne `art` und `t` geändert, schickt er ihn als `Botschaft::Kosten` über den Weckweg (DI-L11). Die Schleife liest die Kette nie, schreibt keine Kettenzeile
+   und wartet nie auf den Faden. Hängt die Wache (etwa an einem langsamen Datenträger), liest und antwortet die Schleife weiter. Der Faden startet keinen Prozess; die Liste der
+   eigenen Kinder (Abschnitt 17) bleibt darum unberührt. Wechselt der Monat nach der Uhr des Dienstes, verschiebt der Faden das Fenster und prüft die Quelle `gateway` ganz.
+3. **Nur Admins.** Die Nachricht `Budgetwarnungen` (Rahmen `Nachricht`, Form in Abschnitt 15.5 des Vertrags `kosten-auswertung`, dazu `t` nach DI7) bekommt nur ein Betrachter des lokalen
+   Wegs, dessen Pseudonym `Ebenen::ist_admin` als Admin beurteilt. Ein Betrachter der Brücke bekommt sie nie, auch nicht mit dem Pseudonym eines Admins; ein Nichtadmin und ein
+   Betrachter ohne Pseudonym bekommen sie nie. Die Nachricht trägt keine Sitzung, keine Route, kein Pseudonym, kein Konto und keinen Pfad.
+4. **Zeitpunkt.** Ein Admin bekommt die letzte Meldung beim Verbinden nach `Fristen` und vor `Startwahl` (DI12 Punkt 10 bleibt: `Startwahl` ist die letzte Nachricht des Satzes)
+   und, weil das Pseudonym erst mit der Antwort der Stelle kommt, nach dieser Antwort („Kanal zur Stelle“, Punkt 9). Bei jeder neuen Meldung des Fadens bekommt sie jeder Admin.
+5. **Ende des Fadens.** Endet der Faden von selbst (auch durch eine Panik), schickt er `Botschaft::Kosten` ohne Inhalt. Die Schleife schickt dann die letzte Meldung mit der
+   Störung `{"code": "ka.wache_beendet"}` an jeden Admin und läuft weiter. Ein Halt durch den Dienst selbst (Ende des Dienstes) meldet nichts.
+6. **Kettenzeile (OPEN 9 des Vertrags `kosten-auswertung`).** Für jede Warnung im Fenster, für die die Quelle `kosten` in `lauf.protokoll` noch keine Zeile
+   `kosten.budget_ueberschritten` mit demselben `projekt`, `kunde` und `monat` hat, hängt der Faden genau eine Zeile an (Vertrag 5, Abschnitt 6.13; `formate::kette::anhaengen_zeile`).
+   Er sucht sie vorher mit `formate::kette::letzte_zeile_der_art`. Scheitert das Suchen oder das Schreiben, bleibt die Zeile fällig und der nächste Takt versucht es wieder. Kein Lauf
+   hält an, und die Meldung an die Admins hängt davon nicht ab. Nach einem Neustart findet der Faden die Zeile und schreibt keine zweite.
+7. **Fail open.** Kein Fehler der Wache hält einen Start, einen Lauf oder eine Antwort des Dienstes an; jeder ändert nur `stoerung` (Abschnitt 15.7 des Vertrags `kosten-auswertung`).
+8. **Fälle.** Kein Außenfall des Dienstes hat einen Admin („Admin ohne Fall“) oder setzt `kosten.*`; darum hat keiner einen Faden, und keine Erwartung unter
+   `rust/crates/dienst/tests/erwartet/` ändert sich (hergeleitet). Einheitstests in `src/kostenwache.rs`: `eine_haengende_wache_haelt_die_schleife_nicht` (Punkt 2: die Wache hängt bis zu 10 s;
+   der Start des Fadens und fünf Runden des Weckwegs kehren zusammen in unter 1 s zurück; die Meldung kommt, sobald die Wache weiterläuft; ein Halt durch den Dienst meldet nichts),
+   `das_ende_des_fadens_kommt_an` (Punkt 5), `nur_admins_des_lokalen_wegs` (Punkt 3), `der_monat_der_uhr` (Punkt 1). In der Ansicht: `tests_budget` in `ansicht/src/ziel.rs` (Form, Beträge)
+   und in `ansicht/src/kern.rs` (eine neue Warnung wird einmal angekündigt, die erste Meldung einer Verbindung nie).
+   Der Außenfall mit dem echten Dienst steht als Programmtest in `rust/crates/dienst/tests/kostenwache.rs` (kein Fall unter `faelle/`, weil ein Fall einem Betrachter kein Pseudonym geben kann): Der Dienst läuft
+   mit dem Ersatz der Stelle (der dem Konto des Tests ein Pseudonym gibt), einer Firmenvorgabe mit diesem Konto als Admin und einem Budget, und im Prüfbau (Merkmal `pruefbau`) mit dem Schalter
+   `WB_PRUEF_KOSTENWACHE_HAENGT_MS=10000`. Der Schalter verlängert nur die Wache: Jeder Takt wartet die angegebene Zeit (höchstens 60000 ms), bevor er liest und rechnet, und danach läuft der Takt
+   unverändert; er schaltet keine Prüfung ab. Der Code steht hinter `#[cfg(feature = "pruefbau")]`; im ausgelieferten Bau liest der Dienst keine Variable dafür. Erwartung: Solange die Wache hängt, beantwortet der Dienst
+   `Zustand` in unter 1 s, und der Admin bekommt `Budgetwarnungen` erst, nachdem das Hängen vorbei ist, frühestens 10 s nach dem Start des Dienstes (die Wache hing also im eigenen Faden, nicht in der Schleife). Im
+   ausgelieferten Bau zeigt `ohne_pruefbau_liest_der_dienst_den_schalter_nicht`, dass die Variable ohne Wirkung bleibt (die Meldung kommt ohne Wartezeit). Gegenprobe: Liefe die Wache im Faden der Schleife,
+   hielte sie die Schleife für die ganze Dauer des Hängens; der Einheitstest `eine_wache_im_faden_der_schleife_hielte_die_schleife` (`src/kostenwache.rs`) misst dasselbe Hängen im Faden des Aufrufers und bricht
+   die Grenze von 1 s. Von Hand für das ganze Programm: Die Schleife ruft den Takt der Wache selbst auf (ein Aufruf von `Schritt::schritt` der `Echt` in `post_abholen` in `src/dienst.rs` bei jedem Durchlauf) und
+   startet keinen Faden; dann steht die Schleife die 10 s des Schalters, und der Programmtest ist rot.
+9. **Offen.**
+   - alt: Ein Außenfall mit dem echten Dienst, einem Admin, einer Firmenvorgabe mit Budget und einer Wache, die 10 s hängt, während `Zustand` in unter 1 s antwortet (wie der Fall
+     `waehrend_das_nachholen_haengt_beantwortet_der_dienst_andere_anfragen_in_unter_einer_sekunde`), ist nicht gebaut: Ein Fall kann einem Betrachter kein Pseudonym geben, und die Wache hat
+     keinen Schalter zum Hängen im ausgelieferten Bau. Empfehlung: ein Schalter nur im Prüfbau (`pruefbau`) und ein Pseudonym über den Ersatz der Stelle.
+     Der Außenfall ist gebaut (Punkt 8, `tests/kostenwache.rs`), mit genau dieser Empfehlung; er ist geschrieben und gelesen, aber noch nicht gelaufen.
+   - alt: Mit dem Crate `kosten` kommt dessen Merkmal `float_roundtrip` von `serde_json` in den Bau des Dienstes. Ob das eine Ausgabe des Dienstes ändert, zeigt erst der Lauf der Fälle.
+     Das Merkmal steht jetzt mit einem Satz Begründung in `rust/crates/dienst/Cargo.toml` (wie in `formate`); `formate`, eine Abhängigkeit des Dienstes, schaltet es schon vorher ein, ein neues Paket kommt nicht dazu.
+     Ob der Lauf der Fälle eine Abweichung zeigt, steht noch aus.
+   - Die Zeilennummern in `rust/mutants/dienst.liste` für `src/dienst.rs` verschieben sich durch die angehängten Stellen.
+
+## Nachtrag 16.12.2026: Der Codec der Rahmen liegt im Crate `rahmen` (Entscheid des Inhabers `dienst`, 16.12.2026)
+
+Der Codec des Rahmens aus Abschnitt 5 liegt in einem eigenen Crate, `rust/crates/rahmen`: die Länge `n` (vier Byte big endian, `n` zählt die Art und die Nutzlast), die Höchstgröße `n = 1 048 576` hinein, das Schreiben eines Rahmens (`rahmen`) und das Lesen aus Bytes (`naechster`, `Eingang`) mit den beiden Fehlern des Kopfes `laenge_ungueltig` (`n` ist 0) und `rahmen_zu_gross` (`n` ist größer als die Höchstgröße; bekannt, sobald die vier Byte des Kopfes da sind). Das Crate hat keine Abhängigkeit außer `std`, kein `unsafe` und kennt weder eine Art noch einen Zustand des Dienstes.
+
+Der Dienst (`rust/crates/dienst/src/rahmen.rs`) und die Brücke (`rust/crates/bruecke/src/dienst.rs`) nehmen den Codec von dort; der Dienst behält in `rahmen.rs` nur die Arten (`A_*`). Der Läufer folgt. Dienst, Brücke und Läufer bilden damit für dieselbe Art und Nutzlast dieselben Byte; die Fälle `bytes_der_leitung` im Crate und im Dienst und `the_frame_bytes_are_the_same_as_those_of_the_service` in der Brücke halten dieselbe Tabelle von Hand geschriebener Byte. Das Verhalten ändert sich nicht: die Höchstgröße, die Fehlerfälle und die Codes sind dieselben wie vorher. Die Angaben „`rahmen.rs`, `code`“ im Abschnitt DI3 (Grenze hinaus, `Ablehnung` und `Fehler`) meinen seitdem `KopfFehler::code` im Crate `rahmen`; alt: sie nannten die Datei `rahmen.rs` des Dienstes.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

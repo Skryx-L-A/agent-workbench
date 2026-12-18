@@ -3,12 +3,12 @@
   {
    "antwort": {
     "code": null,
-    "sha256": "2b8b8ef7c81f5f2245c361576f3cf9e945a7fd714a757b9830471f390c5290bf"
+    "sha256": "9e8b5d2ee7e72145b2dd3fef9ca9c3920a03f962d4be7db2d1e6e74a43649b02"
    },
    "datei": {
     "eigentuemer": "werkbank-vorgabe",
     "modus": "0644",
-    "sha256": "2b8b8ef7c81f5f2245c361576f3cf9e945a7fd714a757b9830471f390c5290bf",
+    "sha256": "9e8b5d2ee7e72145b2dd3fef9ca9c3920a03f962d4be7db2d1e6e74a43649b02",
     "inhalt": {
      "admins": [
       "konto-admin",
@@ -16,18 +16,8 @@
      ],
      "leseklassen": [
       {
-       "ebene": "gruppe",
-       "wer": "g-eins",
-       "klasse": "intern"
-      },
-      {
        "ebene": "nutzer",
        "wer": "konto-nutzer",
-       "klasse": "kundendaten"
-      },
-      {
-       "ebene": "nutzer",
-       "wer": "konto-nutzer-zwei",
        "klasse": "oeffentlich"
       }
      ]
@@ -44,7 +34,7 @@
    "datei": {
     "eigentuemer": "werkbank-vorgabe",
     "modus": "0644",
-    "sha256": "2b8b8ef7c81f5f2245c361576f3cf9e945a7fd714a757b9830471f390c5290bf",
+    "sha256": "9e8b5d2ee7e72145b2dd3fef9ca9c3920a03f962d4be7db2d1e6e74a43649b02",
     "inhalt": {
      "admins": [
       "konto-admin",
@@ -52,18 +42,8 @@
      ],
      "leseklassen": [
       {
-       "ebene": "gruppe",
-       "wer": "g-eins",
-       "klasse": "intern"
-      },
-      {
        "ebene": "nutzer",
        "wer": "konto-nutzer",
-       "klasse": "kundendaten"
-      },
-      {
-       "ebene": "nutzer",
-       "wer": "konto-nutzer-zwei",
        "klasse": "oeffentlich"
       }
      ]

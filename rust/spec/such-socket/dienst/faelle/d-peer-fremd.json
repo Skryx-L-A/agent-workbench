@@ -1,0 +1,50 @@
+{
+ "description": "ein Kindprozess verbindet: Antwort wie heute, ohne klasse und kunde, abgeloest_durch als Texte; danach bekommt braind die Felder",
+ "files": {
+  "vault/projekte/regel-alt.md": "---\ntitle: \"Regel alt\"\ntype: \"note\"\ndatenklasse: \"intern\"\nstatus: \"superseded\"\nsuperseded-by: [\"[[qkx53-regel-geheim]]\", \"[[regel-neu]]\"]\n---\n\nRegel alt. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/projekte/regel-neu.md": "---\ntitle: \"Regel neu\"\ntype: \"note\"\ndatenklasse: \"oeffentlich\"\n---\n\nRegel neu. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/allgemein/aushang.md": "---\ntitle: \"Aushang\"\ntype: \"note\"\ndatenklasse: \"oeffentlich\"\n---\n\nAushang. Der Pegelquell gilt hier. Pegelquell.\n",
+  "vault/.brain/spaces.lock": "{\n \"spaces\": [\n  {\n   \"mount\": \"kunden/nord\",\n   \"space\": \"p-nord\"\n  },\n  {\n   \"mount\": \"wissen/team\",\n   \"space\": \"p-team\"\n  }\n ]\n}\n",
+  "aux/einstellungen.json": "{\n \"fassung\": 1,\n \"klassen\": [\n  \"oeffentlich\",\n  \"intern\",\n  \"vertraulich\",\n  \"kundendaten\"\n ],\n \"vorgabestufe\": \"kundendaten\",\n \"routen\": [\n  {\n   \"schluessel\": \"cloud\",\n   \"art\": \"cloud\",\n   \"klasse\": \"intern\"\n  },\n  {\n   \"schluessel\": \"lokal\",\n   \"art\": \"lokal\",\n   \"klasse\": \"kundendaten\"\n  }\n ],\n \"kunden\": [\n  {\n   \"schluessel\": \"k-nord\",\n   \"erlaubt\": [\n    \"lokal\"\n   ],\n   \"verboten\": []\n  },\n  {\n   \"schluessel\": \"k-sued\",\n   \"erlaubt\": [],\n   \"verboten\": []\n  }\n ],\n \"kundendaten_an_cloud\": {\n  \"vorgabe\": \"nie\",\n  \"freigaben\": []\n }\n}\n"
+ },
+ "dirs": [
+  "home",
+  "protokoll"
+ ],
+ "args": [
+  "sitzung",
+  "{root}/vault",
+  "--socket",
+  "{sock}",
+  "--route",
+  "cloud",
+  "--sitzung",
+  "s-dienst-1",
+  "--einstellungen",
+  "{root}/aux/einstellungen.json",
+  "--protokoll",
+  "{root}/protokoll",
+  "--dienst",
+  "braind"
+ ],
+ "steps": [
+  {
+   "request": {
+    "op": "search",
+    "query": "Pegelquell",
+    "k": 50,
+    "id": 1
+   },
+   "peer": "fremd"
+  },
+  {
+   "request": {
+    "op": "search",
+    "query": "Pegelquell",
+    "k": 50,
+    "id": 2
+   }
+  }
+ ],
+ "verboten": []
+}

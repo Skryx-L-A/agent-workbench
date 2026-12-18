@@ -1,0 +1,947 @@
+{
+ "name": "modellwahl-form-ungueltig",
+ "anforderungen": [
+  "A29",
+  "A87",
+  "A27"
+ ],
+ "beschreibung": "ungültige Formen von modellwahl.stufen je Feld: kein Array, Zusatzfeld oben und im Eintrag, fehlende Felder, leere Eintragsliste, Name groß, leer, Zahl oder 65 Zeichen, Route groß, Modell mit Leerzeichen, leer, Zahl oder 129 Zeichen, Einträge als Objekt, ein Paar doppelt, ein Name doppelt, ein Paar in zwei Stufen, 17 Stufen, 17 Einträge; modellwahl.nach_preis als Text und Zahl; gültig sind [], 16 Stufen und 16 Einträge",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": {}
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": "alpha"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ],
+      "x": 1
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m",
+        "x": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "A",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": 1,
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "R",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": {
+       "route": "r",
+       "modell": "m"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       },
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     },
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "n"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     },
+     {
+      "name": "b",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "s00",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m00"
+       }
+      ]
+     },
+     {
+      "name": "s01",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m01"
+       }
+      ]
+     },
+     {
+      "name": "s02",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m02"
+       }
+      ]
+     },
+     {
+      "name": "s03",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m03"
+       }
+      ]
+     },
+     {
+      "name": "s04",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m04"
+       }
+      ]
+     },
+     {
+      "name": "s05",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m05"
+       }
+      ]
+     },
+     {
+      "name": "s06",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m06"
+       }
+      ]
+     },
+     {
+      "name": "s07",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m07"
+       }
+      ]
+     },
+     {
+      "name": "s08",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m08"
+       }
+      ]
+     },
+     {
+      "name": "s09",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m09"
+       }
+      ]
+     },
+     {
+      "name": "s10",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m10"
+       }
+      ]
+     },
+     {
+      "name": "s11",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m11"
+       }
+      ]
+     },
+     {
+      "name": "s12",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m12"
+       }
+      ]
+     },
+     {
+      "name": "s13",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m13"
+       }
+      ]
+     },
+     {
+      "name": "s14",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m14"
+       }
+      ]
+     },
+     {
+      "name": "s15",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m15"
+       }
+      ]
+     },
+     {
+      "name": "s16",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m16"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m00"
+       },
+       {
+        "route": "r",
+        "modell": "m01"
+       },
+       {
+        "route": "r",
+        "modell": "m02"
+       },
+       {
+        "route": "r",
+        "modell": "m03"
+       },
+       {
+        "route": "r",
+        "modell": "m04"
+       },
+       {
+        "route": "r",
+        "modell": "m05"
+       },
+       {
+        "route": "r",
+        "modell": "m06"
+       },
+       {
+        "route": "r",
+        "modell": "m07"
+       },
+       {
+        "route": "r",
+        "modell": "m08"
+       },
+       {
+        "route": "r",
+        "modell": "m09"
+       },
+       {
+        "route": "r",
+        "modell": "m10"
+       },
+       {
+        "route": "r",
+        "modell": "m11"
+       },
+       {
+        "route": "r",
+        "modell": "m12"
+       },
+       {
+        "route": "r",
+        "modell": "m13"
+       },
+       {
+        "route": "r",
+        "modell": "m14"
+       },
+       {
+        "route": "r",
+        "modell": "m15"
+       },
+       {
+        "route": "r",
+        "modell": "m16"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.nach_preis",
+    "wert": "an"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.nach_preis",
+    "wert": 1
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": []
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "s00",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m00"
+       }
+      ]
+     },
+     {
+      "name": "s01",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m01"
+       }
+      ]
+     },
+     {
+      "name": "s02",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m02"
+       }
+      ]
+     },
+     {
+      "name": "s03",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m03"
+       }
+      ]
+     },
+     {
+      "name": "s04",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m04"
+       }
+      ]
+     },
+     {
+      "name": "s05",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m05"
+       }
+      ]
+     },
+     {
+      "name": "s06",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m06"
+       }
+      ]
+     },
+     {
+      "name": "s07",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m07"
+       }
+      ]
+     },
+     {
+      "name": "s08",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m08"
+       }
+      ]
+     },
+     {
+      "name": "s09",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m09"
+       }
+      ]
+     },
+     {
+      "name": "s10",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m10"
+       }
+      ]
+     },
+     {
+      "name": "s11",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m11"
+       }
+      ]
+     },
+     {
+      "name": "s12",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m12"
+       }
+      ]
+     },
+     {
+      "name": "s13",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m13"
+       }
+      ]
+     },
+     {
+      "name": "s14",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m14"
+       }
+      ]
+     },
+     {
+      "name": "s15",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m15"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellwahl.stufen",
+    "wert": [
+     {
+      "name": "a",
+      "eintraege": [
+       {
+        "route": "r",
+        "modell": "m00"
+       },
+       {
+        "route": "r",
+        "modell": "m01"
+       },
+       {
+        "route": "r",
+        "modell": "m02"
+       },
+       {
+        "route": "r",
+        "modell": "m03"
+       },
+       {
+        "route": "r",
+        "modell": "m04"
+       },
+       {
+        "route": "r",
+        "modell": "m05"
+       },
+       {
+        "route": "r",
+        "modell": "m06"
+       },
+       {
+        "route": "r",
+        "modell": "m07"
+       },
+       {
+        "route": "r",
+        "modell": "m08"
+       },
+       {
+        "route": "r",
+        "modell": "m09"
+       },
+       {
+        "route": "r",
+        "modell": "m10"
+       },
+       {
+        "route": "r",
+        "modell": "m11"
+       },
+       {
+        "route": "r",
+        "modell": "m12"
+       },
+       {
+        "route": "r",
+        "modell": "m13"
+       },
+       {
+        "route": "r",
+        "modell": "m14"
+       },
+       {
+        "route": "r",
+        "modell": "m15"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

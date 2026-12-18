@@ -1,0 +1,71 @@
+{
+ "beschreibung": "Ist-Stand höher als die Vorgabe: Klasse still gehoben, Zusatzeintrag ist-stand.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "projekte/rad/kette.md",
+   "sha256": "6c967dc32de895da826c236a4a2a998e1160c4e525af7d4bb1f99dd76f6afbfc"
+  },
+  {
+   "kopf": null,
+   "rel": "projekte/garten/beet.md",
+   "sha256": "98e385d2382858462bcbaaaa60cf0c4ab3b9506e949332c07b450c0b35093880"
+  },
+  {
+   "kopf": null,
+   "rel": "frei/x.md",
+   "sha256": "4f2b59d27e82af46900cbc5e0378c65271b679ef891d0bd9c96ed75283c35c92"
+  }
+ ],
+ "form": "rechnen",
+ "ist": {
+  "folder_default": {
+   "class": "PUBLIC"
+  },
+  "folders": {
+   "projekte/garten": {
+    "class": "INTERNAL"
+   },
+   "projekte/rad": {
+    "class": "CONFIDENTIAL"
+   }
+  }
+ },
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "vertraulich"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U6",
+  "U5"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

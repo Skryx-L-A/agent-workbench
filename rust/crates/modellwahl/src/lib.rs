@@ -22,6 +22,8 @@
 //! - [`paar::pruefen`] is the rule for a pair of a working and an advising model with the fixed table of capabilities per
 //!   harness ([`paar::TABELLE`]; section 10, addendum A199).
 //!
+//! - [`stufe::waehlen`] is the choice of a model inside a stage of the company, with the price as an option (section 12; A29, A87).
+//!
 //! Every fault of reading, measuring or checking ends in [`Lage::NichtGeprueft`]; no path leads to "waehlbar" without a
 //! valid list that names the model. An entry whose name carries [`MODELL_AUTO`] as a part of its own ([`fuehrt_auto`])
 //! is never waehlbar, also not as the fixed model of a route (section 4; decisions of the orchestrator, 29.11.2026):
@@ -31,15 +33,21 @@
 use einstellungen::json::{Wert, feld};
 
 pub mod datei;
+pub mod endpunkt;
 mod http;
 pub mod lokal;
 pub mod paar;
 pub mod schluessel;
+pub mod stufe;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_endpunkt;
+#[cfg(test)]
 mod tests_paar;
+#[cfg(test)]
+mod tests_stufe;
 
 /// The version of the list form.
 pub const FASSUNG: i64 = 1;

@@ -1,5 +1,10 @@
 {
  "exit": 69,
- "stderr": "lauf.mensch_hookpfad_fehlt: Worktree des Menschen ohne Hookpfad\nlauf.git_worktree: /srv/beispiel/mensch\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /srv/beispiel/ausfuhrtor/hooks --repo /srv/beispiel/mensch --hookpfad-setzen",
- "suche_gestartet": false
+ "stderr": "lauf.mensch_hookpfad_fehlt: Repo der Person ohne Hookpfad\nlauf.git_hookpfad grund=fehlt\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /srv/beispiel/ausfuhrtor/hooks --repo /srv/beispiel/person --hookpfad-setzen",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false,
+ "konfig_fehlt": [
+  "core.hooksPath"
+ ]
 }

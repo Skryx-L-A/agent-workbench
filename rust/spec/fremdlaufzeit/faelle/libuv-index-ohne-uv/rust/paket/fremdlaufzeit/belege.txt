@@ -1,0 +1,2 @@
+# Belegliste des Falls libuv-index-ohne-uv
+B | 26.20.0 | index | node-index-20261216.json | 3cd039848f218ffc8c0c82cdb286e6e76c6a212dae066419a04b8de4b055c596 | https://nodejs.org/dist/index.json | - | 16.12.2026

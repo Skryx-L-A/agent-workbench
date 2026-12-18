@@ -1496,3 +1496,87 @@ fn das_loeschen_nimmt_beide_formen() {
     assert_eq!(fehler.schritt, Schritt::Rueckgelesen);
     assert_eq!(bleibt.fest, alte_welt(&p));
 }
+
+// ---- the read of `wb pruefen` ----------------------------------------------------------------------------------------------
+
+/// The read takes provider and sublayer and, when both stand, the filters; it uses no step that writes and opens no transaction.
+#[test]
+fn das_lesen_der_engine_ist_nur_lesen() {
+    let p = sid(PROJEKT);
+    let mut probe = Probe::neu();
+    probe.fest = Welt {
+        provider: true,
+        sublayer: true,
+        filter: vec![sperre_gefunden(0x11, &p, Familie::V4, Form::Flagge)],
+    };
+    let gelesen = wfp::lesen_mit(&mut probe).expect("a read of a healthy engine");
+    assert!(gelesen.gruppe());
+    assert_eq!(gelesen.filter.len(), 1);
+    assert_eq!(probe.spur(), vec!["provider_da", "sublayer_da", "lesen"]);
+    assert_eq!(probe.fest.filter.len(), 1, "the dummy engine is unchanged");
+}
+
+/// A missing provider or sublayer is the answer "the group is missing", without a list of filters and without a call that lists.
+#[test]
+fn fehlt_die_gruppe_gibt_es_keine_liste() {
+    let p = sid(PROJEKT);
+    let filter = vec![sperre_gefunden(0x11, &p, Familie::V4, Form::Flagge)];
+    for (provider, sublayer) in [(false, false), (true, false), (false, true)] {
+        let mut probe = Probe::neu();
+        probe.fest = Welt {
+            provider,
+            sublayer,
+            filter: filter.clone(),
+        };
+        let gelesen = wfp::lesen_mit(&mut probe).expect("a read");
+        assert!(!gelesen.gruppe(), "{provider} {sublayer}");
+        assert_eq!(gelesen.filter, Vec::new());
+        assert!(!probe.spur().contains(&"lesen"), "{provider} {sublayer}");
+    }
+}
+
+/// Counter-check: every read call that fails ends the read with its code, so the check can only be `nicht_pruefbar`.
+#[test]
+fn scheitert_ein_lesen_gibt_es_den_code() {
+    for schritt in ["provider_da", "sublayer_da", "lesen"] {
+        let mut probe = Probe::neu().scheitert(schritt, 5);
+        probe.fest = Welt {
+            provider: true,
+            sublayer: true,
+            filter: Vec::new(),
+        };
+        assert_eq!(wfp::lesen_mit(&mut probe), Err(5), "{schritt}");
+    }
+}
+
+/// The containers the list names: every SID with an own block in any form, once; not a foreign filter, a permission, a dynamic
+/// block or a filter without a SID.
+#[test]
+fn die_container_der_liste() {
+    let p = sid(PROJEKT);
+    let a = sid(ANDERES);
+    assert_eq!(wfp::sperr_container(&[]), Vec::new());
+    let liste = vec![
+        sperre_gefunden(0x21, &p, Familie::V4, Form::Flagge),
+        sperre_gefunden(0x22, &p, Familie::V6, Form::Flagge),
+        // an old block of another SID still names its container
+        sperre_gefunden(0x23, &a, Familie::V4, Form::Adresse),
+        fremd(1, None),
+        Gefunden {
+            aktion: Aktion::Erlauben,
+            paket: Some(sid("S-1-15-2-5-5-5-5-5-5-5")),
+            ..fremd(2, None)
+        },
+        Gefunden {
+            lebensdauer: Lebensdauer::Dynamisch,
+            paket: Some(sid("S-1-15-2-6-6-6-6-6-6-6")),
+            ..fremd(3, None)
+        },
+        Gefunden {
+            provider: None,
+            paket: Some(sid("S-1-15-2-7-7-7-7-7-7-7")),
+            ..fremd(4, None)
+        },
+    ];
+    assert_eq!(wfp::sperr_container(&liste), vec![p, a]);
+}

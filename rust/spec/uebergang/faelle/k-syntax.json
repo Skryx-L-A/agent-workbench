@@ -1,0 +1,26 @@
+{
+ "beschreibung": "Kein JSON: Exit 3, nicht 5.",
+ "form": "klassendatei",
+ "regel": [
+  "U1"
+ ],
+ "text": "{\"fassung\": 1,",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

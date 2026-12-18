@@ -115,11 +115,12 @@ pub fn waehrung_ok(text: &str) -> bool {
     text.len() == 3 && text.bytes().all(|c| c.is_ascii_uppercase())
 }
 
-/// The line is the start load (section 8a, item 4): the first line of the process with `weitergereicht` and a status
-/// 200 to 299. `offen` says whether the process has not written such a line yet.
+/// The line is the start load (section 8a, item 4): the first line of the process with `weitergereicht`, a status 200
+/// to 299 and a request that carried tools (`mit_werkzeugen`). `offen` says whether the process has not written such a
+/// line yet.
 #[must_use]
-pub fn ist_startlast(offen: bool, ergebnis: &str, status: u32) -> bool {
-    offen && ergebnis == "weitergereicht" && (200..=299).contains(&status)
+pub fn ist_startlast(offen: bool, ergebnis: &str, status: u32, mit_werkzeugen: bool) -> bool {
+    offen && mit_werkzeugen && ergebnis == "weitergereicht" && (200..=299).contains(&status)
 }
 
 #[cfg(test)]
@@ -232,12 +233,18 @@ mod tests {
 
     #[test]
     fn only_the_first_success_is_the_start_load() {
-        assert!(ist_startlast(true, "weitergereicht", 200));
-        assert!(ist_startlast(true, "weitergereicht", 299));
-        assert!(!ist_startlast(false, "weitergereicht", 200));
-        assert!(!ist_startlast(true, "weitergereicht", 199));
-        assert!(!ist_startlast(true, "weitergereicht", 300));
-        assert!(!ist_startlast(true, "weitergereicht", 401));
-        assert!(!ist_startlast(true, "abgelehnt", 200));
+        assert!(ist_startlast(true, "weitergereicht", 200, true));
+        assert!(ist_startlast(true, "weitergereicht", 299, true));
+        assert!(!ist_startlast(false, "weitergereicht", 200, true));
+        assert!(!ist_startlast(true, "weitergereicht", 199, true));
+        assert!(!ist_startlast(true, "weitergereicht", 300, true));
+        assert!(!ist_startlast(true, "weitergereicht", 401, true));
+        assert!(!ist_startlast(true, "abgelehnt", 200, true));
+    }
+
+    #[test]
+    fn a_request_without_tools_is_never_the_start_load() {
+        assert!(!ist_startlast(true, "weitergereicht", 200, false));
+        assert!(!ist_startlast(true, "weitergereicht", 299, false));
     }
 }

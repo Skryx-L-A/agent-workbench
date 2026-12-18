@@ -1,0 +1,30 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "error": "bad_request",
+   "id": 1
+  },
+  {
+   "error": "bad_request",
+   "id": 2
+  },
+  {
+   "error": "bad_request",
+   "id": 3
+  },
+  {
+   "error": "bad_request",
+   "id": 4
+  },
+  {
+   "ok": true,
+   "id": 9
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

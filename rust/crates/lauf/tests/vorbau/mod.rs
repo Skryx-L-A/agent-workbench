@@ -56,8 +56,14 @@ fn bauen(ziel: &Path) -> Result<PathBuf, String> {
             "--offline",
             "-p",
             "einschluss",
+            // the test build of the cell: its exception for the stand-in harnesses that are shell scripts
+            "--features",
+            "pruefbau",
             "--bin",
             "einschluss-weiter",
+            // the tool cell next to it, which `gemeinsam::kopie` puts into the world with the forwarder
+            "--bin",
+            "werkbank-zelle",
             "--manifest-path",
         ])
         .arg(&manifest)

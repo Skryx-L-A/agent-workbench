@@ -454,7 +454,7 @@ const USAGE: &str = "usage: rangkern tokens <text> | snippet <file> <question> |
      [--embed-model NAME] [--keep-alive TEXT] [--embed-timeout-ms MS]]] \
      (requests on standard input, one JSON line each) \
      | sitzung <vault> --socket PATH --route KEY --sitzung KEY --einstellungen FILE --protokoll FOLDER \
-     [--socket-rechte 0600|0666] [--vectors FILE | --index-db DB [--extra-db DB] [--embed URL \
+     [--socket-rechte 0600|0666] [--dienst braind [--kunde KEY]] [--vectors FILE | --index-db DB [--extra-db DB] [--embed URL \
      [--embed-timeout-ms MS]]] (requests on the socket; under Windows PATH is the pipe \\\\.\\pipe\\wb-such-<32 hex>, \
      --paket-sid SID is required and --socket-rechte is refused) | --licenses";
 

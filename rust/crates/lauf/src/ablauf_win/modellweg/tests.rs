@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use super::{
-    AUSGANG_STELLEN, Ausgang, AusgangSystem, Ca, MARKE, Modellweg, ausgang_starten,
+    AUSGANG_STELLEN, Ausgang, AusgangSystem, Bestand, Ca, MARKE, Modellweg, ausgang_starten,
     ca_kopie_anlegen, modellweg_argumente, modellweg_starten, schein_ziehen, sitzung_raeumen,
     ziel_text,
 };
@@ -84,7 +84,191 @@ fn mw<'a>(
         protokoll: Path::new(PROTOKOLL),
         schluessel,
         schein: SCHEIN,
+        firma: None,
+        projekt: None,
     }
+}
+
+// ---- The cost options of step 7b (contract `modellweg`, section 8a): the same as under Linux ------------------------------
+
+/// The state of the level `firma` with the given values (`kosten.preise`, `kosten.mitschreiben`).
+#[allow(clippy::needless_pass_by_value)]
+fn firma_stand(firma: serde_json::Value) -> regelebenen::Stand {
+    regelebenen::Stand::aus_wert(&serde_json::json!({
+        "klassen": ["oeffentlich", "intern", "kundendaten"], "admins": [], "gruppen": {},
+        "werte": {"firma": firma, "gruppen": {}, "nutzer": {}}
+    }))
+    .expect("state of the test")
+}
+
+/// A price for the model `qwen3:8b` of the route `lokal-beispiel` and for the model `start-modell` (the model of the start) of
+/// the route `lokal-ohne`, which has no model of its own.
+fn preise() -> serde_json::Value {
+    serde_json::json!({"waehrung": "EUR", "einheit": 9, "routen": {
+        "lokal-beispiel": [{"modell": "qwen3:8b", "preis_ein": 3000, "preis_aus": 15000}],
+        "lokal-ohne": [{"modell": "start-modell", "preis_ein": 10, "preis_aus": 20}]}})
+}
+
+/// The arguments after `--schluessel-datei <datei>`, where the cost options stand.
+fn nach_schluessel(args: &[String]) -> Vec<&str> {
+    let i = args
+        .iter()
+        .position(|a| a == "--schluessel-datei")
+        .expect("--schluessel-datei");
+    args[i + 2..].iter().map(String::as_str).collect()
+}
+
+#[test]
+fn the_price_of_the_firm_and_the_project_reach_the_model_path_after_the_key_file() {
+    let e = einst();
+    let firma = firma_stand(serde_json::json!({ "kosten.preise": preise() }));
+    let m = Modellweg {
+        firma: Some(&firma),
+        projekt: Some("p-1"),
+        ..mw(&e, "lokal-beispiel", Some(Path::new(SCHLUESSEL)))
+    };
+    let args = modellweg_argumente(&m).expect("args");
+    assert_eq!(
+        nach_schluessel(&args),
+        [
+            "--kosten-preis-ein",
+            "3000",
+            "--kosten-preis-aus",
+            "15000",
+            "--kosten-waehrung",
+            "EUR",
+            "--kosten-einheit",
+            "9",
+            "--projekt",
+            "p-1"
+        ]
+    );
+    // the start hands the same arguments to the helper
+    let s = Attrappe::mit(r#"{"bereit":true,"port":41001}"#);
+    modellweg_starten(&s, &m).expect("7b");
+    assert_eq!(s.starts.borrow()[0].1, args);
+    // the price is no secret and the ticket stays out of the arguments
+    assert!(!args.iter().any(|a| a.contains("wbs_")));
+}
+
+#[test]
+fn the_price_of_a_local_route_without_a_model_uses_the_model_of_the_start() {
+    let e = einst();
+    let firma = firma_stand(serde_json::json!({ "kosten.preise": preise() }));
+    let m = Modellweg {
+        firma: Some(&firma),
+        ..mw(&e, "lokal-ohne", Some(Path::new(SCHLUESSEL)))
+    };
+    let args = modellweg_argumente(&m).expect("args");
+    assert_eq!(
+        nach_schluessel(&args),
+        [
+            "--kosten-preis-ein",
+            "10",
+            "--kosten-preis-aus",
+            "20",
+            "--kosten-waehrung",
+            "EUR",
+            "--kosten-einheit",
+            "9"
+        ]
+    );
+}
+
+#[test]
+fn the_project_goes_without_a_price_and_no_cost_option_goes_without_both() {
+    let e = einst();
+    let schluessel = Some(Path::new(SCHLUESSEL));
+    // no company default: no price
+    let m = Modellweg {
+        projekt: Some("p-1"),
+        ..mw(&e, "lokal-beispiel", schluessel)
+    };
+    assert_eq!(
+        nach_schluessel(&modellweg_argumente(&m).expect("args")),
+        ["--projekt", "p-1"]
+    );
+    // a loaded company default without the price of this model: the project alone
+    let andere = firma_stand(serde_json::json!({ "kosten.preise": {
+        "waehrung": "EUR", "einheit": 9, "routen": {
+            "lokal-beispiel": [{"modell": "qwen3:14b", "preis_ein": 1, "preis_aus": 2}]}}}));
+    let m = Modellweg {
+        firma: Some(&andere),
+        projekt: Some("p-1"),
+        ..mw(&e, "lokal-beispiel", schluessel)
+    };
+    assert_eq!(
+        nach_schluessel(&modellweg_argumente(&m).expect("args")),
+        ["--projekt", "p-1"]
+    );
+    // neither a price nor a project: the arguments end with the key file, as before
+    let args = modellweg_argumente(&mw(&e, "lokal-beispiel", schluessel)).expect("args");
+    assert_eq!(nach_schluessel(&args), Vec::<&str>::new());
+    assert!(
+        !args
+            .iter()
+            .any(|a| a.starts_with("--kosten") || a == "--projekt")
+    );
+}
+
+#[test]
+fn the_switch_off_and_an_invalid_level_give_no_price_but_keep_the_project() {
+    let e = einst();
+    for firma in [
+        serde_json::json!({ "kosten.preise": preise(), "kosten.mitschreiben": false }),
+        serde_json::json!({ "kosten.preise": preise(), "kosten.mitschreiben": "ja" }),
+        serde_json::json!({}),
+    ] {
+        let stand = firma_stand(firma.clone());
+        let m = Modellweg {
+            firma: Some(&stand),
+            projekt: Some("p-1"),
+            ..mw(&e, "lokal-beispiel", Some(Path::new(SCHLUESSEL)))
+        };
+        assert_eq!(
+            nach_schluessel(&modellweg_argumente(&m).expect("args")),
+            ["--projekt", "p-1"],
+            "{firma}"
+        );
+    }
+}
+
+/// The same inputs give the same cost options as the Linux step 7a: both take them from `optionen_der_firma`, so the Windows
+/// arguments after the key file are exactly its answer for the model that the model path takes.
+#[test]
+fn windows_and_linux_take_the_cost_options_from_the_same_function() {
+    let e = einst();
+    let firma = firma_stand(serde_json::json!({ "kosten.preise": preise() }));
+    for (route, modell, projekt) in [
+        ("lokal-beispiel", "qwen3:8b", Some("p-1")),
+        ("lokal-beispiel", "qwen3:8b", None),
+        ("lokal-ohne", "start-modell", Some("p-2")),
+    ] {
+        let m = Modellweg {
+            firma: Some(&firma),
+            projekt,
+            ..mw(&e, route, Some(Path::new(SCHLUESSEL)))
+        };
+        let args = modellweg_argumente(&m).expect("args");
+        let linux = crate::kostenoptionen::optionen_der_firma(Some(&firma), route, modell, projekt);
+        assert_eq!(
+            nach_schluessel(&args),
+            linux.iter().map(String::as_str).collect::<Vec<_>>(),
+            "{route}"
+        );
+    }
+}
+
+#[test]
+fn a_cloud_route_takes_no_cost_options_and_starts_nothing() {
+    let e = einst();
+    let firma = firma_stand(serde_json::json!({ "kosten.preise": preise() }));
+    let m = Modellweg {
+        firma: Some(&firma),
+        projekt: Some("p-1"),
+        ..mw(&e, "cloud-beispiel", Some(Path::new(SCHLUESSEL)))
+    };
+    assert_eq!(modellweg_argumente(&m), None);
 }
 
 #[test]
@@ -272,6 +456,12 @@ struct Ausgangsattrappe {
     fehlt: Option<&'static str>,
     liegt: RefCell<BTreeSet<String>>,
     gehalten: RefCell<Vec<(String, Weak<()>)>>,
+    /// The entries of `liegt` that are no file of the own user (a folder, a reparse point, an entry of another owner); every
+    /// other entry of `liegt` counts as a regular file of the own user ([`AusgangSystem::bestand`]).
+    fremd: RefCell<BTreeSet<String>>,
+    /// An entry that appears on the disk right after the next removal of the file of this path: the file that another process
+    /// makes between the removal and the new file.
+    nach_loeschen: RefCell<Option<String>>,
 }
 
 impl Ausgangsattrappe {
@@ -283,6 +473,8 @@ impl Ausgangsattrappe {
             fehlt: None,
             liegt: RefCell::new([SITZUNGEN.to_owned(), AC.to_owned()].into()),
             gehalten: RefCell::default(),
+            fremd: RefCell::default(),
+            nach_loeschen: RefCell::default(),
         }
     }
 
@@ -371,6 +563,9 @@ impl AusgangSystem for Ausgangsattrappe {
             return false;
         }
         self.liegt.borrow_mut().remove(&pfad);
+        if self.nach_loeschen.borrow().as_deref() == Some(pfad.as_str()) {
+            self.liegt.borrow_mut().insert(pfad);
+        }
         true
     }
 
@@ -398,6 +593,17 @@ impl AusgangSystem for Ausgangsattrappe {
         }
         liegt.remove(&pfad);
         true
+    }
+    fn bestand(&self, pfad: &Path) -> Bestand {
+        let pfad = pfad.display().to_string();
+        self.spur.borrow_mut().push(format!("bestand {pfad}"));
+        if !self.liegt.borrow().contains(&pfad) {
+            Bestand::Keiner
+        } else if self.fremd.borrow().contains(&pfad) {
+            Bestand::Anderes
+        } else {
+            Bestand::EigeneDatei
+        }
     }
     fn eintraege(&self, pfad: &Path) -> Option<Vec<String>> {
         let pfad = pfad.display().to_string();
@@ -912,6 +1118,142 @@ fn the_copy_of_the_ca_is_read_only_for_the_container_and_carries_no_key() {
         ca_kopie_anlegen(&s, r"C:\AC", "s1", AC_SID, CA_ZERTIFIKAT),
         Err(Fehler::EinschlussFehlt)
     );
+}
+
+/// The line of the fault of step 8 of the copy of the CA: 69 with the step `8.ca_kopie`.
+fn ist_fehler_der_kopie(f: &Fehler) -> bool {
+    f.exitcode() == 69 && f.zeile().contains("(schritt=8.ca_kopie)")
+}
+
+const KOPIE: &str = r"C:\AC\wb-ca-s1.pem";
+
+#[test]
+fn a_copy_of_the_same_number_that_lies_there_is_replaced_by_a_new_file_with_the_list_of_the_product()
+ {
+    let s = Ausgangsattrappe::mit("");
+    s.legen(&[KOPIE.to_owned()]);
+    let pfad = ca_kopie_anlegen(&s, AC, "s1", AC_SID, CA_ZERTIFIKAT).expect("copy");
+    assert_eq!(pfad, KOPIE);
+    // the first try of the new file fails on the entry, then the judgement, the removal and the new file with the same call as
+    // for a new copy (never over an entry, the reader of the container): nothing writes into the old file
+    assert_eq!(
+        s.spur(),
+        [
+            format!("datei {KOPIE} {AC_SID}"),
+            format!("bestand {KOPIE}"),
+            format!("loeschen {KOPIE}"),
+            format!("datei {KOPIE} {AC_SID}"),
+        ]
+    );
+    assert!(s.liegt().contains(KOPIE));
+    assert_eq!(s.inhalte.borrow().len(), 2);
+    assert_eq!(
+        s.inhalte.borrow()[1],
+        (KOPIE.to_owned(), CA_ZERTIFIKAT.to_vec())
+    );
+}
+
+#[test]
+fn a_folder_a_reparse_point_and_an_entry_of_another_owner_stay_and_give_69() {
+    for art in ["ordner", "umlenkung", "fremder besitzer"] {
+        let s = Ausgangsattrappe::mit("");
+        s.legen(&[KOPIE.to_owned()]);
+        s.fremd.borrow_mut().insert(KOPIE.to_owned());
+        let fehler = ca_kopie_anlegen(&s, AC, "s1", AC_SID, CA_ZERTIFIKAT).expect_err(art);
+        assert!(ist_fehler_der_kopie(&fehler), "{art}: {}", fehler.zeile());
+        // judged, but never removed and never made new
+        assert_eq!(
+            s.spur(),
+            [
+                format!("datei {KOPIE} {AC_SID}"),
+                format!("bestand {KOPIE}")
+            ],
+            "{art}"
+        );
+        assert!(s.liegt().contains(KOPIE), "{art}");
+    }
+}
+
+#[test]
+fn a_file_that_appears_between_the_removal_and_the_new_file_gives_69() {
+    let s = Ausgangsattrappe::mit("");
+    s.legen(&[KOPIE.to_owned()]);
+    *s.nach_loeschen.borrow_mut() = Some(KOPIE.to_owned());
+    let fehler = ca_kopie_anlegen(&s, AC, "s1", AC_SID, CA_ZERTIFIKAT).expect_err("copy");
+    assert!(ist_fehler_der_kopie(&fehler), "{}", fehler.zeile());
+    // the second new file ran into the entry that came meanwhile, and nothing was removed a second time
+    assert_eq!(
+        s.spur(),
+        [
+            format!("datei {KOPIE} {AC_SID}"),
+            format!("bestand {KOPIE}"),
+            format!("loeschen {KOPIE}"),
+            format!("datei {KOPIE} {AC_SID}"),
+        ]
+    );
+    assert!(s.liegt().contains(KOPIE));
+}
+
+#[test]
+fn a_copy_that_cannot_be_removed_and_a_name_that_is_no_name_of_a_session_give_69() {
+    // the removal fails (for example a file that a process holds open)
+    let s = Ausgangsattrappe {
+        fehlt: Some("loeschen"),
+        ..Ausgangsattrappe::mit("")
+    };
+    s.legen(&[KOPIE.to_owned()]);
+    let fehler = ca_kopie_anlegen(&s, AC, "s1", AC_SID, CA_ZERTIFIKAT).expect_err("copy");
+    assert!(ist_fehler_der_kopie(&fehler));
+    assert!(s.liegt().contains(KOPIE));
+    // a name with a separator, a stream, the mark of a folder of an exit, a capital or nothing is never replaced
+    for sitzung in ["", "a\\b", "a:b", "a+b", "S1", "a/b"] {
+        let s = Ausgangsattrappe::mit("");
+        let pfad = format!(r"C:\AC\wb-ca-{sitzung}.pem");
+        s.legen(&[pfad]);
+        let fehler = ca_kopie_anlegen(&s, AC, sitzung, AC_SID, CA_ZERTIFIKAT).expect_err(sitzung);
+        assert!(ist_fehler_der_kopie(&fehler), "{sitzung}");
+        assert!(
+            !s.spur().iter().any(|z| z.starts_with("loeschen")),
+            "{sitzung}"
+        );
+    }
+}
+
+/// The copy of a hard end in project X is no business of the start in project Y; the next start of the same number in X
+/// replaces it, so the number is not locked (the decision of the way 2 of the copy of the CA).
+#[test]
+fn the_copy_of_project_x_stays_after_a_start_in_project_y_and_is_replaced_by_the_next_start_of_its_number_in_x()
+ {
+    let einstellungen = einst();
+    let ordner_x = r"C:\AC\x";
+    let ordner_y = r"C:\AC\y";
+    let system = Ausgangsattrappe::mit(r#"{"bereit":true,"port":41002}"#);
+    system.legen(&[ordner_x.to_owned(), ordner_y.to_owned()]);
+    // a cloud session of project X makes its copy and ends hard: its helpers and its mark are gone, nothing is removed
+    let g = ausgang_starten(&system, &ausgang(&einstellungen, "cloud-beispiel")).expect("7b in X");
+    let kopie_x =
+        ca_kopie_anlegen(&system, ordner_x, "s1", AC_SID, &g.ca_zertifikat).expect("copy in X");
+    assert_eq!(kopie_x, format!(r"{ordner_x}\wb-ca-s1.pem"));
+    drop(g);
+    assert!(system.liegt().contains(ORDNER));
+    // a start in project Y (another number) removes the folder of the exit of the ended session, never the copy in X
+    let y_start = Ausgang {
+        sitzung: "s2",
+        ..ausgang(&einstellungen, "cloud-beispiel")
+    };
+    let g = ausgang_starten(&system, &y_start).expect("7b in Y");
+    ca_kopie_anlegen(&system, ordner_y, "s2", AC_SID, &g.ca_zertifikat).expect("copy in Y");
+    assert!(!system.liegt().contains(ORDNER));
+    assert!(system.liegt().contains(&kopie_x));
+    drop(g);
+    // the next start of the number s1 in X replaces its copy
+    let g = ausgang_starten(&system, &ausgang(&einstellungen, "cloud-beispiel"))
+        .expect("7b in X again");
+    let neu = ca_kopie_anlegen(&system, ordner_x, "s1", AC_SID, &g.ca_zertifikat)
+        .expect("copy in X again");
+    assert_eq!(neu, kopie_x);
+    assert!(system.liegt().contains(&kopie_x));
+    assert!(system.spur().contains(&format!("loeschen {kopie_x}")));
 }
 
 /// The throw-away CA of Windows (`winsys::ca`, the DER that CNG signs there) against the check of the exit under Linux

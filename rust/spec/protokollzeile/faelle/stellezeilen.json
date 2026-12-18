@@ -206,7 +206,7 @@
       }
     },
     {
-      "fall": "schreibaufruf ohne_freigabe mit Entscheidendem: Form falsch",
+      "fall": "schreibaufruf ohne_freigabe mit fremdem Entscheidendem bei einem anderen Server: Form falsch",
       "dateien": [
         {
           "name": "stelle-2026-11.jsonl",
@@ -220,6 +220,23 @@
       "erwartet": {
         "exit": 1,
         "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe mit Entscheidendem beim Server brain: gueltig nur fuer die Person selbst zur Zeit der Anfrage",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_11111111111111111111111111111111\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"update\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:53.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"2d7bdd8e4a2aef688264a5d6efb12a23060d321e8751efb4f1824048b3d5c7fb\",\"ok\":true,\"zeilen\":1}\n"
       }
     },
     {
@@ -313,6 +330,176 @@
         {
           "name": "stelle-2026-11.jsonl",
           "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"eingeloest\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"tickets\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"update\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:57.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe beim Server brain mit der Person selbst ohne Sitzung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_11111111111111111111111111111111\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:53.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"bc1ba25d47e520826e265f43e4c6d8db7f3751871e18c07d645f22c9aba5ed59\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe beim Server brain mit der Person selbst und Sitzung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_11111111111111111111111111111111\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:53.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"626d642434158458d001ae71f611084ad71129632d3821ec7c1048727e5e07d5\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe mit Entscheidendem bei einem anderen Server: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_11111111111111111111111111111111\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"tickets\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:53.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe beim Server brain mit einer anderen Person: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:53.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe beim Server brain zu einer anderen Zeit: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_11111111111111111111111111111111\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:57.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe beim Server brain ohne Zeit der Entscheidung: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_11111111111111111111111111111111\",\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf ohne_freigabe beim Server brain ohne Entscheidenden ohne Sitzung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":null,\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"3b70a401b7deb85ec257e2a5c76061e853c7fae72d303e9baa1de906a6939a7a\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf eingeloest beim Server brain ohne Sitzung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"eingeloest\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"brain\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"brain_senken\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:57.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"663e15f2d5c3a320101d6c38315d5ffd2413a806d24f53961e077fbd6e608a44\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf mit sitzung null bei einem anderen Server: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"eingeloest\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"tickets\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"update\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:57.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "schreibaufruf mit sitzung als Nicht-Schluessel: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"entscheidend\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"eingeloest\",\"fassung\":2,\"person\":\"ps_11111111111111111111111111111111\",\"server\":\"tickets\",\"sitzung\":\"S 1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"werkzeug\":\"update\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zeit_anfrage\":\"2026-11-20T12:59:53.000Z\",\"zeit_entscheidung\":\"2026-11-20T12:59:57.000Z\"}\n"
         }
       ],
       "aufruf": [

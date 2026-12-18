@@ -1,0 +1,64 @@
+{
+ "beschreibung": "Kunden des Ist-Stands kommen hinzu, auch bei gleicher Klasse.",
+ "einheiten": [
+  {
+   "kopf": null,
+   "rel": "k/a.md",
+   "sha256": "7fe37e3baa95097d760349cbee231bcd21b2ea41801c0f932cd60f67d53b820f"
+  }
+ ],
+ "form": "rechnen",
+ "ist": {
+  "folder_default": {
+   "class": "INTERNAL"
+  },
+  "folders": {
+   "k": {
+    "class": "CUSTOMER",
+    "customers": [
+     "BROT"
+    ]
+   }
+  }
+ },
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "altkunden": {
+   "BROT": "k-brot"
+  },
+  "fassung": 1,
+  "ordner": {
+   "k": {
+    "klasse": "kundendaten"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U6",
+  "U4"
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

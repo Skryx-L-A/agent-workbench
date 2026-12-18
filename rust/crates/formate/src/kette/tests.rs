@@ -216,6 +216,38 @@ fn the_source_vorgabe_is_taken_and_an_unknown_one_is_refused() {
     let _ = std::fs::remove_dir_all(&ordner);
 }
 
+/// The source `kosten` and the kind `kosten.budget_ueberschritten` of section 6.13 (registered, form not yet checked; decision
+/// of the orchestrator, 16.12.2026): the writer takes the line, the reader of section 5.7 finds it, the whole source checks
+/// green, and a kind outside the register in that source stays `feld_ungueltig:zeile`.
+#[test]
+fn the_source_kosten_and_the_budget_line_of_section_6_13_are_taken() {
+    let ordner = std::env::temp_dir().join(format!("formate-quelle-kosten-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ordner);
+    std::fs::create_dir_all(&ordner).expect("folder");
+    assert_eq!(
+        abschnitt("kosten", 1_795_179_600_000),
+        Ok("kosten-2026-11.jsonl".to_owned())
+    );
+    let zeile = serde_json::json!({"aktionsname": "kosten.budget_ueberschritten", "einheit": 9, "ergebnis": "gewarnt",
+        "grenze": "10", "kostenzeile": {"datei": "gateway-2026-11.jsonl", "zeile": 4, "zeit": "2026-11-14T10:00:04.000Z"},
+        "kunde": null, "monat": "2026-11", "projekt": "p-eins", "summe": "11", "waehrung": "EUR"});
+    assert!(super::anhaengen_zeile(&ordner, "kosten", 1_795_179_600_000, &zeile).is_ok());
+    let gefunden = super::letzte_zeile_der_art(&ordner, "kosten", NULL_HASH, &[]).expect("green");
+    assert_eq!(
+        gefunden.map(|g| g.zeile["aktionsname"].clone()),
+        Some(serde_json::json!("kosten.budget_ueberschritten"))
+    );
+    let pruefung = super::pruefe_quelle(&ordner, "kosten", NULL_HASH, None).expect("source");
+    assert!(pruefung.bruch.is_none());
+    assert_eq!(pruefung.zeilen, 1);
+    let fremd = serde_json::json!({"aktionsname": "kosten.unbekannt", "ergebnis": "gewarnt"});
+    assert_eq!(
+        super::anhaengen_zeile(&ordner, "kosten", 1_795_179_600_001, &fremd),
+        Err(Fehler::FeldUngueltig("zeile"))
+    );
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
 #[test]
 fn error_codes_and_texts() {
     assert_eq!(Fehler::NichtEndlich.code(), "nicht_endlich");

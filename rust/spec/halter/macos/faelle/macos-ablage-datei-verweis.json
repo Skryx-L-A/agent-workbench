@@ -1,0 +1,54 @@
+{
+ "beschreibung": "Geheimnis ist ein Verweis",
+ "eintraege": {
+  "/private/var/db": {
+   "gid": 0,
+   "modus": "0755",
+   "typ": "ordner",
+   "uid": 0
+  },
+  "/private/var/db/werkbank": {
+   "gid": 0,
+   "modus": "0755",
+   "typ": "ordner",
+   "uid": 0
+  },
+  "/private/var/db/werkbank/halter": {
+   "gid": 470,
+   "modus": "0700",
+   "typ": "ordner",
+   "uid": 470
+  },
+  "/private/var/db/werkbank/halter/geheim": {
+   "gid": 470,
+   "modus": "0700",
+   "typ": "ordner",
+   "uid": 470
+  },
+  "/private/var/db/werkbank/halter/geheim/501": {
+   "gid": 470,
+   "modus": "0700",
+   "typ": "ordner",
+   "uid": 470
+  },
+  "/private/var/db/werkbank/halter/geheim/501/anmeldung.copilot": {
+   "gid": 470,
+   "modus": "0600",
+   "typ": "verweis",
+   "uid": 470
+  },
+  "/private/var/db/werkbank/halter/protokoll": {
+   "gid": 470,
+   "modus": "0700",
+   "typ": "ordner",
+   "uid": 470
+  }
+ },
+ "form": "ablage",
+ "halter_gid": 470,
+ "halter_uid": 470,
+ "konten": [
+  501,
+  502
+ ]
+}

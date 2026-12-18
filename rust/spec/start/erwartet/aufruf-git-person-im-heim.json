@@ -1,0 +1,47 @@
+{
+ "exec": "pi",
+ "eltern_ist_programm": true,
+ "stderr": "lauf.git_hinweis: keine neuen Commits des Agenten",
+ "git_umgebung": [
+  [
+   "GIT_CONFIG_COUNT",
+   "3"
+  ],
+  [
+   "GIT_CONFIG_KEY_0",
+   "core.hooksPath"
+  ],
+  [
+   "GIT_CONFIG_VALUE_0",
+   "/srv/beispiel/ausfuhrtor/hooks"
+  ],
+  [
+   "GIT_CONFIG_KEY_1",
+   "gc.auto"
+  ],
+  [
+   "GIT_CONFIG_VALUE_1",
+   "0"
+  ],
+  [
+   "GIT_CONFIG_KEY_2",
+   "maintenance.auto"
+  ],
+  [
+   "GIT_CONFIG_VALUE_2",
+   "false"
+  ],
+  [
+   "GIT_ALLOW_PROTOCOL",
+   "https:ssh"
+  ]
+ ],
+ "anker": true,
+ "bindungen_nach_arbeitsordner": [
+  [
+   "--ro-bind",
+   "/heim/beispiel/person/.git/objects",
+   "/heim/beispiel/person/.git/objects"
+  ]
+ ]
+}

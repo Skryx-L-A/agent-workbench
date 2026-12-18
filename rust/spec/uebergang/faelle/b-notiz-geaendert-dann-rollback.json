@@ -1,0 +1,83 @@
+{
+ "baum": {
+  "00-sources/q1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "90-secrets/x.md": "geheim\n",
+  "projekte/garten/beet.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: note\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n",
+  "projekte/garten/sessions/s1.md": "---\nid: 01ABCDEFGHJKMNPQRSTVWXYZ00\nschema: 4\ntitle: Beet\ntype: session\nclass: knowledge\n---\n\nFür künftige Sessions: Beet.\n"
+ },
+ "beschreibung": "Eine Notiz wurde nach apply geändert: rollback stellt die eigenen Dateien her, meldet vault_gleich false, Exit 7.",
+ "form": "ablauf",
+ "gebaut": true,
+ "klassendatei": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "vertraulich"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "klassendatei_2": {
+  "altklassen": {
+   "CONFIDENTIAL": "vertraulich",
+   "CUSTOMER": "kundendaten",
+   "INTERNAL": "intern",
+   "PUBLIC": "oeffentlich"
+  },
+  "fassung": 1,
+  "ordner": {
+   "projekte/garten": {
+    "klasse": "kundendaten"
+   }
+  },
+  "vorgabe": "intern"
+ },
+ "regel": [
+  "U10"
+ ],
+ "schritte": [
+  {
+   "aufruf": [
+    "apply"
+   ],
+   "exit": 0
+  },
+  {
+   "aufruf": [
+    "rollback"
+   ],
+   "ausgabe": {
+    "vault_abweichend": [
+     "projekte/garten/beet.md"
+    ],
+    "vault_gleich": false
+   },
+   "exit": 7,
+   "vorher": "notiz-aendern"
+  }
+ ],
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

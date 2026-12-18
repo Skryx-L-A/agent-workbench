@@ -5,7 +5,7 @@ use crate::form::Startform;
 
 /// Writes a start file in the compact form that [`crate::lesen_datei`] reads back unchanged, in the version it was read
 /// in: version 1 without `effort`, `name` and `fortsetzung_von`, version 2 with all three (`null` where unset) and with
-/// `berater` only when the start has one, so a start without an adviser is written as before. A start
+/// `berater` and `git` only when the start has them, so a start without them is written as before. A start
 /// without a model (only `copilot`) has `"modell":null`. `projekt` (addendum A85) stands only when it is set, so a start
 /// without a project keeps the bytes it had before the field existed.
 #[must_use]
@@ -22,6 +22,13 @@ pub fn schreiben(start: &Startdatei) -> Vec<u8> {
             oder_null(start.fortsetzung_von()),
         ) + &start.berater().map_or_else(String::new, |b| {
             format!(",\"berater\":{}", text_schreiben(b))
+        }) + &start.git().map_or_else(String::new, |g| {
+            format!(
+                ",\"git\":{{\"repo\":{},\"name\":{},\"grundzweig\":{}}}",
+                text_schreiben(g.repo()),
+                text_schreiben(g.name()),
+                text_schreiben(g.grundzweig()),
+            )
         })
     } else {
         String::new()

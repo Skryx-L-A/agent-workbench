@@ -1,0 +1,30 @@
+[package]
+name = "vergabe"
+version = "0.1.0"
+description = "Assignment point on the company server (contract vergabe): the pure core of coupling, assignment, abort, outcome and revocation, and the check of a message of the server in the runner."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# All dependencies are already in the graph of the workspace (same versions and features as the crate anker):
+# formate (path, workspace crate): RFC 8785 (`kette::kanonisch`) and the own SHA-256 (`kette::sha256_hex`); no second
+#   implementation, no new crate.
+# start (path, workspace crate): stages 1 to 13 of contract 1 for the start structure of an assignment (contract vergabe,
+#   section 4.3); no second check.
+# serde_json (feature `float_roundtrip`, as formate): messages and answers are JSON values.
+# serde (no derive): the visitor that refuses a duplicate key on every level.
+# base64 0.22: keys and signatures are Base64 with padding (contract vergabe, section 4.1).
+# ed25519-compact 2 without default features: Ed25519 (RFC 8032), as in the crate anker.
+[dependencies]
+formate = { path = "../formate" }
+start = { path = "../start" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde = { version = "1", default-features = false, features = ["std"] }
+base64 = "0.22"
+ed25519-compact = { version = "2", default-features = false }
+
+[lints]
+workspace = true

@@ -55,7 +55,7 @@ pub(crate) fn a_tragfaehig(harness: &str) -> bool {
 
 /// The time of the rule in Unix ms; a clock before 1970 gives the smallest time, so every list is from the future ("nicht
 /// geprueft").
-fn jetzt_ms() -> i64 {
+pub(crate) fn jetzt_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -65,7 +65,7 @@ fn jetzt_ms() -> i64 {
 
 /// The list of the harness for the start (`modellwahl::liste_fuer`): for `copilot` the file of the holder below `heim` for the own
 /// uid, for `pi` and `opencode` on a local route the measurement of its target. Not under Unix there is no reader: "nicht geprueft".
-fn liste(
+pub(crate) fn liste(
     harness: &str,
     route: &einstellungen::Route,
     heim: &std::path::Path,

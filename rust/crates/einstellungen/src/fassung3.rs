@@ -70,7 +70,7 @@ fn eintrag_lesen<'a>(
 }
 
 /// `^ps_[0-9a-f]{32}$`
-fn ist_pseudonym(text: &str) -> bool {
+pub(crate) fn ist_pseudonym(text: &str) -> bool {
     text.strip_prefix("ps_").is_some_and(|rest| {
         rest.len() == 32 && rest.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
     })

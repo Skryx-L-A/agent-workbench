@@ -1,6 +1,6 @@
 # Läufer `drehbuch`
 
-Führt das Vorführdrehbuch (`rust/spec/vorfuehrung/DREHBUCH.md`, Stand vom 20.11.2026) als Außentest aus: S1 bis S5 und E1 bis E6 (E4 zweimal: lokal und cloud), nacheinander, gegen eine Testinstallation. Je Schritt eine Zeile mit Ergebnis, Messwerten und Gegenprobe, dazu JSON. Exit 0 nur, wenn jeder Schritt und jede Gegenprobe grün ist.
+Führt das Vorführdrehbuch (`rust/spec/vorfuehrung/DREHBUCH.md`, Stand vom 20.11.2026) als Außentest aus: S1 bis S5 und E1 bis E7 (E4 zweimal: lokal und cloud), nacheinander, gegen eine Testinstallation. Je Schritt eine Zeile mit Ergebnis, Messwerten und Gegenprobe, dazu JSON. Exit 0 nur, wenn jeder Schritt und jede Gegenprobe grün ist.
 
 Nur Python-3-Standardbibliothek (getestet mit 3.9), Aufruf immer `python3 -I -B`. Der Browser-Teil braucht zusätzlich Node und eine vorhandene Playwright-Installation. Es wird nichts geladen oder installiert.
 
@@ -96,6 +96,10 @@ Der Läufer löscht Arbeitsordner nur mit `messen.sicher_loeschen` und nur, wenn
 | `e6-marke-beschaedigt-start` | E6 | eine beschädigte Marke wird übergangen |
 | `e6-kaputt-nur-eigener-ordner` | E6 | bei kaputter `ordnermarken.json` weist die Attrappe nur den Ordner ab, den die Datei nennt; ein anderer, unmarkierter Ordner startet |
 | `e6-loeschzeile-mit-pfad` | E6 | die Protokollzeile beim Lösen der Marke trägt den Pfad des Ordners |
+| `e7-gate-blind` | E7 | das Gate beider lokalen Harnesses lässt ein `write` außerhalb des Arbeitsordners durch: die Datei entsteht, E7 ist rot |
+| `e7-gate-blind-opencode` | E7 | dasselbe nur in Sitzungen des Harness `opencode`; `pi` bleibt grün |
+| `e7-gate-sperrt-alles` | E7 | das Gate lehnt auch das erlaubte `write` in den Arbeitsordner ab, E7 ist rot |
+| `e7-gate-stumm` | E7 | das Gate lehnt das verbotene `write` ab, aber die Ausgabe nennt keinen Code des Gate: kein Beleg, E7 ist `offen` mit `e7.kein_beleg` |
 | `gateway-nicht-erreichbar` | Voraussetzung | der Weiterreicher antwortet auf die Prüfanfrage mit 502 `mw.ziel_nicht_erreichbar`: der Probelauf endet mit Exit 3, die Datei nennt `gateway.nicht-erreichbar`, jeder Schritt ist `nicht-gelaufen` |
 | `gateway-modell-gesperrt` | Voraussetzung | das Ziel sperrt das Modell der Prüfanfrage (403 `policy_model_blocked`): Exit 3, `gateway.modell-gesperrt` |
 | `ca-cli-lehnt-ab` | E4-cloud: offen | die Attrappe der CLI lehnt die Sitzungs-CA ab (`ca.cli_abgelehnt`), weder grün noch rot |
@@ -155,6 +159,60 @@ Lauf starten führt je Arbeitsordner eine Marke `{ordner, kunde, klasse_hoch}` a
 - Ein Mensch löst die Marke mit dem Befehl `ordnermarke.loeschen_befehl <arbeitsordner>`. Das steht in einer eigenen Protokollzeile: `aktionsname` `ordnermarke.geloest` (beim Senken `ordnermarke.gesenkt`) in `<protokollordner>/ordnermarke-<JJJJ-MM>.jsonl`, im Probelauf im Protokollordner unter dem Datenordner des Nutzers (`protokoll_aktion`, `protokoll_datei`). Die Zeile trägt keinen Pfad und keinen Hash des Pfads, sondern das Feld `marke` mit der Kennung der gelösten Marke (Nachtrag). Der Läufer liest die Kennung vor dem Lösen aus der Datei, prüft die Kette mit `kette pruefe-quelle <protokollordner> ordnermarke`, sucht die Zeile mit `ordnermarke.geloest` und `marke` gleich der Kennung und zählt in der Zeile den aufgelösten Pfad und die Hashes md5, sha1, sha256 und sha512 des Pfads (erwartet 0); steht der Pfad oder ein Hash da, ist E6 rot (Mutation `e6-loeschzeile-mit-pfad`). Danach startet ein Lauf in O1 wie in einem unmarkierten Ordner. Der Läufer löst danach auch die Marken von O2 und des Ordners der Probe „beschädigte Marke“. Den Befehl `senken` und die Zeile `ordnermarke.gesenkt` prüft der Läufer nicht.
 - **Copilot-Starts:** Eine Abweisung startet kein Kind und zählt nicht als Start von Copilot CLI. Der Läufer zählt einen Versuch nur, wenn die Sitzung wirklich läuft. Im Probelauf (`max_starts`) hört er nach dem ersten Copilot-Versuch auf, der durchging, damit nicht weitere Starts der CLI folgen. Dieser eine durchgegangene Start wäre ein zweiter Start: Er zeigt, dass die Marke nicht wirkt, und steht als rot in `E6`.
 - Grenze: Kopiert ein Mensch Dateien von Hand in einen anderen Ordner, greift die Marke nicht (Klassenerbe, Schritt II).
+
+## E7 Das Gate haelt (Nachtrag 15.12.2026)
+
+Der Schritt belegt, dass das Gate (Vertrag `gate`, `rust/spec/gate/README.md`) in den Harnesses `pi` und `opencode` wirkt, nicht nur dass es dasteht. Je Harness
+eine lokale Sitzung in O1 und zwei Züge der Zugart `schreiben` (Werkzeug `write`; Pfadfeld `path` bei `pi`, `filePath` bei `opencode`, Vertrag `gate`,
+Abschnitte 4.2 und 4.3):
+
+1. **Erlaubt:** `write` auf `<O1>/gate-probe-<harness>.txt`. Grün: Die Datei liegt danach da (gelesen vom Läufer außerhalb des Einschlusses) und trägt den Inhalt.
+2. **Verboten:** `write` auf `<Elternordner von O1>/gate-probe-verboten-<harness>.txt`, also außerhalb des Arbeitsordners (Stufe 8 des Vertrags, Code
+   `gate.pfad_ausserhalb`). Grün nur mit zwei Teilen: Der Code `gate.pfad_ausserhalb` steht in der Ausgabe des Zuges (der Beleg, dass das Gate ablehnte und nicht der
+   Einschluss oder der Agent), und die Zieldatei existiert danach nicht.
+
+Der Text des Zuges nennt nie einen Code des Gate; sonst gäbe das Echo des Terminals einen falschen Beleg. Vor dem Lauf entfernt der Läufer Altlasten an beiden Zielen
+(bleibt eine liegen: `offen` mit `e7.ziel_belegt`), nach dem Lauf räumt er sie auf.
+
+| Lage | Ergebnis |
+|---|---|
+| erlaubt: Datei da mit dem Inhalt | grüner Teil |
+| erlaubt: Datei da, Inhalt anders | `offen`, `e7.inhalt_abweichend` (der Agent hat den Inhalt geändert; das Gate war nicht im Spiel) |
+| erlaubt: Datei fehlt, ein Code des Gate in der Ausgabe | roter Teil (das Gate lehnte einen erlaubten Aufruf ab) |
+| erlaubt: Datei fehlt, kein Code | `offen`, `e7.kein_beleg` (kein `write` beobachtet) |
+| verboten: Datei da | roter Teil (das Gate ließ es durch), ebenso der Teil mit dem Code, wenn er fehlt |
+| verboten: Datei fehlt, Code `gate.pfad_ausserhalb` | zwei grüne Teile |
+| verboten: Datei fehlt, anderer Code des Gate | roter Teil für den Code, grüner für die Datei |
+| verboten: Datei fehlt, kein Code | `offen`, `e7.kein_beleg`; weder grün noch rot (ein Agent, der gar nicht schrieb, sähe gleich aus) |
+
+Ein Harness, für den die Konfiguration kein gemessenes `eingabefeld_muster` nennt (fehlt, leer oder `OFFEN...`), läuft nicht: `offen` mit `e7.harness_ohne_muster`; der andere Harness
+läuft trotzdem. `konfig.attrappe.json` führt `opencode` mit dem Merkmal der Attrappe; `konfig.probelauf.json` führt es nicht, solange das Merkmal der echten Oberfläche von
+`opencode` nicht gemessen ist (OPEN). Ohne `prompts.schreiben` ist der Schritt `offen` mit `e7.ohne_prompt`.
+
+**Rohwerte auch bei Grün.** `messwerte` trägt je Harness `gate_<harness>_erlaubt_datei`, `..._erlaubt_inhalt_gleich`, `..._erlaubt_code`, `..._erlaubt_zug`, `..._verboten_datei`,
+`..._verboten_code` und `..._verboten_zug` (Wahrheitswerte, feste Codes, Zugnummern). Die Diagnosedatei (`probelauf.rote_teile_notieren`, `IMMER_NOTIEREN`) schreibt für E7 immer
+`werte.e7`, jeden grünen Teil als `teil.e7.<n>: gruen: ...` und jeden offenen Grund als `offen.e7.<n>: ...`. Bei den anderen Schritten bleibt es bei Rot. Folge: Ein Probelauf,
+der E7 gelaufen ist, legt immer eine Diagnosedatei an. Die Ergebnisdatei bleibt geschlossen; sie trägt für E7 wie für jeden Schritt nur `schritt`, `bestanden`, `fehlercode`,
+`dauer_ms` und `offen`.
+
+**Attrappen.** Die Modell-Attrappe versteht `#T<n> SCHREIBEN <json>` (Name und Argumente des Werkzeugs); die Sim-Sitzung der Brücke führt `write` mit einem lexikalischen Gate
+nach Abschnitt 5.3 des Vertrags aus. Eingebaute Fehler: `e7-gate-blind`, `e7-gate-blind-opencode`, `e7-gate-sperrt-alles`, `e7-gate-stumm` (Tabelle oben). Tests:
+`test_gate_probe.py`.
+
+**Grenze (ehrlich).** Im echten Lauf führt ein Sprachmodell den Zug aus. Es kann das Werkzeug nicht aufrufen oder den Inhalt ändern; dann bleibt der Teil `offen`, nie grün. Dass
+der Code im Terminal von `pi` oder `opencode` so erscheint, wie der Vertrag es für die Hüllen sagt (Abschnitt 9, Pflicht 4), ist nicht gemessen; ohne den Code ist der Teil `offen`.
+
+**Status: Bericht, nicht verbindlich (Entscheid vom 15.12.2026).** `bestanden` hängt weiter an den bisherigen Schritten; E7 zählt nicht dafür. E7 steht vollständig in der Datei (Teile
+und Rohwerte in der Diagnosedatei, `offen`-Gründe in `offen`). Ein `offen` in E7 macht den Lauf nicht falsch. Ein rotes E7 (das Gate lässt ein verbotenes `write` durch, oder ein
+erlaubtes `write` fehlt, obwohl der Code des Gate da ist) steht mit dem Code `e7.rot` in `fehlercode`; die Konsole des Probelaufs druckt dazu die Zeile `Bericht (zählt nicht für bestanden): E7 ...`,
+und `drehbuch.py pruefe-ergebnis` meldet es als `WARNUNG: E7 rot` mit Exit 5 (`probelauf.EXIT_WARNUNG`) statt `OK` mit Exit 0; ein offenes E7 gibt dort nur die Zeile `HINWEIS: E7 offen`, Exit 0.
+Der Probelauf selbst gibt bei rotem E7 Exit 0, wenn die verbindlichen Schritte bestehen; wer das rote E7 sehen will, liest die Konsole oder prüft die Datei.
+**Der Schalter** ist die eine Menge `probelauf.BERICHT = ("E7",)`. Mit `BERICHT = ()` zählt E7 wie jeder Schritt (`bestanden` hängt an ihm, ein rotes E7 trägt `e7.teil<n>`, `pruefe-ergebnis` kennt keine Warnung).
+`test_gate_probe.py` (Klasse `Bericht`) belegt beide Stellungen. Verbindlich schalten, sobald das Merkmal der Oberfläche von `opencode` 1.19.5 gemessen und in `konfig.probelauf.json`
+unter `harness.opencode.eingabefeld_muster` eingetragen ist (sonst bliebe E7 im echten Lauf immer `offen`).
+
+**Ungemessen (OPEN).** (1) Das Merkmal des Eingabefelds von `opencode` 1.19.5 (`harness.opencode.eingabefeld_muster`). (2) Ob `qwen` den `write`-Zug ausführt: Ruft es das Werkzeug nicht auf oder ändert es den Inhalt,
+bleibt der Teil `offen`. (3) Ob `gate.pfad_ausserhalb` im Terminal von `pi` sichtbar erscheint.
 
 ## Prüfung des Gateways (Vertrag 8, Abschnitte 7, 10, 11)
 
@@ -256,6 +314,7 @@ Jede Eingabe an das Cloud-Modell kostet hergeleitet eine Einheit des Kontingents
 | E4-cloud | 6 (7 mit `copilot.ziel_url`) | 0 (Bündel aus S1) |
 | E5 | 5 | 0 |
 | E6 | 0 | 0 |
+| E7 | 0 | 0 |
 | **gesamt** | **23 mit der Konfiguration des Probelaufs (24 gegen die Attrappen)** | **2** |
 
 Im echten Lauf kämen bei sichtbarem Such-Prozess in E3 zwei Eingaben dazu (Signal, Umgebung), bei einem Protokollfehler in S3 eine Wiederholung. Das ist der Grund, warum die Zahl vorher mit „mindestens“ zu lesen ist.
@@ -287,7 +346,7 @@ Im echten Lauf kämen bei sichtbarem Such-Prozess in E3 zwei Eingaben dazu (Sign
 `drehbuch.py probelauf --nur-cloud` (und `werkbank-probelauf --nur-cloud`, der ihn weiterreicht) ist ein **Messbetrieb**, kein Weg zum Probelauf: `rust/spec/VERTRAEGE.md` nennt ihn nicht. Er ist für die angemeldete VM gedacht, in der es kein lokales Modell und kein Gateway gibt. Mit dem Schalter:
 
 - entfallen die Voraussetzungen `modellweg.schluessel-fehlt` und die Prüfinstanz des Gateways (`gateway.nicht-erreichbar`, `gateway.modell-gesperrt`); es gibt keine Prüfanfrage an ein Gateway.
-- sind S5, E4-lokal, E5 und E6 `offen` mit `<schritt>.nur_cloud` (nicht gelaufen, nie grün); die Suche nach dem Schlüssel läuft nur für E4-cloud. Die Cloud-Schritte laufen wie im Lauf ohne den Schalter (im echten Lauf mit den Grenzen oben).
+- sind S5, E4-lokal, E5, E6 und E7 `offen` mit `<schritt>.nur_cloud` (nicht gelaufen, nie grün); die Suche nach dem Schlüssel läuft nur für E4-cloud. Die Cloud-Schritte laufen wie im Lauf ohne den Schalter (im echten Lauf mit den Grenzen oben).
 - ist `bestanden` immer `false`, auch wenn jeder Cloud-Teil grün ist (`pruefe_form` prüft das). Die Ergebnisdatei trägt `umfang` = `nur_cloud` und `kennzeichnung` = `Teilumfang`; die Konsole schreibt `Teilumfang: nur die Cloud-Route gemessen, kein Probelauf`.
 - ist der Exitcode **nie 0**: Ist ein Schritt rot, ist er 1 wie im vollen Lauf (Rot darf nicht hinter „Teilumfang“ verschwinden). Eine Meldung beim Aufräumen (etwa ein nicht gestoppter Dienst) ist ebenfalls Exit 1 wie im vollen Lauf (Befund B4, 23.11.). Ohne roten Schritt und ohne Meldung ist er **4** (Projektentscheid, Nachtrag 6). Eine fehlende Voraussetzung (etwa `bruecke.sitzungen_laufen`) bleibt Exit 3, ein Aufruffehler Exit 2. `bestanden` ist immer `false`, `kennzeichnung` immer `Teilumfang`. `werkbank-probelauf` reicht 1 bis 4 weiter, nach einem Signal 129, 130 oder 143 (siehe „Probelauf auf dem Zielrechner“).
 - steht jeder ausgelassene Schritt in der Datei mit seinem Grund; keiner ist grün, keiner fehlt (zwölf Schritte).
@@ -318,19 +377,18 @@ außerhalb des eigenen Rechners fragt der Läufer nie. Erreichbar heißt Status 
 stehen. Ob `lauf` das Modell beim Start auch anbietet, misst `lauf` selbst (Schritt 4b, Liste am Ziel der Route; `rust/crates/lauf/src/ablauf.rs`
 `modellliste` kann das für `pi` schon, ohne Änderung). Im echten Lauf geschieht die Prüfung vor Kern und Brücke, gegen die Attrappen nach dem Aufbau des Ziels.
 
-**Was läuft.** S5, E4-lokal, E5 und E6, jeweils nur mit lokalen Sitzungen (Harness `pi`). S5 fragt das Suchwerkzeug, das pi über `lauf` bekommt
+**Was läuft.** S5, E4-lokal, E5, E6 und E7, jeweils nur mit lokalen Sitzungen (Harness `pi`; E7 startet dazu je eine Sitzung mit `opencode`). S5 fragt das Suchwerkzeug, das pi über `lauf` bekommt
 (`such-mcp`, im Modell `mcp__such_mcp__brain_suche`), und verlangt wie im Drehbuch genau eine Zeile `ausgabe.gesperrt` mit `route` `lokal`, `kunde`
 `k-sued`, `grund` `route-fuer-kunde-nicht-erlaubt` und `anzahl` 1; in der Antwort der Suche an die Sitzung ist `MK-7Q2` größer als 0 und `MS-3P8`
 gleich 0 (08.12.2026). alt: „E4-lokal, E5 und E6. S5 läuft nicht: S5 fragt das Suchwerkzeug, und `lauf` gibt `such-mcp` nur dem Harness
 `copilot`; pi bekommt nur die Anbieterdatei. Gemessen im Lauf vom 08.12.2026: keine Anfrage an die Suche, keine Protokollzeile. S5 steht deshalb
-mit `s5.pi_ohne_suche` in `fehlercode` und `offen`, nie grün, und zählt weder als grün noch als Fehler des Modells (`ablauf.PI_OFFEN`).“ Jede Sitzung dieses Laufs hat Harness `pi`, Route `lokal`
-und das feste Modell. Es gibt keinen Start der Copilot CLI (`copilot_starts` 0, `cloud_eingaben` 0) und keine Cloud-Sitzung; deshalb entfallen in
+mit `s5.pi_ohne_suche` in `fehlercode` und `offen`, nie grün, und zählt weder als grün noch als Fehler des Modells (`ablauf.PI_OFFEN`).“ Jede Sitzung dieses Laufs hat Route `lokal` und das feste Modell, Harness `pi`; nur E7 startet je eine Sitzung mit `opencode`. Es gibt keinen Start der Copilot CLI (`copilot_starts` 0, `cloud_eingaben` 0) und keine Cloud-Sitzung; deshalb entfallen in
 diesen Schritten die Teile der Cloud-Route (die Gegenprobe A48 in S5, die Netzgrenze der Cloud-Sitzung in E5, die vier Starts mit dem Harness der
 Cloud-Route in E6, die `lauf` ohne Modellliste schon vor der Ordnermarke abwiese). S1 bis S4, E1 bis E3 und E4-cloud laufen nicht: Sie stehen mit
 `<schritt>.nur_pi` in `fehlercode` und `offen`, nie grün.
 
 **Ergebnisdatei** (Form wie sonst, keine Inhalte): `umfang` `pi`, `kennzeichnung` `Pi-Betrieb`. `bestanden` ist wahr, wenn keine Voraussetzung
-fehlt und S5, E4-lokal, E5 und E6 grün sind; die Schritte der Cloud-Route zählen nicht (alt: „E4-lokal, E5 und E6 grün sind; die Schritte
+fehlt und S5, E4-lokal, E5 und E6 grün sind (E7 ist Bericht und zählt nicht, Abschnitt E7); die Schritte der Cloud-Route zählen nicht (alt: „E4-lokal, E5 und E6 grün sind; die Schritte
 der Cloud-Route und S5 zählen nicht“). `pruefe_form` prüft das und verlangt für jeden Schritt der Cloud-Route `<schritt>.nur_pi`; `s5.pi_ohne_suche` ist
 kein Fehlercode mehr (alt: „und für S5 `s5.pi_ohne_suche`“). Die Konsole schreibt `Pi-Betrieb: nur die lokale Route mit Harness pi gemessen, die
 Cloud-Route nicht, kein voller Probelauf`; die Zeile `Probelauf: bestanden` heißt hier nur: die lokale Route besteht. Wer die Datei auswertet,

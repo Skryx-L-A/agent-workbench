@@ -203,6 +203,7 @@ fn agent<'a>(harness: &'a str, effort: Option<&'a str>) -> Agent<'a> {
         effort,
         recall: false,
         konfig: Some(KONFIG),
+        sitzung: &[],
     }
 }
 
@@ -241,7 +242,32 @@ fn pi_starts_with_bun_without_install_then_the_options_of_the_gate_then_the_argv
         ]
     );
     assert_eq!(BUN_OPTIONEN, ["--no-install"]);
-    assert_eq!(PI_WINDOWS_OPTIONEN, ["--no-skills", "--no-session"]);
+    assert_eq!(PI_WINDOWS_OPTIONEN, ["--no-skills"]);
+}
+
+/// With a conversation the session options come last and `pi` loses `--no-session`, which would win over them; nothing else of
+/// the argv changes, for `pi` and for `copilot`.
+#[test]
+fn the_session_options_come_last_and_pi_then_writes_its_conversation() {
+    let kennung = "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b";
+    for harness in ["pi", "copilot"] {
+        let ohne = agent_argv(&agent(harness, None)).expect("argv");
+        for optionen in [
+            crate::harness::neu_optionen(kennung),
+            crate::harness::fortsetzen_optionen(harness, kennung).expect("option"),
+        ] {
+            let mut a = agent(harness, None);
+            a.sitzung = &optionen;
+            let mut soll: Vec<String> = ohne
+                .iter()
+                .filter(|x| *x != PI_OHNE_GESPRAECH)
+                .cloned()
+                .collect();
+            soll.extend(optionen.iter().cloned());
+            assert_eq!(agent_argv(&a).expect("argv"), soll, "{harness}");
+        }
+        assert_eq!(ohne.iter().any(|x| x == PI_OHNE_GESPRAECH), harness == "pi");
+    }
 }
 
 /// Bun under `pi` reads nothing the agent can write: an empty `bunfig.toml` and a `tsconfig.json` with `{}` in the read-only
@@ -1086,13 +1112,15 @@ impl StarterSystem for Starter {
         argv: &[String],
         ordner: &Path,
         umgebung: &[(String, String)],
+        marke: Option<&str>,
     ) -> Option<&'static str> {
         let namen: Vec<&str> = umgebung.iter().map(|(n, _)| n.as_str()).collect();
         self.spur.borrow_mut().push(format!(
-            "starten {} in {} | {}",
+            "starten {} in {} | {}{}",
             argv.join(" "),
             ordner.display(),
-            namen.join(",")
+            namen.join(","),
+            marke.map_or_else(String::new, |w| format!(" | kanal {w}"))
         ));
         self.startet.then_some("starter")
     }
@@ -1270,7 +1298,7 @@ fn with_the_mark_of_pi_laeuft_goes_only_after_it_and_the_service_hears_nothing_e
     assert_eq!(
         spur,
         [
-            "starten k.exe --starter in C:\\w | PATH",
+            format!("starten k.exe --starter in C:\\w | PATH | kanal {WERT}").as_str(),
             format!("marke {MARKE_PFAD} {WERT} 10s").as_str(),
             "melden laeuft\n",
             "zu",
@@ -1287,7 +1315,7 @@ fn without_the_mark_of_pi_the_run_ends_at_the_service_then_the_starter_and_the_s
     assert_eq!(
         spur,
         [
-            "starten k.exe --starter in C:\\w | PATH",
+            format!("starten k.exe --starter in C:\\w | PATH | kanal {WERT}").as_str(),
             format!("marke {MARKE_PFAD} {WERT} 10s").as_str(),
             r#"steuer {"op":"lauf_ende","sitzung":"s-1"}"#,
             "beenden starter",
@@ -1325,7 +1353,7 @@ fn without_a_starter_there_is_no_wait_for_a_mark() {
     assert_eq!(
         spur,
         [
-            "starten k.exe --starter in C:\\w | PATH",
+            format!("starten k.exe --starter in C:\\w | PATH | kanal {WERT}").as_str(),
             "melden 69 lauf.harness_fehlt\n",
             "quittung",
             "zu",
@@ -1339,7 +1367,38 @@ fn the_request_lauf_ende_has_the_form_of_the_control_pipe() {
         lauf_ende_zeile("s-1"),
         r#"{"op":"lauf_ende","sitzung":"s-1"}"#
     );
-    assert_eq!(MARKE_VARIABLE, "WB_GATE_MARKE");
+    // the variable names the channel, never the value; the starter (contract `dienst`, section 21a) reads the same name
+    assert_eq!(MARKE_VARIABLE, "WB_GATE_KANAL");
+}
+
+/// The preloader lies next to the shell in the product folder, and `bunfig.toml` loads exactly it, with `/` in the path.
+#[test]
+fn the_bunfig_of_pi_loads_the_preloader_next_to_the_shell() {
+    let vorlader = pi_vorlader(Path::new(KIND)).expect("product folder");
+    assert_eq!(
+        vorlader,
+        r"C:\Program Files\Werkbank\lib\gate\pi\wb-gate-vorlader.cjs"
+    );
+    let huelle = pi_huelle(Path::new(KIND)).expect("product folder");
+    assert_eq!(eltern(&vorlader), eltern(&huelle));
+    assert_eq!(
+        pi_bunfig(&vorlader).as_deref(),
+        Some("preload = [\"C:/Program Files/Werkbank/lib/gate/pi/wb-gate-vorlader.cjs\"]\n")
+    );
+    assert_eq!(PI_BUNFIG, crate::harness::PI_KONFIGSCHUTZ.dateien[0].0);
+    for falsch in [
+        "",
+        "C:",
+        "C:x.cjs",
+        r"\\server\x.cjs",
+        r"1:\x.cjs",
+        "C:\\a\"b.cjs",
+        "C:\\a/b.cjs",
+        "C:\\a\nb.cjs",
+    ] {
+        assert_eq!(pi_bunfig(falsch), None, "{falsch:?}");
+    }
+    assert_eq!(pi_vorlader(Path::new("wb-dienst.exe")), None);
 }
 
 #[test]
@@ -1462,14 +1521,15 @@ fn the_exit_gives_the_proxy_with_the_ticket_and_the_copy_of_the_ca() {
 const COPILOT: &str = r"C:\Program Files\Werkbank\lib\copilot\copilot.exe";
 
 /// copilot under Windows: the Unix form without the MCP file and without a tool option; the option against the built-in MCP
-/// servers stays, and the effort goes where the Unix form puts it.
+/// servers stays, and the effort goes where the Unix form puts it. Since 16.12.2026 `--excluded-tools` with the built-in tools
+/// stands at the end (alt: the argv ended after `--disable-builtin-mcps`).
 #[test]
 fn copilot_starts_without_an_mcp_file_and_without_tools() {
     let mut a = agent("copilot", None);
     a.programm = Path::new(COPILOT);
     assert_eq!(
         agent_argv(&a).expect("value of the test"),
-        [COPILOT, "--model", "qwen3:8b", "--disable-builtin-mcps"]
+        mit_ausschluss(&[COPILOT, "--model", "qwen3:8b", "--disable-builtin-mcps"])
     );
     for effort in [None, Some("high")] {
         let mut a = agent("copilot", effort);
@@ -1490,6 +1550,8 @@ fn copilot_starts_without_an_mcp_file_and_without_tools() {
             .expect("MCP option");
         let mut soll = unix.clone();
         soll.drain(i..i + 2);
+        soll.push(AUSSCHLUSS_OPTION.to_owned());
+        soll.extend(COPILOT_EINGEBAUTE_WERKZEUGE.map(str::to_owned));
         assert_eq!(v, soll, "{effort:?}");
         assert!(
             !v.iter()
@@ -1503,15 +1565,23 @@ fn copilot_starts_without_an_mcp_file_and_without_tools() {
     a.modell = "auto";
     assert_eq!(
         agent_argv(&a).expect("value of the test"),
-        [
+        mit_ausschluss(&[
             COPILOT,
             "--model",
             "auto",
             "--auto-tier",
             "efficiency",
             "--disable-builtin-mcps"
-        ]
+        ])
     );
+}
+
+/// `argv` with `--excluded-tools` and the built-in tools of copilot at its end (decision of the orchestrator, 16.12.2026).
+fn mit_ausschluss(argv: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = argv.iter().map(|x| (*x).to_owned()).collect();
+    v.push(AUSSCHLUSS_OPTION.to_owned());
+    v.extend(COPILOT_EINGEBAUTE_WERKZEUGE.map(str::to_owned));
+    v
 }
 
 /// copilot under Windows takes the proxy of the exit with the ticket and the copy of the CA, and no variable of a key: not the
@@ -1551,11 +1621,20 @@ fn copilot_gets_the_exit_and_no_key() {
             "HOMEPATH",
             // in the environment of every harness under Windows (contract start, "pi unter Windows", point 9)
             "NoDefaultCurrentDirectoryInExePath",
+            "COPILOT_GITHUB_TOKEN",
+            // since 17.12.2026 (finding 2 (a) of the review of 16.12.2026; alt: not in the list)
+            "COPILOT_AUTO_UPDATE",
             "HTTPS_PROXY",
             "NODE_EXTRA_CA_CERTS",
         ]
     );
     assert_eq!(wert(&v, "NoDefaultCurrentDirectoryInExePath"), Some("1"));
+    // the same placeholder as under Unix, no second value; it is no key, and no automatic update
+    assert_eq!(
+        wert(&v, "COPILOT_GITHUB_TOKEN"),
+        Some(einschluss::COPILOT_PLATZHALTER)
+    );
+    assert_eq!(wert(&v, "COPILOT_AUTO_UPDATE"), Some("false"));
     for (n, w) in &v {
         assert_eq!(w.contains("wbs_"), n == "HTTPS_PROXY", "{n}");
     }

@@ -1,8 +1,9 @@
-//! The call of the program (contract section 6.1): five forms. Every option at most once, each with exactly one value, in any
-//! order. Anything else is `et.aufruf`; the program then reads neither stdin nor a file.
+//! The call of the program (contract section 6.1): seven forms. Every option at most once, each with exactly one value, in any
+//! order; only the switches `--hookpfad-setzen` and `--ohne-anker` of `einrichtung-umstellen` have no value. Anything else is
+//! `et.aufruf`; the program then reads neither stdin nor a file.
 
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::eingabe::Seite;
 use crate::form::zweig_gueltig;
@@ -35,7 +36,8 @@ pub enum Aufruf {
     HookPreCommit,
     /// `push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` (contract 13.6).
     Push(PushAufruf),
-    /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`.
+    /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`; under Windows also `--container <sid>`
+    /// (contract 13.4).
     EinrichtungPruefen {
         /// The hook folder.
         hookordner: PathBuf,
@@ -43,8 +45,30 @@ pub enum Aufruf {
         repo: PathBuf,
         /// The account of the agent.
         konto: OsString,
+        /// The app container SID of the project, from the starter. Only Windows reads the option; elsewhere it is always
+        /// `None`, and `--container` is an unknown option there.
+        container: Option<OsString>,
     },
+    /// `einrichtung-umstellen --hookordner <pfad> --repo <pfad> [--hookpfad-setzen [--ohne-anker]]` (contract 13.7).
+    EinrichtungUmstellen(UmstellenAufruf),
 }
+
+/// The call of the command `einrichtung-umstellen` of a human (contract 13.7), after the rules of its call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UmstellenAufruf {
+    /// The hook folder, an absolute path.
+    pub hookordner: PathBuf,
+    /// The checkout of the human, an absolute path.
+    pub repo: PathBuf,
+    /// The consent to write the `config` of the repository of the human.
+    pub hookpfad_setzen: bool,
+    /// The consent to `refs/agenten/<name>/` without the anchor; only together with `hookpfad_setzen`.
+    pub ohne_anker: bool,
+}
+
+/// The switches of `einrichtung-umstellen`, the options without a value: the consent, and its form without the anchor.
+const SCHALTER: &str = "--hookpfad-setzen";
+const OHNE_ANKER: &str = "--ohne-anker";
 
 /// The call of the command `push` of a human (contract 13.6), after the rules of its call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +115,13 @@ fn url_gueltig(s: &str) -> bool {
 
 /// The values of options in `args`, in the order of `namen`: each name exactly as written, at most once, one value each.
 /// `None` for an unknown option, a double one, a missing value or a word that is no option.
+/// The options of `einrichtung-pruefen`: under Windows also `--container`, the app container SID of the project (contract 13.4,
+/// decision of the owner of the contract, 14.12.2026). Elsewhere the option does not exist.
+#[cfg(not(windows))]
+const EINRICHTUNG: &[&str] = &["--hookordner", "--repo", "--konto"];
+#[cfg(windows)]
+const EINRICHTUNG: &[&str] = &["--hookordner", "--repo", "--konto", "--container"];
+
 fn optionen(args: &[OsString], namen: &[&str]) -> Option<Vec<Option<OsString>>> {
     let mut werte: Vec<Option<OsString>> = vec![None; namen.len()];
     let mut it = args.iter();
@@ -104,6 +135,27 @@ fn optionen(args: &[OsString], namen: &[&str]) -> Option<Vec<Option<OsString>>> 
         }
     }
     Some(werte)
+}
+
+/// The arguments of the call when git starts the program itself as a hook (Windows, contract 13.3): the hook folder holds the
+/// program as `pre-push.exe` and `pre-commit.exe`, git starts it under that name without a subcommand, and `hook <name>` goes
+/// in front of the arguments of git. Any other name of the program, also in another case, changes nothing; a hook started that
+/// way ends with `et.aufruf` (fail closed).
+#[must_use]
+pub fn mit_hookname(programm: Option<&OsStr>, args: Vec<OsString>) -> Vec<OsString> {
+    let name = programm
+        .and_then(|p| Path::new(p).file_name())
+        .and_then(OsStr::to_str);
+    let hook = match name {
+        Some("pre-push.exe") => "pre-push",
+        Some("pre-commit.exe") => "pre-commit",
+        _ => return args,
+    };
+    ["hook", hook]
+        .into_iter()
+        .map(OsString::from)
+        .chain(args)
+        .collect()
 }
 
 /// Reads the arguments after the name of the program.
@@ -164,12 +216,36 @@ pub fn lesen(args: &[OsString]) -> Option<Aufruf> {
             }))
         }
         "einrichtung-pruefen" => {
-            let mut w = optionen(rest, &["--hookordner", "--repo", "--konto"])?.into_iter();
+            let mut w = optionen(rest, EINRICHTUNG)?.into_iter();
             Some(Aufruf::EinrichtungPruefen {
                 hookordner: PathBuf::from(w.next()??),
                 repo: PathBuf::from(w.next()??),
                 konto: w.next()??,
+                container: w.next().flatten(),
             })
+        }
+        "einrichtung-umstellen" => {
+            let zahl = |s: &str| rest.iter().filter(|a| a.as_os_str() == s).count();
+            let (schalter, ohne_anker) = (zahl(SCHALTER), zahl(OHNE_ANKER));
+            if schalter > 1 || ohne_anker > schalter {
+                return None;
+            }
+            let ohne: Vec<OsString> = rest
+                .iter()
+                .filter(|a| a.as_os_str() != SCHALTER && a.as_os_str() != OHNE_ANKER)
+                .cloned()
+                .collect();
+            let mut w = optionen(&ohne, &["--hookordner", "--repo"])?.into_iter();
+            let hookordner = PathBuf::from(w.next()??);
+            let repo = PathBuf::from(w.next()??);
+            (hookordner.is_absolute() && repo.is_absolute()).then_some(
+                Aufruf::EinrichtungUmstellen(UmstellenAufruf {
+                    hookordner,
+                    repo,
+                    hookpfad_setzen: schalter == 1,
+                    ohne_anker: ohne_anker == 1,
+                }),
+            )
         }
         _ => None,
     }
@@ -332,6 +408,36 @@ mod tests {
         }
     }
 
+    /// The name git starts the hook with under Windows gives the subcommand; every other name leaves the arguments as they are.
+    #[test]
+    fn hookname_aus_dem_programm() {
+        let mit = |programm: &str, args: &[&str]| mit_hookname(Some(OsStr::new(programm)), a(args));
+        assert_eq!(
+            mit("C:/ordner/hooks/pre-push.exe", &["origin", "u"]),
+            a(&["hook", "pre-push", "origin", "u"])
+        );
+        assert_eq!(mit("pre-commit.exe", &[]), a(&["hook", "pre-commit"]));
+        assert_eq!(
+            lesen(&mit("/h/pre-commit.exe", &[])),
+            Some(Aufruf::HookPreCommit)
+        );
+        // An argument that git never gives does not pass as another hook.
+        assert_eq!(lesen(&mit("/h/pre-commit.exe", &["x"])), None);
+        for name in [
+            "/h/wb-export-tor",
+            "/h/wb-export-tor.exe",
+            "/h/pre-push",
+            "/h/pre-commit",
+            "/h/Pre-Push.exe",
+            "/h/pre-push.exe.alt",
+            "/pre-push.exe/wb-export-tor",
+            "",
+        ] {
+            assert_eq!(mit(name, &["origin", "u"]), a(&["origin", "u"]), "{name}");
+        }
+        assert_eq!(mit_hookname(None, a(&["--version"])), a(&["--version"]));
+    }
+
     #[test]
     fn hook_und_einrichtung() {
         assert_eq!(
@@ -377,7 +483,8 @@ mod tests {
             Some(Aufruf::EinrichtungPruefen {
                 hookordner: PathBuf::from("h"),
                 repo: PathBuf::from("r"),
-                konto: OsString::from("k")
+                konto: OsString::from("k"),
+                container: None,
             })
         );
         for args in [
@@ -409,6 +516,39 @@ mod tests {
             ],
         ] {
             assert_eq!(lesen(&a(&args)), None, "{args:?}");
+        }
+    }
+
+    /// `--container` exists only under Windows (contract 13.4): elsewhere it is an unknown option, there it is read once.
+    #[test]
+    fn container_nur_unter_windows() {
+        let mit = a(&[
+            "einrichtung-pruefen",
+            "--hookordner",
+            "h",
+            "--repo",
+            "r",
+            "--konto",
+            "k",
+            "--container",
+            "c",
+        ]);
+        #[cfg(not(windows))]
+        assert_eq!(lesen(&mit), None);
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                lesen(&mit),
+                Some(Aufruf::EinrichtungPruefen {
+                    hookordner: PathBuf::from("h"),
+                    repo: PathBuf::from("r"),
+                    konto: OsString::from("k"),
+                    container: Some(OsString::from("c")),
+                })
+            );
+            let mut doppelt = mit.clone();
+            doppelt.extend(a(&["--container", "c"]));
+            assert_eq!(lesen(&doppelt), None);
         }
     }
 
@@ -586,6 +726,99 @@ mod tests {
             a(&["push"]),
         ] {
             assert_eq!(lesen(&args), None, "{args:?}");
+        }
+    }
+
+    fn umstellen(hookpfad_setzen: bool, ohne_anker: bool) -> Aufruf {
+        Aufruf::EinrichtungUmstellen(UmstellenAufruf {
+            hookordner: PathBuf::from("/h"),
+            repo: PathBuf::from("/r"),
+            hookpfad_setzen,
+            ohne_anker,
+        })
+    }
+
+    #[test]
+    fn umstellen_gueltig() {
+        let u = "einrichtung-umstellen";
+        assert_eq!(
+            lesen(&a(&[u, "--hookordner", "/h", "--repo", "/r"])),
+            Some(umstellen(false, false))
+        );
+        for args in [
+            vec![u, "--hookordner", "/h", "--repo", "/r", SCHALTER],
+            vec![u, SCHALTER, "--repo", "/r", "--hookordner", "/h"],
+            vec![u, "--repo", "/r", SCHALTER, "--hookordner", "/h"],
+        ] {
+            assert_eq!(lesen(&a(&args)), Some(umstellen(true, false)), "{args:?}");
+        }
+        for args in [
+            vec![
+                u,
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+                SCHALTER,
+                OHNE_ANKER,
+            ],
+            vec![
+                u,
+                OHNE_ANKER,
+                "--repo",
+                "/r",
+                SCHALTER,
+                "--hookordner",
+                "/h",
+            ],
+        ] {
+            assert_eq!(lesen(&a(&args)), Some(umstellen(true, true)), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn umstellen_ungueltig() {
+        let u = "einrichtung-umstellen";
+        for args in [
+            vec![u],
+            vec![u, "--repo", "/r"],
+            vec![u, "--hookordner", "/h"],
+            vec![u, "--hookordner", "h", "--repo", "/r"],
+            vec![u, "--hookordner", "/h", "--repo", "r"],
+            vec![u, "--hookordner", "/h", "--repo", "/r", SCHALTER, SCHALTER],
+            vec![u, "--hookordner", "/h", "--repo", "/r", SCHALTER, "ja"],
+            vec![u, "--hookordner", "/h", "--repo", "/r", "--repo", "/r"],
+            vec![u, "--hookordner", "/h", "--repo", "/r", "--konto", "1"],
+            vec![u, "--hookordner", "/h", "--repo", SCHALTER],
+            vec![u, "--hookordner", "/h", "--repo", "/r", OHNE_ANKER],
+            vec![u, "--hookordner", "/h", SCHALTER, "--repo", OHNE_ANKER],
+            vec![
+                u,
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+                SCHALTER,
+                OHNE_ANKER,
+                OHNE_ANKER,
+            ],
+            vec![
+                u,
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+                "--hookpfad-setzen=ja",
+            ],
+            vec![
+                "Einrichtung-umstellen",
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+            ],
+        ] {
+            assert_eq!(lesen(&a(&args)), None, "{args:?}");
         }
     }
 

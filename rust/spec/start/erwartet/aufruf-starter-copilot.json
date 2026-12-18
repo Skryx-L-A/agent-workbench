@@ -49,6 +49,7 @@
   "paket": {
    "quelle": "<cache>/pkg/<plattform>/<fassung>",
    "nur_lesend_an": "<heim>/.cache/copilot/pkg/<plattform>/<fassung>"
-  }
+  },
+  "zelle_verboten": "<paketwurzel jedes harness der konfiguration>"
  }
 }

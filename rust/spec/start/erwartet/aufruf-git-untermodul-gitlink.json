@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_untermodul: Repo mit Untermodulen\nlauf.git_untermodul grund=gitlink\nlauf.git_hinweis: Repos mit Untermodulen sind nicht moeglich",
+ "suche_gestartet": false,
+ "arbeit": [],
+ "anker": false
+}

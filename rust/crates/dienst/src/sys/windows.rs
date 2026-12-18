@@ -1234,10 +1234,60 @@ fn verweigert(text: &str) -> StartFehler {
     StartFehler::neu(3, text)
 }
 
+/// `socket.ordner` of the start file this process read (`startdatei_lesen`): the one folder the service makes itself when it is
+/// missing. Any other folder of DI2 (such as the folder of `lauf.bestand`) is only checked.
+static SOCKET_ORDNER: OnceLock<PathBuf> = OnceLock::new();
+
+/// Notes `socket.ordner` of the start file of this process; the first start file counts.
+fn socket_ordner_merken(ordner: &Path) {
+    let _ = SOCKET_ORDNER.set(ordner.to_path_buf());
+}
+
+/// The fixed code of a socket folder that could not be made (exit code 3).
+fn socket_ordner_code(f: winsys::Fehler) -> &'static str {
+    match f {
+        winsys::Fehler::Fehlt => "socket_ordner.eltern_fehlt",
+        winsys::Fehler::Form => "socket_ordner.form",
+        winsys::Fehler::Umgelenkt => "socket_ordner.umgelenkt",
+        winsys::Fehler::Zurueckgelesen => "socket_ordner.zurueckgelesen",
+        _ => "socket_ordner.nicht_anlegbar",
+    }
+}
+
+/// DI2 point 1 under Windows (decision of the orchestrator, 16.12.2026; a departure from Unix, where a missing folder ends the start):
+/// when `ordner` is the socket folder of the start file and nothing is at its path, the service makes it as the person with
+/// `winsys::eigen_anlegen` (`CreateDirectoryW` with the descriptor given to the creation, owner the person, a protected list, read
+/// back at the handle). An entry at the path, whatever it is, is never touched: the check of [`ordner_oeffnen`] judges it, and a
+/// foreign or wrong entry ends the start with exit code 3. A folder that cannot be made ends the start with exit code 3 and a fixed
+/// code. Nothing is ever repaired.
+fn socket_ordner_anlegen(ordner: &Path) -> Result<(), StartFehler> {
+    socket_ordner_anlegen_fuer(ordner, SOCKET_ORDNER.get().map(PathBuf::as_path))
+}
+
+/// [`socket_ordner_anlegen`] with the noted socket folder `gemerkt` (the seam of the tests).
+fn socket_ordner_anlegen_fuer(ordner: &Path, gemerkt: Option<&Path>) -> Result<(), StartFehler> {
+    if gemerkt != Some(ordner) {
+        return Ok(());
+    }
+    match std::fs::symlink_metadata(ordner) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        _ => return Ok(()),
+    }
+    match winsys::eigen_anlegen(ordner, winsys::Art::Ordner) {
+        // an entry that appeared meanwhile is judged by the check like any other
+        Ok(_) | Err(winsys::Fehler::Besteht) => Ok(()),
+        Err(f) => Err(verweigert(&format!(
+            "Ordner des Sockets nicht anlegbar: {}",
+            socket_ordner_code(f)
+        ))),
+    }
+}
+
 /// DI2 points 1 to 3 under Windows: the folder exists, is a folder and no reparse point (no link, no junction), belongs to the
 /// own user and its protected list allows nobody but the own user and `SYSTEM`. The check runs on the open handle, so the
 /// folder that is checked is the folder that is held.
 pub(crate) fn ordner_oeffnen(ordner: &Path, _euid: u32) -> Result<Ordner, StartFehler> {
+    socket_ordner_anlegen(ordner)?;
     let griff = OpenOptions::new()
         .access_mode(READ_CONTROL | FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -1850,6 +1900,55 @@ fn konto_name(sid: &str) -> Option<String> {
         format!("{domaene}\\{name}")
     })
 }
+
+/// `SidTypeUser` of `SID_NAME_USE`: the only kind of account that names a person.
+const SID_TYPE_USER: i32 = 1;
+
+/// DI-L11 point 4 under Windows, the admins of the Firmenvorgabe (decision of the orchestrator, 16.12.2026): the identifier of the
+/// person of the account `konto`, `sid-<SID in lower case>`. The name goes to `LookupAccountNameW` on this machine; only an account
+/// of the kind `SidTypeUser` counts, its SID has the form of `peerkanal::Sid` (an Entra ID account `S-1-12-1-…` too). A name the
+/// system does not know, a group, an alias, a well-known SID or a service gives `None`: no pseudonym and no admin (fail closed).
+/// Only two forms reach the system: a name of the form of the Firmenvorgabe (`regelebenen::vorgabe::ist_konto`) and the name of the
+/// own account exactly as [`eigenes_konto`] gives it (`DOMAIN\name`); any other text gives `None` without a question.
+pub(crate) fn konto_kennung(konto: &str) -> Option<String> {
+    if !regelebenen::vorgabe::ist_konto(konto) && eigenes_konto().as_deref() != Some(konto) {
+        return None;
+    }
+    let (sid, art) = konto_nachschlagen(konto).ok()?;
+    let text = sid_text(sid.as_ptr().cast()).ok()?;
+    kennung_aus_nachschlag(&text, art)
+}
+
+/// The identifier of the SID `sid` (text form of `ConvertSidToStringSidW`) of the kind `art`: only a `SidTypeUser` in the form of
+/// `peerkanal::Sid`, else `None`.
+fn kennung_aus_nachschlag(sid: &str, art: i32) -> Option<String> {
+    if art != SID_TYPE_USER {
+        return None;
+    }
+    let sid = peerkanal::Sid::neu(sid).ok()?;
+    Some(crate::stelle::sid_kennung(sid.als_str()))
+}
+
+/// The account of the running process under Windows (point 5 of the Nachtrag 03.12.2026; decision of the orchestrator, 16.12.2026):
+/// `DOMAIN\name` of the SID of `TokenUser` of the own token (`peerkanal::eigene_sid`), from `LookupAccountSidW`. Never a file, a
+/// key of the start file or an environment variable. A token without a SID of the form of `peerkanal::Sid` or a SID without a
+/// name gives `None`.
+pub(crate) fn eigenes_konto() -> Option<String> {
+    let sid = peerkanal::eigene_sid().ok()?;
+    konto_name(sid.als_str())
+}
+
+/// DI-L11 point 4 under Windows: the admins of the Firmenvorgabe and the own account (`windows/konto_tests.rs`).
+#[cfg(test)]
+mod konto_tests;
+
+/// DI-L11 points 2 to 4 under Windows: `lokal_konto`, `lokal_erlaubnis` and the list of a real pipe (`windows/lokal_tests.rs`).
+#[cfg(test)]
+mod lokal_tests;
+
+/// DI2 point 1 under Windows: the socket folder made by the service (`windows/socket_ordner_tests.rs`).
+#[cfg(test)]
+mod socket_ordner_tests;
 
 // ---- The starter (section 21a point 5, Nachtrag 29.11.2026) -----------------------------------------------------------
 //
@@ -3232,6 +3331,11 @@ fn plattform_sid(schalter: &Schalter) -> io::Result<Vec<u8>> {
 
 /// The SID of the account `konto` (`LookupAccountNameW` on this machine).
 fn konto_sid(konto: &str) -> io::Result<Vec<u8>> {
+    konto_nachschlagen(konto).map(|(sid, _)| sid)
+}
+
+/// The SID of the account `konto` and its kind (`SID_NAME_USE`), from `LookupAccountNameW` on this machine.
+fn konto_nachschlagen(konto: &str) -> io::Result<(Vec<u8>, i32)> {
     let name = breit(konto);
     let mut sid = vec![0_u64; 16];
     let mut laenge = u32::try_from(sid.len() * 8).unwrap_or(0);
@@ -3255,6 +3359,7 @@ fn konto_sid(konto: &str) -> io::Result<Vec<u8>> {
         return Err(io::Error::last_os_error());
     }
     sid_kopie(sid.as_ptr().cast())
+        .map(|sid| (sid, art))
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid SID"))
 }
 
@@ -4050,6 +4155,257 @@ fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
     Some(DLL_SUCHE_CODE)
 }
 
+// ---- The fixed call `wb-dienst.exe --startdatei-der-person` (promise to the package, decision of the orchestrator, 16.12.2026) ----
+
+/// `FA` in SDDL: `FILE_ALL_ACCESS`.
+const PERSON_FA: u32 = 0x001F_01FF;
+/// `FR` in SDDL: `FILE_GENERIC_READ`.
+const PERSON_FR: u32 = 0x0012_0089;
+
+/// The start file of the person: `<ProgramData>\agent-workbench\lauf\<SID>\kern.json`, `<SID>` in the form of
+/// `ConvertSidToStringSidW` (capital `S`).
+fn person_pfad(programmdaten: &Path, sid: &str) -> PathBuf {
+    programmdaten
+        .join("agent-workbench")
+        .join("lauf")
+        .join(sid)
+        .join("kern.json")
+}
+
+/// Whether owner and list are exactly `O:BA` and `D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<person>)`: owner the administrators, a
+/// protected list with these three allowing entries in this order, without a flag and without any other entry.
+fn person_liste_genau(d: &winsys::Deskriptor, person: &winsys::Sid) -> bool {
+    let eintrag = |maske: u32, sid: winsys::Sid| winsys::Ace {
+        erlaubt: true,
+        verboten: false,
+        flags: 0,
+        maske,
+        sid,
+    };
+    d.besitzer == winsys::Sid::administratoren()
+        && d.geschuetzt
+        && d.eintraege
+            == [
+                eintrag(PERSON_FA, winsys::Sid::administratoren()),
+                eintrag(PERSON_FA, winsys::Sid::system()),
+                eintrag(PERSON_FR, person.clone()),
+            ]
+}
+
+/// The fixed code of a start file of the person that is refused (exit code 2).
+fn person_code(f: winsys::Fehler) -> &'static str {
+    match f {
+        winsys::Fehler::Fehlt => "person.fehlt",
+        winsys::Fehler::Umgelenkt => "person.umgelenkt",
+        winsys::Fehler::Art => "person.art",
+        winsys::Fehler::Volume => "person.volume",
+        winsys::Fehler::Fremd => "person.besitzer",
+        winsys::Fehler::Offen => "person.liste",
+        winsys::Fehler::Form => "person.form",
+        _ => "person.nicht_lesbar",
+    }
+}
+
+fn person_fehler(code: &str) -> StartFehler {
+    StartFehler::neu(2, &format!("Startdatei der Person ungueltig: {code}"))
+}
+
+/// The path of the start file of the person, checked like `winsys::verwaltet_oeffnen` and then exactly: `<ProgramData>` from
+/// `winsys::programmdaten` (never from the environment or an argument), the SID from `TokenUser` of the own token. No reparse point
+/// on the way, owner the administrators, the protected list exactly as [`person_liste_genau`] says, read at the handle.
+///
+/// # Errors
+/// Exit code 2 with a fixed code for every departure.
+fn startdatei_der_person() -> Result<PathBuf, StartFehler> {
+    let sid = winsys::eigene_sid().map_err(|_| person_fehler("person.sid"))?;
+    let daten = winsys::programmdaten().map_err(|_| person_fehler("person.programmdaten"))?;
+    let pfad = person_pfad(&daten, &sid.text());
+    let griff = winsys::verwaltet_oeffnen(&pfad, winsys::Art::Datei, &sid)
+        .map_err(|f| person_fehler(person_code(f)))?;
+    let d = winsys::deskriptor(&griff).map_err(|f| person_fehler(person_code(f)))?;
+    if !person_liste_genau(&d, &sid) {
+        return Err(person_fehler("person.liste"));
+    }
+    Ok(pfad)
+}
+
+/// `wb-dienst.exe --startdatei-der-person` alone: the DLL search first as in `programm`, then the start file of the person, then
+/// the start of `programm` with exactly that path. An error ends with its exit code and one line.
+pub(crate) fn person_aufruf() -> i32 {
+    if let Some(code) = dll_suche_haerten() {
+        return code;
+    }
+    match startdatei_der_person() {
+        Ok(pfad) => crate::programm(&[pfad.into_os_string()]),
+        Err(f) => {
+            let _ = writeln!(io::stderr(), "{f}");
+            f.code
+        }
+    }
+}
+
+/// The fixed call (`windows/person_tests.rs`).
+#[cfg(test)]
+mod person_tests;
+
+// ---- A missing settings file under Windows (contract `dienst`, Nachtrag 03.12.2026 point 2c; decision of the orchestrator,
+// 16.12.2026) ----
+
+/// The bound of `vorgabe.json`, the same as for the settings file (DI12 point 3).
+const VORGABE_MAX: usize = 65_536;
+
+/// The line of the log when the service made the settings file, without path and content.
+const EINSTELLUNGEN_ANGELEGT: &[u8] = b"wb-dienst: einstellungen_angelegt\n";
+
+/// Writes [`EINSTELLUNGEN_ANGELEGT`] to stderr, the log of the service.
+fn einstellungen_angelegt_melden() {
+    let _ = io::stderr().write_all(EINSTELLUNGEN_ANGELEGT);
+}
+
+/// The line of point 6 under Windows (decision of the orchestrator, 16.12.2026): the route `lokal` of the settings file was brought
+/// to the default; without values and without path. Written outside the module `arbeitskopie` for the same reason as
+/// [`EINSTELLUNGEN_ANGELEGT`].
+const ROUTE_NACHGEZOGEN: &[u8] = b"wb-dienst: einstellungen_route_nachgezogen\n";
+
+/// Writes [`ROUTE_NACHGEZOGEN`] to stderr, the log of the service.
+fn route_nachgezogen_melden() {
+    let _ = io::stderr().write_all(ROUTE_NACHGEZOGEN);
+}
+
+/// The bytes of `vorgabe.json` of the person: `<ProgramData>\agent-workbench\lauf\<SID>\vorgabe.json` beside `kern.json`
+/// ([`person_pfad`]), read by [`verwaltet_lesen`].
+///
+/// # Errors
+/// `crate::arbeitskopie::VORGABE_UNLESBAR`.
+fn vorgabe_der_person() -> Result<Vec<u8>, &'static str> {
+    let sid = winsys::eigene_sid().map_err(|_| crate::arbeitskopie::VORGABE_UNLESBAR)?;
+    let daten = winsys::programmdaten().map_err(|_| crate::arbeitskopie::VORGABE_UNLESBAR)?;
+    verwaltet_lesen(
+        &person_pfad(&daten, &sid.text()).with_file_name("vorgabe.json"),
+        &sid,
+    )
+}
+
+/// The bytes of the file `pfad` that the administrators keep and the person `person` only reads, opened and checked with
+/// `winsys::verwaltet_oeffnen` (no reparse point on the way, owner the administrators or `SYSTEM`, a protected list in which the
+/// person only reads, judged at the handle) and read from that handle, at most [`VORGABE_MAX`] bytes.
+///
+/// # Errors
+/// `crate::arbeitskopie::VORGABE_UNLESBAR` for every refusal, an error of reading and a longer file.
+fn verwaltet_lesen(pfad: &Path, person: &winsys::Sid) -> Result<Vec<u8>, &'static str> {
+    let griff = winsys::verwaltet_oeffnen(pfad, winsys::Art::Datei, person)
+        .map_err(|_| crate::arbeitskopie::VORGABE_UNLESBAR)?;
+    let mut roh = Vec::new();
+    (&griff)
+        .take(VORGABE_MAX as u64 + 1)
+        .read_to_end(&mut roh)
+        .map_err(|_| crate::arbeitskopie::VORGABE_UNLESBAR)?;
+    if roh.len() > VORGABE_MAX {
+        return Err(crate::arbeitskopie::VORGABE_UNLESBAR);
+    }
+    Ok(roh)
+}
+
+// ---- The data folders of the person under Windows (decision of the orchestrator, 16.12.2026) --------------------------------
+//
+// After a fresh installation the data folders of `lauf.json` are missing, and `werkbank-lauf` ended with 78. The service makes the
+// missing ones at its start, as the person, before the settings file. Each folder gets the list its reader asks for; every reader in
+// `lauf` and in the service takes a folder of the own user alone (`winsys::eigen_anlegen` with `Art::Ordner`), see the table in the
+// contract. Under Linux postinst makes them.
+
+/// The keys of the data folders in `lauf.json`, in the order they are made.
+const DATENORDNER: [&str; 6] = [
+    "vault",
+    "zustand",
+    "laufzeit",
+    "sitzungen",
+    "gespraeche",
+    "heim",
+];
+
+/// The line of the log when at least one data folder was made; without paths.
+const DATENORDNER_ANGELEGT: &[u8] = b"wb-dienst: datenordner_angelegt\n";
+
+/// The paths of the data folders in the text of `lauf.json`. `None` when the text is no object or a key has no text; `lauf`
+/// refuses such a file itself (78), and the service makes nothing.
+fn datenordner_pfade(roh: &[u8]) -> Option<Vec<PathBuf>> {
+    let wert: serde_json::Value = serde_json::from_slice(roh).ok()?;
+    DATENORDNER
+        .iter()
+        .map(|k| wert.get(*k)?.as_str().map(PathBuf::from))
+        .collect()
+}
+
+/// The common parent of the data folders below `LocalAppData`: `<profile>\AppData\Local\agent-workbench` of the own profile
+/// (`winsys::profilordner`, never the environment).
+fn datenordner_eltern() -> Option<PathBuf> {
+    let profil = winsys::profilordner().ok()?;
+    Some(profil.join(r"AppData\Local").join("agent-workbench"))
+}
+
+/// One folder: missing (`NotFound` without following a link) is made with `winsys::eigen_anlegen` (`Art::Ordner`: the own user as
+/// owner, a protected list of the own user alone with `(OI)(CI)`); a plain folder that is there stays as it is, whatever its list
+/// (the reader refuses a wrong one, fail closed). Every other state (a reparse point, a file, another error) is
+/// `crate::arbeitskopie::DATENORDNER_UNSICHER`, and nothing is made. `Ok(true)`: made.
+fn datenordner_sichern(pfad: &Path) -> Result<bool, &'static str> {
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE: u32 = 0x400;
+    match std::fs::symlink_metadata(pfad) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            winsys::eigen_anlegen(pfad, winsys::Art::Ordner)
+                .map(|_| true)
+                .map_err(|_| crate::arbeitskopie::DATENORDNER_UNSICHER)
+        }
+        Ok(m) if m.is_dir() && m.file_attributes() & REPARSE == 0 => Ok(false),
+        _ => Err(crate::arbeitskopie::DATENORDNER_UNSICHER),
+    }
+}
+
+/// The data folders `pfade`, and first their common parent `eltern` when one of them lies directly below it. One line
+/// [`DATENORDNER_ANGELEGT`] when one was made. `Ok(true)`: at least one was made.
+///
+/// # Errors
+/// `crate::arbeitskopie::DATENORDNER_UNSICHER` at the first folder that is neither there as a plain folder nor can be made; the
+/// folders before it stay.
+fn datenordner_anlegen_in(pfade: &[PathBuf], eltern: Option<&Path>) -> Result<bool, &'static str> {
+    let mut angelegt = false;
+    if let Some(e) = eltern
+        && pfade.iter().any(|p| p.parent() == Some(e))
+    {
+        angelegt |= datenordner_sichern(e)?;
+    }
+    for p in pfade {
+        angelegt |= datenordner_sichern(p)?;
+    }
+    if angelegt {
+        let _ = io::stderr().write_all(DATENORDNER_ANGELEGT);
+    }
+    Ok(angelegt)
+}
+
+/// The data folders of the person from `lauf.json` beside `vorgabe.json` (`<ProgramData>\agent-workbench\lauf\<SID>\lauf.json`,
+/// read as `vorgabe.json` with [`verwaltet_lesen`]). An unreadable `lauf.json` makes nothing and is no error here: `lauf` refuses
+/// it at the start with 78, as today.
+///
+/// # Errors
+/// `crate::arbeitskopie::DATENORDNER_UNSICHER` ([`datenordner_anlegen_in`]).
+fn datenordner_der_person() -> Result<bool, &'static str> {
+    let (Ok(sid), Ok(daten)) = (winsys::eigene_sid(), winsys::programmdaten()) else {
+        return Ok(false);
+    };
+    let pfad = person_pfad(&daten, &sid.text()).with_file_name("lauf.json");
+    let Some(pfade) = verwaltet_lesen(&pfad, &sid)
+        .ok()
+        .and_then(|roh| datenordner_pfade(&roh))
+    else {
+        return Ok(false);
+    };
+    datenordner_anlegen_in(&pfade, datenordner_eltern().as_deref())
+}
+
+#[cfg(test)]
+mod datenordner_tests;
+
 /// The room of [`system_windows_ordner`] in UTF-16 units (`MAX_PATH`).
 const WINDOWS_ORDNER_MAX: usize = 260;
 
@@ -4289,6 +4645,14 @@ pub(crate) fn gleiche_datei(_a: &Metadata, _b: &Metadata) -> bool {
 /// Windows: no process group and no signal (section 21).
 pub(crate) fn gruppe_beenden(_pid: u32) -> bool {
     false
+}
+
+/// 16 bytes of the random of the system under Windows: `ProcessPrng` through `getrandom` (the name of a new agent, `git_feld.rs`).
+/// `None` when the source fails.
+pub(crate) fn zufall_16() -> Option<[u8; 16]> {
+    let mut b = [0_u8; 16];
+    getrandom::fill(&mut b).ok()?;
+    Some(b)
 }
 
 /// Windows: the nanoseconds of a wait are an `i32` in `rustix` (below 10^9, so they fit).
@@ -4546,9 +4910,11 @@ pub(crate) fn ordner_anlegen(
     start: &Startanfrage,
     marker: Option<&start::Marker>,
     fortsetzung_von: Option<&str>,
+    git: Option<&crate::git_feld::GitFeld>,
 ) -> Result<(PathBuf, PathBuf), ()> {
     let inhalt =
-        crate::starten::startdatei_inhalt(start, kennung, marker, fortsetzung_von).ok_or(())?;
+        crate::starten::startdatei_inhalt_git(start, kennung, marker, fortsetzung_von, git)
+            .ok_or(())?;
     let sitzung = ordner.join(kennung);
     ordner_anlegen_eigen(&sitzung).map_err(|_| ())?;
     let datei = sitzung.join("start.json");
@@ -7312,6 +7678,11 @@ DumpCount 0 is missing; the installer sets it)\n"
     }
 }
 
+/// Point 2c under Windows: a missing file made from `vorgabe.json` (`windows/einstellungen_tests.rs`). It stands beside
+/// [`arbeitskopie`] and not in it, so the module tree of `QUELLEN` (betrachter.rs) finds its file without inline modules.
+#[cfg(test)]
+mod einstellungen_tests;
+
 /// The working copy of the settings under Windows (contract `dienst`, Nachtrag "Arbeitskopie unter Windows"): the system part of
 /// `crate::arbeitskopie`, with the same steps and the same codes as under Unix.
 ///
@@ -7672,9 +8043,124 @@ mod arbeitskopie {
         datei.sync_all().map_err(|_| DATEI_SCHREIBEN)
     }
 
+    /// The source of the bytes of a missing settings file (point 2c under Windows): `vorgabe.json` of the run folder of the person
+    /// (`super::vorgabe_der_person`), or a stand-in in the tests. An error is `crate::arbeitskopie::VORGABE_UNLESBAR`.
+    pub(super) type Vorgabe<'v> = dyn Fn() -> Result<Vec<u8>, &'static str> + 'v;
+
     /// The system of the working copy under Windows.
     struct WinAblage<'a> {
         umbenennen: &'a Umbenennen,
+        /// The source of a missing file; `None`: a missing file stays missing.
+        vorgabe: Option<&'a Vorgabe<'a>>,
+        /// The path of the file, for making a missing one.
+        ziel: &'a Path,
+    }
+
+    /// Point 2c under Windows (decision of the orchestrator, 16.12.2026): the file `pfad` is missing (its folder is held). The bytes
+    /// come from `vorgabe` first; when it fails nothing is made (`crate::arbeitskopie::VORGABE_UNLESBAR`). Then the file is made with
+    /// `super::datei_anlegen_eigen`: `CREATE_NEW` (never over an entry, a reparse point not followed), the own user as owner and a
+    /// protected list of the own user alone, the only list the check of a file ([`datei_liste_gut`]) takes; then the bytes. An entry
+    /// that appeared at the path meanwhile and every other failure (the call removes a file it made and could not fill) is
+    /// [`DATEI_UNSICHER`], as every other state at the path. One line `einstellungen_angelegt` goes to the log, without path and
+    /// content.
+    fn einstellungen_anlegen(pfad: &Path, vorgabe: &Vorgabe<'_>) -> Result<(), &'static str> {
+        let roh = vorgabe()?;
+        super::datei_anlegen_eigen(pfad, &roh).map_err(|_| DATEI_UNSICHER)?;
+        super::einstellungen_angelegt_melden();
+        Ok(())
+    }
+
+    /// The key of the route the service brings to the default (point 6 under Windows).
+    const ROUTE_LOKAL: &str = "lokal";
+
+    /// Point 6 under Windows (decision of the orchestrator, 16.12.2026): the settings file `datei` with `ziel` and `modell` of the
+    /// route `lokal` from the default `vorgabe`, when they differ. `None`: nothing to write. That is the case when the default or the
+    /// file cannot be read by contract 2, the default has no route `lokal`, the file has struck it, both are the same already, or
+    /// the result fails: it must pass `einstellungen::lesen` with the same version, and every route of it must agree with its route
+    /// of the default in kind, class, rank, target and model (the part `lauf.vorgabe_route_fremd` and `lauf.vorgabe_route_abweichend`
+    /// of the intersection rule of `lauf`). A difference in another route is never brought over and writes nothing. Only `ziel` and
+    /// `modell` change (`modell` only when the default fixes one); the bytes are RFC 8785 with a line feed, as the loader of the
+    /// working copy writes them, so a file of the loader keeps every other byte.
+    pub(super) fn route_lokal_nachziehen(datei: &[u8], vorgabe: &[u8]) -> Option<Vec<u8>> {
+        use serde_json::Value;
+        let v = einstellungen::lesen(vorgabe).ok()?;
+        let n = einstellungen::lesen(datei).ok()?;
+        let vr = v.route(ROUTE_LOKAL)?;
+        let nr = n.route(ROUTE_LOKAL)?;
+        let modell_gleich = vr.modell().is_none_or(|m| nr.modell() == Some(m));
+        if nr.ziel() == vr.ziel() && modell_gleich {
+            return None;
+        }
+        let route_von = |w: &Value| -> Option<serde_json::Map<String, Value>> {
+            w.get("routen")?
+                .as_array()?
+                .iter()
+                .find(|r| r.get("schluessel").and_then(Value::as_str) == Some(ROUTE_LOKAL))?
+                .as_object()
+                .cloned()
+        };
+        let quelle = route_von(&serde_json::from_slice(vorgabe).ok()?)?;
+        let mut wert: Value = serde_json::from_slice(datei).ok()?;
+        let route = wert
+            .get_mut("routen")?
+            .as_array_mut()?
+            .iter_mut()
+            .find(|r| r.get("schluessel").and_then(Value::as_str) == Some(ROUTE_LOKAL))?
+            .as_object_mut()?;
+        match quelle.get("ziel") {
+            Some(z) => {
+                route.insert("ziel".to_owned(), z.clone());
+            }
+            None => {
+                route.remove("ziel");
+            }
+        }
+        if let Some(m) = quelle.get("modell") {
+            route.insert("modell".to_owned(), m.clone());
+        }
+        let mut text = formate::kette::kanonisch(&wert).ok()?;
+        text.push('\n');
+        let neu = einstellungen::lesen(text.as_bytes()).ok()?;
+        if neu.fassung() != n.fassung() {
+            return None;
+        }
+        let alle_gleich = neu.routen().iter().all(|r| {
+            v.route(r.schluessel()).is_some_and(|d| {
+                r.art() == d.art()
+                    && r.klasse() == d.klasse()
+                    && r.rang() == d.rang()
+                    && r.ziel() == d.ziel()
+                    && d.modell().is_none_or(|m| r.modell() == Some(m))
+            })
+        });
+        alle_gleich.then(|| text.into_bytes())
+    }
+
+    /// Point 6 under Windows: reads the default (as for a missing file, at most 65 536 bytes); an unreadable default changes nothing
+    /// here (the check of `lauf` refuses it at the start, as today). With new bytes from [`route_lokal_nachziehen`] the file is
+    /// replaced the way of the working copy: a new side file beside it with the own user as owner and the protected list of the own
+    /// user alone, then the atomic rename onto the file relative to the held folder ([`ersetzen_im`]); a failed step leaves the old
+    /// file and is [`DATEI_SCHREIBEN`]. One line `einstellungen_route_nachgezogen` goes to the log, without values and path. The
+    /// bytes the working copy goes on with are those now in the file.
+    fn route_lokal_anwenden(
+        ordner: &OwnedHandle,
+        name: &OsStr,
+        roh: Vec<u8>,
+        vorgabe: &Vorgabe<'_>,
+        umbenennen: &Umbenennen,
+    ) -> Result<Option<Vec<u8>>, &'static str> {
+        let Ok(quelle) = vorgabe() else {
+            return Ok(Some(roh));
+        };
+        let Some(neu) = route_lokal_nachziehen(&roh, &quelle) else {
+            return Ok(Some(roh));
+        };
+        let mut neben = std::ffi::OsString::from(".");
+        neben.push(name);
+        neben.push(format!(".route.{}", std::process::id()));
+        ersetzen_im(ordner, name, &neben, &neu, umbenennen)?;
+        super::route_nachgezogen_melden();
+        Ok(Some(neu))
     }
 
     impl Ablage for WinAblage<'_> {
@@ -7689,6 +8175,23 @@ mod arbeitskopie {
             ordner: &OwnedHandle,
             name: &OsStr,
         ) -> Result<Option<Vec<u8>>, &'static str> {
+            if let Some(roh) = datei_lesen_im(ordner, name)? {
+                // point 6 under Windows: the file passed the check of every start (owner the person, `datei_liste_gut`, no reparse
+                // point); only then the route `lokal` is brought to the default
+                let Some(vorgabe) = self.vorgabe else {
+                    return Ok(Some(roh));
+                };
+                return route_lokal_anwenden(ordner, name, roh, vorgabe, self.umbenennen);
+            }
+            // point 2c under Windows: the file is missing in the held folder; with a source it is made once, then read and checked
+            // as at every start
+            let Some(vorgabe) = self.vorgabe else {
+                return Ok(None);
+            };
+            if self.ziel.file_name() != Some(name) {
+                return Err(DATEI_UNSICHER);
+            }
+            einstellungen_anlegen(self.ziel, vorgabe)?;
             datei_lesen_im(ordner, name)
         }
 
@@ -7703,14 +8206,36 @@ mod arbeitskopie {
         }
     }
 
-    /// [`arbeitskopie_anwenden`] without the check of the path and with the step `umbenennen` (the seam of the tests).
+    /// [`arbeitskopie_anwenden`] without the check of the path and with the step `umbenennen` (the seam of the tests); a missing file
+    /// stays missing.
+    #[cfg(test)]
     fn anwenden_mit(
         pfad: &str,
         stand: &Stand,
         wer: Option<&str>,
         umbenennen: &Umbenennen,
     ) -> Result<bool, &'static str> {
-        anwenden_kern(&mut WinAblage { umbenennen }, pfad, stand, wer)
+        anwenden_mit_vorgabe(pfad, stand, wer, umbenennen, None)
+    }
+
+    /// [`anwenden_mit`] with the source `vorgabe` of a missing file (point 2c under Windows).
+    pub(super) fn anwenden_mit_vorgabe(
+        pfad: &str,
+        stand: &Stand,
+        wer: Option<&str>,
+        umbenennen: &Umbenennen,
+        vorgabe: Option<&Vorgabe<'_>>,
+    ) -> Result<bool, &'static str> {
+        anwenden_kern(
+            &mut WinAblage {
+                umbenennen,
+                vorgabe,
+                ziel: Path::new(pfad),
+            },
+            pfad,
+            stand,
+            wer,
+        )
     }
 
     /// The working copy under Windows (the steps of `crate::arbeitskopie::anwenden_kern`). A path with a `:` is refused: the form of
@@ -7729,7 +8254,19 @@ mod arbeitskopie {
         if pfad.contains(':') || matches!(pfad.as_bytes(), [b'\\', ..] | [b'/', b'/' | b'\\', ..]) {
             return Err(DATEI_UNSICHER);
         }
-        anwenden_mit(pfad, stand, wer, &umbenennen_echt)
+        // the data folders of the person first, before the settings file (decision of the orchestrator, 16.12.2026); never in a
+        // test build, whose cases of this function would otherwise make folders in the real profile of the machine (the cases of
+        // the data folders call `datenordner_anlegen_in` with their own paths)
+        if !cfg!(test) {
+            super::datenordner_der_person()?;
+        }
+        anwenden_mit_vorgabe(
+            pfad,
+            stand,
+            wer,
+            &umbenennen_echt,
+            Some(&super::vorgabe_der_person),
+        )
     }
 
     #[cfg(test)]
@@ -12327,7 +12864,7 @@ mod stelle_nachweis_tests {
         std::fs::write(&pfad, [9u8; 32]).expect("key");
         let ort = Nachweisort {
             schluessel: pfad.clone(),
-            konten: [("sid-S-1-5-18".to_owned(), PS.to_owned())]
+            konten: [("sid-s-1-5-18".to_owned(), PS.to_owned())]
                 .into_iter()
                 .collect(),
         };
@@ -12341,15 +12878,20 @@ mod stelle_nachweis_tests {
             vorschau_sha256: None,
         };
         assert_eq!(
-            nachweis_bilden(Some(&ort), "sid-S-1-5-18", &offen, "erteilen"),
+            nachweis_bilden(Some(&ort), "sid-s-1-5-18", &offen, "erteilen"),
             Err(SCHLUESSEL_FEHLT)
         );
         assert_eq!(
-            nachweis_bilden(Some(&ort), "sid-S-1-5-19", &offen, "erteilen"),
+            nachweis_bilden(Some(&ort), "sid-s-1-5-19", &offen, "erteilen"),
+            Err(KONTO_OHNE_PERSON)
+        );
+        // the upper form is another key: no person
+        assert_eq!(
+            nachweis_bilden(Some(&ort), "sid-S-1-5-18", &offen, "erteilen"),
             Err(KONTO_OHNE_PERSON)
         );
         assert_eq!(
-            nachweis_bilden(None, "sid-S-1-5-18", &offen, "erteilen"),
+            nachweis_bilden(None, "sid-s-1-5-18", &offen, "erteilen"),
             Err(KONTO_OHNE_PERSON)
         );
         std::fs::remove_file(&pfad).expect("remove");
@@ -12751,6 +13293,7 @@ mod startdatei_eigner {
         if !start.pruefmodus {
             offen.eltern_pruefen()?;
         }
+        super::socket_ordner_merken(Path::new(&start.ordner));
         Ok(start)
     }
 
@@ -13153,7 +13696,7 @@ mod startdatei_eigner {
                 "Startdatei nicht lesbar: permission denied"
             );
             // `icacls /deny` also takes the denied rights out of the allowing entry, and `/remove:d` does not give them back (measured
-            // in the VM 12.12.2026: the list was `(W,D,WDAC,the maintainers,X,DC)` afterwards): the parent case uses a new file
+            // in the VM 12.12.2026: the list was `(W,D,WDAC,WO,X,DC)` afterwards): the parent case uses a new file
             fs::remove_file(&d).expect("remove");
             let d = Probe::datei(&gut);
             assert_eq!(code(oeffnen(&d)), 0, "new file");
@@ -13426,7 +13969,7 @@ mod startdatei_eigner {
                 ("*S-1-5-11:(DC)", false),
                 ("*S-1-5-11:(DE)", false),
                 ("*S-1-5-11:(WDAC)", false),
-                ("*S-1-5-11:(the maintainers)", false),
+                ("*S-1-5-11:(WO)", false),
                 ("*S-1-5-11:(M)", false),
                 ("*S-1-1-0:(F)", false),
             ] {
@@ -14024,8 +14567,8 @@ mod gespraeche {
             let zwei = crate::starten::start_form(&json!({"fassung": 2, "harness": "claude", "modell": "m",
                 "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "C:\\Windows", "effort": "high", "name": "Haupt"}))
             .expect("valid");
-            let (dir, datei) =
-                ordner_anlegen(&o, &wurzel, "s-2", &zwei, None, Some("s-1")).expect("created");
+            let (dir, datei) = ordner_anlegen(&o, &wurzel, "s-2", &zwei, None, Some("s-1"), None)
+                .expect("created");
             assert_eq!(dir, o.join("s-2"));
             let roh = fs::read(&datei).expect("read");
             assert_eq!(
@@ -14035,7 +14578,8 @@ mod gespraeche {
             let gelesen = start::lesen_datei(&roh).expect("start file");
             assert_eq!(gelesen.sitzung(), "s-2");
             assert_eq!(gelesen.fortsetzung_von(), Some("s-1"));
-            let (_, neu) = ordner_anlegen(&o, &wurzel, "s-3", &zwei, None, None).expect("created");
+            let (_, neu) =
+                ordner_anlegen(&o, &wurzel, "s-3", &zwei, None, None, None).expect("created");
             let gelesen = start::lesen_datei(&fs::read(&neu).expect("read")).expect("start file");
             assert_eq!(gelesen.fortsetzung_von(), None);
             let eins = crate::starten::start_form(
@@ -14043,9 +14587,9 @@ mod gespraeche {
                 "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "C:\\Windows"}),
             )
             .expect("valid");
-            assert!(ordner_anlegen(&o, &wurzel, "s-4", &eins, None, Some("s-1")).is_err());
+            assert!(ordner_anlegen(&o, &wurzel, "s-4", &eins, None, Some("s-1"), None).is_err());
             assert!(!o.join("s-4").exists(), "nothing was made");
-            assert!(ordner_anlegen(&o, &wurzel, "s-5", &eins, None, None).is_ok());
+            assert!(ordner_anlegen(&o, &wurzel, "s-5", &eins, None, None, None).is_ok());
             drop(wurzel);
             let _ = fs::remove_dir_all(o.parent().expect("parent"));
         }
@@ -14225,6 +14769,375 @@ mod gespraeche {
                 "no path: {f}"
             );
             let _ = fs::remove_dir_all(&o);
+        }
+    }
+}
+
+/// The channel of the marker against the real system (Nachtrag "Kanal der Marke", `rust/spec/start/marke-kanal.md`, section 5 point 2
+/// and the cases W1 to W3 of section 7, as far as they need no agent in the enclosure). `markenkanal` decides on values; here the
+/// real handles of Windows go through the same functions the starter calls (`griff_art`, `standardgriffe`, `kanal_lesen`,
+/// `erzeugen_mit_kanal`, `einschluss_lauf`). A handle value is reused as soon as it is closed, so every case that closes a handle and
+/// asks for it afterwards runs in a child of the test program that has one thread (the cases `*_innen`, started by the cases without
+/// that ending). Without the variable [`INNEN`] a case `*_innen` does nothing.
+///
+/// What stays with the VM (case W1 of section 7): that the agent in the enclosure inherits exactly the read end and no other handle,
+/// and that `bInheritHandles` 0 inherits none without the variable. Both need a program in the app container that reports its own
+/// handles.
+#[cfg(test)]
+mod kanal_tests {
+    use std::ffi::OsStr;
+    use std::process::{Command, Output};
+
+    use super::*;
+
+    /// Names the case that a child of this test program runs; without it a case `*_innen` returns at once.
+    const INNEN: &str = "WB_KANALTEST_INNEN";
+    /// What the child `starter_innen` expects.
+    const FALL: &str = "WB_KANALTEST_FALL";
+    /// A handle value of the parent that the child asks about after the run of the starter.
+    const WERT: &str = "WB_KANALTEST_WERT";
+    /// A program that does not exist, so that `CreateProcessW` fails.
+    const KEIN_PROGRAMM: &str = "C:\\wb-kanaltest-kein-ordner\\kein-programm.exe";
+    /// The control pipe that does not exist: no step of the cases reaches it.
+    const KEINE_PIPE: &str = "\\\\.\\pipe\\wb-kanaltest-keine-pipe";
+    /// The line of 69 at the step of the channel.
+    const ZEILE_KANAL: &str =
+        "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8a.kanal)";
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreatePipe(
+            lese: *mut *mut c_void,
+            schreib: *mut *mut c_void,
+            attribute: *const c_void,
+            groesse: u32,
+        ) -> i32;
+        fn WriteFile(
+            griff: *mut c_void,
+            puffer: *const u8,
+            laenge: u32,
+            geschrieben: *mut u32,
+            ueberlappt: *mut c_void,
+        ) -> i32;
+    }
+
+    /// An anonymous pipe of the test (`CreatePipe`). The handles are closed on drop, except a read end that was given away.
+    struct Rohr {
+        lese: *mut c_void,
+        schreib: *mut c_void,
+    }
+
+    impl Rohr {
+        /// A new pipe; with `vererbbar` both handles carry `HANDLE_FLAG_INHERIT`, otherwise neither does.
+        fn neu(vererbbar: bool) -> io::Result<Self> {
+            let attribute = SicherheitsAttribute {
+                laenge: u32::try_from(size_of::<SicherheitsAttribute>()).unwrap_or(0),
+                beschreibung: std::ptr::null_mut(),
+                erben: i32::from(vererbbar),
+            };
+            let (mut lese, mut schreib) = (std::ptr::null_mut(), std::ptr::null_mut());
+            // SAFETY: `lese` and `schreib` live for the call and receive the two handles; `attribute` has the layout of
+            // `SECURITY_ATTRIBUTES` with its length set and lives for the call; a buffer size of 0 is the default.
+            let ok = unsafe {
+                CreatePipe(
+                    &raw mut lese,
+                    &raw mut schreib,
+                    (&raw const attribute).cast(),
+                    0,
+                )
+            };
+            if ok == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self { lese, schreib })
+        }
+
+        /// The value of the read end; the pipe keeps it open and closes it on drop.
+        fn lese_wert(&self) -> usize {
+            self.lese.expose_provenance()
+        }
+
+        /// The value of the read end; from now on the caller owns the handle and the pipe closes only the write end.
+        fn lese_abgeben(&mut self) -> usize {
+            std::mem::replace(&mut self.lese, std::ptr::null_mut()).expose_provenance()
+        }
+
+        /// One byte into the write end; an error when no read end is left open anywhere (`ERROR_NO_DATA` or `ERROR_BROKEN_PIPE`).
+        fn schreiben(&self) -> io::Result<()> {
+            let mut geschrieben = 0_u32;
+            // SAFETY: `schreib` is the open write end of this pipe (it is closed only on drop); `b"x"` is one readable byte;
+            // `geschrieben` lives for the call; the pipe is not overlapped, so the last argument is null.
+            let ok = unsafe {
+                WriteFile(
+                    self.schreib,
+                    b"x".as_ptr(),
+                    1,
+                    &raw mut geschrieben,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl Drop for Rohr {
+        fn drop(&mut self) {
+            for griff in [self.lese, self.schreib] {
+                if !griff.is_null() {
+                    // SAFETY: the handle came from `CreatePipe` and is closed once, here (a given-away read end is null).
+                    unsafe { CloseHandle(griff) };
+                }
+            }
+        }
+    }
+
+    /// Whether `wert` is an open handle of this process.
+    fn offen(wert: usize) -> bool {
+        let mut flags = 0_u32;
+        // SAFETY: a plain query of the handle table of this process; for a value that is no open handle it fails with
+        // `ERROR_INVALID_HANDLE` and touches nothing; `flags` lives for the call.
+        unsafe {
+            GetHandleInformation(std::ptr::with_exposed_provenance_mut(wert), &raw mut flags) != 0
+        }
+    }
+
+    /// Whether this process is the child that runs the case `fall` (see [`INNEN`]).
+    fn innen(fall: &str) -> bool {
+        std::env::var_os(INNEN).is_some_and(|v| v == fall)
+    }
+
+    /// The check of the starter ([`markenkanal::pruefen`]) for the handle `wert` of this process, with the real system.
+    fn pruefen_echt(wert: usize) -> Result<Kanal, markenkanal::Abgelehnt> {
+        markenkanal::pruefen(
+            Some(OsStr::new(&wert.to_string())),
+            standardgriffe,
+            griff_art,
+        )
+    }
+
+    /// Runs the case `fall` alone in a child of this test program (one filter, one thread). `setzen` and `entfernen` change its
+    /// environment; `WB_GATE_KANAL` is removed unless `setzen` names it. The child must pass; the output goes back for the lines it
+    /// wrote.
+    fn im_kind(fall: &str, setzen: &[(&str, &str)], entfernen: &[&str]) -> Output {
+        let modul = module_path!().split_once("::").map_or("", |(_, rest)| rest);
+        let mut kind = Command::new(std::env::current_exe().expect("current_exe"));
+        kind.args(["--exact", &format!("{modul}::{fall}"), "--test-threads=1"])
+            .env(INNEN, fall)
+            .env_remove(markenkanal::VARIABLE);
+        for name in entfernen {
+            kind.env_remove(name);
+        }
+        for (name, wert) in setzen {
+            kind.env(name, wert);
+        }
+        let aus = kind.output().expect("child");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&aus.stdout),
+            String::from_utf8_lossy(&aus.stderr)
+        );
+        assert!(aus.status.success(), "{fall}: {text}");
+        // the inner case ran, it was not filtered out
+        assert!(
+            String::from_utf8_lossy(&aus.stdout).contains("1 passed"),
+            "{fall}: {text}"
+        );
+        aus
+    }
+
+    /// Section 5 point 2: after a failed `CreateProcessW` the starter closes its copy of the read end. From outside, "closed by the
+    /// code" and "closed by the end of the process" cannot be told apart, so the case asks in the same process: the value is no
+    /// handle any more, and a write into the pipe breaks because no read end is left anywhere. The counter check is a pipe that
+    /// goes through the same call without a channel: it stays open and takes a write.
+    #[test]
+    fn die_kopie_des_kanals_ist_nach_dem_fehlschlag_geschlossen() {
+        im_kind("kopie_innen", &[], &[]);
+    }
+
+    #[test]
+    fn kopie_innen() {
+        if !innen("kopie_innen") {
+            return;
+        }
+        let plattform = eigene_sid().expect("own SID");
+        let name = format!("wb.kanaltest.{}", std::process::id());
+        let argv = [KEIN_PROGRAMM.to_owned()];
+        let versuch =
+            |kanal: Kanal| erzeugen_mit_kanal(&argv, (&name, &plattform, true, None), kanal, false);
+        let mut rohr = Rohr::neu(true).expect("pipe");
+        let wert = rohr.lese_abgeben();
+        assert!(offen(wert), "the read end is open before the call");
+        let Err(fehler) = versuch(Kanal::Griff(wert)) else {
+            panic!("CreateProcessW made a program that does not exist")
+        };
+        assert!(
+            fehler.to_string().starts_with("CreateProcessW: "),
+            "the way ended at CreateProcessW, not before: {fehler}"
+        );
+        assert!(!offen(wert), "the starter closed its copy of the read end");
+        assert!(
+            rohr.schreiben().is_err(),
+            "a copy of the read end is still open"
+        );
+        // counter check: without a channel the same call closes nothing
+        let gegen = Rohr::neu(true).expect("pipe");
+        assert!(versuch(Kanal::Keiner).is_err(), "no program, no agent");
+        assert!(
+            offen(gegen.lese_wert()),
+            "a handle that is no channel stays open"
+        );
+        assert!(
+            gegen.schreiben().is_ok(),
+            "the pipe without a channel still has its read end"
+        );
+    }
+
+    /// Section 5 point 2 and section 9 point 8: `griff_art` and `standardgriffe` on real handles. A pipe with `HANDLE_FLAG_INHERIT` is
+    /// the channel; a pipe without it is `NichtVererbbar` (step `8a.kanal`, not `8a.erzeugen`); a file is `KeinePipe`; a closed
+    /// handle is `KeinGriff`; stdin, stdout and stderr are `Standardgriff` although stdout and stderr are inheritable pipes here.
+    #[test]
+    fn griffarten_am_echten_system() {
+        im_kind("griffarten_innen", &[], &[]);
+    }
+
+    #[test]
+    fn griffarten_innen() {
+        if !innen("griffarten_innen") {
+            return;
+        }
+        // an inheritable pipe is the channel (the counter check of the next cases)
+        let mut erbbar = Rohr::neu(true).expect("pipe");
+        let wert = erbbar.lese_wert();
+        assert_eq!(griff_art(wert), markenkanal::Art::Pipe { vererbbar: true });
+        assert_eq!(pruefen_echt(wert), Ok(Kanal::Griff(wert)));
+        // a pipe without `HANDLE_FLAG_INHERIT` ends at the step of the channel
+        let nicht = Rohr::neu(false).expect("pipe");
+        let wert = nicht.lese_wert();
+        assert_eq!(griff_art(wert), markenkanal::Art::Pipe { vererbbar: false });
+        assert_eq!(
+            pruefen_echt(wert),
+            Err(markenkanal::Abgelehnt::NichtVererbbar)
+        );
+        // a file is open but no pipe
+        let datei = File::open(std::env::current_exe().expect("current_exe")).expect("file");
+        let wert = datei.as_raw_handle().expose_provenance();
+        assert_eq!(griff_art(wert), markenkanal::Art::Andere);
+        assert_eq!(pruefen_echt(wert), Err(markenkanal::Abgelehnt::KeinePipe));
+        // a closed handle is no handle of the starter
+        let wert = erbbar.lese_abgeben();
+        // SAFETY: the read end of the pipe above, given away by `lese_abgeben`, closed once, here.
+        let geschlossen = unsafe { CloseHandle(std::ptr::with_exposed_provenance_mut(wert)) };
+        assert_ne!(geschlossen, 0);
+        assert_eq!(griff_art(wert), markenkanal::Art::Ungueltig);
+        assert_eq!(pruefen_echt(wert), Err(markenkanal::Abgelehnt::KeinGriff));
+        // the standard handles are the ones of the parameters of the process, and none of them passes as the channel
+        let standard = standardgriffe();
+        assert_eq!(
+            standard,
+            [
+                io::stdin().as_raw_handle().expose_provenance(),
+                io::stdout().as_raw_handle().expose_provenance(),
+                io::stderr().as_raw_handle().expose_provenance(),
+            ]
+        );
+        for (nr, griff) in standard.into_iter().enumerate() {
+            assert!(
+                griff != 0 && griff != usize::MAX && griff % 4 == 0,
+                "the child has a standard handle {nr}: {griff}"
+            );
+            assert_eq!(
+                pruefen_echt(griff),
+                Err(markenkanal::Abgelehnt::Standardgriff),
+                "standard handle {nr}"
+            );
+        }
+    }
+
+    /// Cases W2 and W3 of section 7 at `einschluss_lauf`, the way the starter takes them: each wrong `WB_GATE_KANAL` ends with 69 and
+    /// the line of `8a.kanal` (the case `starter_innen` with `abgelehnt`). The counter checks: a pipe of the starter passes the
+    /// step, the way goes on to `CreateProcessW` (`8a.erzeugen`, the program does not exist) and the starter closed its copy; and
+    /// without the variable the way goes on to the same step, with a handle that the variable does not name still open.
+    #[test]
+    fn der_starter_nimmt_nur_eine_pipe_als_kanal() {
+        for falsch in ["abc", "0", "85", "012", "-4", "4294967292", " 4"] {
+            let aus = im_kind(
+                "starter_innen",
+                &[(FALL, "abgelehnt"), (markenkanal::VARIABLE, falsch)],
+                &[WERT],
+            );
+            let text = String::from_utf8_lossy(&aus.stderr);
+            assert!(
+                text.contains(ZEILE_KANAL),
+                "WB_GATE_KANAL={falsch:?}: {text}"
+            );
+        }
+        let rohr = Rohr::neu(true).expect("pipe");
+        let wert = rohr.lese_wert().to_string();
+        let aus = im_kind(
+            "starter_innen",
+            &[
+                (FALL, "kanal_zu"),
+                (markenkanal::VARIABLE, &wert),
+                (WERT, &wert),
+            ],
+            &[],
+        );
+        let text = String::from_utf8_lossy(&aus.stderr);
+        assert!(
+            text.contains("(schritt=8a.erzeugen"),
+            "a pipe goes past the step of the channel: {text}"
+        );
+        assert!(!text.contains("schritt=8a.kanal"), "{text}");
+        let aus = im_kind(
+            "starter_innen",
+            &[(FALL, "ohne_variable"), (WERT, &wert)],
+            &[],
+        );
+        let text = String::from_utf8_lossy(&aus.stderr);
+        assert!(
+            text.contains("(schritt=8a.erzeugen"),
+            "without the variable the way goes on: {text}"
+        );
+        assert!(!text.contains("schritt=8a.kanal"), "{text}");
+    }
+
+    #[test]
+    fn starter_innen() {
+        if !innen("starter_innen") {
+            return;
+        }
+        let fall = std::env::var(FALL).expect("the case");
+        let kennung = std::process::id();
+        let lauf = StarterLauf {
+            appcontainer: format!("wb.kanaltest.{kennung}"),
+            ordner: "C:/wb-kanaltest".to_owned(),
+            sitzung: format!("kanaltest{kennung}"),
+            ports: Vec::new(),
+        };
+        let schalter = Schalter {
+            pipe: Some(KEINE_PIPE.to_owned()),
+            ..Schalter::default()
+        };
+        let code = einschluss_lauf(&lauf, &[KEIN_PROGRAMM.to_owned()], &schalter);
+        assert_eq!(code, EINSCHLUSS_FEHLT, "{fall}");
+        let wert = || {
+            std::env::var(WERT)
+                .expect("the value")
+                .parse::<usize>()
+                .expect("a number")
+        };
+        match fall.as_str() {
+            "abgelehnt" => {}
+            "kanal_zu" => assert!(!offen(wert()), "the starter closed its copy"),
+            "ohne_variable" => assert!(
+                offen(wert()),
+                "the starter closed a handle it was not given"
+            ),
+            _ => panic!("unknown case {fall}"),
         }
     }
 }

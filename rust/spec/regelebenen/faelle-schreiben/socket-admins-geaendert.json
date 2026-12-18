@@ -3,7 +3,7 @@
  "anforderungen": [
   "A05"
  ],
- "beschreibung": "ein Admin reicht eine Datei mit geänderter Kontenliste der Admins ein; der Helfer ändert nur leseklassen, die Admins ändern sich nur von Hand mit Systemrechten",
+ "beschreibung": "ein Admin reicht eine Datei mit geänderter Kontenliste der Admins ein: firmenvorgabe.admins_geaendert; die Admins ändern sich nur von Hand mit Systemrechten. Ein weiterer Schlüssel außerhalb von leseklassen und werte bleibt firmenvorgabe.ausser_leseklassen",
  "firma": {
   "klassen": [
    "oeffentlich",

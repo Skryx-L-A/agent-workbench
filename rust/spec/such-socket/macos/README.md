@@ -8,7 +8,7 @@ Er setzt zwei Verträge voraus:
 
 | Vertrag | Ablage | Was dieser Nachtrag daraus nimmt |
 |---|---|---|
-| macOS-Einschluss | `rust/spec/macos-einschluss/README.md` (Fassung 1, auf `development` seit dem 22.11.2026) | dieselbe uid für Agent und Such-Prozess (Abschnitt „Prozesse (E3)“), Ordner und Pfad des Sockets (Abschnitt „Such-Socket“), Regel `path-literal` im Profil (Abschnitt „Profil“), Gegenproben U1 bis U4 (Abschnitt „Messproben“) |
+| macOS-Einschluss | `rust/spec/macos-einschluss/README.md` (Fassung 1, auf `development` seit dem 22.11.2026) | dieselbe uid für Agent und Such-Prozess (Abschnitt „Prozesse (E3)“), Ordner und Pfad des Sockets (Abschnitt „Such-Socket“), Regel `path-literal` im Profil (Abschnitt „Profil“), Gegenproben U1 bis U4 (Abschnitt „Messproben“). Nachtrag 16.12.2026: Ordner und Pfad des Sockets nimmt dieser Nachtrag aus Fassung 2 (`fassung-2/README.md`, Abschnitt 3.2); Fassung 1 nennt dort den alten Ort |
 | 5 Protokollzeile | `rust/spec/protokollzeile/` | die gemeinsame Zeilenart `kanal.abgewiesen` wie unter Windows, mit zwei Gründen `such.*` dieses Nachtrags (Abschnitt 4) |
 
 Anforderungen: A34 (gefiltert wird vor der Ausgabe), A61 (dieselbe Rangliste wie unter Linux und Windows), A03
@@ -44,9 +44,15 @@ Exit 74 zwei Fälle hinzu.
 
 ## 3. Ordner und Socket
 
-**Wo der Socket liegt.** Unter macOS gibt es keinen festen Pfad wie `/run/brain/such.sock`. Der Starter legt je
-Sitzung einen Ordner mit Modus 0700 kurz unter dem Heim an, etwa `~/.wbs/<sitzung>/`, und gibt dem Such-Prozess
-`--socket <ordner>/such.sock`. Denselben Pfad bekommt `such-mcp` mit `--socket` (Abschnitt 6) und das Profil des
+**Wo der Socket liegt (Nachtrag 16.12.2026).** Unter macOS gibt es keinen festen Pfad wie `/run/brain/such.sock`. Der
+Starter legt je Sitzung den Ordner `<T>wbs/<h16>/` mit Modus 0700 an und gibt dem Such-Prozess `--socket
+<T>wbs/<h16>/such.sock`. `<T>` ist der Nutzer-Temp-Ordner der Person (`confstr(_CS_DARWIN_USER_TEMP_DIR)`, aufgelöst, beginnt
+mit `/private/var/folders/`), `<h16>` die ersten 16 Zeichen der kleinen Hex-Form von SHA-256 über die Kennung der Sitzung. Der
+Pfad hat 87 Byte, gleich wie lang Heim und Kennung sind (macOS-Einschluss, Fassung 2, Abschnitt 3.2). Die Prüfungen unten
+gelten unverändert für den Elternordner `<h16>`. alt: „Der Starter legt je Sitzung einen Ordner mit Modus 0700 kurz unter dem
+Heim an, etwa `~/.wbs/<sitzung>/`, und gibt dem Such-Prozess `--socket <ordner>/such.sock`.“ Grund: Mit einem Heim von 60
+Zeichen und einer Sitzung von 64 Zeichen hätte der alte Ort 147 Byte (A149). Kein Fall dieses Nachtrags nennt den Ort; die
+Fälle ändern sich nicht. Den Ort prüft der Einschluss-Vertrag (Fälle `sockpfad-*` in Fassung 2). Denselben Pfad bekommt `such-mcp` mit `--socket` (Abschnitt 6) und das Profil des
 Einschlusses als einzigen erlaubten Unix-Socket:
 `(allow network-outbound (remote unix-socket (path-literal "<such_socket>")))` (macOS-Einschluss-Vertrag, Abschnitt „Profil“).
 

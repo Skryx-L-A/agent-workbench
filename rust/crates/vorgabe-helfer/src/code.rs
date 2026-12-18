@@ -1,5 +1,5 @@
-//! The fixed codes of the helper (contract `rust/spec/regelebenen/README.md`, section 15.12.3, stages H1 to H12) and the
-//! exit codes of the program (`rust/spec/paket/README.md`, part A3, "Die Einheiten").
+//! The fixed codes of the helper (contract `rust/spec/regelebenen/README.md`, section 15.12.3, stages H1 to H12 with H10a to
+//! H10c) and the exit codes of the program (`rust/spec/paket/README.md`, part A3, "Die Einheiten").
 
 /// One code of a refused or failed request. The order of the variants is the order of the stages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -22,8 +22,31 @@ pub enum Code {
     AnfrageUngueltig,
     /// H9: `basis` is not the sha256 of the bytes of the file.
     Veraltet,
-    /// H10: `inhalt` differs from the valid file outside `leseklassen`.
+    /// H10: `inhalt` changes the list `admins` of the valid file; the admins change only by hand with system rights.
+    AdminsGeaendert,
+    /// H10: `inhalt` differs from the valid file outside `leseklassen` and `werte`. alt: "outside `leseklassen`".
     AusserLeseklassen,
+    /// H10: a value of `werte` in `inhalt` does not have type, values and limits of its line of the catalogue.
+    WertUngueltig,
+    /// H10a: `inhalt` loosens the level `firma` (`regelebenen::katalog::lockert_firma` for `werte` and `leseklassen`), and the peer is
+    /// neither root (uid 0) nor the account of the service. Another admin only narrows over the socket (G4).
+    LockerungNichtBefugt,
+    /// H10b: a request `Beantragen` names a change that does not loosen; a narrowing goes as `Ersetzen` without a request.
+    AntragOhneLockerung,
+    /// H10b: [`crate::antrag::ANTRAEGE_MAX`] requests of other admins are open.
+    AntraegeVoll,
+    /// H10c: no open request has the id of `Bestaetigen`: never made, used once already, or dropped.
+    AntragUnbekannt,
+    /// H10c: the deadline of the request has run out; the request is dropped.
+    AntragAbgelaufen,
+    /// H10c: the measured peer confirms its own request (same uid); the request stays.
+    EigeneBestaetigung,
+    /// H10c: `basis` or `neu` of `Bestaetigen` is not the one of the request; the request stays.
+    AntragAnders,
+    /// H10c: the file is no longer the basis of the request; the request is dropped.
+    AntragVeraltet,
+    /// H10c: the uid of the applicant is no uid of an account of the list of the valid file; the request is dropped.
+    AntragstellerNichtAdmin,
     /// H11: the temporary file cannot be made exclusively or not written in full.
     TempFehlgeschlagen,
     /// H11: `fsync` of the temporary file failed.
@@ -50,7 +73,18 @@ impl Code {
             Code::AnfrageFrist => "firmenvorgabe.anfrage_frist",
             Code::AnfrageUngueltig => "firmenvorgabe.anfrage_ungueltig",
             Code::Veraltet => "firmenvorgabe.veraltet",
+            Code::AdminsGeaendert => "firmenvorgabe.admins_geaendert",
             Code::AusserLeseklassen => "firmenvorgabe.ausser_leseklassen",
+            Code::WertUngueltig => "firmenvorgabe.wert_ungueltig",
+            Code::LockerungNichtBefugt => "firmenvorgabe.lockerung_nicht_befugt",
+            Code::AntragOhneLockerung => "firmenvorgabe.antrag_ohne_lockerung",
+            Code::AntraegeVoll => "firmenvorgabe.antraege_voll",
+            Code::AntragUnbekannt => "firmenvorgabe.antrag_unbekannt",
+            Code::AntragAbgelaufen => "firmenvorgabe.antrag_abgelaufen",
+            Code::EigeneBestaetigung => "firmenvorgabe.eigene_bestaetigung",
+            Code::AntragAnders => "firmenvorgabe.antrag_anders",
+            Code::AntragVeraltet => "firmenvorgabe.antrag_veraltet",
+            Code::AntragstellerNichtAdmin => "firmenvorgabe.antragsteller_nicht_admin",
             Code::TempFehlgeschlagen => "firmenvorgabe.temp_fehlgeschlagen",
             Code::FsyncFehlgeschlagen => "firmenvorgabe.fsync_fehlgeschlagen",
             Code::RenameFehlgeschlagen => "firmenvorgabe.rename_fehlgeschlagen",
@@ -60,7 +94,7 @@ impl Code {
     }
 
     /// Every code, in the order of the stages.
-    pub const ALLE: [Code; 15] = [
+    pub const ALLE: [Code; 26] = [
         Code::PartnerUnbekannt,
         Code::PartnerEingeschlossen,
         Code::DateiUnsicher,
@@ -70,7 +104,18 @@ impl Code {
         Code::AnfrageFrist,
         Code::AnfrageUngueltig,
         Code::Veraltet,
+        Code::AdminsGeaendert,
         Code::AusserLeseklassen,
+        Code::WertUngueltig,
+        Code::LockerungNichtBefugt,
+        Code::AntragOhneLockerung,
+        Code::AntraegeVoll,
+        Code::AntragUnbekannt,
+        Code::AntragAbgelaufen,
+        Code::EigeneBestaetigung,
+        Code::AntragAnders,
+        Code::AntragVeraltet,
+        Code::AntragstellerNichtAdmin,
         Code::TempFehlgeschlagen,
         Code::FsyncFehlgeschlagen,
         Code::RenameFehlgeschlagen,
@@ -105,7 +150,18 @@ mod tests {
                 "firmenvorgabe.anfrage_frist",
                 "firmenvorgabe.anfrage_ungueltig",
                 "firmenvorgabe.veraltet",
+                "firmenvorgabe.admins_geaendert",
                 "firmenvorgabe.ausser_leseklassen",
+                "firmenvorgabe.wert_ungueltig",
+                "firmenvorgabe.lockerung_nicht_befugt",
+                "firmenvorgabe.antrag_ohne_lockerung",
+                "firmenvorgabe.antraege_voll",
+                "firmenvorgabe.antrag_unbekannt",
+                "firmenvorgabe.antrag_abgelaufen",
+                "firmenvorgabe.eigene_bestaetigung",
+                "firmenvorgabe.antrag_anders",
+                "firmenvorgabe.antrag_veraltet",
+                "firmenvorgabe.antragsteller_nicht_admin",
                 "firmenvorgabe.temp_fehlgeschlagen",
                 "firmenvorgabe.fsync_fehlgeschlagen",
                 "firmenvorgabe.rename_fehlgeschlagen",

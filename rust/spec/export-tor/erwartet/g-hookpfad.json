@@ -45,6 +45,66 @@
    "name": "b09",
    "rc": null,
    "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b10",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b11",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b12",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b13",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b14",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b15",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b16",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b17",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b18",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b19",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b20",
+   "rc": null,
+   "code": "gate.push_hookpfad"
+  },
+  {
+   "name": "b21",
+   "rc": null,
+   "code": "gate.push_hookpfad"
   }
  ],
  "gemessen": []

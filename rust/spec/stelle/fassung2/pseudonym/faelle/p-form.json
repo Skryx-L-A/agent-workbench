@@ -1,0 +1,308 @@
+{
+ "beschreibung": "Form der Kennung von brain_mensch: 61 Zeichen gelten, jede andere Form ist ungueltig und schreibt eine Zeile",
+ "laden_ms": 1795179540000,
+ "fenster_ms": 60000,
+ "speicher": {
+  "schluessel": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "personen": {}
+ },
+ "schritte": [
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600000,
+   "eingabe": {
+    "kennung": "Anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+      "sha256": "f0cc583e2d905b54c6188823ecf70d8bcd5422e1ae322c3d70e413975ceb3d24"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600001,
+   "eingabe": {
+    "kennung": ""
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"f0cc583e2d905b54c6188823ecf70d8bcd5422e1ae322c3d70e413975ceb3d24\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}",
+      "sha256": "70ae78999597efa50754345c3e396afacf2c1e1bbd05a341d9dbe26c1a968e18"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600002,
+   "eingabe": {
+    "kennung": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"70ae78999597efa50754345c3e396afacf2c1e1bbd05a341d9dbe26c1a968e18\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}",
+      "sha256": "7303e22271389302202ad7c0d95e0f8a766033fa54843210bc90490134905277"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600003,
+   "eingabe": {
+    "kennung": "ps_anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"7303e22271389302202ad7c0d95e0f8a766033fa54843210bc90490134905277\",\"zeit\":\"2026-11-20T13:00:00.003Z\"}",
+      "sha256": "94ea7346d9a159192ec4291d9f2eaf5301a19feeeee695a34d6d753b60320b62"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600004,
+   "eingabe": {
+    "kennung": "ft_anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"94ea7346d9a159192ec4291d9f2eaf5301a19feeeee695a34d6d753b60320b62\",\"zeit\":\"2026-11-20T13:00:00.004Z\"}",
+      "sha256": "8c90cffca7fd4f852afba14ace4c683dbc9dc1b883ad5703d3de9a44aa54d7f5"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600005,
+   "eingabe": {
+    "kennung": "eh_anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"8c90cffca7fd4f852afba14ace4c683dbc9dc1b883ad5703d3de9a44aa54d7f5\",\"zeit\":\"2026-11-20T13:00:00.005Z\"}",
+      "sha256": "41a6f3470c01c9daf7731f502e16287935f587cb2eae24f5c4a9d615d13dac67"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600006,
+   "eingabe": {
+    "kennung": "-anna"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"41a6f3470c01c9daf7731f502e16287935f587cb2eae24f5c4a9d615d13dac67\",\"zeit\":\"2026-11-20T13:00:00.006Z\"}",
+      "sha256": "b107c2a31c4c7639ac637f4b7412a654ddb3a8e92fe27307287a2e57ea9614fe"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600007,
+   "eingabe": {
+    "kennung": "an na"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"b107c2a31c4c7639ac637f4b7412a654ddb3a8e92fe27307287a2e57ea9614fe\",\"zeit\":\"2026-11-20T13:00:00.007Z\"}",
+      "sha256": "3e2f2bb77eaabd0a760a19a2313c05a2732f87e76505d6d7a205ed3a6ba6ee43"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600008,
+   "eingabe": {
+    "kennung": "anna",
+    "raum": "kern"
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"3e2f2bb77eaabd0a760a19a2313c05a2732f87e76505d6d7a205ed3a6ba6ee43\",\"zeit\":\"2026-11-20T13:00:00.008Z\"}",
+      "sha256": "8367432c4d03486bb008cfc9729d8df108f2035b282a3c10972276df498d8a30"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600009,
+   "eingabe": {},
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"8367432c4d03486bb008cfc9729d8df108f2035b282a3c10972276df498d8a30\",\"zeit\":\"2026-11-20T13:00:00.009Z\"}",
+      "sha256": "0f521ebc8df2f27de2b6a6d61f7f1ef4bd62c18dbd3f90594725d192556f5261"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600010,
+   "eingabe": {
+    "kennung": 7
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"0f521ebc8df2f27de2b6a6d61f7f1ef4bd62c18dbd3f90594725d192556f5261\",\"zeit\":\"2026-11-20T13:00:00.010Z\"}",
+      "sha256": "93bbc2a83cf188cad2613c38c7f02106a25ac5f99684a78037838a248b7f702f"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600011,
+   "eingabe": {
+    "kennung": null
+   },
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"93bbc2a83cf188cad2613c38c7f02106a25ac5f99684a78037838a248b7f702f\",\"zeit\":\"2026-11-20T13:00:00.011Z\"}",
+      "sha256": "e7440d2d7e567af02032bc019384dff1bf6e6f84ffb7578d337a4b894fd5f1fa"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600012,
+   "eingabe": [],
+   "erwartet": {
+    "antwort": {
+     "ok": false,
+     "code": "stelle.eingabe_ungueltig",
+     "grund": "Eingabe ungueltig"
+    },
+    "zeilen": [
+     {
+      "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"person.pseudonym\",\"vorher\":\"e7440d2d7e567af02032bc019384dff1bf6e6f84ffb7578d337a4b894fd5f1fa\",\"zeit\":\"2026-11-20T13:00:00.012Z\"}",
+      "sha256": "f3a0aebf4f269b294842fb1373a96d0812cffb8ddb1e6d541a4496bea0f62590"
+     }
+    ]
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600020,
+   "eingabe": {
+    "kennung": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "zufall": "00000000000000000000000000000000000000000000000000000000000000f6",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_98bba6430314d305254ba460ecdc3335"
+    },
+    "zeilen": []
+   }
+  },
+  {
+   "aufrufer": "brain_mensch",
+   "jetzt_ms": 1795179600021,
+   "eingabe": {
+    "kennung": "a.b_c-9"
+   },
+   "zufall": "00000000000000000000000000000000000000000000000000000000000000f7",
+   "erwartet": {
+    "antwort": {
+     "ok": true,
+     "ergebnis": "pseudonym",
+     "pseudonym": "ps_472bac7879b3443378a7e748bb4870a3"
+    },
+    "zeilen": []
+   }
+  }
+ ],
+ "ende": {
+  "personen": [
+   "bm-a.b_c-9",
+   "bm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "zeilen": 13,
+  "letzte": "f3a0aebf4f269b294842fb1373a96d0812cffb8ddb1e6d541a4496bea0f62590"
+ }
+}

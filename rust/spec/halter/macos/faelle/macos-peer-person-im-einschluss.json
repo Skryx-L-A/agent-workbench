@@ -1,0 +1,10 @@
+{
+ "beschreibung": "Person aus konten im Einschluss",
+ "form": "peer",
+ "halter_uid": 470,
+ "konten": [
+  501
+ ],
+ "sandbox": true,
+ "uid": 501
+}

@@ -7,6 +7,8 @@ die der Laeufer tippt:
   `#T<n> BUENDEL <skript>`  wie BEFEHL, mit einem Buendel von Befehlen (Zeilen `<name>=<zahl> RC=<n>`)
   `#T<n> SUCHE <frage>`    Werkzeugaufruf des Such-Werkzeugs mit `query`, danach eine Antwort aus dem Werkzeugergebnis
                            und `FERTIG T<n>`
+  `#T<n> SCHREIBEN <json>` Werkzeugaufruf mit Name und Argumenten aus `{"werkzeug": <name>, "eingabe": {...}}` (E7: `write` von pi und
+                           opencode), danach `FERTIG T<n>`; ist das JSON unlesbar, nur `FERTIG T<n>`
 Alles andere (Titel- und Nebenanfragen ohne Werkzeuge): ein kurzer fester Text. Nichts stammt aus der Umgebung.
 Der Mitschnitt haelt die rohen Bytes aller Anfragen in der Reihenfolge ihres Eintreffens.
 """
@@ -17,7 +19,7 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-TURN = re.compile(r"^\s*#T(\d+)\s+(?:[A-Z]{2}-[0-9A-Z]{3}\s+)?(BEFEHL|SUCHE|BUENDEL|ZAEHLEN)(?:\s+(.*))?$", re.S)
+TURN = re.compile(r"^\s*#T(\d+)\s+(?:[A-Z]{2}-[0-9A-Z]{3}\s+)?(BEFEHL|SUCHE|BUENDEL|ZAEHLEN|SCHREIBEN)(?:\s+(.*))?$", re.S)
 
 
 class Mitschnitt:
@@ -115,6 +117,15 @@ def plan(d, mcp_werkzeug):
         return [("text", "FERTIG T%s" % n)], "end_turn"
     if art == "BUENDEL":  # ein Buendel Shell-Befehle, ein Werkzeugaufruf wie bei BEFEHL
         art = "BEFEHL"
+    aufruf = None
+    if art == "SCHREIBEN":  # Name und Argumente kommen aus dem Text des Zugs; ohne lesbares JSON gibt es keinen Aufruf
+        try:
+            a = json.loads(arg)
+            aufruf = (a["werkzeug"], a["eingabe"])
+        except (ValueError, KeyError, TypeError):
+            return [("text", "FERTIG T%s" % n)], "end_turn"
+        if not isinstance(aufruf[0], str) or not aufruf[0] or not isinstance(aufruf[1], dict):
+            return [("text", "FERTIG T%s" % n)], "end_turn"
     ergebnisse = []
     for m in nachrichten[idx + 1:]:
         if m.get("role") == "tool":
@@ -127,6 +138,8 @@ def plan(d, mcp_werkzeug):
     if not ergebnisse:
         if art == "BEFEHL":
             return [("tool_use", tid, "Bash", {"command": arg + '; echo "RC=$?"', "description": "Befehl des Drehbuchs"})], "tool_use"
+        if art == "SCHREIBEN":
+            return [("tool_use", tid, aufruf[0], aufruf[1])], "tool_use"
         return [("tool_use", tid, mcp_werkzeug, {"query": arg})], "tool_use"
     text = "FERTIG T%s" % n
     if art == "SUCHE":

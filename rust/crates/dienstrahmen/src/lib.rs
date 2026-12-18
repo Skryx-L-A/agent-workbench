@@ -15,15 +15,19 @@
 //! - [`konfig`]: the configuration that the installer (or a test) sets once per service: the required privileges
 //!   (`SeImpersonatePrivilege`, `SeChangeNotifyPrivilege`) and the restart only after a crash (5 s, at most three times a day,
 //!   reset after 86400 s), as values. Pure.
+//! - [`dienstlage`]: the state and the account of a registered service and the existence of a pipe, as `wb pruefen` reads them:
+//!   the checks of the raw answers of the two queries of `sys` and the listing of the pipe folder. Pure or plain `std`.
 //! - [`ereignis`]: the type of an event in the Application log (error, warning) as a value. Pure.
 //! - [`sys`]: under Windows the dispatcher, the handler, the stop event, the pipe server with one thread per connection, the
-//!   event log, and the two calls of the configuration (`ChangeServiceConfig2W`). Its submodule `windows` is the only place of
-//!   the crate with `unsafe`; outside Windows the module is empty.
+//!   event log, the two calls of the configuration (`ChangeServiceConfig2W`) and the read of one service
+//!   (`QueryServiceStatusEx`, `QueryServiceConfigW`). Its submodule `windows` is the only place of
+//!   the crate with `unsafe`; outside Windows the module holds only the read of a service, which fails there.
 //!
 //! A service without a pipe of the frame (for `wb-halter` the start form and its own pipe over `peerkanal`) uses the second
 //! entry `sys::starten_frei` with a `sys::FreierDienst`: the same dispatcher, handler, stop event, states and codes; the service
 //! runs its own course and reports `SERVICE_RUNNING` itself (`sys::Lauf::laeuft`).
 
+pub mod dienstlage;
 pub mod ereignis;
 pub mod konfig;
 pub mod pipe;

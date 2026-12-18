@@ -1,0 +1,5 @@
+{
+ "beschreibung": "werkbank-entfernen fehlt",
+ "bom": ".\t40755\t0/0\n./Library\t40755\t0/0\n./Library/LaunchDaemons\t40755\t0/0\n./Library/Werkbank\t40755\t0/0\n./Library/Werkbank/bin\t40755\t0/0\n./Library/Werkbank/lib\t40755\t0/0\n./Library/Werkbank/share\t40755\t0/0\n./private\t40755\t0/0\n./private/etc\t40755\t0/0\n./private/etc/paths.d\t40755\t0/0\n./Library/Werkbank/lib/werkbank-halter\t100755\t0/0\t1024\t12345\n./Library/Werkbank/lib/werkbank-lauf\t100755\t0/0\t1024\t12345\n./Library/Werkbank/lib/wb-dienst\t100755\t0/0\t1024\t12345\n./Library/Werkbank/bin/werkbank-einrichten\t100755\t0/0\t1024\t12345\n./Library/Werkbank/bin/werkbank-pruefen\t100755\t0/0\t1024\t12345\n./Library/Werkbank/bin/werkbank-anmelden\t100755\t0/0\t1024\t12345\n./Library/LaunchDaemons/werkbank.halter.plist\t100644\t0/0\t512\t67890\n./Library/Werkbank/share/werkbank.dienst.plist.vorlage\t100644\t0/0\t512\t67890\n./Library/Werkbank/manifest.json\t100644\t0/0\t512\t67890\n./Library/Werkbank/sbom.cdx.json\t100644\t0/0\t512\t67890\n./private/etc/paths.d/werkbank\t100644\t0/0\t512\t67890\n",
+ "form": "nutzlast"
+}

@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "uid, pid und pidversion in 100 von 100 richtig; das dritte Konto wird abgewiesen (pk.uid_nicht_erlaubt)",
+ "messwerte": [
+  "gemessene uid je Verbindung",
+  "Ereignis des dritten Kontos"
+ ]
+}

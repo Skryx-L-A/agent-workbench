@@ -1,0 +1,42 @@
+{
+ "beschreibung": "ein Rollenprogramm ohne geerbten Socket verbindet selbst",
+ "art": "aussentest",
+ "ort": [
+  "linux",
+  "mac"
+ ],
+ "konten": {
+  "uid_person": 1000000101,
+  "gid_person": 1000000201,
+  "ordner": "/k-beispiel/lauf/pk"
+ },
+ "server": {
+  "name": "k-beispiel",
+  "erlaubt": [
+   {
+    "uid": 1000000101
+   }
+  ],
+  "instanzen": 4,
+  "unix": {
+   "ordner": "/k-beispiel/lauf/pk",
+   "modus": "0600"
+  }
+ },
+ "client": {
+  "name": "k-beispiel",
+  "erwartet": {
+   "uid": 1000000101
+  },
+  "frist_ms": 2000,
+  "unix_ordner": "/k-beispiel/lauf/pk"
+ },
+ "aufbau": [
+  "Ordner 0700",
+  "der Elternprozess hält einen Unix-Socket mit FD_CLOEXEC; das Rollenprogramm erbt nur 0, 1 und 2"
+ ],
+ "handlung": [
+  "Das Rollenprogramm ruft geerbte_sockets_pruefen() als Erstes",
+  "danach verbinden"
+ ]
+}

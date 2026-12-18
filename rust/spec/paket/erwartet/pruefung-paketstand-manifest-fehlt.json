@@ -3,6 +3,7 @@
  "strom": "stdout",
  "zeilen": [
   "pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
   "pruef.rot: 1 Befunde."
  ]
 }

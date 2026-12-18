@@ -1,0 +1,8 @@
+{
+ "fassung": 2,
+ "erwartet": "die zweite Prüfung am Text lehnt ab (Fassung 1, profiltext); mit abgeschalteter Prüfung verbindet sich der Agent zur Socketdatei, und der Test wird rot",
+ "messwerte": [
+  "Ergebnis der Prüfung am Text",
+  "errno"
+ ]
+}

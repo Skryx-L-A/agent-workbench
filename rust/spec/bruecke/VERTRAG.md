@@ -614,3 +614,48 @@ bis dahin gilt Abschnitt 19 Punkt 2 unverändert, und ein Start ohne Kopf geht w
    `a_start_without_an_identifier_is_400_and_reaches_the_service_never` (`src/tests_bruecke.rs`).
    alt (Inkrafttreten oben): „Die Brücke lehnt erst mit dem nächsten Zug ab, der die Pflicht baut; bis dahin gilt Abschnitt 19 Punkt 2
    unverändert, und ein Start ohne Kopf geht weiter.“
+
+## 21. Nachtrag 16.12.2026: Ansicht je Person (A162)
+
+**Lage.** A162: Ob eine Person das App-Fenster, den Browser oder beide nutzt, stellt ein Admin je Person ein (Vertrag `regelebenen`, Abschnitt 15.21).
+Die Brücke bedient den Browser. Sie läuft als Benutzerdienst je Person (Abschnitt 1) und kennt keine Person; sie liest nur, was für die Person ihres
+Kontos gilt. Dieser Abschnitt ist ein Vorschlag (OPEN 36 bis 38 im Vertrag `regelebenen`).
+
+1. **Startdatei.** Neuer optionaler Schlüssel `ansicht_zugang`: `fenster`, `browser` oder `beide` (Text, genau diese Schreibweise). Die Installation schreibt
+   ihn aus dem wirksamen Wert der Person (Vertrag `regelebenen`, Abschnitt 15.21). Jeder andere Wert (anderer Typ, `null`, andere Schreibweise, leerer Text)
+   ist eine ungültige Startdatei: Ausgang 2, die Brücke startet nicht (fail closed). Der Schlüssel steht in der Liste der erlaubten Schlüssel (Abschnitt 2).
+2. **Wirkung.** Bei `fenster` ist der Browser für diese Person nicht freigegeben; bei `browser` und `beide` ist er es. **Fehlt der Schlüssel**, gilt die
+   Brücke wie vor diesem Nachtrag (alle Wege offen, `Config.browser_erlaubt` ist `true`). Das ist keine strenge Antwort. Es erhält die 62 bestehenden
+   Außenfälle und die Vorführung (M1) und gilt nur, bis das Paket den Schlüssel schreibt (OPEN 1 unten).
+3. **Antwort.** Ist der Browser nicht freigegeben, bekommt jede Anfrage, die Form, `Host`, `Origin`, Token und Route (Abschnitte 4 und 5) bestanden hat,
+   **403** mit `Content-Type: application/json`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Connection: close`, ohne `Access-Control-*` und ohne
+   `Content-Security-Policy`, und dem Inhalt `{"code": "ansicht.browser_nicht_zugelassen", "grund": "ansicht", "text": "Für Ihr Konto ist der Browser nicht
+   freigegeben. Öffnen Sie die Werkbank als App-Fenster."}` (Form wie die Antwort 422 von `POST /starten`, mit `py_json` geschrieben). Das gilt für die Seite
+   (`GET /`, `/ansicht.js`, `/ansicht_bg.wasm`) und für alle Wege zum Dienst. Die Seite zeigt den Satz `text`; die Anzeige gehört zum Crate `ansicht`
+   (OPEN 2 unten).
+4. **Reihenfolge.** Die Prüfung steht nach der Routenprüfung und vor jeder Arbeit der Route: vor dem Lesen des Körpers, vor der Liste der Start-Kennungen und vor
+   jeder Verbindung zum Dienst. Was vorher scheitert (400, 401, 403 `host` und `origin`, 404, 405), scheitert wie bisher mit demselben Wort; die Ansicht überdeckt
+   keinen dieser Fehler. Der Dienst sieht bei einer Ablehnung keine Verbindung und keine Zeile.
+5. **Kein Rückfall.** Die Brücke schaltet nie auf das Fenster um und gibt der Ablehnung keinen Weg am Dienst vorbei. Eine Ablehnung ändert weder den Zustand der Brücke
+   noch irgendeine laufende Verbindung des Dienstes.
+6. **Protokoll.** Neues Wort: `ansicht` (403). Die Liste der Wörter in Abschnitt 7 gilt mit diesem Wort.
+7. **Fälle.** Einheitstests in `rust/crates/bruecke/src/tests_bruecke.rs`, `startdatei.rs` und `zugang.rs`:
+
+   | Test | Inhalt |
+   |---|---|
+   | `a_person_without_the_browser_gets_the_fixed_refusal_and_the_service_sees_nothing` | sechs Anfragen (Seite, zwei Dateien, `GET /strom`, `POST /starten`, `POST /eingabe`): je 403 mit Köpfen und Inhalt, der Dienst sieht nichts, je ein Protokollwort `ansicht` |
+   | `the_view_check_comes_after_form_host_origin_token_and_route` | ohne Token 401, falscher Host 403, unbekannte Route 404, falsche Methode 405: die Wörter `token`, `host`, `route`, `methode`, kein Wort `ansicht` |
+   | `a_person_with_the_browser_is_served_as_before` | `browser_erlaubt` `true`: die Seite mit 200, keine Protokollzeile |
+   | `the_view_of_the_person_is_taken_and_only_the_window_refuses_the_browser` | ohne Schlüssel `true`; `fenster` `false`; `browser` und `beide` `true`; zehn ungültige Werte: Ausgang 2 |
+   | `only_the_window_value_refuses_the_browser` | die Abbildung von Wert auf Freigabe, sechs falsche Texte |
+   | `the_refusal_is_the_one_of_the_contract` | der Inhalt von Abschnitt 3 Byte für Byte, Köpfe leer außer dem Typ |
+
+**Offen.** (1) Das Paket (Installation, Vertrag `werkbank-paket`) muss `ansicht_zugang` je Person aus dem wirksamen Wert schreiben. Empfehlung: Wenn das gebaut
+ist, die Brücke strenger machen: Ohne Schlüssel gilt `fenster`. Grund: Eine fehlende Angabe soll den Browser nicht öffnen; sie bleibt hier nur offen, damit die
+bestehenden Außenfälle und die Vorführung unverändert laufen. Entscheid des Orchestrators, 16.12.2026: Der Rückfall ohne Schlüssel ist für diesen
+Stand hingenommen, weil niemand `ansicht_zugang` schreibt und der Pilotstand gleich bleibt. A162 gilt bis dahin nicht als erfüllt. Streng wird die Brücke im
+selben Zug, in dem das Paket den Schlüssel schreibt; dann gilt ohne Schlüssel nur `fenster`. (2) Die Seite (`rust/crates/ansicht`) zeigt den Inhalt der 403 noch nicht; sie behandelt jede
+403 als Fehler der Verbindung. Der Satz muss dort erscheinen, ohne dass die Seite einen Zustand hält. (3) Die Brücke trägt Code und Satz als Kopie von
+`regelebenen::ansicht` (`CODE_BROWSER`, `TEXT_BROWSER`), weil sie `regelebenen` nicht einbindet (das erfordert eine Änderung von `rust/Cargo.lock`, die dieser Auftrag
+nicht erlaubt). Der Test `the_refusal_is_the_one_of_the_contract` hält den Wortlaut; ein Gleichlauf-Test gegen `regelebenen` folgt mit der Freigabe der Abhängigkeit.
+

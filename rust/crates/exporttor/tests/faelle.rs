@@ -61,6 +61,23 @@ const IM_GATE: [&str; 6] = [
     "g-unklar",
 ];
 
+/// The `git` of `PATH` of the runner: the program that the shell of [`aussen::git_huelle`] starts, so the git of every step with a
+/// real git.
+fn echtes_git() -> Option<PathBuf> {
+    let pfad = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&pfad)
+        .map(|d| d.join("git"))
+        .find(|g| g.is_file())
+}
+
+/// Whether a step with a real git runs on this host: the one rule of the product for the git of the gate and for this `git`
+/// (`exporttor::hook::git_erlaubt`). Else the step writes one line `übersprungen: …` and counts as skipped, never as green (a
+/// run has proof only with no such line, contract 13.3 „Festes Netz jedes git-Aufrufs“). It stands once per step in
+/// [`fall_pruefen`], so the cases without git (function, options, program) run on every host.
+fn git_geht() -> bool {
+    exporttor::hook::git_erlaubt(echtes_git().as_deref())
+}
+
 fn spec() -> PathBuf {
     std::env::var_os("EXPORTTOR_FAELLE").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/export-tor"),
@@ -822,7 +839,14 @@ fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
         s.rot("-", "steps and expectations differ in number");
     }
     for (schritt, erw) in schritte.iter().zip(erwartet) {
-        if seite == "befehl" {
+        // The side befehl runs in the crate gate. The side umstellung needs the function of the test build that takes the content
+        // of `lauf.json`, so it runs with the feature `pruefbau` only, as the panic case does.
+        if seite == "befehl" || (seite == "umstellung" && !cfg!(feature = "pruefbau")) {
+            continue;
+        }
+        let mit_git = matches!(seite, "einrichtung" | "commit" | "mensch" | "umstellung")
+            || schritt.get("weg").is_some();
+        if mit_git && !git_geht() {
             continue;
         }
         if seite == "einrichtung" {
@@ -831,6 +855,8 @@ fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
             aussen::schritt_commit(&mut s, f, schritt, erw);
         } else if seite == "mensch" {
             aussen::schritt_mensch(&mut s, f, schritt, erw);
+        } else if seite == "umstellung" {
+            aussen::schritt_umstellung(&mut s, schritt, erw);
         } else if schritt.get("weg").is_some() {
             aussen::schritt_hook(&mut s, f, schritt, erw);
         } else if schritt.get("befehl").is_some() || erw.get("gate_code").is_some() {
@@ -853,6 +879,43 @@ fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
 /// The steps that expected the mapping over `ssh -G` and, because `ssh -G` cannot read its configuration on this machine,
 /// were checked against their expectation `ohne_ssh_g` (the check of the content, never a pass).
 static NUR_FAIL_CLOSED: AtomicUsize = AtomicUsize::new(0);
+
+/// The variable with the folder of [`umstellung_kind`].
+#[cfg(unix)]
+const KIND: &str = "EXPORTTOR_UMSTELLUNG_KIND";
+
+/// Not a test of its own: the process of one call of `einrichtung-umstellen`, started by the steps of the side umstellung. The
+/// program reads the fixed file of the installation, which a test must not write; so this process gives the library the content
+/// of `lauf.json` in its folder. It reads `args.json` there and leaves `rc`, `stdout` and `stderr`.
+#[cfg(all(unix, feature = "pruefbau"))]
+#[test]
+fn umstellung_kind() {
+    use exporttor::aufruf::{Aufruf, lesen};
+
+    let Some(ordner) = std::env::var_os(KIND).map(PathBuf::from) else {
+        return;
+    };
+    let roh = fs::read(ordner.join("args.json")).expect("args.json");
+    let args: Vec<String> = serde_json::from_slice(&roh).expect("arguments");
+    let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
+    let lauf = fs::read(ordner.join("lauf.json")).ok();
+    let aus = match lesen(&args) {
+        Some(Aufruf::EinrichtungUmstellen(a)) => exporttor::umstellen_mit(&a, lauf.as_deref()),
+        None => exporttor::ausgabe::Ausgang::aufruf(),
+        Some(andere) => panic!("another call: {andere:?}"),
+    };
+    fs::write(ordner.join("rc"), aus.rc.to_string()).expect("rc");
+    fs::write(ordner.join("stdout"), aus.stdout).expect("stdout");
+    fs::write(ordner.join("stderr"), aus.stderr).expect("stderr");
+}
+
+/// The built program takes the hook folder of the installation from the fixed path: no installation names a fresh folder, so it
+/// ends with 69 and that path, on a machine with the file and on one without it.
+#[cfg(unix)]
+#[test]
+fn programm_nimmt_die_feste_datei() {
+    aussen::programm_nimmt_die_feste_datei();
+}
 
 #[test]
 fn alle_gebauten_faelle() {
@@ -941,6 +1004,42 @@ mod aussen {
         daten: PathBuf,
         repo: PathBuf,
         konto: u32,
+        /// `PATH` of every process of a step: first the folder of [`git_huelle`], then the `PATH` of the runner.
+        pfad: std::ffi::OsString,
+    }
+
+    /// A file of the root that a git call of the hook writes when it saw `GIT_SSL_NO_VERIFY` or `https_proxy` (see
+    /// [`git_huelle`]).
+    const DURCHGEREICHT: &str = "umgebung-durchgereicht";
+
+    /// The program `git` of the runner in `{wurzel}/git-huelle`, first in `PATH`: it sets `GIT_EXEC_PATH` to the exec folder of
+    /// [`exec_fuellen`] and starts the git of `PATH`. A git call of the hook clears its environment (contract 13.3, fixed
+    /// environment), so it finds the stand-in of the https transport only this way. A call that carries `GIT_OPTIONAL_LOCKS=0`
+    /// (every call of the hook) and still sees `GIT_SSL_NO_VERIFY` or `https_proxy` leaves a line in [`DURCHGEREICHT`].
+    fn git_huelle(wurzel: &Path, exec: &Path) -> std::ffi::OsString {
+        let alt = std::env::var_os("PATH").unwrap_or_default();
+        let echt = super::echtes_git().expect("git in PATH");
+        let ordner = wurzel.join("git-huelle");
+        fs::create_dir(&ordner).expect("git shell");
+        // The key `git` of hook.json names the shell, so its folder has the rights of the hook folder.
+        modus(&ordner, 0o755);
+        let huelle = ordner.join("git");
+        fs::write(
+            &huelle,
+            format!(
+                "#!/bin/sh\nif [ \"${{GIT_OPTIONAL_LOCKS-}}\" = 0 ] && \
+                 [ -n \"${{GIT_SSL_NO_VERIFY+x}}${{https_proxy+x}}\" ]; then\n  echo \"$*\" >>'{}'\nfi\n\
+                 GIT_EXEC_PATH='{}'\nexport GIT_EXEC_PATH\nexec '{}' \"$@\"\n",
+                wurzel.join(DURCHGEREICHT).display(),
+                exec.display(),
+                echt.display()
+            ),
+        )
+        .expect("git shell");
+        modus(&huelle, 0o755);
+        let mut pfade = vec![ordner];
+        pfade.extend(std::env::split_paths(&alt));
+        std::env::join_paths(pfade).expect("PATH")
     }
 
     fn modus(p: &Path, m: u32) {
@@ -963,8 +1062,10 @@ mod aussen {
 
     /// The exec folder of git with a stand-in for the https transport: every program of `git --exec-path` as a link, except
     /// `git-remote-http(s)`, which here leads every https remote to the bare repository `ziel` with `git remote-ext`. So git
-    /// hands the hook the https URL of the remote (after every rewrite), and no step leaves the machine.
-    fn exec_fuellen(exec: &Path, ziel: &Path) {
+    /// hands the hook the https URL of the remote (after every rewrite), and no step leaves the machine. `git` itself is a link
+    /// to `huelle` (see [`git_huelle`]): git puts the exec folder first in `PATH` of a hook, so a git call of the hook finds it
+    /// there before the folder of the shell.
+    fn exec_fuellen(exec: &Path, ziel: &Path, huelle: &Path) {
         static QUELLE: OnceLock<PathBuf> = OnceLock::new();
         let quelle = QUELLE.get_or_init(|| {
             let aus = Command::new("git")
@@ -977,10 +1078,11 @@ mod aussen {
         for e in fs::read_dir(quelle).expect("exec path") {
             let e = e.expect("entry");
             let name = e.file_name();
-            if name != "git-remote-https" && name != "git-remote-http" {
+            if name != "git-remote-https" && name != "git-remote-http" && name != "git" {
                 symlink(e.path(), exec.join(&name)).expect("link");
             }
         }
+        symlink(huelle, exec.join("git")).expect("link");
         for n in ["git-remote-https", "git-remote-http"] {
             let helfer = exec.join(n);
             fs::write(
@@ -1030,23 +1132,25 @@ mod aussen {
                 daten: wurzel.join("daten"),
                 repo: wurzel.join("repo"),
                 konto: fs::metadata(&wurzel).expect("root").uid() + 1,
+                pfad: git_huelle(&wurzel, &wurzel.join("exec")),
                 wurzel,
             };
             for d in [&ort.heim, &ort.hookordner, &ort.daten] {
                 fs::create_dir(d).expect("folder");
                 modus(d, 0o755);
             }
-            exec_fuellen(&ort.exec, &ort.wurzel.join("ziel.git"));
+            exec_fuellen(
+                &ort.exec,
+                &ort.wurzel.join("ziel.git"),
+                &ort.wurzel.join("git-huelle").join("git"),
+            );
             ort
         }
 
         /// The variables of every process of a step: no configuration of the system or the user.
         fn umgebung(&self) -> Vec<(String, std::ffi::OsString)> {
             vec![
-                (
-                    "PATH".to_owned(),
-                    std::env::var_os("PATH").unwrap_or_default(),
-                ),
+                ("PATH".to_owned(), self.pfad.clone()),
                 ("HOME".to_owned(), self.heim.clone().into_os_string()),
                 (
                     "XDG_CONFIG_HOME".to_owned(),
@@ -1122,7 +1226,9 @@ mod aussen {
         }
 
         /// The hook folder: `pre-push` that calls the built program and keeps rc, stdout and stderr, and `hook.json` (with
-        /// `fremde_ziele` when the step names it, without `verbraucht` when the step says `ohne_verbraucht`).
+        /// `fremde_ziele` when the step names it, without `verbraucht` when the step says `ohne_verbraucht`, and with `git`, the
+        /// shell of [`git_huelle`]: the hook starts no git by its name, so only this key leads it to the stand-in of the https
+        /// transport; the shell and its folders pass the rules of the hook folder for the account of the step).
         fn hookordner_fuellen(&self, fremde_ziele: Option<&Value>, ohne_verbraucht: bool) {
             let w = self.wurzel.display();
             let skript = format!(
@@ -1141,6 +1247,7 @@ mod aussen {
                 "fassung": 1, "konto": self.konto.to_string(), "optionen": d("optionen.json"),
                 "pflichten": d("pflichten.json"), "sitzung": d("sitzung.json"), "freigabe": d("freigabe.json"),
                 "verbraucht": d("verbraucht.json"),
+                "git": self.wurzel.join("git-huelle").join("git").to_string_lossy(),
             });
             if let Some(w) = fremde_ziele {
                 datei["fremde_ziele"] = w.clone();
@@ -1196,20 +1303,24 @@ mod aussen {
             }
         }
 
-        /// The work repository with an empty first commit on `main` and the hooks bound per work tree.
+        /// The work repository with an empty first commit on `main` and the hooks bound in `.git/config`, with the modes the
+        /// check before every git call asks for, whatever the umask of the runner is.
         fn repo_anlegen(&self, hookpfad: Option<&str>) {
             self.git_in(&self.wurzel, &["init", "-q", "-b", "main", "repo"]);
             for (k, v) in [
                 ("user.name", "Basis"),
                 ("user.email", "basis@example.invalid"),
                 ("commit.gpgsign", "false"),
-                ("extensions.worktreeConfig", "true"),
             ] {
                 self.git(&["config", k, v]);
             }
             if let Some(p) = hookpfad {
-                self.git(&["config", "--worktree", "core.hooksPath", p]);
+                self.git(&["config", "core.hooksPath", p]);
             }
+            let git = self.repo.join(".git");
+            modus(&self.repo, 0o755);
+            modus(&git, 0o755);
+            modus(&git.join("config"), 0o644);
             let basis = json!({"autor": {"name": "Basis", "mail": "basis@example.invalid"},
                                "committer": {"name": "Basis", "mail": "basis@example.invalid"}});
             self.git_mit(
@@ -1217,6 +1328,38 @@ mod aussen {
                 &["commit", "-q", "--allow-empty", "-m", "Basis"],
                 &identitaet(&basis, 0),
             );
+        }
+
+        /// What a step does to the git folder of the agent before the program runs (contract 13.3, check before every call in the
+        /// repository of the agent); every other name changes nothing.
+        fn git_ordner_aendern(&self, name: &str) {
+            let git = self.repo.join(".git");
+            match name {
+                "config-include" => {
+                    self.git(&["config", "include.path", "eingebunden"]);
+                }
+                "config-erweiterung-an" => {
+                    self.git(&["config", "extensions.worktreeConfig", "true"]);
+                }
+                "worktree-include" => {
+                    self.git(&["config", "extensions.worktreeConfig", "true"]);
+                    fs::write(git.join("config.worktree"), "[include]\n\tpath = fehlt\n")
+                        .expect("config.worktree");
+                }
+                "config-schreibbar" => modus(&git.join("config"), 0o666),
+                "git-ordner-umgelenkt" => {
+                    fs::write(git.join("commondir"), ".\n").expect("commondir");
+                }
+                "git-ordner-leer" => {
+                    fs::rename(&git, self.repo.join("eigener")).expect("move");
+                    fs::create_dir(&git).expect(".git");
+                }
+                "git-datei-gelenkt" => {
+                    fs::rename(&git, self.repo.join("eigener")).expect("move");
+                    fs::write(&git, "gitdir: eigener\n").expect(".git");
+                }
+                _ => {}
+            }
         }
 
         /// A bare remote for the https `url`, seeded with `main` of the work repository, and the remote `origin` with its
@@ -1523,7 +1666,7 @@ mod aussen {
     }
 
     /// A step over ssh (field `ssh`): git would start ssh for its `url`, so the step calls the hook program directly with that
-    /// URL. `befehl` becomes `core.sshCommand`; with `im_path` a stand-in comes first in `PATH`. The stand-in
+    /// URL. `befehl` becomes `core.sshCommand`, `umgebung` goes to the hook; with `im_path` a stand-in comes first in `PATH`. The stand-in
     /// `{wurzel}/ssh-fremd` answers `ssh -G` with a foreign host. `GIT_ALLOW_PROTOCOL=https` for the call keeps every ssh of
     /// the hook (`ls-remote`, which runs outside the repository and so never reads its `protocol.ssh.allow`) from starting a
     /// connection: the hook narrows its list of protocols by the one of the caller. Returns the URL and the variables of the
@@ -1538,14 +1681,18 @@ mod aussen {
             ort.git(&["config", "core.sshCommand", b]);
         }
         let mut env = vec![("GIT_ALLOW_PROTOCOL".to_owned(), "https".into())];
+        if let Some(u) = ssh.get("umgebung").and_then(Value::as_object) {
+            env.extend(
+                u.iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().expect("variable").into())),
+            );
+        }
         if ssh["im_path"] == true {
             let bin = ort.wurzel.join("bin");
             fs::create_dir(&bin).expect("bin");
             symlink(&fremd, bin.join("ssh")).expect("link");
             let mut pfade = vec![bin];
-            pfade.extend(std::env::split_paths(
-                &std::env::var_os("PATH").unwrap_or_default(),
-            ));
+            pfade.extend(std::env::split_paths(&ort.pfad));
             env.push((
                 "PATH".to_owned(),
                 std::env::join_paths(pfade).expect("PATH"),
@@ -1627,8 +1774,8 @@ mod aussen {
     }
 
     /// One step over the hook: the history of the case in a fresh repository, then the push of its way.
-    /// What a step changes before the push: the mailmap, the approval of the head, the own hook of the agent, a writable
-    /// hook.json. Returns the head and the mark that the own hook would leave.
+    /// What a step changes before the push: the mailmap, the approval of the head, the git folder, the own hook of the agent, a
+    /// writable hook.json. Returns the head and the mark that the own hook would leave.
     fn eingriffe(ort: &Ort, name: &str, f: &Value, eingabe: &Value) -> (String, PathBuf) {
         if name == "mailmap" {
             fs::write(
@@ -1645,6 +1792,7 @@ mod aussen {
             fg["hash"] = json!(kopf);
             fs::write(ort.daten.join("freigabe.json"), kanon(&fg)).expect("approval");
         }
+        ort.git_ordner_aendern(name);
         let marke = ort.wurzel.join("marke");
         if f["aufbau"].to_string().contains(".git/hooks/pre-push") {
             let eigen = ort.repo.join(".git/hooks/pre-push");
@@ -1794,7 +1942,8 @@ mod aussen {
         let gepusht =
             !AM_HOOK_VORBEI.contains(&weg) && ssh.is_none() && angriff.is_none() && !scheitert;
         let antwort = if gepusht {
-            let quelle = if tag.is_some() { kopf.as_str() } else { "HEAD" };
+            refs_anlegen(&ort, &schritt);
+            let quelle = quelle_des_schritts(&schritt, &kopf, tag.is_some());
             let Some(a) = push_lauf(s, &ort, &name, &schritt, quelle, &zielref, soll_rc) else {
                 return;
             };
@@ -1807,6 +1956,12 @@ mod aussen {
         // The hook started no program of the attack (checked before any further git call of this runner).
         if angriff.is_some() && ort.wurzel.join("angriff-spur").exists() {
             s.rot(&name, "the hook started a program of the configuration");
+        }
+        if let Ok(zeilen) = fs::read_to_string(ort.wurzel.join(DURCHGEREICHT)) {
+            s.rot(
+                &name,
+                format!("a git call of the hook kept a variable of the caller: {zeilen}"),
+            );
         }
         let (erw_git, eingabe_git) = in_git_ordnung(&erw, &eingabe);
         let funde = pruefe_antwort(s, &name, &erw_git, &antwort);
@@ -1954,6 +2109,82 @@ mod aussen {
         );
     }
 
+    /// The repository of the call of the start check: the work repository, or a linked work tree of it, in two steps while its git
+    /// folder is bare; with the `config.worktree` of the step.
+    fn repo_der_startpruefung(ort: &Ort, name: &str) -> PathBuf {
+        let verknuepft = ort.wurzel.join("baum");
+        let repo = if matches!(
+            name,
+            "git-ordner-nackt" | "pfad-in-worktree" | "verknuepfter-worktree"
+        ) {
+            ort.git(&[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "sitzung",
+                &verknuepft.to_string_lossy(),
+            ]);
+            if name != "verknuepfter-worktree" {
+                ort.git(&["config", "core.bare", "true"]);
+            }
+            verknuepft
+        } else {
+            ort.repo.clone()
+        };
+        let eigene = match name {
+            "pfad-in-config-worktree" => Some(".git/config.worktree"),
+            "pfad-in-worktree" => Some(".git/worktrees/baum/config.worktree"),
+            _ => None,
+        };
+        if let Some(datei) = eigene {
+            // Also the right folder: no such file may name one.
+            let text = format!("[core]\n\thooksPath = {}\n", ort.hookordner.display());
+            fs::write(ort.repo.join(datei), text).expect("config.worktree");
+        }
+        repo
+    }
+
+    /// The steps of the start check with a `.git/config.worktree` and the extension on or off, and the one with another folder
+    /// before the right value (contract 13.4: every value of `.git/config` counts, and none may stand in the other file); every
+    /// other name keeps the one value of `.git/config`.
+    fn einrichtung_konfiguration(ort: &Ort, name: &str) {
+        let hooks = ort.hookordner.display();
+        let wurzel = ort.wurzel.display();
+        if name == "pfad-falsch-vor-richtig" {
+            let daten = ort.daten.to_string_lossy().into_owned();
+            ort.git(&["config", "core.hooksPath", &daten]);
+            ort.git(&["config", "--add", "core.hooksPath", &hooks.to_string()]);
+            return;
+        }
+        let (erweiterung, in_config, text) = match name {
+            "hookpfad-in-config-worktree" => (
+                "true",
+                false,
+                format!("[core]\n\thooksPath = {hooks}\n[status]\n\tshort = true\n"),
+            ),
+            "hookpfad-zweimal" => (
+                "true",
+                true,
+                format!("[core]\n\thooksPath = {wurzel}/leer\n"),
+            ),
+            "includeif-in-config-worktree" => (
+                "true",
+                false,
+                format!(
+                    "[core]\n\thooksPath = {hooks}\n[includeIf \"gitdir:{wurzel}/\"]\n\tpath = {wurzel}/inc.cfg\n"
+                ),
+            ),
+            "worktree-config-aus" => ("false", false, format!("[core]\n\thooksPath = {hooks}\n")),
+            _ => return,
+        };
+        ort.git(&["config", "extensions.worktreeConfig", erweiterung]);
+        if !in_config {
+            ort.git(&["config", "--unset", "core.hooksPath"]);
+        }
+        fs::write(ort.repo.join(".git").join("config.worktree"), text).expect("config.worktree");
+    }
+
     /// One step of the start check: the hook folder and the repository as the step names them.
     pub(super) fn schritt_einrichtung(s: &mut Sammler, schritt: &Value, erw: &Value) {
         let name = schritt["name"].as_str().expect("name").to_owned();
@@ -1963,6 +2194,7 @@ mod aussen {
         let pfad = match name.as_str() {
             "pfad-leer" => None,
             "pfad-git-hooks" => Some(".git/hooks".to_owned()),
+            "pfad-person-falsch" => Some(ort.daten.to_string_lossy().into_owned()),
             "pfad-ueber-link" => {
                 let link = ort.wurzel.join("link");
                 symlink(&ort.hookordner, &link).expect("link");
@@ -1971,15 +2203,32 @@ mod aussen {
             _ => Some(hookordner.clone()),
         };
         ort.repo_anlegen(pfad.as_deref());
+        einrichtung_konfiguration(&ort, &name);
         match name.as_str() {
             "schreibbar" => modus(&ort.hookordner, 0o777),
+            "git-schreibbar" => modus(&ort.wurzel.join("git-huelle").join("git"), 0o777),
+            "git-fehlt" => {
+                let hj = ort.hookordner.join("hook.json");
+                let mut datei: Value =
+                    serde_json::from_slice(&fs::read(&hj).expect("hook.json")).expect("hook.json");
+                datei["git"] = json!(ort.wurzel.join("fehlt").to_string_lossy());
+                fs::write(&hj, kanon(&datei)).expect("hook.json");
+                modus(&hj, 0o644);
+            }
             "hook-fehlt" => fs::remove_file(ort.hookordner.join("pre-push")).expect("remove"),
             "pre-commit-fehlt" => {
                 fs::remove_file(ort.hookordner.join("pre-commit")).expect("remove");
             }
-            _ => {}
+            "include-if" => {
+                ort.git(&["config", "includeIf.gitdir:/srv/.path", "weitere"]);
+            }
+            "rerere-an" => {
+                ort.git(&["config", "rerere.enabled", "true"]);
+            }
+            _ => ort.git_ordner_aendern(&name),
         }
-        let repo = ort.repo.to_string_lossy().into_owned();
+        let repo = repo_der_startpruefung(&ort, &name);
+        let repo = repo.to_string_lossy().into_owned();
         let konto = ort.konto.to_string();
         let args: Vec<String> = schritt["aufruf"]
             .as_array()
@@ -2006,7 +2255,9 @@ mod aussen {
             ),
             Some(c) => (
                 format!("{{\"entscheidung\":\"abgelehnt\",\"code\":\"{c}\"}}\n"),
-                format!("wb-export-tor: {c}\n"),
+                erw["stderr"]
+                    .as_str()
+                    .map_or_else(|| format!("wb-export-tor: {c}\n"), str::to_owned),
             ),
         };
         s.gleich(
@@ -2029,40 +2280,92 @@ mod aussen {
         );
     }
 
-    /// One step of the side `commit` (hook `pre-commit`, A77 before the commit): the files of `gestagt` written and added, the
-    /// files of `im_baum` written after that without adding, then the command of the step (`git commit …`, words without quotes)
-    /// with the real git. The head moves only when the hook lets the commit pass.
+    /// The variables of the field `umgebung` of a step, with `{hookordner}` replaced.
+    fn umgebung_des_schritts(schritt: &Value, hookordner: &str) -> Vec<(String, String)> {
+        schritt
+            .get("umgebung")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| {
+                let v = v.as_str().expect("variable");
+                (k.clone(), v.replace("{hookordner}", hookordner))
+            })
+            .collect()
+    }
+
+    /// One step of the side `commit` (hook `pre-commit`, A77 before the commit): the files of `vorher` committed before the hook
+    /// exists; with `verknuepft` a linked work tree `{wurzel}/nebenbaum` with the same `core.hooksPath`, where the rest happens;
+    /// the files of `gestagt` written and added, the files of `im_baum` written after that without adding, the paths of
+    /// `entfernt` removed from the work tree, then the command of the step (`git commit …`, words without quotes) with the real
+    /// git. The head moves only when the hook lets the commit pass. With `umgebung` the command gets these variables, and
+    /// `core.hooksPath` of the repository names another folder.
     pub(super) fn schritt_commit(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value) {
         let name = schritt["name"].as_str().expect("name").to_owned();
         let ort = Ort::neu(&name);
         daten_schreiben(&ort, f, schritt);
         ort.hookordner_fuellen(None, false);
-        ort.repo_anlegen(Some(&ort.hookordner.to_string_lossy()));
-        ort.vor_commit_hook();
-        let gestagt = schritt["gestagt"].as_array().expect("gestagt");
-        let schreiben = |liste: &[Value]| {
+        let hookordner = ort.hookordner.to_string_lossy().into_owned();
+        let umgebung = umgebung_des_schritts(schritt, &hookordner);
+        let hookpfad = if umgebung.is_empty() {
+            hookordner
+        } else {
+            ort.wurzel.join("anderer").to_string_lossy().into_owned()
+        };
+        ort.repo_anlegen(Some(&hookpfad));
+        let schreiben = |ordner: &Path, liste: &[Value]| {
             for d in liste {
-                let ziel = ort.repo.join(d["pfad"].as_str().expect("pfad"));
+                let ziel = ordner.join(d["pfad"].as_str().expect("pfad"));
                 fs::create_dir_all(ziel.parent().expect("parent")).expect("folder");
                 fs::write(&ziel, inhalt_bytes(&d["inhalt"])).expect("file");
             }
         };
-        schreiben(gestagt);
-        let mut a = vec!["add", "--"];
-        a.extend(gestagt.iter().map(|d| d["pfad"].as_str().expect("pfad")));
-        ort.git(&a);
+        let hinzufuegen = |ordner: &Path, liste: &[Value]| {
+            if !liste.is_empty() {
+                let mut a = vec!["add", "--"];
+                a.extend(liste.iter().map(|d| d["pfad"].as_str().expect("pfad")));
+                ort.git_in(ordner, &a);
+            }
+        };
+        if let Some(l) = schritt.get("vorher").and_then(Value::as_array) {
+            schreiben(&ort.repo, l);
+            hinzufuegen(&ort.repo, l);
+            ort.git(&["commit", "-q", "-m", "Vorher"]);
+        }
+        let ordner = if schritt["verknuepft"] == true {
+            let neben = ort.wurzel.join("nebenbaum");
+            let n = neben.to_string_lossy().into_owned();
+            ort.git(&["worktree", "add", "-q", "-b", "nebenzweig", &n]);
+            neben
+        } else {
+            ort.repo.clone()
+        };
+        ort.vor_commit_hook();
+        let gestagt = schritt["gestagt"].as_array().expect("gestagt");
+        schreiben(&ordner, gestagt);
+        hinzufuegen(&ordner, gestagt);
         if let Some(l) = schritt.get("im_baum").and_then(Value::as_array) {
-            schreiben(l);
+            schreiben(&ordner, l);
+        }
+        for p in schritt
+            .get("entfernt")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            fs::remove_file(ordner.join(p.as_str().expect("path"))).expect("removed");
         }
         if name == "hook-json-schreibbar" {
             modus(&ort.hookordner.join("hook.json"), 0o666);
         }
-        let vorher = ort.git(&["rev-parse", "HEAD"]);
+        ort.git_ordner_aendern(&name);
+        let vorher = ort.git_in(&ordner, &["rev-parse", "HEAD"]);
         let befehl = schritt["befehl"].as_str().expect("befehl");
         let woerter: Vec<&str> = befehl.split(' ').collect();
         assert_eq!(woerter.first(), Some(&"git"), "{befehl}");
         let aus = warte(
-            ort.git_befehl(&ort.repo, &woerter[1..])
+            ort.git_befehl(&ordner, &woerter[1..])
+                .envs(umgebung.iter().map(|(k, v)| (k, v)))
                 .spawn()
                 .expect("git commit starts"),
         );
@@ -2079,9 +2382,19 @@ mod aussen {
             return;
         };
         let antwort = (rc, lesen("hook-aus"), lesen("hook-fehler"));
-        let (erw_git, _) = in_git_ordnung(erw, &json!({"aenderungen": gestagt}));
+        // A path of `entfernt` is a change of the commit as well: the steps with `entfernt` commit with `-a`.
+        let mut aenderungen = gestagt.clone();
+        aenderungen.extend(
+            schritt
+                .get("entfernt")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|p| json!({ "pfad": p })),
+        );
+        let (erw_git, _) = in_git_ordnung(erw, &json!({ "aenderungen": aenderungen }));
         pruefe_antwort(s, &name, &erw_git, &antwort);
-        let nachher = ort.git(&["rev-parse", "HEAD"]);
+        let nachher = ort.git_in(&ordner, &["rev-parse", "HEAD"]);
         s.gleich(&name, "head moved", &(nachher != vorher), &(soll_rc == 0));
     }
 
@@ -2138,13 +2451,49 @@ mod aussen {
         }
     }
 
-    /// What a step of the side `mensch` changes before the command: a writable `hook.json`, a branch of the remote on a
+    /// The refs of the field `refs` of a step, each on the head: the work of an agent as the host fetched it, or a branch. Then the
+    /// symbolic refs of `symbolisch` (name to target), and with `abgehaengt` the head without a branch.
+    fn refs_anlegen(ort: &Ort, schritt: &Value) {
+        for r in schritt["refs"].as_array().into_iter().flatten() {
+            ort.git(&["update-ref", r.as_str().expect("ref"), "HEAD"]);
+        }
+        for (name, ziel) in schritt["symbolisch"].as_object().into_iter().flatten() {
+            ort.git(&["symbolic-ref", name, ziel.as_str().expect("target")]);
+        }
+        if schritt["abgehaengt"] == true {
+            ort.git(&["update-ref", "--no-deref", "HEAD", "HEAD"]);
+        }
+    }
+
+    /// What a step pushes: the field `quelle` (`<hash>` and `<hash-kurz>` stand for the hash of the head, in full or its first
+    /// twelve characters), else the tag object of the step, else `HEAD`.
+    fn quelle_des_schritts<'a>(schritt: &'a Value, kopf: &'a str, tag: bool) -> &'a str {
+        match schritt["quelle"].as_str() {
+            Some("<hash>") => kopf,
+            Some("<hash-kurz>") => &kopf[..12],
+            Some(q) => q,
+            None if tag => kopf,
+            None => "HEAD",
+        }
+    }
+
+    /// What a step of the side `mensch` changes before the command: its refs, `objects/info/alternates` on an empty folder as
+    /// in the repository of an agent (`alternates`), a writable `hook.json`, a branch of the remote on a
     /// foreign commit (`ziel_voraus`), a remote that does not answer (`ziel_fehlt`: the https stand-in ends with 128; a missing
     /// bare repository would leave `git remote-ext` waiting).
     fn mensch_eingriffe(ort: &Ort, name: &str, schritt: &Value, ziel: &Path, zielref: &str) {
+        refs_anlegen(ort, schritt);
+        if schritt["alternates"] == true {
+            let leer = ort.wurzel.join("leer");
+            fs::create_dir(&leer).expect("folder");
+            let info = ort.repo.join(".git/objects/info");
+            fs::create_dir_all(&info).expect("folder");
+            fs::write(info.join("alternates"), format!("{}\n", leer.display())).expect("list");
+        }
         if name == "hook-json-schreibbar" {
             modus(&ort.hookordner.join("hook.json"), 0o666);
         }
+        ort.git_ordner_aendern(name);
         if schritt["ziel_voraus"] == true {
             let fremd = json!({"autor": {"name": "Fremd", "mail": "fremd@example.invalid"},
                                "committer": {"name": "Fremd", "mail": "fremd@example.invalid"}});
@@ -2297,9 +2646,369 @@ mod aussen {
             s.rot(name, "a throwaway folder is left");
         }
     }
+
+    /// The repository of the side `umstellung` with one commit. With `umask` git itself makes it with umask 002 and gives the
+    /// modes; else they do not depend on the umask of the runner.
+    fn umst_anlegen(ort: &Ort, umask: bool) {
+        let r = &ort.repo;
+        if umask {
+            let a = ["-c", "umask 002 && exec git init -q -b main repo"];
+            let mut c = ort.befehl(Path::new("/bin/sh"), &ort.wurzel, &a);
+            let aus = warte(c.spawn().expect("git starts"));
+            assert!(aus.status.success(), "git init");
+        } else {
+            ort.git_in(&ort.wurzel, &["init", "-q", "-b", "main", "repo"]);
+        }
+        for (k, v) in [
+            ("user.name", "Mensch Beispiel"),
+            ("user.email", concat!("mensch", "@", "example.invalid")),
+            ("commit.gpgsign", "false"),
+            // Otherwise a commit starts the maintenance in the background: its lock comes and goes in the files.
+            ("maintenance.auto", "false"),
+        ] {
+            ort.git(&["config", k, v]);
+        }
+        fs::write(r.join("a.txt"), "eins\n").expect("file");
+        ort.git(&["add", "a.txt"]);
+        ort.git(&["commit", "-q", "-m", "Basis"]);
+        if !umask {
+            modus(&r.join(".git"), 0o755);
+            modus(&r.join(".git/config"), 0o644);
+        }
+    }
+
+    /// The repository of a step of the side `umstellung` after its field `lage` (contract 16); returns the path for `--repo`.
+    fn umst_repo(ort: &Ort, lage: &str) -> PathBuf {
+        let r = &ort.repo;
+        if lage == "kein-repo" {
+            fs::create_dir(r).expect("folder");
+            fs::write(r.join("a.txt"), "eins\n").expect("file");
+            return r.clone();
+        }
+        umst_anlegen(ort, lage == "umask");
+        let g = r.join(".git");
+        let config = g.join("config");
+        match lage {
+            "untermodul" => {
+                fs::write(r.join(".gitmodules"), "[submodule \"sub\"]\n\tpath = sub\n")
+                    .expect("file");
+            }
+            "gitlink" => {
+                let eintrag = format!("160000,{},sub", ort.git(&["rev-parse", "HEAD"]));
+                ort.git(&["update-index", "--add", "--cacheinfo", &eintrag]);
+            }
+            "verknuepft" | "hookpfad-worktree" => {
+                ort.git(&["worktree", "add", "-q", "../zweig", "-b", "zweig"]);
+                if lage == "verknuepft" {
+                    return ort.wurzel.join("zweig");
+                }
+                umst_anhaengen(
+                    &g.join("worktrees/zweig/config.worktree"),
+                    "[core]\n\thooksPath = /eigene\n",
+                );
+            }
+            "hookpfad-config-worktree" => {
+                umst_anhaengen(
+                    &g.join("config.worktree"),
+                    "[core]\n\thooksPath = /eigene\n",
+                );
+            }
+            "sparse" => {
+                ort.git(&["config", "extensions.worktreeConfig", "true"]);
+                ort.git(&["config", "--worktree", "core.sparseCheckout", "true"]);
+            }
+            "alternates" | "http-alternates" => {
+                let ziel = ort.wurzel.join("quelle/.git/objects");
+                ort.git_in(&ort.wurzel, &["init", "-q", "quelle"]);
+                fs::write(
+                    g.join("objects/info").join(lage),
+                    format!("{}\n", ziel.display()),
+                )
+                .expect("alternates");
+            }
+            "alternates-leer" => {
+                for n in ["alternates", "http-alternates"] {
+                    fs::write(g.join("objects/info").join(n), "").expect("alternates");
+                }
+            }
+            "include" => umst_anhaengen(&g.join("config"), "[include]\n\tpath = mehr\n"),
+            "includeif" => umst_anhaengen(
+                &g.join("config"),
+                "[includeIf \"gitdir:/\"]\n\tpath = mehr\n",
+            ),
+            "config-verweis" => {
+                fs::rename(g.join("config"), g.join("config.echt")).expect("moved");
+                symlink("config.echt", g.join("config")).expect("link");
+            }
+            "hookpfad-zweimal" => {
+                let h = ort.hookordner.display();
+                umst_anhaengen(
+                    &config,
+                    &format!("[core]\n\thooksPath = /eigene\n\thooksPath = {h}\n"),
+                );
+            }
+            "umask" => {
+                let m = |p: &Path| fs::metadata(p).expect("mode").mode() & 0o777;
+                assert_eq!((m(&g), m(&config)), (0o775, 0o664), "modes of git init");
+            }
+            "geteilt" => {
+                umst_anhaengen(&config, "[core]\n\tsharedRepository = group\n");
+                modus(&g, 0o775);
+                modus(&config, 0o664);
+            }
+            "ordner-schreibbar" => modus(&g, 0o777),
+            "config-schreibbar" => modus(&config, 0o646),
+            "config-lock" => fs::write(g.join("config.lock"), "").expect("lock"),
+            _ => assert_eq!(lage, "einfach", "unknown lage"),
+        }
+        r.clone()
+    }
+
+    /// The content of `lauf.json` after the field `lauf` (contract 16), as a file in the folder of [`super::umstellung_kind`];
+    /// returns that folder.
+    fn umst_lauf(ort: &Ort, lauf: &str) -> PathBuf {
+        let w = &ort.wurzel;
+        let kind = w.join("kind");
+        fs::create_dir(&kind).expect("folder");
+        let hookordner = match lauf {
+            "fehlt" => return kind,
+            "anders" => w.clone(),
+            "verweis" => {
+                let link = w.join("hooks-link");
+                symlink(&ort.hookordner, &link).expect("link");
+                link
+            }
+            _ => ort.hookordner.clone(),
+        };
+        let wert = if lauf == "ohne-schluessel" {
+            json!({})
+        } else {
+            json!({"ausfuhrtor": {"hookordner": hookordner.to_string_lossy()}})
+        };
+        fs::write(kind.join("lauf.json"), kanon(&wert)).expect("lauf.json");
+        kind
+    }
+
+    /// Appends `text` to a configuration file.
+    fn umst_anhaengen(datei: &Path, text: &str) {
+        let vorher = fs::read_to_string(datei).unwrap_or_default();
+        fs::write(datei, vorher + text).expect("configuration");
+    }
+
+    /// Every file below the repository and the linked work tree except the common `config`, which comes separately with its mode.
+    fn umst_dateien(ort: &Ort) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut aus = stand(&ort.repo);
+        let zweig = ort.wurzel.join("zweig");
+        if zweig.exists() {
+            aus.extend(stand(&zweig));
+        }
+        let config = ort.repo.join(".git/config");
+        aus.retain(|(p, _)| *p != config);
+        aus
+    }
+
+    /// The bytes of the common `config`, its mode and the mode of the git folder.
+    fn umst_config(ort: &Ort) -> Option<(Vec<u8>, u32, u32)> {
+        let git = ort.repo.join(".git");
+        let p = git.join("config");
+        let m = |p: &Path| Some(fs::metadata(p).ok()?.mode() & 0o7777);
+        Some((fs::read(&p).ok()?, m(&p)?, m(&git)?))
+    }
+
+    /// One call of `einrichtung-umstellen` in a process of its own ([`super::umstellung_kind`]), with the umask set by a shell:
+    /// exit code, stdout and stderr.
+    fn umst_rufen(ort: &Ort, kind: &Path, umask: &str, args: &[String]) -> (i64, String, String) {
+        for alt in ["rc", "stdout", "stderr"] {
+            let _ = fs::remove_file(kind.join(alt));
+        }
+        fs::write(kind.join("args.json"), kanon(&json!(args))).expect("args.json");
+        let selbst = std::env::current_exe().expect("this test");
+        let a = [
+            "-c",
+            "umask \"$0\" && exec \"$@\"",
+            umask,
+            &selbst.to_string_lossy(),
+            "umstellung_kind",
+            "--exact",
+        ];
+        let mut c = ort.befehl(Path::new("/bin/sh"), &ort.wurzel, &a);
+        c.env("TMPDIR", ort.wurzel.join("tmp"))
+            .env(super::KIND, kind);
+        let aus = warte(c.spawn().expect("process starts"));
+        assert!(
+            aus.status.success(),
+            "{}",
+            String::from_utf8_lossy(&aus.stdout)
+        );
+        let lesen = |n: &str| fs::read_to_string(kind.join(n)).expect("answer");
+        let rc = lesen("rc").parse().expect("rc");
+        (rc, lesen("stdout"), lesen("stderr"))
+    }
+
+    /// See the test of the same name.
+    pub(super) fn programm_nimmt_die_feste_datei() {
+        if !super::git_geht() {
+            return;
+        }
+        let ort = Ort::neu("feste-datei");
+        ort.hookordner_mensch(false, false);
+        let hookordner = ort.hookordner.to_string_lossy();
+        let repo = ort.repo.to_string_lossy();
+        let args = [
+            "einrichtung-umstellen",
+            "--hookordner",
+            &*hookordner,
+            "--repo",
+            &*repo,
+        ];
+        let mut c = ort.befehl(&programm(), &ort.wurzel, &args);
+        let aus = warte(c.spawn().expect("program starts"));
+        let stdout = String::from_utf8_lossy(&aus.stdout).into_owned();
+        assert_eq!(aus.status.code(), Some(69), "{stdout}");
+        let antwort: Value = serde_json::from_str(&stdout).expect("answer");
+        assert_eq!(antwort["code"], "et.umstellung_gesperrt");
+        assert_eq!(antwort["pfad"], "/etc/werkbank/lauf.json");
+        let befund = antwort["befund"].as_str().expect("finding");
+        assert!(
+            ["installation_fehlt", "installation_anders"].contains(&befund),
+            "{befund}"
+        );
+    }
+
+    /// One step of the command `einrichtung-umstellen` (side `umstellung`, contract 13.7 and 16): the hook folder and the
+    /// repository after `lage` and `konfiguration`, the calls of `vorlauf`, then the call of the step. Checks the answer, every
+    /// file, and after a success with the consent the two keys, the mode and the start check.
+    pub(super) fn schritt_umstellung(s: &mut Sammler, schritt: &Value, erw: &Value) {
+        let name = schritt["name"].as_str().expect("name").to_owned();
+        let ort = Ort::neu(&name);
+        let w = ort.wurzel.clone();
+        ort.hookordner_mensch(schritt["konto_selbst"] == true, false);
+        if name == "hook-json-schreibbar" {
+            modus(&ort.hookordner.join("hook.json"), 0o666);
+        }
+        let kind = umst_lauf(&ort, schritt["lauf"].as_str().unwrap_or("eingetragen"));
+        let lage = schritt["lage"].as_str().unwrap_or("einfach");
+        let repo = umst_repo(&ort, lage);
+        let einsetzen = |t: &str| {
+            t.replace("{hookordner}", &ort.hookordner.to_string_lossy())
+                .replace("{repo}", &repo.to_string_lossy())
+                .replace("{git}", &ort.repo.join(".git").to_string_lossy())
+                .replace("{wurzel}", &w.to_string_lossy())
+        };
+        for paar in schritt["konfiguration"].as_array().into_iter().flatten() {
+            let wort = |i: usize| einsetzen(paar[i].as_str().expect("key and value"));
+            ort.git(&["config", &wort(0), &wort(1)]);
+        }
+        // The call starts in this folder: its broken `.git` file must not matter.
+        fs::write(w.join(".git"), "gitdir: fehlt\n").expect("broken .git");
+        let tmp = w.join("tmp");
+        fs::create_dir(&tmp).expect("tmp");
+        let worte = |v: &Value| -> Vec<String> {
+            let v = v.as_array().expect("call");
+            v.iter()
+                .map(|x| einsetzen(x.as_str().expect("argument")))
+                .collect()
+        };
+        let umask = if lage == "umask" { "002" } else { "022" };
+        let rufen = |args: &[String]| umst_rufen(&ort, &kind, umask, args);
+        for vor in schritt["vorlauf"].as_array().into_iter().flatten() {
+            let aus = rufen(&worte(vor));
+            if aus.0 != 0 {
+                s.rot(&name, "a call of vorlauf failed");
+            }
+        }
+        let vorher = (umst_dateien(&ort), umst_config(&ort));
+        let args = match schritt.get("aufruf") {
+            Some(a) => worte(a),
+            None => worte(&json!([
+                "einrichtung-umstellen",
+                "--hookordner",
+                "{hookordner}",
+                "--repo",
+                "{repo}",
+                "--hookpfad-setzen"
+            ])),
+        };
+        let (rc, stdout, stderr) = rufen(&args);
+        s.gleich(&name, "rc", &rc, &erw["rc"].as_i64().expect("rc"));
+        for (feld, ist) in [("stdout", &stdout), ("stderr", &stderr)] {
+            let soll = einsetzen(erw[feld].as_str().expect("stdout and stderr"));
+            s.gleich(&name, feld, ist, &soll);
+        }
+        if fs::read_dir(&tmp).expect("tmp").next().is_some() {
+            s.rot(&name, "a throwaway folder is left");
+        }
+        if umst_dateien(&ort) != vorher.0 {
+            s.rot(&name, "a file other than the common config changed");
+        }
+        if rc == 0 && args.iter().any(|a| a == "--hookpfad-setzen") {
+            let ohne_anker = stdout.contains("\"wert\":\"ohne-anker\"");
+            let refs = if ohne_anker { "ohne-anker" } else { "erlaubt" };
+            umst_eingerichtet_pruefen(s, &ort, &name, (&repo, refs), vorher.1.expect("config").0);
+        } else if umst_config(&ort) != vorher.1 {
+            s.rot(
+                &name,
+                "a step without success or consent changed the config or a mode",
+            );
+        }
+    }
+
+    /// After a success with the consent: the `config` differs from `vorher` in the two keys only, group and others can write
+    /// neither it nor the git folder, and the start check (13.4) is green for `repo`.
+    fn umst_eingerichtet_pruefen(
+        s: &mut Sammler,
+        ort: &Ort,
+        name: &str,
+        (repo, refs): (&Path, &str),
+        vorher: Vec<u8>,
+    ) {
+        let liste = |datei: &Path| {
+            let datei = datei.to_string_lossy();
+            let aus = ort.git_in(&ort.repo, &["config", "--file", &datei, "--list"]);
+            let (neu, alt): (Vec<String>, Vec<String>) =
+                aus.lines().map(str::to_owned).partition(|z| {
+                    z.starts_with("core.hookspath=") || z.starts_with("werkbank.agentenrefs=")
+                });
+            (neu, alt)
+        };
+        let alt = ort.wurzel.join("config-vorher");
+        fs::write(&alt, vorher).expect("copy");
+        let config = ort.repo.join(".git/config");
+        let (mut neu, rest) = liste(&config);
+        s.gleich(name, "the other keys", &rest, &liste(&alt).1);
+        neu.sort();
+        let hookordner = ort.hookordner.to_string_lossy().into_owned();
+        let soll = [
+            format!("core.hookspath={hookordner}"),
+            format!("werkbank.agentenrefs={refs}"),
+        ];
+        s.gleich(name, "the two keys", &neu, &soll.to_vec());
+        let m = fs::metadata(&config).expect("config").mode() & 0o7777;
+        s.gleich(name, "mode of the config", &m, &0o644);
+        let m = fs::metadata(ort.repo.join(".git")).expect("folder").mode() & 0o7777;
+        s.gleich(name, "mode of the git folder", &m, &0o755);
+        let aus = warte(
+            ort.befehl(
+                &programm(),
+                &ort.repo,
+                &[
+                    "einrichtung-pruefen",
+                    "--hookordner",
+                    &hookordner,
+                    "--repo",
+                    &repo.to_string_lossy(),
+                    "--konto",
+                    &ort.konto.to_string(),
+                ],
+            )
+            .spawn()
+            .expect("program starts"),
+        );
+        s.gleich(name, "start check", &aus.status.code(), &Some(0));
+    }
 }
 
-/// Without POSIX the steps over the hook and the start check do not run here (Windows: OPEN 14 of the contract); they are
+/// Without POSIX the steps over the hook and the start check do not run here (Windows: OPEN 24 of the contract); they are
 /// red, never green by default.
 #[cfg(not(unix))]
 mod aussen {
@@ -2331,6 +3040,13 @@ mod aussen {
         s.rot(
             schritt["name"].as_str().unwrap_or("-"),
             "the command push runs only under POSIX here",
+        );
+    }
+
+    pub(super) fn schritt_umstellung(s: &mut Sammler, schritt: &Value, _erw: &Value) {
+        s.rot(
+            schritt["name"].as_str().unwrap_or("-"),
+            "the command einrichtung-umstellen runs only under POSIX here",
         );
     }
 }

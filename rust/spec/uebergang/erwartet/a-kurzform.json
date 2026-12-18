@@ -1,0 +1,17 @@
+{
+ "gebaut": true,
+ "schritte": [
+  {
+   "aufruf": [
+    "plan",
+    "<vault>",
+    "-k",
+    "<klassen>"
+   ],
+   "exit": 2,
+   "zustand": {
+    "vault": "wie-vorher"
+   }
+  }
+ ]
+}

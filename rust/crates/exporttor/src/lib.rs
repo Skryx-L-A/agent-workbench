@@ -26,7 +26,17 @@ pub mod optionen;
 pub mod pflichten;
 pub mod programm;
 pub mod protokoll;
+mod repopruefung;
 mod sperrliste;
+/// The Windows side of the rights of the hook folder; never compiled elsewhere.
+mod sys {
+    #[cfg(windows)]
+    pub(crate) mod windows;
+}
 mod text;
+mod umstellen;
 mod vorcommit;
 pub mod zielrepo;
+
+#[cfg(any(test, feature = "pruefbau"))]
+pub use umstellen::umstellen_mit;
