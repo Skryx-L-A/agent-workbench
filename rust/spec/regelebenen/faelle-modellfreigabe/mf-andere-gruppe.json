@@ -1,0 +1,48 @@
+{
+ "name": "mf-andere-gruppe",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "die Gruppe g-zwei nennt den Nutzer nicht: ihr Rückzug zählt für ihn nicht",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-a",
+      "neue_modelle": "sofort"
+     }
+    ]
+   },
+   "gruppen": {
+    "g-zwei": {
+     "modellfreigabe": [
+      {
+       "anbieter": "anb-a",
+       "neue_modelle": "nach_freigabe"
+      }
+     ]
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

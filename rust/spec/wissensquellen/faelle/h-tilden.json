@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Auch ein Zaun aus ~ ist ein Codeblock.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "# A\n\n~~~\n# B\nText im Code.\n~~~\n",
+ "versatz": 13,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

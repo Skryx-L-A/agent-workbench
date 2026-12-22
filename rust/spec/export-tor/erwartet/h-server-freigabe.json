@@ -1,0 +1,114 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "ohne-freigabe",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "mit-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "freigabe-verbraucht",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_verbraucht",
+   "funde": []
+  },
+  {
+   "name": "freigabe-anderer-zweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-ohne-liste",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "freigabe-hebt-inhalt-nicht-auf",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "freigabe-abgelaufen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-anderes-repo",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-anderer-alter-stand",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-anderer-neuer-stand",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-fremde-kennung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "freigabe-als-json-option",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "mit-freigabe: die Kennung steht in der Liste der verbrauchten Freigaben, bevor der Server den Push annimmt",
+  "Kein abgelehnter Schritt aendert main des Servers oder traegt eine Kennung ein",
+  "Die Freigabe bindet Repo, Ref, alten und neuen Stand und Frist; jede Abweichung lehnt ab"
+ ]
+}

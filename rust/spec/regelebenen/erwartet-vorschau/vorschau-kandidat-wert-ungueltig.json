@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-wert-ungueltig",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "firma",
+  "schluessel": "gate.sperrliste",
+  "grund": "ebenen.wert_ungueltig"
+ }
+}

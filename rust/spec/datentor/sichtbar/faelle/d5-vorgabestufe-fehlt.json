@@ -1,11 +1,12 @@
 {
  "name": "d5-vorgabestufe-fehlt",
  "regeln": [
+  "D4",
   "D5",
   "A35",
-  "D7"
+  "D12"
  ],
- "beschreibung": "Ohne Feld vorgabestufe bekommt eine Einheit ohne Klasse die höchste Klasse und kommt auf keiner Route an.",
+ "beschreibung": "Eine Einheit ohne Klasse sperrt mit einheit-ohne-klasse, auch ohne Feld vorgabestufe; die Vorgabestufe gibt erst das Einlesen.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

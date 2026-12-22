@@ -1,0 +1,19 @@
+{
+ "beschreibung": "das Heim fehlt: eine feste Zeile, Exit 0",
+ "form": "verteilung",
+ "ort": "postinst",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": false
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

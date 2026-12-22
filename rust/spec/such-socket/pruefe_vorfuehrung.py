@@ -20,8 +20,12 @@ FRAGE_F = "Wann ist das nächste Wartungsfenster der Presslinie?"
 N_K = "kunden/k-nord/MK-7Q2-liefertermin-presslinie.md"
 N_S = "kunden/k-sued/MS-3P8-abnahme-presslinie.md"
 N_I = "betrieb/MI-4F9-wartungsfenster-presslinie.md"
-MARKER = {"MK-7Q2": N_K, "MI-4F9": N_I, "MS-3P8": N_S}
-# Einstellungen der Vorführung nach der Antwort der Firma (Entscheidung vom 20.11.2026): Klassen der Firma als
+N_V = "betrieb/MV-8D3-wartungskosten-presslinie.md"
+MARKER = {"MK-7Q2": N_K, "MI-4F9": N_I, "MS-3P8": N_S, "MV-8D3": N_V}
+# Kunde der Sitzung je Route (Vertrag 4, „Kunde der Sitzung“, Nachtrag 18.12.2026): Sitzung 1 läuft ohne Kunden, Sitzung 2
+# für k-nord. Notizen anderer Kunden liegen außerhalb des Korpus: kein Treffer, nicht gezählt, keine Protokollzeile.
+SITZUNGSKUNDE = {"copilot": None, "lokal": "k-nord"}
+# Einstellungen der Vorführung nach der Anwenderrückmeldung (Entscheidung vom 20.11.2026): Klassen der Firma als
 # Kennungen, Route copilot (cloud, internal), Route lokal (lokal, customer). k-nord hat die Freigabe für lokal,
 # k-sued steht ohne Freigabe drin, `erlaubt: []` (Kundenachse: auch die lokale Route sperrt; Entscheidung, Drehbuch N-S).
 EINSTELLUNGEN = {
@@ -34,17 +38,18 @@ EINSTELLUNGEN = {
                {"schluessel": "k-sued", "erlaubt": [], "verboten": []}],
     "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []},
 }
-# Je Route: im ganzen Vault gesperrte Notizen; davon die, die auf F passen und deshalb gezählt werden; Grund je Notiz.
-# Keine Notiz trägt `confidential`: 19 von 21 Notizen passen über 4-Gramme lexikalisch auf F, eine weitere gesperrte Notiz
-# machte die Zahlen in S3 und S5 von der Rangfolge mit Einbettung abhängig (gemessen 20.11.).
+# Je Route: im Korpus der Sitzung gesperrte Notizen; davon die, die auf F passen und deshalb gezählt werden; Grund je Notiz.
+# Seit dem Nachtrag 18.12.2026 zeigt die Suche nur die Klassenachse: N-V (`confidential`, ohne Kunden) ist auf copilot
+# gesperrt. Die Kundenachse zeigt sich am Start (Drehbuch S6). alt: N-K und N-S auf copilot gesperrt, N-S auf lokal.
 SOLL = {
-    "copilot": {"gesperrt_alle": {N_K, N_S}, "gesperrt_f": {N_K, N_S},
-                "gruende": {N_K: ("klasse-ueber-route", "customer"), N_S: ("klasse-ueber-route", "customer")},
-                "treffer_f": {N_I}},
-    "lokal": {"gesperrt_alle": {N_S}, "gesperrt_f": {N_S},
-              "gruende": {N_S: ("route-fuer-kunde-nicht-erlaubt", "customer")}, "treffer_f": {N_I, N_K}},
+    "copilot": {"gesperrt_alle": {N_V}, "gesperrt_f": {N_V},
+                "gruende": {N_V: ("klasse-ueber-route", "confidential")}, "treffer_f": {N_I}},
+    "lokal": {"gesperrt_alle": set(), "gesperrt_f": set(), "gruende": {}, "treffer_f": {N_I, N_K}},
 }
+# Außerhalb des Korpus je Route: diese Notizen kommen nie an und zählen nie.
+UNSICHTBAR = {"copilot": {N_K, N_S}, "lokal": {N_S}}
 PROTOKOLLWERTE = ["ausgabe.gesperrt", "gesperrt", "klasse-ueber-route", "route-fuer-kunde-nicht-erlaubt", "customer",
+                  "confidential", "start.kunde_route_gesperrt",
                   "k-nord", "k-sued", "copilot", "lokal"]
 
 fehler: list[str] = []
@@ -94,8 +99,12 @@ def main() -> int:
         fehler.append(f"Nur {len(liste)} lexikalische Treffer für F; mit Einbettung könnte eine andere Notiz in die ersten 5")
 
     for route, soll in SOLL.items():
+        korpus = {r for r in notizen if bauen.im_korpus(fm[r], SITZUNGSKUNDE[route])}
+        if set(notizen) - korpus != UNSICHTBAR[route]:
+            fehler.append(f"Route {route}: außerhalb des Korpus {sorted(set(notizen) - korpus)}, erwartet {sorted(UNSICHTBAR[route])}")
+        liste_r = [r for r in liste if r in korpus]
         urteil = {}
-        for rel in notizen:
+        for rel in korpus:
             klasse, kunde, _ = bauen.eingaben(fm[rel])
             urteil[rel] = bauen.darf(EINSTELLUNGEN, klasse, kunde, route)
         gesperrt = {r for r, u in urteil.items() if not u[0]}
@@ -105,15 +114,15 @@ def main() -> int:
             if urteil[rel][1:] != (grund, klasse):
                 fehler.append(f"Route {route}: {rel} mit {urteil[rel][1:]}, erwartet {(grund, klasse)}")
         # Gezählt werden die Gesperrten unter den ersten 5 der Liste ohne Tor (Vertrag 4).
-        gesperrt_f = {r for r in liste[:5] if r in gesperrt}
+        gesperrt_f = {r for r in liste_r[:5] if r in gesperrt}
         if gesperrt_f != soll["gesperrt_f"]:
             fehler.append(f"Route {route}: unter den ersten 5 für F gesperrt {sorted(gesperrt_f)}, erwartet {sorted(soll['gesperrt_f'])}")
         # Robust mit Einbettung: Eine gesperrte Notiz, die nicht lexikalisch auf F passt, kann bei mindestens 5
         # lexikalischen Treffern nicht unter die ersten 5 der Fusion (sie hat nur den Beitrag der Vektorliste, hergeleitet).
-        lexikalisch_gesperrt = {r for r in liste if r in gesperrt}
+        lexikalisch_gesperrt = {r for r in liste_r if r in gesperrt}
         if lexikalisch_gesperrt != soll["gesperrt_f"]:
             fehler.append(f"Route {route}: lexikalisch passende Gesperrte {sorted(lexikalisch_gesperrt)}")
-        erlaubt5 = [r for r in liste if r not in gesperrt][:5]
+        erlaubt5 = [r for r in liste_r if r not in gesperrt][:5]
         for rel in soll["treffer_f"]:
             if rel not in erlaubt5:
                 fehler.append(f"Route {route}: {rel} kommt für F nicht unter die ersten 5 Treffer")

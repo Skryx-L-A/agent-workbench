@@ -31,5 +31,9 @@
    "wb-halter.service"
   ]
  },
- "halter_fuer": "wb"
+ "halter_fuer": "wb",
+ "marken": [
+  1000,
+  1001
+ ]
 }

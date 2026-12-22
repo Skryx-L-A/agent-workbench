@@ -35,8 +35,9 @@ gleichwertig re crates/dienst/src/meldung.rs:272:63: replace == with != in Meldu
 
 # dienst, `starten_ab_rueckfall`: the first `rahmen_waehlen(n, ...)` is only checked for `None`, which does not depend on `n`
 # (`starten::rahmennummer` falls back to every number never handed out, then to the free ones). Line and column: the
-# function has a second `+` -> `*` (the identifier loop), which tests catch.
-gleichwertig re crates/dienst/src/dienst.rs:2431:43: replace [+] with [*] in Dienst::starten_ab_rueckfall
+# function has a second `+` -> `*` (the identifier loop), which tests catch. The marker `rueckfall_rahmen` keeps the line when
+# branches move it.
+gleichwertig re crates/dienst/src/dienst.rs:{rueckfall_rahmen}:43: replace [+] with [*] in Dienst::starten_ab_rueckfall
 
 # dienst, `sys/macos.rs` (local way, DI-L11 point 5): `sandkasten` and the hook `einschluss` of macOS are compiled only under macOS, so no
 # test under Linux can fail for their mutants. Caught on the Mac by hand mutants on 27.11.2026, 9 of 9 (the three returns of
@@ -48,7 +49,7 @@ testhilfe re crates/dienst/src/firmenvorgabe.rs:[0-9]+:[0-9]+: replace tests::<i
 
 # dienst, `ebenen.rs`, `helfer_unix`: with `&&` the first time to read is not set before `shutdown`; the loop sets the remaining time
 # before every read, which Linux allows after `shutdown`. Under macOS that call fails after `shutdown`; that is why the time is set first.
-gleichwertig re crates/dienst/src/ebenen.rs:742:9: replace [|][|] with && in helfer_unix
+gleichwertig re crates/dienst/src/ebenen.rs:{helfer_zeit_zuerst}:9: replace [|][|] with && in helfer_unix
 
 # dienst, startdatei/eigner.rs: the seam `ueberlauf` names the feature pruefbau (contract DI1a point 2a); without it the function
 # returns None, so the mutant "with None" is equivalent in the first run. The run with the feature catches it.
@@ -118,10 +119,10 @@ gleichwertig re ^crates/dienst/src/sys/windows.rs:[0-9]+:[0-9]+: replace < with 
 # - `datei_oeffnen`, `andere` with `FILE_ATTRIBUTE_DIRECTORY & FILE_ATTRIBUTE_DEVICE` (both left out): a folder already fails the open
 #   (`FILE_NON_DIRECTORY_FILE`, `STATUS_FILE_IS_A_DIRECTORY`, its own branch), and a device name never reaches the open (`glied_gut`);
 #   no file system marks a member opened relative to a folder with `FILE_ATTRIBUTE_DEVICE` (as for `arbeitskopie::datei_lesen_im` above).
-gleichwertig re ^crates/dienst/src/sys/windows.rs:13151:47: replace \| with & in startdatei_eigner::ordner_halten$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:13152:41: replace \| with & in startdatei_eigner::ordner_halten$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:13228:69: replace \| with & in startdatei_eigner::datei_oeffnen$
-gleichwertig re ^crates/dienst/src/sys/windows.rs:13240:47: replace \| with & in startdatei_eigner::ordner_gleich$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13152:47: replace \| with & in startdatei_eigner::ordner_halten$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13153:41: replace \| with & in startdatei_eigner::ordner_halten$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13229:69: replace \| with & in startdatei_eigner::datei_oeffnen$
+gleichwertig re ^crates/dienst/src/sys/windows.rs:13241:47: replace \| with & in startdatei_eigner::ordner_gleich$
 
 # dienst, `sys/windows.rs`, `startdatei_eigner::eltern_sicher` (the first open of a parent; Windows VM block of 12.12.2026, MISSED with
 # every test green, the other 8 mutants of the parent check caught): the flags `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT`

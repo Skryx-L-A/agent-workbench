@@ -126,14 +126,17 @@ FAELLE = [
          (pa("oeffentlich", "r-oe", nutzer="g-oe"), ("person-ohne-leseklasse", "oeffentlich", None)),
          (pa("oeffentlich", "r-oe", nutzer="p-x", gruppen=["p-oe"]), ("person-ohne-leseklasse", "oeffentlich", None)),
      ]),
-    ("p3-kunde-hebt", ["P3", "D5", "D16"],
-     "Eine Einheit mit Kunde hat die höchste Klasse; nur eine Person mit der höchsten Leseklasse bekommt sie. Über die Cloud-Route gibt sie das Tor ohne Modell nicht frei (D16, Nachtrag A194).",
+    ("p3-kunde-hebt-nicht", ["P3", "D5", "D9", "D11", "D16"],
+     "Der Kunde hebt die Klasse nicht: Die Person braucht die eigene Klasse der Einheit, und die Kundenregeln gelten weiter. "
+     "Die höchste Klasse gibt das Tor über die Cloud-Route ohne Modell nicht frei (D16, Nachtrag A194).",
      V, P, [
-         (pa("oeffentlich", "r-kd", "k-1", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
-         (pa("oeffentlich", "r-kd", "k-1", nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
-         (pa("oeffentlich", "c-kd", "k-1", nutzer="p-kd"), ("klasse-nicht-fuer-modell", "kundendaten", "kundendaten")),
-         (pa("oeffentlich", "c-kd", "k-1", nutzer="p-oe"), ("klasse-ueber-person", "kundendaten", "oeffentlich")),
-         (pa("intern", "r-kd", "", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
+         (pa("intern", "r-kd", "k-1", nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
+         (pa("intern", "r-kd", "k-1", nutzer="p-in"), ("frei", "intern", "intern")),
+         (pa("oeffentlich", "c-kd", "k-1", nutzer="p-oe"), ("frei", "oeffentlich", "oeffentlich")),
+         (pa("oeffentlich", "c-kd", "k-2", nutzer="p-kd"), ("route-fuer-kunde-verboten", "oeffentlich", "kundendaten")),
+         (pa("kundendaten", "c-kd", "k-1", nutzer="p-kd"), ("klasse-nicht-fuer-modell", "kundendaten", "kundendaten")),
+         (pa("kundendaten", "r-kd", "k-1", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
+         (pa("intern", "r-kd", "", nutzer="p-in"), ("kunde-ohne-eintrag", "intern", "intern")),
      ]),
     ("p4-gruppen", ["P4", "F1"],
      "Ohne eigenen Eintrag gilt die höchste Leseklasse der Gruppen der Person; unbekannte Gruppen zählen nicht.",
@@ -165,18 +168,21 @@ FAELLE = [
          (pa("geheim", "r-oe", nutzer="p-oe"), ("einheit-ohne-klasse", None, "oeffentlich")),
          (pa("kundendaten", "r-in", nutzer="p-oe"), ("klasse-ueber-route", "kundendaten", "oeffentlich")),
          (pa("kundendaten", "r-kd", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
-         (pa("intern", "r-kd", "k-x", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
+         (pa("kundendaten", "r-kd", "k-x", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
          (pa("kundendaten", "r-kd", nutzer="p-kd"), ("kunde-fehlt", "kundendaten", "kundendaten")),
-         (pa("intern", "r-kd", "k-x", nutzer="p-kd"), ("kunde-ohne-eintrag", "kundendaten", "kundendaten")),
-         (pa("intern", "c-kd", "k-2", nutzer="p-kd"), ("klasse-nicht-fuer-modell", "kundendaten", "kundendaten")),
-         (pa("intern", "c-kd", "k-2", nutzer="p-oe"), ("klasse-ueber-person", "kundendaten", "oeffentlich")),
-         (pa("intern", "r-kd", "k-3", nutzer="p-kd"), ("route-fuer-kunde-verboten", "kundendaten", "kundendaten")),
+         (pa("intern", "r-kd", "k-x", nutzer="p-kd"), ("kunde-ohne-eintrag", "intern", "kundendaten")),
+         (pa("kundendaten", "c-kd", "k-2", nutzer="p-kd"), ("klasse-nicht-fuer-modell", "kundendaten", "kundendaten")),
+         (pa("intern", "c-kd", "k-2", nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
+         (pa("intern", "r-kd", "k-3", nutzer="p-kd"), ("route-fuer-kunde-verboten", "intern", "kundendaten")),
      ]),
-    ("p6-vorgabestufe", ["P3", "D5", "A35"],
-     "Eine Einheit ohne Klasse bekommt die Vorgabestufe intern; eine Person mit Leseklasse oeffentlich bekommt sie nicht.",
+    ("p6-vorgabestufe", ["P2", "D4", "D5", "A35"],
+     "Eine Einheit ohne Klasse sperrt auch mit Vorgabestufe intern (D4); die Vorgabestufe gibt erst das Einlesen. "
+     "Die Person prüft das Tor davor.",
      V_STUFE, P, [
-         (pa(FEHLT, "r-in", nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
-         (pa(None, "r-in", nutzer="p-in"), ("frei", "intern", "intern")),
+         (pa(FEHLT, "r-in", nutzer="p-oe"), ("einheit-ohne-klasse", None, "oeffentlich")),
+         (pa(None, "r-in", nutzer="p-in"), ("einheit-ohne-klasse", None, "intern")),
+         (pa(None, "r-in", nutzer="p-x"), ("person-ohne-leseklasse", None, None)),
+         (pa("intern", "r-in", nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
      ]),
     ("p6-gleich-darf", ["P6", "D1", "D3", "D6", "D16", "D7", "D9", "D10", "D11"],
      "Mit der höchsten Leseklasse ist die Antwort gleich darf aus Vertrag 3; mit einer niedrigeren nicht.",
@@ -184,9 +190,9 @@ FAELLE = [
          (pa("intern", "r-ohne", nutzer="p-kd"), ("route-ohne-klasse", "intern", "kundendaten")),
          (pa("intern", "r-oe", nutzer="p-kd"), ("klasse-ueber-route", "intern", "kundendaten")),
          (pa("kundendaten", "r-kd", nutzer="p-kd"), ("kunde-fehlt", "kundendaten", "kundendaten")),
-         (pa("oeffentlich", "c-kd", "k-2", nutzer="p-kd"), ("klasse-nicht-fuer-modell", "kundendaten", "kundendaten")),
-         (pa("oeffentlich", "r-kd", "k-3", nutzer="p-kd"), ("route-fuer-kunde-verboten", "kundendaten", "kundendaten")),
-         (pa("oeffentlich", "r-kd", "k-1", nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
+         (pa("kundendaten", "c-kd", "k-2", nutzer="p-kd"), ("klasse-nicht-fuer-modell", "kundendaten", "kundendaten")),
+         (pa("oeffentlich", "r-kd", "k-3", nutzer="p-kd"), ("route-fuer-kunde-verboten", "oeffentlich", "kundendaten")),
+         (pa("oeffentlich", "r-kd", "k-1", nutzer="p-kd"), ("frei", "oeffentlich", "kundendaten")),
          (pa("oeffentlich", "r-oe", nutzer="p-kd"), ("frei", "oeffentlich", "kundendaten")),
          (pa("intern", "r-in", nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
      ]),
@@ -200,7 +206,8 @@ FAELLE = [
          (pa("s1", "a", nutzer="p-1"), ("klasse-ueber-person", "s1", "s2")),
          (pa("s2", "a", nutzer="p-2", gruppen=["g-1"]), ("klasse-ueber-person", "s2", "s3")),
          (pa("s1", "a", nutzer="p-2", gruppen=["g-1", "g-2"]), ("frei", "s1", "s1")),
-         (pa("s3", "a", "k", nutzer="p-2", gruppen=["g-2"]), ("klasse-ueber-person", "s0", "s1")),
+         (pa("s3", "a", "k", nutzer="p-2", gruppen=["g-2"]), ("frei", "s3", "s1")),
+         (pa("s0", "a", "k", nutzer="p-2", gruppen=["g-2"]), ("klasse-ueber-person", "s0", "s1")),
      ]),
     ("p7-eine-klasse", ["P3", "D7"],
      "Eine Klasse: sie ist die höchste; die Person liest sie, die Einheit braucht trotzdem einen Kunden.",
@@ -215,18 +222,19 @@ FAELLE = [
          (pa("oeffentlich", "r-oe", nutzer="p-oe", gruppen=["g-oe"]), ("person-ohne-leseklasse", "oeffentlich", None)),
      ]),
     ("pl-lesen", ["P7", "P3", "D5"],
-     "Lesen ohne Route (Ordner-Blatt): die Person liest Inhalt bis zu ihrer Leseklasse; Inhalt mit Kunde hat die höchste "
-     "Klasse, Inhalt ohne Klasse die Vorgabestufe.",
+     "Lesen ohne Route (Ordner-Blatt): die Person liest Inhalt bis zu ihrer Leseklasse; Inhalt mit Kunde behält seine "
+     "eigene Klasse, Inhalt ohne Klasse ist gesperrt (D4).",
      V, P, [
          (pl("oeffentlich", nutzer="p-oe"), ("frei", "oeffentlich", "oeffentlich")),
          (pl("intern", nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
          (pl("intern", nutzer="p-in"), ("frei", "intern", "intern")),
          (pl("kundendaten", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
-         (pl("oeffentlich", "k-1", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
-         (pl("oeffentlich", "k-x", nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
+         (pl("oeffentlich", "k-1", nutzer="p-in"), ("frei", "oeffentlich", "intern")),
+         (pl("kundendaten", "k-1", nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
+         (pl("oeffentlich", "k-x", nutzer="p-kd"), ("frei", "oeffentlich", "kundendaten")),
          (pl("kundendaten", nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
-         (pl(FEHLT, nutzer="p-in"), ("klasse-ueber-person", "kundendaten", "intern")),
-         (pl(None, nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
+         (pl(FEHLT, nutzer="p-in"), ("einheit-ohne-klasse", None, "intern")),
+         (pl(None, nutzer="p-kd"), ("einheit-ohne-klasse", None, "kundendaten")),
          (pl("intern", nutzer="p-g", gruppen=["g-oe", "g-in"]), ("frei", "intern", "intern")),
          (pl("intern", nutzer="p-tief", gruppen=["g-kd"]), ("klasse-ueber-person", "intern", "oeffentlich")),
      ]),
@@ -241,13 +249,15 @@ FAELLE = [
          (pl("Intern", nutzer="p-kd"), ("einheit-ohne-klasse", None, "kundendaten")),
          (pl("kundendaten", nutzer="p-oe"), ("klasse-ueber-person", "kundendaten", "oeffentlich")),
          (pl("kundendaten", None, nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
-         (pl("intern", "", nutzer="p-kd"), ("frei", "kundendaten", "kundendaten")),
+         (pl("intern", "", nutzer="p-kd"), ("frei", "intern", "kundendaten")),
+         (pl(None, "k-1", nutzer="p-kd"), ("einheit-ohne-klasse", None, "kundendaten")),
      ]),
-    ("pl-vorgabestufe", ["P7", "D5", "A35"],
-     "Lesen ohne Route: Inhalt ohne Klasse bekommt die Vorgabestufe intern.",
+    ("pl-vorgabestufe", ["P7", "P2", "D4", "D5", "A35"],
+     "Lesen ohne Route: Inhalt ohne Klasse ist auch mit Vorgabestufe intern gesperrt (D4); die Person prüft das Tor davor.",
      V_STUFE, P, [
-         (pl(FEHLT, nutzer="p-oe"), ("klasse-ueber-person", "intern", "oeffentlich")),
-         (pl(FEHLT, nutzer="p-in"), ("frei", "intern", "intern")),
+         (pl(FEHLT, nutzer="p-oe"), ("einheit-ohne-klasse", None, "oeffentlich")),
+         (pl(FEHLT, nutzer="p-in"), ("einheit-ohne-klasse", None, "intern")),
+         (pl(FEHLT, nutzer="p-x"), ("person-ohne-leseklasse", None, None)),
      ]),
     ("pl-pseudonym", ["P4", "P7", "D14"],
      "Die Person steht als Pseudonym der Regelebenen (ps_ und 32 Hexziffern); ein anderes Pseudonym hat keinen Eintrag.",
@@ -422,16 +432,9 @@ def leseklasse(v, p, kx):
 
 
 def wirksam_lesen(v, a):
-    """D5 for a read without a route: effective class or None for a class that is given but unknown."""
-    kl, e = v["klassen"], a["einheit"]
-    k = e.get("klasse")
-    if k is None:
-        eigene = v.get("vorgabestufe", kl[-1])
-    elif isinstance(k, str) and k in kl:
-        eigene = k
-    else:
-        return None
-    return kl[-1] if a.get("kunde") is not None else eigene
+    """D5 for a read without a route: the own class, or None for a missing (null) or unknown class (D4, 18.12.2026)."""
+    k = a["einheit"].get("klasse")
+    return k if isinstance(k, str) and k in v["klassen"] else None
 
 
 def referenz_lesen(v, p, a, mit_person=True):
@@ -504,6 +507,9 @@ def doppel_pruefen(roh):
     return bool(gefunden) and gueltiger_fall(letzter) and gueltiger_fall(erst)
 
 
+FEHLER = []
+
+
 def main():
     dateien, namen = {}, set()
     anfragen_n = abweichend = 0
@@ -520,16 +526,19 @@ def main():
         for a, erw in paare:
             a = json.loads(json.dumps(a))
             ref = referenz(v, p, a)
-            assert ref == erw, f"{name}: {a} erwartet {erw}, Referenz {ref}"
+            if ref != erw:
+                FEHLER.append(f"{name}[{len(antworten)}]: {a} erwartet {erw}, Referenz {ref}")
             ohne = referenz(v, p, a, mit_person=False)
             nur_mit_person += ohne[0] != erw[0]
             antworten.append(antwort(erw[0], erw[1], a.get("route"), erw[2]))
-        assert nur_mit_person, f"{name}: keine Anfrage haengt an der Personenregel"
+        if not nur_mit_person:
+            FEHLER.append(f"{name}: keine Anfrage haengt an der Personenregel")
         anfragen_n += len(paare)
         abweichend += nur_mit_person
         einzug = None if name in KOMPAKT else 1
         dateien[name] = (json.dumps(fall, ensure_ascii=False, indent=einzug).encode() + b"\n",
                          {"exit": 0, "ausgabe": {"antworten": antworten}})
+    assert not FEHLER, "Erwartungen gegen die Referenz:\n" + "\n".join(FEHLER)
     assert gueltiger_fall(json.loads(json.dumps(basis()))), "Basis der ungueltigen Faelle ungueltig"
     for name, regeln, beschreibung, fall in UNGUELTIG:
         assert name not in namen, name

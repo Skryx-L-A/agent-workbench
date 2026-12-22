@@ -66,6 +66,10 @@ pub const HINWEIS_CA_ABGELEHNT: &str = "pruef.hinweis_ca_abgelehnt: Die Zulassun
 pub const HINWEIS_CA_DOPPELT: &str = "pruef.hinweis_ca_doppelt: lauf.json nennt ca_zulassung mehr als einmal; das gilt als offen, die Cloud-Route ist gesperrt.";
 /// The file is there but unreadable or without one of the three values: the cloud route counts as closed.
 pub const HINWEIS_CA_UNBEKANNT: &str = "pruef.hinweis_ca_unbekannt: Die Zulassung der lokalen CA war nicht lesbar; die Cloud-Route ist gesperrt.";
+/// The note on one company path of the company default (contract 8, part E, section E7, E-2): `Route <key>: <stand>` follows, with
+/// the identifier of section E1 or the code `fw.*` of section E4. No finding: a company path that cannot be taken is closed, fail
+/// closed, and no error of the installation.
+pub const HINWEIS_FIRMENWEG: &str = "pruef.hinweis_firmenweg:";
 /// The note for a call without root while a check was `nicht_pruefbar`: no finding, no effect on `pruef.rot` or the exit code.
 pub const HINWEIS_SUDO: &str = "pruef.hinweis_sudo: Ohne root waren nicht alle Pruefungen moeglich; fuer diese Pruefungen mit sudo aufrufen.";
 /// The note with the remedy for one level writable for a group that is not the private group (addendum 1 to the decision
@@ -74,9 +78,12 @@ pub const HINWEIS_COPILOT_GRUPPE: &str =
     "pruef.hinweis_copilot_gruppe: Die Gruppe ist nicht als private Gruppe pruefbar. Abhilfe:";
 /// The sentence of an internal error.
 pub const INTERN: &str = "pruef.intern: Interner Fehler.";
-/// The line of the decision point (A108).
+/// The line of the decision point (A108) under Windows: the command `wb stelle einrichten` sets it up.
 pub const STELLE: &str =
     "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten";
+/// The line of the decision point (A108) under Linux (decision of the orchestrator, 21.12.2026): there is no command
+/// `wb stelle einrichten`; the admin repeats the set-up of the person with `sudo dpkg-reconfigure werkbank`.
+pub const STELLE_LINUX: &str = "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: sudo dpkg-reconfigure werkbank";
 
 fn satz(tabelle: &[(&str, &str)], zustand: &str) -> Option<String> {
     if zustand == OK {
@@ -256,6 +263,9 @@ fn hinweise(lage: &Lage) -> Vec<String> {
         "doppelt" => h.push(HINWEIS_CA_DOPPELT.to_owned()),
         _ => {}
     }
+    for (route, stand) in &lage.firmenwege {
+        h.push(format!("{HINWEIS_FIRMENWEG} Route {route}: {stand}"));
+    }
     for (name, zustand) in &lage.harness {
         // A harness that the package refused has its own finding; the note "not entered" would say the same twice.
         if lage.abgelehnt.iter().any(|(n, _)| n == name) {
@@ -277,7 +287,7 @@ pub fn bewerte(lage: &Lage) -> Ergebnis {
     let (rc, zeilen) = if zeilen.is_empty() {
         let mut z = hinweise;
         if lage.stelle_fehlt && lage.konten >= 2 {
-            z.push(STELLE.to_owned());
+            z.push(STELLE_LINUX.to_owned());
             (20, z)
         } else {
             z.push(format!("pruef.ok: Alle {PRUEFUNGEN} Pruefungen bestanden."));

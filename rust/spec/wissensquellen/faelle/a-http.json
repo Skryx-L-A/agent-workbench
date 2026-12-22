@@ -1,0 +1,43 @@
+{
+ "beschreibung": "Ein Server ohne TLS.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "index": {
+    "art": "vektorindex",
+    "bereiche": {
+     "handbuecher": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "vertraulich",
+    "ort": {
+     "server": "http://index.example.org"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q2"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -11,7 +11,7 @@ Eine Fassung steht hier nur, wenn eine Quelle sie nennt. Wo keine Fassung festst
 | Programm | Fassung | Quelle |
 |---|---|---|
 | `werkbank-pruefen` (Linux), `wb pruefen` (Windows) | Paketvertrag Fassung 1; die Ausgabe und die Exitcodes stehen dort | `rust/spec/paket/README.md`, Titel und Abschnitt „Gemeinsam: Prüfbefehl (A20, A108)“ |
-| `wb` (Windows; unter Linux nur `wb vorgabe …`) | Paketvertrag Fassung 1; `wb --version` gibt die Fassung des Crates aus, heute `0.1.0` | `rust/spec/paket/README.md`, Abschnitt „Das Programm wb unter Windows“; `rust/crates/werkbank-pruefen/Cargo.toml` |
+| `wb` (Windows; unter Linux nur `wb vorgabe …` und `wb protokoll …`) | Paketvertrag Fassung 1; `wb --version` gibt die Fassung des Crates aus, heute `0.1.0` | `rust/spec/paket/README.md`, Abschnitt „Das Programm wb unter Windows“; `rust/crates/werkbank-pruefen/Cargo.toml` |
 | `werkbank-anmelden` | keine Fassung feststellbar; der Vertrag trägt im Titel keine Fassung | `rust/spec/anmelden/README.md` |
 
 Eine eigene Fassungsnummer der CLI als Schnittstelle, getrennt von der Fassung des Crates, ist nicht feststellbar. Kein Außentest prüft die Ausgabe von `wb --version`.
@@ -23,6 +23,12 @@ Eine eigene Fassungsnummer der CLI als Schnittstelle, getrennt von der Fassung d
 | `such-mcp`, Werkzeug `brain_suche` | MCP-Protokoll in den Fassungen 2025-11-25 und 2025-06-18; das Schema des Werkzeugs steht in `rust/spec/such-socket/mcp/faelle.json`; das Crate hat die Fassung `0.1.0` | `rust/spec/such-socket/README.md`, Abschnitt „MCP-Werkzeug im Einschluss (`such-mcp`)“; `rust/crates/such-mcp/Cargo.toml` |
 
 Eine eigene Fassung des Werkzeugs `brain_suche` ist nicht feststellbar. Die Antwort auf `initialize` nennt nur die Fassung des MCP-Protokolls.
+
+| Server | Fassung | Quelle |
+|---|---|---|
+| MCP-Hub einer Sitzung (`werkbank-mcp-hub`, Programm `werkbank-mcp-shim` im Einschluss) | Vertrag Fassung 1; das Crate hat die Fassung `0.1.0` | `rust/spec/mcp-hub/README.md`, Titel; `rust/crates/mcp-hub/Cargo.toml` |
+
+Für den MCP-Hub gilt sein Vertrag; Härtung, Sitzungsende und Datenfluss dieses Hubs ändern sich noch, und dieses Protokoll führt sie erst, wenn der Vertrag sie abschließt.
 
 ### 1.3 Hooks
 

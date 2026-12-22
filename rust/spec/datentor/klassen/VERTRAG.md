@@ -80,7 +80,7 @@ Je Einheit (oder je Teil) laufen K1 bis K3 und K5, dann K2 und zuletzt `darf` (K
 | Regel | Inhalt | Herkunft |
 |---|---|---|
 | K1 | **Grundklasse.** Sind `klasse` oder `geerbt` angegeben, aber kein Text in `klassen`, ist die Einheit ungültig: Klasse `null`, Herkunft `ungueltig`, Senkung `klasse-ungueltig`. Das gilt auch, wenn der andere Wert gültig ist (fail closed). Sonst gilt die eigene Klasse (Herkunft `eigen`), sonst die geerbte (`geerbt`), sonst die Vorgabestufe (`vorgabestufe`). Eine eigene Klasse geht der geerbten vor, auch wenn sie tiefer liegt. | A32, A35 |
-| K2 | **Kunde hebt.** Hat der Inhalt einen Kunden, ist die Klasse die höchste und die Herkunft `kunde`. Das gilt nach jeder Senkung; ein leerer Text ist ein Kunde. | D5 |
+| K2 | **Kunde hebt nicht.** Der Kunde des Inhalts geht unverändert an `darf`; Klasse und Herkunft bleiben, wie K1 und K3 sie ergeben. `darf` prüft den Kunden auf seiner eigenen Achse (Vertrag 3, Nachtrag 18.12.2026; Entscheid des Betreibers, 18.12.2026). Ein leerer Text ist ein Kunde. alt: „**Kunde hebt.** Hat der Inhalt einen Kunden, ist die Klasse die höchste und die Herkunft `kunde`. Das gilt nach jeder Senkung; ein leerer Text ist ein Kunde.“ | D5 |
 | K3 | **Herabstufen.** Die Regeln H1 bis H11 laufen in der Reihenfolge der Tabelle unten (H9b direkt nach H9); die erste zutreffende bestimmt den Grund der Senkung. Trifft keine zu, gilt H0: Die Klasse sinkt um genau eine Stufe unter die geerbte, Herkunft `gesenkt`. | A39, A40, A41 |
 | K4 | **Aufteilen.** Siehe unten. | A33 |
 | K5 | **Protokollangaben** nur bei H0, siehe Abschnitt 5. | A39, A104 |
@@ -108,7 +108,7 @@ Je Einheit (oder je Teil) laufen K1 bis K3 und K5, dann K2 und zuletzt `darf` (K
 **K4, Aufteilen.** Eine Einheit mit `teile` wird so gerechnet:
 
 - `aufteilen` ist `true`: Jeder Teil wird wie eine Einheit gerechnet, mit der Lage der ganzen Einheit und dem eigenen Inhalt. Die Antwort trägt je Teil eine Antwort, dazu `ausgeliefert` (die Nummern der Teile mit `darf: true`, ab 0, aufsteigend) und `gesperrt` (die Zahl der übrigen Teile). Die Suche liefert genau die Teile aus `ausgeliefert` aus, in dieser Reihenfolge.
-- `aufteilen` ist `false`: Die Einheit bleibt ganz. Ist ein Teil nach K1 ungültig, ist die ganze Einheit ungültig. Sonst ist ihre Klasse die höchste Klasse ihrer Teile nach K1 und K2; Herkunft `teile`, Senkung `nicht-aufgeteilt`. Es wird nichts gesenkt, weil eine gemischte Einheit erst nach dem Aufteilen eingestuft wird (Plan, Entscheidung 7). Der Kunde der ganzen Einheit ist der Kunde der Teile, wenn alle Teile mit Kunde denselben nennen; nennen sie verschiedene, ist er ein leerer Text. Damit sperrt `darf` sie auf jeder Route (`kunde-ohne-eintrag`).
+- `aufteilen` ist `false`: Die Einheit bleibt ganz. Ist ein Teil nach K1 ungültig, ist die ganze Einheit ungültig. Sonst ist ihre Klasse die höchste Klasse ihrer Teile nach K1 (alt: „nach K1 und K2“, Nachtrag 18.12.2026); Herkunft `teile`, Senkung `nicht-aufgeteilt`. Es wird nichts gesenkt, weil eine gemischte Einheit erst nach dem Aufteilen eingestuft wird (Plan, Entscheidung 7). Der Kunde der ganzen Einheit ist der Kunde der Teile, wenn alle Teile mit Kunde denselben nennen; nennen sie verschiedene, ist er ein leerer Text. Damit sperrt `darf` sie auf jeder Route (`kunde-ohne-eintrag`).
 - Eine Einheit ohne `teile` wird in beiden Fällen gleich gerechnet.
 
 ## 5. Antwort
@@ -126,8 +126,8 @@ Eine Einheit ohne Teile, oder mit Teilen und `aufteilen: false`:
 Mit Teilen und `aufteilen: true`: `{"teile": [<Antwort je Teil>], "ausgeliefert": [0], "gesperrt": 1}`.
 
 - `klasse`: die Klasse, die an `darf` geht, als Schlüssel, oder `null` bei Herkunft `ungueltig`.
-- `herkunft`: `eigen`, `geerbt`, `vorgabestufe`, `gesenkt`, `kunde`, `teile` oder `ungueltig`. A32 verlangt die Herkunft der Klasse in der Abfrage.
-- `senkung.grund`: ein Code aus H0 bis H11 und H9b, `klasse-ungueltig` oder `nicht-aufgeteilt`. Er steht auch, wenn K2 die Klasse danach hebt.
+- `herkunft`: `eigen`, `geerbt`, `vorgabestufe`, `gesenkt`, `teile` oder `ungueltig`. Den Wert `kunde` gibt es seit dem Nachtrag 18.12.2026 nicht mehr (alt: „`gesenkt`, `kunde`, `teile`“). A32 verlangt die Herkunft der Klasse in der Abfrage.
+- `senkung.grund`: ein Code aus H0 bis H11 und H9b, `klasse-ungueltig` oder `nicht-aufgeteilt`. alt: „Er steht auch, wenn K2 die Klasse danach hebt.“ (K2 hebt seit dem Nachtrag 18.12.2026 nicht mehr.)
 - `senkung.vorschlag`: nur bei `bestaetigung-fehlt` die Klasse eine Stufe unter der geerbten, sonst `null`.
 - `protokoll`: nur bei `gesenkt`, sonst `null`. Felder (A39, A104):
   - `art`: die Art der Einheit;
@@ -235,7 +235,7 @@ Der Läufer ist `../aussen_laeufer.py`; die zweite Zeile läuft im Ordner `rust/
 
 ## 10. Vorgabe für den Bau (nicht durch Außentests geprüft)
 
-Bestehend und unverändert (abgestimmt): `Vorgabe::neu`, `darf`, `wirksam(&Vorgabe, &Einheit, kunde: Option<&str>) -> Result<&str, Grund>` (D5; einziger Fehler `Grund::EinheitOhneKlasse`) und `Vorgabe::rang(&str) -> Option<usize>`.
+Bestehend und unverändert (abgestimmt): `Vorgabe::neu`, `darf`, `wirksam(&Vorgabe, &Einheit) -> Result<&str, Grund>` (D5; einziger Fehler `Grund::EinheitOhneKlasse`; alt: „`wirksam(&Vorgabe, &Einheit, kunde: Option<&str>)`“, Nachtrag 18.12.2026) und `Vorgabe::rang(&str) -> Option<usize>`.
 
 ```rust
 pub struct Tiefe { /* privat */ }
@@ -262,7 +262,7 @@ pub fn ganze_klasse(v: &Vorgabe, lage: &Lage<'_>, teile: &[Inhalt<'_>]) -> Klass
 pub struct Klassenergebnis { pub klasse: Option<String>, pub kunde: Option<String>, pub herkunft: Herkunft,
                              pub senkung: Senkung, pub vorschlag: Option<String>, pub protokoll: Option<Senkungsangaben> }
 impl Klassenergebnis { pub fn einheit(&self) -> Einheit<'_>; }   // K6: klasse, bei None Some("")
-pub enum Herkunft { Eigen, Geerbt, Vorgabestufe, Gesenkt, Kunde, Teile, Ungueltig }
+pub enum Herkunft { Eigen, Geerbt, Vorgabestufe, Gesenkt, Teile, Ungueltig }   // alt: mit `Kunde` (Nachtrag 18.12.2026)
 pub enum Senkung { Gesenkt, Aus, NichtGeerbt, Kundendaten, Niedrigste, ArtUnbekannt, GruppeOhneEintrag,
                    ArtNichtHerabstufbar, Befund, ModellVerhindert, ModellFehlt, NutzerAus, BestaetigungFehlt,
                    KlasseUngueltig, NichtAufgeteilt }
@@ -273,8 +273,16 @@ impl Herkunft { pub fn code(&self) -> &'static str; }
 impl Senkung { pub fn code(&self) -> &'static str; }
 ```
 
-- `wirksame_klasse` baut auf `Vorgabe::rang` und `wirksam` auf: K1 und K3 rechnen über `rang`, K2 ist der Aufruf von `wirksam` mit der Klasse nach K3 und dem Kunden. Ein Fehler von `wirksam` ergibt Herkunft `Ungueltig`.
+- `wirksame_klasse` baut auf `Vorgabe::rang` und `wirksam` auf: K1 und K3 rechnen über `rang`, K2 ist der Aufruf von `wirksam` mit der Klasse nach K3 (alt: „und dem Kunden“, Nachtrag 18.12.2026). Ein Fehler von `wirksam` ergibt Herkunft `Ungueltig`.
 - `TiefeFehler` hat eine eigene Variante für eine Nie-Art in `arten` oder `streicht` (T1, Nachtrag 20.11.2026). Die Nie-Liste ist eine Konstante der Bibliothek, kein Parameter.
 - Danach ruft der Aufrufer `darf(v, &ergebnis.einheit(), route, ergebnis.kunde.as_deref())`.
 - Beide Funktionen sind rein und lösen bei keiner Eingabe eine Panik aus.
 - Prüfung des Baus: sichtbare und verdeckte Fälle grün; voller Mutationslauf ohne überlebende Mutanten in der Bibliothek, wie Vertrag 3.
+
+## Nachtrag 18.12.2026: Kunde hebt nicht
+
+Herkunft: Vertrag 3, Nachtrag 18.12.2026 (Entscheid des Betreibers, 18.12.2026). K2 hebt die Klasse nicht mehr; die Herkunft `kunde` entfällt. K1 bleibt: Eine
+Einheit ohne eigene und ohne geerbte Klasse bekommt hier die Vorgabestufe (Herkunft `vorgabestufe`). Das ist das Einlesen nach Vertrag 3,
+Nachtrag 18.12.2026, Punkt 2; das Tor selbst gibt keine Vorgabestufe. H3 bleibt unverändert: Inhalt mit Kunde sinkt nie.
+Geänderte Fälle: `k2-kunde-hebt` (jetzt `k2-kunde-hebt-nicht`), `k3-kundendaten`, `k3-reihenfolge`, `k3-modell-pflicht`,
+`k4-aufteilen`, `k4-aufteilen-ausdruecklich-an`, `k4-aufteilen-aus`, `k4-teile-senkung`.

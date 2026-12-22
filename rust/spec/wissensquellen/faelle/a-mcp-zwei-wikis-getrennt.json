@@ -1,0 +1,70 @@
+{
+ "beschreibung": "Zwei Wikis auf demselben Server mit getrennter Auswahl.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "w1": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "nur": [
+     "A"
+    ],
+    "ort": {
+     "server": "wiki"
+    }
+   },
+   "w2": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "nur": [
+     "B"
+    ],
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q6",
+  "Q17"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

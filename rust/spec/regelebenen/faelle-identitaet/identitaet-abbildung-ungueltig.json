@@ -1,0 +1,105 @@
+{
+ "name": "identitaet-abbildung-ungueltig",
+ "anforderungen": [
+  "A211"
+ ],
+ "beschreibung": "das Feld identitaet der Firmenvorgabe hat einen fremden Schlüssel: firmenvorgabe.ladefehler",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-team-a": [
+    "ps_00000000000000000000000000000d09"
+   ],
+   "g-team-b": []
+  }
+ },
+ "werte": {
+  "firma": {},
+  "gruppen": {
+   "g-team-a": {
+    "harnesses": {
+     "kundendaten": [
+      "copilot"
+     ]
+    }
+   },
+   "g-team-b": {
+    "harnesses": {
+     "kundendaten": [
+      "claude"
+     ]
+    }
+   }
+  },
+  "nutzer": {}
+ },
+ "zuordnung": {
+  "konto-p": "ps_00000000000000000000000000000d01",
+  "konto-q": "ps_00000000000000000000000000000d02",
+  "konto-r": "ps_00000000000000000000000000000d03",
+  "konto-it": "ps_00000000000000000000000000000d04"
+ },
+ "system": {
+  "konto-p": "uid-1001",
+  "konto-q": "uid-1002",
+  "konto-r": "uid-1003",
+  "konto-it": "uid-1004",
+  "konto-fremd": "uid-1005",
+  "_svc": "uid-990"
+ },
+ "firmenvorgabe": {
+  "admins": [],
+  "leseklassen": [],
+  "identitaet": {
+   "datei": true,
+   "admins": [
+    {
+     "quelle": "ad-firma",
+     "kennung": "S-1-5-21-7-1104",
+     "name": "wb-admins"
+    }
+   ],
+   "einsicht": [
+    {
+     "quelle": "ad-firma",
+     "kennung": "S-1-5-21-7-1105",
+     "name": "wb-revision"
+    }
+   ],
+   "teams": [
+    {
+     "quelle": "ad-firma",
+     "kennung": "S-1-5-21-7-1201",
+     "name": "abteilung-a",
+     "gruppe": "g-team-a"
+    },
+    {
+     "quelle": "ad-firma",
+     "kennung": "S-1-5-21-7-1202",
+     "name": "abteilung-b",
+     "gruppe": "g-team-b"
+    }
+   ],
+   "konten": []
+  }
+ },
+ "jetzt": "2026-12-18T12:00:00Z",
+ "datei": "{\"fassung\": 1, \"anschluss\": \"verzeichnis-der-firma\", \"erstellt\": \"2026-12-18T11:55:00Z\", \"gueltig_bis\": \"2026-12-18T12:10:00Z\", \"konten\": [{\"konto\": \"konto-p\", \"konto_id\": \"uid-1001\", \"person\": {\"aussteller\": \"https://anmeldung.example/realms/firma\", \"subjekt\": \"subjekt-2001\"}, \"gruppen\": [{\"quelle\": \"ad-firma\", \"kennung\": \"S-1-5-21-7-1104\", \"name\": \"wb-admins\"}]}, {\"konto\": \"konto-q\", \"konto_id\": \"uid-1002\", \"person\": {\"aussteller\": \"https://anmeldung.example/realms/firma\", \"subjekt\": \"subjekt-2002\"}, \"gruppen\": [{\"quelle\": \"ad-firma\", \"kennung\": \"S-1-5-21-7-1201\", \"name\": \"abteilung-a\"}]}]}",
+ "zuvor": null,
+ "freigaben": [],
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000d01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.lokale_ca",
+    "wert": true
+   }
+  }
+ ]
+}

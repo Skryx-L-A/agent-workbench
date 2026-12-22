@@ -1,8 +1,12 @@
 # Rust workspace
 
-This folder holds the Cargo workspace of the Rust rebuild: 21 crates under `crates/`, one per building
-block, with their cases and check scripts under `spec/`. The crate `crates/placeholder` is left over from
+This folder holds the Cargo workspace of the Rust rebuild: 49 crates under `crates/` (state of 18.12.2026; every
+folder there is a member, `members = ["crates/*"]`), with their cases and check scripts under `spec/`. Most crates
+are building blocks; some are shared parts of several blocks (such as `rahmen`, `frist`, `winpfad`) and one is a
+test help only (`portanspruch`). Which crate implements which contract, and how far, stands in `spec/VERTRAEGE.md`;
+a crate that exists is no proof that its contract is accepted. The crate `crates/placeholder` is left over from
 the first scaffold; it has one function and two tests and is part of no program.
+alt: "21 crates under `crates/`, one per building block", the count of the first stages.
 
 ## Layout
 
@@ -36,6 +40,20 @@ tool is missing. Build output stays below this folder (`target/`, `sbom/`, both 
 
 `cargo test` runs with `--no-fail-fast`. Without it, a flaky test in one crate hides real failures in
 the crates after it.
+
+**User namespaces on Ubuntu (test setup).** Some outside cases build a user namespace of their own (`unshare -Ur...`,
+`bwrap --unshare-user`). Ubuntu from 23.10 restricts this for programs without an AppArmor profile
+(`kernel.apparmor_restrict_unprivileged_userns = 1`), and such a case then ends red: each crate probes the namespace once
+(`userns_voraussetzung`) and panics with the line `userns prerequisite missing: <probe> failed: <reason>` and a second line
+that names this setup. The case is never skipped. Before `./gates.sh test` on such a machine, as root:
+`bash tools/userns-testprofil.sh laden` (and `entfernen` after the run; `zeigen` prints the profile without root). The
+profile attaches only to the programs below `target/` of this work tree, in the mode `unconfined` with the right `userns`,
+and the programs they start inherit it. There is no profile for `/usr/bin/unshare` or `bwrap`, and the sysctl is not
+changed. Measured on Ubuntu 26.04.1 (kernel 7.0.0-43, AppArmor 5.0.2): without the profile `unshare -Urm true` fails with
+`write failed /proc/self/uid_map: Operation not permitted`; with it a program below `target/**/deps/` builds the namespace
+directly and through a started `unshare` (also with `mount --bind`, `setpriv` and `bwrap --unshare-user`), while
+`/usr/bin/unshare` started from outside, the same program in another work tree, and every start after `entfernen` still
+fail; the sysctl stays 1. Without AppArmor (no restriction) the script exits 69 and nothing is needed.
 
 The limits of the notices gate: the reverse direction searches only `crates/*/src` and only the first 40
 lines of a file (`NOTICE_HEAD_LINES`). The output check runs only for crates with a bin target, and only
@@ -137,7 +155,7 @@ and need no exception in `deny.toml`; the row above carries the public-domain no
 
 `crates/dienst` is the service of the new session view and the program `wb-dienst`. **`wb-dienst` is the core service of the trial run**: the
 package ships it as `/usr/lib/werkbank/werkbank-kern`, it runs as a service of the user (`systemd --user`, `RuntimeDirectory=werkbank` with mode 0700,
-`NoNewPrivileges=yes`, start file `/etc/werkbank/kern.json` from `postinst`); it makes no check of the peer, the boundary is the folder with mode 0700.
+no `NoNewPrivileges` (AppArmor would refuse the starter's change to `bwrap`; the enclosure sets it for the harness), start file `/etc/werkbank/kern.json` from `postinst`); it makes no check of the peer, the boundary is the folder with mode 0700.
 The same program, built with the feature `pruefbau`, is the check program of the contract cases (`--kind`); the delivered build knows no `--kind`. One session per service, or with the key `lauf` in the start file
 several (at most 8 at the same time, DI12): per session a child in a PTY (`traeger`) and a state core (`zustandskern`), per viewer
 one extract (`rasterauszug`), plus a room core without a session, a clock and one Unix socket. `Starten` and `Beenden` are events of

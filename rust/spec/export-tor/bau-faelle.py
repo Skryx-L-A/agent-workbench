@@ -59,9 +59,10 @@ SSH = ["Der Schluessel liegt unter /home/beispiel/.ss", "h/id_beispiel\n"]
 TOKEN = ["let t = \"gh", "p_", "BEISPIELBEISPIELBEISPIEL\";\n"]
 
 ALLE_STUFEN = ["et.aufruf", "et.vorgabe_ungueltig", "et.eingabe_gross", "et.eingabe", "et.zweig_gesperrt",
-               "et.freigabe_ungueltig", "et.freigabe_verbraucht", "et.zweig_modell", "et.ticket_fehlt",
-               "et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
-               "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer"]
+               "et.freigabe_ungueltig", "et.freigabe_verbraucht", "et.kein_vorspulen", "et.release_offen",
+               "et.zweig_modell", "et.ticket_fehlt", "et.agentendatei", "et.sperrliste", "et.geheimnis",
+               "et.schluesselpfad", "et.frage_an_person", "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet",
+               "et.trailer", "et.jira_befehl"]
 
 
 def sha(text):
@@ -836,7 +837,7 @@ fall("s-protokoll", "Die Protokollzeile nennt keinen Pfad, keinen Wert und keine
      gemessen=["Die Zeile hat genau die zwoelf Felder aus dem Abschnitt Protokollzeile",
                "Kein Text der Zeile kommt aus einem Pfad, einer Datei, einer Commit-Nachricht oder der Sperrliste"])
 
-# ---- Identitaet und Trailer (Stufe 18; Team-Issue 7, Wunsch 3) ----------------------------------------------------
+# ---- Identitaet und Trailer (Stufe 18; Anwenderwunsch) ----------------------------------------------------
 AUTOR_TRAILER = "Co-authored-by: Assistent Beispiel <assistent@example.invalid>"
 
 
@@ -2323,6 +2324,205 @@ fall("u-vorstufen", "Die Stufen vor dem Repo: hook.json und Rechte des Hookordne
      {}, opt(), kriterium=True, gegenprobe_fuer=["et.hook_fehlt", "et.hookordner_schreibbar"], aufbau=AUFBAU_UMST,
      gemessen=["Kein abgelehnter Schritt aendert repo"])
 
+
+# ---- Tor am Git-Server: Hook pre-receive (13.8) -----------------------------------------------------------------------
+AUFBAU_SERVER = ["Ein Repo ohne Arbeitsbaum {wurzel}/ziel.git (git init --bare -b main) steht fuer den Git-Server; es hat main "
+                 "des Arbeitsrepos, und receive.advertisePushOptions ist an",
+                 "hooks/pre-receive von ziel.git setzt GL_REPOSITORY=project-42 wie GitLab (Feld repo_id: eine andere Zahl, "
+                 "null: ohne die Variable) und ruft wb-export-tor hook pre-receive mit --optionen und --pflichten, mit "
+                 "--verbraucht nur, wenn der Schritt verbraucht nennt, mit --freigaben {daten}/freigaben und "
+                 "mit --zuordnung: ohne Feld zuordnung hat die Datei einen Eintrag fuer repo_id 42 mit url, projekt und kunde "
+                 "der Eingabe, sonst ist sie das Feld zuordnung; mit zuordnung null fehlt die Option",
+                 "Eine Freigabe ist eine Datei der Freigabestelle {daten}/freigaben/<kennung>.json mit repo_id 42, dem Ref ihres "
+                 "Felds zweig, dem alten Stand des Servers und dem Kopf des Pushs als neu (beim Loeschen der Null-Hash), gueltig "
+                 "bis 2100; freigabe_bindung ersetzt einzelne Felder. Die Push-Option wb-freigabe=<kennung> nennt sie; "
+                 "jira_freigabe legt fg-jira-1 fuer die Jira-Befehle des Ziel-Refs an (wb-jira-freigabe=fg-jira-1)",
+                 "server_refs stehen vor dem Push auf main des Servers; mit ersetzt steht der Ziel-Ref auf einem Commit, den das "
+                 "Arbeitsrepo nicht hat, und der Push erzwingt (+)",
+                 "Das Arbeitsrepo hat keinen Hook und pusht ueber den Pfad von ziel.git"]
+AGENTEN = [d("AGENTS.md", "Regeln\n")]
+
+
+def ref_e(name, code=None):
+    """Ein Eintrag von refs in der Antwort des Hooks pre-receive (13.8): Ref, Entscheidung und Code."""
+    return {"ref": name, "entscheidung": "abgelehnt" if code else "erlaubt", "code": code}
+
+
+FUNDE_AGENTEN = [fd("et.agentendatei", "agents", 0, datei="AGENTS.md")]
+fall("h-server-inhalt", "Der Hook pre-receive am Git-Server prueft denselben Inhalt wie der Hook pre-push, auch fuer einen Push "
+     "ohne lokalen Hook", ["A80", "A81", "A82", "A84"], "aussentest", "push", "et.agentendatei",
+     [(s("erlaubt", weg="server", eingabe=push(SAUBER)), ok()),
+      (s("agentendatei", weg="server", eingabe=push(AGENTEN)), nein("et.agentendatei", FUNDE_AGENTEN)),
+      (s("sperrliste", weg="server", eingabe=push([d("src/lib.rs", "// Kontakt: Erika Beispiel\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="src/lib.rs", zeile=1, eintrag=E_NAME)])),
+      (s("geheimnis", weg="server", eingabe=push([d("src/config.rs", teile=TOKEN)])),
+       nein("et.geheimnis", [fd("et.geheimnis", "token-praefix", 0, datei="src/config.rs", zeile=1)])),
+      (s("agentendatei-und-sperrliste", weg="server", eingabe=push(VERBOTEN)), nein("et.agentendatei", FUNDE_VERBOTEN)),
+      (s("am-server-schon", weg="server", am_remote=1, optionen=opt(sperrliste=SPERR, gesperrt=[]),
+         eingabe=push(AGENTEN, commits=[cm("Auf main"), cm("Ohne Aenderung", h=H2)]),
+         aufbau_schritt=["Der Commit mit AGENTS.md liegt vor dem Push auf main des Servers; der neue Zweig feature/x setzt einen "
+                         "Commit ohne Aenderung darauf"]), ok()),
+      (s("nicht-eingetragen", weg="server", eingabe=push(VERBOTEN, url=URL_Z1)),
+       nein("et.ziel_nicht_eingetragen", refs=[ref_e("refs/heads/feature/x", "et.ziel_nicht_eingetragen")]))],
+     {}, opt(sperrliste=SPERR), kriterium=True, gegenprobe_fuer=["et.agentendatei", "et.sperrliste", "et.geheimnis"],
+     aufbau=AUFBAU_SERVER,
+     gemessen=["Jeder abgelehnte Schritt laesst die Refs des Servers unveraendert; ein erlaubter setzt den Zweig auf den Kopf",
+               "am-server-schon: ein Commit, den ein Ref des Servers schon erreicht, zaehlt nicht als neu",
+               "nicht-eingetragen: das Ziel der Zuordnung steht nicht in push_tor.zielrepos; der Server lehnt ab (ein Repo mit "
+               "dem Hook ist immer erfasst). alt: nicht_eingetragen, rc 0"])
+fall("h-server-freigabe", "Ein gesperrter Zweig am Server geht nur mit einer Freigabe als Push-Option durch, jede Freigabe einmal",
+     ["A160"], "aussentest", "push", "et.zweig_gesperrt",
+     [(s("ohne-freigabe", weg="server", eingabe=push(SAUBER, zweig="main")), nein("et.zweig_gesperrt")),
+      (s("mit-freigabe", weg="server", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=FG)),
+       ok(freigabe="fg-beispiel-1")),
+      (s("freigabe-verbraucht", weg="server", verbraucht=["fg-beispiel-1"], eingabe=push(SAUBER, zweig="main", freigabe=FG)),
+       nein("et.freigabe_verbraucht")),
+      (s("freigabe-anderer-zweig", weg="server", verbraucht=[],
+         eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, zweig="release"))), nein("et.freigabe_ungueltig")),
+      (s("freigabe-ohne-liste", weg="server", eingabe=push(SAUBER, zweig="main", freigabe=FG),
+         aufbau_schritt=["Der Hook ruft das Programm ohne --verbraucht"]), nein("et.eingabe")),
+      (s("freigabe-hebt-inhalt-nicht-auf", weg="server", verbraucht=[], eingabe=push(VERBOTEN, zweig="main", freigabe=FG)),
+       nein("et.agentendatei", FUNDE_VERBOTEN)),
+      (s("freigabe-abgelaufen", weg="server", verbraucht=[], freigabe_bindung={"gueltig_bis": 1},
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.freigabe_ungueltig")),
+      (s("freigabe-anderes-repo", weg="server", verbraucht=[], freigabe_bindung={"repo_id": "7"},
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.freigabe_ungueltig")),
+      (s("freigabe-anderer-alter-stand", weg="server", verbraucht=[], freigabe_bindung={"alt": H3},
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.freigabe_ungueltig")),
+      (s("freigabe-anderer-neuer-stand", weg="server", verbraucht=[], freigabe_bindung={"neu": H3},
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.freigabe_ungueltig")),
+      (s("freigabe-fremde-kennung", weg="server", verbraucht=[], freigabe_bindung={"kennung": "fg-anders"},
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.freigabe_ungueltig")),
+      (s("freigabe-als-json-option", weg="server", verbraucht=[], push_optionen=["wb-freigabe=" + json.dumps(FG)],
+         eingabe=push(SAUBER, zweig="main"),
+         aufbau_schritt=["Die Push-Option traegt die Freigabe selbst statt ihrer Kennung (Form vor dem Entscheid)"]),
+       nein("et.eingabe"))],
+     {}, opt(sperrliste=SPERR), kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt", "et.freigabe_ungueltig"],
+     aufbau=AUFBAU_SERVER,
+     gemessen=["mit-freigabe: die Kennung steht in der Liste der verbrauchten Freigaben, bevor der Server den Push annimmt",
+               "Kein abgelehnter Schritt aendert main des Servers oder traegt eine Kennung ein",
+               "Die Freigabe bindet Repo, Ref, alten und neuen Stand und Frist; jede Abweichung lehnt ab"])
+FG_REL = dict(FG, hash=NULL, zweig="release")
+
+
+def zuo(eintrag, repo_id="42"):
+    """Eine Zuordnungsdatei des Servers (13.8) mit einem Eintrag fuer repo_id."""
+    return {"fassung": 1, "repos": [dict({"repo_id": repo_id}, **eintrag)]}
+
+
+REF_SAUBER = ref_e("refs/heads/sauber")
+REF_X_AGENTEN = ref_e("refs/heads/feature/x", "et.agentendatei")
+fall("h-server-refs", "Loeschpush, neuer Zweig und mehrere Refs am Server; ein abgelehnter Ref lehnt den ganzen Push ab",
+     ["A160", "A80"], "aussentest", "push", "et.agentendatei",
+     [(s("neuer-zweig", weg="server", eingabe=push(SAUBER, zweig="feature/neu")), ok()),
+      (s("neuer-zweig-agentendatei", weg="server", eingabe=push(AGENTEN, zweig="feature/neu")),
+       nein("et.agentendatei", FUNDE_AGENTEN)),
+      (s("loeschen-frei", weg="server", eingabe=push([], zweig="feature/alt", commits=[WEG]),
+         aufbau_schritt=["feature/alt steht vor dem Push auf main des Servers"]), ok()),
+      (s("loeschen-gesperrt", weg="server", eingabe=push([], zweig="release", commits=[WEG]),
+         aufbau_schritt=["release steht vor dem Push auf main des Servers"]), nein("et.zweig_gesperrt")),
+      (s("loeschen-gesperrt-freigabe", weg="server", verbraucht=[], eingabe=push([], zweig="release", commits=[WEG],
+                                                                              freigabe=FG_REL)),
+       ok(freigabe="fg-beispiel-1")),
+      (s("mehrere-refs-einer-abgelehnt", weg="server", auch=["refs/heads/sauber"], eingabe=push(AGENTEN),
+         aufbau_schritt=["Derselbe Push sendet main nach refs/heads/sauber, einen neuen Zweig ohne neuen Commit"]),
+       nein("et.agentendatei", FUNDE_AGENTEN, refs=[REF_X_AGENTEN, REF_SAUBER])),
+      (s("mehrere-refs-andere-reihenfolge", weg="server", auch=["refs/heads/sauber"], auch_zuerst=True, eingabe=push(AGENTEN),
+         aufbau_schritt=["Wie mehrere-refs-einer-abgelehnt, refs/heads/sauber steht im Befehl zuerst"]),
+       nein("et.agentendatei", FUNDE_AGENTEN, refs=[REF_X_AGENTEN, REF_SAUBER])),
+      (s("mehrere-refs-sauber", weg="server", auch=["refs/heads/sauber"], eingabe=push(SAUBER)),
+       ok(refs=[ref_e("refs/heads/feature/x"), REF_SAUBER])),
+      (s("mehrere-refs-zwei-abgelehnt", weg="server", auch=["refs/heads/release"], eingabe=push(AGENTEN),
+         aufbau_schritt=["Derselbe Push sendet main nach refs/heads/release, einen gesperrten Zweig ohne Freigabe"]),
+       nein("et.zweig_gesperrt", refs=[REF_X_AGENTEN, ref_e("refs/heads/release", "et.zweig_gesperrt")])),
+      (s("freigabe-fuer-den-satz", weg="server", verbraucht=[], auch=["refs/heads/sauber"],
+         eingabe=push(SAUBER, zweig="main", freigabe=FG),
+         aufbau_schritt=["Der neue Commit liegt auf main (gesperrt, mit Freigabe) und geht zugleich nach refs/heads/sauber"]),
+       ok(freigabe="fg-beispiel-1", refs=[ref_e("refs/heads/main"), REF_SAUBER])),
+      (s("freigabe-satz-abgelehnt", weg="server", verbraucht=[], auch=["refs/heads/release"],
+         eingabe=push(SAUBER, zweig="main", freigabe=FG),
+         aufbau_schritt=["Die Freigabe bindet main; release ist gesperrt und hat keine eigene Freigabe"]),
+       nein("et.zweig_gesperrt", refs=[ref_e("refs/heads/main"), ref_e("refs/heads/release", "et.zweig_gesperrt")]))],
+     {}, opt(gesperrt=["@hauptzweig", "release"]), kriterium=True, gegenprobe_fuer=["et.agentendatei", "et.zweig_gesperrt"],
+     aufbau=AUFBAU_SERVER,
+     gemessen=["mehrere-refs-einer-abgelehnt: auch refs/heads/sauber fehlt danach am Server (pre-receive lehnt den ganzen "
+               "Push ab); mehrere-refs-andere-reihenfolge gibt dieselbe Antwort",
+               "mehrere-refs-zwei-abgelehnt: der Code ist der der fruehesten Stufe (et.zweig_gesperrt vor et.agentendatei)",
+               "freigabe-satz-abgelehnt: die Freigabe ist danach nicht verbraucht, main steht unveraendert", "loeschen-frei: feature/alt fehlt danach am Server; loeschen-gesperrt: release steht unveraendert"])
+fall("h-server-zuordnung", "Ziel, Projekt und Kunde am Server kommen aus der Zuordnungsdatei, ohne sie aus dem einen Zielrepo "
+     "der Optionen", ["A84"], "aussentest", "push", "et.vorgabe_ungueltig",
+     [(s("zuordnung-gueltig", weg="server", eingabe=push(SAUBER)), ok()),
+      (s("ohne-zuordnung-ein-zielrepo", weg="server", zuordnung=None, optionen=opt(repo_projekte={NORM_Z2: "p-beispiel"}),
+         eingabe=push(SAUBER)), ok()),
+      (s("ohne-zuordnung-zwei-zielrepos", weg="server", zuordnung=None, optionen=opt(zielrepos=[NORM_Z2, NORM_Z3]),
+         eingabe=push(SAUBER)), nein("et.vorgabe_ungueltig")),
+      (s("zuordnung-ohne-kunde", weg="server", zuordnung=zuo({"url": URL_Z2, "projekt": "p-beispiel"}),
+         eingabe=push(SAUBER)), nein("et.vorgabe_ungueltig")),
+      (s("zuordnung-ohne-projekt", weg="server", zuordnung=zuo({"url": URL_Z2, "projekt": None, "kunde": None}),
+         eingabe=push(SAUBER, projekt=None)), nein("et.projekt_unbekannt")),
+      (s("repo-nicht-in-zuordnung", weg="server", repo_id="7", eingabe=push(SAUBER)), nein("et.vorgabe_ungueltig")),
+      (s("ohne-repo-id", weg="server", repo_id=None, eingabe=push(SAUBER)), nein("et.vorgabe_ungueltig")),
+      (s("zuordnung-nach-url", weg="server", zuordnung={"url": URL_Z2, "projekt": "p-beispiel", "kunde": None},
+         eingabe=push(SAUBER), aufbau_schritt=["Die Zuordnung hat die Form vor dem Entscheid: ein Objekt ohne repo_id"]),
+       nein("et.vorgabe_ungueltig")),
+      (s("zwei-repos", weg="server",
+         zuordnung={"fassung": 1, "repos": [{"repo_id": "7", "url": URL_Z1, "projekt": None, "kunde": None},
+                                            {"repo_id": "42", "url": URL_Z2, "projekt": "p-beispiel", "kunde": None}]},
+         eingabe=push(SAUBER)), ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.vorgabe_ungueltig"], aufbau=AUFBAU_SERVER,
+     gemessen=["ohne-zuordnung-ein-zielrepo: das Projekt kommt aus push_tor.repo_projekte",
+               "zwei-repos: der Hook nimmt den Eintrag der Repo-ID aus GL_REPOSITORY, nie den ersten"])
+
+PRJ = "PRJ-1 Login"
+FIRMA = opt(gesperrt=["@hauptzweig"],
+            projekte={"p-beispiel": {"branchmodell": {"muster": ["master", "develop", "feature/*", "release/*", "hotfix/*"]},
+                                     "ticket": {"muster": "[A-Z][A-Z0-9]+-[0-9]+ "}}})
+fall("h-server-verlauf", "Am Server: kein Ersetzen von Commits, ein Release-Zweig zugleich in der Form release/X.Y.Z",
+     ["A160"], "aussentest", "push", "et.kein_vorspulen",
+     [(s("vorspulen", weg="server", server_refs=["refs/heads/feature/x"], eingabe=push(SAUBER, commits=[cm(PRJ)]),
+         aufbau_schritt=["feature/x steht vor dem Push auf main des Servers; der Push setzt einen Commit darauf"]), ok()),
+      (s("kein-vorspulen", weg="server", ersetzt=True, eingabe=push(SAUBER, commits=[cm(PRJ)])),
+       nein("et.kein_vorspulen", refs=[ref_e("refs/heads/feature/x", "et.kein_vorspulen")])),
+      (s("kein-vorspulen-mit-sauberem-ref", weg="server", ersetzt=True, auch=["refs/heads/sauber"],
+         eingabe=push(SAUBER, commits=[cm(PRJ)])),
+       nein("et.kein_vorspulen", refs=[ref_e("refs/heads/feature/x", "et.kein_vorspulen"), ref_e("refs/heads/sauber")])),
+      (s("release-erster", weg="server", eingabe=push(SAUBER, zweig="release/1.1.0", commits=[cm(PRJ)])), ok()),
+      (s("release-zweiter", weg="server", server_refs=["refs/heads/release/1.0.0"],
+         eingabe=push(SAUBER, zweig="release/1.1.0", commits=[cm(PRJ)]),
+         aufbau_schritt=["release/1.0.0 steht vor dem Push auf main des Servers"]),
+       nein("et.release_offen", refs=[ref_e("refs/heads/release/1.1.0", "et.release_offen")])),
+      (s("release-zwei-in-einem-push", weg="server", auch=["refs/heads/release/1.2.0"],
+         eingabe=push(SAUBER, zweig="release/1.1.0", commits=[cm(PRJ)])),
+       nein("et.release_offen", refs=[ref_e("refs/heads/release/1.1.0", "et.release_offen"),
+                                      ref_e("refs/heads/release/1.2.0", "et.release_offen")])),
+      (s("release-ohne-version", weg="server", eingabe=push(SAUBER, zweig="release/naechste", commits=[cm(PRJ)])),
+       nein("et.zweig_modell"))],
+     {}, opt(gesperrt=["@hauptzweig"]), kriterium=True, gegenprobe_fuer=["et.kein_vorspulen", "et.release_offen"], aufbau=AUFBAU_SERVER,
+     gemessen=["kein-vorspulen: feature/x steht danach auf dem Commit des Servers, sauber fehlt",
+               "release-zweiter: release/1.1.0 fehlt danach am Server"])
+fall("h-server-firmenregeln", "Branchmodell, Jira-Schluessel am Commit-Anfang und Jira-Befehle am Server",
+     ["A152"], "aussentest", "push", "et.jira_befehl",
+     [(s("feature-mit-ticket", weg="server", eingabe=push(SAUBER, zweig="feature/login", commits=[cm(PRJ)])), ok()),
+      (s("hotfix-mit-ticket", weg="server", eingabe=push(SAUBER, zweig="hotfix/1.0.1", commits=[cm(PRJ)])), ok()),
+      (s("zweig-ausserhalb", weg="server", eingabe=push(SAUBER, zweig="wip/login", commits=[cm(PRJ)])),
+       nein("et.zweig_modell")),
+      (s("ticket-fehlt", weg="server", eingabe=push(SAUBER, zweig="feature/login", commits=[cm("Login ohne Schluessel")])),
+       nein("et.ticket_fehlt")),
+      (s("jira-befehl-ohne-freigabe", weg="server", verbraucht=[],
+         eingabe=push(SAUBER, zweig="feature/login", commits=[cm("PRJ-1 Login #close")])),
+       nein("et.jira_befehl", refs=[ref_e("refs/heads/feature/login", "et.jira_befehl")])),
+      (s("jira-befehl-mit-freigabe", weg="server", verbraucht=[], jira_freigabe={},
+         eingabe=push(SAUBER, zweig="feature/login", commits=[cm("PRJ-1 Login #close")])), ok()),
+      (s("jira-freigabe-verbraucht", weg="server", verbraucht=["fg-jira-1"], jira_freigabe={},
+         eingabe=push(SAUBER, zweig="feature/login", commits=[cm("PRJ-1 Login #comment fertig")])),
+       nein("et.freigabe_verbraucht")),
+      (s("jira-freigabe-anderer-stand", weg="server", verbraucht=[], jira_freigabe={"neu": H3},
+         eingabe=push(SAUBER, zweig="feature/login", commits=[cm("PRJ-1 Login #close")])), nein("et.freigabe_ungueltig")),
+      (s("jira-ohne-befehl", weg="server", eingabe=push(SAUBER, zweig="feature/login", commits=[cm("PRJ-1 Fix fuer #12")])),
+       ok())],
+     {}, FIRMA, kriterium=True, gegenprobe_fuer=["et.zweig_modell", "et.ticket_fehlt", "et.jira_befehl"],
+     aufbau=AUFBAU_SERVER,
+     gemessen=["jira-befehl-mit-freigabe: fg-jira-1 steht danach in der Liste der verbrauchten Freigaben"])
 
 AUSSTEHEND = {"a83-echte-texte"}
 

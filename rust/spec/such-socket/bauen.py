@@ -2,7 +2,7 @@
 """Baut die sichtbaren Fälle von Vertrag 4 (Such-Socket je Sitzung): `sichtbar/faelle` und `sichtbar/erwartet`.
 
 Die Rangliste ohne Tor kommt aus der Referenz des Vertrags `rangkern` (Python-Vorbild, sicherer Starter). Das Tor
-rechnet dieses Skript nach Vertrag 3 (`darf`, Gründe in fester Reihenfolge, Stand 20.11.2026). Ändert sich Vertrag 3,
+rechnet dieses Skript nach Vertrag 3 (`darf`, Gründe in fester Reihenfolge, Stand 18.12.2026). Ändert sich Vertrag 3,
 wird `darf` unten angepasst und der Satz neu gebaut.
 
 Aufruf (eine Python-Umgebung, in der `braincli` importierbar ist):
@@ -54,18 +54,18 @@ def darf(einst: dict, klasse, kunde, route_key: str) -> tuple[bool, str, str | N
     klassen = einst["klassen"]
     route = next(r for r in einst["routen"] if r["schluessel"] == route_key)
     if klasse is None:
+        # Einlesen: eine Notiz ohne Klasse bekommt die Vorgabestufe (A35); darf selbst sperrt sie (Nachtrag 18.12.2026).
         klasse = einst.get("vorgabestufe", klassen[-1])
     if not isinstance(klasse, str) or klasse not in klassen:
         return False, "einheit-ohne-klasse", None
     pos, hoechste = klassen.index(klasse), len(klassen) - 1
-    if kunde is not None:
-        pos = hoechste
+    # Der Kunde hebt die Klasse nicht (Vertrag 3, Nachtrag 18.12.2026); seine Regeln gelten für jede Klasse.
     wirksam = klassen[pos]
     if pos > klassen.index(route["klasse"]):
         return False, "klasse-ueber-route", wirksam
-    if pos == hoechste:
-        if kunde is None:
-            return False, "kunde-fehlt", wirksam
+    if kunde is None and pos == hoechste:
+        return False, "kunde-fehlt", wirksam
+    if kunde is not None:
         eintrag = next((k for k in einst["kunden"] if k["schluessel"] == kunde), None)
         if eintrag is None:
             return False, "kunde-ohne-eintrag", wirksam
@@ -157,10 +157,27 @@ def widersprueche(extra: dict) -> list[tuple[str, str]]:
     return paare
 
 
-def suche(notes, extra, route, req, protokoll_schreibbar, vektoren=None) -> tuple[dict, list[dict]]:
+def im_korpus(fm: dict, sitzungskunde) -> bool:
+    """Kunde der Sitzung (Nachtrag 18.12.2026): eine Notiz ohne Kunden, oder genau der Text des Sitzungskunden."""
+    kunde = fm.get("kunde")
+    return kunde is None or (sitzungskunde is not None and kunde == sitzungskunde)
+
+
+def sitzungskunde(argv) -> str | None:
+    """Der Wert von --kunde im Aufruf, sonst None."""
+    for i, a in enumerate(argv):
+        if a == "--kunde" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--kunde="):
+            return a.split("=", 1)[1]
+    return None
+
+
+def suche(notes, extra, route, req, protokoll_schreibbar, vektoren=None, kunde=None) -> tuple[dict, list[dict]]:
     k = req.get("k", 5)
     roh = liste_ohne_tor(notes, extra, req["query"], vektoren)
-    L = roh["hits"]
+    # Der Korpus der Sitzung wirkt vor dem Tor: Notizen anderer Kunden fehlen in L (Nachtrag 18.12.2026).
+    L = [h for h in roh["hits"] if h["rel"] not in notes or im_korpus(notes[h["rel"]]["fm"], kunde)]
 
     def urteil(rel):
         klasse, kunde, log_kunde = eingaben(notes[rel]["fm"])
@@ -656,7 +673,8 @@ def dateien_bauen() -> dict[Path, str]:
             nonlocal zaehl_antworten
             if "antwort" in st:
                 return st["antwort"]
-            a, z, volle = suche(notes, f["extra"], f["route"], st["request"], schreibbar)
+            a, z, volle = suche(notes, f["extra"], f["route"], st["request"], schreibbar,
+                                kunde=sitzungskunde(f["argv"]))
             if f["marker"] and not zaehl_schreibbar:
                 a, z, volle = ({"error": "protokoll", **({"id": st["request"]["id"]} if "id" in st["request"] else {})}, [], [])
             if f["marker"] and zaehl_schreibbar:
@@ -696,7 +714,8 @@ def dateien_bauen() -> dict[Path, str]:
                 emb = st["_emb"]
                 steps.append({k: v for k, v in st.items() if k != "_emb"})
                 vek = vektoren_von(f["dbs"]) if emb in ("an", "leer") else None
-                a, z, _ = suche(notes, f["extra"], f["route"], st["request"], schreibbar, vek)
+                a, z, _ = suche(notes, f["extra"], f["route"], st["request"], schreibbar, vek,
+                                kunde=sitzungskunde(f["argv"]))
                 if emb in GRUENDE and "error" not in a and schreibbar:
                     z.append({"aktionsname": "suche.rueckfall", "ergebnis": "lexikalisch", "fassung": 2,
                               "grund": emb, "route": f["route"], "sitzung": SITZUNG})

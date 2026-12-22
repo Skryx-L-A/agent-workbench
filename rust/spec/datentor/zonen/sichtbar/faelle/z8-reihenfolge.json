@@ -322,7 +322,9 @@
    }
   },
   {
-   "einheit": {},
+   "einheit": {
+    "klasse": "kundendaten"
+   },
    "route": "r-local",
    "kunde": null,
    "projekt": null,
@@ -340,6 +342,19 @@
    },
    "route": "r-local",
    "kunde": "",
+   "projekt": null,
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {},
+   "route": "r-local",
+   "kunde": null,
    "projekt": null,
    "kontext": {
     "nutzer": "n-a",

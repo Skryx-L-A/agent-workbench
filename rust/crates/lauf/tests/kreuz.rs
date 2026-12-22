@@ -22,7 +22,9 @@ mod kreuz {
 
     use serde_json::{Value, json};
 
-    use crate::gemeinsam::{Gesperrt, HAENGESPERRE_MS, Welt, datei, lebt, prozesse_unter};
+    use crate::gemeinsam::{
+        Gesperrt, HAENGESPERRE_MS, Welt, datei, endet_binnen, lebt, prozesse_unter,
+    };
 
     /// A viewer that speaks the frames of the service (as the viewer of the tests of `dienst`); pictures are not read.
     struct Betrachter {
@@ -152,6 +154,26 @@ mod kreuz {
 
         /// Like [`Dienst::starten`], with `extra` (an object) merged into the key `lauf` and `pruefmodus` set.
         fn starten_mit(w: &Welt, programm: &Path, extra: &Value) -> Dienst {
+            let (start, ordner) = start_json(w, programm, extra);
+            let cfg = dienst::pruefen(&start).expect("start file of the service");
+            let optionen = dienst::Optionen {
+                huelle: Some(std::env::current_exe().expect("own program")),
+                kern_grenze: None,
+            };
+            let mut d = dienst::Dienst::neu_mit(cfg, &optionen).expect("service starts");
+            let anhalter = d.anhalter();
+            let faden = std::thread::spawn(move || d.schleife());
+            Dienst {
+                anhalter,
+                faden: Some(faden),
+                socket: ordner.join("dienst.sock"),
+            }
+        }
+    }
+
+    /// The start file of the service for `w` (with `extra` merged into the key `lauf`) and the socket folder it names.
+    fn start_json(w: &Welt, programm: &Path, extra: &Value) -> (Value, PathBuf) {
+        {
             let ordner = w.wurzel.join("o");
             std::fs::create_dir_all(&ordner).expect("folder");
             std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700))
@@ -178,19 +200,55 @@ mod kreuz {
                     lauf.insert(k.clone(), v.clone());
                 }
             }
-            let cfg = dienst::pruefen(&start).expect("start file of the service");
-            let optionen = dienst::Optionen {
-                huelle: Some(std::env::current_exe().expect("own program")),
-                kern_grenze: None,
-            };
-            let mut d = dienst::Dienst::neu_mit(cfg, &optionen).expect("service starts");
-            let anhalter = d.anhalter();
-            let faden = std::thread::spawn(move || d.schleife());
-            Dienst {
-                anhalter,
-                faden: Some(faden),
-                socket: ordner.join("dienst.sock"),
+            (start, ordner)
+        }
+    }
+
+    /// The real service as a process of its own (this program with the first argument `--dienst <start file>`), so that a
+    /// test can end it with SIGKILL.
+    struct DienstProzess {
+        kind: std::process::Child,
+        socket: PathBuf,
+        ordner: PathBuf,
+    }
+
+    impl DienstProzess {
+        fn starten(w: &Welt, programm: &Path) -> DienstProzess {
+            let (start, ordner) = start_json(w, programm, &json!({}));
+            let datei = w.wurzel.join("dienst-start.json");
+            std::fs::write(&datei, start.to_string()).expect("start file");
+            std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
+            let exe = std::env::current_exe().expect("own program");
+            let kind = crate::gemeinsam::ohne_fremde_deskriptoren(&exe)
+                .arg("--dienst")
+                .arg(&datei)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::inherit())
+                .gesperrt_spawn()
+                .expect("start of the service");
+            let socket = ordner.join("dienst.sock");
+            let ende = Instant::now() + Duration::from_secs(10);
+            while !socket.exists() {
+                assert!(Instant::now() < ende, "the service made no socket");
+                std::thread::sleep(Duration::from_millis(10));
             }
+            DienstProzess {
+                kind,
+                socket,
+                ordner,
+            }
+        }
+
+        fn pid(&self) -> i32 {
+            i32::try_from(self.kind.id()).expect("pid")
+        }
+    }
+
+    impl Drop for DienstProzess {
+        fn drop(&mut self) {
+            let _ = self.kind.kill();
+            let _ = self.kind.wait();
         }
     }
 
@@ -412,6 +470,224 @@ mod kreuz {
         let programm = w.bin.join("werkbank-lauf");
         assert_eq!(start_gelingt(&w, &programm), Ok(()));
         welt_leer(&w);
+    }
+
+    /// The sorted names in `ordner` (empty when it does not exist).
+    fn eintraege(ordner: &Path) -> Vec<String> {
+        let mut namen: Vec<String> = std::fs::read_dir(ordner)
+            .map(|l| {
+                l.filter_map(Result::ok)
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        namen.sort();
+        namen
+    }
+
+    /// Waits until the world has no process of its own left (at most [`HAENGESPERRE_MS`]) and returns what is left.
+    fn rest_der_welt(w: &Welt) -> Vec<crate::gemeinsam::Prozess> {
+        let ende = Instant::now() + Duration::from_millis(HAENGESPERRE_MS);
+        loop {
+            let rest = prozesse_unter(&w.wurzel);
+            if rest.is_empty() || Instant::now() >= ende {
+                return rest;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Waits until the folders of the sessions hold nothing (at most 10 s) and returns what stays: the socket folders of
+    /// the run (`lauf.laufzeit`) and the session folders of the harness (`lauf.sitzungen`).
+    fn rest_der_ordner(w: &Welt) -> Vec<String> {
+        let ende = Instant::now() + Duration::from_secs(10);
+        loop {
+            let mut rest: Vec<String> = eintraege(&w.laufzeit)
+                .into_iter()
+                .map(|n| format!("laufzeit/{n}"))
+                .collect();
+            rest.extend(
+                eintraege(&w.sitzungen)
+                    .into_iter()
+                    .map(|n| format!("sitzungen/{n}")),
+            );
+            if rest.is_empty() || Instant::now() >= ende {
+                return rest;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits for the PID file of the stand-in harness (the session runs) and returns its PID.
+    fn harness_laeuft(b: &mut Betrachter, id: &str, w: &Welt) -> i32 {
+        let pid_datei = w.wurzel.join("harness.pid");
+        let ende = Instant::now() + Duration::from_secs(60);
+        loop {
+            if let Some(p) = std::fs::read_to_string(&pid_datei)
+                .ok()
+                .and_then(|t| t.trim().parse::<i32>().ok())
+            {
+                return p;
+            }
+            if let Some(e) = b.eintrag(id)
+                && e["zustand"] == "beendet"
+            {
+                panic!("the session ended before the harness: {e}");
+            }
+            assert!(Instant::now() < ende, "no harness for {id}");
+            b.lesen(Duration::from_millis(50));
+        }
+    }
+
+    /// Clean end, case A (decision of the orchestrator, 18.12.2026; measured, not assumed): the harness of a session ends by itself.
+    /// Nothing of the world is left: no process, no socket folder, no session folder.
+    pub fn ende_normal_hinterlaesst_nichts() {
+        let w = Welt::neu();
+        let _ = w.lokal();
+        schlafender_bwrap(&w);
+        let d = Dienst::starten(&w, &w.bin.join("werkbank-lauf"));
+        let mut b = Betrachter::neu(&d.socket);
+        let id = starten(&mut b, &w);
+        let harness = harness_laeuft(&mut b, &id, &w);
+        let p = rustix::process::Pid::from_raw(harness).expect("pid");
+        rustix::process::kill_process(p, rustix::process::Signal::TERM).expect("end the harness");
+        beendet(&mut b, &id);
+        assert_eq!(rest_der_welt(&w), [], "processes left after the normal end");
+        assert_eq!(rest_der_ordner(&w), Vec::<String>::new(), "folders left");
+        drop(b);
+        drop(d);
+    }
+
+    /// Hard end, case B: `werkbank-lauf` (the child of the service) is ended by SIGKILL while the session runs. The service
+    /// stays. Nothing of the world is left, and the folders of the run are gone.
+    pub fn hartes_ende_von_lauf_hinterlaesst_nichts() {
+        let w = Welt::neu();
+        let _ = w.lokal();
+        schlafender_bwrap(&w);
+        let d = Dienst::starten(&w, &w.bin.join("werkbank-lauf"));
+        let mut b = Betrachter::neu(&d.socket);
+        let id = starten(&mut b, &w);
+        let harness = harness_laeuft(&mut b, &id, &w);
+        let lauf = w.bin.join("werkbank-lauf").to_string_lossy().into_owned();
+        let lauf_pid =
+            crate::gemeinsam::nachkommen(i32::try_from(std::process::id()).expect("pid"))
+                .into_iter()
+                .find(|p| p.befehl.split(' ').next() == Some(lauf.as_str()))
+                .expect("the process of `werkbank-lauf`")
+                .pid;
+        let p = rustix::process::Pid::from_raw(lauf_pid).expect("pid");
+        rustix::process::kill_process(p, rustix::process::Signal::KILL).expect("kill");
+        beendet(&mut b, &id);
+        assert!(
+            endet_binnen(harness, HAENGESPERRE_MS),
+            "the harness {harness} outlived SIGKILL of lauf"
+        );
+        assert_eq!(
+            rest_der_welt(&w),
+            [],
+            "processes left after SIGKILL of lauf"
+        );
+        assert_eq!(rest_der_ordner(&w), Vec::<String>::new(), "folders left");
+        drop(b);
+        drop(d);
+    }
+
+    /// Hard end, case C: the service itself is ended by SIGKILL while the session runs (outside `systemd`, so no control
+    /// group does the work). The session is the child of the service in a pseudo terminal: nothing of the world may live on.
+    pub fn hartes_ende_des_dienstes_hinterlaesst_keinen_prozess() {
+        let w = Welt::neu();
+        let _ = w.lokal();
+        schlafender_bwrap(&w);
+        let d = DienstProzess::starten(&w, &w.bin.join("werkbank-lauf"));
+        let mut b = Betrachter::neu(&d.socket);
+        let id = starten(&mut b, &w);
+        let harness = harness_laeuft(&mut b, &id, &w);
+        assert!(lebt(harness), "the harness runs");
+        let vor = crate::gemeinsam::nachkommen(d.pid());
+        assert!(!vor.is_empty(), "the service has descendants");
+        let p = rustix::process::Pid::from_raw(d.pid()).expect("pid");
+        rustix::process::kill_process(p, rustix::process::Signal::KILL).expect("kill");
+        drop(b);
+        let harness_weg = endet_binnen(harness, HAENGESPERRE_MS);
+        let rest = rest_der_welt(&w);
+        let ordner = rest_der_ordner(&w);
+        println!(
+            "SIGKILL of the service: {} descendants before; left: processes {rest:?}, folders {ordner:?}, socket folder {:?}",
+            vor.len(),
+            eintraege(&d.ordner)
+        );
+        assert!(
+            harness_weg,
+            "the harness {harness} outlived SIGKILL of the service"
+        );
+        assert_eq!(rest, [], "processes left after SIGKILL of the service");
+        assert_eq!(ordner, Vec::<String>::new(), "folders of the run left");
+    }
+
+    /// Whether anything of the session is left after `frist`: the harness or a process of the world.
+    fn etwas_bleibt(w: &Welt, harness: i32, frist: Duration) -> bool {
+        std::thread::sleep(frist);
+        lebt(harness) || !prozesse_unter(&w.wurzel).is_empty()
+    }
+
+    /// Control of the checks above: a process of the world that nobody ends is found as left, and the check of the
+    /// harness sees a live PID. Without this control the cases B and C could be green because they look at nothing.
+    pub fn kontrolle_die_pruefung_sieht_einen_uebrig_gebliebenen_prozess() {
+        let w = Welt::neu();
+        datei(&w.bin.join("streuner"), b"#!/bin/sh\nsleep 30\n", 0o755);
+        let mut kind = std::process::Command::new(w.bin.join("streuner"))
+            .stdin(std::process::Stdio::null())
+            .gesperrt_spawn()
+            .expect("start");
+        let harness = i32::try_from(kind.id()).expect("pid");
+        assert!(
+            etwas_bleibt(&w, harness, Duration::from_millis(300)),
+            "the check does not see a live process"
+        );
+        let _ = kind.kill();
+        let _ = kind.wait();
+        assert!(
+            endet_binnen(harness, HAENGESPERRE_MS),
+            "the PID of the control is gone after its end"
+        );
+    }
+
+    /// Normal end of the service, case D: SIGTERM while a session runs. The service ends with 0; nothing of the world
+    /// is left, and its own folder holds neither its socket nor a start folder.
+    pub fn ende_des_dienstes_mit_sigterm_hinterlaesst_nichts() {
+        let w = Welt::neu();
+        let _ = w.lokal();
+        schlafender_bwrap(&w);
+        let mut d = DienstProzess::starten(&w, &w.bin.join("werkbank-lauf"));
+        let mut b = Betrachter::neu(&d.socket);
+        let id = starten(&mut b, &w);
+        let harness = harness_laeuft(&mut b, &id, &w);
+        let p = rustix::process::Pid::from_raw(d.pid()).expect("pid");
+        rustix::process::kill_process(p, rustix::process::Signal::TERM).expect("SIGTERM");
+        drop(b);
+        let ende = Instant::now() + Duration::from_secs(30);
+        let status = loop {
+            if let Some(st) = d.kind.try_wait().expect("wait") {
+                break st;
+            }
+            assert!(
+                Instant::now() < ende,
+                "the service did not end after SIGTERM"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(status.code(), Some(0), "exit code after SIGTERM");
+        assert!(
+            endet_binnen(harness, HAENGESPERRE_MS),
+            "the harness {harness} outlived the end of the service"
+        );
+        assert_eq!(rest_der_welt(&w), [], "processes left after SIGTERM");
+        assert_eq!(rest_der_ordner(&w), Vec::<String>::new(), "folders left");
+        assert_eq!(
+            eintraege(&d.ordner),
+            Vec::<String>::new(),
+            "the folder of the service is not empty"
+        );
     }
 
     /// Case 2: a fault before the starter reaches the list of sessions as code and reason (the model path ends before its ready
@@ -909,31 +1185,121 @@ mod kreuz {
     /// Case 7 (a, b): a fault after the hand-over. The real service reads `69 lauf.harness_fehlt`, assigns it to the start, and gives the
     /// receipt; the session ends before the time limit (the service takes the end of the session from the end of the connection, which
     /// the holding process closes after the receipt), and the holding process is gone right after it.
+    ///
+    /// The time from `Starten` to the end of the session is not only the wait for the receipt: the service is one thread, and each
+    /// of its turns on the way (the start, the entry of the session, the end of the session) writes its state with `fsync`. Measured
+    /// on a Linux test machine with a btrfs disk under disk load (24 loops of small files with `fsync`, 4 loops of 512 MiB with
+    /// `fsync`, 8 compute loops, the three other test programs of the package in a loop): in 80 runs 12 took 5.0 s or more, the
+    /// longest 12.85 s, and in each of these 12 runs a probe on the same disk (a file made, written and synced every 20 ms) saw a
+    /// single `fsync` of 1.7 s to 3.3 s. The times of the 80 runs reach from 0.2 s to 12.85 s, and the sorted times show no gap
+    /// and no cluster at the time limit (4.8 s, 5.0 s, 5.3 s, 5.5 s, 5.8 s), which a wait that ends at the time limit would make; the
+    /// time of a run is about 1 s plus two to four times the slowest `fsync`. Without load the run takes 0.15 s. So a stalled disk
+    /// makes the run slow, and a missing receipt is not the cause.
+    ///
+    /// A fixed limit would measure the disk. The claim stays: with the receipt the session ends before the time limit, without it
+    /// never does (case 8). So the case may be run again while the probe has seen a slow disk, and at least one run must end before
+    /// the time limit with the holding process gone at once. A run that is slow while the disk was not slow fails at once: that
+    /// is a wait that the receipt did not end. Without the receipt every run takes the time limit or more, so all runs fail.
     pub fn fall_b_mit_dienst_quittung_halter_endet_rasch() {
-        let m = dienst_fall_b();
-        println!(
-            "messung B, echter Dienst: Starten bis beendet {:?}, Halter danach {:?}",
-            m.bis_beendet, m.halter_danach
-        );
-        // Measured with a service that gives no receipt: the session ends only when the holding process has closed the connection,
-        // so the end of the session comes after the time limit and `halter_danach` is near zero. The first check is the one that
-        // sees the missing receipt.
-        assert!(
-            m.bis_beendet < lauf::meldezeile::QUITTUNG_FRIST,
-            "with the receipt the session ends before the time limit: {:?}",
-            m.bis_beendet
-        );
-        assert_eq!(m.eintrag["code"], json!(69), "{}", m.eintrag);
-        assert_eq!(
-            m.eintrag["grund"],
-            json!("lauf.harness_fehlt"),
-            "{}",
-            m.eintrag
-        );
-        assert!(
-            m.halter_danach < QUITTUNG_RASCH,
-            "the holding process waited for the time limit: {:?}",
-            m.halter_danach
+        /// How often the case is run at most while the disk of the probe was slow in each run before.
+        const VERSUCHE: usize = 5;
+        /// The `fsync` of the probe that counts as a slow disk; the slowest `fsync` in the runs above the time limit was 1.7 s.
+        const PLATTE_LANGSAM: Duration = Duration::from_millis(500);
+
+        /// A thread that makes, writes and syncs a file on the disk of the world every 20 ms and keeps the longest time of it.
+        struct Plattensonde {
+            aus: std::sync::Arc<std::sync::atomic::AtomicBool>,
+            faden: Option<std::thread::JoinHandle<Duration>>,
+            ordner: PathBuf,
+        }
+        impl Plattensonde {
+            fn starten() -> Plattensonde {
+                use std::sync::atomic::{AtomicBool, Ordering};
+                // the folder of the worlds (`Welt::neu`), so it is the same disk
+                let heim = std::env::var_os("HOME")
+                    .map_or_else(|| PathBuf::from("/var/tmp"), PathBuf::from);
+                let ordner = heim
+                    .join(".cache")
+                    .join(format!("wbl-sonde-{}", std::process::id()));
+                std::fs::create_dir_all(&ordner).expect("folder of the probe");
+                let aus = std::sync::Arc::new(AtomicBool::new(false));
+                let (aus_faden, datei_pfad) = (aus.clone(), ordner.join("sonde"));
+                let faden = std::thread::spawn(move || {
+                    let mut laengste = Duration::ZERO;
+                    while !aus_faden.load(Ordering::SeqCst) {
+                        let anfang = Instant::now();
+                        let datei = std::fs::File::create(&datei_pfad).expect("file of the probe");
+                        (&datei).write_all(b"x").expect("write of the probe");
+                        datei.sync_all().expect("fsync of the probe");
+                        laengste = laengste.max(anfang.elapsed());
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    laengste
+                });
+                Plattensonde {
+                    aus,
+                    faden: Some(faden),
+                    ordner,
+                }
+            }
+
+            /// Ends the probe and returns the longest `fsync` it saw.
+            fn beenden(mut self) -> Duration {
+                self.aus.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.faden
+                    .take()
+                    .map_or(Duration::ZERO, |f| f.join().expect("thread of the probe"))
+            }
+        }
+        impl Drop for Plattensonde {
+            fn drop(&mut self) {
+                // also on a panic of the case: the thread ends and the folder goes
+                self.aus.store(true, std::sync::atomic::Ordering::SeqCst);
+                if let Some(f) = self.faden.take() {
+                    let _ = f.join();
+                }
+                let _ = std::fs::remove_dir_all(&self.ordner);
+            }
+        }
+
+        let mut versuche = Vec::new();
+        for nr in 1..=VERSUCHE {
+            let sonde = Plattensonde::starten();
+            let m = dienst_fall_b();
+            let platte = sonde.beenden();
+            println!(
+                "messung B, echter Dienst, Versuch {nr}: Starten bis beendet {:?}, Halter danach {:?}, longest fsync of the probe {platte:?}",
+                m.bis_beendet, m.halter_danach
+            );
+            // what does not depend on the time is checked in every run
+            assert_eq!(m.eintrag["code"], json!(69), "{}", m.eintrag);
+            assert_eq!(
+                m.eintrag["grund"],
+                json!("lauf.harness_fehlt"),
+                "{}",
+                m.eintrag
+            );
+            // Measured with a service that gives no receipt: the session ends only when the holding process has closed the
+            // connection, so the end of the session comes after the time limit and `halter_danach` is near zero. The first
+            // check is the one that sees the missing receipt.
+            let rasch_beendet = m.bis_beendet < lauf::meldezeile::QUITTUNG_FRIST;
+            let rasch_halter = m.halter_danach < QUITTUNG_RASCH;
+            if rasch_beendet && rasch_halter {
+                return;
+            }
+            assert!(
+                platte >= PLATTE_LANGSAM,
+                "with the receipt the session ends before the time limit and the holding process is gone at once, and the disk was not slow ({platte:?}): \
+                 start to end {:?} (limit {:?}), holding process after the end {:?} (limit {QUITTUNG_RASCH:?})",
+                m.bis_beendet,
+                lauf::meldezeile::QUITTUNG_FRIST,
+                m.halter_danach
+            );
+            versuche.push((m.bis_beendet, m.halter_danach, platte));
+        }
+        panic!(
+            "no run of {VERSUCHE} ended before the time limit with the holding process gone at once, though the disk was slow in each \
+             (start to end, holding process after the end, longest fsync): {versuche:?}"
         );
     }
 
@@ -986,7 +1352,31 @@ fn main() {
     if args.first().is_some_and(|a| a == "--exec") {
         std::process::exit(dienst::programm(&args));
     }
-    let faelle: [(&str, fn()); 9] = [
+    // the service as a process of its own: `--dienst <start file>`
+    if args.first().is_some_and(|a| a == "--dienst") {
+        std::process::exit(dienst::programm(&args[1..]));
+    }
+    let faelle: [(&str, fn()); 14] = [
+        (
+            "ende_normal_hinterlaesst_nichts",
+            kreuz::ende_normal_hinterlaesst_nichts,
+        ),
+        (
+            "hartes_ende_von_lauf_hinterlaesst_nichts",
+            kreuz::hartes_ende_von_lauf_hinterlaesst_nichts,
+        ),
+        (
+            "hartes_ende_des_dienstes_hinterlaesst_keinen_prozess",
+            kreuz::hartes_ende_des_dienstes_hinterlaesst_keinen_prozess,
+        ),
+        (
+            "kontrolle_die_pruefung_sieht_einen_uebrig_gebliebenen_prozess",
+            kreuz::kontrolle_die_pruefung_sieht_einen_uebrig_gebliebenen_prozess,
+        ),
+        (
+            "ende_des_dienstes_mit_sigterm_hinterlaesst_nichts",
+            kreuz::ende_des_dienstes_mit_sigterm_hinterlaesst_nichts,
+        ),
         (
             "fall_a_mit_dienst_quittung_vor_der_frist",
             kreuz::fall_a_mit_dienst_quittung_vor_der_frist,

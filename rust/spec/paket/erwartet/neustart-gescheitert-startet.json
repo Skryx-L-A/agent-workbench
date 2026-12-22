@@ -2,7 +2,7 @@
  "aufrufe": [
   "wb daemon-reload",
   "wb reset-failed werkbank-kern.service",
-  "wb start werkbank-kern.service"
+  "wb --no-block start werkbank-kern.service"
  ],
  "ausgabe": [
   "werkbank: Start der gescheiterten Dienste von wb: werkbank-kern.service"

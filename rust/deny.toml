@@ -147,6 +147,23 @@ maximum-db-staleness = "P30D"
 # (yanked, through dioxus-core and ansicht). No exception per ID stands here for them. On 05.12.2026 Cargo.lock moved
 # pin-project-lite to 0.2.19: the index of crates.io marks every version from 0.2.1 to 0.2.18 as yanked, 0.2.19 is not, and
 # its rust-version (1.37) is the same. The three zbus advisories stay in the report until accesskit_unix moves to zbus 6.
+# State of 18.12.2026 on crates.io: the newest accesskit_unix (0.24.2) still asks for zbus ^5.19 and the newest atspi-common
+# (0.14.0) for zvariant ^5.2 and zbus_names ^4.1.1, so there is still no upgrade path; the three stay listed and never block.
+# The three advisories one by one (state of 21.12.2026, Cargo.lock read and crates.io queried; Linux graph only, the delivery
+# build of the window on macOS and Windows does not compile them). Path of all three: fenster -> eframe 0.37.0 -> egui-winit
+# 0.37.0 -> accesskit_winit 0.34.2 -> accesskit_unix 0.24.1, which asks for zbus ^5.19 and atspi ^0.29.
+#   RUSTSEC-2026-0370, zvariant 5.15.1: through zbus 5.19.0, zbus_names 4.3.5, zbus_macros 5.19.0, zbus_xml 5.2.1 and
+#     atspi-common 0.13.0, and through accesskit_atspi_common 0.21.1, all below accesskit_unix.
+#   RUSTSEC-2026-0371, zbus_names 4.3.5: through zbus 5.19.0, zbus_macros 5.19.0, zbus_xml 5.2.1 and atspi-common 0.13.0.
+#   RUSTSEC-2026-0372, zvariant_derive 5.15.1: only through zvariant 5.15.1 (its derive macros).
+# No upgrade and no replacement: the newest accesskit_unix (0.24.2) and accesskit_winit (0.34.3) still ask for zbus 5, the
+# newest atspi-common (0.14.0) for zvariant ^5.2 and zbus_names ^4.1.1, and egui-winit 0.38.1 (eframe 0.38.1) asks for accesskit_winit ^0.34.2, so the
+# move to eframe 0.38 does not remove them either. The only switch is the feature `accesskit` of eframe (and, on Linux alone,
+# `accesskit_unix` of accesskit_winit); both would remove the accessibility tree of the window (decision of the operator, OF7 and
+# OF14 point 6), so they stay on. Removal condition for all three: a release of accesskit_unix (with atspi) on zbus 6, or of
+# accesskit_winit without accesskit_unix, that eframe takes in; then Cargo.lock drops zvariant, zbus_names, zvariant_derive and
+# zbus, and this note goes.
+# On 18.12.2026 Cargo.lock moved serde, serde_core and serde_derive from 1.0.229 (yanked on crates.io) to 1.0.230 (not yanked).
 unmaintained = "all"
 unsound = "all"
 yanked = "warn"

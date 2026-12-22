@@ -1,0 +1,53 @@
+{
+ "beschreibung": "Dieselbe Ablage, einmal mit dem Pfad in server, einmal in wurzel: doppelt.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "a2": {
+    "art": "dokumentablage",
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org",
+     "wurzel": "ablage/abteilung"
+    }
+   },
+   "ablage": {
+    "art": "dokumentablage",
+    "bereiche": {
+     "kunden/brot": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org/ablage",
+     "wurzel": "abteilung"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q6"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

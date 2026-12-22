@@ -308,6 +308,7 @@ fn auftrag_fuer(
     wirksam: usize,
 ) -> Option<Auftrag> {
     let ziel = match umbauer {
+        // mutants: regel_rang_null
         Umbauer::Regeln => (0 < wirksam && erlaubt_als(v, frage, 0)).then_some(0)?,
         Umbauer::Modell {
             route,

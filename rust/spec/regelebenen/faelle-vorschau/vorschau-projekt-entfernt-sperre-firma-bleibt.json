@@ -1,0 +1,81 @@
+{
+ "name": "vorschau-projekt-entfernt-sperre-firma-bleibt",
+ "anforderungen": [
+  "A216",
+  "A26",
+  "T3"
+ ],
+ "beschreibung": "eine Gruppe nimmt einen Eintrag der Sperrliste weg, den die Firma auch setzt: die Vorschau zeigt keine Änderung, der Eintrag gilt für die Person und für das Team weiter (Fall des Issues: Projekt entfernt die Sperre, der Kunde verbietet weiter)",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "gate.sperrliste": [
+     "rm -rf"
+    ]
+   },
+   "gruppen": {
+    "g-eins": {
+     "gate.sperrliste": [
+      "rm -rf"
+     ]
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "gate.sperrliste": [
+     "rm -rf"
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "person": "ps_00000000000000000000000000000c01"
+  },
+  {
+   "team": "g-eins"
+  }
+ ]
+}

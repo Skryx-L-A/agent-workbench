@@ -1,0 +1,130 @@
+{
+ "name": "vorschau-bereich-firma",
+ "bericht": {
+  "aktiv": "742fe75321236c447fdacd97571d019013aeecac764cdd147eeae1484c22f8eb",
+  "kandidat": "44ca5c4740f0a4b65ecd9114cb0240f5ec2b2071529b385171d87f56df57d13a",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 12,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c02"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 12,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "team": "g-eins"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 12,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "team": "g-zwei"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 12,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "kunde": "k-eins"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 12,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000b01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 12,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   }
+  ]
+ }
+}

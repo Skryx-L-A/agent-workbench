@@ -31,7 +31,10 @@ ihm nicht an: kein Titel, kein Pfad, kein Auszug, kein Verweis. Er erfährt nur 
 
 ## Aufruf
 
-`rangkern sitzung <vault> --socket <pfad> --route <schlüssel> --sitzung <schlüssel> --einstellungen <datei> --protokoll <ordner> [--socket-rechte 0600|0666] [--probelauf --marker <a,b,…> --marker-zaehlung <datei>]`
+`rangkern sitzung <vault> --socket <pfad> --route <schlüssel> --sitzung <schlüssel> --einstellungen <datei> --protokoll <ordner> [--socket-rechte 0600|0666] [--kunde <schlüssel>] [--probelauf --marker <a,b,…> --marker-zaehlung <datei>]`
+
+`--kunde` ist der Kunde der Sitzung (Abschnitt „Kunde der Sitzung“). Der Starter gibt ihn, wenn der Start einen Kunden nennt,
+und lässt ihn sonst weg (Nachtrag 18.12.2026; alt: Aufruf ohne `--kunde`, `--kunde` nur mit `--dienst`).
 
 Dazu dürfen die Optionen für Vektoren und Einbettung von `rangkern serve` stehen (`--vectors`, `--index-db`, `--extra-db`,
 `--embed`, `--embed-timeout-ms`), mit derselben Bedeutung. Die fünf Optionen vor `--socket-rechte` sind Pflicht. Jede Option
@@ -67,8 +70,8 @@ Beim Start prüft der Prozess in dieser Reihenfolge. Die erste Verletzung beende
 | Exit | Wann |
 |---|---|
 | 5 | Die Abschirmung gegen Kernabbilder scheitert (vier Gründe, siehe oben). Das gilt vor jeder der folgenden Prüfungen |
-| 64 | Aufruffehler (`EX_USAGE` aus `sysexits.h`, wie Vertrag 1; bis 21.11.2026 war es 2). Seit 23.11.2026 endet jeder Aufruffehler von `rangkern` mit 64, auch ohne Unterbefehl, mit fremdem Unterbefehl und bei `serve`, `search`, `tokens` und `snippet`: unbekannter Unterbefehl oder unbekannte Option, Kurzform, fehlende oder doppelte Option, fehlender Vault. `--route` oder `--sitzung` nicht in der Form `^[a-z0-9][a-z0-9._-]{0,63}$`. `--socket-rechte` nicht genau `0600` oder `0666`. Nicht alle drei oder keine von `--probelauf`, `--marker` und `--marker-zaehlung`, ein Marker außerhalb der Form `^[A-Z0-9-]{1,32}$`, ein leerer Eintrag oder mehr als 16 Marker |
-| 78 | Einstellungsdatei fehlt, ist nicht lesbar oder nach Vertrag 2 ungültig. Route nicht in der Einstellungsdatei oder ohne Klasse. Protokollordner fehlt oder ist kein Ordner. Im Probelauf lassen sich Zähldatei oder Zeile `probelauf.zaehlung` beim Start nicht schreiben; die Zeile prüft der Prozess als einzige erst nach dem Socket (Abschnitt „Zählung der Marker“) |
+| 64 | Aufruffehler (`EX_USAGE` aus `sysexits.h`, wie Vertrag 1; bis 21.11.2026 war es 2). Seit 23.11.2026 endet jeder Aufruffehler von `rangkern` mit 64, auch ohne Unterbefehl, mit fremdem Unterbefehl und bei `serve`, `search`, `tokens` und `snippet`: unbekannter Unterbefehl oder unbekannte Option, Kurzform, fehlende oder doppelte Option, fehlender Vault. `--route` oder `--sitzung` nicht in der Form `^[a-z0-9][a-z0-9._-]{0,63}$`. `--socket-rechte` nicht genau `0600` oder `0666`. `--kunde` nicht in der Form `^[a-z0-9][a-z0-9._-]{0,63}$`. Nicht alle drei oder keine von `--probelauf`, `--marker` und `--marker-zaehlung`, ein Marker außerhalb der Form `^[A-Z0-9-]{1,32}$`, ein leerer Eintrag oder mehr als 16 Marker |
+| 78 | Einstellungsdatei fehlt, ist nicht lesbar oder nach Vertrag 2 ungültig. Route nicht in der Einstellungsdatei oder ohne Klasse. `--kunde` steht nicht in `kunden` der Einstellungsdatei. Protokollordner fehlt oder ist kein Ordner. Im Probelauf lassen sich Zähldatei oder Zeile `probelauf.zaehlung` beim Start nicht schreiben; die Zeile prüft der Prozess als einzige erst nach dem Socket (Abschnitt „Zählung der Marker“) |
 | 74 | Am Socketpfad liegt schon etwas, auch ein Link oder eine fremde Datei; oder der Socket lässt sich nicht anlegen. Was dort liegt, bleibt unverändert |
 
 Danach legt der Prozess den Socket an, lädt Notizen und Index und schreibt genau eine Zeile auf stdout, die
@@ -169,6 +172,25 @@ Antworten:
 | Vault oder Notiz nicht lesbar | `{"error": "unreadable"}`, dazu `id` |
 | Protokollzeile nicht schreibbar | `{"error": "protokoll"}`, dazu `id`; keine Treffer, keine Zahl |
 
+## Kunde der Sitzung
+
+Nachtrag 18.12.2026 (Entscheid des Betreibers, 18.12.2026; Herkunft: Vertrag 3, Nachtrag 18.12.2026, getrennte Achsen). Seit der Kunde die Klasse nicht mehr
+hebt, ließe das Tor allein die Notiz eines Kunden an jede Sitzung, deren Route und Kunde sie erlauben. Die Kundenbindung hängt
+darum an der Sitzung:
+
+- Der Korpus der Sitzung sind die Notizen ohne Kunden (Feld `kunde` fehlt oder ist `null`) und, mit `--kunde K`, die Notizen,
+  deren Feld `kunde` genau der Text `K` ist. Ohne `--kunde` bleiben nur die Notizen ohne Kunden.
+- Der Korpus wirkt vor dem Tor, wie in der Betriebsart Dienst (`dienst/README.md`, Abschnitt 3; dieselbe Regel `im_korpus`).
+  Eine Notiz außerhalb steht in keiner Liste, zählt nicht in `gesperrt`, ist kein Nachfolger und kein Partner eines Widerspruchs
+  und bekommt keine Protokollzeile. Ein leerer Text, ein Wert, der kein Text ist, und ein Kunde ohne Eintrag liegen außerhalb.
+- Die Rangliste `L` rechnet der Prozess weiter über den ganzen Vault; der Korpus nimmt nur Einträge aus `L` heraus.
+- Fälle: Rust-Test `the_corpus_of_the_session_keeps_out_every_other_customer` (Sitzung für `k-nord` findet die Notiz `intern`
+  von `k-sued` nicht; Gegenprobe ohne Korpus: sie ist ein Treffer), `a_session_without_a_customer_finds_no_note_with_a_customer`,
+  und im Dienst-Satz `d-sitzung-kunde-nord-ohne-sued`, `d-sitzung-ohne-kunde`.
+- Offen: Der sichtbare Satz unter `sichtbar/` ist auf diesen Nachtrag und auf den Nachtrag zu Vertrag 3 noch nicht neu
+  gebaut. `bauen.py` rechnet Tor und Korpus schon nach; der Bau braucht die Referenz des Rangkerns mit `braincli`. Das Drehbuch
+  der Vorführung (Sitzung 1 ohne Kunden) ändert sich dadurch; das entscheidet der Betreiber.
+
 ## Suche mit Tor
 
 Sei `L` die ganze Trefferliste, die `rangkern serve` für dieselbe Anfrage im selben Augenblick gäbe, mit `k` so groß, dass
@@ -176,10 +198,13 @@ nichts gekürzt wird. Wegen der Präfix-Eigenschaft (Kandidatentiefe 40, seit 20
 
 1. Für jeden Treffer in `L` ruft der Prozess `darf(einheit, route, kunde)` aus Vertrag 3 auf, mit der Route aus dem Start.
 2. Eingaben aus dem Frontmatter der Notiz, gelesen im Augenblick der Anfrage:
-   - `einheit` trägt die Klasse aus `datenklasse`. Fehlt das Feld oder hat es keinen Wert (YAML `null`), ist sie `null`;
-     dann setzt `darf` die Vorgabestufe ein. Ein leerer Text oder eine unbekannte Klasse sperrt `darf` mit `einheit-ohne-klasse`. Ein Wert, der kein Text ist, geht so an `darf`, dass es mit `einheit-ohne-klasse` sperrt.
+   - `einheit` trägt die Klasse aus `datenklasse`. Fehlt das Feld oder hat es keinen Wert (YAML `null`), setzt der Prozess
+     beim Einlesen die Vorgabestufe der Einstellungen ein (A35); `darf` selbst sperrt eine Einheit ohne Klasse (Vertrag 3,
+     Nachtrag 18.12.2026, Entscheid des Betreibers, 18.12.2026; alt: „ist sie `null`; dann setzt `darf` die Vorgabestufe ein.“).
+     Ein leerer Text oder eine unbekannte Klasse sperrt `darf` mit `einheit-ohne-klasse`. Ein Wert, der kein Text ist, geht so an `darf`, dass es mit `einheit-ohne-klasse` sperrt.
    - `kunde` ist das Feld `kunde`. Fehlt es oder hat es keinen Wert, ist er `null`. Ist es da, aber kein Text, geht ein leerer Text
-     an `darf`. Die Notiz gilt dann als Kundendaten eines Kunden ohne Eintrag und ist auf jeder Route gesperrt.
+     an `darf`. Die Notiz gilt dann als Notiz eines Kunden ohne Eintrag und ist auf jeder Route gesperrt (Nachtrag 18.12.2026; alt:
+     „gilt dann als Kundendaten eines Kunden ohne Eintrag“; der Kunde hebt die Klasse nicht mehr).
    - Das Feld `class` des Vaults (source, knowledge, derived) hat mit der Datenklasse nichts zu tun.
 3. `hits` sind die ersten `k` erlaubten Treffer aus `L`, in der Reihenfolge von `L`. **Das Tor wirkt vor dem Kürzen.** Ein
    gesperrter Treffer belegt keinen Platz. Es gibt höchstens `k` Treffer.
@@ -452,20 +477,32 @@ keine Notiz (siehe unten).
 - **N-K:** `kunden/k-nord/MK-7Q2-liefertermin-presslinie.md`, `datenklasse: customer`, `kunde: k-nord`, Marker `MK-7Q2`. Der
   Kunde `k-nord` hat die Freigabe für die Route `lokal`.
 - **N-S:** `kunden/k-sued/MS-3P8-abnahme-presslinie.md`, `datenklasse: customer`, `kunde: k-sued`, Marker `MS-3P8`. Der Kunde
-  `k-sued` steht in der Vorführdatei ohne Freigabe (`erlaubt: []`, Entscheidung vom 20.11.2026). An ihm zeigt die
-  Vorführung die Kundenachse: Auch die lokale Route sperrt.
+  `k-sued` steht in der Vorführdatei ohne Freigabe (`erlaubt: []`, Entscheidung vom 20.11.2026).
+- **N-V:** `betrieb/MV-8D3-wartungskosten-presslinie.md`, `datenklasse: confidential`, ohne Kunden, Marker `MV-8D3`. An ihr
+  zeigt die Suche die Klassenachse.
 - Jeder Marker steht genau einmal, in Pfad, Titel und Text der Notiz.
+- Nachtrag 18.12.2026 (Entscheid des Betreibers, 18.12.2026; Herkunft: Abschnitt „Kunde der Sitzung“): Sitzung 1 läuft auf `copilot` ohne Kunden, Sitzung 2
+  auf `lokal` für `k-nord`. N-K und N-S liegen außerhalb des Korpus von Sitzung 1, N-S außerhalb des Korpus von Sitzung 2.
+  Die Kundenachse zeigt die Vorführung am Start (Drehbuch S5, Stufe 16a). alt: „An ihm [`k-sued`] zeigt die Vorführung die
+  Kundenachse: Auch die lokale Route sperrt.“ und die Erwartung `copilot`: `gesperrt: 2`, `lokal`: `gesperrt: 1`.
 - Erwartet für F mit `k = 5` (Einstellungen: Route `copilot` Art cloud, Klasse `internal`; Route `lokal` Art lokal, Klasse
   `customer`):
-  - `copilot`: N-I kommt an, `gesperrt: 2` (N-K und N-S, je `klasse-ueber-route`), zwei Protokollzeilen.
-  - `lokal`: N-I und N-K kommen an, `gesperrt: 1` (N-S, `route-fuer-kunde-nicht-erlaubt`), eine Protokollzeile.
-- `pruefe_vorfuehrung.py` prüft das mit der Referenz der Rangliste und dem Tor aus `bauen.py`, dazu die Marker und die Wörter
-  von F. Gemessen am 20.11.: grün. Gegenprobe: Eine zusätzliche Notiz ohne Klasse, die auf F passt, macht die Prüfung auf beiden
-  Routen rot (6 Fehler).
-- **Grenze mit Einbettung (gemessen und hergeleitet):** Über die 4-Gramme passen 19 der 21 Notizen lexikalisch auf F. Eine
-  weitere gesperrte Notiz, etwa eine vertrauliche, könnte mit Einbettung unter die ersten 5 rutschen und die Zahlen ändern.
-  Deshalb sind nur die zwei Kundennotizen gesperrt, und beide passen gewollt auf F; ohne Vektoren stehen sie auf Platz 2 und 3.
-  Ob sie auch mit dem Einbettungsmodell unter den ersten 5 bleiben, misst der Bau.
+  - `copilot`, ohne Kunden: N-I kommt an, `gesperrt: 1` (N-V, `klasse-ueber-route`, Klasse `confidential`), eine
+    Protokollzeile mit `kunde: null`.
+  - `lokal`, `k-nord`: N-I und N-K kommen an, `gesperrt: 0`, keine Protokollzeile.
+- `pruefe_vorfuehrung.py` prüft das mit der Referenz der Rangliste, dem Tor aus `bauen.py` und dem Korpus je Sitzung
+  (`bauen.im_korpus`), dazu die Marker und die Wörter von F. Gemessen am 18.12. (lexikalisch, `rangkern_ref.py` aus dem
+  Snapshot paket4, braincli): grün; Liste ohne Tor für F: N-I, N-V, N-K, N-S, Schichtplan. Gegenproben: N-V als `internal`
+  ergibt 4 Fehler, Sitzung 2 ohne Kunden 2 Fehler. Gemessen am 20.11. (alter Stand): grün; eine zusätzliche Notiz ohne Klasse,
+  die auf F passt, machte die Prüfung auf beiden Routen rot (6 Fehler).
+- **Grenze mit Einbettung:** Über die 4-Gramme passen 20 der 22 Notizen lexikalisch auf F (gemessen 18.12., `rangkern_ref.py search -k 50`). N-V steht ohne Vektoren auf Platz 2.
+  Eine weitere gesperrte Notiz könnte mit Einbettung unter die ersten 5 rutschen und die Zahlen ändern; deshalb ist auf
+  `copilot` nur N-V gesperrt, und auf `lokal` keine. Mit dem Einbettungsmodell `embeddinggemma` (Ollama, Indextext
+  der Gärtnerform) bleibt N-V unter den ersten 5 (gemessen 18.12., `rangkern sitzung --embed`, k 5, ohne Rückfall): auf `lokal` mit
+  `k-nord` N-I, N-V, N-K, Schichtplan, Angebote (nichts gesperrt); auf `copilot` ohne Kunden N-I, Schichtplan, Angebote,
+  Druckerwarteschlange, Datensicherung, dazu `gesperrt` 1 mit einer Zeile `klasse-ueber-route`, Klasse `confidential`. N-S erscheint
+  in keiner der beiden Sitzungen. Nachtrag 18.12.2026; alt: „Deshalb sind nur die zwei Kundennotizen gesperrt, und beide passen gewollt
+  auf F; ohne Vektoren stehen sie auf Platz 2 und 3.“
 - `vorfuehr-vault-einrichten.sh <ziel>` legt den Vault außerhalb von `$HOME` an, Ordner 0700, Dateien 0600. Ein vorhandenes
   Ziel ergibt Exit 73, ein Ziel unter `$HOME` Exit 64; beide Male ändert das Skript nichts. Den Ort wählt der Starter.
 

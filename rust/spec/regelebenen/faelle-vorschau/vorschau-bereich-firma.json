@@ -1,0 +1,79 @@
+{
+ "name": "vorschau-bereich-firma",
+ "anforderungen": [
+  "A216"
+ ],
+ "beschreibung": "derselbe Aufruf mit dem Bereich der Firma zeigt alle sechs Kontexte",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "terminal.schriftgroesse": 12
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "person": "ps_00000000000000000000000000000c01"
+  },
+  {
+   "person": "ps_00000000000000000000000000000c02"
+  },
+  {
+   "team": "g-eins"
+  },
+  {
+   "team": "g-zwei"
+  },
+  {
+   "kunde": "k-eins"
+  },
+  {
+   "person": "ps_00000000000000000000000000000b01"
+  }
+ ]
+}

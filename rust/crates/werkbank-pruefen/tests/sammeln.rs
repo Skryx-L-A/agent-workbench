@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use formate::kette::sha256_hex;
-use werkbank_pruefen::bewerte::{bewerte, kuerzen};
+use werkbank_pruefen::bewerte::{STELLE_LINUX, bewerte, kuerzen};
 use werkbank_pruefen::lage::{Abweichung, Lage};
 use werkbank_pruefen::manifest::{PFLICHT, PROFIL_A, PROFIL_B, STARTER};
 use werkbank_pruefen::sammeln::{
@@ -255,6 +255,186 @@ fn ein_gesunder_baum_ist_gruen() {
     assert_eq!(
         (r.rc, r.zeilen),
         (0, vec!["pruef.ok: Alle 8 Pruefungen bestanden.".to_owned()])
+    );
+    fs::remove_dir_all(&w).ok();
+}
+
+/// A healthy tree for the person `anna`; with `zweites_konto` a second human account `bert` is in `etc/passwd` (two accounts).
+fn baum_der_person(name: &str, zweites_konto: bool) -> PathBuf {
+    let w = eigener_ordner(name);
+    baum(&w, "1.2.3", false);
+    nutzerdaten(&w, true);
+    schreiben(&w, "usr/bin/bwrap", b"bwrap", 0o755);
+    if zweites_konto {
+        schreiben(
+            &w,
+            "etc/passwd",
+            concat!(
+                "root:x:0:0:root:/root:/bin/bash\n",
+                "anna:x:1000:1000:Anna:/srv/beispiel/anna:/bin/bash\n",
+                "bert:x:1001:1001:Bert:/srv/beispiel/bert:/bin/bash\n",
+            )
+            .as_bytes(),
+            0o644,
+        );
+    }
+    w
+}
+
+/// The mark of the set-up of the person and the install configuration of the decision point, by the uid the stand-in answers.
+fn marke(w: &Path, uid: u32) {
+    schreiben(
+        w,
+        &format!("var/lib/werkbank/eingerichtet/{uid}"),
+        b"anna",
+        0o644,
+    );
+}
+
+fn stellenkonfig(w: &Path, uid: u32, modus: u32) {
+    schreiben(
+        w,
+        &format!("etc/werkbank/stelle/{uid}.json"),
+        br#"{"fassung":1}"#,
+        modus,
+    );
+}
+
+/// A108 under Linux: the person is set up (mark there) but the install configuration of the decision point is missing, and the
+/// machine has two accounts: no finding, exit 20, the last line names `sudo dpkg-reconfigure werkbank`.
+#[test]
+fn eingerichtet_ohne_stellenkonfiguration_und_zwei_konten_gibt_20_mit_dem_linux_satz() {
+    let w = baum_der_person("stelle-fehlt", true);
+    let uid = eigene_uid();
+    marke(&w, uid);
+    let sys = attrappe_ok(uid);
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert_eq!(lage.konten, 2);
+    assert!(lage.stelle_fehlt);
+    let r = bewerte(&lage);
+    assert_eq!(r.rc, 20);
+    assert_eq!(r.zeilen, vec![STELLE_LINUX.to_owned()]);
+    assert_eq!(
+        STELLE_LINUX,
+        "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: sudo dpkg-reconfigure werkbank"
+    );
+    assert!(!STELLE_LINUX.contains("wb stelle einrichten"));
+    fs::remove_dir_all(&w).ok();
+}
+
+/// With the install configuration the decision point is there. Only the existence is asked: a file without any right
+/// (never read) counts as there, and a folder of that name does not.
+#[test]
+fn mit_stellenkonfiguration_fehlt_die_stelle_nicht_und_der_inhalt_wird_nie_gelesen() {
+    let w = baum_der_person("stelle-da", true);
+    let uid = eigene_uid();
+    marke(&w, uid);
+    stellenkonfig(&w, uid, 0o000);
+    let sys = attrappe_ok(uid);
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert!(!lage.stelle_fehlt);
+    let r = bewerte(&lage);
+    assert_eq!(
+        (r.rc, r.zeilen),
+        (0, vec!["pruef.ok: Alle 8 Pruefungen bestanden.".to_owned()])
+    );
+    fs::remove_file(w.join(format!("etc/werkbank/stelle/{uid}.json"))).expect("remove");
+    fs::create_dir_all(w.join(format!("etc/werkbank/stelle/{uid}.json"))).expect("folder");
+    assert!(
+        lage_mit(&w, &sys, Some("anna")).stelle_fehlt,
+        "a folder is no file"
+    );
+    fs::remove_dir_all(&w).ok();
+}
+
+/// Without the mark the person is not set up: the decision point is not missing, and the folder of the user says what is wrong.
+#[test]
+fn ohne_marke_fehlt_die_stelle_nicht_und_eine_nicht_eingerichtete_person_ist_ein_befund() {
+    let w = baum_der_person("stelle-ohne-marke", true);
+    let uid = eigene_uid();
+    let sys = attrappe_ok(uid);
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert!(!lage.stelle_fehlt, "no mark, no configuration");
+    // A mark of another uid does not count.
+    marke(&w, uid + 1);
+    assert!(!lage_mit(&w, &sys, Some("anna")).stelle_fehlt);
+    // Without a user the state cannot be told: the mark of this uid is there, but no uid is known.
+    marke(&w, uid);
+    assert!(!lage_mit(&w, &sys, None).stelle_fehlt);
+    // A person who is not set up (no mark, no user folder): finding `pruef.nutzerordner_fehlt`, exit 1, no line of the decision point.
+    fs::remove_dir_all(w.join("var/lib/werkbank/anna")).expect("remove");
+    fs::remove_file(w.join(format!("var/lib/werkbank/eingerichtet/{uid}"))).expect("remove");
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert!(!lage.stelle_fehlt);
+    let r = bewerte(&lage);
+    assert_eq!(r.rc, 1);
+    assert!(
+        r.zeilen
+            .iter()
+            .any(|z| z.starts_with("pruef.nutzerordner_fehlt:")),
+        "{:?}",
+        r.zeilen
+    );
+    assert!(
+        !r.zeilen
+            .iter()
+            .any(|z| z.starts_with("pruef.stelle_einrichten"))
+    );
+    // No user at all: every check of the user is `nicht_pruefbar`, a finding, never exit 20.
+    let r = bewerte(&lage_mit(&w, &sys, None));
+    assert_eq!(r.rc, 1);
+    assert!(
+        !r.zeilen
+            .iter()
+            .any(|z| z.starts_with("pruef.stelle_einrichten"))
+    );
+    fs::remove_dir_all(&w).ok();
+}
+
+/// Counter-sample 1: the decision point is missing, the machine has one account: exit 0.
+#[test]
+fn fehlende_stelle_bei_einem_konto_gibt_0() {
+    let w = baum_der_person("stelle-ein-konto", false);
+    let uid = eigene_uid();
+    marke(&w, uid);
+    let sys = attrappe_ok(uid);
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert!(lage.stelle_fehlt);
+    assert_eq!(lage.konten, 1);
+    let r = bewerte(&lage);
+    assert_eq!(
+        (r.rc, r.zeilen),
+        (0, vec!["pruef.ok: Alle 8 Pruefungen bestanden.".to_owned()])
+    );
+    fs::remove_dir_all(&w).ok();
+}
+
+/// Counter-sample 2: any finding gives exit 1 and no line of the decision point.
+#[test]
+fn fehlende_stelle_mit_einem_befund_gibt_1_ohne_die_stellenzeile() {
+    let w = baum_der_person("stelle-befund", true);
+    let uid = eigene_uid();
+    marke(&w, uid);
+    fs::set_permissions(
+        w.join("var/lib/werkbank/anna"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .expect("mode");
+    let sys = attrappe_ok(uid);
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert!(lage.stelle_fehlt);
+    let r = bewerte(&lage);
+    assert_eq!(r.rc, 1);
+    assert!(
+        !r.zeilen
+            .iter()
+            .any(|z| z.starts_with("pruef.stelle_einrichten")),
+        "{:?}",
+        r.zeilen
+    );
+    assert_eq!(
+        r.zeilen.last().map(String::as_str),
+        Some("pruef.rot: 1 Befunde.")
     );
     fs::remove_dir_all(&w).ok();
 }
@@ -1138,16 +1318,37 @@ fn ohne_sperre_genuegt_der_probelauf_und_ohne_bwrap_oder_datei_ist_es_rot() {
 
 #[test]
 fn nutzername_und_anhang_und_kuerzen() {
-    assert!(nutzer_gut("anna") && nutzer_gut("_x-1") && nutzer_gut(&"a".repeat(32)));
+    assert!(nutzer_gut("anna") && nutzer_gut("_x-1") && nutzer_gut(&"a".repeat(64)));
+    for gut in [
+        "max.muster",
+        "max.muster@firma.example",
+        "a..b",
+        "a.",
+        "max@example.org",
+        &format!("a@{}", "d".repeat(190)),
+    ] {
+        assert!(nutzer_gut(gut), "{gut:?}");
+    }
     for schlecht in [
         "",
         "Anna",
+        "Max.Muster",
         "a b",
         "../x",
+        ".max",
+        ".",
+        "..",
+        "max/x",
         "-a",
-        &"a".repeat(33),
+        &"a".repeat(65),
         "a;b",
         "\u{e4}",
+        "a@",
+        "@a",
+        "a@b@c",
+        "a@b_c",
+        "a@B",
+        &format!("a@{}", "d".repeat(191)),
     ] {
         assert!(!nutzer_gut(schlecht), "{schlecht:?}");
     }
@@ -3195,5 +3396,69 @@ fn eine_abfrage_je_einheit_mit_den_fuenf_werten() {
     let mut np = lage.clone();
     np.neustart = "nicht_pruefbar".to_owned();
     assert!(np.nicht_pruefbar());
+    fs::remove_dir_all(&w).ok();
+}
+
+/// Contract 8, part E, section E7 (E-2): each company path of `/etc/werkbank/vorgabe.json` gives one note with its path or its
+/// diagnosis, with the rule of "Lauf starten"; a note, no finding, so the exit code stays 0. Stand-ins only: no service, no key.
+#[test]
+fn jeder_firmenweg_der_vorgabe_gibt_eine_hinweiszeile() {
+    let vorgabe = br#"{"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+ "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}, "routen": [
+ {"schluessel": "copilot", "art": "cloud", "klasse": "intern", "netzziele": [
+  {"host": "api.business.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true,
+   "pfade": [{"methode": "POST", "pfad": "/chat/completions"}]}]},
+ {"schluessel": "lokal", "art": "lokal", "klasse": "kundendaten",
+  "ziel": "https://gateway.firma.example:8443/v1", "modell": "lokal-beispiel/modell-a", "netzziele": []}]}"#;
+    let (w, lage) = ca_lage("firmenwege", |w| {
+        schreiben(
+            w,
+            "etc/werkbank/lauf.json",
+            lauf_json_text("offen").as_bytes(),
+            0o644,
+        );
+        schreiben(w, "etc/werkbank/vorgabe.json", vorgabe, 0o644);
+    });
+    // Counter-check (addendum of 18.12.2026): the entry in `schluessel` of `lauf.json` no longer counts; without
+    // `anmeldung.gateway` in the store of the holder the gateway has no key.
+    assert_eq!(
+        lage.firmenwege,
+        vec![
+            ("copilot".to_owned(), "fw.ca_offen".to_owned()),
+            ("lokal".to_owned(), "fw.schluessel_fehlt".to_owned())
+        ]
+    );
+    let gateway = "srv/beispiel/anna/.local/state/agent-workbench/halter/geheim/anmeldung.gateway";
+    symlink("/etc/hostname", w.join(gateway)).expect("link");
+    let sys = attrappe_ok(eigene_uid());
+    assert_eq!(
+        lage_mit(&w, &sys, Some("anna")).firmenwege[1].1,
+        "fw.schluessel_fehlt",
+        "a link is no sign-in"
+    );
+    fs::remove_file(w.join(gateway)).expect("remove the link");
+    schreiben(&w, gateway, b"wert\n", 0o600);
+    let lage = lage_mit(&w, &sys, Some("anna"));
+    assert_eq!(
+        lage.firmenwege,
+        vec![
+            ("copilot".to_owned(), "fw.ca_offen".to_owned()),
+            ("lokal".to_owned(), "firmen-gateway".to_owned())
+        ]
+    );
+    // The only local route has an `https` target: the key file of the model path is not needed, its absence is no finding
+    // (paket contract, addendum "Gateway-Schlüssel im Halter"); the test of the key file shows `fehlt` without a default.
+    fs::remove_file(w.join("var/lib/werkbank/anna/modellweg.schluessel")).expect("remove");
+    assert_eq!(lage_mit(&w, &sys, Some("anna")).schluessel, "ok");
+    let r = bewerte(&lage);
+    assert_eq!(r.rc, 0);
+    assert!(
+        r.zeilen
+            .contains(&"pruef.hinweis_firmenweg: Route copilot: fw.ca_offen".to_owned())
+    );
+    assert!(
+        r.zeilen
+            .contains(&"pruef.hinweis_firmenweg: Route lokal: firmen-gateway".to_owned())
+    );
     fs::remove_dir_all(&w).ok();
 }

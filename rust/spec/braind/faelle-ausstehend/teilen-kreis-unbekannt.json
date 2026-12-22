@@ -1,0 +1,673 @@
+{
+ "name": "teilen-kreis-unbekannt",
+ "regeln": [
+  "18.2",
+  "18.5"
+ ],
+ "beschreibung": "Schlecht-Fall: Kreis nicht feststellbar (vorher oder nach der Ansicht); 503, die Notiz bleibt privat",
+ "lage": {
+  "betrieb": "werkbank",
+  "hinweis_gesperrt": "zahl",
+  "vorgabe": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "vertraulich",
+    "kundendaten"
+   ],
+   "vorgabestufe": "kundendaten",
+   "routen": [
+    {
+     "schluessel": "lokal-l",
+     "art": "lokal",
+     "klasse": "kundendaten"
+    },
+    {
+     "schluessel": "cloud-c",
+     "art": "cloud",
+     "klasse": "vertraulich"
+    },
+    {
+     "schluessel": "cloud-o",
+     "art": "cloud",
+     "klasse": "oeffentlich"
+    },
+    {
+     "schluessel": "cloud-k",
+     "art": "cloud",
+     "klasse": "kundendaten"
+    },
+    {
+     "schluessel": "lokal-n",
+     "art": "lokal",
+     "klasse": null
+    }
+   ],
+   "kunden": [
+    {
+     "schluessel": "k-eins",
+     "erlaubt": [
+      "lokal-l",
+      "cloud-c",
+      "cloud-k"
+     ]
+    },
+    {
+     "schluessel": "k-zwei",
+     "erlaubt": [
+      "lokal-l"
+     ]
+    }
+   ],
+   "geteilte_raeume": {
+    "an": true
+   }
+  },
+  "leseklassen": [
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000a01",
+    "klasse": "kundendaten"
+   },
+   {
+    "ebene": "gruppe",
+    "wer": "g-team",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000a03",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "gruppen": [
+   {
+    "schluessel": "g-team",
+    "mitglieder": [
+     "ps_00000000000000000000000000000a02",
+     "ps_00000000000000000000000000000a03"
+    ]
+   }
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000a01"
+  ],
+  "personen": [
+   {
+    "kennung": "p-eins",
+    "pseudonym": "ps_00000000000000000000000000000a01"
+   },
+   {
+    "kennung": "p-zwei",
+    "pseudonym": "ps_00000000000000000000000000000a02"
+   },
+   {
+    "kennung": "p-drei",
+    "pseudonym": "ps_00000000000000000000000000000a03"
+   },
+   {
+    "kennung": "p-ohne",
+    "pseudonym": "ps_00000000000000000000000000000a04"
+   }
+  ],
+  "forgejo": "erreichbar",
+  "raeume": [
+   {
+    "raum": "r-eins",
+    "ortsklasse": "intern",
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": true,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "pull": true
+      }
+     },
+     "p-drei": {
+      "permissions": {
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-ohne": {
+      "permissions": {
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-zwei",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "pull": true,
+       "push": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {}
+     },
+     "p-drei": {
+      "permissions": {
+       "pull": "true"
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-drei",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "name": "ohne-rechte-feld"
+     },
+     "p-zwei": {
+      "permissions": null
+     }
+    }
+   },
+   {
+    "raum": "r-projekt",
+    "ortsklasse": null,
+    "kreis": {
+     "teams": [
+      {
+       "name": "projektteam",
+       "recht": "write"
+      }
+     ],
+     "einzeln": [
+      {
+       "kennung": "p-drei"
+      }
+     ],
+     "repo": {
+      "private": true,
+      "owner_sichtbarkeit": "private"
+     }
+    },
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-drei": {
+      "permissions": {
+       "admin": false,
+       "push": false,
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-projekt-b",
+    "ortsklasse": null,
+    "kreis": {
+     "teams": [
+      {
+       "name": "projektteam",
+       "recht": "write"
+      }
+     ],
+     "einzeln": [
+      {
+       "kennung": "p-drei"
+      }
+     ],
+     "repo": {
+      "private": true,
+      "owner_sichtbarkeit": "private"
+     }
+    },
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-drei": {
+      "permissions": {
+       "admin": false,
+       "push": false,
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-firma",
+    "ortsklasse": "intern",
+    "kreis": {
+     "teams": [
+      {
+       "name": "wissenspflege",
+       "recht": "write"
+      },
+      {
+       "name": "alle-mitarbeitenden",
+       "recht": "read"
+      }
+     ],
+     "einzeln": [],
+     "repo": {
+      "private": false,
+      "owner_sichtbarkeit": "public"
+     }
+    },
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "admin": false,
+       "push": false,
+       "pull": true
+      }
+     },
+     "p-drei": {
+      "permissions": {
+       "admin": false,
+       "push": false,
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-wiki",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": false,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "admin": false,
+       "push": false,
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-lesen",
+    "ortsklasse": null,
+    "kreis": {
+     "teams": [
+      {
+       "name": "projektteam",
+       "recht": "write"
+      }
+     ],
+     "einzeln": [
+      {
+       "kennung": "p-drei"
+      }
+     ],
+     "repo": {
+      "private": true,
+      "owner_sichtbarkeit": "private"
+     }
+    },
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": false,
+       "push": false,
+       "pull": true
+      }
+     }
+    }
+   }
+  ],
+  "notizen": [
+   {
+    "raum": "r-eins",
+    "pfad": "a/oeffentlich.md",
+    "titel": "Eins oeffentlich",
+    "text": "marke text zu Eins oeffentlich",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/intern.md",
+    "titel": "Eins intern",
+    "text": "marke text zu Eins intern",
+    "frontmatter": {
+     "datenklasse": "intern"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/vertraulich.md",
+    "titel": "Eins vertraulich",
+    "text": "marke text zu Eins vertraulich",
+    "frontmatter": {
+     "datenklasse": "vertraulich"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kunde-eins.md",
+    "titel": "Eins Kunde eins",
+    "text": "marke text zu Eins Kunde eins",
+    "frontmatter": {
+     "datenklasse": "vertraulich",
+     "kunde": "k-eins"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/ohne-klasse.md",
+    "titel": "Eins ohne Klasse",
+    "text": "marke text zu Eins ohne Klasse",
+    "frontmatter": {}
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kaputt.md",
+    "titel": "Eins kaputt",
+    "text": "marke text zu Eins kaputt",
+    "frontmatter": {
+     "datenklasse": ""
+    }
+   },
+   {
+    "raum": "r-zwei",
+    "pfad": "b/zwei.md",
+    "titel": "Zwei oeffentlich",
+    "text": "marke text zu Zwei oeffentlich",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/alt.md",
+    "titel": "Eins alt",
+    "text": "marke text zu Eins alt",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    },
+    "status": "abgeloest",
+    "abgeloest_durch": [
+     {
+      "raum": "r-eins",
+      "pfad": "a/intern.md"
+     },
+     {
+      "raum": "r-eins",
+      "pfad": "a/vertraulich.md"
+     },
+     {
+      "raum": "r-zwei",
+      "pfad": "b/zwei.md"
+     }
+    ]
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kunde-zwei.md",
+    "titel": "Eins Kunde zwei",
+    "text": "marke text zu Eins Kunde zwei",
+    "frontmatter": {
+     "datenklasse": "oeffentlich",
+     "kunde": "k-zwei"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kunde-falsch.md",
+    "titel": "Eins Kunde falsch",
+    "text": "marke text zu Eins Kunde falsch",
+    "frontmatter": {
+     "datenklasse": "oeffentlich",
+     "kunde": 7
+    }
+   },
+   {
+    "raum": "r-drei",
+    "pfad": "c/drei.md",
+    "titel": "Drei oeffentlich",
+    "text": "marke text zu Drei oeffentlich",
+    "frontmatter": {
+     "datenklasse": "oeffentlich"
+    }
+   }
+  ],
+  "registry": [
+   {
+    "route": "lokal-l",
+    "modell": "lokal-beispiel/modell-a"
+   },
+   {
+    "route": "cloud-c",
+    "modell": "cloud-beispiel/modell-c"
+   },
+   {
+    "route": "cloud-o",
+    "modell": "cloud-beispiel/modell-o"
+   },
+   {
+    "route": "cloud-k",
+    "modell": "cloud-beispiel/modell-k"
+   },
+   {
+    "route": "lokal-n",
+    "modell": "lokal-beispiel/modell-n"
+   }
+  ],
+  "stelle": {
+   "senken_zweite_person": false
+  },
+  "modell": {
+   "vorschlag": null
+  },
+  "teilen": {
+   "zielraeume": [
+    {
+     "raum": "r-projekt",
+     "art": "projekt"
+    },
+    {
+     "raum": "r-projekt-b",
+     "art": "projekt"
+    },
+    {
+     "raum": "r-firma",
+     "art": "firma"
+    },
+    {
+     "raum": "r-wiki",
+     "art": "firma"
+    },
+    {
+     "raum": "r-lesen",
+     "art": "projekt"
+    },
+    {
+     "raum": "r-drei",
+     "art": "projekt"
+    }
+   ]
+  },
+  "aenderungen": [
+   {
+    "nach_schritt": 1,
+    "raum": "r-projekt",
+    "kreis": null
+   }
+  ]
+ },
+ "schritte": [
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/teilen/r-eins/a/oeffentlich.md?ziel=r-wiki",
+    "person": "p-eins",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.kreis_unbekannt"
+    },
+    "status": 503,
+    "zeile": {
+     "weg": "teilen.ansicht",
+     "ergebnis": "abgelehnt",
+     "status": 503,
+     "anzahl": 0,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/teilen/r-eins/a/oeffentlich.md?ziel=r-projekt",
+    "person": "p-eins",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "quelle": {
+      "raum": "r-eins",
+      "pfad": "a/oeffentlich.md"
+     },
+     "ziel": "r-projekt",
+     "art": "projekt",
+     "kreis": [
+      {
+       "art": "team",
+       "name": "projektteam",
+       "rolle": "schreiben"
+      },
+      {
+       "art": "einzeln",
+       "anzahl": 1
+      }
+     ],
+     "klasse": "oeffentlich",
+     "kunde": null,
+     "fassung": "*"
+    },
+    "status": 200,
+    "zeile": {
+     "weg": "teilen.ansicht",
+     "ergebnis": "geliefert",
+     "status": 200,
+     "anzahl": 0,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "POST",
+    "pfad": "/teilen/r-eins/a/oeffentlich.md",
+    "person": "p-eins",
+    "csrf": true,
+    "koerper": {
+     "ziel": "r-projekt",
+     "fassung": "{fassung:1}",
+     "vorher_sha256": "4caa3eaa2d1465678b164cead8eceb3303114520f1674fc634dea720f646fa3f"
+    },
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.kreis_unbekannt"
+    },
+    "status": 503,
+    "zeile": {
+     "weg": "teilen",
+     "ergebnis": "abgelehnt",
+     "status": 503,
+     "anzahl": 0,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/notiz/r-projekt/a/oeffentlich.md",
+    "person": "p-zwei",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.nicht_gefunden"
+    },
+    "status": 404,
+    "zeile": {
+     "weg": "notiz.lesen",
+     "ergebnis": "abgelehnt",
+     "status": 404,
+     "anzahl": 0,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a02"
+    }
+   }
+  }
+ ]
+}

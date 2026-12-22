@@ -32,7 +32,10 @@
     "laufzeit": "/var/lib/werkbank/l/4294967294",
     "bestand": "/var/lib/werkbank/n/dienst/bestand.json",
     "gespraeche": "/var/lib/werkbank/n/gespraeche",
-    "agenten": "/var/lib/werkbank-agenten/n"
+    "agenten": "/var/lib/werkbank-agenten/n",
+    "firmenvorgabe": "/etc/werkbank/vorgabe/firmenvorgabe.json",
+    "vorgabe_helfer": "/run/werkbank-vorgabe/vorgabe.sock",
+    "protokoll": "/var/lib/werkbank/n/protokoll"
    },
    "anfang": {
     "personen": {

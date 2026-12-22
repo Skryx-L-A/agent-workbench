@@ -34,7 +34,8 @@ PROGRAMME = ["./Library/Werkbank/lib/werkbank-halter", "./Library/Werkbank/lib/w
              "./Library/Werkbank/bin/werkbank-einrichten", "./Library/Werkbank/bin/werkbank-pruefen",
              "./Library/Werkbank/bin/werkbank-entfernen", "./Library/Werkbank/bin/werkbank-anmelden"]
 DATEIEN = ["./Library/LaunchDaemons/werkbank.halter.plist", "./Library/Werkbank/share/werkbank.dienst.plist.vorlage",
-           "./Library/Werkbank/manifest.json", "./Library/Werkbank/sbom.cdx.json", "./private/etc/paths.d/werkbank"]
+           "./Library/Werkbank/share/rollen-cdhash.json", "./Library/Werkbank/manifest.json", "./Library/Werkbank/sbom.cdx.json",
+           "./private/etc/paths.d/werkbank"]
 
 
 def bom_zeilen():
@@ -111,6 +112,13 @@ fall("macos-nutzlast-halter-fehlt", nutzlast("Halter fehlt", ersetzen(Z, "./Libr
      code("paket.nutzlast_fehlt"))
 fall("macos-nutzlast-plist-fehlt", nutzlast("Plist des Halters fehlt", ersetzen(
     Z, "./Library/LaunchDaemons/werkbank.halter.plist", None)), code("paket.nutzlast_fehlt"))
+fall("macos-nutzlast-rollen-cdhash-fehlt", nutzlast("die Liste der cdhash je Rolle fehlt (Entscheidung 8)", ersetzen(
+    Z, "./Library/Werkbank/share/rollen-cdhash.json", None)), code("paket.nutzlast_fehlt"))
+fall("macos-nutzlast-rollen-cdhash-0664", nutzlast("die Liste der cdhash je Rolle ist gruppenschreibbar", ersetzen(
+    Z, "./Library/Werkbank/share/rollen-cdhash.json", "./Library/Werkbank/share/rollen-cdhash.json\t100664\t0/0\t199\t1")),
+    code("paket.nutzlast_modus"))
+fall("macos-nutzlast-gut-start-vorlage", nutzlast("Vorlage der Startdatei des Dienstes in share", Z + [
+    "./Library/Werkbank/share/werkbank.dienst.start.vorlage\t100644\t0/0\t324\t1"]), GUT)
 fall("macos-nutzlast-entfernen-fehlt", nutzlast("werkbank-entfernen fehlt", ersetzen(
     Z, "./Library/Werkbank/bin/werkbank-entfernen", None)), code("paket.nutzlast_fehlt"))
 fall("macos-nutzlast-doppelt-schreibung", nutzlast("zwei Eintraege, die sich nur in der Schreibung unterscheiden", Z + [

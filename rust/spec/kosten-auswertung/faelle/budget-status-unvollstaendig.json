@@ -1,0 +1,24 @@
+{
+ "name": "budget-status-unvollstaendig",
+ "anforderungen": ["A218", "A86"],
+ "beschreibung": "A218, Zustand 2 (Beispiel des Vertrags): Grenze 100, bekannte Kosten 80, ein Aufruf ohne Preis (Tokenzahlen da, kosten null). Kein Ueberschreiten, aber auch keine Entwarnung: status stand_unvollstaendig, untergrenze 80, preis_fehlt 1, verbrauch_fehlt 0, keine Warnung. ohne_preis in gesamt bleibt 1.",
+ "einstellung": {"an": true, "budgets": [{"projekt": "p-eins", "grenze": 100}], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "token_ein": 100, "token_aus": 20, "kosten": 50, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "token_ein": 100, "token_aus": 20, "kosten": 30, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 3, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:03.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "token_ein": 40, "token_aus": 10, "kosten": null, "waehrung": null, "einheit": null}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["budgets", "warnungen", "gesamt"],
+  "stdout": {
+   "budgets": [{"grenze": "100", "kunde": null, "monat": "2026-12", "preis_fehlt": 1, "projekt": "p-eins", "status": "stand_unvollstaendig", "summe": "80", "ueberschritten": false, "untergrenze": "80", "verbrauch_fehlt": 0}],
+   "warnungen": [],
+   "gesamt": {"aufrufe": 2, "aufrufkosten": "30", "ohne_preis": 1, "startlaeufe": 1, "startlast": "50", "summe": "80"}
+  },
+  "export": null
+ }
+}

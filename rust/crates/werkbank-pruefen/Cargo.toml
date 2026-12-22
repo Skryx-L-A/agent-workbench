@@ -24,7 +24,8 @@ path = "src/bin/wb.rs"
 # valid there only with `WB_TESTUMGEBUNG=1`. Without the feature the program never reads it.
 pruefbau = []
 
-# formate: only `kette::sha256_hex` (the own SHA-256 of the workspace; no second implementation, no new crate).
+# formate: `kette::sha256_hex` (the own SHA-256 of the workspace; no second implementation, no new crate) and
+# `kette::pruefe_quelle`, the check of the chain before `wb protokoll export` (src/wb/protokoll.rs).
 # serde (no derive) and serde_json: the manifest and the settings file are read with a visitor that refuses a
 # duplicate key (`src/ohne_doppel.rs`, the same reader as in `datentor`). Both are already in the graph.
 [dependencies]
@@ -47,7 +48,8 @@ dienstrahmen = { path = "../dienstrahmen" }
 # pure translation is tested outside Windows; outside Windows the check is not possible (red). No new package.
 plattform = { path = "../plattform" }
 # peerkanal (path, workspace crate, every target; no new package): `kanal::fenster_windows`, the channel name of the app window that
-# `wb laufordner anlegen` writes into kern.json of the person (contract dienst DI-L11; Entscheid des Orchestrators, 16.12.2026).
+# `wb laufordner anlegen` writes into kern.json of the person (contract dienst DI-L11; Entscheid des Orchestrators, 16.12.2026), and
+# the client `verbinden` of `wb protokoll` to the channel `stelle-konsole` of the decision point (src/wb/protokoll.rs).
 peerkanal = { path = "../peerkanal" }
 # vorgabe-leser, einstellungen, halter (path, workspace crates, already in the graph; decision of the orchestrator, 15.12.2026):
 # the readers of the product for `wb vorgabe` (src/wb/vorgabe.rs), so that `wb` has no second parser of the company default,

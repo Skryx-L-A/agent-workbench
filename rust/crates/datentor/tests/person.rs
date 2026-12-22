@@ -303,8 +303,8 @@ fn p5_reihenfolge_ueber_alle_eingaben() {
         }
     }
     // every reason of the table occurs in the sweep, so the sweep tests every branch. `darf` names no model, so D16 (addendum A194)
-    // keeps the highest class from every cloud route: a cloud route with a customer ends there, and D11 (`kundendaten-an-cloud`)
-    // is not reachable here (tests/regeln.rs covers it with a model entry). The customer `kl` forbids its local route.
+    // keeps the highest class from every cloud route; a lower class of a customer reaches D11 (`kundendaten-an-cloud`, addendum
+    // of 18.12.2026: customer `kf` allows `cc` without a release). The customer `kl` forbids its local route.
     for code in [
         "frei",
         "route-fehlt",
@@ -319,6 +319,7 @@ fn p5_reihenfolge_ueber_alle_eingaben() {
         "route-fuer-kunde-verboten",
         "route-fuer-kunde-nicht-erlaubt",
         "klasse-nicht-fuer-modell",
+        "kundendaten-an-cloud",
     ] {
         assert!(je_grund.contains_key(code), "{code} never occurs");
     }
@@ -354,13 +355,13 @@ fn p3_gegenprobe_a34() {
     assert_eq!(gesperrt.leseklasse.as_deref(), Some("a"));
     let frei = darf_person(&v, &p, &b, Some("lb"), None, &person(Some("pb"), &[]));
     assert!(frei.darf());
-    // a unit without class gets the vorgabestufe b
+    // a unit without class is blocked (D4), whatever the vorgabestufe and the read class (addendum of 18.12.2026)
     let ohne = Einheit { klasse: None };
-    assert_eq!(
-        darf_person(&v, &p, &ohne, Some("lc"), None, &person(Some("pa"), &[])).grund,
-        PersonGrund::KlasseUeberPerson
-    );
-    assert!(darf_person(&v, &p, &ohne, Some("lc"), None, &person(Some("pb"), &[])).darf());
+    for n in ["pa", "pb"] {
+        let a = darf_person(&v, &p, &ohne, Some("lc"), None, &person(Some(n), &[]));
+        assert_eq!(a.grund, PersonGrund::Tor(Grund::EinheitOhneKlasse), "{n}");
+        assert_eq!(a.klasse, None);
+    }
 }
 
 /// The reason `lesen_person` must give by P7: P1, P2, D4, P3, D1.
@@ -396,7 +397,7 @@ fn p7_lesen_ohne_route() {
                 let pe = person(n, g);
                 let einheit = Einheit { klasse: k };
                 let a = lesen_person(&v, &p, &einheit, ku, &pe);
-                let wirksam = datentor::wirksam(&v, &einheit, ku).ok();
+                let wirksam = datentor::wirksam(&v, &einheit).ok();
                 let soll = erwartet_lesen(&v, wirksam, p.leseklasse(&pe), n);
                 assert_eq!(a.grund, soll, "{k:?} {ku:?} {n:?} {g:?}");
                 assert_eq!(a.klasse.as_deref(), wirksam);
@@ -422,20 +423,22 @@ fn p7_lesen_ohne_route() {
             "person-ohne-leseklasse"
         ]
     );
-    // customer content has the highest class; no customer rule applies to a read, also not D7 at the highest class
+    // customer content keeps its own class (addendum of 18.12.2026); no customer rule applies to a read, also not D7 at
+    // the highest class
     let c = Einheit { klasse: Some("c") };
     assert!(lesen_person(&v, &p, &c, None, &person(Some("pc"), &[])).darf());
     let a = Einheit { klasse: Some("a") };
     assert!(lesen_person(&v, &p, &a, Some("zz"), &person(Some("pc"), &[])).darf());
-    assert_eq!(
-        lesen_person(&v, &p, &a, Some("k"), &person(Some("pb"), &[])).grund,
-        PersonGrund::KlasseUeberPerson
-    );
+    assert!(lesen_person(&v, &p, &a, Some("k"), &person(Some("pb"), &[])).darf());
     assert_eq!(
         lesen_person(&v, &p, &a, Some("k"), &person(Some("pb"), &[]))
             .klasse
             .as_deref(),
-        Some("c")
+        Some("a")
+    );
+    assert_eq!(
+        lesen_person(&v, &p, &c, Some("k"), &person(Some("pb"), &[])).grund,
+        PersonGrund::KlasseUeberPerson
     );
 }
 

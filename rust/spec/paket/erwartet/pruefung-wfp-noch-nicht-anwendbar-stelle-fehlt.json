@@ -1,0 +1,8 @@
+{
+ "rc": 20,
+ "strom": "stdout",
+ "zeilen": [
+  "pruef.wfp_noch_nicht_anwendbar: Noch kein Agentencontainer; die Sperren prueft diese Pruefung ab dem ersten Projekt.",
+  "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten"
+ ]
+}

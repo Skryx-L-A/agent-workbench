@@ -108,6 +108,11 @@ pub enum Fehler {
     /// Step 7a: the model path ended with exit 75 before it was ready: its holder is missing or silent (contract 8,
     /// section 5.1).
     HalterFehlt,
+    /// Step 7a, before the model path starts: the route is a company path that cannot be taken (contract 8, part E, section
+    /// E4). A missing key file keeps the code `lauf.modellweg_fehlt`; a local CA that is not admitted is
+    /// `lauf.ca_nicht_zugelassen`; a setting the firm refused (telemetry, an address as target) is `lauf.firmenweg_vorgabe`.
+    /// The second line names the diagnosis `fw.*`.
+    Firmenweg(crate::firmenweg::Diagnose),
     /// Step 6a: the package of the cloud harness has an unknown form or cannot be read (main package, platform package,
     /// a machine without a known architecture or without glibc).
     PaketForm,
@@ -180,6 +185,11 @@ pub enum Fehler {
     /// of the inner fault; two faults are equal when their inner faults are ([`Fehler::kern`]), the cause is an annex.
     /// Only [`Fehler::mit_ursache`] makes it, so the inner fault never carries a cause itself.
     MitUrsache(Box<Verursacht>),
+    /// A fault of exit 69 with a finding for the line `lauf.git_befund` on stderr: what the helper of the check said (the error of
+    /// the start of the helper, its exit code and the beginning of its standard error). Code, reason and exit code are those of
+    /// the inner fault, and two faults are equal when their inner faults are ([`Fehler::kern`]); the finding is an annex for the
+    /// human, like the cause. Only [`Fehler::mit_befund`] makes it.
+    MitBefund(Box<Befunden>),
 }
 
 impl Fehler {
@@ -232,6 +242,14 @@ impl Fehler {
             Fehler::ModellwegFehlt => "lauf.modellweg_fehlt",
             Fehler::ModellwegNichtBereit => "lauf.modellweg_nicht_bereit",
             Fehler::HalterFehlt => "lauf.halter_fehlt",
+            Fehler::Firmenweg(crate::firmenweg::Diagnose::SchluesselFehlt) => {
+                "lauf.modellweg_fehlt"
+            }
+            Fehler::Firmenweg(
+                crate::firmenweg::Diagnose::TelemetrieOffen
+                | crate::firmenweg::Diagnose::ZielAdresse,
+            ) => "lauf.firmenweg_vorgabe",
+            Fehler::Firmenweg(_) => "lauf.ca_nicht_zugelassen",
             Fehler::PaketForm => "lauf.paket_form",
             Fehler::PaketCache(_) => "lauf.paket_cache",
             Fehler::PaketEntpacken { .. } => "lauf.paket_entpacken",
@@ -250,6 +268,7 @@ impl Fehler {
             Fehler::MeldungFehlt => "lauf.meldung_fehlt",
             Fehler::Intern => "lauf.intern",
             Fehler::MitUrsache(v) => v.fehler.code(),
+            Fehler::MitBefund(v) => v.fehler.code(),
         }
     }
 
@@ -312,6 +331,14 @@ impl Fehler {
             Fehler::ModellwegFehlt => "Modellweg nicht startbar",
             Fehler::ModellwegNichtBereit => "Modellweg nicht bereit",
             Fehler::HalterFehlt => "Halter nicht erreichbar",
+            Fehler::Firmenweg(crate::firmenweg::Diagnose::SchluesselFehlt) => {
+                "Modellweg nicht startbar"
+            }
+            Fehler::Firmenweg(
+                crate::firmenweg::Diagnose::TelemetrieOffen
+                | crate::firmenweg::Diagnose::ZielAdresse,
+            ) => "Vorgabe des Firmenwegs nicht zulaessig",
+            Fehler::Firmenweg(_) => "Lokale CA nicht zugelassen",
             Fehler::PaketForm => "Paket des Harness unbekannt oder nicht lesbar",
             Fehler::PaketCache(_) => "Paketordner des Harness unbrauchbar",
             Fehler::PaketEntpacken { .. } => "Paket des Harness nicht entpackt",
@@ -330,6 +357,7 @@ impl Fehler {
             Fehler::MeldungFehlt => "Meldung an den Dienst nicht moeglich",
             Fehler::Intern => "interner Fehler",
             Fehler::MitUrsache(v) => v.fehler.grund(),
+            Fehler::MitBefund(v) => v.fehler.grund(),
         }
     }
 
@@ -350,6 +378,7 @@ impl Fehler {
             | Fehler::ModellwegFehlt
             | Fehler::ModellwegNichtBereit
             | Fehler::HalterFehlt
+            | Fehler::Firmenweg(crate::firmenweg::Diagnose::SchluesselFehlt)
             | Fehler::PaketEntpacken { .. }
             | Fehler::GitUmgebung
             | Fehler::HookpfadFehlt
@@ -369,7 +398,9 @@ impl Fehler {
             | Fehler::ModellAuto
             | Fehler::EffortNichtWaehlbar => 69,
             Fehler::Intern => 70,
+            Fehler::Firmenweg(_) => 78,
             Fehler::MitUrsache(v) => v.fehler.exitcode(),
+            Fehler::MitBefund(v) => v.fehler.exitcode(),
             Fehler::MarkerOrdner
             | Fehler::Zielliste
             | Fehler::StartordnerBelegt
@@ -438,7 +469,17 @@ impl Fehler {
                 grund.wort(),
                 pfad_zeilen([&*pfad.to_string_lossy()])
             )),
+            Fehler::Firmenweg(d) => Some(format!("lauf.firmenweg: {}", d.zeile())),
             Fehler::MitUrsache(v) => v.fehler.teil_zeile(),
+            Fehler::MitBefund(v) => {
+                let mut zeilen = v.fehler.teil_zeile().unwrap_or_default();
+                if !zeilen.is_empty() {
+                    zeilen.push('\n');
+                }
+                zeilen.push_str("lauf.git_befund: ");
+                zeilen.push_str(&v.befund);
+                Some(zeilen)
+            }
             _ => None,
         }
     }
@@ -487,7 +528,7 @@ impl Fehler {
         rc: Option<u32>,
     ) -> Fehler {
         match self {
-            Fehler::MitUrsache(_) => self,
+            fehler if fehler.ursache().is_some() => fehler,
             fehler => Fehler::MitUrsache(Box::new(Verursacht {
                 fehler,
                 ursache: Ursache {
@@ -505,7 +546,7 @@ impl Fehler {
     #[must_use]
     pub fn mit_ursache(self, schritt: Schritt, os: Option<u32>) -> Fehler {
         match self {
-            Fehler::MitUrsache(_) => self,
+            fehler if fehler.ursache().is_some() => fehler,
             fehler => Fehler::MitUrsache(Box::new(Verursacht {
                 fehler,
                 ursache: Ursache {
@@ -522,8 +563,53 @@ impl Fehler {
     #[must_use]
     pub fn kern(&self) -> &Fehler {
         match self {
-            Fehler::MitUrsache(v) => &v.fehler,
+            Fehler::MitUrsache(v) => v.fehler.kern(),
+            Fehler::MitBefund(v) => v.fehler.kern(),
             f => f,
+        }
+    }
+
+    /// This fault with a finding for the line `lauf.git_befund`: the text of what the helper of the check said. The text is made
+    /// safe for a line here: only the beginning of it (at most [`BEFUND_MAX`] characters), the lines of it on one line, every
+    /// character that is no printable ASCII as `?`. A fault that carries a finding already keeps it.
+    #[must_use]
+    pub fn mit_befund(self, text: &str) -> Fehler {
+        if self.befund().is_some() {
+            return self;
+        }
+        let eine_zeile = text
+            .lines()
+            .map(str::trim)
+            .filter(|z| !z.is_empty())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let mut befund: String = eine_zeile
+            .chars()
+            .take(BEFUND_MAX)
+            .map(|c| {
+                if c.is_ascii_graphic() || c == ' ' {
+                    c
+                } else {
+                    '?'
+                }
+            })
+            .collect();
+        if eine_zeile.chars().count() > BEFUND_MAX {
+            befund.push_str("...");
+        }
+        Fehler::MitBefund(Box::new(Befunden {
+            fehler: self,
+            befund,
+        }))
+    }
+
+    /// The finding of [`Fehler::mit_befund`], if the fault carries one.
+    #[must_use]
+    pub fn befund(&self) -> Option<&str> {
+        match self {
+            Fehler::MitBefund(v) => Some(&v.befund),
+            Fehler::MitUrsache(v) => v.fehler.befund(),
+            _ => None,
         }
     }
 
@@ -532,6 +618,7 @@ impl Fehler {
     pub fn ursache(&self) -> Option<Ursache> {
         match self {
             Fehler::MitUrsache(v) => Some(v.ursache),
+            Fehler::MitBefund(v) => v.fehler.ursache(),
             _ => None,
         }
     }
@@ -547,6 +634,7 @@ impl PartialEq for Fehler {
             (Fehler::PaketCache(a), Fehler::PaketCache(b))
             | (Fehler::HarnessFormUngemessen(a), Fehler::HarnessFormUngemessen(b)) => a == b,
             (Fehler::GitInneresRepo(a), Fehler::GitInneresRepo(b)) => a == b,
+            (Fehler::Firmenweg(a), Fehler::Firmenweg(b)) => a == b,
             (
                 Fehler::GitBuendel { grund: a, pfad: x },
                 Fehler::GitBuendel { grund: b, pfad: y },
@@ -972,6 +1060,16 @@ impl Schritt {
     }
 }
 
+/// The most characters of the text of a finding ([`Fehler::mit_befund`]).
+pub const BEFUND_MAX: usize = 240;
+
+/// A fault without a finding and its finding; the fields are private to this module, so only [`Fehler::mit_befund`] makes one.
+#[derive(Debug, Clone)]
+pub struct Befunden {
+    fehler: Fehler,
+    befund: String,
+}
+
 /// A fault without a cause and its cause; the fields are private to this module, so only [`Fehler::mit_ursache`] makes one.
 #[derive(Debug, Clone)]
 pub struct Verursacht {
@@ -1020,6 +1118,23 @@ mod tests_eltern;
 #[cfg(all(test, feature = "voll"))]
 mod tests {
     use super::{Fehler, PersonGrund};
+
+    /// Addendum of 18.12.2026 (contract 8, part E, stages 2a and 2b): a setting the firm refused ends the start with
+    /// `lauf.firmenweg_vorgabe` and exit 78; the counter-check keeps the CA on its own code.
+    #[test]
+    fn a_refused_setting_of_a_company_path_has_its_own_first_line() {
+        use crate::firmenweg::Diagnose;
+        let t = Fehler::Firmenweg(Diagnose::TelemetrieOffen);
+        assert_eq!(
+            t.zeile(),
+            "lauf.firmenweg_vorgabe: Vorgabe des Firmenwegs nicht zulaessig\nlauf.firmenweg: fw.telemetrie_offen: Telemetrie-Ziel in der Route, Admin streicht es\n"
+        );
+        assert_eq!(t.exitcode(), 78);
+        let a = Fehler::Firmenweg(Diagnose::ZielAdresse);
+        assert_eq!((a.code(), a.exitcode()), ("lauf.firmenweg_vorgabe", 78));
+        let c = Fehler::Firmenweg(Diagnose::CaOffen);
+        assert_eq!(c.code(), "lauf.ca_nicht_zugelassen");
+    }
 
     #[test]
     #[allow(clippy::too_many_lines)]
@@ -1814,5 +1929,45 @@ mod tests {
             Fehler::Start(start::Fehler::ZuGross),
             Fehler::Start(start::Fehler::ZuGross)
         );
+    }
+
+    /// A fault with a finding is the fault with one more line; the finding is cut, on one line and printable ASCII, and it
+    /// goes with a cause in either order.
+    #[test]
+    fn a_fault_with_a_finding_is_the_fault_with_one_more_line() {
+        use super::{PersonGrund, Schritt};
+        let person = || Fehler::GitPerson {
+            grund: PersonGrund::Einrichtung,
+            repo: "/r".into(),
+            hookordner: "/h".into(),
+        };
+        let f = person().mit_befund(" rc=3: a\n\n b\t\u{e4} ");
+        assert_eq!(f, person());
+        assert_eq!(f.kern(), &person());
+        assert_eq!((f.code(), f.exitcode()), ("lauf.hookpfad_fehlt", 69));
+        assert_eq!(f.befund(), Some("rc=3: a | b??"));
+        assert_eq!(
+            f.zeile(),
+            format!(
+                "{}\nlauf.git_befund: rc=3: a | b??\n",
+                person().zeile().trim_end()
+            )
+        );
+        // the first finding stays; a cause before or after it adds its annex and no second line
+        assert_eq!(f.clone().mit_befund("zwei").befund(), f.befund());
+        let g = f.clone().im_schritt(Schritt::Harness);
+        let h = person()
+            .im_schritt(Schritt::Harness)
+            .mit_befund("rc=3: a | b??");
+        for x in [&g, &h] {
+            assert_eq!(x.befund(), f.befund());
+            assert_eq!(x.kern(), &person());
+            assert!(x.zeile().contains("(schritt=8.harness)"), "{}", x.zeile());
+            assert_eq!(x.zeile().matches("lauf.git_befund: ").count(), 1);
+        }
+        // a long text ends in dots after the most characters
+        let lang = person().mit_befund(&"y".repeat(1000));
+        assert_eq!(lang.befund().map(str::len), Some(super::BEFUND_MAX + 3));
+        assert!(lang.befund().is_some_and(|b| b.ends_with("yyy...")));
     }
 }

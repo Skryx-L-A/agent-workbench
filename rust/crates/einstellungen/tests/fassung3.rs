@@ -140,6 +140,7 @@ fn version_1_and_2_know_none_of_the_new_fields() {
         for (feld, wert) in [
             ("leseklassen", json!([])),
             ("herabstufen", json!({"an": true})),
+            ("geteilte_raeume", json!({"an": true})),
         ] {
             let mut mit_feld = datei.clone();
             mit_feld[feld] = wert;
@@ -161,6 +162,7 @@ fn version_1_and_2_know_none_of_the_new_fields() {
     let datei = gelesen(&zwei);
     assert_eq!(datei.leseklassen(), []);
     assert!(!datei.herabstufen_an());
+    assert!(!datei.geteilte_raeume_an());
     assert!(datei.routen().iter().all(|r| !r.ziel_oeffentlich()));
     assert!(datei.routen().iter().all(|r| !r.protokoll_pfad_voll()));
     assert!(
@@ -456,6 +458,27 @@ fn the_switch_herabstufen_is_on_only_when_the_file_says_so() {
         "einst.schluessel_unbekannt"
     );
     assert_eq!(fehler(json!({"arten": []})), "einst.schluessel_unbekannt");
+}
+
+#[test]
+fn the_switch_geteilte_raeume_is_on_only_when_the_file_says_so() {
+    assert!(gelesen(&mit("geteilte_raeume", json!({"an": true}))).geteilte_raeume_an());
+    assert!(!gelesen(&mit("geteilte_raeume", json!({"an": false}))).geteilte_raeume_an());
+    assert!(!gelesen(&basis()).geteilte_raeume_an());
+    assert!(!gelesen(&mit("herabstufen", json!({"an": true}))).geteilte_raeume_an());
+    let fehler = |wert: Value| code(&mit("geteilte_raeume", wert));
+    assert_eq!(fehler(json!(null)), "einst.typ_falsch");
+    assert_eq!(fehler(json!(true)), "einst.typ_falsch");
+    assert_eq!(fehler(json!("an")), "einst.typ_falsch");
+    assert_eq!(fehler(json!([])), "einst.typ_falsch");
+    assert_eq!(fehler(json!({})), "einst.schluessel_fehlt");
+    assert_eq!(fehler(json!({"an": null})), "einst.typ_falsch");
+    assert_eq!(fehler(json!({"an": 1})), "einst.typ_falsch");
+    assert_eq!(fehler(json!({"an": "true"})), "einst.typ_falsch");
+    assert_eq!(
+        fehler(json!({"an": true, "zielraeume": []})),
+        "einst.schluessel_unbekannt"
+    );
 }
 
 #[test]

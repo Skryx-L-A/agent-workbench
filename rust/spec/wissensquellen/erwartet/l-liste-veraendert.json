@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "unvollstaendig": [
+  {
+   "gelesen": 7,
+   "grund": "liste-veraendert",
+   "quelle": "wiki"
+  }
+ ]
+}

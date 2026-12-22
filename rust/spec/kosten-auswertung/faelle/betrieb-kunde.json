@@ -87,12 +87,29 @@
  "erwartet_je_schritt": [
   {
    "bis": "2026-12",
+   "budgets": [],
    "stoerung": null,
    "von": "2026-12",
    "warnungen": []
   },
   {
    "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": "k-eins",
+     "monat": "2026-12",
+     "preis_fehlt": 0,
+     "projekt": null,
+     "status": "ueberschritten",
+     "summe": "11",
+     "ueberschritten": true,
+     "untergrenze": "11",
+     "verbrauch_fehlt": 0,
+     "waehrung": "EUR"
+    }
+   ],
    "stoerung": null,
    "von": "2026-12",
    "warnungen": [

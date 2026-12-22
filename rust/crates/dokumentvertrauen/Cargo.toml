@@ -1,0 +1,34 @@
+[package]
+name = "dokumentvertrauen"
+version = "0.1.0"
+description = "Core of the document trust rating: rules, n-gram model, candidate pairs, features, classifier and decision, product data of the index, and the cross validation that measures them. Reproduces a Python model bit for bit."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# All dependencies are already in Cargo.lock; none adds a package to the graph.
+# formate (path, workspace crate): `kette::sha256_hex`, the own SHA-256 of the workspace; no second implementation, no new crate.
+#   SHA-512 (the seed of `random.Random`) is a small own file, `src/python/sha512.rs`, as in `halter`: one hash does not
+#   justify a new crate.
+# rayon: independent fits, bootstrap draws and the blocks of the cross validation run side by side; every result is
+#   bit-identical for any number of threads.
+# rustc-hash (version 2, as in the graph already): the fast hash map of the counters of the n-gram model and of the
+#   candidate search.
+# serde_json: the line of a case file and the values of a sidecar are read as JSON; the feature `float_roundtrip` reads a
+#   decimal number to the same double as Python's `float()`, bit for bit, as in `formate`; it adds no crate.
+# wissensquellen (path, workspace crate): the one reader of the rating file `<name>.bewertung.json` (`wb-bewertung/1`:
+#   `bewertung::lesen_voll`); this crate reads no rating file a second way and writes only what that reader accepts.
+# unicode-normalization: NFC and NFKC of the text normalisation, as Python's `unicodedata.normalize`.
+[dependencies]
+formate = { path = "../formate" }
+rayon = "1"
+rustc-hash = "2"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+unicode-normalization = "0.1"
+wissensquellen = { path = "../wissensquellen" }
+
+[lints]
+workspace = true

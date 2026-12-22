@@ -1,0 +1,210 @@
+{
+ "beschreibung": "Erster Adapter mit Regeldatei: Herkunft, Datenklasse je Ordner, Kopf, Ausschlüsse.",
+ "form": "vault",
+ "quelle": "notizen",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "ablage": {
+    "art": "dokumentablage",
+    "bereiche": {
+     "kunden/brot": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org/ablage",
+     "wurzel": "abteilung"
+    }
+   },
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "index": {
+    "art": "vektorindex",
+    "bereiche": {
+     "handbuecher": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "vertraulich",
+    "ort": {
+     "server": "https://index.example.org"
+    }
+   },
+   "notizen": {
+    "art": "markdown-vault",
+    "ort": {
+     "repo": "https://git.example.org/person-a/notizen.git",
+     "zweig": "main"
+    },
+    "regeldatei": "/srv/regeln/notizen.json"
+   },
+   "planung": {
+    "art": "planung",
+    "nur": [
+     "P1",
+     "P2"
+    ],
+    "ort": {
+     "server": "planung"
+    }
+   },
+   "portal": {
+    "art": "fachportal",
+    "datenklasse": "oeffentlich",
+    "ort": {
+     "server": "fachportal"
+    }
+   },
+   "tagebuch": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   },
+   "tickets": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "tickets"
+    },
+    "schreiben": true
+   },
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q12",
+  "Q7"
+ ],
+ "regeldateien": {
+  "notizen": {
+   "altklassen": {
+    "CONFIDENTIAL": "vertraulich",
+    "CUSTOMER": "kundendaten",
+    "INTERNAL": "intern",
+    "PUBLIC": "oeffentlich"
+   },
+   "altkunden": {
+    "BROT": "k-brot"
+   },
+   "fassung": 1,
+   "klassen_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "ordner": {
+    "kunden/beide": {
+     "herkunft": "zuordnung",
+     "klasse": "kundendaten",
+     "kunden": [
+      "k-brot",
+      "k-rad"
+     ]
+    },
+    "kunden/brot": {
+     "herkunft": "zuordnung",
+     "klasse": "kundendaten",
+     "kunden": [
+      "k-brot"
+     ]
+    },
+    "projekte/garten": {
+     "herkunft": "zuordnung",
+     "klasse": "vertraulich",
+     "kunden": []
+    }
+   },
+   "vorgabe": "intern"
+  }
+ },
+ "richtung": "gut",
+ "stand": {
+  "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+  "dateien": [
+   {
+    "rel": "projekte/garten/beet.md"
+   },
+   {
+    "rel": "kunden/brot/angebot.md"
+   },
+   {
+    "rel": "frei/x.md"
+   },
+   {
+    "kopf": {
+     "datenklasse": "CUSTOMER",
+     "kunde": "BROT"
+    },
+    "rel": "frei/hoch.md"
+   },
+   {
+    "kopf": "unlesbar",
+    "rel": "frei/kaputt.md"
+   },
+   {
+    "rel": "90-Secrets/k.md"
+   },
+   {
+    "rel": ".obsidian/app.md"
+   },
+   {
+    "rel": "frei/bild.png"
+   },
+   {
+    "link": true,
+    "rel": "frei/verweis.md"
+   },
+   {
+    "committet": false,
+    "rel": "frei/neu.md"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

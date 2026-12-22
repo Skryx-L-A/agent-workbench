@@ -86,6 +86,7 @@ fn welt(a: &[String]) -> Option<()> {
         nonce_zaehler: 0,
         offene_nonces: Vec::new(),
         bestaetigt_teile: None,
+        ausrollen_letzte: None,
     };
     schreiben(ordner, "dienst.json", &serde_json::to_value(&d).ok()?)?;
     let r = Ausroller {

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::EINSTELLUNG_UNGUELTIG;
 use super::aufruf::Monat;
-use super::budget::{Budgetlauf, Warnung, ziel_felder};
+use super::budget::{Budgetlauf, Status, Warnung, ziel_felder};
 use super::einstellung::Einstellung;
 use super::rechnung::betrag;
 use super::zeile::{self, Lesung};
@@ -165,12 +165,13 @@ impl Wachkern {
     }
 
     /// The content of the message `Budgetwarnungen` without `art` and `t` (section 15.5), or `None` without a message.
-    /// A lasting disturbance comes before a passing one.
+    /// A lasting disturbance comes before a passing one. The field `budgets` lists every budget of the window whose
+    /// status is not `nicht_ueberschritten` (section 7a), in the order of the list `budgets`.
     #[must_use]
     pub fn meldung(&self) -> Option<Value> {
-        let (stoerung, warnungen): (Value, Vec<Value>) = match &self.zustand {
+        let (stoerung, warnungen, budgets): (Value, Vec<Value>, Vec<Value>) = match &self.zustand {
             Zustand::Aus => return None,
-            Zustand::Gestoert(s) => (s.clone(), Vec::new()),
+            Zustand::Gestoert(s) => (s.clone(), Vec::new(), Vec::new()),
             Zustand::Zaehlt(z) => {
                 let stoerung = z.bleibend.clone().unwrap_or_else(|| {
                     if z.lesefehler {
@@ -185,12 +186,13 @@ impl Wachkern {
                         .iter()
                         .map(|w| betrieb_json(w, &z.waehrung))
                         .collect(),
+                    budgets_json(&z.budgets.liste(self.von, self.bis), &z.waehrung),
                 )
             }
         };
         Some(
-            json!({"bis": self.bis.text(), "stoerung": stoerung, "von": self.von.text(),
-            "warnungen": warnungen}),
+            json!({"bis": self.bis.text(), "budgets": budgets, "stoerung": stoerung,
+            "von": self.von.text(), "warnungen": warnungen}),
         )
     }
 
@@ -232,6 +234,26 @@ fn betrieb_json(w: &Warnung, waehrung: &str) -> Value {
     v["einheit"] = json!(EINHEIT_BETRIEB);
     v["waehrung"] = json!(waehrung);
     v
+}
+
+/// The budgets of the list `budgets` (section 7a) whose status is not `nicht_ueberschritten`, each with `einheit` and
+/// `waehrung` as in a warning. The other fields are those of the list, unchanged.
+fn budgets_json(liste: &Value, waehrung: &str) -> Vec<Value> {
+    liste
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter(|b| {
+            b.get("status").and_then(Value::as_str) != Some(Status::NichtUeberschritten.text())
+        })
+        .map(|b| {
+            let mut v = b.clone();
+            v["einheit"] = json!(EINHEIT_BETRIEB);
+            v["waehrung"] = json!(waehrung);
+            v
+        })
+        .collect()
 }
 
 #[cfg(test)]

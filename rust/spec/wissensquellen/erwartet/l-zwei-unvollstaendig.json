@@ -1,0 +1,15 @@
+{
+ "ok": true,
+ "unvollstaendig": [
+  {
+   "gelesen": 300,
+   "grund": "frist",
+   "quelle": "tickets"
+  },
+  {
+   "gelesen": 7,
+   "grund": "ratenbegrenzung",
+   "quelle": "wiki"
+  }
+ ]
+}

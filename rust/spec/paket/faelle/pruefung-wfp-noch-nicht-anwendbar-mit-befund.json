@@ -1,0 +1,23 @@
+{
+ "beschreibung": "noch kein Container und ein echter Befund: rc 1, der Hinweis zaehlt nicht",
+ "form": "pruefung",
+ "aufruf": [],
+ "lage": {
+  "plattform": "windows",
+  "konten": 1,
+  "halter": "ok",
+  "wfp": "noch_nicht_anwendbar",
+  "einstellungen": {
+   "zustand": "ok"
+  },
+  "vault": "fehlt",
+  "paketstand": {
+   "manifest": "ok",
+   "bau": "auslieferung",
+   "version": "gleich",
+   "dateien": []
+  },
+  "laufzeit": "ok",
+  "stelle": "ok"
+ }
+}

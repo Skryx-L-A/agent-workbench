@@ -1,0 +1,5 @@
+{
+ "beschreibung": "ohne `Restart=` bliebe der Dienst nach einem einzelnen Abbruch aus",
+ "form": "kerneinheit",
+ "text": "[Unit]\nDescription=Werkbank core service\nWants=werkbank-stelle.service\nAfter=werkbank-stelle.service\nUpholds=werkbank-bruecke.service\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\nStartLimitIntervalSec=60\nStartLimitBurst=3\n\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json\nRestartSec=2\nRuntimeDirectory=werkbank\nRuntimeDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
+}

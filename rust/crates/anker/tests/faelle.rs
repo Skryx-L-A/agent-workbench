@@ -13,7 +13,7 @@ use anker::codes::{ALLE, Code};
 use gemeinsam::{Krypto, ModellKonten, abweichungen, faelle, vertrag};
 use serde_json::Value;
 
-const ZAHL: usize = 235;
+const ZAHL: usize = 238;
 
 #[test]
 fn every_case_with_symbolic_signatures() {

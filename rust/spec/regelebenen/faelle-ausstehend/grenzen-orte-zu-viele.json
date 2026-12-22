@@ -1,0 +1,5161 @@
+{
+ "name": "grenzen-orte-zu-viele",
+ "anforderungen": [
+  "Q23"
+ ],
+ "beschreibung": "1025 Orte: ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "wissensquellen.grenzen": {
+     "orte": [
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0000",
+       "datei_max": 2048
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0001",
+       "datei_max": 2049
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0002",
+       "datei_max": 2050
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0003",
+       "datei_max": 2051
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0004",
+       "datei_max": 2052
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0005",
+       "datei_max": 2053
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0006",
+       "datei_max": 2054
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0007",
+       "datei_max": 2055
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0008",
+       "datei_max": 2056
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0009",
+       "datei_max": 2057
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0010",
+       "datei_max": 2058
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0011",
+       "datei_max": 2059
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0012",
+       "datei_max": 2060
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0013",
+       "datei_max": 2061
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0014",
+       "datei_max": 2062
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0015",
+       "datei_max": 2063
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0016",
+       "datei_max": 2064
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0017",
+       "datei_max": 2065
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0018",
+       "datei_max": 2066
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0019",
+       "datei_max": 2067
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0020",
+       "datei_max": 2068
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0021",
+       "datei_max": 2069
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0022",
+       "datei_max": 2070
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0023",
+       "datei_max": 2071
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0024",
+       "datei_max": 2072
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0025",
+       "datei_max": 2073
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0026",
+       "datei_max": 2074
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0027",
+       "datei_max": 2075
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0028",
+       "datei_max": 2076
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0029",
+       "datei_max": 2077
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0030",
+       "datei_max": 2078
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0031",
+       "datei_max": 2079
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0032",
+       "datei_max": 2080
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0033",
+       "datei_max": 2081
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0034",
+       "datei_max": 2082
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0035",
+       "datei_max": 2083
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0036",
+       "datei_max": 2084
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0037",
+       "datei_max": 2085
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0038",
+       "datei_max": 2086
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0039",
+       "datei_max": 2087
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0040",
+       "datei_max": 2088
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0041",
+       "datei_max": 2089
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0042",
+       "datei_max": 2090
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0043",
+       "datei_max": 2091
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0044",
+       "datei_max": 2092
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0045",
+       "datei_max": 2093
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0046",
+       "datei_max": 2094
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0047",
+       "datei_max": 2095
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0048",
+       "datei_max": 2096
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0049",
+       "datei_max": 2097
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0050",
+       "datei_max": 2098
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0051",
+       "datei_max": 2099
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0052",
+       "datei_max": 2100
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0053",
+       "datei_max": 2101
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0054",
+       "datei_max": 2102
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0055",
+       "datei_max": 2103
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0056",
+       "datei_max": 2104
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0057",
+       "datei_max": 2105
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0058",
+       "datei_max": 2106
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0059",
+       "datei_max": 2107
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0060",
+       "datei_max": 2108
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0061",
+       "datei_max": 2109
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0062",
+       "datei_max": 2110
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0063",
+       "datei_max": 2111
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0064",
+       "datei_max": 2112
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0065",
+       "datei_max": 2113
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0066",
+       "datei_max": 2114
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0067",
+       "datei_max": 2115
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0068",
+       "datei_max": 2116
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0069",
+       "datei_max": 2117
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0070",
+       "datei_max": 2118
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0071",
+       "datei_max": 2119
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0072",
+       "datei_max": 2120
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0073",
+       "datei_max": 2121
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0074",
+       "datei_max": 2122
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0075",
+       "datei_max": 2123
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0076",
+       "datei_max": 2124
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0077",
+       "datei_max": 2125
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0078",
+       "datei_max": 2126
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0079",
+       "datei_max": 2127
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0080",
+       "datei_max": 2128
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0081",
+       "datei_max": 2129
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0082",
+       "datei_max": 2130
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0083",
+       "datei_max": 2131
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0084",
+       "datei_max": 2132
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0085",
+       "datei_max": 2133
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0086",
+       "datei_max": 2134
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0087",
+       "datei_max": 2135
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0088",
+       "datei_max": 2136
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0089",
+       "datei_max": 2137
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0090",
+       "datei_max": 2138
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0091",
+       "datei_max": 2139
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0092",
+       "datei_max": 2140
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0093",
+       "datei_max": 2141
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0094",
+       "datei_max": 2142
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0095",
+       "datei_max": 2143
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0096",
+       "datei_max": 2144
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0097",
+       "datei_max": 2145
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0098",
+       "datei_max": 2146
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0099",
+       "datei_max": 2147
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0100",
+       "datei_max": 2148
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0101",
+       "datei_max": 2149
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0102",
+       "datei_max": 2150
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0103",
+       "datei_max": 2151
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0104",
+       "datei_max": 2152
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0105",
+       "datei_max": 2153
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0106",
+       "datei_max": 2154
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0107",
+       "datei_max": 2155
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0108",
+       "datei_max": 2156
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0109",
+       "datei_max": 2157
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0110",
+       "datei_max": 2158
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0111",
+       "datei_max": 2159
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0112",
+       "datei_max": 2160
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0113",
+       "datei_max": 2161
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0114",
+       "datei_max": 2162
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0115",
+       "datei_max": 2163
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0116",
+       "datei_max": 2164
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0117",
+       "datei_max": 2165
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0118",
+       "datei_max": 2166
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0119",
+       "datei_max": 2167
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0120",
+       "datei_max": 2168
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0121",
+       "datei_max": 2169
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0122",
+       "datei_max": 2170
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0123",
+       "datei_max": 2171
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0124",
+       "datei_max": 2172
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0125",
+       "datei_max": 2173
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0126",
+       "datei_max": 2174
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0127",
+       "datei_max": 2175
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0128",
+       "datei_max": 2176
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0129",
+       "datei_max": 2177
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0130",
+       "datei_max": 2178
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0131",
+       "datei_max": 2179
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0132",
+       "datei_max": 2180
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0133",
+       "datei_max": 2181
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0134",
+       "datei_max": 2182
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0135",
+       "datei_max": 2183
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0136",
+       "datei_max": 2184
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0137",
+       "datei_max": 2185
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0138",
+       "datei_max": 2186
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0139",
+       "datei_max": 2187
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0140",
+       "datei_max": 2188
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0141",
+       "datei_max": 2189
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0142",
+       "datei_max": 2190
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0143",
+       "datei_max": 2191
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0144",
+       "datei_max": 2192
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0145",
+       "datei_max": 2193
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0146",
+       "datei_max": 2194
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0147",
+       "datei_max": 2195
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0148",
+       "datei_max": 2196
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0149",
+       "datei_max": 2197
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0150",
+       "datei_max": 2198
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0151",
+       "datei_max": 2199
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0152",
+       "datei_max": 2200
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0153",
+       "datei_max": 2201
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0154",
+       "datei_max": 2202
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0155",
+       "datei_max": 2203
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0156",
+       "datei_max": 2204
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0157",
+       "datei_max": 2205
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0158",
+       "datei_max": 2206
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0159",
+       "datei_max": 2207
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0160",
+       "datei_max": 2208
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0161",
+       "datei_max": 2209
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0162",
+       "datei_max": 2210
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0163",
+       "datei_max": 2211
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0164",
+       "datei_max": 2212
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0165",
+       "datei_max": 2213
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0166",
+       "datei_max": 2214
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0167",
+       "datei_max": 2215
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0168",
+       "datei_max": 2216
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0169",
+       "datei_max": 2217
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0170",
+       "datei_max": 2218
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0171",
+       "datei_max": 2219
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0172",
+       "datei_max": 2220
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0173",
+       "datei_max": 2221
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0174",
+       "datei_max": 2222
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0175",
+       "datei_max": 2223
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0176",
+       "datei_max": 2224
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0177",
+       "datei_max": 2225
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0178",
+       "datei_max": 2226
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0179",
+       "datei_max": 2227
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0180",
+       "datei_max": 2228
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0181",
+       "datei_max": 2229
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0182",
+       "datei_max": 2230
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0183",
+       "datei_max": 2231
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0184",
+       "datei_max": 2232
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0185",
+       "datei_max": 2233
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0186",
+       "datei_max": 2234
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0187",
+       "datei_max": 2235
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0188",
+       "datei_max": 2236
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0189",
+       "datei_max": 2237
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0190",
+       "datei_max": 2238
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0191",
+       "datei_max": 2239
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0192",
+       "datei_max": 2240
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0193",
+       "datei_max": 2241
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0194",
+       "datei_max": 2242
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0195",
+       "datei_max": 2243
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0196",
+       "datei_max": 2244
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0197",
+       "datei_max": 2245
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0198",
+       "datei_max": 2246
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0199",
+       "datei_max": 2247
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0200",
+       "datei_max": 2248
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0201",
+       "datei_max": 2249
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0202",
+       "datei_max": 2250
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0203",
+       "datei_max": 2251
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0204",
+       "datei_max": 2252
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0205",
+       "datei_max": 2253
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0206",
+       "datei_max": 2254
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0207",
+       "datei_max": 2255
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0208",
+       "datei_max": 2256
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0209",
+       "datei_max": 2257
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0210",
+       "datei_max": 2258
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0211",
+       "datei_max": 2259
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0212",
+       "datei_max": 2260
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0213",
+       "datei_max": 2261
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0214",
+       "datei_max": 2262
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0215",
+       "datei_max": 2263
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0216",
+       "datei_max": 2264
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0217",
+       "datei_max": 2265
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0218",
+       "datei_max": 2266
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0219",
+       "datei_max": 2267
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0220",
+       "datei_max": 2268
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0221",
+       "datei_max": 2269
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0222",
+       "datei_max": 2270
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0223",
+       "datei_max": 2271
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0224",
+       "datei_max": 2272
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0225",
+       "datei_max": 2273
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0226",
+       "datei_max": 2274
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0227",
+       "datei_max": 2275
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0228",
+       "datei_max": 2276
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0229",
+       "datei_max": 2277
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0230",
+       "datei_max": 2278
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0231",
+       "datei_max": 2279
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0232",
+       "datei_max": 2280
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0233",
+       "datei_max": 2281
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0234",
+       "datei_max": 2282
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0235",
+       "datei_max": 2283
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0236",
+       "datei_max": 2284
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0237",
+       "datei_max": 2285
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0238",
+       "datei_max": 2286
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0239",
+       "datei_max": 2287
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0240",
+       "datei_max": 2288
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0241",
+       "datei_max": 2289
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0242",
+       "datei_max": 2290
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0243",
+       "datei_max": 2291
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0244",
+       "datei_max": 2292
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0245",
+       "datei_max": 2293
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0246",
+       "datei_max": 2294
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0247",
+       "datei_max": 2295
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0248",
+       "datei_max": 2296
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0249",
+       "datei_max": 2297
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0250",
+       "datei_max": 2298
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0251",
+       "datei_max": 2299
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0252",
+       "datei_max": 2300
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0253",
+       "datei_max": 2301
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0254",
+       "datei_max": 2302
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0255",
+       "datei_max": 2303
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0256",
+       "datei_max": 2304
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0257",
+       "datei_max": 2305
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0258",
+       "datei_max": 2306
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0259",
+       "datei_max": 2307
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0260",
+       "datei_max": 2308
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0261",
+       "datei_max": 2309
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0262",
+       "datei_max": 2310
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0263",
+       "datei_max": 2311
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0264",
+       "datei_max": 2312
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0265",
+       "datei_max": 2313
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0266",
+       "datei_max": 2314
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0267",
+       "datei_max": 2315
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0268",
+       "datei_max": 2316
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0269",
+       "datei_max": 2317
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0270",
+       "datei_max": 2318
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0271",
+       "datei_max": 2319
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0272",
+       "datei_max": 2320
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0273",
+       "datei_max": 2321
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0274",
+       "datei_max": 2322
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0275",
+       "datei_max": 2323
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0276",
+       "datei_max": 2324
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0277",
+       "datei_max": 2325
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0278",
+       "datei_max": 2326
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0279",
+       "datei_max": 2327
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0280",
+       "datei_max": 2328
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0281",
+       "datei_max": 2329
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0282",
+       "datei_max": 2330
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0283",
+       "datei_max": 2331
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0284",
+       "datei_max": 2332
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0285",
+       "datei_max": 2333
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0286",
+       "datei_max": 2334
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0287",
+       "datei_max": 2335
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0288",
+       "datei_max": 2336
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0289",
+       "datei_max": 2337
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0290",
+       "datei_max": 2338
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0291",
+       "datei_max": 2339
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0292",
+       "datei_max": 2340
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0293",
+       "datei_max": 2341
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0294",
+       "datei_max": 2342
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0295",
+       "datei_max": 2343
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0296",
+       "datei_max": 2344
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0297",
+       "datei_max": 2345
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0298",
+       "datei_max": 2346
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0299",
+       "datei_max": 2347
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0300",
+       "datei_max": 2348
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0301",
+       "datei_max": 2349
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0302",
+       "datei_max": 2350
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0303",
+       "datei_max": 2351
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0304",
+       "datei_max": 2352
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0305",
+       "datei_max": 2353
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0306",
+       "datei_max": 2354
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0307",
+       "datei_max": 2355
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0308",
+       "datei_max": 2356
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0309",
+       "datei_max": 2357
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0310",
+       "datei_max": 2358
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0311",
+       "datei_max": 2359
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0312",
+       "datei_max": 2360
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0313",
+       "datei_max": 2361
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0314",
+       "datei_max": 2362
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0315",
+       "datei_max": 2363
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0316",
+       "datei_max": 2364
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0317",
+       "datei_max": 2365
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0318",
+       "datei_max": 2366
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0319",
+       "datei_max": 2367
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0320",
+       "datei_max": 2368
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0321",
+       "datei_max": 2369
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0322",
+       "datei_max": 2370
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0323",
+       "datei_max": 2371
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0324",
+       "datei_max": 2372
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0325",
+       "datei_max": 2373
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0326",
+       "datei_max": 2374
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0327",
+       "datei_max": 2375
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0328",
+       "datei_max": 2376
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0329",
+       "datei_max": 2377
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0330",
+       "datei_max": 2378
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0331",
+       "datei_max": 2379
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0332",
+       "datei_max": 2380
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0333",
+       "datei_max": 2381
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0334",
+       "datei_max": 2382
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0335",
+       "datei_max": 2383
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0336",
+       "datei_max": 2384
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0337",
+       "datei_max": 2385
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0338",
+       "datei_max": 2386
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0339",
+       "datei_max": 2387
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0340",
+       "datei_max": 2388
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0341",
+       "datei_max": 2389
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0342",
+       "datei_max": 2390
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0343",
+       "datei_max": 2391
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0344",
+       "datei_max": 2392
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0345",
+       "datei_max": 2393
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0346",
+       "datei_max": 2394
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0347",
+       "datei_max": 2395
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0348",
+       "datei_max": 2396
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0349",
+       "datei_max": 2397
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0350",
+       "datei_max": 2398
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0351",
+       "datei_max": 2399
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0352",
+       "datei_max": 2400
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0353",
+       "datei_max": 2401
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0354",
+       "datei_max": 2402
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0355",
+       "datei_max": 2403
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0356",
+       "datei_max": 2404
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0357",
+       "datei_max": 2405
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0358",
+       "datei_max": 2406
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0359",
+       "datei_max": 2407
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0360",
+       "datei_max": 2408
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0361",
+       "datei_max": 2409
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0362",
+       "datei_max": 2410
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0363",
+       "datei_max": 2411
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0364",
+       "datei_max": 2412
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0365",
+       "datei_max": 2413
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0366",
+       "datei_max": 2414
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0367",
+       "datei_max": 2415
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0368",
+       "datei_max": 2416
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0369",
+       "datei_max": 2417
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0370",
+       "datei_max": 2418
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0371",
+       "datei_max": 2419
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0372",
+       "datei_max": 2420
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0373",
+       "datei_max": 2421
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0374",
+       "datei_max": 2422
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0375",
+       "datei_max": 2423
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0376",
+       "datei_max": 2424
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0377",
+       "datei_max": 2425
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0378",
+       "datei_max": 2426
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0379",
+       "datei_max": 2427
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0380",
+       "datei_max": 2428
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0381",
+       "datei_max": 2429
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0382",
+       "datei_max": 2430
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0383",
+       "datei_max": 2431
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0384",
+       "datei_max": 2432
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0385",
+       "datei_max": 2433
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0386",
+       "datei_max": 2434
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0387",
+       "datei_max": 2435
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0388",
+       "datei_max": 2436
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0389",
+       "datei_max": 2437
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0390",
+       "datei_max": 2438
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0391",
+       "datei_max": 2439
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0392",
+       "datei_max": 2440
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0393",
+       "datei_max": 2441
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0394",
+       "datei_max": 2442
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0395",
+       "datei_max": 2443
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0396",
+       "datei_max": 2444
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0397",
+       "datei_max": 2445
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0398",
+       "datei_max": 2446
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0399",
+       "datei_max": 2447
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0400",
+       "datei_max": 2448
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0401",
+       "datei_max": 2449
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0402",
+       "datei_max": 2450
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0403",
+       "datei_max": 2451
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0404",
+       "datei_max": 2452
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0405",
+       "datei_max": 2453
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0406",
+       "datei_max": 2454
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0407",
+       "datei_max": 2455
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0408",
+       "datei_max": 2456
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0409",
+       "datei_max": 2457
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0410",
+       "datei_max": 2458
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0411",
+       "datei_max": 2459
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0412",
+       "datei_max": 2460
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0413",
+       "datei_max": 2461
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0414",
+       "datei_max": 2462
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0415",
+       "datei_max": 2463
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0416",
+       "datei_max": 2464
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0417",
+       "datei_max": 2465
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0418",
+       "datei_max": 2466
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0419",
+       "datei_max": 2467
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0420",
+       "datei_max": 2468
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0421",
+       "datei_max": 2469
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0422",
+       "datei_max": 2470
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0423",
+       "datei_max": 2471
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0424",
+       "datei_max": 2472
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0425",
+       "datei_max": 2473
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0426",
+       "datei_max": 2474
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0427",
+       "datei_max": 2475
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0428",
+       "datei_max": 2476
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0429",
+       "datei_max": 2477
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0430",
+       "datei_max": 2478
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0431",
+       "datei_max": 2479
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0432",
+       "datei_max": 2480
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0433",
+       "datei_max": 2481
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0434",
+       "datei_max": 2482
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0435",
+       "datei_max": 2483
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0436",
+       "datei_max": 2484
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0437",
+       "datei_max": 2485
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0438",
+       "datei_max": 2486
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0439",
+       "datei_max": 2487
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0440",
+       "datei_max": 2488
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0441",
+       "datei_max": 2489
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0442",
+       "datei_max": 2490
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0443",
+       "datei_max": 2491
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0444",
+       "datei_max": 2492
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0445",
+       "datei_max": 2493
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0446",
+       "datei_max": 2494
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0447",
+       "datei_max": 2495
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0448",
+       "datei_max": 2496
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0449",
+       "datei_max": 2497
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0450",
+       "datei_max": 2498
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0451",
+       "datei_max": 2499
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0452",
+       "datei_max": 2500
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0453",
+       "datei_max": 2501
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0454",
+       "datei_max": 2502
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0455",
+       "datei_max": 2503
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0456",
+       "datei_max": 2504
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0457",
+       "datei_max": 2505
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0458",
+       "datei_max": 2506
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0459",
+       "datei_max": 2507
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0460",
+       "datei_max": 2508
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0461",
+       "datei_max": 2509
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0462",
+       "datei_max": 2510
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0463",
+       "datei_max": 2511
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0464",
+       "datei_max": 2512
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0465",
+       "datei_max": 2513
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0466",
+       "datei_max": 2514
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0467",
+       "datei_max": 2515
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0468",
+       "datei_max": 2516
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0469",
+       "datei_max": 2517
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0470",
+       "datei_max": 2518
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0471",
+       "datei_max": 2519
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0472",
+       "datei_max": 2520
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0473",
+       "datei_max": 2521
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0474",
+       "datei_max": 2522
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0475",
+       "datei_max": 2523
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0476",
+       "datei_max": 2524
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0477",
+       "datei_max": 2525
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0478",
+       "datei_max": 2526
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0479",
+       "datei_max": 2527
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0480",
+       "datei_max": 2528
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0481",
+       "datei_max": 2529
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0482",
+       "datei_max": 2530
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0483",
+       "datei_max": 2531
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0484",
+       "datei_max": 2532
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0485",
+       "datei_max": 2533
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0486",
+       "datei_max": 2534
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0487",
+       "datei_max": 2535
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0488",
+       "datei_max": 2536
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0489",
+       "datei_max": 2537
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0490",
+       "datei_max": 2538
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0491",
+       "datei_max": 2539
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0492",
+       "datei_max": 2540
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0493",
+       "datei_max": 2541
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0494",
+       "datei_max": 2542
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0495",
+       "datei_max": 2543
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0496",
+       "datei_max": 2544
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0497",
+       "datei_max": 2545
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0498",
+       "datei_max": 2546
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0499",
+       "datei_max": 2547
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0500",
+       "datei_max": 2548
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0501",
+       "datei_max": 2549
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0502",
+       "datei_max": 2550
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0503",
+       "datei_max": 2551
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0504",
+       "datei_max": 2552
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0505",
+       "datei_max": 2553
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0506",
+       "datei_max": 2554
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0507",
+       "datei_max": 2555
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0508",
+       "datei_max": 2556
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0509",
+       "datei_max": 2557
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0510",
+       "datei_max": 2558
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0511",
+       "datei_max": 2559
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0512",
+       "datei_max": 2560
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0513",
+       "datei_max": 2561
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0514",
+       "datei_max": 2562
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0515",
+       "datei_max": 2563
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0516",
+       "datei_max": 2564
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0517",
+       "datei_max": 2565
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0518",
+       "datei_max": 2566
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0519",
+       "datei_max": 2567
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0520",
+       "datei_max": 2568
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0521",
+       "datei_max": 2569
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0522",
+       "datei_max": 2570
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0523",
+       "datei_max": 2571
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0524",
+       "datei_max": 2572
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0525",
+       "datei_max": 2573
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0526",
+       "datei_max": 2574
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0527",
+       "datei_max": 2575
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0528",
+       "datei_max": 2576
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0529",
+       "datei_max": 2577
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0530",
+       "datei_max": 2578
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0531",
+       "datei_max": 2579
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0532",
+       "datei_max": 2580
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0533",
+       "datei_max": 2581
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0534",
+       "datei_max": 2582
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0535",
+       "datei_max": 2583
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0536",
+       "datei_max": 2584
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0537",
+       "datei_max": 2585
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0538",
+       "datei_max": 2586
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0539",
+       "datei_max": 2587
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0540",
+       "datei_max": 2588
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0541",
+       "datei_max": 2589
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0542",
+       "datei_max": 2590
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0543",
+       "datei_max": 2591
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0544",
+       "datei_max": 2592
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0545",
+       "datei_max": 2593
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0546",
+       "datei_max": 2594
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0547",
+       "datei_max": 2595
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0548",
+       "datei_max": 2596
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0549",
+       "datei_max": 2597
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0550",
+       "datei_max": 2598
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0551",
+       "datei_max": 2599
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0552",
+       "datei_max": 2600
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0553",
+       "datei_max": 2601
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0554",
+       "datei_max": 2602
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0555",
+       "datei_max": 2603
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0556",
+       "datei_max": 2604
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0557",
+       "datei_max": 2605
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0558",
+       "datei_max": 2606
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0559",
+       "datei_max": 2607
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0560",
+       "datei_max": 2608
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0561",
+       "datei_max": 2609
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0562",
+       "datei_max": 2610
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0563",
+       "datei_max": 2611
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0564",
+       "datei_max": 2612
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0565",
+       "datei_max": 2613
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0566",
+       "datei_max": 2614
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0567",
+       "datei_max": 2615
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0568",
+       "datei_max": 2616
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0569",
+       "datei_max": 2617
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0570",
+       "datei_max": 2618
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0571",
+       "datei_max": 2619
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0572",
+       "datei_max": 2620
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0573",
+       "datei_max": 2621
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0574",
+       "datei_max": 2622
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0575",
+       "datei_max": 2623
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0576",
+       "datei_max": 2624
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0577",
+       "datei_max": 2625
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0578",
+       "datei_max": 2626
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0579",
+       "datei_max": 2627
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0580",
+       "datei_max": 2628
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0581",
+       "datei_max": 2629
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0582",
+       "datei_max": 2630
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0583",
+       "datei_max": 2631
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0584",
+       "datei_max": 2632
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0585",
+       "datei_max": 2633
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0586",
+       "datei_max": 2634
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0587",
+       "datei_max": 2635
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0588",
+       "datei_max": 2636
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0589",
+       "datei_max": 2637
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0590",
+       "datei_max": 2638
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0591",
+       "datei_max": 2639
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0592",
+       "datei_max": 2640
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0593",
+       "datei_max": 2641
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0594",
+       "datei_max": 2642
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0595",
+       "datei_max": 2643
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0596",
+       "datei_max": 2644
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0597",
+       "datei_max": 2645
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0598",
+       "datei_max": 2646
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0599",
+       "datei_max": 2647
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0600",
+       "datei_max": 2648
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0601",
+       "datei_max": 2649
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0602",
+       "datei_max": 2650
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0603",
+       "datei_max": 2651
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0604",
+       "datei_max": 2652
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0605",
+       "datei_max": 2653
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0606",
+       "datei_max": 2654
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0607",
+       "datei_max": 2655
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0608",
+       "datei_max": 2656
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0609",
+       "datei_max": 2657
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0610",
+       "datei_max": 2658
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0611",
+       "datei_max": 2659
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0612",
+       "datei_max": 2660
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0613",
+       "datei_max": 2661
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0614",
+       "datei_max": 2662
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0615",
+       "datei_max": 2663
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0616",
+       "datei_max": 2664
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0617",
+       "datei_max": 2665
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0618",
+       "datei_max": 2666
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0619",
+       "datei_max": 2667
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0620",
+       "datei_max": 2668
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0621",
+       "datei_max": 2669
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0622",
+       "datei_max": 2670
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0623",
+       "datei_max": 2671
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0624",
+       "datei_max": 2672
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0625",
+       "datei_max": 2673
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0626",
+       "datei_max": 2674
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0627",
+       "datei_max": 2675
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0628",
+       "datei_max": 2676
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0629",
+       "datei_max": 2677
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0630",
+       "datei_max": 2678
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0631",
+       "datei_max": 2679
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0632",
+       "datei_max": 2680
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0633",
+       "datei_max": 2681
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0634",
+       "datei_max": 2682
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0635",
+       "datei_max": 2683
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0636",
+       "datei_max": 2684
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0637",
+       "datei_max": 2685
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0638",
+       "datei_max": 2686
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0639",
+       "datei_max": 2687
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0640",
+       "datei_max": 2688
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0641",
+       "datei_max": 2689
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0642",
+       "datei_max": 2690
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0643",
+       "datei_max": 2691
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0644",
+       "datei_max": 2692
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0645",
+       "datei_max": 2693
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0646",
+       "datei_max": 2694
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0647",
+       "datei_max": 2695
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0648",
+       "datei_max": 2696
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0649",
+       "datei_max": 2697
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0650",
+       "datei_max": 2698
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0651",
+       "datei_max": 2699
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0652",
+       "datei_max": 2700
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0653",
+       "datei_max": 2701
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0654",
+       "datei_max": 2702
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0655",
+       "datei_max": 2703
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0656",
+       "datei_max": 2704
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0657",
+       "datei_max": 2705
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0658",
+       "datei_max": 2706
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0659",
+       "datei_max": 2707
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0660",
+       "datei_max": 2708
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0661",
+       "datei_max": 2709
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0662",
+       "datei_max": 2710
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0663",
+       "datei_max": 2711
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0664",
+       "datei_max": 2712
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0665",
+       "datei_max": 2713
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0666",
+       "datei_max": 2714
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0667",
+       "datei_max": 2715
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0668",
+       "datei_max": 2716
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0669",
+       "datei_max": 2717
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0670",
+       "datei_max": 2718
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0671",
+       "datei_max": 2719
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0672",
+       "datei_max": 2720
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0673",
+       "datei_max": 2721
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0674",
+       "datei_max": 2722
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0675",
+       "datei_max": 2723
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0676",
+       "datei_max": 2724
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0677",
+       "datei_max": 2725
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0678",
+       "datei_max": 2726
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0679",
+       "datei_max": 2727
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0680",
+       "datei_max": 2728
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0681",
+       "datei_max": 2729
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0682",
+       "datei_max": 2730
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0683",
+       "datei_max": 2731
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0684",
+       "datei_max": 2732
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0685",
+       "datei_max": 2733
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0686",
+       "datei_max": 2734
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0687",
+       "datei_max": 2735
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0688",
+       "datei_max": 2736
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0689",
+       "datei_max": 2737
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0690",
+       "datei_max": 2738
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0691",
+       "datei_max": 2739
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0692",
+       "datei_max": 2740
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0693",
+       "datei_max": 2741
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0694",
+       "datei_max": 2742
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0695",
+       "datei_max": 2743
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0696",
+       "datei_max": 2744
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0697",
+       "datei_max": 2745
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0698",
+       "datei_max": 2746
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0699",
+       "datei_max": 2747
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0700",
+       "datei_max": 2748
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0701",
+       "datei_max": 2749
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0702",
+       "datei_max": 2750
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0703",
+       "datei_max": 2751
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0704",
+       "datei_max": 2752
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0705",
+       "datei_max": 2753
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0706",
+       "datei_max": 2754
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0707",
+       "datei_max": 2755
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0708",
+       "datei_max": 2756
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0709",
+       "datei_max": 2757
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0710",
+       "datei_max": 2758
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0711",
+       "datei_max": 2759
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0712",
+       "datei_max": 2760
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0713",
+       "datei_max": 2761
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0714",
+       "datei_max": 2762
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0715",
+       "datei_max": 2763
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0716",
+       "datei_max": 2764
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0717",
+       "datei_max": 2765
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0718",
+       "datei_max": 2766
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0719",
+       "datei_max": 2767
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0720",
+       "datei_max": 2768
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0721",
+       "datei_max": 2769
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0722",
+       "datei_max": 2770
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0723",
+       "datei_max": 2771
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0724",
+       "datei_max": 2772
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0725",
+       "datei_max": 2773
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0726",
+       "datei_max": 2774
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0727",
+       "datei_max": 2775
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0728",
+       "datei_max": 2776
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0729",
+       "datei_max": 2777
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0730",
+       "datei_max": 2778
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0731",
+       "datei_max": 2779
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0732",
+       "datei_max": 2780
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0733",
+       "datei_max": 2781
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0734",
+       "datei_max": 2782
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0735",
+       "datei_max": 2783
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0736",
+       "datei_max": 2784
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0737",
+       "datei_max": 2785
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0738",
+       "datei_max": 2786
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0739",
+       "datei_max": 2787
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0740",
+       "datei_max": 2788
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0741",
+       "datei_max": 2789
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0742",
+       "datei_max": 2790
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0743",
+       "datei_max": 2791
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0744",
+       "datei_max": 2792
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0745",
+       "datei_max": 2793
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0746",
+       "datei_max": 2794
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0747",
+       "datei_max": 2795
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0748",
+       "datei_max": 2796
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0749",
+       "datei_max": 2797
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0750",
+       "datei_max": 2798
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0751",
+       "datei_max": 2799
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0752",
+       "datei_max": 2800
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0753",
+       "datei_max": 2801
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0754",
+       "datei_max": 2802
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0755",
+       "datei_max": 2803
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0756",
+       "datei_max": 2804
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0757",
+       "datei_max": 2805
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0758",
+       "datei_max": 2806
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0759",
+       "datei_max": 2807
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0760",
+       "datei_max": 2808
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0761",
+       "datei_max": 2809
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0762",
+       "datei_max": 2810
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0763",
+       "datei_max": 2811
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0764",
+       "datei_max": 2812
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0765",
+       "datei_max": 2813
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0766",
+       "datei_max": 2814
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0767",
+       "datei_max": 2815
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0768",
+       "datei_max": 2816
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0769",
+       "datei_max": 2817
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0770",
+       "datei_max": 2818
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0771",
+       "datei_max": 2819
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0772",
+       "datei_max": 2820
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0773",
+       "datei_max": 2821
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0774",
+       "datei_max": 2822
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0775",
+       "datei_max": 2823
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0776",
+       "datei_max": 2824
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0777",
+       "datei_max": 2825
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0778",
+       "datei_max": 2826
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0779",
+       "datei_max": 2827
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0780",
+       "datei_max": 2828
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0781",
+       "datei_max": 2829
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0782",
+       "datei_max": 2830
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0783",
+       "datei_max": 2831
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0784",
+       "datei_max": 2832
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0785",
+       "datei_max": 2833
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0786",
+       "datei_max": 2834
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0787",
+       "datei_max": 2835
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0788",
+       "datei_max": 2836
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0789",
+       "datei_max": 2837
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0790",
+       "datei_max": 2838
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0791",
+       "datei_max": 2839
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0792",
+       "datei_max": 2840
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0793",
+       "datei_max": 2841
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0794",
+       "datei_max": 2842
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0795",
+       "datei_max": 2843
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0796",
+       "datei_max": 2844
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0797",
+       "datei_max": 2845
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0798",
+       "datei_max": 2846
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0799",
+       "datei_max": 2847
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0800",
+       "datei_max": 2848
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0801",
+       "datei_max": 2849
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0802",
+       "datei_max": 2850
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0803",
+       "datei_max": 2851
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0804",
+       "datei_max": 2852
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0805",
+       "datei_max": 2853
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0806",
+       "datei_max": 2854
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0807",
+       "datei_max": 2855
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0808",
+       "datei_max": 2856
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0809",
+       "datei_max": 2857
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0810",
+       "datei_max": 2858
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0811",
+       "datei_max": 2859
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0812",
+       "datei_max": 2860
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0813",
+       "datei_max": 2861
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0814",
+       "datei_max": 2862
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0815",
+       "datei_max": 2863
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0816",
+       "datei_max": 2864
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0817",
+       "datei_max": 2865
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0818",
+       "datei_max": 2866
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0819",
+       "datei_max": 2867
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0820",
+       "datei_max": 2868
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0821",
+       "datei_max": 2869
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0822",
+       "datei_max": 2870
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0823",
+       "datei_max": 2871
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0824",
+       "datei_max": 2872
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0825",
+       "datei_max": 2873
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0826",
+       "datei_max": 2874
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0827",
+       "datei_max": 2875
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0828",
+       "datei_max": 2876
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0829",
+       "datei_max": 2877
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0830",
+       "datei_max": 2878
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0831",
+       "datei_max": 2879
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0832",
+       "datei_max": 2880
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0833",
+       "datei_max": 2881
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0834",
+       "datei_max": 2882
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0835",
+       "datei_max": 2883
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0836",
+       "datei_max": 2884
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0837",
+       "datei_max": 2885
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0838",
+       "datei_max": 2886
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0839",
+       "datei_max": 2887
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0840",
+       "datei_max": 2888
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0841",
+       "datei_max": 2889
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0842",
+       "datei_max": 2890
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0843",
+       "datei_max": 2891
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0844",
+       "datei_max": 2892
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0845",
+       "datei_max": 2893
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0846",
+       "datei_max": 2894
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0847",
+       "datei_max": 2895
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0848",
+       "datei_max": 2896
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0849",
+       "datei_max": 2897
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0850",
+       "datei_max": 2898
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0851",
+       "datei_max": 2899
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0852",
+       "datei_max": 2900
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0853",
+       "datei_max": 2901
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0854",
+       "datei_max": 2902
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0855",
+       "datei_max": 2903
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0856",
+       "datei_max": 2904
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0857",
+       "datei_max": 2905
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0858",
+       "datei_max": 2906
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0859",
+       "datei_max": 2907
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0860",
+       "datei_max": 2908
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0861",
+       "datei_max": 2909
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0862",
+       "datei_max": 2910
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0863",
+       "datei_max": 2911
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0864",
+       "datei_max": 2912
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0865",
+       "datei_max": 2913
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0866",
+       "datei_max": 2914
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0867",
+       "datei_max": 2915
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0868",
+       "datei_max": 2916
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0869",
+       "datei_max": 2917
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0870",
+       "datei_max": 2918
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0871",
+       "datei_max": 2919
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0872",
+       "datei_max": 2920
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0873",
+       "datei_max": 2921
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0874",
+       "datei_max": 2922
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0875",
+       "datei_max": 2923
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0876",
+       "datei_max": 2924
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0877",
+       "datei_max": 2925
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0878",
+       "datei_max": 2926
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0879",
+       "datei_max": 2927
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0880",
+       "datei_max": 2928
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0881",
+       "datei_max": 2929
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0882",
+       "datei_max": 2930
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0883",
+       "datei_max": 2931
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0884",
+       "datei_max": 2932
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0885",
+       "datei_max": 2933
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0886",
+       "datei_max": 2934
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0887",
+       "datei_max": 2935
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0888",
+       "datei_max": 2936
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0889",
+       "datei_max": 2937
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0890",
+       "datei_max": 2938
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0891",
+       "datei_max": 2939
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0892",
+       "datei_max": 2940
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0893",
+       "datei_max": 2941
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0894",
+       "datei_max": 2942
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0895",
+       "datei_max": 2943
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0896",
+       "datei_max": 2944
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0897",
+       "datei_max": 2945
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0898",
+       "datei_max": 2946
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0899",
+       "datei_max": 2947
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0900",
+       "datei_max": 2948
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0901",
+       "datei_max": 2949
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0902",
+       "datei_max": 2950
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0903",
+       "datei_max": 2951
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0904",
+       "datei_max": 2952
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0905",
+       "datei_max": 2953
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0906",
+       "datei_max": 2954
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0907",
+       "datei_max": 2955
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0908",
+       "datei_max": 2956
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0909",
+       "datei_max": 2957
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0910",
+       "datei_max": 2958
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0911",
+       "datei_max": 2959
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0912",
+       "datei_max": 2960
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0913",
+       "datei_max": 2961
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0914",
+       "datei_max": 2962
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0915",
+       "datei_max": 2963
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0916",
+       "datei_max": 2964
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0917",
+       "datei_max": 2965
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0918",
+       "datei_max": 2966
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0919",
+       "datei_max": 2967
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0920",
+       "datei_max": 2968
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0921",
+       "datei_max": 2969
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0922",
+       "datei_max": 2970
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0923",
+       "datei_max": 2971
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0924",
+       "datei_max": 2972
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0925",
+       "datei_max": 2973
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0926",
+       "datei_max": 2974
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0927",
+       "datei_max": 2975
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0928",
+       "datei_max": 2976
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0929",
+       "datei_max": 2977
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0930",
+       "datei_max": 2978
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0931",
+       "datei_max": 2979
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0932",
+       "datei_max": 2980
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0933",
+       "datei_max": 2981
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0934",
+       "datei_max": 2982
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0935",
+       "datei_max": 2983
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0936",
+       "datei_max": 2984
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0937",
+       "datei_max": 2985
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0938",
+       "datei_max": 2986
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0939",
+       "datei_max": 2987
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0940",
+       "datei_max": 2988
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0941",
+       "datei_max": 2989
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0942",
+       "datei_max": 2990
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0943",
+       "datei_max": 2991
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0944",
+       "datei_max": 2992
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0945",
+       "datei_max": 2993
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0946",
+       "datei_max": 2994
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0947",
+       "datei_max": 2995
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0948",
+       "datei_max": 2996
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0949",
+       "datei_max": 2997
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0950",
+       "datei_max": 2998
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0951",
+       "datei_max": 2999
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0952",
+       "datei_max": 3000
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0953",
+       "datei_max": 3001
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0954",
+       "datei_max": 3002
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0955",
+       "datei_max": 3003
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0956",
+       "datei_max": 3004
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0957",
+       "datei_max": 3005
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0958",
+       "datei_max": 3006
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0959",
+       "datei_max": 3007
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0960",
+       "datei_max": 3008
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0961",
+       "datei_max": 3009
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0962",
+       "datei_max": 3010
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0963",
+       "datei_max": 3011
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0964",
+       "datei_max": 3012
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0965",
+       "datei_max": 3013
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0966",
+       "datei_max": 3014
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0967",
+       "datei_max": 3015
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0968",
+       "datei_max": 3016
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0969",
+       "datei_max": 3017
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0970",
+       "datei_max": 3018
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0971",
+       "datei_max": 3019
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0972",
+       "datei_max": 3020
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0973",
+       "datei_max": 3021
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0974",
+       "datei_max": 3022
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0975",
+       "datei_max": 3023
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0976",
+       "datei_max": 3024
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0977",
+       "datei_max": 3025
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0978",
+       "datei_max": 3026
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0979",
+       "datei_max": 3027
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0980",
+       "datei_max": 3028
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0981",
+       "datei_max": 3029
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0982",
+       "datei_max": 3030
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0983",
+       "datei_max": 3031
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0984",
+       "datei_max": 3032
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0985",
+       "datei_max": 3033
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0986",
+       "datei_max": 3034
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0987",
+       "datei_max": 3035
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0988",
+       "datei_max": 3036
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0989",
+       "datei_max": 3037
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0990",
+       "datei_max": 3038
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0991",
+       "datei_max": 3039
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0992",
+       "datei_max": 3040
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0993",
+       "datei_max": 3041
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0994",
+       "datei_max": 3042
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0995",
+       "datei_max": 3043
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0996",
+       "datei_max": 3044
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0997",
+       "datei_max": 3045
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0998",
+       "datei_max": 3046
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r0999",
+       "datei_max": 3047
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1000",
+       "datei_max": 3048
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1001",
+       "datei_max": 3049
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1002",
+       "datei_max": 3050
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1003",
+       "datei_max": 3051
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1004",
+       "datei_max": 3052
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1005",
+       "datei_max": 3053
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1006",
+       "datei_max": 3054
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1007",
+       "datei_max": 3055
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1008",
+       "datei_max": 3056
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1009",
+       "datei_max": 3057
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1010",
+       "datei_max": 3058
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1011",
+       "datei_max": 3059
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1012",
+       "datei_max": 3060
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1013",
+       "datei_max": 3061
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1014",
+       "datei_max": 3062
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1015",
+       "datei_max": 3063
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1016",
+       "datei_max": 3064
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1017",
+       "datei_max": 3065
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1018",
+       "datei_max": 3066
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1019",
+       "datei_max": 3067
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1020",
+       "datei_max": 3068
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1021",
+       "datei_max": 3069
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1022",
+       "datei_max": 3070
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1023",
+       "datei_max": 3071
+      },
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/r1024",
+       "datei_max": 4096
+      }
+     ]
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

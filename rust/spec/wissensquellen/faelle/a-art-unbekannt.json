@@ -1,0 +1,47 @@
+{
+ "beschreibung": "Eine Art, die der Vertrag nicht kennt.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "wiki": {
+    "art": "chat",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q2"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

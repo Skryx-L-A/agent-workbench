@@ -1,0 +1,23 @@
+{
+ "beschreibung": "die Sperre ist belegt, ein nicht zugeordnetes Konto meldet sich an: es wartet nicht (alt: Exit 75)",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1002,
+ "marke": false,
+ "spuren": false,
+ "sperre": "belegt",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

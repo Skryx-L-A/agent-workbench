@@ -64,8 +64,23 @@ formate = { path = "../formate" }
 # portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
 portanspruch = { path = "../portanspruch" }
 
-[lints]
-workspace = true
+# The lints of the workspace, with one change (decision of the orchestrator, 21.12.2026, after the pattern of `dienst` and
+# `peerkanal`, Nachtrag 25.11.2026): `unsafe_code` is `deny` instead of `forbid`, so that the module `src/sys/macos.rs` alone can
+# allow it under macOS (`sandbox_check` for canary 6, `proc_pidpath` and `kevent` for step 8e of the macOS contract, version 2).
+# Every other module stays without `unsafe`; under Linux and Windows the crate has no `unsafe` at all.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
 
 # rustix 1.1.6 (Linux only, already in the workspace through lauf, stelle and peerkanal; no new package): the data files of
 # the installation go to `bwrap` on a descriptor without close-on-exec (`memfd_create`, `fcntl_dupfd_cloexec`, `fcntl_setfd`,
@@ -79,6 +94,12 @@ rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"
 # (`src/zelle/linux.rs`). Its dependencies enumflags2, libc and thiserror 2 are already in the workspace. The crate holds
 # the `unsafe` of the three system calls; this crate stays free of it.
 landlock = { version = "=0.4.8", default-features = false }
+
+# rustix 1.1.6 under macOS (no new package, the version above): `kqueue` and the types of `kevent` with `EVFILT_PROC` for step 8e
+# of the macOS contract (features `event`, and `process` for its `Pid`). The call of `kevent` itself is `unsafe` in rustix and
+# stands in `src/sys/macos.rs`.
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "event", "process"] }
 
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }

@@ -10,6 +10,13 @@
    "modus": "2755"
   },
   {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-hub",
+   "modus": "2755"
+  },
+  {
    "pfad": "usr/bin/werkbank-pruefen",
    "art": "datei",
    "eigentuemer": "root",
@@ -23,6 +30,13 @@
    "art": "datei",
    "eigentuemer": "root",
    "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-hub",
    "modus": "2755"
   },
   {

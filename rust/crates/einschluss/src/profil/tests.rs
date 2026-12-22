@@ -9,6 +9,10 @@ use crate::beschreibung::{
     PI_EINSTELLUNGEN_ZIEL, PI_PROGRAMMORDNER, PI_SCHLUESSEL_ZIEL, System, Umgebung, Zustand,
 };
 
+#[cfg(target_os = "linux")]
+#[path = "../../tests/gemeinsam/userns.rs"]
+mod userns;
+
 fn muster() -> Beschreibung {
     Beschreibung {
         harness: "claude".to_owned(),
@@ -28,6 +32,7 @@ fn muster() -> Beschreibung {
         modell_socket: Some(PathBuf::from("/var/tmp/k/s-1/modell.sock")),
         anfordern_socket: None,
         gate_socket: None,
+        mcp_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -1878,12 +1883,12 @@ fn the_host_binds_dev_null_over_the_command_only_when_the_file_exists() {
 }
 
 /// The mechanism of the bind in a real `bwrap` (Linux, a host that lets `bwrap` make a user namespace; otherwise the
-/// test says so and stops): a file of `/usr/bin` that is bound over by `/dev/null` is empty inside, and without the
+/// test is red with the diagnosis of the prerequisite, never skipped): a file of `/usr/bin` that is bound over by `/dev/null` is empty inside, and without the
 /// bind it is not. The place `ORDNERMARKE_PFAD` itself exists only in the package, so the test takes `/usr/bin/true`.
 #[cfg(target_os = "linux")]
 #[test]
-#[allow(clippy::print_stderr)]
 fn a_bind_of_dev_null_over_a_file_of_usr_makes_it_empty_inside_a_real_enclosure() {
+    userns::userns_voraussetzung();
     let laeuft = |extra: &[&str], befehl: &str| -> Option<bool> {
         let mut c = Command::new(BWRAP_PFAD);
         c.args(["--unshare-user", "--ro-bind", "/", "/"])
@@ -1892,14 +1897,11 @@ fn a_bind_of_dev_null_over_a_file_of_usr_makes_it_empty_inside_a_real_enclosure(
             .env_clear();
         c.status().ok().map(|s| s.success())
     };
-    let Some(ohne) = laeuft(&[], "test -s /usr/bin/true") else {
-        eprintln!("no bwrap on this host: the mechanism is not measured here");
-        return;
-    };
-    if !ohne {
-        eprintln!("bwrap cannot make a user namespace here: the mechanism is not measured here");
-        return;
-    }
+    assert_eq!(
+        laeuft(&[], "test -s /usr/bin/true"),
+        Some(true),
+        "the file is not empty without the bind"
+    );
     let versteckt = ["--ro-bind", "/dev/null", "/usr/bin/true"];
     assert_eq!(
         laeuft(&versteckt, "test -s /usr/bin/true"),
@@ -3474,13 +3476,13 @@ fn the_check_of_the_text_wants_each_folder_above_the_files_of_pi_as_a_mount_poin
     assert_eq!(ketten_pruefen(&ohne_zustand, &kettenorte(&b)), fehler);
 }
 
-/// The mechanism in a real `bwrap` (Linux, a host that lets `bwrap` make a user namespace; otherwise the test says so and
-/// stops): below a writable state folder the agent renames `.pi/agent` with its read-only file of keys and puts its own
+/// The mechanism in a real `bwrap` (Linux, a host that lets `bwrap` make a user namespace; otherwise the test is red with
+/// the diagnosis of the prerequisite, never skipped): below a writable state folder the agent renames `.pi/agent` with its read-only file of keys and puts its own
 /// file at the place; with `.pi/agent` as a tmpfs the rename ends with `EBUSY` and the file of the installation stays.
 #[cfg(target_os = "linux")]
 #[test]
-#[allow(clippy::print_stderr)]
 fn renaming_the_folder_above_a_read_only_file_fails_only_with_the_chain() {
+    userns::userns_voraussetzung();
     let wurzel = std::env::temp_dir().join(format!("einschluss-kette-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&wurzel);
     std::fs::create_dir_all(&wurzel).expect("folder");
@@ -3514,15 +3516,12 @@ fn renaming_the_folder_above_a_read_only_file_fails_only_with_the_chain() {
             .success()
             .then(|| String::from_utf8_lossy(&aus.stdout).trim().to_owned())
     };
-    let Some(ohne) = laeuft("ohne", false) else {
-        eprintln!("no bwrap on this host: the mechanism is not measured here");
-        let _ = std::fs::remove_dir_all(&wurzel);
-        return;
-    };
+    let ohne = laeuft("ohne", false);
     let mit = laeuft("mit", true);
     let _ = std::fs::remove_dir_all(&wurzel);
     assert_eq!(
-        ohne, "AGENT",
+        ohne.as_deref(),
+        Some("AGENT"),
         "without the chain the file of the agent stands at the place"
     );
     assert_eq!(
@@ -3783,4 +3782,56 @@ fn mit_der_zelle_liegt_das_paket_ausserhalb_der_systemordner() {
             "{quelle}"
         );
     }
+}
+
+/// Contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 6: the socket of the hub stands read-only at its fixed guest
+/// path only with the field; nothing else of the folder of the hub is mounted. Its source is checked like the other sockets.
+#[test]
+fn the_socket_of_the_hub_stands_at_its_guest_path_only_with_the_field() {
+    let mut b = muster();
+    assert_eq!(bauen(&b).expect("valid").argumente(), erwartet_kopf());
+    b.mcp_socket = Some(PathBuf::from("/run/user/1000/werkbank/hub/s-1/mcp.sock"));
+    let args = bauen(&b).expect("valid").argumente();
+    let i = args
+        .iter()
+        .position(|a| a == GAST_MCP_SOCKET)
+        .expect("mounted");
+    assert_eq!(
+        args[i - 2..=i],
+        [
+            "--ro-bind",
+            "/run/user/1000/werkbank/hub/s-1/mcp.sock",
+            GAST_MCP_SOCKET
+        ]
+    );
+    let mut ohne = args.clone();
+    ohne.drain(i - 2..=i);
+    assert_eq!(ohne, erwartet_kopf());
+    // no other path of the folder of the hub, not `start.json` and not the folder itself
+    assert!(
+        !args
+            .iter()
+            .any(|a| a.contains("start.json") || a.ends_with("/hub/s-1") || a.ends_with("/hub"))
+    );
+    let ende = args
+        .windows(2)
+        .position(|w| w == ["--remount-ro", "/run"])
+        .expect("read-only end");
+    assert!(i < ende);
+    assert_eq!(
+        abgelehnt(|b| b.mcp_socket = Some("mcp.sock".into())),
+        Fehler::BeschreibungUngueltig("mcp_socket")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.mcp_socket = Some("/srv/arbeit/p/mcp.sock".into())),
+        Fehler::Ueberlappt("socket lies inside a mounted folder")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.mcp_socket = Some("/var/tmp/90-secrets/mcp.sock".into())),
+        Fehler::Verboten("path with a secret segment")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.mcp_socket = Some(b.such_socket.clone())),
+        Fehler::Ueberlappt("both sockets are the same file")
+    );
 }

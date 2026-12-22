@@ -414,11 +414,58 @@ fn the_user_comes_from_lauf_json_and_a_conflict_is_refused() {
 
 #[test]
 fn the_rule_of_the_user_name_and_of_lauf_json() {
-    for gut in ["beispiel", "_a", "a-b_9"] {
+    let lang = format!("a{}", "b".repeat(63));
+    let zu_lang = format!("a{}", "b".repeat(64));
+    let domaene_lang = format!("a@{}", "d".repeat(190));
+    let domaene_zu_lang = format!("a@{}", "d".repeat(191));
+    for gut in [
+        "beispiel",
+        "_a",
+        "a-b_9",
+        "max.muster",
+        "max.muster@firma.example",
+        "a..b",
+        "a.",
+        "max@example.org",
+        lang.as_str(),
+        domaene_lang.as_str(),
+    ] {
         assert!(nutzer_form(gut), "{gut}");
     }
-    for schlecht in ["", "root", "Beispiel", "9a", "-a", "a/b", "a.b", "a b"] {
+    for schlecht in [
+        "",
+        "root",
+        "Beispiel",
+        "Max.Muster",
+        "9a",
+        "-a",
+        ".max",
+        ".",
+        "..",
+        "a/b",
+        "max/x",
+        "a b",
+        "a@",
+        "@a",
+        "a@b@c",
+        "a@b_c",
+        "a@B",
+        "a@b/c",
+        "a\n",
+        zu_lang.as_str(),
+        domaene_zu_lang.as_str(),
+    ] {
         assert!(!nutzer_form(schlecht), "{schlecht}");
+    }
+    // no part of the path of the folder is `.` or `..`, whatever the name is
+    for name in ["a..b", "a.", "max.muster@firma.example"] {
+        let pfad = Path::new("/var/lib/werkbank").join(name);
+        assert!(
+            pfad.components()
+                .all(|c| matches!(c, Component::RootDir | Component::Normal(_))),
+            "{name}"
+        );
+        assert_eq!(pfad.components().count(), 5, "{name}");
     }
     let w = Welt::neu();
     let k = konfig_lesen(&w.orte).expect("konfig");

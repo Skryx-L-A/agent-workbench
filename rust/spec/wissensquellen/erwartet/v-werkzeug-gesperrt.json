@@ -1,0 +1,15 @@
+{
+ "bereit": [
+  "wiki"
+ ],
+ "quellen": {
+  "tickets": {
+   "schreiben": false,
+   "status": "werkzeug-gesperrt"
+  },
+  "wiki": {
+   "schreiben": false,
+   "status": "bereit"
+  }
+ }
+}

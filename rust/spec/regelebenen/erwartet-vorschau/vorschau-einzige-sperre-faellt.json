@@ -1,0 +1,32 @@
+{
+ "name": "vorschau-einzige-sperre-faellt",
+ "bericht": {
+  "aktiv": "37a5430b1a0042119caa1e428fb0d7406a4a513967687c31ce137266e21b4ad6",
+  "kandidat": "742fe75321236c447fdacd97571d019013aeecac764cdd147eeae1484c22f8eb",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "gate.sperrliste",
+      "vorher": {
+       "wert": [
+        "rm -rf"
+       ],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [],
+       "herkunft": "firma"
+      },
+      "wirkung": "lockerer",
+      "regel": "vereinigung"
+     }
+    ]
+   }
+  ]
+ }
+}

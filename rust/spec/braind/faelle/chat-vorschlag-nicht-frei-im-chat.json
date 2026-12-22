@@ -204,7 +204,7 @@
     "titel": "Eins Kunde eins",
     "text": "marke text zu Eins Kunde eins",
     "frontmatter": {
-     "datenklasse": "intern",
+     "datenklasse": "vertraulich",
      "kunde": "k-eins"
     }
    },

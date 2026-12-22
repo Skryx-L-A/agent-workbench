@@ -1,0 +1,38 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 21.12.2026: auch der Start nach der Einrichtung ist `--no-block`, und die Prüfung wartet auf die Einheit",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "anna": 1001
+ },
+ "manager": [
+  "1001"
+ ],
+ "aktiv": {
+  "anna": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1001
+ ],
+ "person": "anna",
+ "marke_neu": true,
+ "halter_fuer": "anna",
+ "langsam": {
+  "anna": {
+   "werkbank-kern.service": 4,
+   "werkbank-bruecke.service": 4
+  }
+ }
+}

@@ -113,7 +113,39 @@ pub fn datei_gilt(modus: RawMode, eigner: u32, uid: u32) -> bool {
 #[cfg(unix)]
 #[must_use]
 pub fn copilot_lesen(heim: &Path, ziel: &str, uid: u32) -> Option<Liste> {
-    let name = datei(ziel)?;
+    liste_aus(&bytes_lesen(heim, &datei(ziel)?, uid)?)
+}
+
+/// The file of the list of the gateway of the company of the target `ziel` (`pi-<ziel>.json`, contract `modellwahl`, section
+/// 3, "Gateway über den Halter"), `None` if the name breaks [`ziel_gilt`].
+#[must_use]
+pub fn gateway_datei(ziel: &str) -> Option<String> {
+    ziel_gilt(ziel).then(|| format!("pi-{ziel}.json"))
+}
+
+/// The list of the gateway of the target `ziel` below `heim` for the reader of `uid`: the same rules of folder and file as
+/// [`copilot_lesen`], then [`gateway_liste_aus`]; `None` for "nicht geprueft".
+#[cfg(unix)]
+#[must_use]
+pub fn gateway_lesen(heim: &Path, ziel: &str, uid: u32) -> Option<Liste> {
+    gateway_liste_aus(&bytes_lesen(heim, &gateway_datei(ziel)?, uid)?)
+}
+
+/// The list of the gateway in the bytes of a file of the holder: a valid list ([`crate::lesen`]) of the harness `pi`, the
+/// provider [`crate::ANBIETER_LOKAL`] and the source of `GET /v1/models`, as the own query of the holder writes it (holder
+/// contract, addendum "Gateway-Schlüssel im Halter"); any other bytes are `None`.
+#[must_use]
+pub fn gateway_liste_aus(bytes: &[u8]) -> Option<Liste> {
+    crate::lesen(bytes).ok().filter(|l| {
+        l.harness == "pi" && l.anbieter == crate::ANBIETER_LOKAL && l.quelle == crate::QUELLE_V1
+    })
+}
+
+/// The bytes of the file `name` in the folder of the lists below `heim` for the reader of `uid`: the levels above the
+/// folder followed, the folder and the file opened without following a link and checked with `fstat` ([`ordner_gilt`],
+/// [`datei_gilt`]), at most [`DATEI_MAX`] bytes; `None` at any fault.
+#[cfg(unix)]
+fn bytes_lesen(heim: &Path, name: &str, uid: u32) -> Option<Vec<u8>> {
     let ordner = OFlags::RDONLY
         .union(OFlags::DIRECTORY)
         .union(OFlags::CLOEXEC);
@@ -134,7 +166,7 @@ pub fn copilot_lesen(heim: &Path, ziel: &str, uid: u32) -> Option<Liste> {
     }
     let f = openat(
         &d,
-        name.as_str(),
+        name,
         OFlags::RDONLY
             .union(OFlags::NOFOLLOW)
             .union(OFlags::NONBLOCK)
@@ -155,7 +187,7 @@ pub fn copilot_lesen(heim: &Path, ziel: &str, uid: u32) -> Option<Liste> {
     if u64::try_from(bytes.len()).ok()? > DATEI_MAX {
         return None;
     }
-    liste_aus(&bytes)
+    Some(bytes)
 }
 
 /// The list of `copilot` in the bytes of a file of the holder: a valid list ([`crate::lesen`]) of the harness `copilot` and the

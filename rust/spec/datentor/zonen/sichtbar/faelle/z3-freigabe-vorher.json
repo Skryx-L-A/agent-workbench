@@ -5,7 +5,7 @@
   "Z7",
   "D16"
  ],
- "beschreibung": "A128 (3) vor der Freigabe: über appr keine Kundendaten, auch nicht mit der Freigabe aus A50 ohne Projekt; intern geht.",
+ "beschreibung": "A128 (3) vor der Freigabe: über appr keine Kundendaten, auch nicht mit der Freigabe aus A50 ohne Projekt; intern ohne Kunde geht, intern mit Kunde braucht die Freigabe der Zone.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

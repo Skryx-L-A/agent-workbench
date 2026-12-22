@@ -634,7 +634,17 @@ impl Dienst {
             return Err(NICHT_ERREICHBAR);
         };
         let konto = self.konto_von(nr).ok_or(KONTO_OHNE_PERSON)?;
-        let nachweis = nachweis_bilden(faden.nachweis.as_ref(), &konto, &inhalt)?;
+        // `"konten": "eigenes"` (Nachtrag 19.12.2026), as in `freigabe_lokal`
+        let eigenes_konto = crate::arbeitskopie::eigenes_konto()
+            .and_then(|k| crate::firmenvorgabe::kennung_von(&k));
+        let ort = self.cfg.lauf.as_ref().and_then(|l| l.stelle.as_ref());
+        let ort_nachweis = crate::stelle::nachweis_fuer(
+            faden.nachweis.as_ref(),
+            &konto,
+            eigenes_konto.as_deref(),
+            || crate::stelle::pseudonym(ort?, &konto),
+        );
+        let nachweis = nachweis_bilden(ort_nachweis.as_ref(), &konto, &inhalt)?;
         if !faden.auftrag(Auftrag::Abnehmen {
             inhalt,
             pfad: pfad.clone(),

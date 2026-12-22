@@ -2,7 +2,7 @@
  "exit": 64,
  "code": "anmelden.aufruf",
  "stdout": "",
- "stderr": "werkbank-anmelden: anmelden.aufruf: Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu]\n",
+ "stderr": "werkbank-anmelden: anmelden.aufruf: Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu] | gateway [--neu]\n",
  "ziel_datei": "nicht-angelegt",
  "login_gestartet": false,
  "reste_geloescht": 0,

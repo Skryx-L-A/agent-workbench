@@ -488,6 +488,36 @@
    "faengt": [
     "pruefbefehl-konto-prozesse-ungemessen"
    ]
+  },
+  {
+   "id": "M-A65",
+   "aenderung": "Dienst räumt einen abgelaufenen Schein, dessen Zeile er nicht übernommen hat",
+   "faengt": [
+    "stand-schein-aufgeraeumt",
+    "stand-schein-geraeumt"
+   ]
+  },
+  {
+   "id": "M-A66",
+   "aenderung": "Dienst räumt einen abgelaufenen Schein nie",
+   "faengt": [
+    "stand-schein-geraeumt"
+   ]
+  },
+  {
+   "id": "M-A87",
+   "aenderung": "Dienst räumt einen Abbruch nach bis_ms, obwohl schein.json seine Kennung trägt",
+   "faengt": [
+    "stand-abbruch-schein-liegt"
+   ]
+  },
+  {
+   "id": "M-A88",
+   "aenderung": "Dienst behält jeden Abbruch, solange irgendein Schein liegt",
+   "faengt": [
+    "stand-schein-geraeumt",
+    "stand-abbruch-schein-liegt"
+   ]
   }
  ]
 }

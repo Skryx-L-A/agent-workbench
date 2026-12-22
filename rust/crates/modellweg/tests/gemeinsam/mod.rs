@@ -27,7 +27,7 @@ use modellweg::betrieb::Server;
 use modellweg::betriebsart::openai_lokal::Optionen;
 use modellweg::dienst::{Dienst, Lage};
 use modellweg::schluessel;
-use modellweg::ziel::{Verbinder, Verbindung, Ziel};
+use modellweg::ziel::{Verbinder, Verbindung, Ziel, Zielfehler};
 use serde_json::Value;
 
 /// A stand-in of the holder: a Unix socket in a folder 0700, the socket 0600 of the own uid, so the check of the
@@ -487,7 +487,7 @@ impl Write for MemStrom {
 }
 
 impl Verbinder for Skript {
-    fn verbinde(&self) -> Option<Verbindung> {
+    fn verbinde(&self) -> Result<Verbindung, Zielfehler> {
         self.verbunden.fetch_add(1, Ordering::SeqCst);
         if let Some(tor) = &self.tor {
             let mut offen = tor.0.lock().expect("lock");
@@ -496,7 +496,7 @@ impl Verbinder for Skript {
             }
         }
         if self.unerreichbar {
-            return None;
+            return Err(Zielfehler::NichtErreichbar);
         }
         let geschrieben = Arc::new(Mutex::new(Vec::new()));
         self.gesehen
@@ -518,7 +518,7 @@ impl Verbinder for Skript {
             self.haenger.lock().expect("lock").push(Arc::clone(t));
         }
         let fuer_abriss = haenger.clone();
-        Some(Verbindung {
+        Ok(Verbindung {
             strom: Box::new(MemStrom {
                 lesen,
                 geschrieben,
@@ -617,12 +617,14 @@ fn dienst_voll(
         art: Optionen {
             ziel: Ziel::lies(ziel).expect("target"),
             modell: modell.to_owned(),
-            schluessel_datei: datei,
+            schluessel_datei: Some(datei),
+            halter_ziel: None,
         },
         sitzung: "s-2".to_owned(),
         route: "lokal-beispiel".to_owned(),
         protokoll: w.protokoll(),
-        schluessel,
+        schluessel: Some(schluessel),
+        halter: None,
         probelauf,
         pfad_voll,
         schein,

@@ -1,5 +1,5 @@
 {
- "beschreibung": "Schritt I: der Modellweg trägt 0755 root/root, sein Bit kommt aus dpkg-statoverride",
+ "beschreibung": "Schritt I: Modellweg und Hub tragen 0755 root/root, ihr Bit kommt aus dpkg-statoverride",
  "form": "deb",
  "schritt": 1,
  "eintraege": [
@@ -32,6 +32,15 @@
   },
   {
    "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "modus": "0755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "root",
+   "gname": "root",
+   "datei": true
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
    "modus": "0755",
    "uid": 0,
    "gid": 0,

@@ -15,8 +15,8 @@ use crate::schluessel::Schluessel;
 use crate::tokens::Zaehler;
 use crate::ziel::Ziel;
 
-/// The options of this mode.
-pub const OPTIONEN: [&str; 3] = ["--ziel", "--modell", "--schluessel-datei"];
+/// The options of this mode. Exactly one of `--schluessel-datei` and `--halter-ziel` (section 5.2, addendum of 18.12.2026).
+pub const OPTIONEN: [&str; 4] = ["--ziel", "--modell", "--schluessel-datei", "--halter-ziel"];
 
 /// The only path of the harness.
 pub const PFAD: &str = "/v1/chat/completions";
@@ -28,23 +28,58 @@ pub struct Optionen {
     pub ziel: Ziel,
     /// The one model let through.
     pub modell: String,
-    /// The key file.
-    pub schluessel_datei: PathBuf,
+    /// The key file; `None` when the holder sets the key.
+    pub schluessel_datei: Option<PathBuf>,
+    /// The target of the holder whose key it sets (`--halter-ziel`, Linux only); `None` with a key file.
+    pub halter_ziel: Option<String>,
 }
 
 impl Optionen {
-    /// Takes the three options out of `werte` and checks their form; `None` is `mw.aufruf`.
+    /// Takes the options out of `werte` and checks their form; `None` is `mw.aufruf`. Exactly one of the key file and
+    /// the target of the holder; the target of the holder only under Linux.
     pub(crate) fn lies(werte: &mut BTreeMap<String, String>) -> Option<Self> {
-        let [ziel, modell, datei] = OPTIONEN.map(|name| werte.remove(name));
-        let (ziel, modell, datei) = (ziel?, modell?, datei?);
-        if !(modell_ok(&modell) && pfad_ok(&datei, PFAD_MAX)) {
+        let [ziel, modell, datei, halter_ziel] = OPTIONEN.map(|name| werte.remove(name));
+        let (ziel, modell) = (ziel?, modell?);
+        if !modell_ok(&modell) {
+            return None;
+        }
+        let (schluessel_datei, halter_ziel) = match (datei, halter_ziel) {
+            (Some(d), None) if pfad_ok(&d, PFAD_MAX) => (Some(PathBuf::from(d)), None),
+            (None, Some(h)) if cfg!(target_os = "linux") && halter_ziel_ok(&h) => (None, Some(h)),
+            _ => return None,
+        };
+        let ziel = Ziel::lies(&ziel)?;
+        // The holder way only for an `https` target; the loopback route keeps its file (section 5.2, addendum).
+        if halter_ziel.is_some() && !ziel.tls {
             return None;
         }
         Some(Self {
-            ziel: Ziel::lies(&ziel)?,
+            ziel,
             modell,
-            schluessel_datei: PathBuf::from(datei),
+            schluessel_datei,
+            halter_ziel,
         })
+    }
+}
+
+/// The form of `--halter-ziel`: the name of a target in `halter.json`, `^[a-z0-9][a-z0-9._-]{0,63}$`.
+fn halter_ziel_ok(name: &str) -> bool {
+    let b = name.as_bytes();
+    (1..=64).contains(&b.len())
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-')
+        })
+}
+
+/// The one `Accept` of the harness that goes on: exactly one field, `application/json` or `text/event-stream`.
+pub(crate) fn accept(kopf: &Anfragekopf) -> Option<&str> {
+    let mut werte = kopf.werte("accept");
+    match (werte.next(), werte.next()) {
+        (Some(wert), None) if wert == "application/json" || wert == "text/event-stream" => {
+            Some(wert)
+        }
+        _ => None,
     }
 }
 
@@ -89,20 +124,21 @@ impl Regeln for OpenaiLokal {
         kopf: &Anfragekopf,
         koerper: &[u8],
         ziel: &Ziel,
-        schluessel: &Schluessel,
+        schluessel: Option<&Schluessel>,
     ) -> Vec<u8> {
-        let mut v = Vec::with_capacity(koerper.len() + schluessel.bytes().len() + 256);
+        let mut v = Vec::with_capacity(koerper.len() + 512);
         v.extend_from_slice(
             format!("POST {}/chat/completions HTTP/1.1\r\n", ziel.praefix).as_bytes(),
         );
         v.extend_from_slice(format!("Host: {}\r\n", ziel.host_kopf()).as_bytes());
-        v.extend_from_slice(b"Authorization: Bearer ");
-        v.extend_from_slice(schluessel.bytes());
-        v.extend_from_slice(b"\r\nContent-Type: application/json\r\n");
-        let mut accept = kopf.werte("accept");
-        if let (Some(wert), None) = (accept.next(), accept.next())
-            && (wert == "application/json" || wert == "text/event-stream")
-        {
+        // Over the holder no key goes from here: the holder sets its header (section 5.2, addendum of 18.12.2026).
+        if let Some(s) = schluessel {
+            v.extend_from_slice(b"Authorization: Bearer ");
+            v.extend_from_slice(s.bytes());
+            v.extend_from_slice(b"\r\n");
+        }
+        v.extend_from_slice(b"Content-Type: application/json\r\n");
+        if let Some(wert) = accept(kopf) {
             v.extend_from_slice(format!("Accept: {wert}\r\n").as_bytes());
         }
         v.extend_from_slice(
@@ -157,7 +193,7 @@ mod tests {
         std::fs::set_permissions(&dir, rechte).expect("chmod");
         let k = schluessel::lies(&dir, crate::os::eigene_uid()).expect("key");
         std::fs::remove_file(&dir).expect("remove");
-        String::from_utf8(regeln.an_ziel(&kopf(accept), b"{}", &ziel, &k)).expect("ascii")
+        String::from_utf8(regeln.an_ziel(&kopf(accept), b"{}", &ziel, Some(&k))).expect("ascii")
     }
 
     #[cfg(unix)]
@@ -169,6 +205,69 @@ mod tests {
         assert_eq!(an_ziel(&["application/json", "application/json"]), ohne);
         assert!(an_ziel(&["application/json"]).contains("Accept: application/json\r\n"));
         assert!(an_ziel(&["text/event-stream"]).contains("Accept: text/event-stream\r\n"));
+    }
+
+    /// Over the holder the request carries no key header at all (section 5.2, addendum of 18.12.2026).
+    #[cfg(unix)]
+    #[test]
+    fn over_the_holder_no_key_header_goes_out() {
+        let regeln = OpenaiLokal::neu("m".to_owned());
+        let ziel = Ziel::lies("https://h:8/p/v1").expect("valid");
+        let k = Anfragekopf {
+            methode: "POST".to_owned(),
+            ziel: "/v1/chat/completions".to_owned(),
+            felder: Vec::new(),
+        };
+        let a = String::from_utf8(regeln.an_ziel(&k, b"{}", &ziel, None)).expect("ascii");
+        assert_eq!(
+            a,
+            "POST /p/v1/chat/completions HTTP/1.1\r\nHost: h:8\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+        );
+    }
+
+    /// Exactly one of the key file and the target of the holder; the target of the holder has the form of a name.
+    #[test]
+    fn a_call_names_exactly_one_way_to_the_key() {
+        use std::collections::BTreeMap;
+        let werte = |paare: &[(&str, &str)]| -> BTreeMap<String, String> {
+            let mut w: BTreeMap<String, String> =
+                [("--ziel", "https://h.example:8443/v1"), ("--modell", "m")]
+                    .iter()
+                    .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+                    .collect();
+            for (a, b) in paare {
+                w.insert((*a).to_owned(), (*b).to_owned());
+            }
+            w
+        };
+        let datei =
+            super::Optionen::lies(&mut werte(&[("--schluessel-datei", "/k")])).expect("file");
+        assert_eq!(datei.halter_ziel, None);
+        assert!(super::Optionen::lies(&mut werte(&[])).is_none());
+        assert!(
+            super::Optionen::lies(&mut werte(&[
+                ("--schluessel-datei", "/k"),
+                ("--halter-ziel", "h.example")
+            ]))
+            .is_none()
+        );
+        let halter = super::Optionen::lies(&mut werte(&[("--halter-ziel", "h.example")]));
+        if cfg!(target_os = "linux") {
+            let h = halter.expect("holder");
+            assert_eq!(
+                (h.schluessel_datei, h.halter_ziel.as_deref()),
+                (None, Some("h.example"))
+            );
+        } else {
+            assert!(halter.is_none());
+        }
+        let mut loopback = werte(&[("--halter-ziel", "h.example")]);
+        loopback.insert("--ziel".to_owned(), "http://127.0.0.1:11434/v1".to_owned());
+        assert!(super::Optionen::lies(&mut loopback).is_none());
+        let lang = "a".repeat(65);
+        for falsch in ["", "H.example", ".a", "a/b", lang.as_str()] {
+            assert!(!super::halter_ziel_ok(falsch), "{falsch}");
+        }
     }
 
     #[test]

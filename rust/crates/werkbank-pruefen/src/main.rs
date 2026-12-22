@@ -1,6 +1,7 @@
-//! The program `werkbank-pruefen`. It takes no argument (exit 64 otherwise) and runs the seven checks. Two exceptions: `--vor-entfernen`,
+//! The program `werkbank-pruefen`. It takes no argument (exit 64 otherwise) and runs the seven checks. Exceptions: `--vor-entfernen`,
 //! called by `prerm` on `apt remove`, only reports a key file that stays and never fails; `--programmordner <heim> <ordner>`, called by
-//! `postinst`, applies the rule of the enclosure for program folders to one folder (exit 0 allowed, 1 refused).
+//! `postinst`, applies the rule of the enclosure for program folders to one folder (exit 0 allowed, 1 refused); `--help` and `-h`
+//! alone print the help on standard output (exit 0).
 //!
 //! Test seam, only in the test build (feature `pruefbau`): with `WB_TESTUMGEBUNG=1` and `WB_PRUEFEN_LAGE=<file>` the program
 //! reads a `Lage` from the file (the `lage` of a case of the contract) instead of the machine. Without `WB_TESTUMGEBUNG=1` the

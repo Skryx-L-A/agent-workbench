@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Die Überschrift selbst gehört zu ihrem Abschnitt (Versatz 0).",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "# A\n\nText.\n",
+ "versatz": 0,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

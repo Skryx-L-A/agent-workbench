@@ -46,7 +46,7 @@ impl Rolle {
     #[must_use]
     pub fn erlaubt(self, op: Op) -> bool {
         match self {
-            Rolle::Hub => matches!(op, Op::Vorhanden | Op::McpAufruf),
+            Rolle::Hub => matches!(op, Op::Vorhanden | Op::McpAufruf | Op::McpListe),
             Rolle::Bruecke => matches!(
                 op,
                 Op::Vorhanden
@@ -55,6 +55,7 @@ impl Rolle {
                     | Op::StromTeil
                     | Op::StromEnde
                     | Op::ModellSuche
+                    | Op::GitAufruf
             ),
             Rolle::Oberflaeche => matches!(
                 op,
@@ -84,13 +85,15 @@ pub struct ZielRegel {
     pub pfade: Vec<String>,
 }
 
-/// Class of a tool.
+/// Class of a tool (section 15.2: `lesen`, `umkehrbar`, `unumkehrbar`; alt `lesend` and `schreibend`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Klasse {
-    /// Reads only.
-    Lesend,
-    /// Writes; also every tool without a class.
-    Schreibend,
+    /// Reads only (`lesen`, alt `lesend`).
+    Lesen,
+    /// Changes something that can be undone (`umkehrbar`): never a ticket.
+    Umkehrbar,
+    /// Cannot be undone (`unumkehrbar`, alt `schreibend`); also every tool without a class.
+    Unumkehrbar,
 }
 
 /// An MCP server as far as the checks need it.
@@ -98,7 +101,8 @@ pub enum Klasse {
 pub struct ServerRegel {
     /// Name of the secret (`mcp.*`).
     pub schluessel: String,
-    /// Option "release per write call" (default on).
+    /// Option "release per write call" (default on). Since contract 6, section 21 it no longer switches the slip off: every
+    /// `unumkehrbar` call needs one; the field stays in the form of `halter.json`.
     pub freigabe: bool,
     /// The class of each known tool.
     pub werkzeuge: BTreeMap<String, Klasse>,
@@ -322,11 +326,12 @@ fn schein_stufen(
 /// What stages 16 to 26 of `mcp.aufruf` give: `einmal` and `ablauf` to redeem, and the own `digest`.
 type McpGeprueft = (Option<(String, i64)>, Option<String>);
 
-/// Stages 16 to 26 of `mcp.aufruf`.
-fn mcp_stufen(
+/// Stages 14, 16 and 17 of `mcp.aufruf` and `mcp.liste`: the server is known, the person has its secret, and the
+/// secret belongs to the caller (or the caller is a deputy).
+fn mcp_server<'a>(
     o: &Map<String, Value>,
-    sicht: &Sicht,
-) -> Result<McpGeprueft, (Code, Option<ScheinAbgelehnt>)> {
+    sicht: &'a Sicht,
+) -> Result<&'a ServerRegel, (Code, Option<ScheinAbgelehnt>)> {
     let server = sicht
         .server
         .get(s(o, "server"))
@@ -341,6 +346,15 @@ fn mcp_stufen(
     {
         return Err((Code::Person, None));
     }
+    Ok(server)
+}
+
+/// Stages 16 to 26 of `mcp.aufruf`.
+fn mcp_stufen(
+    o: &Map<String, Value>,
+    sicht: &Sicht,
+) -> Result<McpGeprueft, (Code, Option<ScheinAbgelehnt>)> {
+    let server = mcp_server(o, sicht)?;
     let eigen = digest(o).ok_or((Code::Intern, None))?;
     let abgelehnt = || ScheinAbgelehnt {
         digest: eigen.clone(),
@@ -352,8 +366,9 @@ fn mcp_stufen(
         .werkzeuge
         .get(s(o, "werkzeug"))
         .copied()
-        .unwrap_or(Klasse::Schreibend);
-    let braucht = klasse == Klasse::Schreibend && server.freigabe;
+        .unwrap_or(Klasse::Unumkehrbar);
+    // contract 6, section 21 (addendum 18.12.2026): no auto-approve; the option `freigabe` no longer switches the slip off
+    let braucht = klasse == Klasse::Unumkehrbar;
     let hat = o.contains_key("schein");
     if braucht && !hat {
         return Err((Code::ScheinFehlt, Some(abgelehnt())));
@@ -432,7 +447,8 @@ fn nach_form(
                 Ok(fertig(None, None))
             }
         },
-        Op::StromTeil | Op::StromEnde => Ok(fertig(None, None)),
+        // git.aufruf: the stages G1 to G7 of the contract git-adapter follow in the server with codes `git.*` (section 5)
+        Op::StromTeil | Op::StromEnde | Op::GitAufruf => Ok(fertig(None, None)),
         Op::ModellAufruf | Op::ModellStrom | Op::ModellSuche => {
             let ziel = sicht
                 .ziele
@@ -457,6 +473,8 @@ fn nach_form(
             Ok(fertig(None, None))
         }
         Op::McpAufruf => mcp_stufen(o, sicht).map(|(e, d)| fertig(e, d)),
+        // section 15.4: stages 14, 16 and 17 only, never 18 to 27
+        Op::McpListe => mcp_server(o, sicht).map(|_| fertig(None, None)),
     }
 }
 

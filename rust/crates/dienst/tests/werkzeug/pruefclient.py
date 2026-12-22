@@ -802,6 +802,11 @@ class Lauf:
                 namen = ohne_marker(sorted(os.listdir(self.pfad_ordner)))
             except OSError:
                 namen = None
+            # macOS (contract `macos-einschluss`, Nachtrag "Bau des Wächters"): the folder `merkmal` of the watch holds the marks of the
+            # runs while they live and goes when it is empty; the end of a run ends its processes in a thread of the service. It is no part
+            # of the listing during the case; `ordner_inhalt` at the end of the service still names it, so a folder left behind is red.
+            if namen is not None and sys.platform == "darwin":
+                namen = [n for n in namen if n != "merkmal"]
             inhalte = {}
             for n in s.get("lesen", []):
                 try:

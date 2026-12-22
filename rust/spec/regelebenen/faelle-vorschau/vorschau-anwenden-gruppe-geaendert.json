@@ -1,0 +1,117 @@
+{
+ "name": "vorschau-anwenden-gruppe-geaendert",
+ "anforderungen": [
+  "A216"
+ ],
+ "beschreibung": "ein neues Mitglied einer Gruppe ändert den aktiven Stand: vorschau.veraltet",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "terminal.schriftgroesse": 12
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "person": "ps_00000000000000000000000000000c01"
+  }
+ ],
+ "jetzt": {
+  "aktiv": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "admins": [
+    "ps_00000000000000000000000000000b01",
+    "ps_00000000000000000000000000000b02"
+   ],
+   "gruppen": {
+    "g-eins": [
+     "ps_00000000000000000000000000000c01",
+     "ps_00000000000000000000000000000b02"
+    ],
+    "g-zwei": [
+     "ps_00000000000000000000000000000c02"
+    ]
+   },
+   "werte": {
+    "firma": {},
+    "gruppen": {},
+    "nutzer": {}
+   }
+  },
+  "kandidat": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "admins": [
+    "ps_00000000000000000000000000000b01",
+    "ps_00000000000000000000000000000b02"
+   ],
+   "gruppen": {
+    "g-eins": [
+     "ps_00000000000000000000000000000c01"
+    ],
+    "g-zwei": [
+     "ps_00000000000000000000000000000c02"
+    ]
+   },
+   "werte": {
+    "firma": {
+     "terminal.schriftgroesse": 12
+    },
+    "gruppen": {},
+    "nutzer": {}
+   }
+  }
+ }
+}

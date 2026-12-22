@@ -1,0 +1,44 @@
+{
+ "beschreibung": "Ein Pfadbereich in einem gesperrten Ordner.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "ablage": {
+    "art": "dokumentablage",
+    "bereiche": {
+     "x/90-Secrets": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org/ablage",
+     "wurzel": "abteilung"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q3"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

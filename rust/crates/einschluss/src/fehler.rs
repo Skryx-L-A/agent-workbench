@@ -44,6 +44,16 @@ pub enum Fehler {
     /// never the remedy: only the starter carries one. The test run failed with a message that names the namespace (`Failed RTM_NEWADDR`, `creating new namespace`,
     /// `setting up uid map`).
     NamensraumGesperrt,
+    /// macOS: `/usr/bin/sandbox-exec` (or the canary program `/usr/bin/perl`) is not at its fixed path.
+    SeatbeltFehlt,
+    /// macOS: `/usr/bin/sandbox-exec` (or `/usr/bin/perl`) is there, but not a regular file of root that only root can
+    /// write, at its own real path.
+    SeatbeltFremd,
+    /// macOS: the self test of the finished profile failed (contract `macos-einschluss`, version 2, section 7); the text
+    /// names the canary, never a path.
+    Kanarie(&'static str),
+    /// macOS: `sandbox-exec` ended without starting the harness (no `NOTE_EXEC`, contract version 2, step 8e).
+    HarnessFehlt,
     /// The test run of the finished profile with `true` failed.
     Probelauf {
         /// Exit status, or `None` when `bwrap` was killed by a signal, did not start or timed out.
@@ -59,6 +69,7 @@ impl Fehler {
     pub fn code(&self) -> &'static str {
         match self {
             Fehler::ArbeitsordnerFehlt => "lauf.ordner_fehlt",
+            Fehler::HarnessFehlt => "lauf.harness_fehlt",
             _ => "lauf.einschluss_fehlt",
         }
     }
@@ -68,6 +79,7 @@ impl Fehler {
     pub fn grund(&self) -> &'static str {
         match self {
             Fehler::ArbeitsordnerFehlt => "Arbeitsordner fehlt oder ist kein Ordner",
+            Fehler::HarnessFehlt => "Harness nicht startbar",
             _ => "Einschluss nicht verfuegbar",
         }
     }
@@ -91,6 +103,10 @@ impl Fehler {
             Fehler::LandlockFehlt => "landlock-fehlt",
             Fehler::PathSchreibbar(_) => "path-schreibbar",
             Fehler::NamensraumGesperrt => "namensraum-gesperrt",
+            Fehler::SeatbeltFehlt => "seatbelt-fehlt",
+            Fehler::SeatbeltFremd => "seatbelt-fremd",
+            Fehler::Kanarie(_) => "kanarie",
+            Fehler::HarnessFehlt => "harness-fehlt",
             Fehler::Probelauf { .. } => "probelauf",
         }
     }
@@ -120,6 +136,16 @@ impl fmt::Display for Fehler {
                     p.display()
                 )
             }
+            Fehler::SeatbeltFehlt => write!(
+                f,
+                "sandbox-exec or the canary program missing at the fixed path"
+            ),
+            Fehler::SeatbeltFremd => write!(
+                f,
+                "sandbox-exec or the canary program is not a file only root can change"
+            ),
+            Fehler::Kanarie(was) => write!(f, "self test of the profile failed: {was}"),
+            Fehler::HarnessFehlt => write!(f, "sandbox-exec ended before it started the harness"),
             Fehler::Probelauf { status, meldung } => {
                 write!(f, "test run failed (status {status:?}): {meldung}")
             }
@@ -152,6 +178,9 @@ mod tests {
             Fehler::TiocstiOffen,
             Fehler::LandlockFehlt,
             Fehler::PathSchreibbar(std::path::PathBuf::from("/x")),
+            Fehler::SeatbeltFehlt,
+            Fehler::SeatbeltFremd,
+            Fehler::Kanarie("x"),
             Fehler::Probelauf {
                 status: Some(1),
                 meldung: String::new(),
@@ -160,6 +189,17 @@ mod tests {
             assert_eq!(f.code(), "lauf.einschluss_fehlt", "{f:?}");
             assert_eq!(f.grund(), "Einschluss nicht verfuegbar", "{f:?}");
         }
+    }
+
+    /// macOS, step 8e: `sandbox-exec` ended without the exec of the harness.
+    #[test]
+    fn the_harness_that_did_not_start_has_its_own_code() {
+        assert_eq!(Fehler::HarnessFehlt.code(), "lauf.harness_fehlt");
+        assert_eq!(Fehler::HarnessFehlt.grund(), "Harness nicht startbar");
+        assert_eq!(Fehler::HarnessFehlt.teil(), "harness-fehlt");
+        assert_eq!(Fehler::Kanarie("x").teil(), "kanarie");
+        assert_eq!(Fehler::SeatbeltFehlt.teil(), "seatbelt-fehlt");
+        assert_eq!(Fehler::SeatbeltFremd.teil(), "seatbelt-fremd");
     }
 
     #[test]

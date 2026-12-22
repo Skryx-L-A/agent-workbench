@@ -31,6 +31,13 @@
     "leseklasse": "intern"
    },
    {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "oeffentlich",
+    "meldung": "frei",
+    "leseklasse": "intern"
+   },
+   {
     "darf": false,
     "grund": "klasse-ueber-person",
     "klasse": "kundendaten",
@@ -40,7 +47,7 @@
    {
     "darf": true,
     "grund": "frei",
-    "klasse": "kundendaten",
+    "klasse": "oeffentlich",
     "meldung": "frei",
     "leseklasse": "kundendaten"
    },
@@ -53,16 +60,16 @@
    },
    {
     "darf": false,
-    "grund": "klasse-ueber-person",
-    "klasse": "kundendaten",
-    "meldung": "Klasse der Einheit liegt über der Leseklasse der Person",
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse",
     "leseklasse": "intern"
    },
    {
-    "darf": true,
-    "grund": "frei",
-    "klasse": "kundendaten",
-    "meldung": "frei",
+    "darf": false,
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse",
     "leseklasse": "kundendaten"
    },
    {

@@ -13,6 +13,14 @@ path = "src/lib.rs"
 name = "tr"
 path = "src/main.rs"
 
+# The child and the measuring program of the load cases (`tests/last.rs`, contract section 11). A bin of its own, not an example:
+# `cargo test` builds an example as a test program with a hash in its name (`--all-targets`) or not at all (`--test last`), but
+# builds the bins of the crate for every integration test and names them in `CARGO_BIN_EXE_last_kind`. The package lists the
+# programs it ships one by one (`rust/paket/*/lieferumfang.txt`), so this program is never delivered.
+[[bin]]
+name = "last_kind"
+path = "src/bin/last_kind.rs"
+
 # alacritty_terminal: the terminal grid (parser, scrollback, device query answers), pinned to the version the contract
 # was measured with. portable-pty: the PTY and the child process (Unix and ConPTY). serde_json: the events as JSON values
 # for the program `tr` (the case runner); the library API itself is plain Rust types.

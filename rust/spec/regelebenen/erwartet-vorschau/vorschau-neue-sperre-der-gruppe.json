@@ -1,0 +1,38 @@
+{
+ "name": "vorschau-neue-sperre-der-gruppe",
+ "bericht": {
+  "aktiv": "742fe75321236c447fdacd97571d019013aeecac764cdd147eeae1484c22f8eb",
+  "kandidat": "13795c6d0d9afea368df3506aea8deb84302305a61f4f7200be2cc30982ea0a1",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "gate.sperrliste",
+      "vorher": {
+       "wert": [],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [
+        "rm -rf"
+       ],
+       "herkunft": "gruppe g-eins"
+      },
+      "wirkung": "strenger",
+      "regel": "vereinigung"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c02"
+    },
+    "aenderungen": []
+   }
+  ]
+ }
+}

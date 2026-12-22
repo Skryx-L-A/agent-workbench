@@ -146,8 +146,8 @@ fn userns_voraussetzung() {
             .collect();
         Err(format!(
             "userns prerequisite missing: {probe} failed: {zeile}\n\
-             on Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load (as root) an AppArmor profile \
-             that allows user namespaces for the test programs, or allow user namespaces for the test runner; this is not \
+             on Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load the test profile with \
+             rust/tools/userns-testprofil.sh laden (as root) or allow user namespaces for the test runner; this is not \
              a finding of the product"
         ))
     });

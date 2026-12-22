@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Schließende # ohne Leerzeichen davor sind Teil des Textes: C#.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "# C#\n\nText.\n",
+ "versatz": 6,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

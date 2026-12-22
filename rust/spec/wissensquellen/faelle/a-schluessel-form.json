@@ -1,0 +1,47 @@
+{
+ "beschreibung": "Ein Quellschlüssel mit Großbuchstaben.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "Wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q1"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

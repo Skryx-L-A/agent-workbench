@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": null,
+ "einheit": {
+  "datenklasse": "intern",
+  "kunde": null
+ },
+ "herkunft": "untergrenze",
+ "ok": true,
+ "schreiben": false
+}

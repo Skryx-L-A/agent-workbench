@@ -1,0 +1,62 @@
+{
+ "beschreibung": "Wiki und Ticketsystem ohne Auswahl auf demselben MCP-Server: Kennungsbereiche verschiedener Arten werden nicht verglichen.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "t": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    },
+    "schreiben": true
+   },
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q6",
+  "Q17"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

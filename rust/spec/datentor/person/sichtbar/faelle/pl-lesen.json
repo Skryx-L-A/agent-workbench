@@ -5,7 +5,7 @@
   "P3",
   "D5"
  ],
- "beschreibung": "Lesen ohne Route (Ordner-Blatt): die Person liest Inhalt bis zu ihrer Leseklasse; Inhalt mit Kunde hat die höchste Klasse, Inhalt ohne Klasse die Vorgabestufe.",
+ "beschreibung": "Lesen ohne Route (Ordner-Blatt): die Person liest Inhalt bis zu ihrer Leseklasse; Inhalt mit Kunde behält seine eigene Klasse, Inhalt ohne Klasse ist gesperrt (D4).",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -154,6 +154,16 @@
   {
    "einheit": {
     "klasse": "oeffentlich"
+   },
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-in"
+   },
+   "lesen": true
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
    },
    "kunde": "k-1",
    "kontext": {

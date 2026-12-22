@@ -1,0 +1,25 @@
+{
+ "name": "identitaet-freigabe-ohne-datei",
+ "code": null,
+ "identitaet": "identitaet.fehlt",
+ "admins": [],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [
+   "ps_00000000000000000000000000000d09"
+  ],
+  "g-team-b": []
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.code",
+   "code": "identitaet.fehlt"
+  }
+ ],
+ "schritte": [],
+ "freigaben": [
+  "dienst.freigaberolle_fehlt"
+ ]
+}

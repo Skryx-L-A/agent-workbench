@@ -146,7 +146,7 @@ pub fn uebernehmen(
     let zusage = if vorher == Vorhanden::Gleich {
         Zusage::Vorher
     } else {
-        let (temp, st) = schluessel_temp_schreiben(&ziel, &token)?;
+        let (temp, st) = schluessel_temp_schreiben(&ziel, &token, TempArt::Schluessel)?;
         stelle(probe, Punkt::SchluesselTemp, signal);
         let zusage = schluessel_setzen(&ziel, &temp.name, &st, neu)?;
         stelle(probe, Punkt::Schluessel, signal);
@@ -357,12 +357,13 @@ fn config_temp_schreiben<'a>(
     Ok(temp)
 }
 
-/// Writes the token and LF into the temp file of the key (0600, `O_EXCL`), synced. Returns it and its stat.
+/// Writes the token and LF into the temp file `art` of the key (0600, `O_EXCL`), synced. Returns it and its stat.
 pub(crate) fn schluessel_temp_schreiben<'a>(
     ziel: &'a OwnedFd,
     token: &Token,
+    art: TempArt,
 ) -> Result<(Temp<'a>, Stat), Fehler> {
-    let name = TempArt::Schluessel.name(std::process::id());
+    let name = art.name(std::process::id());
     let fd = neu_anlegen(ziel, &name).map_err(|_| Fehler::ZielNichtSchreibbar)?;
     let temp = Temp { ordner: ziel, name };
     rustix::fs::fchmod(&fd, Mode::from_raw_mode(0o600)).map_err(|_| Fehler::ZielNichtSchreibbar)?;

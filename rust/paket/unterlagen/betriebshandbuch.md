@@ -4,7 +4,7 @@ Dieses Handbuch beschreibt den Betrieb der Werkbank unter Linux und Windows. Es 
 
 Die Quelle jeder Angabe ist der Paketvertrag `rust/spec/paket/README.md`, soweit kein anderer Ort genannt ist. Was der Vertrag als hergeleitet führt, steht hier als hergeleitet. Was er offen lässt, steht hier als offen. Die Namen der Programme und Pakete sind Arbeitsnamen; ändert sich ein Name, ändert sich dieses Handbuch.
 
-Begriffe: Die **Person** ist das Konto, das mit der Werkbank arbeitet. Der **Halter** ist der Dienst, der die Anmeldungen der Cloud-Routen außerhalb der Sitzung hält. Der **Kern-Dienst** führt die Sitzungen; die **Brücke** stellt sie im Browser dar. Der **Modellweg** reicht die Anfragen einer Sitzung an ihr Modell weiter.
+Begriffe: Die **Person** ist das Konto, das mit der Werkbank arbeitet. Der **Halter** ist der Dienst, der die Anmeldungen der Cloud-Routen außerhalb der Sitzung hält. Der **Kern-Dienst** führt die Sitzungen; die **Brücke** stellt sie im Browser dar. Der **Modellweg** reicht die Anfragen einer Sitzung an ihr Modell weiter. Die **Entscheidungsstelle** (kurz: die Stelle) entscheidet über die Freigaben der Person; sie führt nichts aus. Der **MCP-Hub** führt die Aufrufe der MCP-Server einer Sitzung aus, nachdem die Stelle sie freigegeben hat. Zu Härtung, Sitzungsende und Datenfluss des MCP-Hubs gilt sein Vertrag `rust/spec/mcp-hub/`; dieses Handbuch nennt von ihm nur Einheiten, Orte und Entfernen.
 
 ## 1. Linux (deb für Ubuntu 26.04.1 LTS, x86_64)
 
@@ -14,16 +14,20 @@ Das Paket heißt `werkbank`, Architektur `amd64`. Die Paketversion gleicht der V
 
 | Einheit | Art | Konto | Programm | Start |
 |---|---|---|---|---|
-| `werkbank-kern.service` | Benutzereinheit | die Person | `/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json` | global aktiviert (`WantedBy=default.target`); `Type=notify`, bereit erst, wenn `dienst.sock` hört; Frist für den Start 10 s |
-| `werkbank-bruecke.service` | Benutzereinheit | die Person | `/usr/lib/werkbank/werkbank-bruecke /etc/werkbank/bruecke.json` | global aktiviert; `BindsTo` und `After` der Kern-Einheit; bindet nur `127.0.0.1` |
+| `werkbank-stelle.service` | Benutzereinheit | die Person | `/usr/lib/werkbank/werkbank-stelle --konfig /etc/werkbank/stelle/<uid>.json` | global aktiviert; `Before=` der Kern-Einheit; `Restart=on-failure`, kein Neustart nach Exit 64 oder 78; startet nur, wenn die Marke der Einrichtung, die Installationskonfiguration und die Einstellungsdatei der Person da sind |
+| `werkbank-kern.service` | Benutzereinheit | die Person | `/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json` | global aktiviert (`WantedBy=default.target`); `Wants=` und `After=` der Stelle; `Type=notify`, bereit erst, wenn `dienst.sock` hört; Frist für den Start 10 s; `Restart=on-failure` mit höchstens 3 Starten in 60 s |
+| `werkbank-bruecke.service` | Benutzereinheit | die Person | `/usr/lib/werkbank/werkbank-bruecke /etc/werkbank/bruecke.json` | global aktiviert; `BindsTo`, `PartOf` und `After` der Kern-Einheit, die Kern-Einheit hält sie mit `Upholds=`; `Restart=on-failure` mit derselben Grenze; bindet nur `127.0.0.1` |
 | `wb-halter.service` | Benutzereinheit | die Person | `/usr/lib/werkbank/werkbank-halter` ohne Argument | global aktiviert; `Restart=on-failure`, kein Neustart nach Exit 5, 64, 74 oder 78 |
+| `werkbank-mcp-hub@<sitzung>.service` und `.socket` | Vorlage einer Benutzereinheit je Sitzung | die Person | `/usr/lib/werkbank/werkbank-mcp-hub --start /run/user/<uid>/werkbank/hub/<sitzung>/start.json` | nicht aktiviert; der Kern-Dienst startet die Instanz je Sitzung; `Restart=no`, Steckdose `mcp.sock` mit Modus 0600 |
 | `werkbank-vorgabe.socket` | Systemeinheit | `root` | Socket `/run/werkbank-vorgabe/vorgabe.sock` | lauscht ab der Installation |
 | `werkbank-vorgabe.service` | Systemeinheit | `werkbank-vorgabe` | `/usr/lib/werkbank/werkbank-vorgabe` | startet erst bei der ersten Verbindung am Socket |
 
 Die Benutzereinheiten liegen unter `/usr/lib/systemd/user/`, die Systemeinheiten unter `/usr/lib/systemd/system/`. Die Quellen der Einheiten stehen unter `rust/paket/ubuntu-26.04-x64/`.
 
-- Nach einer Erstinstallation startet `postinst` nur den Halter, und nur, wenn der Nutzer-Manager der Person schon läuft. Kern-Dienst und Brücke starten mit der nächsten Anmeldung der Person.
-- Wer nach der Installation angemeldet bleibt, startet sie selbst: `systemctl --user start werkbank-kern` startet den Kern-Dienst. `systemctl --user start werkbank-bruecke` startet die Brücke und zieht den Kern-Dienst mit.
+- Alle Benutzereinheiten außer der Vorlage des MCP-Hubs starten nur für das eingerichtete Konto (die Marke `/var/lib/werkbank/eingerichtet/<uid>`). In jedem anderen Konto bleiben sie ohne Fehler aus.
+- Nach einer Erstinstallation startet `postinst` nur den Halter, und nur, wenn der Nutzer-Manager der Person schon läuft. Die Einrichtung bei der ersten Anmeldung der Person (`werkbank-nutzer-einrichten`) legt die Marke an und startet danach die Einheiten der Person, die Stelle zuerst. Ohne diese Einrichtung starten Stelle, Kern-Dienst und Brücke mit der nächsten Anmeldung der Person.
+- Wer nach der Installation angemeldet bleibt, startet sie selbst: `systemctl --user start werkbank-kern` startet den Kern-Dienst und holt die Stelle mit (`Wants=`). `systemctl --user start werkbank-bruecke` startet die Brücke und zieht den Kern-Dienst mit. `systemctl --user status werkbank-stelle` zeigt den Zustand der Stelle.
+- Fehlt die Stelle, startet der Kern-Dienst trotzdem. Dann bekommt keine Sitzung einen MCP-Hub, und jede Freigabe endet mit `stelle_nicht_erreichbar`. Der Weg endet damit sicher: Ohne Entscheidung gibt es keine Freigabe.
 - Einen gestoppten Halter startet `systemctl --user start wb-halter`. Der Halter braucht zum Start keine Anmeldung; ohne Anmeldung läuft er und wartet.
 - Der Modellweg ist keine Einheit. „Lauf starten“ startet ihn je Sitzung.
 - Der Schreibhelfer `werkbank-vorgabe` schreibt die Firmenvorgabe, wenn ein Admin sie in der Werkbank ändert. Er prüft vorher, ob der Partner am Socket Admin ist.
@@ -35,10 +39,12 @@ Die Benutzereinheiten liegen unter `/usr/lib/systemd/user/`, die Systemeinheiten
 |---|---|---|---|
 | `werkbank-vorgabe` | Systemkonto mit gleichnamiger Hauptgruppe | uid und gid von 100 bis 999, Heim `/nonexistent`, Shell `/usr/sbin/nologin`, Gruppe ohne Mitglieder | `preinst`, vor dem Entpacken |
 | `wb-bruecke` | Systemgruppe ohne Konto und ohne Mitglied | gid von 100 bis 999 | `postinst` |
+| `wb-hub` | Rollengruppe des MCP-Hubs: Systemgruppe ohne Konto und ohne Mitglied; der Paketvertrag nennt sie im Abschnitt „Rollengruppe und Rollenprogramm“ | gid von 100 bis 999 | `postinst` |
 
 - Besteht `werkbank-vorgabe` schon in anderer Form, endet `preinst` mit dem Code 25 und ändert nichts. Ein fremdes Konto dieses Namens übernimmt das Paket nie.
-- Das Rollenprogramm `/usr/lib/werkbank/werkbank-modellweg` gehört nach der Installation `root:wb-bruecke` mit Modus 2755. Den Eintrag setzt `postinst` über `dpkg-statoverride`.
-- Kern-Dienst, Brücke und Halter laufen unter der Kennung der Person. Das Paket legt dafür kein Konto an.
+- Das Rollenprogramm `/usr/lib/werkbank/werkbank-modellweg` gehört nach der Installation `root:wb-bruecke` mit Modus 2755, das Rollenprogramm `/usr/lib/werkbank/werkbank-mcp-hub` gehört `root` und der Rollengruppe `wb-hub` mit Modus 2755. Beide Einträge setzt `postinst` über `dpkg-statoverride`. Ein Konto wird nie Mitglied einer der beiden Gruppen.
+- Besteht eine der beiden Gruppen schon in anderer Form, übernimmt `postinst` sie nicht, schreibt die Journalzeile `werkbank: Rollengruppe <name> abgelehnt, Code 25` (mit dem Namen der Gruppe) und fährt fort. Scheitert der Eintrag, steht `werkbank: Rollenprogramm nicht gesetzt, Code 26` im Journal. Beides bricht die Installation nicht ab; was fehlt, sagt der Prüfbefehl.
+- Kern-Dienst, Brücke, Halter und Stelle laufen unter der Kennung der Person. Das Paket legt dafür kein Konto an.
 - Offen: Der Paketvertrag beschreibt in Teil A2 eine zweite Fassung mit dem Systemkonto `wb-halter`, drei Rollengruppen und dem Halter als Systemeinheit. Diese Fassung ist ein Entwurf. Das Paket dieses Stands trägt die erste Fassung (`SCHRITT=1` in `rust/paket/ubuntu-26.04-x64/preinst`).
 
 ### 1.3 Orte der Dateien
@@ -47,19 +53,26 @@ Alle Dateien und Ordner des Pakets gehören `root:root`. Ordner und Programme ha
 
 | Ort | Inhalt |
 |---|---|
-| `/usr/lib/werkbank/` | die Programme, darunter `werkbank-kern`, `werkbank-bruecke`, `werkbank-halter`, `werkbank-lauf`, `werkbank-einschluss`, `werkbank-modellweg`, `werkbank-vorgabe`, `rangkern`, `such-mcp`, `kette`, `wb-export-tor` und die Vorlage des Hooks `hook/pre-push` |
-| `/usr/bin/` | `werkbank-pruefen`, `werkbank-anmelden`, `werkbank-probelauf`, `werkbank-gateway`, `werkbank-ca-zulassung` und `wb` |
+| `/usr/lib/werkbank/` | die Programme, darunter `werkbank-kern`, `werkbank-bruecke`, `werkbank-halter`, `werkbank-stelle`, `werkbank-mcp-hub`, `werkbank-mcp-shim`, `werkbank-lauf`, `werkbank-einschluss`, `werkbank-zelle`, `werkbank-modellweg`, `werkbank-vorgabe`, `werkbank-gate`, `werkbank-nutzer-einrichten`, `rangkern`, `such-mcp`, `kette`, `wb-export-tor` und die Vorlagen der Hooks `hook/pre-push` und `hook/pre-commit` |
+| `/usr/bin/` | `werkbank-pruefen`, `werkbank-anmelden`, `werkbank-probelauf`, `werkbank-gateway`, `werkbank-ca-zulassung`, `werkbank-ordnermarke`, `werkbank-kosten` und `wb` |
 | `/usr/share/werkbank/` | `manifest.json`, die Stückliste `sbom.cdx.json` und unter `probelauf/` die Vorlagen des Probelaufs |
 | `/etc/werkbank/` | `kern.json`, `bruecke.json`, `halter.json` und `vorgabe.json` (die Netzziele der Routen); `postinst` schreibt sie |
 | `/etc/werkbank/vorgabe/firmenvorgabe.json` | die Firmenvorgabe; Ordner und Datei gehören `werkbank-vorgabe` |
+| `/etc/werkbank/stelle/` | je Person `<uid>.json`, die Installationskonfiguration der Stelle, und `vorgabe.json`, die Regeln der Admins für Worker, falls ein Admin sie ablegt (`root:root`, 0644); das Paket schreibt `vorgabe.json` nie |
 | `/etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss` | das AppArmor-Profil des festen Starters `werkbank-einschluss` |
 | `/var/lib/werkbank/<nutzer>/` | die Daten der Person, Modus 0700: `einstellungen.json`, `modellweg.schluessel`, `ordnermarken.json`, `protokoll/`, `sitzungen/`, `dienst/`, `gespraeche/` und `vorfuehr-vault/` |
 | `/var/lib/werkbank-agenten/<nutzer>/` | die Arbeitsordner der Agenten der Person, Modus 0700 |
+| `/var/lib/werkbank/ausfuhrtor/<uid>/` | der Hookordner des Ausfuhrtors der Person mit den Hooks `pre-push` und `pre-commit` und der Datei `optionen.json` |
+| `/var/lib/werkbank/eingerichtet/<uid>` | die Marke der Einrichtung der Person; ohne sie starten die Benutzereinheiten nicht |
+| `<heim>/.local/state/werkbank/stelle/` | die Daten der Stelle, Modus 0700: die Schlüssel `h1.schluessel` und `schein.schluessel` (je 32 Byte, 0600, aus `/dev/urandom` bei der Einrichtung, nie aus dem Paket), der Ordner `protokoll` (die Kette der Stelle) und der Ordner `personen` (der Personenspeicher) |
+| `<heim>/.local/state/werkbank/hub-stand` | die Pins des MCP-Hubs |
 | `<heim>/.local/state/agent-workbench/halter/geheim/` | die Ablage des Halters mit `anmeldung.copilot` (0600); `<heim>` ist das Heim der Person aus `passwd` |
 | `/run/user/<uid>/werkbank/` | zur Laufzeit: `dienst.sock`, `bruecke.token` und `bruecke.port` |
 | `/run/user/<uid>/wb-halter/halter.sock` | zur Laufzeit: der Socket des Halters |
+| `/run/user/<uid>/werkbank-stelle/` | zur Laufzeit: die Sockets der Stelle (Modus 0600, Ordner 0700) für die Kanäle `kern`, `hub` und `mensch` |
+| `/run/user/<uid>/werkbank/hub/<sitzung>/` | zur Laufzeit: `start.json` und `mcp.sock` des MCP-Hubs einer Sitzung |
 
-Die Schlüsseldatei `modellweg.schluessel` und die Anmeldung `anmeldung.copilot` liegen nie im Paket. Sie entstehen auf dem Rechner.
+Die Schlüsseldatei `modellweg.schluessel`, die Anmeldung `anmeldung.copilot` und die Schlüssel der Stelle liegen nie im Paket. Sie entstehen auf dem Rechner.
 
 ### 1.4 Entfernen
 
@@ -67,15 +80,37 @@ Die Schlüsseldatei `modellweg.schluessel` und die Anmeldung `anmeldung.copilot`
 
 - Die Schlüsseldatei und der Ordner `/var/lib/werkbank/<nutzer>/` bleiben. Die Ausgabe nennt das mit dem Satz von `pruef.schluessel_rest`.
 - Die Ablage des Halters mit `anmeldung.copilot` bleibt. Die Ausgabe nennt das mit dem Satz von `pruef.copilot_rest`.
-- `kern.json` und `bruecke.json` bleiben. Konto, Gruppe, Ordner und Datei der Firmenvorgabe bleiben ebenfalls; `prerm` hält Socket und Dienst des Schreibhelfers an.
+- `kern.json` und `bruecke.json` bleiben. Konto, Gruppe, Ordner und Datei der Firmenvorgabe bleiben ebenfalls; `prerm` hält Socket und Dienst des Schreibhelfers an. `/etc/werkbank/stelle` bleibt, und `prerm` hält die Stelle an.
+- Beide Rollengruppen (die Gruppen `wb-bruecke` und `wb-hub`) und ihre Einträge in `dpkg-statoverride` bleiben.
 
-`sudo apt purge werkbank` entfernt Programme, Daten, Einheiten, die AppArmor-Labels `werkbank-*`, `/var/lib/werkbank` samt Schlüssel, `/var/lib/werkbank-agenten`, die Ablage des Halters und die Gruppe `wb-bruecke`. Danach bleiben nur:
+**`sudo apt purge werkbank` entfernt Programme, Einheiten, Konfiguration, laufende Prozesse und Sockets des Pakets. Die Daten der Person in ihrem Heimordner bleiben stehen, wie es die Debian-Richtlinie verlangt: die Pins des MCP-Hubs (`~/.local/state/werkbank/hub-stand`) und die Schlüssel, die Kette und der Personenspeicher der Entscheidungsstelle (`~/.local/state/werkbank/stelle`). Wer auch diese Daten löschen will, entfernt den Ordner `~/.local/state/werkbank` als die Person selbst.**
+
+Im Einzelnen löscht `purge` die Programme, die Einheiten (auch ihre Einträge unter `default.target.wants`), die AppArmor-Labels `werkbank-*`, `/var/lib/werkbank` samt Schlüssel und Marken, `/var/lib/werkbank-agenten`, `/etc/werkbank` samt `/etc/werkbank/stelle`, die Ablage des Halters, die Einträge in `dpkg-statoverride` und beide Rollengruppen. Eine Gruppe löscht es nur, wenn `postinst` sie angelegt hat und sie kein Mitglied hat. Danach bleiben nur:
 
 1. die Ergebnisdatei des Probelaufs am Ort von `--ergebnis`;
 2. der Ordner `<heim>/.copilot` der Person mit der Anmeldung der Copilot CLI; er gehört nicht zum Paket;
-3. die Systemprotokolle: `/var/log/dpkg.log`, `/var/log/apt/`, `/var/log/journal/`, `/var/cache/apt/` und `/var/lib/apt/`.
+3. die Systemprotokolle: `/var/log/dpkg.log`, `/var/log/apt/`, `/var/log/journal/`, `/var/cache/apt/` und `/var/lib/apt/`;
+4. die Daten der Person in ihrem Heimordner (siehe oben): `<heim>/.local/state/werkbank/hub-stand` und `<heim>/.local/state/werkbank/stelle/` mit den Ebenen `werkbank`, `state` und `.local` darüber, solange etwas davon darin liegt. Sind diese Ebenen leer und hat `postinst` sie angelegt und markiert, entfernt `purge` sie. Die Dateien gehören der Person, und die Kette ist ein Nachweis; deshalb löscht das Paket sie nicht.
+
+„Nichts mehr da“ meint Programme, Einheiten, Prozesse und Sockets des Pakets. Nach `purge` läuft kein Prozess des Pakets mehr, und kein Socket des Pakets liegt mehr unter `/run` oder `/run/user/<uid>`. Die vierte Ausnahme betrifft nur Dateien im Heim.
 
 Das Konto `werkbank-vorgabe` entfernt `purge` nur, wenn keine Datei und kein Prozess dieses Kontos mehr da ist. Sonst bleiben Konto und Gruppe, und das Journal erhält die Zeile `werkbank: Konto werkbank-vorgabe bleibt, Code 27`. `purge` bricht daran nicht ab.
+
+Quelle: Paketvertrag `rust/spec/paket/README.md`, Abschnitt „Entfernen: nach `purge` ist nichts mehr da“, Ausnahme 4, und Abschnitt „Die Stelle der Person“. Die Fälle `entfernen-*` des Vertrags belegen den Zustand nach `purge` in einer VM.
+
+### 1.5 Das Programm `wb` unter Linux
+
+Unter Linux trägt `wb` nur die Befehle der Admins für Vorgabe und Protokoll. Die Quelle ist der Paketvertrag, Abschnitt „Das Programm wb unter Windows“, Tabelle der Aufrufe.
+
+| Aufruf | Wirkung |
+|---|---|
+| `wb vorgabe pruefen`, `wb vorgabe zeigen`, `wb vorgabe zeigen --alle` | prüft die Dateien der Admins, zeigt ihre Werte ohne Geheimnisse, oder zeigt je Schlüssel des Katalogs Vorgabe, Wert der Firma, wirksamen Wert und Herkunft |
+| `wb vorgabe setzen zielrepo <konto> <url>` | trägt ein Zielrepository für den Push-Tor in `optionen.json` des Hookordners der Person ein |
+| `wb vorgabe setzen repo-projekt <konto> <url> <projekt>` | ordnet ein Repository einem Projekt zu |
+| `wb protokoll einsicht`, `wb protokoll abholen`, `wb protokoll export` | Einsicht ins Protokoll über die Stelle (Art `konsole`) |
+| jeder andere Aufruf | rc 64 mit `wb.aufruf` |
+
+Offen: Ob `wb protokoll …` in diesem Stand auf einem Linux-Rechner mit dem deb eine Stelle erreicht, die die Art `konsole` kennt, ist nicht festgestellt. Die Installationskonfiguration der Stelle setzt `konsole` nicht (siehe „Die Stelle der Person“ im Paketvertrag).
 
 ## 2. Windows (MSI, x64)
 
@@ -118,8 +153,10 @@ Das Programm `wb` trägt die Befehle der Administratoren. Jede Zeile von `wb` ne
 | `wb halter einrichten <konto>` | trägt eine Person in `halter.json` ein und startet beide Dienste neu |
 | `wb vorgabe pruefen [<konto>]`, `wb vorgabe zeigen [<konto>]` | prüft oder zeigt die Dateien der Admins |
 | `wb vorgabe setzen …` | setzt eine Harness, die Route `lokal` oder den Pfad einer Schlüsseldatei (Formen im Paketvertrag, Abschnitt „Das Programm wb unter Windows“) |
-| `wb lizenzen` | gibt die Stückliste aus |
+| `wb vorgabe zeigen --alle` | zeigt je Schlüssel des Katalogs Vorgabe, Wert der Firma, wirksamen Wert und Herkunft |
+| `wb lizenzen` | gibt die Stückliste aus (A75; gelesen aus `lizenzen\sbom.cdx.json` des Produktordners) |
 | `wb --version` | gibt die Fassung des Programms aus |
+| `wb protokoll …` | unter Windows rc 2; der Befehl läuft nur unter Unix |
 
 ### 2.4 Entfernen
 
@@ -136,6 +173,27 @@ Das Programm `wb` trägt die Befehle der Administratoren. Jede Zeile von `wb` ne
 - Kann `wb-plattform` vor dem ersten Löschen kein Ereignis schreiben, löscht es nichts.
 
 Nach beiden Formen bleiben `%LOCALAPPDATA%\agent-workbench\` jeder Person und die Loopback-Ausnahme je Agentencontainer. Diese entfernt erst das Löschen des Projekts. Offen: Was mit `%ProgramData%\agent-workbench\protokoll\` geschieht, nennt der Paketvertrag nicht.
+
+### 2.5 Der Dienst `wb-helfer` unter LocalSystem
+
+`wb-helfer` ist der einzige Dienst der MSI unter LocalSystem. Er hat genau zwei Aufgaben. Die Quelle ist `rust/spec/windows-einschluss/README.md`, Abschnitt „Admin-Helfer (`helfer`)“, mit dem Entscheid zu `\\.\MountPointManager`. Beide Aufgaben verlangen ein Konto mit Adminrecht.
+
+| Aufgabe | Warum LocalSystem |
+|---|---|
+| `SETZE <sid>` und `ENTFERNE <sid>`: die Loopback-Ausnahme einer AppContainer-SID | `NetworkIsolationGetAppContainerConfig` und `NetworkIsolationSetAppContainerConfig` lesen und schreiben die systemweite Liste der Windows-Firewall. Das Schreiben verlangt Administratorrechte (hergeleitet aus der Dokumentation der API). Der Plattformdienst läuft absichtlich ohne Adminrecht (`NT SERVICE\wb-plattform`, gemessen in W8). |
+| Beim Systemstart ein Eintrag `FR` für die Capability-SID auf `\\.\MountPointManager`, nur wenn er fehlt | Die Liste des Geräts gibt Vollzugriff nur `SYSTEM` (`SY`) und den Administratoren (`BA`): `O:BAD:(A;;FX;;;WD)(A;;FA;;;SY)(A;;FA;;;BA)(A;;FX;;;RC)`, gemessen im Vertrag. Ein kleineres Konto kann sie nicht ändern. Der Eintrag gilt nur bis zum Neustart. |
+
+Ein kleineres Konto ist nicht bekannt. Ein virtuelles Dienstkonto `NT SERVICE\wb-helfer` in der Gruppe der Administratoren wäre im Ergebnis nicht kleiner, denn ein Admin erlangt `SYSTEM`. Ein Konto ohne Adminrecht kann keine der beiden Aufgaben ausführen.
+
+Was die Rechte des Dienstes heute begrenzt:
+
+- Die Pipe `\\.\pipe\wb-helfer` nimmt nur `SYSTEM` und die Dienst-SID des Plattformdienstes an.
+- Der Helfer prüft den Aufrufer doppelt, am Token und am Prozess.
+- Er liest nur eine Textzeile von höchstens 512 Byte und kennt nur zwei Befehle, `SETZE` und `ENTFERNE`.
+- Er ändert nur die eine SID der Anfrage und lässt die übrige Liste gleich.
+- Er setzt nie eine Ausnahme ohne dauerhafte Sperre im Sublayer des Plattformdienstes (Stufe 6, Antwort `ABGELEHNT ohne_sperre`).
+
+Offen: Eine Messung in der Windows-VM steht aus. Sie soll zeigen, dass unter `NT SERVICE\wb-helfer` ohne Adminrecht `NetworkIsolationSetAppContainerConfig` und das Ändern der Liste von `\\.\MountPointManager` mit Fehler 5 scheitern.
 
 ## 3. Prüfbefehl
 
@@ -155,16 +213,19 @@ Der Befehl nimmt kein Argument und ändert nichts am Rechner. Er läuft alle Ein
 |---|---|
 | 0 | kein Befund; letzte Zeile `pruef.ok` |
 | 1 | mindestens ein Befund; letzte Zeile `pruef.rot` |
-| 20 | kein Befund, aber die Entscheidungsstelle fehlt auf einem Rechner mit mindestens zwei menschlichen Konten; einzige Zeile `pruef.stelle_einrichten`. Das ist kein Fehlschlag. |
+| 20 | kein Befund, aber die Entscheidungsstelle fehlt auf einem Rechner mit mindestens zwei menschlichen Konten; einzige Zeile `pruef.stelle_einrichten`. Unter Windows auch ohne Befund, solange noch kein Projekt besteht: Dann stehen bis zu vier Hinweiszeilen `pruef.halter_noch_nicht_anwendbar`, `pruef.wfp_noch_nicht_anwendbar`, `pruef.einstellungen_noch_nicht_anwendbar` und `pruef.vault_noch_nicht_anwendbar`. Das ist kein Fehlschlag. |
 | 64 | Aufruf falsch, eine Zeile auf stderr |
 | 70 | interner Fehler, eine Zeile auf stderr |
 
 - Unter Linux ruft nur `prerm` bei `apt remove` den Befehl mit `--vor-entfernen` auf. Dieser Aufruf endet immer mit 0.
 - Die Installation selbst (`apt`, `msiexec`) liefert den Code 20 nie.
-- Offen: Unter Windows liest der Befehl die Zahl der Konten und den Zustand der Stelle noch nicht. Der Code 20 kommt dort noch nicht.
-- Offen: Unter Windows ist `wfp` `nicht_pruefbar`, solange kein Projekt besteht, und immer, wenn eine Person ohne Administratorrecht aufruft.
+- Offen: Unter Windows liest der Befehl die Zahl der Konten und den Zustand der Stelle noch nicht. Der Code 20 wegen der fehlenden Stelle kommt dort nicht; der Code 20 vor dem ersten Projekt kommt dort (Zeile oben).
+- Unter Windows ist `wfp` vor dem ersten Projekt ein Hinweis (`noch_nicht_anwendbar`) und kein Befund. Ruft eine Person ohne Administratorrecht auf, ist `wfp` immer `nicht_pruefbar`.
+- Offen: Die Prüfung `dienste` unter Linux nennt die Stelle und den MCP-Hub nicht; sie prüft Kern-Dienst, Brücke und Halter. Auch die Rollengruppe `wb-hub` prüft der Befehl nicht. Fehlt die Stelle, zeigt das erst die Sitzung (`stelle_nicht_erreichbar`).
 
 ## 4. Sicherheitsupdate einer Fremdlaufzeit
+
+Die Liste aller Laufzeitabhängigkeiten mit Lizenz und Herkunft (A75) ist die Stückliste `sbom.cdx.json` des Pakets: unter Linux die Datei `/usr/share/werkbank/sbom.cdx.json`, unter Windows die Ausgabe von `wb lizenzen` (eine Zeile je Bibliothek mit Name, Fassung, Lizenz und Herkunft). Gelieferte Fremddateien wie `bun.exe` stehen darin mit der Herkunft `geliefert`; die vorausgesetzten Laufzeiten stehen nur in der Liste dieses Abschnitts.
 
 Fremdlaufzeiten sind Laufzeiten, die die Werkbank nicht baut. Das Paket liefert sie oder setzt sie voraus. Ihre Liste ist `rust/paket/laufzeiten.txt`. Sie führt je Laufzeit und Plattform die Fassung, die sha256, die Lizenz, die Herkunft und den Updateweg. Die Liste liegt nicht im Lieferumfang; ein Tor des Paketbaus gleicht sie mit der Positivliste und dem Code ab.
 
@@ -212,8 +273,12 @@ Jede neue Fassung von Node und der Copilot CLI wird darauf geprüft, ob ihre Nod
 - Exitcodes von `fremdlaufzeit.py`: 0 grün, 64 Aufruf falsch, 65 ein Befund, 69 `holen` konnte nicht laden.
 - Offen: Die Node im Paket der Copilot CLI sieht das Werkzeug nicht. Ihre libuv misst erst ein Lauf mit der neuen Fassung. Noch ist kein Beleg abgelegt.
 
+## 5. Grenzen dieses Stands
+
+**Linux:** Die Entwurfsmarkierung darf in diesem Stand nicht eingeschaltet werden: Mit `"entwurfsmarkierung": true` in `/etc/werkbank/pflichten.json` oder mit einer ungültigen Datei an diesem Ort startet keine Sitzung (`entwurf.zustand_fehlt`). Das Paket legt die Datei nicht an, und ohne sie ist die Markierung aus.
+
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `wb-stelle`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `wb-hub` `wb-stelle`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

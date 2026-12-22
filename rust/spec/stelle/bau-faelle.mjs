@@ -38,6 +38,8 @@ const GRUENDE = {
   'stelle.eingabe_ungueltig': 'Eingabe ungueltig',
   'stelle.sitzung_vergeben': 'Sitzung schon vergeben',
   'stelle.server_unbekannt': 'Server unbekannt',
+  'stelle.inventar_fehlt': 'Inventar des Servers nicht freigegeben',
+  'stelle.pruefdatum_abgelaufen': 'Pruefdatum des Servers abgelaufen',
   'stelle.sitzung_unbekannt': 'Sitzung unbekannt',
   'stelle.frist_ungueltig': 'Frist ausserhalb der Vorgabe',
   'stelle.anfragen_erschoepft': 'Kennungen erschoepft, Neustart noetig',
@@ -92,6 +94,13 @@ const sicher = (v) => (typeof v === 'string' && SCHLUESSEL.test(v) ? v : null);
 const istObjekt = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const bytesLaenge = (s) => Buffer.byteLength(s, 'utf8');
 
+// Abschnitt 19.2: Beginn des Tages nach review_by (JJJJ-MM-TT, UTC) in ms; null ohne Datum. Die Form prueft Vertrag 2.
+function gesperrtAb(datum) {
+  if (datum === undefined) return null;
+  const [j, m, t] = datum.split('-').map(Number);
+  return Date.UTC(j, m - 1, t) + 86400000;
+}
+
 function zeitText(ms) {
   if (!Number.isInteger(ms) || ms < 0 || ms > MAX_MS) throw new Error('zeit_ungueltig');
   return new Date(ms).toISOString();
@@ -110,9 +119,9 @@ function mcpLaden(d) {
   const liste = (l) => Array.isArray(l) && l.every((w) => typeof w === 'string');
   const ganz = (v) => v === undefined || Number.isInteger(v);
   const stufen = [
-    ['einst.schluessel_unbekannt', () => objs.some((x) => Object.keys(x).some((k) => !['lesen', 'schreiben', 'freigabe', 'frist_ms', 'einloesefrist_ms'].includes(k)))],
+    ['einst.schluessel_unbekannt', () => objs.some((x) => Object.keys(x).some((k) => !['lesen', 'schreiben', 'freigabe', 'frist_ms', 'einloesefrist_ms', 'inventar_freigegeben', 'review_by'].includes(k)))],
     ['einst.schluessel_fehlt', () => objs.some((x) => !('lesen' in x) || !('schreiben' in x))],
-    ['einst.typ_falsch', () => srv.some(([, x]) => !istObjekt(x)) || objs.some((x) => !liste(x.lesen) || !liste(x.schreiben) || (x.freigabe !== undefined && typeof x.freigabe !== 'boolean') || !ganz(x.frist_ms) || !ganz(x.einloesefrist_ms))],
+    ['einst.typ_falsch', () => srv.some(([, x]) => !istObjekt(x)) || objs.some((x) => !liste(x.lesen) || !liste(x.schreiben) || (x.freigabe !== undefined && typeof x.freigabe !== 'boolean') || (x.inventar_freigegeben !== undefined && typeof x.inventar_freigegeben !== 'boolean') || (x.review_by !== undefined && typeof x.review_by !== 'string') || !ganz(x.frist_ms) || !ganz(x.einloesefrist_ms))],
     ['einst.anzahl', () => srv.length > 64 || objs.some((x) => x.lesen.length > 256 || x.schreiben.length > 256)],
     ['einst.kennung_form', () => srv.some(([k]) => !SCHLUESSEL.test(k)) || objs.some((x) => [...x.lesen, ...x.schreiben].some((w) => !WERKZEUG.test(w)))],
     ['einst.kennung_doppelt', () => objs.some((x) => new Set(x.lesen).size !== x.lesen.length || new Set(x.schreiben).size !== x.schreiben.length)],
@@ -121,7 +130,7 @@ function mcpLaden(d) {
   ];
   for (const [code, trifft] of stufen) if (trifft()) return { fehler: code };
   const mcp = {};
-  for (const [name, x] of srv) mcp[name] = { lesen: x.lesen, freigabe: x.freigabe ?? true, frist_ms: x.frist_ms ?? 60000, einloesefrist_ms: x.einloesefrist_ms ?? 300000 };
+  for (const [name, x] of srv) mcp[name] = { lesen: x.lesen, inventar: x.inventar_freigegeben === true, gesperrt_ab: gesperrtAb(x.review_by), freigabe: x.freigabe ?? true, frist_ms: x.frist_ms ?? 60000, einloesefrist_ms: x.einloesefrist_ms ?? 300000 };
   return { mcp };
 }
 
@@ -356,7 +365,7 @@ function entscheide(z0, e, jetzt) {
   if (e.vorgang === 'mcp.offene') {
     const offene = ids.filter((id) => z.anfragen[id].zustand === 'offen').map((id) => {
       const r = z.anfragen[id];
-      return { anfrage: id, server: r.server, sitzung: r.sitzung, werkzeug: r.werkzeug, vorschau: r.vorschau, vorschau_sha256: r.vorschau_sha256, digest: r.digest, frist_bis_ms: r.bis };
+      return { anfrage: id, server: r.server, sitzung: r.sitzung, werkzeug: r.werkzeug, vorschau: r.vorschau, vorschau_sha256: r.vorschau_sha256, digest: r.digest, frist_bis_ms: r.bis, klasse: 'unumkehrbar' };
     });
     return aus({ ok: true, ergebnis: 'offene', offene });
   }
@@ -411,15 +420,16 @@ function entscheide(z0, e, jetzt) {
   if (e.vorgang === 'mcp.anfragen') {
     const s = z.mcp[i.server];
     if (!s) return nein('stelle.server_unbekannt');
+    // Abschnitt 21: ohne Inventarfreigabe erreicht kein Aufruf des Hubs den Server, in keiner Klasse
+    if (!s.inventar) return nein('stelle.inventar_fehlt');
+    // Abschnitt 19.2: ab dem Tag nach review_by gesperrt, fuer jede Klasse
+    if (s.gesperrt_ab !== null && eff >= s.gesperrt_ab) return nein('stelle.pruefdatum_abgelaufen');
     if (!(i.sitzung in z.sitzungen)) return nein('stelle.sitzung_unbekannt');
     if (s.lesen.includes(i.werkzeug)) return aus({ ok: true, ergebnis: 'lesend' });
     const digest = digestVon(i.server, i.werkzeug, i.argumente);
     const r = { server: i.server, werkzeug: i.werkzeug, sitzung: i.sitzung, person: i.person, digest, vorschau: i.vorschau, vorschau_sha256: vorschauHash(i.vorschau), zeit_anfrage: eff, entscheidend: null, zeit_entscheidung: null };
-    if (!s.freigabe) {
-      z.zaehler += 1; r.id = `mf-${z.laden_ms}-${z.zaehler}`;
-      zeilen.push(endzeile(r, 'ohne_freigabe'));
-      return aus({ ok: true, ergebnis: 'ohne_freigabe', anfrage: r.id, digest });
-    }
+    // Abschnitt 21: ein schreibendes Werkzeug ist hier immer unumkehrbar (dieses Modell kennt keine Liste umkehrbar) und wartet
+    // auf einen Menschen, auch mit der Option freigabe aus (kein Auto-Approve); alt: ohne_freigabe bei freigabe aus
     if (i.frist_ms > s.frist_ms) return nein('stelle.frist_ungueltig');
     z.zaehler += 1; r.id = `mf-${z.laden_ms}-${z.zaehler}`; r.bis = eff + i.frist_ms; r.zustand = 'offen';
     z.anfragen[r.id] = r;
@@ -513,9 +523,11 @@ const E_BASIS = {
   kunden: [{ schluessel: 'k-beispiel', erlaubt: ['lokal-beispiel'], verboten: [] }],
   kundendaten_an_cloud: { vorgabe: 'nie', freigaben: [] },
   mcp: {
-    tickets: { lesen: ['get'], schreiben: ['update'], freigabe: true, frist_ms: 60000, einloesefrist_ms: 30000 },
-    notizen: { lesen: [], schreiben: ['anlegen'], freigabe: false },
-    'such-mcp': { lesen: ['brain_suche'], schreiben: [] },
+    tickets: { inventar_freigegeben: true, lesen: ['get'], schreiben: ['update'], freigabe: true, frist_ms: 60000, einloesefrist_ms: 30000 },
+    notizen: { inventar_freigegeben: true, lesen: [], schreiben: ['anlegen'], freigabe: false },
+    'such-mcp': { inventar_freigegeben: true, lesen: ['brain_suche'], schreiben: [] },
+    gesperrt: { lesen: ['get'], schreiben: ['update'] },
+    geprueft: { inventar_freigegeben: true, review_by: '2026-01-31', lesen: ['get'], schreiben: ['update'] },
   },
 };
 const EINST = JSON.stringify(E_BASIS);
@@ -685,9 +697,17 @@ fall('lesendes-werkzeug-frei', ['A89'], 'Lesende Werkzeuge (get, brain_suche) br
     st('hub', 'mcp.anfragen', 1001, anfr({ server: 'such-mcp', werkzeug: 'brain_suche', argumente: { frage: 'GEHEIM-ARG-7Q' }, vorschau: null }), { ok: true, ergebnis: 'lesend', zeilen: [] }),
     st('hub', 'mcp.anfragen', 1002, anfr({ server: 'such-mcp', werkzeug: 'brain_schreibe' }), M_OFFEN())],
   { sitzungen: ['s-1'], anfragen: { [mf(1)]: 'offen' }, zaehler: 1 });
-fall('server-ohne-freigabe-option', ['A91', 'O3'], 'Ist die Option fuer den Server aus, laeuft der Schreibaufruf ohne Freigabe, steht aber mit ohne_freigabe im Protokoll.',
-  [START1(), st('hub', 'mcp.anfragen', 1000, anfr({ server: 'notizen', werkzeug: 'anlegen' }), { ok: true, ergebnis: 'ohne_freigabe', anfrage: mf(1), zeilen: [ZU('ohne_freigabe')] })],
-  { sitzungen: ['s-1'], anfragen: {}, zaehler: 1 });
+fall('server-ohne-freigabe-option', ['A91', 'O3', 'Abschnitt 21'], 'Auch mit der Option aus wartet ein Schreibaufruf auf einen Menschen (kein Auto-Approve fuer unumkehrbare Aufrufe, Nachtrag 18.12.2026); alt: ohne_freigabe.',
+  [START1(), st('hub', 'mcp.anfragen', 1000, anfr({ server: 'notizen', werkzeug: 'anlegen' }), M_OFFEN())],
+  { sitzungen: ['s-1'], anfragen: { [mf(1)]: 'offen' }, zaehler: 1 });
+fall('server-pruefdatum-abgelaufen', ['Abschnitt 19.2'], 'Nach dem Tag review_by ist der Server gesperrt, auch fuer ein lesendes Werkzeug; keine Anfrage entsteht.',
+  [START1(), st('hub', 'mcp.anfragen', 1000, anfr({ server: 'geprueft', werkzeug: 'get' }), ABG('stelle.pruefdatum_abgelaufen')),
+    st('hub', 'mcp.anfragen', 1001, anfr({ server: 'geprueft' }), ABG('stelle.pruefdatum_abgelaufen'))],
+  { sitzungen: ['s-1'], anfragen: {}, zaehler: 0 });
+fall('server-ohne-inventarfreigabe', ['Abschnitt 21'], 'Ohne inventar_freigegeben erreicht kein Aufruf des Hubs den Server, auch kein lesender; keine Anfrage entsteht.',
+  [START1(), st('hub', 'mcp.anfragen', 1000, anfr({ server: 'gesperrt', werkzeug: 'get' }), ABG('stelle.inventar_fehlt')),
+    st('hub', 'mcp.anfragen', 1001, anfr({ server: 'gesperrt' }), ABG('stelle.inventar_fehlt'))],
+  { sitzungen: ['s-1'], anfragen: {}, zaehler: 0 });
 fall('nachweis-ungueltig', ['A92', 'A105'], 'Pruefer h1: Nachweis fuer einen anderen Aufruf oder eine andere Entscheidung (erteilen fuer ablehnen und umgekehrt), falsches Pseudonym im Text, falscher Schluessel, fremdes Format, Grossbuchstaben: jeweils abgelehnt; die Anfrage bleibt offen, danach gilt der richtige Nachweis.',
   [START1(), st('hub', 'mcp.anfragen', 1000, anfr(), M_OFFEN()),
     st('mensch', 'mcp.entscheiden', 2000, ent(mf(1), 'erteilen', H1, { argumente: { ...ARG, status: 'geloescht' } }), ABG('stelle.nachweis_ungueltig')),

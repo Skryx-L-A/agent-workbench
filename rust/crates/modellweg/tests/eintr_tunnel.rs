@@ -276,3 +276,64 @@ fn ein_signal_beendet_die_bruecke_zum_halter_nicht() {
         "a signal ended the bridge: {zeilen:?}"
     );
 }
+
+/// The limit of each read of the harness (`HARNESS_FRIST` in `tunnel.rs`).
+const HARNESS_FRIST: Duration = Duration::from_secs(60);
+
+/// A silent harness still ends with the limit of the harness, with stops while the tunnel waits: one harness goes silent
+/// after the `200` of its CONNECT (the TLS handshake waits), another after the handshake (the head of the request waits).
+/// The stops come at the start of the wait and around its end, where a signal finds the limit over. Each connection
+/// ends no earlier than its limit (a signal never ends the wait) and not 15 s after it (a passed limit never makes the
+/// tunnel wait on).
+#[test]
+fn ein_stummer_harness_endet_mit_der_frist_auch_mit_signalen() {
+    let gesperrt = sperre();
+    let a = aufbau(Vec::new());
+    let connect = format!("CONNECT {}:443 HTTP/1.1\r\n\r\n", a.plan);
+    // silent in the handshake
+    let (mut h1, faden1) = a.verbinden();
+    h1.write_all(connect.as_bytes()).expect("connect");
+    assert!(lies_kopf(&mut h1).starts_with(b"HTTP/1.1 200 "));
+    let still1 = Instant::now();
+    // silent in the head of the request
+    let (mut h2, faden2) = a.verbinden();
+    h2.write_all(connect.as_bytes()).expect("connect");
+    assert!(lies_kopf(&mut h2).starts_with(b"HTTP/1.1 200 "));
+    let t2 = a.tls(h2);
+    let still2 = Instant::now();
+    thread::sleep(WARTEN);
+    for _ in 0..STOPPS {
+        anhalten_und_fortsetzen(&gesperrt).expect("stop and go on");
+        thread::sleep(Duration::from_millis(30));
+    }
+    let mut faeden = [(still1, faden1, None), (still2, faden2, None)];
+    let grenze = still1 + HARNESS_FRIST + Duration::from_secs(30);
+    // stops around the end of the limit until both have ended, at most until `grenze`
+    let ab = still1 + HARNESS_FRIST.saturating_sub(Duration::from_millis(1500));
+    while faeden.iter().any(|(_, _, e)| e.is_none()) && Instant::now() < grenze {
+        for (_, f, e) in &mut faeden {
+            if e.is_none() && f.is_finished() {
+                *e = Some(Instant::now());
+            }
+        }
+        if Instant::now() >= ab {
+            anhalten_und_fortsetzen(&gesperrt).expect("stop and go on");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    for (i, (still, f, e)) in faeden.into_iter().enumerate() {
+        let ende =
+            e.unwrap_or_else(|| panic!("connection {i}: the tunnel still waits after {grenze:?}"));
+        f.join().expect("service");
+        let dauer = ende - still;
+        assert!(
+            dauer >= HARNESS_FRIST.saturating_sub(Duration::from_secs(1)),
+            "connection {i}: a signal ended the wait early after {dauer:?}"
+        );
+        assert!(
+            dauer < HARNESS_FRIST + Duration::from_secs(15),
+            "connection {i}: the tunnel waited on after its limit: {dauer:?}"
+        );
+    }
+    drop((h1, t2));
+}

@@ -19,7 +19,8 @@
 //!   after the measurement of an upgrade from a version with an inherited list): the installer sets [`ORDNER_RECHTE`] on the
 //!   folder alone, and the folders below it keep the old entries as a protected copy. This mode sets the list of the folder and
 //!   of every entry below it by handle, checks the whole tree and every file of `manifest.json`, whose sha256 the MSI gives
-//!   ([`angleichen`]). Any deviation stops the upgrade.
+//!   ([`angleichen`]), and below `bin\` and `lib\` no entry the manifest does not name (decision of the orchestrator,
+//!   18.12.2026). Any deviation stops the upgrade.
 //!
 //! This module is the pure part: the call, the rules of a path and of a manifest, the reading and the comparison of the
 //! descriptors in SDDL, SHA-256, and the course of the three modes over a system part ([`System`]). The system part under
@@ -1437,9 +1438,10 @@ fn baum<S: System>(
 /// ([`kind_pruefen`]). Last the content again: `manifest.json` has the sha256 `sha` the MSI gives in
 /// the call (so its list is the one of the MSI, not one a user wrote under an older version), and every file it names is there
 /// with its size and sha256 ([`datei_pruefen`]); this second check closes the gap between the first one and the setting.
-/// Entries the manifest does not name stay allowed when owner and list are right: the files of the older
+/// Below `bin\` and `lib\` only what the manifest names ([`zusatz_pruefen`], after each content check, so also before anything
+/// is set). Elsewhere entries the manifest does not name stay allowed when owner and list are right: the files of the older
 /// version are still there until the installer removes that version after this action. A tree that already has the lists
-/// passes unchanged in its result.
+/// passes unchanged in its result. alt: entries the manifest does not name stayed allowed below `bin\` and `lib\` as well.
 ///
 /// # Errors
 /// [`ORT`] for a deviation, with the path relative to the folder; [`SYSTEMAUFRUF`] for a failed call.
@@ -1461,19 +1463,21 @@ pub(crate) fn angleichen<S: System>(
         return Err(Fehler::ort("art", ""));
     }
     baum(sys, &w, "", 0, &mut 0, Gang3::Vorher)?;
-    inhalt_pruefen(sys, &w, sha)?;
+    let dateien = inhalt_pruefen(sys, &w, sha)?;
+    zusatz_pruefen(sys, &w, &dateien)?;
     sys.setzen(&w, ORDNER_RECHTE, true)
         .map_err(|c| Fehler::system("setzen", c))?;
     baum(sys, &w, "", 0, &mut 0, Gang3::Setzen)?;
     wurzel_ansehen(sys, &w)?;
     baum(sys, &w, "", 0, &mut 0, Gang3::Nachher)?;
-    inhalt_pruefen(sys, &w, sha)
+    let dateien = inhalt_pruefen(sys, &w, sha)?;
+    zusatz_pruefen(sys, &w, &dateien)
 }
 
 /// The content of the open product folder `w` against the MSI, only reading: `manifest.json` ([`manifest_von`] without the
 /// check of its list: the walks of [`baum`] check the lists) has the sha256 `sha`, then every file it names has its size and
-/// sha256 ([`datei_pruefen`]).
-fn inhalt_pruefen<S: System>(sys: &mut S, w: &S::Griff, sha: &[u8; 32]) -> Result<(), Fehler> {
+/// sha256 ([`datei_pruefen`]). Returns the files of the manifest.
+fn inhalt_pruefen<S: System>(sys: &mut S, w: &S::Griff, sha: &[u8; 32]) -> Result<Dateien, Fehler> {
     let (roh, dateien) = manifest_von(sys, w, false)?;
     let mut h = Sha256::default();
     h.dazu(&roh);
@@ -1482,6 +1486,97 @@ fn inhalt_pruefen<S: System>(sys: &mut S, w: &S::Griff, sha: &[u8; 32]) -> Resul
     }
     for (rel, (groesse, datei_sha)) in &dateien {
         datei_pruefen(sys, w, rel, *groesse, datei_sha)?;
+    }
+    Ok(dateien)
+}
+
+/// The folders below the product folder from which the programs load libraries and scripts (decision of the orchestrator,
+/// 18.12.2026, point 3): at `--angleichen` they hold only what the manifest of the MSI names, as at `--pruefen`.
+pub(crate) const NUR_MANIFEST: [&str; 2] = ["bin", "lib"];
+
+/// `--angleichen` for the folders of [`NUR_MANIFEST`] (decision of the orchestrator, 18.12.2026, point 3): every entry below
+/// them is a folder the manifest `dateien` needs or a file it names; any other entry (a library the package does not know,
+/// put there under the older version) is `zusatz` with its path, and the upgrade stops before anything is set, on both ways of
+/// replacing the files (`REINSTALLMODE=amus` writes only the files of the MSI and leaves such an entry). Below the other
+/// folders an entry the manifest does not name stays allowed: the files of the older version are still there until the
+/// installer removes that version after this action. A folder of [`NUR_MANIFEST`] that is missing is no finding here (the
+/// content check names a missing file). alt: every entry the manifest does not name stays allowed.
+fn zusatz_pruefen<S: System>(sys: &mut S, w: &S::Griff, dateien: &Dateien) -> Result<(), Fehler> {
+    let ordner = ordner_von(dateien);
+    let mut zahl = 0;
+    for oben in NUR_MANIFEST {
+        let g = match sys.oeffnen(w, oben) {
+            Ok(g) => g,
+            Err(FEHLT_DATEI | FEHLT_WEG) => continue,
+            Err(c) => return Err(Fehler::system("oeffnen", c)),
+        };
+        art_ansehen(sys, &g, oben, true)?;
+        if !ordner.contains(oben) {
+            return Err(Fehler::ort("zusatz", oben));
+        }
+        nur_bekannt(
+            sys,
+            &g,
+            &format!("{oben}/"),
+            1,
+            &mut zahl,
+            (&ordner, dateien),
+        )?;
+    }
+    Ok(())
+}
+
+/// One folder of [`zusatz_pruefen`] at the relative path `praefix` (ending with `/`) and the depth `tiefe`, and everything below
+/// it: a good name, no reparse point in the listing, and a folder of `ordner` or a file of `dateien`; a folder is opened and read
+/// in turn. `zahl` counts the entries against [`EINTRAEGE_HOECHSTENS`].
+fn nur_bekannt<S: System>(
+    sys: &mut S,
+    g: &S::Griff,
+    praefix: &str,
+    tiefe: usize,
+    zahl: &mut usize,
+    (ordner, dateien): (&BTreeSet<String>, &Dateien),
+) -> Result<(), Fehler> {
+    let liste = sys.eintraege(g).map_err(|c| Fehler::system("liste", c))?;
+    for (roh, attribute) in liste {
+        *zahl += 1;
+        if *zahl > EINTRAEGE_HOECHSTENS {
+            return Err(Fehler::ort("zu_viele", praefix));
+        }
+        let rel = format!("{praefix}{}", String::from_utf16_lossy(&roh));
+        let name = String::from_utf16(&roh)
+            .ok()
+            .filter(|n| stufe_gut(n))
+            .ok_or_else(|| Fehler::ort("zusatz", &rel))?;
+        if attribute & ATTR_UMLENKUNG != 0 {
+            return Err(Fehler::ort("umgelenkt", &rel));
+        }
+        let ist_ordner = attribute & ATTR_ORDNER != 0;
+        let bekannt = if ist_ordner {
+            ordner.contains(&rel)
+        } else {
+            dateien.contains_key(&rel)
+        };
+        if !bekannt {
+            return Err(Fehler::ort("zusatz", &rel));
+        }
+        if ist_ordner {
+            if tiefe + 1 >= TIEFE_HOECHSTENS {
+                return Err(Fehler::ort("zu_viele", &rel));
+            }
+            let k = sys
+                .oeffnen(g, &name)
+                .map_err(|c| Fehler::system("oeffnen", c))?;
+            art_ansehen(sys, &k, &rel, true)?;
+            nur_bekannt(
+                sys,
+                &k,
+                &format!("{rel}/"),
+                tiefe + 1,
+                zahl,
+                (ordner, dateien),
+            )?;
+        }
     }
     Ok(())
 }

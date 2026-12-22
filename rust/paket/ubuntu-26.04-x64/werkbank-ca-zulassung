@@ -7,8 +7,54 @@
 # of debconf the same value, so the next question shows it as default and `dpkg-reconfigure` or an upgrade never turn it back.
 # Exit codes: 0 done (also: value unchanged); 64 usage error or a value that is none of the three (nothing changed); 66 the file is
 # missing, no ordinary file, or has not exactly one field `ca_zulassung` in the form of postinst (nothing changed); 74 writing failed
-# (nothing changed); 77 not root.
+# (nothing changed); 75 the lock of the setup stays held for the whole wait (nothing changed, try again later); 77 not root.
+# The command writes only under the lock of the setup (`/run/werkbank-einrichtung/sperre`, the same file and the same block as postinst and
+# werkbank-nutzer-einrichten; decision of the orchestrator, 21.12.2026; alt: no lock, the last writer won). No caller of the setup calls this
+# command, and no variable of the environment skips the lock.
 ETCW=/etc/werkbank
+
+log() {
+    logger -t werkbank-installation "$1" 2>/dev/null || true
+    echo "$1" >&2
+    return 0
+}
+
+SPERRE_ZEILE="werkbank: ca-zulassung: Sperre belegt, wartet"
+# --- sperre begin
+# The lock of the setup: postinst, werkbank-nutzer-einrichten and werkbank-ca-zulassung take the same file, so only one of them writes at a time (contract
+# "Verteilung ohne Handarbeit", V3). The file lies in a folder that only root may enter (root:root 0700, decision of the orchestrator, 22.12.2026; alt:
+# /run/lock/werkbank-einrichten.lock, in a folder where every account may create names: a foreign folder of that name ended the script, and a foreign
+# reader could hold the lock). /run is empty after every boot, so each user of the lock makes the folder itself. Nothing ever deletes the file: a second
+# file under the same name would allow two holders.
+# sperre_nehmen <seconds> opens the file on file descriptor 9 (append, never truncate) and waits for the lock at most that long: 0 taken (also when flock
+# is missing), 1 not taken. The process keeps the lock until it ends or calls `flock -u 9`. `command exec` and not `exec`: a failed redirection of the
+# special builtin ends the whole script under dash, and `|| ...` never runs.
+SPERRE_ORDNER=/run/werkbank-einrichtung
+SPERRE=$SPERRE_ORDNER/sperre
+WARTE=120
+sperre_oeffnen() {
+    sn_umask=$(umask)
+    umask 077
+    sn_rc=1
+    mkdir -m 0700 "$SPERRE_ORDNER" 2>/dev/null || true
+    if [ ! -L "$SPERRE_ORDNER" ] && [ -d "$SPERRE_ORDNER" ] && [ "$(stat -c '%u:%g:%a' "$SPERRE_ORDNER" 2>/dev/null)" = 0:0:700 ]; then
+        command exec 9>>"$SPERRE" && sn_rc=0
+    fi
+    umask "$sn_umask"
+    return "$sn_rc"
+}
+sperre_nehmen() {
+    command -v flock >/dev/null 2>&1 || return 0
+    if ! sperre_oeffnen; then
+        log "werkbank: Ordner der Sperre /run/werkbank-einrichtung nicht sicher oder nicht nutzbar"
+        return 1
+    fi
+    flock -n 9 && return 0
+    # The lock is held by the other side: one fixed line says that this run waits (proof of the serialisation, contract "Verteilung ohne Handarbeit", V3).
+    log "$SPERRE_ZEILE"
+    flock -w "$1" 9
+}
+# --- sperre end
 
 ca_uid() {
     id -u 2>/dev/null
@@ -100,6 +146,13 @@ esac
 if [ "$(ca_uid)" != 0 ]; then
     echo "werkbank-ca-zulassung: nur als root (sudo werkbank-ca-zulassung $1); nichts geaendert" >&2
     exit 77
+fi
+# The lock comes before the first read of lauf.json, so a `postinst` that rewrites the file at the same moment is finished or not yet started
+# (alt: no lock, the later writer won and the change of the other was lost). Nothing skips it.
+if ! sperre_nehmen "$WARTE"; then
+    log "werkbank: ca-zulassung: Sperre belegt, nichts geaendert"
+    echo "werkbank-ca-zulassung: die Sperre der Einrichtung bleibt belegt (ein Paketlauf oder die Einrichtung einer Person laeuft); nichts geaendert, spaeter noch einmal" >&2
+    exit 75
 fi
 ca_setzen "$1"
 exit $?

@@ -1,12 +1,11 @@
 {
  "name": "d5-fehlende-klasse-mit-kunde",
  "regeln": [
+  "D4",
   "D5",
-  "A35",
-  "D6",
-  "D8"
+  "D12"
  ],
- "beschreibung": "Eine Einheit ohne Klasse hat die Vorgabestufe; mit Kunde gilt sie als höchste Klasse und braucht die Kundenregeln.",
+ "beschreibung": "Eine Einheit ohne Klasse sperrt mit und ohne Kunde, vor jeder Regel der Klasse und des Kunden.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

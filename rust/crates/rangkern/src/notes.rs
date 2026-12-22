@@ -206,12 +206,53 @@ fn aliases_of(fields: &Fields) -> Vec<String> {
     }
 }
 
-/// Builds the record of the note at `rel` with the given file text.
+/// Whether the text behind the good blocks opens a front matter that cannot be read. A closed block that holds only comments and
+/// empty lines is no such front matter: it has no field, and the text behind it is looked at in the same way.
+fn opens_unreadable(mut text: &str) -> bool {
+    let blank_or_comment = |line: &str| {
+        split_lines(line)
+            .iter()
+            .all(|part| strip(part).is_empty() || strip(part).starts_with('#'))
+    };
+    loop {
+        text = text.trim_start_matches(|c| c == '\u{feff}' || is_space(c));
+        let Some(head) = text.strip_prefix("---") else {
+            return false;
+        };
+        let Some((first, mut rest)) = head.split_once('\n') else {
+            return true;
+        };
+        if !strip(first).is_empty() || rest.starts_with("---") {
+            return true;
+        }
+        loop {
+            if rest.is_empty() {
+                return true;
+            }
+            let (line, next) = rest.split_once('\n').unwrap_or((rest, ""));
+            rest = next;
+            if line
+                .strip_prefix("---")
+                .is_some_and(|part| strip(part).is_empty())
+            {
+                break;
+            }
+            if !blank_or_comment(line) {
+                return true;
+            }
+        }
+        text = rest;
+    }
+}
+
+/// Builds the record of the note at `rel` with the given file text. Byte order marks before the frontmatter are skipped. A text
+/// that opens a frontmatter which cannot be read (no end, or a first line that is no `key: value`) has an unknown class and an
+/// unknown customer: both fields are [`Raw::Other`], so the note is in no corpus of a session and the gate blocks it.
 #[must_use]
 pub fn note_rec(rel: &str, text: String) -> NoteRec {
     let name = path_parts(rel).last().copied().unwrap_or("");
     let stem = stem_of(name);
-    let (blocks, _body) = split_blocks(&text, false);
+    let (blocks, body) = split_blocks(&text, true);
     let fields = parse_fields(&blocks);
     let own = strip(&truthy_str(fields.get("title"))).to_string();
     let title = if own.is_empty() {
@@ -226,8 +267,14 @@ pub fn note_rec(rel: &str, text: String) -> NoteRec {
             .filter(|alias| !alias.is_empty())
             .map(|alias| key_of(alias)),
     );
-    let datenklasse = raw_field(&blocks, &fields, "datenklasse");
-    let kunde = raw_field(&blocks, &fields, "kunde");
+    let (datenklasse, kunde) = if opens_unreadable(body) {
+        (Raw::Other, Raw::Other)
+    } else {
+        (
+            raw_field(&blocks, &fields, "datenklasse"),
+            raw_field(&blocks, &fields, "kunde"),
+        )
+    };
     NoteRec {
         rel: rel.to_string(),
         title,

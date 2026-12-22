@@ -40,8 +40,30 @@ class Antwort(Exception):
 
 # --- Referenz ---------------------------------------------------------------------------------------------------------
 
+def kopf_lesen(roh, m=frozenset()):
+    """Abschnitt 4.1.1: (Felder, Text dahinter, unlesbar). Die letzte Zeile eines Feldes gilt."""
+    felder, rest = {}, roh.replace("\r\n", "\n").replace("\r", "\n")
+    while True:
+        k = rest.lstrip("\n" if "kopf_bom_bleibt" in m else "\ufeff\n")
+        block = re.match(r"---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", k, re.S)
+        zeilen = [z for z in block[1].split("\n") if z.strip() and not z.startswith("#")] if block else []
+        if not zeilen or not re.match(r"[A-Za-z0-9_-]+:", zeilen[0]):
+            break
+        for z in zeilen:
+            name, _, wert = z.partition(":")
+            felder[name] = wert.strip() or None
+        rest = k[block.end():]
+    # Ein geschlossener Block nur aus Kommentaren und Leerzeilen hat kein Feld; was dahinter steht, zählt genauso.
+    offen = re.sub(r"\A(?:[\ufeff \t\n]*---[ \t]*\n(?:[ \t]*(?:#[^\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]*)?\n)+"
+                   r"---[ \t]*(?:\n|\Z))+", "", rest)
+    unlesbar = offen.lstrip("\ufeff \t\n").startswith("---") and "kopf_offen_vorgabestufe" not in m
+    return felder, rest, unlesbar
+
+
 def rendern(notiz):
     """Rohbytes einer Notiz, wie sie der Läufer schreibt: Frontmatter als Zeilen `schluessel: <JSON>`, dann der Text."""
+    if "roh" in notiz:
+        return notiz["roh"].encode("utf-8")
     zeilen = ["---"] + [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in notiz["frontmatter"].items()]
     # `status` und `abgeloest_durch` stehen nach den übrigen Feldern im Frontmatter (README 4.1), die Liste in Flow-JSON-Form.
     if notiz.get("status"):
@@ -86,8 +108,12 @@ class Dienst:
         self.routen = {r["schluessel"]: r for r in v["routen"]}
         self.kunden = {k["schluessel"]: k for k in v["kunden"]}
         self.notizen = self.lage["notizen"]
+        for n in self.notizen:
+            if "roh" in n:
+                n["frontmatter"], n["text"], n["unlesbar"] = kopf_lesen(n["roh"], m)
         self.vorschlaege = []
         self.freigaben = 0
+        self.fassungen = []
 
     # Person ------------------------------------------------------------------------------------------------------------
     def person(self, kennung):
@@ -139,6 +165,8 @@ class Dienst:
     # Einheit -----------------------------------------------------------------------------------------------------------
     def einheit(self, notiz):
         """(klasse_angezeigt, kunde, wirksam) oder None, wenn die Einheit auf jedem Weg gesperrt ist."""
+        if notiz.get("unlesbar"):
+            return None
         fm = notiz["frontmatter"]
         dk = fm.get("datenklasse")
         if dk is None:
@@ -150,7 +178,8 @@ class Dienst:
         kunde = fm.get("kunde")
         if kunde is not None and not (isinstance(kunde, str) and SCHLUESSEL.match(kunde)):
             return None
-        wirksam = self.hoechste if kunde is not None else klasse
+        # Der Kunde hebt die Klasse nicht (Vertrag 3, Nachtrag 18.12.2026): wirksam ist die eigene Klasse.
+        wirksam = klasse
         return klasse, kunde, wirksam
 
     def rang(self, k):
@@ -209,7 +238,7 @@ class Dienst:
         q = q.lower()
         liste = []
         for n in self.notizen:
-            if q not in (n["titel"] + " " + n["text"]).lower():
+            if n.get("unlesbar") or q not in (n["titel"] + " " + n["text"]).lower():
                 continue
             if raeume and n["raum"] not in raeume:
                 continue
@@ -264,13 +293,16 @@ class Dienst:
             raise Antwort(400, "braind.tor_klasse_unbekannt")
         e = self.einheit(n)
         alt = e[2] if e else None
-        neu_wirksam = self.hoechste if kunde is not None else klasse
-        senkt = alt is not None and self.rang(neu_wirksam) < self.rang(alt)
+        # Senken nach Vertrag schreibtor, Abschnitt 2a (Nachtrag 18.12.2026): eine niedrigere Klasse, oder der Kunde der Notiz
+        # fällt weg.
+        kunde_weg = e is not None and e[1] is not None and kunde is None
+        senkt = alt is not None and (self.rang(klasse) < self.rang(alt) or kunde_weg)
         if senkt and grund is None and "senken_ohne_grund" not in self.m:
             raise Antwort(400, "braind.tor_grund_fehlt")
         if senkt and self.lage["stelle"]["senken_zweite_person"]:
             self.freigaben += 1
             return 202, {"freigabe": {"kennung": ANY, "stand": "offen"}}
+        n.pop("roh", None)
         n["frontmatter"]["datenklasse"] = klasse
         if kunde is None:
             n["frontmatter"].pop("kunde", None)
@@ -360,6 +392,7 @@ class Dienst:
             ("GET", r"^/chat/routen$", "chat.routen"), ("POST", r"^/chat$", "chat"),
             ("POST", r"^/chat/vorschlag/([^/]+)/bestaetigen$", "vorschlag.bestaetigen"),
             ("GET", r"^/diagnose$", "diagnose"),
+            ("GET", r"^/teilen/([^/]+)/(.+)$", "teilen.ansicht"), ("POST", r"^/teilen/([^/]+)/(.+)$", "teilen"),
         ]
         for m, muster, weg in tabelle:
             treffer = re.match(muster, pfad)
@@ -546,23 +579,159 @@ class Dienst:
         zeile["anzahl"] = 1 if status == 200 else 0
         return status, antwort
 
+    # Teilen (Abschnitt 18) ---------------------------------------------------------------------------------------------
+    def kreis(self, raum):
+        """18.2: die Kurzansicht des Empfängerkreises aus dem Git-Server: Teams mit Recht, die Zahl der einzeln
+        Eingetragenen, und „für alle Angemeldeten“ nach dem Repository-Objekt. Nie ein Mitglied, nie ein Name.
+        None, wenn der Kreis nicht feststellbar ist."""
+        r = next((x for x in self.lage["raeume"] if x["raum"] == raum), None)
+        k = r.get("kreis") if r is not None else None
+        if k is None:
+            return [] if "kreis_unbekannt_offen" in self.m else None
+        if k.get("seiten_unvollstaendig") and "kreis_unvollstaendig_ok" not in self.m:
+            return None
+        aus = []
+        for t in sorted(k["teams"], key=lambda t: t["name"]):
+            if t["recht"] == "leer":
+                if "leer_team_zeigen" in self.m:
+                    aus.append({"art": "team", "name": t["name"], "rolle": "leer"})
+                continue
+            if t["recht"] not in RECHT:
+                if "unbekanntes_recht_ok" in self.m:
+                    continue
+                return None
+            aus.append({"art": "team", "name": t["name"], "rolle": RECHT[t["recht"]]})
+        wer = sorted(e["kennung"] for e in k["einzeln"])
+        if wer:
+            zeile = {"art": "einzeln", "anzahl": len(wer)}
+            if "kreis_mit_mitgliedern" in self.m:
+                zeile["mitglieder"] = wer
+            aus.append(zeile)
+        repo = k["repo"]
+        if "angemeldet_nur_private" in self.m:
+            angemeldet = repo["private"] is False
+        else:
+            angemeldet = repo["private"] is False and repo["owner_sichtbarkeit"] == "public"
+        if angemeldet:
+            aus.append({"art": "alle_angemeldeten"})
+        return aus
+
+    def ansicht(self, a, kennung, ps, query, tp, ziel):
+        """18.3: gemeinsame Prüfung von Ansicht und Teilen; gibt (Notiz, Ansicht ohne fassung, fassung)."""
+        raum, pfad = tp
+        # 18.1: die Option steht in der Einstellungsdatei (geteilte_raeume), die Zielräume in der Konfiguration
+        option = (self.lage["vorgabe"].get("geteilte_raeume") or {}).get("an")
+        t = self.lage.get("teilen") or {"zielraeume": []}
+        if "teilen_option_ignoriert" in self.m:
+            option = True
+            t = {"zielraeume": [{"raum": r["raum"], "art": "projekt"} for r in self.lage["raeume"]]}
+        if option is not True:
+            raise Antwort(403, "braind.teilen_aus")
+        if query is not None:
+            # Ansicht: genau ein Parameter ziel (18.3, Schritt 2)
+            if set(query) != {"ziel"} or len(query["ziel"]) != 1:
+                raise Antwort(400, "braind.anfrage_ungueltig")
+            ziel = query["ziel"][0]
+        if not isinstance(ziel, str) or not SCHLUESSEL.match(ziel):
+            raise Antwort(400, "braind.anfrage_ungueltig")
+        n = self.notiz(raum, pfad) if pfad_gut(pfad) else None
+        if n is None or self.raum_rolle(kennung, raum) is None or not self.frei(n, ps):
+            raise Antwort(404, "braind.nicht_gefunden")
+        if ziel == raum:
+            raise Antwort(400, "braind.anfrage_ungueltig")
+        rolle = self.rolle(kennung, ziel)
+        if rolle is None:
+            raise Antwort(404, "braind.nicht_gefunden")
+        eintrag = next((z for z in t["zielraeume"] if z["raum"] == ziel), None)
+        if eintrag is None:
+            raise Antwort(403, "braind.teilen_aus")
+        if rolle == "lesen":
+            raise Antwort(403, "braind.schreibrecht_fehlt")
+        kreis = self.kreis(ziel)
+        if kreis is None:
+            raise Antwort(503, "braind.kreis_unbekannt")
+        klasse, kunde, wirksam = self.einheit(n)
+        ort = next((r["ortsklasse"] for r in self.lage["raeume"] if r["raum"] == ziel), None)
+        if ort is not None and self.rang(ort) > self.rang(wirksam) and "teilen_senkt" not in self.m:
+            klasse = ort
+        ansicht = {"quelle": {"raum": raum, "pfad": pfad}, "ziel": ziel, "art": eintrag["art"], "kreis": kreis,
+                   "klasse": klasse, "kunde": kunde}
+        gebunden = {"art": "teilen.ansicht", "quelle": {"raum": raum, "pfad": pfad, "sha256": sha(n)},
+                    "ziel": ziel, "klasse": klasse, "kunde": kunde, "kreis": kreis, "vorgabe": self.lage["vorgabe"]}
+        if "fassung_ohne_ziel" in self.m:
+            gebunden.pop("ziel")
+        fassung = hashlib.sha256(json.dumps(gebunden, sort_keys=True, separators=(",", ":"),
+                                            ensure_ascii=False).encode("utf-8")).hexdigest()
+        return n, ansicht, fassung
+
+    def w_teilen_ansicht(self, a, aus, zeile, kennung, ps, query, tp):
+        _, ansicht, fassung = self.ansicht(a, kennung, ps, query, tp, None)
+        self.fassungen.append(fassung)
+        ansicht["fassung"] = ANY
+        return 200, ansicht
+
+    def w_teilen(self, a, aus, zeile, kennung, ps, query, tp):
+        k = self.koerper(a, {"ziel", "fassung", "vorher_sha256"}, {"ziel", "fassung", "vorher_sha256"})
+        if not isinstance(k["fassung"], str) or not isinstance(k["vorher_sha256"], str):
+            raise Antwort(400, "braind.anfrage_ungueltig")
+        n, ansicht, fassung = self.ansicht(a, kennung, ps, None, tp, k["ziel"])
+        if k["vorher_sha256"] != sha(n):
+            raise Antwort(409, "braind.stand_veraltet")
+        if k["fassung"] != fassung and "teilen_ohne_fassung" not in self.m:
+            raise Antwort(409, "braind.kreis_geaendert")
+        ziel, pfad = ansicht["ziel"], ansicht["quelle"]["pfad"]
+        if self.notiz(ziel, pfad) is not None:
+            raise Antwort(409, "braind.ziel_vorhanden")
+        fm = {"datenklasse": ansicht["klasse"]}
+        if ansicht["kunde"] is not None:
+            fm["kunde"] = ansicht["kunde"]
+        kopie = {"raum": ziel, "pfad": pfad, "titel": n["titel"], "text": n["text"], "frontmatter": fm}
+        self.notizen.append(kopie)
+        zeile["anzahl"] = 1
+        return 201, {"raum": ziel, "pfad": pfad, "klasse": ansicht["klasse"], "kunde": ansicht["kunde"], "sha256": sha(kopie)}
+
+
+def platzhalter(wert, d):
+    """`{fassung:n}` in einem Körper: die Fassung der n-ten erfolgreichen Ansicht des Falls (Abschnitt 18.6)."""
+    if isinstance(wert, dict):
+        return {k: platzhalter(v, d) for k, v in wert.items()}
+    if isinstance(wert, str):
+        t = re.fullmatch(r"\{fassung:([0-9]+)\}", wert)
+        if t:
+            i = int(t.group(1)) - 1
+            return d.fassungen[i] if 0 <= i < len(d.fassungen) else "f" * 64
+    return wert
+
 
 def rechnen(fall, m=frozenset()):
-    """Alle Schritte eines Falls; Platzhalter `{vorschlag:n}` im Pfad wird zur Kennung des n-ten Vorschlags."""
+    """Alle Schritte eines Falls; Platzhalter `{vorschlag:n}` im Pfad wird zur Kennung des n-ten Vorschlags.
+    `lage.aenderungen` ändert den Kreis eines Raums nach einem Schritt (Abschnitt 18.6)."""
     d = Dienst(fall["lage"], m)
     aus = []
-    for s in fall["schritte"]:
+    for i, s in enumerate(fall["schritte"]):
         a = dict(s["anfrage"])
         a["pfad"] = re.sub(r"\{vorschlag:([0-9]+)\}", lambda t: "vs-" + t.group(1), a["pfad"])
+        a["koerper"] = platzhalter(a["koerper"], d)
         aus.append(d.schritt(a))
+        for ae in d.lage.get("aenderungen", []):
+            if ae["nach_schritt"] == i:
+                r = next(x for x in d.lage["raeume"] if x["raum"] == ae["raum"])
+                if ae["kreis"] is None:
+                    r.pop("kreis", None)
+                else:
+                    r["kreis"] = copy.deepcopy(ae["kreis"])
     return aus
 
 
 GEGENPROBEN = [
+    "kopf_bom_bleibt", "kopf_offen_vorgabestufe",
     "ohne_r1", "rechte_truthy", "permissions_fehlt", "ohne_person", "nur_person", "nachfolger_ungefiltert",
     "ohne_boden", "route_rueckfall", "betrieb_nur_schreiben", "vorschlag_sofort", "hochladen_mit_modell",
     "gesperrt_zaehlt_r1", "fremder_kunde", "fremde_bestaetigung", "senken_ohne_grund", "csrf_aus",
     "hinweis_ignoriert", "verraet_403", "vorschlag_ungefiltert",
+    "teilen_ohne_fassung", "kreis_unbekannt_offen", "teilen_option_ignoriert", "kreis_mit_mitgliedern",
+    "fassung_ohne_ziel", "teilen_senkt", "angemeldet_nur_private", "kreis_unvollstaendig_ok",
+    "unbekanntes_recht_ok", "leer_team_zeigen",
 ]
 
 
@@ -622,7 +791,7 @@ def grundlage():
             notiz("r-eins", "a/oeffentlich.md", "Eins oeffentlich", {"datenklasse": "oeffentlich"}),
             notiz("r-eins", "a/intern.md", "Eins intern", {"datenklasse": "intern"}),
             notiz("r-eins", "a/vertraulich.md", "Eins vertraulich", {"datenklasse": "vertraulich"}),
-            notiz("r-eins", "a/kunde-eins.md", "Eins Kunde eins", {"datenklasse": "intern", "kunde": "k-eins"}),
+            notiz("r-eins", "a/kunde-eins.md", "Eins Kunde eins", {"datenklasse": "vertraulich", "kunde": "k-eins"}),
             notiz("r-eins", "a/ohne-klasse.md", "Eins ohne Klasse", {}),
             notiz("r-eins", "a/kaputt.md", "Eins kaputt", {"datenklasse": ""}),
             notiz("r-zwei", "b/zwei.md", "Zwei oeffentlich", {"datenklasse": "oeffentlich"}),
@@ -654,6 +823,22 @@ def mit(**aenderung):
     return lage
 
 
+def notiz_roh(pfad, titel, roh):
+    """Eine Notiz mit ihren Rohbytes; Felder und Text liest jeder Prüfer aus `roh` (Abschnitt 4.1.1)."""
+    return {"raum": "r-eins", "pfad": pfad, "titel": titel, "text": "", "frontmatter": {}, "roh": roh}
+
+
+def lage_kopf(*notizen):
+    """Die Vorgabestufe ist `intern`: Eine Notiz, deren Kopf verloren geht, dürfte so an eine Cloud-Route."""
+    lage = grundlage()
+    lage["vorgabe"]["vorgabestufe"] = "intern"
+    lage["notizen"] = [notiz("r-eins", "a/intern.md", "Eins intern", {"datenklasse": "intern"}),
+                       notiz("r-eins", "a/fremd.md", "Fremd", {"datenklasse": "kundendaten", "kunde": "k-eins"}),
+                       notiz("r-eins", "a/verweis.md", "Verweis", {"datenklasse": "intern"}, "abgeloest",
+                             [("r-eins", n["pfad"]) for n in notizen]), *notizen]
+    return lage
+
+
 def sha_von(lage, raum, pfad):
     return next(sha(n) for n in lage["notizen"] if n["raum"] == raum and n["pfad"] == pfad)
 
@@ -665,9 +850,112 @@ def chat(route, text="marke", kunde=None, person="p-eins"):
 
 SUCHE = "/suche?q=marke&k=5"
 
+# Rechte der Teams am Repository (Tabelle 3.3, Abschnitt 18.2): owner und admin sind die Rolle admin.
+RECHT = {"owner": "admin", "admin": "admin", "write": "schreiben", "read": "lesen"}
+KREIS_PROJEKT = {"teams": [{"name": "projektteam", "recht": "write"}],
+                 "einzeln": [{"kennung": "p-drei"}],
+                 "repo": {"private": True, "owner_sichtbarkeit": "private"}}
+KREIS_FIRMA = {"teams": [{"name": "wissenspflege", "recht": "write"},
+                         {"name": "alle-mitarbeitenden", "recht": "read"}],
+               "einzeln": [], "repo": {"private": False, "owner_sichtbarkeit": "public"}}
+KREIS_OEFFENTLICH = {"teams": [{"name": "projektteam", "recht": "write"}], "einzeln": [],
+                     "repo": {"private": False, "owner_sichtbarkeit": "public"}}
+KREIS_ORG_BEGRENZT = {"teams": [{"name": "projektteam", "recht": "write"}], "einzeln": [],
+                      "repo": {"private": False, "owner_sichtbarkeit": "limited"}}
+KREIS_PRIVAT_ORG_OEFFENTLICH = {"teams": [{"name": "projektteam", "recht": "write"}], "einzeln": [],
+                                "repo": {"private": True, "owner_sichtbarkeit": "public"}}
+KREIS_EINZELN = {"teams": [{"name": "projektteam", "recht": "write"}, {"name": "altes-team", "recht": "leer"}],
+                 "einzeln": [{"kennung": "p-drei", "anmeldename": "p-drei", "email": "p-drei@wegwerf.invalid"},
+                             {"kennung": "p-zwei", "anmeldename": "p-zwei", "email": "p-zwei@wegwerf.invalid"}],
+                 "repo": {"private": True, "owner_sichtbarkeit": "private"}}
+KREIS_UNBEKANNT = {"teams": [{"name": "projektteam", "recht": "write"}, {"name": "fremdes-team", "recht": "verwaltet"}],
+                   "einzeln": [], "repo": {"private": True, "owner_sichtbarkeit": "private"}}
+KREIS_UNVOLLSTAENDIG = {"teams": [{"name": "projektteam", "recht": "write"}], "einzeln": [],
+                        "repo": {"private": True, "owner_sichtbarkeit": "private"}, "seiten_unvollstaendig": True}
+
+
+def lage_teilen(an=True, **aenderung):
+    """Grundlage mit geteilten Räumen; die Option steht in der Einstellungsdatei (`geteilte_raeume`, Abschnitt 18.1)
+    und die Zielräume in `teilen`. Die übrigen Fälle bleiben ohne sie."""
+    lage = grundlage()
+    voll = {"permissions": {"admin": False, "push": True, "pull": True}}
+    lesen = {"permissions": {"admin": False, "push": False, "pull": True}}
+    lage["raeume"] += [
+        {"raum": "r-projekt", "ortsklasse": None, "kreis": copy.deepcopy(KREIS_PROJEKT),
+         "zugriff": {"p-eins": voll, "p-zwei": voll, "p-drei": lesen}},
+        {"raum": "r-projekt-b", "ortsklasse": None, "kreis": copy.deepcopy(KREIS_PROJEKT),
+         "zugriff": {"p-eins": voll, "p-zwei": voll, "p-drei": lesen}},
+        {"raum": "r-firma", "ortsklasse": "intern", "kreis": copy.deepcopy(KREIS_FIRMA),
+         "zugriff": {"p-eins": voll, "p-zwei": lesen, "p-drei": lesen}},
+        {"raum": "r-wiki", "ortsklasse": None, "zugriff": {"p-eins": voll, "p-zwei": lesen}},
+        {"raum": "r-lesen", "ortsklasse": None, "kreis": copy.deepcopy(KREIS_PROJEKT), "zugriff": {"p-eins": lesen}},
+    ]
+    lage["vorgabe"]["geteilte_raeume"] = {"an": an}
+    lage["teilen"] = {"zielraeume": [{"raum": "r-projekt", "art": "projekt"},
+                                                 {"raum": "r-projekt-b", "art": "projekt"},
+                                                 {"raum": "r-firma", "art": "firma"},
+                                                 {"raum": "r-wiki", "art": "firma"},
+                                                 {"raum": "r-lesen", "art": "projekt"},
+                                                 {"raum": "r-drei", "art": "projekt"}]}
+    for k, v in aenderung.items():
+        lage[k] = v
+    return lage
+
+
+def lage_kreise(kreise):
+    """Grundlage wie lage_teilen; `kreise` ersetzt den Kreis je Raum (None: nicht feststellbar). Ein Raum, der noch nicht
+    in der Lage steht, wird als Zielraum mit Schreibrecht für p-eins und p-zwei angelegt (Abschnitt 18.2)."""
+    lage = lage_teilen()
+    voll = {"permissions": {"admin": False, "push": True, "pull": True}}
+    lesen = {"permissions": {"admin": False, "push": False, "pull": True}}
+    vorhanden = {r["raum"] for r in lage["raeume"]}
+    for raum, kreis in kreise.items():
+        if raum not in vorhanden:
+            lage["raeume"].append({"raum": raum, "ortsklasse": None, "zugriff": {"p-eins": voll, "p-zwei": voll, "p-drei": lesen}})
+            lage["teilen"]["zielraeume"].append({"raum": raum, "art": "projekt"})
+        r = next(x for x in lage["raeume"] if x["raum"] == raum)
+        if kreis is None:
+            r.pop("kreis", None)
+        else:
+            r["kreis"] = copy.deepcopy(kreis)
+    return lage
+
+
+def teilen(ziel, fassung, vorher, quelle="r-eins/a/oeffentlich.md", person="p-eins", **mehr):
+    return anfrage("POST", "/teilen/" + quelle, person,
+                   koerper={"ziel": ziel, "fassung": fassung, "vorher_sha256": vorher, **mehr})
+
+
+def ansicht(ziel, quelle="r-eins/a/oeffentlich.md", person="p-eins"):
+    return anfrage("GET", f"/teilen/{quelle}?ziel={ziel}", person)
+
 
 def faelle():
     g = grundlage()
+    felder = "datenklasse: kundendaten\nkunde: k-eins\n"
+    kopf_bom = lage_kopf(
+        notiz_roh("a/kopf-bom.md", "Kopf BOM", f"\ufeff---\n{felder}---\nmarke hinter dem Kopf\n"),
+        notiz_roh("a/kopf-bom-mehrfach.md", "Kopf BOM mehrfach",
+                  f"\ufeff\ufeff\n\ufeff\n---\n{felder}---\nmarke hinter dem Kopf\n"))
+    kopf_offen = lage_kopf(notiz_roh("a/kopf-offen.md", "Kopf offen", f"---\n{felder}marke ohne Ende\n"),
+                           notiz_roh("a/kopf-offen-bom.md", "Kopf offen BOM", f"\ufeff---\n{felder}marke ohne Ende\n"))
+    kopf_dahinter = lage_kopf(
+        notiz_roh("a/kopf-trennlinie.md", "Kopf Trennlinie", f"---\n{felder}---\n\n---\nmarke nach der Trennlinie\n"),
+        notiz_roh("a/kopf-kommentar-dann-kopf.md", "Kopf Kommentar", f"---\n# nur ein Kommentar\n---\n---\n{felder}---\nmarke\n"))
+    kopf_ohne_feld = lage_kopf(notiz_roh("a/kopf-ohne-feld.md", "Kopf ohne Feld",
+                                         f"---\nmarke statt Feld\n{felder}---\nmarke hinter dem Kopf\n"))
+    nur_offen = ["r-eins/a/intern.md", "r-eins/a/verweis.md"]
+
+    def kopf_gesperrt(pfad):
+        # Dieselbe Antwort und dieselbe Zeile wie bei der fremden Kundennotiz a/fremd.md; im Chat eines anderen Kunden
+        # erscheint keine der beiden, auch nicht als Zahl.
+        return [(anfrage("GET", "/notiz/r-eins/a/fremd.md", "p-zwei"), {"status": 404}),
+                (anfrage("GET", f"/notiz/r-eins/{pfad}", "p-zwei"), {"status": 404}),
+                (anfrage("GET", f"/notiz/r-eins/{pfad}"), {"status": 404}),
+                (anfrage("GET", "/notiz/r-eins/a/verweis.md"), {"status": 200}),
+                (anfrage("GET", "/suche?q=marke&k=20", "p-zwei"), {"status": 200, "gesperrt": 1, "pfade": nur_offen}),
+                (chat("cloud-c"), {"status": 200, "kontext": nur_offen}),
+                (chat("lokal-l", kunde="k-zwei"), {"status": 200, "kontext": nur_offen})]
     vs_senken = {"raum": "r-eins", "pfad": "a/vertraulich.md", "klasse": "oeffentlich", "kunde": None,
                  "grund": "Inhalt ist veroeffentlicht"}
     vs_heben = {"raum": "r-eins", "pfad": "a/oeffentlich.md", "klasse": "vertraulich", "kunde": None}
@@ -676,6 +964,10 @@ def faelle():
     lage_vs_lesen = mit(modell={"vorschlag": {"raum": "r-eins", "pfad": "a/intern.md", "klasse": "vertraulich",
                                               "kunde": None}})
     sha_v = sha_von(g, "r-eins", "a/vertraulich.md")
+    sha_o = sha_von(g, "r-eins", "a/oeffentlich.md")
+    lt = lage_teilen()
+    kreis_mehr = copy.deepcopy(KREIS_PROJEKT)
+    kreis_mehr["teams"].append({"name": "alle-mitarbeitenden", "recht": "read"})
     return [
         ("gesund", ["6.1"], "Gesundheit ohne Sitzung und ohne Zeile", g,
          [(anfrage("GET", "/gesund", None), {"status": 200})]),
@@ -703,12 +995,14 @@ def faelle():
          [(anfrage("GET", "/raeume"), {"status": 200}), (anfrage("GET", "/raeume", "p-zwei"), {"status": 200}),
           (anfrage("GET", "/raeume", "p-drei"), {"status": 200})]),
         ("suche-leseklasse-und-raum", ["4.1", "4.2", "4.3", "A05", "A34"],
-         "Gruppe intern: höhere Klassen, Kunden und kaputte Klasse gesperrt und gezählt; fremder Raum still übergangen; Nachfolger gefiltert",
+         "Gruppe intern: höhere Klassen, auch eines Kunden, und kaputte Klasse gesperrt und gezählt; Inhalt eines Kunden mit "
+         "eigener Klasse bis intern sichtbar (Nachtrag 18.12.2026); fremder Raum still übergangen; Nachfolger gefiltert",
          g, [(anfrage("GET", SUCHE, "p-zwei"), {"status": 200, "gesperrt": 3,
                                                  "pfade": ["r-eins/a/oeffentlich.md", "r-eins/a/intern.md",
-                                                           "r-eins/a/alt.md"]})]),
+                                                           "r-eins/a/alt.md", "r-eins/a/kunde-zwei.md"]})]),
         ("suche-eigener-eintrag-vor-gruppe", ["P4", "F2"], "eigener Eintrag oeffentlich gilt vor der Gruppe intern", g,
-         [(anfrage("GET", SUCHE, "p-drei"), {"status": 200, "pfade": ["r-eins/a/oeffentlich.md", "r-eins/a/alt.md"]})]),
+         [(anfrage("GET", SUCHE, "p-drei"), {"status": 200, "pfade": ["r-eins/a/oeffentlich.md", "r-eins/a/alt.md",
+                                                                      "r-eins/a/kunde-zwei.md"]})]),
         ("suche-hoechste-leseklasse", ["4.1", "P7"],
          "höchste Leseklasse liest auch Kunden und Notizen ohne Klasse; kaputte Klasse und Kunde ohne Schlüssel bleiben gesperrt",
          g, [(anfrage("GET", "/suche?q=marke&k=20"), {"status": 200, "gesperrt": 2})]),
@@ -827,8 +1121,105 @@ def faelle():
          [(chat("lokal-l", person="p-zwei"), {"status": 200, "modellaufrufe": 1}),
           (anfrage("POST", "/chat/vorschlag/{vorschlag:1}/bestaetigen", "p-zwei"), {"status": 404}),
           (anfrage("GET", "/notiz/r-eins/a/intern.md", "p-eins"), {"status": 200})]),
+        ("kopf-bom-behaelt-kunde", ["4.1.1", "4.1 R3", "A53"],
+         "Byte Order Marks vor dem Kopf, auch mehrere und vor Leerzeilen: Klasse und Kunde gelten; keine Cloud-Route und "
+         "kein Chat eines anderen Kunden sieht die Notiz", kopf_bom,
+         [(anfrage("GET", "/notiz/r-eins/a/kopf-bom.md"), {"status": 200}),
+          (anfrage("GET", "/notiz/r-eins/a/kopf-bom-mehrfach.md"), {"status": 200}),
+          (anfrage("GET", "/notiz/r-eins/a/kopf-bom.md", "p-zwei"), {"status": 404}),
+          (anfrage("GET", "/notiz/r-eins/a/verweis.md", "p-zwei"), {"status": 200}),
+          (chat("cloud-c"), {"status": 200, "kontext": nur_offen}),
+          (chat("lokal-l", kunde="k-zwei"), {"status": 200, "kontext": nur_offen})]),
+        ("kopf-offen-sperrt", ["4.1.1", "2.3"],
+         "ein Kopf ohne Ende sperrt auf jedem Weg, nie gilt die Vorgabestufe; die Antwort gleicht der für eine fremde "
+         "Kundennotiz", kopf_offen, kopf_gesperrt("a/kopf-offen.md") + kopf_gesperrt("a/kopf-offen-bom.md")[1:3]),
+        ("kopf-ohne-feldzeile-sperrt", ["4.1.1", "2.3"],
+         "ein Kopf, dessen erste Zeile kein Feld ist, sperrt auf jedem Weg", kopf_ohne_feld,
+         kopf_gesperrt("a/kopf-ohne-feld.md")),
+        ("kopf-weiterer-block-sperrt", ["4.1.1"],
+         "der Text hinter dem Kopf beginnt mit ---, als Trennlinie oder als zweiter Kopf hinter einem Block aus Kommentaren: "
+         "gesperrt", kopf_dahinter,
+         kopf_gesperrt("a/kopf-trennlinie.md") + kopf_gesperrt("a/kopf-kommentar-dann-kopf.md")[1:3]),
         ("diagnose-nur-admin", ["6.6", "A125"], "Diagnose nur für Admins der Firmenvorgabe", g,
          [(anfrage("GET", "/diagnose"), {"status": 200}), (anfrage("GET", "/diagnose", "p-drei"), {"status": 403})]),
+        ("teilen-ansicht-ohne-mitglieder", ["18.2", "18.3"],
+         "Kurzansicht für Projekt- und Firmenraum: Teams, Einzelne nur als Zahl, alle Angemeldeten, Klasse und "
+         "Fassung; kein Mitglied, keine Kennung, kein Pseudonym", lt,
+         [(ansicht("r-projekt"), {"status": 200}), (ansicht("r-firma"), {"status": 200})]),
+        ("teilen-bestaetigt", ["18.4", "18.5", "18.7"],
+         "Gut-Fall: Ansicht, dann Bestätigung mit ihrer Fassung; erst danach liest das Team die Notiz im Zielraum; "
+         "die Ortsklasse des Firmenraums hebt die Klasse, Teilen senkt nie", lt,
+         [(anfrage("GET", "/notiz/r-projekt/a/oeffentlich.md", "p-zwei"), {"status": 404}),
+          (ansicht("r-projekt"), {"status": 200}),
+          (teilen("r-projekt", "{fassung:1}", sha_o), {"status": 201}),
+          (anfrage("GET", "/notiz/r-projekt/a/oeffentlich.md", "p-zwei"), {"status": 200}),
+          (teilen("r-projekt", "{fassung:1}", sha_o), {"status": 409}),
+          (ansicht("r-firma"), {"status": 200}),
+          (teilen("r-firma", "{fassung:2}", sha_o), {"status": 201})]),
+        ("teilen-kreis-geaendert", ["18.5", "18.6"],
+         "Schlecht-Fall: Der Kreis wächst zwischen Ansicht und Bestätigung; 409 und die Notiz bleibt privat; "
+         "eine neue Ansicht mit neuer Bestätigung teilt",
+         lage_teilen(aenderungen=[{"nach_schritt": 0, "raum": "r-projekt", "kreis": kreis_mehr}]),
+         [(ansicht("r-projekt"), {"status": 200}),
+          (teilen("r-projekt", "{fassung:1}", sha_o), {"status": 409}),
+          (anfrage("GET", "/notiz/r-projekt/a/oeffentlich.md", "p-zwei"), {"status": 404}),
+          (ansicht("r-projekt"), {"status": 200}),
+          (teilen("r-projekt", "{fassung:2}", sha_o), {"status": 201})]),
+        ("teilen-kreis-unbekannt", ["18.2", "18.5"],
+         "Schlecht-Fall: Kreis nicht feststellbar (vorher oder nach der Ansicht); 503, die Notiz bleibt privat",
+         lage_teilen(aenderungen=[{"nach_schritt": 1, "raum": "r-projekt", "kreis": None}]),
+         [(ansicht("r-wiki"), {"status": 503}),
+          (ansicht("r-projekt"), {"status": 200}),
+          (teilen("r-projekt", "{fassung:1}", sha_o), {"status": 503}),
+          (anfrage("GET", "/notiz/r-projekt/a/oeffentlich.md", "p-zwei"), {"status": 404})]),
+        ("teilen-option-aus", ["18.1"],
+         "Schlecht-Fall: Option fehlt oder ist aus, oder der Zielraum ist kein geteilter Raum: 403, nichts geschrieben",
+         lage_teilen(an=False, teilen={"zielraeume": [{"raum": "r-projekt", "art": "projekt"}]}),
+         [(ansicht("r-projekt"), {"status": 403}),
+          (teilen("r-projekt", "0" * 64, sha_o), {"status": 403}),
+          (anfrage("GET", "/notiz/r-projekt/a/oeffentlich.md", "p-zwei"), {"status": 404})]),
+        ("teilen-option-fehlt", ["18.1"], "Schlecht-Fall: ohne Option teilt niemand; ein nicht gelisteter Raum ist 403",
+         g, [(ansicht("r-zwei"), {"status": 403})]),
+        ("teilen-nur-gelistete-raeume", ["18.1"], "Schlecht-Fall: Raum mit Schreibrecht, aber nicht als geteilt gelistet",
+         lt, [(ansicht("r-zwei"), {"status": 403}), (teilen("r-zwei", "0" * 64, sha_o), {"status": 403})]),
+        ("teilen-zielwechsel", ["18.4", "18.6"],
+         "Schlecht- und Gut-Fall: Die Fassung des einen Zielraums gilt nicht für einen anderen, auch nicht bei gleichem "
+         "Kreis; nach neuer Ansicht für den neuen Zielraum gilt die Bestätigung", lt,
+         [(ansicht("r-projekt"), {"status": 200}),
+          (teilen("r-projekt-b", "{fassung:1}", sha_o), {"status": 409}),
+          (teilen("r-firma", "{fassung:1}", sha_o), {"status": 409}),
+          (ansicht("r-projekt-b"), {"status": 200}),
+          (teilen("r-projekt-b", "{fassung:2}", sha_o), {"status": 201}),
+          (anfrage("GET", "/notiz/r-projekt/a/oeffentlich.md", "p-zwei"), {"status": 404})]),
+        ("teilen-rechte-und-form", ["18.3", "18.4", "18.8"],
+         "Schlecht-Fälle: Quelle nicht lesbar 404, Zielraum ohne Rolle 404, nur Lesen 403, gleicher Raum 400, "
+         "veralteter Stand 409, Feld zur Abnahme oder Klasse im Körper 400", lt,
+         [(ansicht("r-projekt", "r-eins/a/vertraulich.md", "p-zwei"), {"status": 404}),
+          (ansicht("r-drei"), {"status": 404}),
+          (ansicht("r-lesen"), {"status": 403}),
+          (ansicht("r-eins"), {"status": 400}),
+          (anfrage("GET", "/teilen/r-eins/a/oeffentlich.md"), {"status": 400}),
+          (ansicht("r-projekt"), {"status": 200}),
+          (teilen("r-projekt", "{fassung:1}", "0" * 64), {"status": 409}),
+          (teilen("r-projekt", "{fassung:1}", sha_o, abnehmen=True), {"status": 400}),
+          (teilen("r-projekt", "{fassung:1}", sha_o, klasse="oeffentlich"), {"status": 400})]),
+        ("teilen-einzeln-nur-zahl", ["18.2"],
+         "Gut-Fall: die Zeile für Einzelne ist nur eine Zahl, ohne Rolle, ohne Anmeldenamen und E-Mail; ein Team ohne "
+         "Zugriff erscheint nicht", lage_kreise({"r-projekt": KREIS_EINZELN}),
+         [(ansicht("r-projekt"), {"status": 200})]),
+        ("teilen-sichtbar-fuer-alle", ["18.2"],
+         "Gut- und Schlecht-Fall: „für alle Angemeldeten“ nur, wenn das Repository nicht privat ist und der Besitzer öffentlich; "
+         "eine begrenzte Organisation oder ein privates Repository zählt nicht",
+         lage_kreise({"r-projekt-b": KREIS_OEFFENTLICH, "r-projekt-c": KREIS_ORG_BEGRENZT,
+                      "r-projekt-d": KREIS_PRIVAT_ORG_OEFFENTLICH}),
+         [(ansicht("r-projekt-b"), {"status": 200}), (ansicht("r-projekt-c"), {"status": 200}),
+          (ansicht("r-projekt-d"), {"status": 200})]),
+        ("teilen-kreis-nicht-feststellbar", ["18.2", "18.3"],
+         "Schlecht-Fälle: ein Recht mit unbekanntem Wert oder eine nicht ganz lesbare Liste machen den Kreis nicht "
+         "feststellbar, 503 und die Notiz bleibt privat; ein vollständiger Kreis bleibt gültig",
+         lage_kreise({"r-projekt-e": KREIS_UNBEKANNT, "r-projekt-f": KREIS_UNVOLLSTAENDIG}),
+         [(ansicht("r-projekt-e"), {"status": 503}), (ansicht("r-projekt-f"), {"status": 503}),
+          (teilen("r-projekt-f", "0" * 64, sha_o), {"status": 503}), (ansicht("r-projekt-b"), {"status": 200})]),
     ]
 
 
@@ -842,7 +1233,7 @@ def kern_pruefen(name, i, kern, erw):
         fehler.append(f"{name} Schritt {i}: Kontext {erw['kontext']}, ausgeschrieben {kern['kontext']}")
     k = erw["koerper"] or {}
     if "pfade" in kern and [f"{t['raum']}/{t['pfad']}" for t in k.get("treffer", [])] != kern["pfade"]:
-        fehler.append(f"{name} Schritt {i}: Treffer weichen ab")
+        fehler.append(f"{name} Schritt {i}: Treffer weichen ab: {[t['raum'] + '/' + t['pfad'] for t in k.get('treffer', [])]}")
     if "gesperrt" in kern and k.get("gesperrt") != kern["gesperrt"]:
         fehler.append(f"{name} Schritt {i}: gesperrt {k.get('gesperrt')}, ausgeschrieben {kern['gesperrt']}")
     return fehler
@@ -850,6 +1241,9 @@ def kern_pruefen(name, i, kern, erw):
 
 def bauen():
     fehler, ausgabe = [], {}
+    for f in json.loads((HIER / "kopf-formen.json").read_text(encoding="utf-8")):
+        if kopf_lesen(f["roh"])[2] != f["gesperrt"]:
+            fehler.append(f"kopf-formen.json {f['name']}: die Referenz weicht ab")
     for name, regeln, beschreibung, lage, schritte in faelle():
         fall = {"name": name, "regeln": regeln, "beschreibung": beschreibung, "lage": lage,
                 "schritte": [{"anfrage": a} for a, _ in schritte]}
@@ -861,19 +1255,36 @@ def bauen():
     return fehler, ausgabe
 
 
+# Fälle, deren Bau noch aussteht (README Abschnitt 18.9): sie stehen in faelle-ausstehend/ und nicht in faelle/, bis der
+# Bau des Teilen-Wegs folgt. Das Crate liest nur faelle/; pruefen.py prüft beide Ordner.
+AUSSTEHEND = frozenset([
+    "teilen-ansicht-ohne-mitglieder", "teilen-bestaetigt", "teilen-kreis-geaendert", "teilen-kreis-unbekannt",
+    "teilen-option-aus", "teilen-option-fehlt", "teilen-nur-gelistete-raeume", "teilen-zielwechsel",
+    "teilen-rechte-und-form", "teilen-einzeln-nur-zahl", "teilen-sichtbar-fuer-alle", "teilen-kreis-nicht-feststellbar",
+])
+
+
 def main():
     fehler, ausgabe = bauen()
     if fehler:
         for f in fehler:
             print("FEHLER", f, file=sys.stderr)
         return 1
-    ziel = HIER / "faelle"
-    if ziel.exists():
-        shutil.rmtree(ziel)
-    ziel.mkdir()
+    namen = {name[:-len(".json")] for name in ausgabe}
+    if AUSSTEHEND - namen:
+        print(f"FEHLER ausstehend, aber nicht gebaut: {sorted(AUSSTEHEND - namen)}", file=sys.stderr)
+        return 1
+    for teil in ("faelle", "faelle-ausstehend"):
+        ziel = HIER / teil
+        if ziel.exists():
+            shutil.rmtree(ziel)
+        ziel.mkdir()
+    zahl = {"faelle": 0, "faelle-ausstehend": 0}
     for name, fall in sorted(ausgabe.items()):
-        (ziel / name).write_text(json.dumps(fall, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(ausgabe)} Fälle geschrieben")
+        teil = "faelle-ausstehend" if name[:-len(".json")] in AUSSTEHEND else "faelle"
+        (HIER / teil / name).write_text(json.dumps(fall, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        zahl[teil] += 1
+    print(f"{zahl['faelle']} Fälle geschrieben, {zahl['faelle-ausstehend']} ausstehend in faelle-ausstehend/")
     return 0
 
 

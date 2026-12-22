@@ -241,6 +241,7 @@ mod tests {
             kennung: "s-1".to_owned(),
             protokoll: ordner.join("protokoll"),
             zaehlung: None,
+            kunde: None,
         }
     }
 

@@ -270,7 +270,7 @@ Die Messung und der Plan lassen diese Fragen offen; der Vertrag entscheidet klei
     - Zahlen `-0` und `1e999`: Der Bau liest `-0` als Zahl mit Bruchteil (`nachricht_ungueltig`), die Referenz als 0; `1e999` ergibt im Bau Exitcode 2, die Referenz liest `inf`. Fälle mit solchen Zahlen haben keine Erwartung.
     - `miniz_oxide` ist direkte Abhängigkeit des Baus (Entscheidung offen, Antrag 19.11.): Der Strom-Entpacker von `flate2` nimmt einen Rückverweis vor dem Strombeginn an, der Vertrag verlangt `inflate_fehler`.
 13. Kleinste Größe (Nachtrag 20.11.2026, Projektentscheid, 20.11.2026): Die kleinste Größe ist 2 Spalten für die ganze Sitzung (Kern, PTY, Raster). Damit keine Stelle der Sitzung eine Spalte annimmt, prüfen **beide** Wege dieselbe Grenze: die Nachricht `Abzug` (RA12/RA5) und der Rahmen mit der Marke Groesse (Flags & 4, RA10);
-    eine Größe mit einer Spalte ergibt `groesse_ungueltig`, das Vorbild bleibt (R6). Grund: `alacritty_terminal` 0.26.0 stürzt bei einer Spalte ab oder hängt (`traeger` Abschnitt 7 Punkt 14, Issue 9112); die Ansicht klemmt ihren Wunsch auf mindestens 2 (Vertrag `dienst`/`abbild`).
+    eine Größe mit einer Spalte ergibt `groesse_ungueltig`, das Vorbild bleibt (R6). Grund: `alacritty_terminal` 0.26.0 stürzt bei einer Spalte ab oder hängt (`traeger` Abschnitt 7 Punkt 14, Anwenderwunsch W9112); die Ansicht klemmt ihren Wunsch auf mindestens 2 (Vertrag `dienst`/`abbild`).
     Fälle `ra12_groesse` (umgestellt), `ra12_eine_spalte`, `ra12_kleinste_groesse`, `ra10_dek_eine_spalte`; Mutanten `abzug_eine_spalte_ok`, `rahmen_eine_spalte_ok`, `groesse_grenze_verschoben`, `groesse_zeilen_verschoben`.
 
 ## 8. Gegenproben (Mutanten)

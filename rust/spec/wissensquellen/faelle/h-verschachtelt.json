@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Verschachtelte Überschriften: der Pfad aller Ebenen, verbunden mit ' > '.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "# A\n\n## B\n\n### C\n\nText in C.\n",
+ "versatz": 18,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

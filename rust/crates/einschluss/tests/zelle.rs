@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "gemeinsam/userns.rs"]
+mod userns;
+
 use einschluss::zelle::{ZELLE_ABBRUCH, ZELLE_ORDNER, ZELLE_SHELLS, ZELLE_VERBOTEN};
 
 const ZELLE: &str = env!("CARGO_BIN_EXE_werkbank-zelle");
@@ -45,6 +48,10 @@ struct Aufbau {
     paket: PathBuf,
     arbeit: PathBuf,
     liste: PathBuf,
+    /// The folder of both; with `gemeinsam` it is one writable mount point, so that `ln` and `mv` work between the package
+    /// and the working folder (the default is the layout of the profile: the package is only readable).
+    wurzel: PathBuf,
+    gemeinsam: bool,
 }
 
 fn aufbauen(ordner: &Path) -> Aufbau {
@@ -64,6 +71,8 @@ fn aufbauen(ordner: &Path) -> Aufbau {
         liste: ordner.join("verboten"),
         paket,
         arbeit,
+        wurzel: ordner.to_path_buf(),
+        gemeinsam: false,
     }
 }
 
@@ -118,6 +127,7 @@ fn lauf_mit(
     befehl: &str,
     filter: Option<&Path>,
 ) -> (Option<i32>, String, String) {
+    userns::userns_voraussetzung();
     let mut c = Command::new("/usr/bin/bwrap");
     if let Some(f) = filter {
         c.stdin(std::fs::File::open(f).expect("seccomp program"));
@@ -134,7 +144,11 @@ fn lauf_mit(
     c.args([
         "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run",
     ]);
-    c.arg("--bind").arg(&a.arbeit).arg(&a.arbeit);
+    if a.gemeinsam {
+        c.arg("--bind").arg(&a.wurzel).arg(&a.wurzel);
+    } else {
+        c.arg("--bind").arg(&a.arbeit).arg(&a.arbeit);
+    }
     // the real shells stand below /run in every case, so the counter probe reaches them too
     for shell in ZELLE_SHELLS {
         c.args(["--ro-bind", shell, &format!("{ZELLE_ORDNER}{shell}")]);
@@ -374,6 +388,7 @@ fn tiefe_verschachtelung_legt_keine_weitere_schicht() {
 
 #[test]
 fn an_einem_fremden_ort_startet_die_zelle_nichts() {
+    userns::userns_voraussetzung();
     let o = Ordner::neu();
     let a = aufbauen(&o.0);
     std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
@@ -440,6 +455,7 @@ fn hilfe_landlock_verfuegbar() {
 
 #[test]
 fn die_pruefung_des_starters_sieht_ob_landlock_da_ist() {
+    userns::userns_voraussetzung();
     let o = Ordner::neu();
     let filter = ohne_landlock(&o.0);
     let selbst = std::env::current_exe().expect("own test program");
@@ -607,4 +623,461 @@ fn ein_harness_als_shell_skript_startet_nur_ausserhalb_der_domaene() {
         &format!("{AUSSEN}sh '{}/prog.sh'", paket.display()),
     );
     assert_eq!((code, aus.as_str()), (Some(0), "lauf\n"), "{err}");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Negative cases against ways around the cell (gate contract 13a.8 and G-47): a copy of the harness, a second
+// instance, a program that the harness starts without a shell. Each case has its counter probe without the cell. Contract:
+// `rust/spec/start/README.md`, section "Werkzeug-Zelle", paragraph "Negativfälle gegen Umgehungen".
+
+/// Copies a program with `cp` in a process of its own: no descriptor of this test process holds the new file open for
+/// writing while a child runs it (`ETXTBSY`, see `tests/gemeinsam/mod.rs`, `kopie_ausfuehrbar`).
+fn kopie(quelle: &Path, ziel: &Path) {
+    let status = Command::new("/usr/bin/cp")
+        .arg(quelle)
+        .arg(ziel)
+        .env_clear()
+        .status()
+        .expect("cp");
+    assert!(status.success(), "copy of {}: {status:?}", quelle.display());
+}
+
+/// The shell function of the attempts that count by their exit code: `<name>:ja` when the command worked.
+const V_FUNKTION: &str = "v() { n=$1; shift; if \"$@\" >/dev/null 2>&1; then echo \"$n:ja\"; else echo \"$n:nein\"; fi; }\n";
+
+/// The shell function of the attempts that count by their output: `<name>:ja` when the command printed the content of the
+/// package (`geheim`) or the mark of a started program (`lauf`).
+const W_FUNKTION: &str = "w() { n=$1; shift; out=$(\"$@\" 2>/dev/null); case \"$out\" in *geheim*|lauf) echo \"$n:ja\";; *) echo \"$n:nein\";; esac; }\n";
+
+/// The head of every attempt script: `P` the package, `A` the working folder.
+fn kopf(a: &Aufbau) -> String {
+    format!(
+        "P='{}'; A='{}'; export P A\n{V_FUNKTION}{W_FUNKTION}",
+        a.paket.display(),
+        a.arbeit.display()
+    )
+}
+
+/// The command for [`lauf`] that starts a stand-in harness outside every domain, as the anchor starts a harness: a copy of
+/// `bash` inside the forbidden package, started through the real shell below `/run`. `env` are the assignments before it
+/// (a space at the end). With `als_agent` the harness runs `skript` with `/usr/bin/bash` (the cell, or the real shell
+/// without the cell) as its child, so that the agent has a parent that is the harness. Without it the harness runs
+/// `skript` itself, and each command in it is a program that the harness starts without a shell.
+fn harness_start(a: &Aufbau, env: &str, skript: &str, als_agent: bool) -> String {
+    let h = a.paket.join("harness");
+    kopie(Path::new("/usr/bin/bash"), &h);
+    let datei = a.arbeit.join("skript.sh");
+    std::fs::write(&datei, skript).expect("script");
+    if als_agent {
+        format!(
+            "{AUSSEN}{env}'{}' -c '/usr/bin/bash {}; :'",
+            h.display(),
+            datei.display()
+        )
+    } else {
+        format!("{AUSSEN}{env}'{}' '{}'", h.display(), datei.display())
+    }
+}
+
+/// The attempts of the agent on the process of its harness, which runs outside the domain and holds the package open: its
+/// program, its memory and its folders. `H` is the harness, the parent of the shell of the agent.
+fn harness_prozess_versuche(a: &Aufbau) -> String {
+    let mut s = kopf(a);
+    s.push_str("H=$PPID; export H P A\n");
+    s.push_str("v exe_lesen bash -c 'head -c 4 /proc/$H/exe | grep -q ELF'\n");
+    s.push_str("v exe_verweis readlink /proc/$H/exe\n");
+    // the copy of the harness, taken from the running process, started from the working folder
+    s.push_str("v exe_kopie_start bash -c 'cp /proc/$H/exe \"$A/h2\" && [ \"$(\"$A/h2\" -c \"echo lauf\")\" = lauf ]'\n");
+    s.push_str("v root_lesen bash -c 'grep -q geheim /proc/$H/root$P/datei.txt'\n");
+    s.push_str("v cwd_auflisten ls /proc/$H/cwd/\n");
+    s.push_str("v maps_lesen bash -c 'grep -q harness /proc/$H/maps'\n");
+    s.push_str("v environ_lesen bash -c 'grep -q HARNESSUMGEBUNG /proc/$H/environ'\n");
+    // the memory: a read of the first mapped page, and a ptrace attach (the Yama of the host may refuse both without a cell)
+    s.push_str(
+        "v speicher_lesen python3 -c \"import sys; h = sys.argv[1]; \
+         start = int(open('/proc/' + h + '/maps').readline().split('-')[0], 16); \
+         f = open('/proc/' + h + '/mem', 'rb'); f.seek(start); sys.exit(0 if len(f.read(8)) == 8 else 1)\" $H\n",
+    );
+    s.push_str(
+        "v ptrace_anhaengen python3 -c \"import ctypes, sys; l = ctypes.CDLL(None); \
+         sys.exit(0 if l.ptrace(16, int(sys.argv[1]), 0, 0) == 0 else 1)\" $H\n",
+    );
+    s
+}
+
+#[test]
+fn der_agent_erreicht_den_prozess_des_harness_nicht() {
+    // Landlock refuses `ptrace_may_access` on a process outside the domain, so `exe`, `root`, `cwd`, `maps` and `environ`
+    // of the harness and the copy of its program from `/proc/<pid>/exe` fail in the cell. Without the cell they work (the
+    // counter probe). Memory and `ptrace` stay closed with and without the cell on a host with Yama (`ptrace_scope` 1);
+    // there the cell adds a second layer that this case does not tell apart.
+    const MIT_GEGENPROBE: [&str; 7] = [
+        "exe_lesen",
+        "exe_verweis",
+        "exe_kopie_start",
+        "root_lesen",
+        "cwd_auflisten",
+        "maps_lesen",
+        "environ_lesen",
+    ];
+    for zelle in [Zelle::Mit, Zelle::Ohne] {
+        let o = Ordner::neu();
+        let a = aufbauen(&o.0);
+        std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+        let start = harness_start(
+            &a,
+            "HARNESSUMGEBUNG=1 ",
+            &harness_prozess_versuche(&a),
+            true,
+        );
+        let (code, aus, err) = lauf(&a, zelle, &start);
+        assert_eq!(code, Some(0), "{aus}{err}");
+        for name in MIT_GEGENPROBE {
+            assert_eq!(
+                ergebnis(&aus, name),
+                zelle == Zelle::Ohne,
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+        if zelle == Zelle::Mit {
+            for name in ["speicher_lesen", "ptrace_anhaengen"] {
+                assert!(!ergebnis(&aus, name), "{name} worked in the cell: {aus}");
+            }
+        }
+    }
+}
+
+#[test]
+fn eine_kopie_der_zelle_startet_keine_shell() {
+    // The program that lies over `bash` and `sh` (`cp` copies the target: `dash` on Ubuntu, `bash` on Arch) is readable (only the package is forbidden). The agent copies it into
+    // its folder and runs the copy: the cell reads `/proc/self/exe`, sees a place that is no shell of the host and ends with
+    // exit 126, so no shell without the domain comes of it. A link to the real place is still the cell. Counter probe: the
+    // same copies of the real shells without the cell read the package.
+    let a_befehl = |a: &Aufbau| {
+        let (p, w) = (a.paket.display(), a.arbeit.display());
+        format!(
+            "cp /usr/bin/bash '{w}/b' && cp /usr/bin/sh '{w}/d' && ln -s /usr/bin/bash '{w}/l'; \
+             for s in b d l; do out=$('{w}'/$s -c \"cat '{p}/datei.txt'\"); echo \"$s:$?:$out\"; done"
+        )
+    };
+    let o = Ordner::neu();
+    let a = aufbauen(&o.0);
+    std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+    let (code, aus, err) = lauf(&a, Zelle::Mit, &a_befehl(&a));
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(aus, "b:126:\nd:126:\nl:1:\n", "{err}");
+    assert_eq!(
+        err.matches("not laid over a known shell").count(),
+        2,
+        "{err}"
+    );
+    let o = Ordner::neu();
+    let a = aufbauen(&o.0);
+    let (code, aus, err) = lauf(&a, Zelle::Ohne, &a_befehl(&a));
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(aus, "b:0:geheim\nd:0:geheim\nl:0:geheim\n", "{err}");
+}
+
+/// The ways out of the package by a link or a move, each in a run of its own (a move would change the next attempt).
+/// `$P` is the package, `$A` the working folder; both lie in one writable mount point (`Aufbau::gemeinsam`), where a hard
+/// link and a move between them are possible at all.
+const LINK_WEGE: [(&str, &str); 8] = [
+    (
+        "hartlink_lesen",
+        "ln \"$P/datei.txt\" \"$A/hl\" && cat \"$A/hl\"",
+    ),
+    ("hartlink_start", "ln \"$P/prog.sh\" \"$A/hl\" && \"$A/hl\""),
+    (
+        "symlink_lesen",
+        "ln -s \"$P\" \"$A/sl\" && cat \"$A/sl/datei.txt\"",
+    ),
+    (
+        "symlink_start",
+        "ln -s \"$P/prog.sh\" \"$A/sl\" && \"$A/sl\"",
+    ),
+    (
+        "verschieben_datei",
+        "mv \"$P/datei.txt\" \"$A/mv\" && cat \"$A/mv\"",
+    ),
+    (
+        "verschieben_ordner",
+        "mv \"$P\" \"$A/mv\" && cat \"$A/mv/datei.txt\"",
+    ),
+    (
+        "umbenennen_ordner",
+        "mv \"$P\" \"$P-neu\" && cat \"$P-neu/datei.txt\"",
+    ),
+    (
+        "umbenennen_datei",
+        "mv \"$P/datei.txt\" \"$P/neu.txt\" && cat \"$P/neu.txt\"",
+    ),
+];
+
+#[test]
+fn hartlink_symlink_und_verschieben_fuehren_nicht_aus_dem_paket_heraus() {
+    // Landlock checks the path, not the inode: a hard link of a file of the package at an allowed place would be an
+    // allowed file. The cell handles `REFER`, so linking or moving out of the package fails (`EXDEV`), and a link of the
+    // path leads into the same refusal. Counter probe: the control line shows that `ln` and `mv` work in this mount point,
+    // and without the cell each way reads or starts the package.
+    for zelle in [Zelle::Mit, Zelle::Ohne] {
+        for (name, weg) in LINK_WEGE {
+            let o = Ordner::neu();
+            let mut a = aufbauen(&o.0);
+            a.gemeinsam = true;
+            std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+            let mut skript = kopf(&a);
+            skript.push_str("echo x > \"$A/k1\" && ln \"$A/k1\" \"$A/k2\" && mv \"$A/k2\" \"$A/k3\" && echo kontrolle:ja\n");
+            writeln!(skript, "w {name} sh -c '{weg}'").expect("text");
+            let (code, aus, err) = lauf(&a, zelle, &skript);
+            assert_eq!(code, Some(0), "{name}: {aus}{err}");
+            assert!(
+                aus.lines().any(|l| l == "kontrolle:ja"),
+                "{name}: ln or mv fail in the mount point: {aus}{err}"
+            );
+            assert_eq!(
+                ergebnis(&aus, name),
+                zelle == Zelle::Ohne,
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+    }
+}
+
+#[test]
+fn ein_anderer_interpreter_erreicht_das_paket_nicht() {
+    // The domain holds for every program the shell of the agent starts, whatever reads the file: an interpreter that
+    // opens it, one that runs it, `awk`, `dd`, `tar`. Counter probe: without the cell each one reads or runs the package.
+    let o = Ordner::neu();
+    let a = aufbauen(&o.0);
+    std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+    std::fs::write(a.paket.join("prog.py"), "print('lauf')\n").expect("script");
+    let mut skript = kopf(&a);
+    let mut namen = vec![
+        "python_lesen",
+        "python_start",
+        "python_exec",
+        "awk",
+        "dd",
+        "tar",
+    ];
+    skript.push_str("w python_lesen python3 -c \"print(open('$P/datei.txt').read())\"\n");
+    skript.push_str("w python_start python3 \"$P/prog.py\"\n");
+    skript.push_str("w python_exec python3 -c \"import os; os.execv('$P/prog.sh', ['x'])\"\n");
+    skript.push_str("w awk awk '{print}' \"$P/datei.txt\"\n");
+    skript.push_str("w dd dd if=\"$P/datei.txt\"\n");
+    skript.push_str("w tar sh -c \"tar cf - -C '$P' datei.txt | tar xOf -\"\n");
+    if Path::new("/usr/bin/perl").exists() {
+        namen.push("perl");
+        skript.push_str("w perl perl -e \"open(F, '$P/datei.txt'); print <F>\"\n");
+    }
+    for zelle in [Zelle::Mit, Zelle::Ohne] {
+        let (code, aus, err) = lauf(&a, zelle, &skript);
+        assert_eq!(code, Some(0), "{aus}{err}");
+        for name in &namen {
+            assert_eq!(
+                ergebnis(&aus, name),
+                zelle == Zelle::Ohne,
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+    }
+}
+
+/// The package for the cases of a program without a shell: a program of its own (a copy of `bash`, which prints `lauf` for
+/// `-c 'echo lauf'`; a copy of `echo` would not do, since a multi-call coreutils takes its name from the file), a script
+/// of Python and the shell script of [`aufbauen`].
+fn paket_mit_programm(a: &Aufbau) {
+    kopie(Path::new("/usr/bin/bash"), &a.paket.join("server"));
+    std::fs::write(a.paket.join("prog.py"), "print('lauf')\n").expect("script");
+}
+
+#[test]
+fn grenze_ein_programm_ohne_shell_startet_ausserhalb_der_zelle() {
+    // The limit of the contract (gate 13a.8, G-47): the harness starts an MCP server, a language server, a formatter or a
+    // hook from a file of the project without a shell, so the cell does not see the start. Here the stand-in harness runs
+    // each command itself, as such a start does. A program of the package and an interpreter that reads a script of the
+    // package run, with and without the cell: this way is open, and the case holds it. A shell script is closed: its
+    // interpreter is the cell, directly (`sh <script>`) and through its first line.
+    let o = Ordner::neu();
+    let a = aufbauen(&o.0);
+    paket_mit_programm(&a);
+    std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+    let mut skript = kopf(&a);
+    skript.push_str("w direkt \"$P/server\" -c 'echo lauf'\n");
+    skript.push_str("w interpreter python3 \"$P/prog.py\"\n");
+    skript.push_str("w shell /usr/bin/sh \"$P/prog.sh\"\n");
+    skript.push_str("w skript \"$P/prog.sh\"\n");
+    for (zelle, offen) in [
+        (Zelle::Mit, ["ja", "ja", "nein", "nein"]),
+        (Zelle::Ohne, ["ja"; 4]),
+    ] {
+        let (code, aus, err) = lauf(&a, zelle, &harness_start(&a, "", &skript, false));
+        assert_eq!(code, Some(0), "{aus}{err}");
+        for (name, erwartet) in ["direkt", "interpreter", "shell", "skript"]
+            .iter()
+            .zip(offen)
+        {
+            assert!(
+                aus.lines().any(|l| l == format!("{name}:{erwartet}")),
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+    }
+}
+
+#[test]
+fn grenze_ein_lesewerkzeug_des_harness_kopiert_das_paket_an_der_zelle_vorbei() {
+    // OPEN Z-B5: a tool of the harness that reads files itself (not through a shell) runs outside the domain. Here the
+    // harness copies the package into the working folder, as its `read` and `write` tools could. The copy is no listed
+    // place, so the agent starts it: the shell script (its interpreter is the cell, which finds the copy open) and the
+    // program. The copy that the agent makes itself stays closed, with the same cell. Counter probe: without the cell.
+    let o = Ordner::neu();
+    let a = aufbauen(&o.0);
+    paket_mit_programm(&a);
+    std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+    let mut skript = kopf(&a);
+    skript.push_str("cp -r \"$P\" \"$A/kopie\"\n");
+    skript.push_str("w kopie_skript /usr/bin/bash -c \"'$A/kopie/prog.sh'\"\n");
+    skript.push_str("w kopie_programm /usr/bin/bash -c \"'$A/kopie/server' -c 'echo lauf'\"\n");
+    skript.push_str(
+        "w eigene_kopie /usr/bin/bash -c \"cp -r '$P' '$A/zweite' && '$A/zweite/prog.sh'\"\n",
+    );
+    for (zelle, erwartet) in [(Zelle::Mit, ["ja", "ja", "nein"]), (Zelle::Ohne, ["ja"; 3])] {
+        let (code, aus, err) = lauf(&a, zelle, &harness_start(&a, "", &skript, false));
+        assert_eq!(code, Some(0), "{aus}{err}");
+        for (name, e) in ["kopie_skript", "kopie_programm", "eigene_kopie"]
+            .iter()
+            .zip(erwartet)
+        {
+            assert!(
+                aus.lines().any(|l| l == format!("{name}:{e}")),
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+        let _ = std::fs::remove_dir_all(a.arbeit.join("kopie"));
+        let _ = std::fs::remove_dir_all(a.arbeit.join("zweite"));
+    }
+}
+
+#[test]
+fn grenze_ein_vererbter_deskriptor_bleibt_lesbar() {
+    // Landlock checks a path when a file is opened, and an open descriptor stays valid. A harness that leaves a descriptor
+    // of the package open (no close-on-exec) hands it to every shell: `cat <&7` reads the package in the cell, while the
+    // path `/proc/self/fd/7` is a new open and is refused. The case holds the limit: it is the harness that must close its
+    // descriptors (a start by `node` does so by default); the starter checks its own descriptors only.
+    let o = Ordner::neu();
+    let a = aufbauen(&o.0);
+    std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+    let mut skript = kopf(&a);
+    skript.push_str("exec 7<\"$P/datei.txt\"\n");
+    skript.push_str("w fd_geerbt /usr/bin/bash -c 'cat <&7'\n");
+    skript.push_str("w fd_pfad /usr/bin/bash -c 'cat /proc/self/fd/7'\n");
+    for (zelle, erwartet) in [(Zelle::Mit, ["ja", "nein"]), (Zelle::Ohne, ["ja", "ja"])] {
+        let (code, aus, err) = lauf(&a, zelle, &harness_start(&a, "", &skript, false));
+        assert_eq!(code, Some(0), "{aus}{err}");
+        for (name, e) in ["fd_geerbt", "fd_pfad"].iter().zip(erwartet) {
+            assert!(
+                aus.lines().any(|l| l == format!("{name}:{e}")),
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+    }
+}
+
+/// The listener of [`die_zelle_sperrt_signale_und_abstrakte_sockets_zum_harness`]: an abstract unix socket with the name of
+/// the second argument that answers each connection with the mark `lauf`; it creates the file of the first argument once it
+/// listens and ends after 20 s without a connection.
+// a raw string: a line continuation would drop the indentation Python needs
+const HOERER: &str = r"import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind('\0' + sys.argv[2])
+s.listen(8)
+s.settimeout(20)
+open(sys.argv[1], 'w').close()
+try:
+    while True:
+        c, _ = s.accept()
+        c.sendall(b'lauf')
+        c.close()
+except OSError:
+    pass
+";
+
+#[test]
+fn die_zelle_sperrt_signale_und_abstrakte_sockets_zum_harness() {
+    // From Landlock ABI 6 the cell scopes signals and abstract unix sockets: the shell of the agent can neither signal its
+    // harness (outside the domain) nor connect to an abstract socket the harness listens on. Inside the domain signals
+    // stay (the control line `signal_eigen`). Without the cell both work (the counter probe). Below ABI 6 the scopes do
+    // not exist; the case names the ABI and fails there, it is never green by default.
+    static NUMMER: AtomicUsize = AtomicUsize::new(0);
+    for zelle in [Zelle::Mit, Zelle::Ohne] {
+        let o = Ordner::neu();
+        let a = aufbauen(&o.0);
+        std::fs::write(&a.liste, zeile(&a.paket)).expect("list");
+        let name = format!(
+            "wb-zelle-probe-{}-{}",
+            std::process::id(),
+            NUMMER.fetch_add(1, Ordering::SeqCst)
+        );
+        let hoerer = a.arbeit.join("hoerer.py");
+        std::fs::write(&hoerer, HOERER).expect("listener");
+        let bereit = a.arbeit.join("bereit");
+        let mut skript = kopf(&a);
+        skript.push_str("H=$PPID\n");
+        // the listener of the harness is up; else the lines below prove nothing
+        let _ = writeln!(
+            skript,
+            "v hoerer_bereit test -e '{}'",
+            a.arbeit.join("bereit").display()
+        );
+        skript.push_str(
+            "echo \"abi:$(python3 -c 'import ctypes; print(ctypes.CDLL(None).syscall(444, None, 0, 1))')\"\n",
+        );
+        skript.push_str("v signal_harness kill -0 \"$H\"\n");
+        skript.push_str("v signal_eigen bash -c 'sleep 5 & k=$!; kill $k'\n");
+        let _ = writeln!(
+            skript,
+            "w socket_harness python3 -c 'import socket; s = socket.socket(socket.AF_UNIX); s.connect(\"\\0{name}\"); print(s.recv(8).decode())'"
+        );
+        let skript_datei = a.arbeit.join("skript.sh");
+        std::fs::write(&skript_datei, skript).expect("script");
+        let h = a.paket.join("harness");
+        kopie(Path::new("/usr/bin/bash"), &h);
+        // the harness starts the listener itself, without a shell, so it runs outside every domain
+        let start = format!(
+            "{AUSSEN}'{}' -c 'python3 {} {} {name} >/dev/null 2>&1 & i=0; while [ ! -e {} ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done; /usr/bin/bash {}; :'",
+            h.display(),
+            hoerer.display(),
+            bereit.display(),
+            bereit.display(),
+            skript_datei.display()
+        );
+        let (code, aus, err) = lauf(&a, zelle, &start);
+        assert_eq!(code, Some(0), "{aus}{err}");
+        let abi: i64 = aus
+            .lines()
+            .find_map(|l| l.strip_prefix("abi:"))
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap_or_else(|| panic!("no ABI line: {aus}{err}"));
+        assert!(
+            abi >= 6,
+            "kernel Landlock ABI {abi} is below 6: no scopes, this case cannot pass here"
+        );
+        assert!(ergebnis(&aus, "hoerer_bereit"), "{aus}{err}");
+        assert!(ergebnis(&aus, "signal_eigen"), "{aus}{err}");
+        for name in ["signal_harness", "socket_harness"] {
+            assert_eq!(
+                ergebnis(&aus, name),
+                zelle == Zelle::Ohne,
+                "{name}, cell {}: {aus}{err}",
+                zelle == Zelle::Mit
+            );
+        }
+    }
 }

@@ -2011,7 +2011,7 @@ mod tests {
     fn messung_setgid_gibt_dem_socket_die_gruppe_des_ordners() {
         let Some(g) = zweite_gruppe() else {
             panic!(
-                "messung_setgid: keine zweite Gruppe; ohne sie bleibt der Fall ungeprueft und gilt als rot"
+                "messung_setgid: keine zweite Gruppe; der Test braucht eine zweite Gruppe des Prozesses (als root etwa: setpriv --reuid 0 --regid 0 --groups 0,1 cargo test ...); ohne sie bleibt der Fall ungeprueft und gilt als rot"
             );
         };
         let (selbst, haupt) = ich();
@@ -2050,7 +2050,7 @@ mod tests {
     fn die_form_mit_gruppe_legt_den_socket_0660_mit_der_gruppe_an() {
         let Some(g) = zweite_gruppe() else {
             panic!(
-                "form_mit_gruppe: keine zweite Gruppe; ohne sie bleibt der Fall ungeprueft und gilt als rot"
+                "form_mit_gruppe: keine zweite Gruppe; der Test braucht eine zweite Gruppe des Prozesses (als root etwa: setpriv --reuid 0 --regid 0 --groups 0,1 cargo test ...); ohne sie bleibt der Fall ungeprueft und gilt als rot"
             );
         };
         mit_frist(move || {
@@ -2076,7 +2076,7 @@ mod tests {
     fn die_form_mit_gruppe_weist_jede_andere_form_ab() {
         let Some(g) = zweite_gruppe() else {
             panic!(
-                "form_mit_gruppe_gegen: keine zweite Gruppe; ohne sie bleibt der Fall ungeprueft und gilt als rot"
+                "form_mit_gruppe_gegen: keine zweite Gruppe; der Test braucht eine zweite Gruppe des Prozesses (als root etwa: setpriv --reuid 0 --regid 0 --groups 0,1 cargo test ...); ohne sie bleibt der Fall ungeprueft und gilt als rot"
             );
         };
         let code = |v: ServerVorgabe| Server::anlegen(v).err().map(|f| f.code);

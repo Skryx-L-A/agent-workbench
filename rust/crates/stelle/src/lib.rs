@@ -7,13 +7,18 @@
 //! the lines of one event as one sequence through [`Ergebnis::zeilen_texte`] or [`verketten`].
 
 mod code;
+pub mod einsicht;
 pub mod einstellungen;
 mod form;
+pub mod hersteller;
 // The shell builds on every system; its parts for one system stand behind `cfg` inside.
 pub mod huelle;
 mod kern;
 pub mod modellklassen;
+pub mod pflicht;
 pub mod pruefer;
+pub mod routenfreigaben;
+pub mod schein;
 pub mod start;
 mod worker;
 mod zeile;
@@ -27,11 +32,15 @@ use serde_json::{Value, json};
 pub use crate::einstellungen::Einstellungen;
 pub use ::einstellungen::Routenart;
 pub use code::Code;
-pub use kern::{Rueckweg, Schritt, entscheide, entscheide_mit};
+pub use einsicht::{AntragEintrag, Antragszustand, EinsichtRegeln, Einsichtregel, Rolle, Rollen};
+pub use hersteller::{HerstellerRegeln, Herstellerfall, Zugangszustand};
+pub use kern::{Rueckweg, Schritt, entscheide, entscheide_als, entscheide_mit, entscheide_mit_als};
+pub use pflicht::Regeldatei;
 pub use pruefer::{
     HANDELN_FENSTER_MS, Nachweispruefer, PrueferH1, herausforderung, herausforderung_abnahme,
     herausforderung_handeln, nachweis_h1,
 };
+pub use schein::Scheinschluessel;
 
 /// The key of `h1` for the service of the human: under Unix [`huelle::schluessel_lesen`]. Other systems read no key, so their
 /// service issues no proof and every release ends with `schluessel_fehlt`.
@@ -51,7 +60,7 @@ pub fn schluessel_h1(pfad: &std::path::Path) -> Option<[u8; 32]> {
 }
 pub mod sys;
 pub use worker::{VORGABE_MAX, WorkerRegeln, worker_regeln_lesen};
-pub use zeile::{Ende, Protokollzeile, Schreibaufruf, verketten};
+pub use zeile::{Einsichtzeile, Ende, Protokollzeile, Schreibaufruf, verketten};
 
 /// The largest time in milliseconds: 9999-12-31T23:59:59.999Z.
 pub const ZEIT_MAX: i64 = 253_402_300_799_999;
@@ -71,6 +80,9 @@ pub enum Aufrufer {
     BrainMensch,
     /// The access of the maker (version 2, section 3).
     Hersteller,
+    /// The console of a person with the role `einsicht` (`wb protokoll`; version 2, section 4.6, addendum 18.12.2026): only
+    /// `einsicht.anfragen` and `antrag.ergebnis`, without a proof `h1`; the person comes from the measured account.
+    Konsole,
     /// Any process inside the enclosure of a run.
     Agent,
     /// The clock of the point itself.
@@ -90,6 +102,7 @@ impl Aufrufer {
             Self::Brain => "brain",
             Self::BrainMensch => "brain_mensch",
             Self::Hersteller => "hersteller",
+            Self::Konsole => "konsole",
             Self::Agent => "agent",
             Self::Takt => "takt",
             Self::Unbekannt => "unbekannt",
@@ -97,7 +110,7 @@ impl Aufrufer {
     }
 }
 
-/// One of the seven operations with its input as JSON value (section 4).
+/// One operation with its input as JSON value (section 4; version 2, section 1.1).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Vorgang {
     /// `sitzung.starten`.
@@ -120,6 +133,22 @@ pub enum Vorgang {
     WorkerAnfordern(Value),
     /// `entwurf.abnehmen` (section 17).
     EntwurfAbnehmen(Value),
+    /// `einsicht.anfragen` (version 2, section 4.6).
+    EinsichtAnfragen(Value),
+    /// `antrag.bestaetigen` (version 2, sections 4.5 and 4.6; requests of a look only).
+    AntragBestaetigen(Value),
+    /// `antrag.offene` (version 2, section 4.6).
+    AntragOffene(Value),
+    /// `antrag.ergebnis`: the pick-up of a confirmed look (version 2, section 4.6).
+    AntragErgebnis(Value),
+    /// `pflicht.aendern`: tighten a duty, or ask to loosen it (version 2, section 4.5).
+    PflichtAendern(Value),
+    /// `hersteller.gewaehren`: grant an access of the maker (version 2, section 4.1).
+    HerstellerGewaehren(Value),
+    /// `hersteller.beenden`: end an access of the maker (version 2, section 4.1).
+    HerstellerBeenden(Value),
+    /// `hersteller.zugriff`: one request of the program of the maker (version 2, section 4.1).
+    HerstellerZugriff(Value),
 }
 
 impl Vorgang {
@@ -137,6 +166,14 @@ impl Vorgang {
             "person.pseudonym" => Self::PersonPseudonym(eingabe),
             "worker.anfordern" => Self::WorkerAnfordern(eingabe),
             "entwurf.abnehmen" => Self::EntwurfAbnehmen(eingabe),
+            "einsicht.anfragen" => Self::EinsichtAnfragen(eingabe),
+            "antrag.bestaetigen" => Self::AntragBestaetigen(eingabe),
+            "antrag.offene" => Self::AntragOffene(eingabe),
+            "antrag.ergebnis" => Self::AntragErgebnis(eingabe),
+            "pflicht.aendern" => Self::PflichtAendern(eingabe),
+            "hersteller.gewaehren" => Self::HerstellerGewaehren(eingabe),
+            "hersteller.beenden" => Self::HerstellerBeenden(eingabe),
+            "hersteller.zugriff" => Self::HerstellerZugriff(eingabe),
             _ => return None,
         })
     }
@@ -155,6 +192,14 @@ impl Vorgang {
             Self::PersonPseudonym(_) => "person.pseudonym",
             Self::WorkerAnfordern(_) => "worker.anfordern",
             Self::EntwurfAbnehmen(_) => "entwurf.abnehmen",
+            Self::EinsichtAnfragen(_) => "einsicht.anfragen",
+            Self::AntragBestaetigen(_) => "antrag.bestaetigen",
+            Self::AntragOffene(_) => "antrag.offene",
+            Self::AntragErgebnis(_) => "antrag.ergebnis",
+            Self::PflichtAendern(_) => "pflicht.aendern",
+            Self::HerstellerGewaehren(_) => "hersteller.gewaehren",
+            Self::HerstellerBeenden(_) => "hersteller.beenden",
+            Self::HerstellerZugriff(_) => "hersteller.zugriff",
         }
     }
 
@@ -171,7 +216,15 @@ impl Vorgang {
             | Self::AblaufPruefen(e)
             | Self::PersonPseudonym(e)
             | Self::WorkerAnfordern(e)
-            | Self::EntwurfAbnehmen(e) => e,
+            | Self::EntwurfAbnehmen(e)
+            | Self::EinsichtAnfragen(e)
+            | Self::AntragBestaetigen(e)
+            | Self::AntragOffene(e)
+            | Self::AntragErgebnis(e)
+            | Self::PflichtAendern(e)
+            | Self::HerstellerGewaehren(e)
+            | Self::HerstellerBeenden(e)
+            | Self::HerstellerZugriff(e) => e,
         }
     }
 
@@ -183,16 +236,25 @@ impl Vorgang {
                 Aufrufer::Kern
             }
             Self::McpAnfragen(_) | Self::McpEinloesen(_) | Self::McpStand(_) => Aufrufer::Hub,
-            Self::McpEntscheiden(_) | Self::McpOffene(_) | Self::EntwurfAbnehmen(_) => {
-                Aufrufer::Mensch
-            }
+            Self::McpEntscheiden(_)
+            | Self::McpOffene(_)
+            | Self::EntwurfAbnehmen(_)
+            | Self::EinsichtAnfragen(_)
+            | Self::AntragBestaetigen(_)
+            | Self::AntragOffene(_)
+            | Self::AntragErgebnis(_)
+            | Self::PflichtAendern(_)
+            | Self::HerstellerGewaehren(_)
+            | Self::HerstellerBeenden(_) => Aufrufer::Mensch,
+            Self::HerstellerZugriff(_) => Aufrufer::Hersteller,
             Self::AblaufPruefen(_) => Aufrufer::Takt,
         }
     }
 
     /// Whether the kind may call the operation (stage 2): the kind of [`Vorgang::erlaubt`]; `brain_mensch` also for
     /// `person.pseudonym` (addendum `fassung2/pseudonym`, section 2) and for `mcp.anfragen`, `mcp.stand` and `mcp.einloesen`
-    /// (version 2, section 3; addendum 17.12.2026 of section 14.1).
+    /// (version 2, section 3; addendum 17.12.2026 of section 14.1); `konsole` only for `einsicht.anfragen` and `antrag.ergebnis`
+    /// (version 2, section 4.6, addendum 18.12.2026).
     #[must_use]
     pub fn zugelassen(&self, aufrufer: Aufrufer) -> bool {
         aufrufer == self.erlaubt()
@@ -204,6 +266,8 @@ impl Vorgang {
                         | Self::McpStand(_)
                         | Self::McpEinloesen(_)
                 ))
+            || (aufrufer == Aufrufer::Konsole
+                && matches!(self, Self::EinsichtAnfragen(_) | Self::AntragErgebnis(_)))
     }
 }
 
@@ -253,6 +317,8 @@ pub(crate) struct Sitzung {
     pub(crate) harness: String,
     /// The orchestrator of a worker (started with a promise, section 15.2), `None` for any other session.
     pub(crate) orchestrator: Option<String>,
+    /// The account the service named for the start (stage 16b); it stays in memory and never goes into a line.
+    pub(crate) konto: Option<routenfreigaben::Konto>,
 }
 
 /// A promise of `worker.anfordern` (section 15.3): for which orchestrator and with which values the worker may start, and
@@ -327,12 +393,18 @@ pub struct Zustand {
     pub(crate) pruefer_bm: Option<Arc<dyn Nachweispruefer>>,
     /// The store of contract 9 behind `person.pseudonym`, set by the shell; without it there is no pseudonym.
     pub(crate) personen: Option<Arc<dyn Personenspeicher>>,
+    /// The own key of the point for the slip of the holder (section 20), set by the shell; without it `mcp.einloesen` carries
+    /// no slip, and the holder refuses the call (`halter.schein_fehlt`, fail closed).
+    pub(crate) schein: Option<Arc<Scheinschluessel>>,
     /// The rules of the admins for workers, set by the shell from the default; without them every request is refused.
     pub(crate) worker: Option<WorkerRegeln>,
     /// The effective entries of `modellklassen` of the level `firma` for stage 16a (section 4, "Stufe 16a an der Stelle"), set
     /// by the shell from the company default. `Err` for a source that cannot be read or is not safe: every start with a
     /// customer is blocked. Without a company default there is no entry (safe default).
     pub(crate) modellklassen: modellklassen::Eintraege,
+    /// The route releases per account for stage 16b (section 4, "Stufe 16b an der Stelle"), set by the shell from the company
+    /// default. Without this call there is no field: every route for every account.
+    pub(crate) routenfreigaben: routenfreigaben::Stand,
     pub(crate) sitzungen: BTreeMap<String, Sitzung>,
     /// Requests by their number n.
     pub(crate) anfragen: BTreeMap<u64, Anfrage>,
@@ -352,6 +424,25 @@ pub struct Zustand {
     /// The window of the limit of `mcp.anfragen` of `brain_mensch` and the number of valid requests in it (addendum
     /// 17.12.2026, M3); a restart starts it anew.
     pub(crate) handeln_fenster: (i64, u32),
+    /// The roles of the company file (version 2, section 2, B09), set by the shell; without them nobody has a role.
+    pub(crate) rollen: Rollen,
+    /// The settings of a look (regelebenen 15.1.4), set by the shell from the company default; without them the defaults.
+    pub(crate) einsicht: EinsichtRegeln,
+    /// Requests of a look by their number n (version 2, section 4.6); a restart drops them all (E1).
+    pub(crate) antraege: BTreeMap<u64, einsicht::Antrag>,
+    /// The counter of the identifiers `an-<laden_ms>-<n>`, shared by the requests of a look and of a duty.
+    pub(crate) antrag_zaehler: u64,
+    /// Requests to loosen a duty by their number n (version 2, section 4.5); a restart drops them all (E1).
+    pub(crate) pflicht_antraege: BTreeMap<u64, pflicht::PflichtAntrag>,
+    /// The rule file of the level `firma` with the duties (version 2, section 4.5), set by the shell; without it the point
+    /// knows no duty, and every `pflicht.aendern` ends with `stelle.pflicht_unbekannt`.
+    pub(crate) regeldatei: Option<Regeldatei>,
+    /// The rules of the access of the maker (version 2, section 4.1); the default is the case `kein`.
+    pub(crate) hersteller: HerstellerRegeln,
+    /// Accesses of the maker by their number n; a restart drops them all without a line (E1, version 2, L1).
+    pub(crate) zugaenge: BTreeMap<u64, hersteller::Zugang>,
+    /// The counter of the identifiers `hz-<laden_ms>-<n>`.
+    pub(crate) zugang_zaehler: u64,
     pub(crate) laden_ms: i64,
     pub(crate) zeit_max: i64,
     /// The time of the last line of the chain at the start, 0 without one (version 2, section 5, addendum 17.12.2026, floor
@@ -363,6 +454,79 @@ impl Zustand {
     /// The request identifier of the number n: `mf-<laden_ms>-<n>`.
     pub(crate) fn kennung(&self, n: u64) -> String {
         format!("mf-{}-{n}", self.laden_ms)
+    }
+
+    /// The identifier of a request of a look of the number n: `an-<laden_ms>-<n>` (version 2, section 4).
+    pub(crate) fn antrag_kennung(&self, n: u64) -> String {
+        format!("an-{}-{n}", self.laden_ms)
+    }
+
+    /// Every request of a look or of a duty (also the ended ones) with its state, by identifier.
+    #[must_use]
+    pub fn antraege(&self) -> BTreeMap<String, Antragszustand> {
+        self.antraege
+            .iter()
+            .map(|(n, a)| (self.antrag_kennung(*n), a.zustand))
+            .chain(
+                self.pflicht_antraege
+                    .iter()
+                    .map(|(n, a)| (self.antrag_kennung(*n), a.zustand)),
+            )
+            .collect()
+    }
+
+    /// The identifier of an access of the maker of the number n: `hz-<laden_ms>-<n>` (version 2, section 4).
+    pub(crate) fn zugang_kennung(&self, n: u64) -> String {
+        format!("hz-{}-{n}", self.laden_ms)
+    }
+
+    /// Every access of the maker (also the ended ones) with its state, by identifier.
+    #[must_use]
+    pub fn zugaenge(&self) -> BTreeMap<String, Zugangszustand> {
+        self.zugaenge
+            .iter()
+            .map(|(n, g)| (self.zugang_kennung(*n), g.zustand))
+            .collect()
+    }
+
+    /// The state with the rules of the access of the maker (version 2, section 4.1). Without this call the case is `kein`.
+    #[must_use]
+    pub fn mit_hersteller(mut self, regeln: HerstellerRegeln) -> Self {
+        self.hersteller = regeln;
+        self
+    }
+
+    /// The state with the rule file of the level `firma` and its duties (version 2, section 4.5).
+    #[must_use]
+    pub fn mit_regeldatei(mut self, datei: Regeldatei) -> Self {
+        self.regeldatei = Some(datei);
+        self
+    }
+
+    /// The rule file with the duties as the core holds them now, `None` without one.
+    #[must_use]
+    pub fn regeldatei(&self) -> Option<&Regeldatei> {
+        self.regeldatei.as_ref()
+    }
+
+    /// The state with the roles of the company file (version 2, section 2, B09).
+    #[must_use]
+    pub fn mit_rollen(mut self, rollen: Rollen) -> Self {
+        self.rollen = rollen;
+        self
+    }
+
+    /// The state with the settings of a look of the company (regelebenen 15.1.4).
+    #[must_use]
+    pub fn mit_einsicht(mut self, regeln: EinsichtRegeln) -> Self {
+        self.einsicht = regeln;
+        self
+    }
+
+    /// The settings of a look the core works with.
+    #[must_use]
+    pub fn einsicht(&self) -> &EinsichtRegeln {
+        &self.einsicht
     }
 
     /// The promise identifier of the number n: `zs-<laden_ms>-<n>` (section 15.3).
@@ -417,6 +581,13 @@ impl Zustand {
         self
     }
 
+    /// The state with the own key for the slip of the holder (section 20).
+    #[must_use]
+    pub fn mit_schein(mut self, schluessel: Scheinschluessel) -> Self {
+        self.schein = Some(Arc::new(schluessel));
+        self
+    }
+
     /// The state with the time of the last line of its chain (the shell reads it at the start; version 2, section 5, addendum
     /// 17.12.2026).
     #[must_use]
@@ -445,6 +616,15 @@ impl Zustand {
     #[must_use]
     pub fn mit_modellklassen(mut self, eintraege: modellklassen::Eintraege) -> Self {
         self.modellklassen = eintraege;
+        self
+    }
+
+    /// The state with the route releases per account for stage 16b (section 4, "Stufe 16b an der Stelle"): `Ok(None)` without
+    /// the field, `Ok(Some)` with it, `Err` for a company default that cannot be read or is not safe (then every start is
+    /// blocked). Without this call every route is free for every account.
+    #[must_use]
+    pub fn mit_routenfreigaben(mut self, stand: routenfreigaben::Stand) -> Self {
+        self.routenfreigaben = stand;
         self
     }
 
@@ -488,8 +668,47 @@ impl Zustand {
                 (self.zusage_kennung(*n), wert)
             })
             .collect();
+        let antraege: serde_json::Map<String, Value> = self
+            .antraege
+            .iter()
+            .map(|(n, a)| {
+                let wert = json!({
+                    "antragsteller": a.antragsteller, "quelle": a.quelle, "monat": a.monat, "zweck": a.zweck,
+                    "zweiter": a.zweiter, "zustand": a.zustand.text(), "bis": a.bis,
+                });
+                (self.antrag_kennung(*n), wert)
+            })
+            .collect();
+        let pflicht_antraege: serde_json::Map<String, Value> = self
+            .pflicht_antraege
+            .iter()
+            .map(|(n, a)| {
+                let wert = json!({
+                    "antragsteller": a.antragsteller, "pflicht": a.pflicht, "wert": a.wert, "zweiter": a.zweiter,
+                    "zustand": a.zustand.text(), "bis": a.bis,
+                });
+                (self.antrag_kennung(*n), wert)
+            })
+            .collect();
+        let zugaenge: serde_json::Map<String, Value> = self
+            .zugaenge
+            .iter()
+            .map(|(n, g)| {
+                let wert = json!({"bis": g.bis, "zustand": g.zustand.text()});
+                (self.zugang_kennung(*n), wert)
+            })
+            .collect();
         json!({
+            "pflicht_antraege": pflicht_antraege,
+            "pflichten": self.regeldatei.as_ref().map(Regeldatei::pflichten),
+            "hersteller": format!("{:?}", self.hersteller),
+            "zugaenge": zugaenge,
+            "zugang_zaehler": self.zugang_zaehler,
             "einstellungen": format!("{:?}", self.einstellungen),
+            "rollen": self.rollen.anzahl(),
+            "einsicht": format!("{:?}", self.einsicht),
+            "antraege": antraege,
+            "antrag_zaehler": self.antrag_zaehler,
             "modellklassen": format!("{:?}", self.modellklassen),
             "sitzungen": sitzungen,
             "anfragen": anfragen,
@@ -529,6 +748,8 @@ pub struct Offen {
     pub digest: String,
     /// End of the deadline for the decision.
     pub frist_bis_ms: i64,
+    /// The class of the tool (section 21): what the release view shows besides target, action and data.
+    pub klasse: einstellungen::Klasse,
 }
 
 /// The fields that version 2 adds to the answers of `mcp.anfragen`, `mcp.stand` and `mcp.einloesen` (version 2, section 4.3,
@@ -555,6 +776,14 @@ impl Zusatz {
         }
         wert
     }
+}
+
+/// `wert` with the field `schein` of section 20, when there is a slip.
+fn mit_schein(schein: Option<&Value>, mut wert: Value) -> Value {
+    if let (Some(s), Some(o)) = (schein, wert.as_object_mut()) {
+        o.insert("schein".to_owned(), s.clone());
+    }
+    wert
 }
 
 /// The answer of one event (section 4).
@@ -611,6 +840,8 @@ pub enum Antwort {
         anfrage: String,
         /// `digest` of the call.
         digest: String,
+        /// The signed slip for the holder (section 20), `None` without the key of the point or without a session.
+        schein: Option<Value>,
         /// The fields of version 2 (only `brain_mensch`).
         zusatz: Option<Zusatz>,
     },
@@ -651,6 +882,60 @@ pub enum Antwort {
         /// sha256 of the result.
         inhalt: String,
     },
+    /// `einsicht.anfragen` with the rule `rolle`, or `antrag.ergebnis`: the person may see the month of the source; the shell
+    /// adds the lines after the line `protokoll.einsicht` is written (version 2, section 13).
+    EinsichtErlaubt {
+        /// The request, `None` without one (rule `rolle`).
+        antrag: Option<String>,
+        /// The month `JJJJ-MM`.
+        monat: String,
+        /// The source.
+        quelle: String,
+    },
+    /// `einsicht.anfragen` with the rule `rolle-vier-augen`: a request waits for a second person.
+    AntragOffen {
+        /// The request `an-<laden_ms>-<n>`.
+        antrag: String,
+        /// End of the deadline of the confirmation.
+        frist_bis_ms: i64,
+    },
+    /// `antrag.bestaetigen` of a look: confirmed, without the lines; the requester picks up until the end.
+    Bestaetigt {
+        /// The request.
+        antrag: String,
+        /// End of the pick-up deadline.
+        abholen_bis_ms: i64,
+    },
+    /// `antrag.offene`: the open requests, by number.
+    Antraege(Vec<AntragEintrag>),
+    /// `pflicht.aendern` (tightening) or `antrag.bestaetigen` of a duty: the duty has the new value (version 2, section 4.5).
+    Geaendert {
+        /// The request of a loosening, `None` for a tightening.
+        antrag: Option<String>,
+        /// Name of the duty.
+        pflicht: String,
+        /// The new value.
+        wert: bool,
+    },
+    /// `hersteller.gewaehren`: the access is active (version 2, section 4.1).
+    Gewaehrt {
+        /// The access `hz-<laden_ms>-<n>`.
+        zugang: String,
+        /// Its end, `None` without a deadline.
+        bis_ms: Option<i64>,
+    },
+    /// `hersteller.beenden`: the access is ended.
+    Beendet {
+        /// The access.
+        zugang: String,
+    },
+    /// `hersteller.zugriff`: the request of the maker is allowed and stands in the chain.
+    Erlaubt {
+        /// The access.
+        zugang: String,
+        /// Its end, `None` without a deadline.
+        bis_ms: Option<i64>,
+    },
     /// A refusal with its code.
     Nein(Code),
 }
@@ -664,6 +949,7 @@ impl Antwort {
 
     /// The answer as JSON value, as the shell sends it (in RFC 8785).
     #[must_use]
+    #[allow(clippy::too_many_lines, reason = "one arm per answer of section 4")]
     pub fn json(&self) -> Value {
         match self {
             Self::Gestartet {
@@ -704,15 +990,19 @@ impl Antwort {
             Self::Eingeloest {
                 anfrage,
                 digest,
+                schein,
                 zusatz,
             } => Zusatz::einfuegen(
                 zusatz.as_ref(),
-                json!({"ok": true, "ergebnis": "eingeloest", "anfrage": anfrage, "digest": digest}),
+                mit_schein(
+                    schein.as_ref(),
+                    json!({"ok": true, "ergebnis": "eingeloest", "anfrage": anfrage, "digest": digest}),
+                ),
             ),
             Self::Offene(liste) => {
                 let offene: Vec<Value> = liste
                     .iter()
-                    .map(|o| json!({"anfrage": o.anfrage, "server": o.server, "sitzung": o.sitzung, "werkzeug": o.werkzeug, "vorschau": o.vorschau, "vorschau_sha256": o.vorschau_sha256, "digest": o.digest, "frist_bis_ms": o.frist_bis_ms}))
+                    .map(|o| json!({"anfrage": o.anfrage, "server": o.server, "sitzung": o.sitzung, "werkzeug": o.werkzeug, "vorschau": o.vorschau, "vorschau_sha256": o.vorschau_sha256, "digest": o.digest, "frist_bis_ms": o.frist_bis_ms, "klasse": o.klasse.text()}))
                     .collect();
                 json!({"ok": true, "ergebnis": "offene", "offene": offene})
             }
@@ -741,9 +1031,51 @@ impl Antwort {
             Self::Abgenommen { inhalt } => {
                 json!({"ok": true, "ergebnis": "abgenommen", "inhalt": inhalt})
             }
+            Self::EinsichtErlaubt {
+                antrag,
+                monat,
+                quelle,
+            } => json!({
+                "ok": true, "ergebnis": "einsicht_erlaubt", "antrag": antrag, "monat": monat, "quelle": quelle,
+            }),
+            Self::AntragOffen {
+                antrag,
+                frist_bis_ms,
+            } => {
+                json!({"ok": true, "ergebnis": "antrag_offen", "antrag": antrag, "frist_bis_ms": frist_bis_ms})
+            }
+            Self::Bestaetigt {
+                antrag,
+                abholen_bis_ms,
+            } => json!({
+                "ok": true, "ergebnis": "bestaetigt", "antrag": antrag, "abholen_bis_ms": abholen_bis_ms,
+            }),
+            Self::Antraege(liste) => antraege_json(liste),
+            Self::Geaendert {
+                antrag,
+                pflicht,
+                wert,
+            } => json!({
+                "ok": true, "ergebnis": "geaendert", "antrag": antrag, "pflicht": pflicht, "wert": wert,
+            }),
+            Self::Gewaehrt { zugang, bis_ms } => {
+                json!({"ok": true, "ergebnis": "gewaehrt", "zugang": zugang, "bis_ms": bis_ms})
+            }
+            Self::Beendet { zugang } => {
+                json!({"ok": true, "ergebnis": "beendet", "zugang": zugang})
+            }
+            Self::Erlaubt { zugang, bis_ms } => {
+                json!({"ok": true, "ergebnis": "erlaubt", "zugang": zugang, "bis_ms": bis_ms})
+            }
             Self::Nein(code) => json!({"ok": false, "code": code.code(), "grund": code.grund()}),
         }
     }
+}
+
+/// The answer `antraege`: the requests in their order.
+fn antraege_json(liste: &[AntragEintrag]) -> Value {
+    let antraege: Vec<Value> = liste.iter().map(AntragEintrag::json).collect();
+    json!({"ok": true, "ergebnis": "antraege", "antraege": antraege})
 }
 
 /// The result of one event: the new state, the answer, the lines and the effective time (section 5).
@@ -758,6 +1090,9 @@ pub struct Ergebnis {
     /// The effective time: the highest time seen, which is also `zeit` of every line. For a refusal of stage 0
     /// (no line, no change) it is the highest time of the unchanged state.
     pub zeit_ms: i64,
+    /// The new rule file of the level `firma` in RFC 8785 after an effective change of a duty (version 2, section 4.5): the
+    /// shell writes it after the line `regel.geaendert`. `None` for every other event.
+    pub datei: Option<String>,
 }
 
 impl Ergebnis {
@@ -789,8 +1124,10 @@ pub fn laden(
         pruefer: Arc::from(pruefer),
         pruefer_bm: None,
         personen: None,
+        schein: None,
         worker: None,
         modellklassen: Ok(Vec::new()),
+        routenfreigaben: Ok(None),
         sitzungen: BTreeMap::new(),
         anfragen: BTreeMap::new(),
         zaehler: 0,
@@ -799,6 +1136,15 @@ pub fn laden(
         pseudonym_fenster: (0, 0),
         nonces: BTreeMap::new(),
         handeln_fenster: (0, 0),
+        rollen: Rollen::keine(),
+        einsicht: EinsichtRegeln::default(),
+        antraege: BTreeMap::new(),
+        antrag_zaehler: 0,
+        pflicht_antraege: BTreeMap::new(),
+        regeldatei: None,
+        hersteller: HerstellerRegeln::default(),
+        zugaenge: BTreeMap::new(),
+        zugang_zaehler: 0,
         laden_ms,
         zeit_max: laden_ms,
         kette_ms: 0,

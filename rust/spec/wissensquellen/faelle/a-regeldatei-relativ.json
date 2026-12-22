@@ -1,0 +1,39 @@
+{
+ "beschreibung": "Der Pfad der Regeldatei ist nicht absolut.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "notizen": {
+    "art": "markdown-vault",
+    "ort": {
+     "repo": "https://git.example.org/person-a/notizen.git",
+     "zweig": "main"
+    },
+    "regeldatei": "regeln/notizen.json"
+   }
+  }
+ },
+ "regel": [
+  "Q7"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

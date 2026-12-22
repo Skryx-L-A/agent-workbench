@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": "OFFEN",
+ "einheit": {
+  "datenklasse": "oeffentlich",
+  "kunde": "k-brot"
+ },
+ "herkunft": "bereich",
+ "ok": true,
+ "schreiben": false
+}

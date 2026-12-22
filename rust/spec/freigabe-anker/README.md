@@ -11,6 +11,10 @@
 >
 > **Konto des Orchestrators (Linux), 14.12.2026.** Der Prüfbefehl prüft die Pflichten 1 bis 3 aus 6.1 (9.4, OPEN 11); die
 > Vermerke stehen in Abschnitt 18. Die Härtung nach dem Review des Baus (OPEN 29 bis 31) steht ebenfalls dort.
+>
+> **Laufender Stand aus der Kette (Linux und macOS), 21.12.2026.** R1: Der Dienst liest den laufenden Stand aus der Kette des
+> Ausrollers und prüft ihn gegen die eigenen Scheine (8.6). Die Vermerke stehen in Abschnitt 19. Nachtrag desselben Tages:
+> Der Dienst räumt einen Schein erst, wenn er dessen Zeile übernommen hat (8.4, Entscheid des Orchestrators, 21.12.2026).
 
 ## Herkunft
 
@@ -37,6 +41,7 @@ W3 und G1. Der Orchestrator hat diese Befunde am 04.12.2026 zu Anforderungen die
 | `faelle/<name>.json` | ein Fall (Abschnitt 11.1) |
 | `erwartet/<name>.json` | die Erwartung dazu |
 | `mutanten.json` | der Mutationskatalog (Abschnitt 12) |
+| `faelle-ausstehend/<name>.json` | Fälle zum laufenden Stand (8.6), die der Code noch nicht erfüllt: Lage, Erwartung, heutiges Verhalten; kein Prüfer liest sie |
 | `einschluss-mac.py` | Messung von OPEN 24 am Mac: Seatbelt-Profil der Werkbank gegen den Ordner des Ankersockets, mit Gegenproben |
 | `ankerstamm.schema.json` | JSON Schema (2020-12) der Form des Ankerstamms (3.1, OPEN 12) |
 | `ankerstamm-beispiele.json` | Beispiele des Ankerstamms in echter Form, gültig und ungültig; `pruefen.py` prüft sie gegen das Schema, die Tests des Crates gegen den Code |
@@ -189,7 +194,7 @@ und Kette des Anker-Dienstes): Besitzer ist das Dienstkonto, nur es liest und sc
 | Eingang | `/var/lib/werkbank-anker/eingang/` | `wb-anker`, Schreibrecht nur für `orchestrator_konto` über eine ACL; die Person schreibt nie |
 | Endpunkt | `/run/werkbank-anker/anker.sock` (`RuntimeDirectory=` der Einheit) | Ordner `wb-anker` 0755, Socket 0666 |
 | Ausroller | `/usr/lib/werkbank/werkbank-ausrollen`, System-Einheit `werkbank-ausrollen.service` (`Type=oneshot`, root), gestartet von `werkbank-ausrollen.path` auf `/var/lib/werkbank-anker/ausrollen/schein.json` | Zustand `/var/lib/werkbank-ausrollen/` root 0700 |
-| Rückmeldung | `/var/lib/werkbank-anker/rueckmeldung/stand.json` (8.4) | Ordner root 0755, Datei root 0644 |
+| Rückmeldung | `/var/lib/werkbank-anker/rueckmeldung/stand.json` (8.4), Kette des Ausrollers in `…/rueckmeldung/protokoll/` (8.6) | Ordner root 0755, Dateien root 0644 |
 | Kern | `/usr/lib/werkbank/` und die übrigen Orte des Pakets | `root:root`, Paketvertrag, Abschnitt „Bestandteile“ |
 
 Eine System-Einheit erbt keine Umgebung des Auslösers. Die Person startet sie nicht (polkit), sie löst sie nur über eine
@@ -205,7 +210,7 @@ Datei aus, die nur `wb-anker` schreibt.
 | Zustand, Kette, Eingang | `%ProgramData%\agent-workbench\anker\zustand\`, `…\protokoll\`, `…\eingang\` | wie Schlüsselablage; Eingang zusätzlich Schreiben für die SID von `orchestrator_konto` |
 | Endpunkt | `\\.\pipe\wb-anker`, `FILE_FLAG_FIRST_PIPE_INSTANCE`, `PIPE_REJECT_REMOTE_CLIENTS` | Besitzer `NT SERVICE\wb-anker`; DACL: Dienst und SYSTEM Vollzugriff, angemeldete Benutzer Lesen und Schreiben ohne `FILE_CREATE_PIPE_INSTANCE`; keine ACE für `ALL APPLICATION PACKAGES` oder eine AppContainer-SID |
 | Ausroller | `<Installationsordner>\bin\wb-ausrollen.exe`, Dienst `wb-ausrollen` unter LocalSystem, Start nach Bedarf; nur `NT SERVICE\wb-anker` hat `SERVICE_START` | Zustand `%ProgramData%\agent-workbench\ausrollen\`, nur SYSTEM |
-| Rückmeldung | `%ProgramData%\agent-workbench\anker\rueckmeldung\stand.json` (8.4; Windows folgt mit seinem Schnitt) | Besitzer SYSTEM; `NT SERVICE\wb-anker` Lesen |
+| Rückmeldung | `%ProgramData%\agent-workbench\anker\rueckmeldung\stand.json` (8.4), Kette des Ausrollers in `…\rueckmeldung\protokoll\` (8.6; Windows folgt mit seinem Schnitt) | Besitzer SYSTEM; `NT SERVICE\wb-anker` Lesen |
 | Kern | `ProgramFiles64Folder\agent-workbench\` (Paketvertrag, Teil B) | wie von der MSI gesetzt; R-ROOT |
 
 `<Installationsordner>` ist der Ordner der MSI. `%SystemRoot%` liest der Ausroller aus der Registry, nie aus der Umgebung.
@@ -221,7 +226,7 @@ Datei aus, die nur `wb-anker` schreibt.
 | Zustand, Kette, Eingang | `/Library/Werkbank/anker-zustand/` mit `protokoll/`, `eingang/`, `ausrollen/` | `_wbanker` 0700; Eingang mit ACL-Schreibrecht für `orchestrator_konto` |
 | Endpunkt | `/var/run/werkbank-anker/anker.sock` | Ordner `_wbanker` 0755, Socket 0666 |
 | Ausroller | `/Library/Werkbank/bin/werkbank-ausrollen`, launchd-Daemon unter root mit `WatchPaths` auf `ausrollen/schein.json` | Zustand `/Library/Werkbank/ausrollen/` root 0700 |
-| Rückmeldung | `/Library/Werkbank/anker-zustand/rueckmeldung/stand.json` (8.4) | Ordner root 0755, Datei root 0644 |
+| Rückmeldung | `/Library/Werkbank/anker-zustand/rueckmeldung/stand.json` (8.4), Kette des Ausrollers in `…/rueckmeldung/protokoll/` (8.6) | Ordner root 0755, Dateien root 0644 |
 | Kern | `/Library/Werkbank/` (Paketvertrag, macOS) | `root:wheel`, R-ROOT |
 
 Messung aus dem Vorentwurf (alter Stack, 04.12.2026, `ls -ld`): `/Library` und `/Library/LaunchDaemons` gehören root und
@@ -647,12 +652,15 @@ Jede Ablehnung ist `{"ok":false,"code":"<code>","grund":"<fester Text>"}`. `nach
     Grund dieses Codes sagt das (Fall `bestaetigen-schein-abgelaufen-teile`). Vorher stand hier: „16. Handelt der Orchestrator
     ohne Nachweis und weicht `anker_teile_sha256` vom laufenden Stand oder vom zuletzt bestätigten Stand ab:
     `anker.mensch_noetig`“ mit dem Zusatz „vorläufig, fail closed, OPEN R1“.
+    Belegt die Kette des Ausrollers den laufenden Stand nicht (8.6), ist er unbekannt: Der Orchestrator ohne Nachweis
+    bekommt `anker.mensch_noetig`, gleich welche Teile der Bauschein nennt (neu am 21.12.2026).
 17. Sonst Ausrollschein, Zeile `kern.bestaetigt`.
 
 **`kern.zurueck`:** Begründung, Berechtigung (Bezug ist `ziel_paket_sha256`), Ziel gleich dem Vorgänger sonst
 `anker.rueckweg`, kein offener Rückweg-Schein auf dieses Ziel sonst `anker.rueckweg`, Ziel nicht in `gesperrt` sonst
 `anker.gesperrt`, handelt der Orchestrator ohne Nachweis und hat der Vorgänger andere Teile des Ankers als der laufende Stand
-`anker.mensch_noetig`, sonst andere als `bestaetigt_teile` (wenn nicht `null`) `anker.teile_ausstehend` (wie Stufe 16), dann
+`anker.mensch_noetig` (ebenso, wenn die Kette des Ausrollers den laufenden Stand nicht belegt, 8.6), sonst andere als
+`bestaetigt_teile` (wenn nicht `null`) `anker.teile_ausstehend` (wie Stufe 16), dann
 Schein mit `aktion` `zurueck`, dem Bauschein des Vorgängers und `von_paket_sha256` gleich dem laufenden Stand (Befund M1).
 Der Rückweg setzt `bestaetigt_teile` nur mit Geräte-Nachweis; ein Rückweg des Orchestrators lässt den Wert, wie er ist
 (Befund NEU-1 des zweiten Reviews: sonst nähme der Orchestrator über einen Rückweg auf die alten Teile und eine Bestätigung
@@ -664,7 +672,8 @@ Bis zum 10.12.2026 endete auch die Abweichung von `bestaetigt_teile` mit `anker.
 `60000` ms alt), `anker.zu_viele` (Befund M2; Grenze `MAX_OFFENE_NONCES` im Code).
 
 **`kern.abbrechen`:** Berechtigung (Bezug ist die Kennung; der Orchestrator darf immer); Schein bekannt, nicht abgebrochen und
-noch in der Wartefrist, sonst `anker.schein_unbekannt`. Erfolg schreibt `kern.abgelehnt` mit `anker.abgebrochen`.
+noch in der Wartefrist, sonst `anker.schein_unbekannt`. Erfolg schreibt `kern.abgelehnt` mit `anker.abgebrochen`. Nach Zeile
+und Zustand entfernt der Dienst `schein.json` aus dem Ordner `ausrollen`, wenn dort der abgebrochene Schein liegt (8.4).
 
 Ein Abbruch gibt die Teile frei, die der Schein gesetzt hat (R1, Entscheid des Vertragsinhabers vom 10.12.2026). Jeder Schein,
 der `bestaetigt_teile` setzt, merkt sich den Wert davor (Felder `setzt_teile` und `teile_vorher` im Zustand; beide fehlen bei
@@ -696,9 +705,38 @@ Zeile (OPEN 6).
 
 ### 8.4 Ressourcen
 
-Vor jedem Schreiben seines Zustands räumt der Dienst auf: Herausforderungen älter als 60000 ms, Freigaben und Scheine mit
-`jetzt` gleich oder nach `bis_ms` und Abbrüche von Scheinen, die er nicht mehr hält (Befund M2). Die Liste verbrauchter Nonces
-bleibt. Der Anker-Dienst läuft nach Bedarf: unter Linux über Socket-Aktivierung (`werkbank-anker.socket`), unter macOS über `Sockets`
+Vor jedem Schreiben seines Zustands räumt der Dienst auf: Herausforderungen älter als 60000 ms, Freigaben mit `jetzt` gleich
+oder nach `bis_ms`, Scheine mit `jetzt` gleich oder nach `bis_ms`, deren Zeile `kern.ausgerollt` er übernommen hat (8.6) oder
+die er abgebrochen hat, und Abbrüche von Scheinen, die er nicht mehr hält und die nicht mehr als `schein.json` im Ordner
+`ausrollen` liegen (Befund M2). Die Liste verbrauchter Nonces bleibt.
+
+**Scheine bis zur Übernahme ihrer Zeile (Entscheid des Orchestrators, 21.12.2026).** Der Dienst räumt einen Schein nie, bevor
+er seine Zeile `kern.ausgerollt` übernommen hat. Grund: A5 prüft die Frist nur am Anfang eines Laufs; Installer, Nachprüfung
+und Zeile (A10 bis A12) können nach `bis_ms` enden. Ebenso kann eine Anfrage im Fenster zwischen Zeile und `stand.json` die
+Kette nicht belegen. Ein Schein, den der Dienst dann schon geräumt hätte, machte die Zeile danach `fremd` (8.6). Übernimmt
+der Dienst die Kette (8.6, Schritt 7), trägt jeder Schein mit einer Zeile `kern.ausgerollt` darin das Feld
+`uebernommen: true` im Zustand (fehlt es, gilt `false`). Ein abgebrochener Schein fällt mit `bis_ms` ohne Zeile:
+`kern.abbrechen` geht nur in der Wartefrist (8.3), und A5 weist einen abgebrochenen Schein ab, solange der Ausroller den
+Abbruch findet (unten, „Abbruch und Uhr“). Ein Schein, der weder übernommen noch abgebrochen ist, bleibt nach `bis_ms`
+gehalten. Er gilt nicht mehr als offen (`kern.zurueck` vergleicht weiter mit `bis_ms`, `kern.abbrechen` mit der Wartefrist), und er gibt beim Ablauf
+nichts frei (R1). Er hält aber seine Kopie des Pakets (unten). Fehlt ein Schein trotzdem, bleibt es fail closed (8.6,
+Befund `fremd`). Fälle `stand-schein-aufgeraeumt` und `stand-schein-geraeumt`, Mutanten M-A65 und M-A66.
+Vorher stand hier: „Freigaben und Scheine mit `jetzt` gleich oder nach `bis_ms`“; der Dienst räumte jeden abgelaufenen
+Schein, auch vor der Übernahme seiner Zeile.
+
+**Abbruch und Uhr (Entscheid des Orchestrators, 22.12.2026).** Vorher stand hier über den abgebrochenen Schein: „Er kann keine
+haben, denn `kern.abbrechen` geht nur in der Wartefrist (8.3), und A5 weist einen abgebrochenen Schein ab und verlangt eine
+abgelaufene Wartefrist (7.4).“ Das gilt nur bei einer Uhr, die nie zurückgeht: Sprang sie über `bis_ms`, räumte die nächste
+Anfrage Schein und Abbruch; ging sie danach zurück, fand der Ausroller den Schein gültig und ohne Abbruch. Darum gilt beides:
+- Ein Abbruch bleibt gemerkt, solange `schein.json` seine Kennung trägt, auch nach `bis_ms`. Liegt dort eine Datei ohne lesbare
+  Kennung, bleibt jeder Abbruch (fail closed). Fall `stand-abbruch-schein-liegt`, Mutanten M-A87 und M-A88.
+- Trägt `schein.json` die Kennung eines gemerkten Abbruchs, entfernt der Dienst die Datei, nachdem Zeile und Zustand
+  geschrieben sind. Ein Schein mit anderer Kennung bleibt liegen. Scheitert das Entfernen oder ist die Kennung nicht lesbar,
+  schreibt er `anker.intern: abgebrochener schein nicht_entfernt` oder `nicht_lesbar` ins Systemprotokoll; die Antwort bleibt
+  `abgebrochen`, der Abbruch bleibt gemerkt, und die nächste Anfrage versucht es wieder.
+Löst das Entfernen einen Lauf des Ausrollers aus, endet er in A3 mit `anker.schein_form` und installiert nichts (hergeleitet).
+
+Der Anker-Dienst läuft nach Bedarf: unter Linux über Socket-Aktivierung (`werkbank-anker.socket`), unter macOS über `Sockets`
 in der Plist, unter Windows als Dienst mit Start nach Bedarf, den der Client startet, wenn die Pipe fehlt (OPEN 7). Der
 Ausroller läuft nur, wenn ein Schein liegt.
 
@@ -706,7 +744,8 @@ Ausroller läuft nur, wenn ein Schein liegt.
 in einen eigenen Ordner `rueckmeldung` neben `ausrollen` (Tabellen 3.3 bis 3.5), nie in den Ordner, auf den seine Einheit
 achtet. Er legt den Ordner selbst an, wenn er fehlt: root, 0755, kein Verweis; ein vorhandener Ordner muss ein Ordner ohne
 Verweis sein und root gehören, sonst schreibt er keine Rückmeldung und endet mit `anker.intern` (der Zustand ist geschrieben,
-die Installation geschehen). Der Dienst liest die Rückmeldung nur dort. Damit löst ein grüner Lauf keinen zweiten aus.
+die Installation geschehen). Der Dienst liest die Rückmeldung nur dort und vergleicht sie mit der Kette des Ausrollers (8.6).
+Damit löst ein grüner Lauf keinen zweiten aus.
 Vorher lag `stand.json` in `ausrollen`, und jeder grüne Lauf löste einen zweiten aus, der mit `anker.schein_verbraucht`
 endete. Weiter Pflicht der Einrichtung (Schnitt 3) ist, den Ausroller nur durch `schein.json` auszulösen (systemd
 `PathChanged=` auf die Datei, launchd `WatchPaths` auf die Datei): Der Dienst legt beim Ablegen eines Scheins erst das Paket
@@ -737,6 +776,104 @@ Ein Programm für Orchestrator, Hook, Wächter und Brücke. Es prüft den Endpun
 | Endpunkt gehört nicht `anker_konto` | 69, `anker.dienst_unecht` |
 | Antwort `ok` | 0 |
 | Ablehnung | 1, Code der Ablehnung auf stderr |
+
+### 8.6 Laufender Stand aus der Kette des Ausrollers (R1, 21.12.2026)
+
+Der Dienst erfährt den laufenden Stand aus der Kette `ausrollen` des Ausrollers. Er prüft jede neue Zeile gegen die Scheine,
+die er selbst ausgestellt und signiert hat. Was er nicht belegen kann, übernimmt er nicht.
+
+**Ort.** Der Ausroller schreibt seine Kette in den Ordner `protokoll` unter `rueckmeldung` (Tabellen 3.3 bis 3.5): Ordner
+root 0755, Dateien root 0644. Die Zeilen tragen nach A104 weder Pfad noch Name noch Begründung; die Kette des Dienstes ist
+ebenso 0644. Vorher lag die Kette unter dem eigenen Ordner des Ausrollers (root 0700, Dateien 0600), den der Dienst unter
+seinem Konto nicht lesen kann.
+
+**Reihenfolge beim Ausroller.** Nach A12 schreibt er erst seinen Zustand, dann die Zeile, dann `stand.json`. Fehlt die Zeile,
+schreibt er keine Rückmeldung und endet mit `anker.intern` (70). Vorher schrieb er die Rückmeldung vor der Zeile.
+Lässt sich der Zustand nicht schreiben, schreibt er weder Zeile noch Rückmeldung und endet mit `anker.intern` (Entscheid des
+Orchestrators, 22.12.2026). Dienst und Zustand des Ausrollers nennen dann beide den alten Stand, und die Kennung ist nicht
+verbraucht. Läuft derselbe Schein im Fenster noch einmal oder folgt ein neuer Schein, beginnt die Zeile bei diesem Stand, also
+nie mit `reihenfolge`. Bis dahin läuft der neue Stand, ohne dass ihn jemand meldet; das zeigt nur der Exit 70. Vorher schrieb
+der Lauf Zeile und Rückmeldung auch ohne den Zustand. Grenze (hergeleitet): Scheitert erst das Sichern des Ordners nach dem
+Umbenennen, steht der neue Zustand schon da, und nur die Zeile fehlt; dann bleibt der nächste Lauf `reihenfolge`.
+
+**Ablauf im Dienst, vor jeder Anfrage:**
+
+1. Die Plattform misst den Ordner `rueckmeldung/protokoll` ohne Folgen eines Verweises. Fehlt er, gilt die Kette als leer.
+   Ein Verweis, ein anderer Besitzer als root oder Schreibrecht für Gruppe oder andere ist ein Bruch.
+2. Die Prüfung der Quelle nach Vertrag 5, Abschnitt 5.4 (`pruefe_quelle`, ab 64 Nullen) muss grün sein. Jede Monatsdatei
+   ist eine gewöhnliche Datei von root, ohne Verweis gelesen, und endet auf LF. Alle Dateien zusammen haben höchstens
+   16 MiB.
+3. Der Kern rechnet die Verkettung selbst nach: Jede Zeile ist ein JSON-Objekt, und ihr `vorher` ist die sha256 der Zeile
+   davor, die erste trägt 64 Nullen.
+4. Der Dienst hält im Zustand die sha256 der zuletzt übernommenen Zeile (`ausrollen_letzte`; fehlt vor der ersten). Diese
+   Zeile muss in der Kette stehen. Nur Zeilen danach zählen.
+5. Jede neue Zeile `kern.ausgerollt` muss diese Bedingungen erfüllen: alle Felder in ihrer Form; die Kennung kommt nur einmal
+   vor; sie ist ein Schein, den der Dienst noch hält und nicht abgebrochen hat; `aktion`, `paket_sha256` und `kern_fassung`
+   gleichen dem Schein; der Bauschein des Scheins hat seine Form, eine gültige Signatur aus `schluessel.bau` und nennt
+   dasselbe Paket und dieselbe Fassung; `alt_paket_sha256` ist der laufende Stand; ein Rückweg führt auf den Vorgänger.
+   Andere Zeilen ändern keinen Stand.
+6. Nach dem Nachspielen muss `stand.json` denselben laufenden Stand und denselben Vorgänger nennen. Nennt die Kette eine Zeile
+   `kern.ausgerollt` und fehlt die Rückmeldung, ist das ebenso eine Abweichung.
+7. Gelingt alles, übernimmt der Dienst laufenden Stand und Vorgänger mit ihren Bauscheinen (`Dienst::uebernehmen`) und die
+   sha256 der letzten Zeile, und er markiert jeden Schein mit einer Zeile `kern.ausgerollt` in der Kette als `uebernommen`
+   (8.4). Den neuen Zustand schreibt er vor der Anfrage; scheitert das, endet die Anfrage mit
+   `anker.intern`, und der Zustand bleibt.
+
+**Fail closed.** Scheitert ein Schritt, bleibt der Zustand des Dienstes, wie er war. Der Dienst schreibt eine Zeile
+`anker.intern: kette ausrollen <befund> [<grund>]` ins Systemprotokoll und bearbeitet die Anfrage mit unbelegtem Stand:
+`kern.bestaetigen` (Stufe 16) und `kern.zurueck` enden für den Orchestrator ohne Nachweis mit `anker.mensch_noetig`. Ein
+Mensch mit Nachweis bestätigt weiter. Ein Rückweg-Schein mit veraltetem `von_paket_sha256` scheitert beim Ausroller (A8). Die
+übrigen Vorgänge laufen unverändert; `kern.stand` nennt den zuletzt belegten Stand. Die strengere Regel aus Stufe 16 bleibt
+in jedem Fall: Teile, die vom laufenden oder vom zuletzt bestätigten Stand abweichen, braucht der Mensch.
+
+**Fehlender Schein (Entscheid des Orchestrators, 21.12.2026).** Der Dienst hält jeden Schein bis zur Übernahme seiner Zeile
+(8.4). Nennt eine neue Zeile dennoch eine Kennung, die er nicht hält (etwa nach einem von Hand gesetzten Zustand), bleibt es
+fail closed mit dem Befund `fremd`: Der Zustand bleibt, der Stand ist unbelegt, und der Orchestrator bekommt ohne Nachweis
+`anker.mensch_noetig`. Ein Admin richtet Dienst und Ausroller wieder gleich ein (7.5); ein Mensch mit Nachweis bestätigt
+weiter.
+
+Es gibt keinen neuen Code in Abschnitt 10. Die Befunde stehen nur im Systemprotokoll:
+
+| Befund | Lage |
+|---|---|
+| `kette_fehlt` | kein Ordner der Kette, obwohl der Dienst schon eine Zeile übernommen hat |
+| `kette_gebrochen` | Schritt 1 oder 2 scheitert; der Grund folgt (`ordner_rechte`, `datei_rechte`, ein Grund aus Vertrag 5, …) |
+| `hash` | Schritt 3: eine Zeile geändert, entfernt, verschoben oder kein Objekt |
+| `umgeschrieben` | Schritt 4: die zuletzt übernommene Zeile fehlt (gekürzt oder neu verkettet) |
+| `form` | eine Zeile `kern.ausgerollt` ohne ihre Felder, oder eine Aktion außer `ausrollen` und `zurueck` |
+| `fremd` | die Kennung ist kein gehaltener Schein des Dienstes, oder er ist abgebrochen |
+| `signatur` | der Bauschein des Scheins fehlt, hat nicht seine Form, keine gültige Signatur oder ein anderes Paket oder eine andere Fassung |
+| `reihenfolge` | die Zeile beginnt nicht beim laufenden Stand, der Rückweg führt nicht auf den Vorgänger, oder eine Kennung kommt doppelt |
+| `abweichung` | Aktion, Paket oder Fassung weichen vom Schein ab, oder der übernommene Stand gleicht nicht dem der Kette |
+| `rueckmeldung` | `stand.json` nennt etwas anderes als die Kette, oder fehlt nach einem Ausrollen |
+
+**Prüffälle** (Unit-Tests im Crate `anker`; die Fälle unter `faelle/` modelliert `referenz.py` ohne Kette, darum stehen sie
+nicht dort):
+
+| Fall | Test |
+|---|---|
+| Kette stimmt: Ablehnung, Ausrollen, Ausrollen und Rückweg in einem Gang; dieselbe Kette noch einmal ändert nichts | `nachfuehren::tests::the_chain_is_right` |
+| Kette fehlt, ist leer oder gebrochen; Rückmeldung ohne Kette | `nachfuehren::tests::the_chain_is_missing` |
+| Kette manipuliert, Hash: Feld geändert, erste Zeile entfernt, keine JSON-Zeile | `nachfuehren::tests::a_changed_line_breaks_the_hash` |
+| Kette manipuliert, Reihenfolge: vertauscht ohne und mit neuer Verkettung, Kennung doppelt, Rückweg nicht auf den Vorgänger, Kette neu geschrieben | `nachfuehren::tests::the_order_is_checked` |
+| Kette manipuliert, Signatur: fremde Kennung, abgebrochener Schein, Bauschein fehlt, fremder Schlüssel, Form, anderes Paket, andere Fassung | `nachfuehren::tests::only_slips_of_the_service_with_a_signed_build_slip` |
+| Stand weicht ab: Aktion, Paket oder Fassung des Scheins; Form der Zeile | `nachfuehren::tests::the_version_differs_from_the_slip` |
+| Stand weicht ab: Rückmeldung fehlt oder nennt anderes; Archiv mit anderer Fassung | `nachfuehren::tests::the_report_must_name_the_same` |
+| Orchestrator mit unbelegtem Stand: `anker.mensch_noetig` für Bestätigen und Rückweg, Gegenprobe belegt, Mensch mit Nachweis | `befunde::r1_without_a_proven_version_the_orchestrator_confirms_nothing` |
+| Schein bis zur Übernahme: Zeile ohne Rückmeldung lässt jeden abgelaufenen Schein, nach der Übernahme fällt er, ein Neustart dazwischen ändert nichts | `nachfuehren::tests::a_slip_stays_until_its_line_is_taken_over` |
+| Nur übernommene oder abgebrochene Scheine fallen, und erst mit `bis_ms`; ein alter Zustand ohne Feld gilt als nicht übernommen | `nachfuehren::tests::only_slips_taken_over_or_aborted_go_after_their_time` |
+| Abbruch, Uhr über `bis_ms`, Anfrage, Uhr zurück: der Ausroller findet keinen Schein; Gegenprobe ohne Abbruch erreicht den Installer | `sys::unix::programme::tests::an_abort_takes_its_slip_away` |
+| Der Schein lässt sich nicht entfernen: der Abbruch bleibt, solange er liegt, und A5 weist ab; danach gehen beide | `sys::unix::programme::tests::an_abort_stays_while_its_slip_lies` |
+| Schein mit anderer Kennung oder ohne lesbare Kennung bleibt liegen | `sys::unix::programme::tests::an_abort_leaves_another_slip` |
+| Fehlender Schein zu einer neuen Zeile: `fremd`, Zustand bleibt, Orchestrator `anker.mensch_noetig`, Mensch mit Nachweis bestätigt; Gegenprobe mit gehaltenem Schein | `befunde::r1_a_missing_slip_needs_a_human` |
+| Lesen der Plattform: Ordner fehlt, leer, Rechte, fremder Besitzer, Verweis, geänderte Zeile, fehlendes LF, Monatsdatei als Verweis | `sys::unix::programme::tests::the_chain_of_the_rollout_as_the_service_reads_it` |
+| Ende zu Ende: Rückmeldung ohne Kette, dann Ausrollen über `nach_dem_lauf`, dann Kette entfernt | `sys::unix::programme::tests::an_unproven_version_needs_a_human` |
+| Ausroller: Kette in `rueckmeldung/protokoll` (0755, 0644), keine Rückmeldung ohne Zeile | `sys::unix::programme::tests::after_the_run`, `a_rollout_without_its_chain_line_is_internal` |
+| Ausroller ohne geschriebenen Zustand: keine Zeile, keine Rückmeldung, der Dienst bleibt; derselbe Schein noch einmal oder ein neuer Schein danach ergibt nie `reihenfolge` | `sys::unix::programme::tests::a_rollout_without_its_state_reports_nothing` |
+
+Das Räumen der Scheine (8.4) modelliert `referenz.py` ohne Kette über das Feld `uebernommen`: Fälle
+`stand-schein-aufgeraeumt` und `stand-schein-geraeumt` unter `faelle/`. Fälle, die der Code noch nicht erfüllt, stehen in
+`faelle-ausstehend/` (Abschnitt 19).
 
 ## 9. Gegenseite von Hook und Wächter (Nebenbefund N2)
 
@@ -1060,6 +1197,10 @@ anderes Ergebnis bekommt. Mit dem Bau gilt derselbe Katalog für den Code (Vertr
 | M-A62 | nicht gebaute Prüfung der Pflichten gilt als grün | `pruefbefehl-konto-nicht-gebaut-macos`, `pruefbefehl-konto-nicht-gebaut-windows` |
 | M-A63 | Prüfbefehl verschweigt, dass die Prozesse des Kontos nicht gemessen sind | `pruefbefehl-konto-prozesse-ungemessen`, `pruefbefehl-konto-prozesse-ungemessen-admin` |
 | M-A64 | nicht gemessene Prozesse des Kontos gelten als Befund | `pruefbefehl-konto-prozesse-ungemessen` |
+| M-A65 | Dienst räumt einen abgelaufenen Schein, dessen Zeile er nicht übernommen hat | `stand-schein-aufgeraeumt`, `stand-schein-geraeumt` |
+| M-A66 | Dienst räumt einen abgelaufenen Schein nie | `stand-schein-geraeumt` |
+| M-A87 | Dienst räumt einen Abbruch nach `bis_ms`, obwohl `schein.json` seine Kennung trägt | `stand-abbruch-schein-liegt` |
+| M-A88 | Dienst behält jeden Abbruch, solange irgendein Schein liegt | `stand-schein-geraeumt`, `stand-abbruch-schein-liegt` |
 
 ## 13. Zeilen der Kette (Vorschlag für Vertrag 5)
 
@@ -1141,18 +1282,20 @@ und ändern nichts. Der Windows-Teil folgt in einem eigenen Schnitt.
   Zustand noch Schein, und die Antwort ist `anker.intern`. Scheitert der Schein, schreibt der Dienst den Zustand von vorher
   zurück; ein Zustand mit einem Schein, der nie abgelegt wurde, rollt nichts aus.
 - **Rückmeldung.** Nach Schritt A12 legt der Ausroller `stand.json` (root, 0644) in den Ordner `rueckmeldung` (8.4; bis zum
-  Nachschnitt lag sie im Ordner `ausrollen`, Abschnitt 17). Der Dienst übernimmt
-  daraus vor jeder Anfrage den laufenden Stand und den Vorgänger, wenn er beide kennt; die höchste Fassung sinkt nie
-  (`Dienst::uebernehmen`). Eine Rückmeldung, die nicht root gehört, zählt nicht. Kann der Dienst den übernommenen Zustand nicht
-  schreiben, endet die Anfrage mit `anker.intern`, und der Zustand bleibt wie vorher.
+  Nachschnitt lag sie im Ordner `ausrollen`, Abschnitt 17). Seit dem 21.12.2026 übernimmt der Dienst den laufenden Stand aus
+  der Kette des Ausrollers und vergleicht `stand.json` nur noch mit ihr (8.6, Abschnitt 19). Eine Rückmeldung, die nicht root
+  gehört, zählt nicht. Kann der Dienst den übernommenen Zustand nicht schreiben, endet die Anfrage mit `anker.intern`, und
+  der Zustand bleibt wie vorher. Vorher stand hier: „Der Dienst übernimmt daraus vor jeder Anfrage den laufenden Stand und den
+  Vorgänger, wenn er beide kennt; die höchste Fassung sinkt nie (`Dienst::uebernehmen`).“
 - **Erste Zustände.** Den Schlüssel des Dienstes und die ersten Zustände legt die Einrichtung (Schnitt 3). Fehlen sie, endet der
   Start mit `anker.intern` (70). Ein Schlüssel mit Bits für Gruppe oder andere ist `anker.schluessel_rechte`. Ist der Zustand
   des Ausrollers nicht lesbar, bekommt der Kern keinen Ersatzzustand: Er endet nach A1 und A2 mit `anker.intern` (Befund N3
   des Plattform-Reviews; vorher lief er nach einem zweiten Laden des Ankerstamms mit einem Nullzustand weiter).
 - **Ketten.** Der Dienst schreibt die Quelle `anker` in seinen Ordner `protokoll` (Dateien 0644). Der Ausroller schreibt die Quelle
-  `ausrollen` in `protokoll` unter seinem eigenen Ordner (0700, nur root liest). Die Form prüft Vertrag 5, Abschnitt 6.11. Fehlt
-  nach einem grünen Lauf die Zeile `kern.ausgerollt`, schreibt der Ausroller seinen Zustand trotzdem (die Installation ist
-  geschehen) und endet mit `anker.intern` (70; Befund N2 des Plattform-Reviews).
+  `ausrollen` in `rueckmeldung/protokoll` (Ordner root 0755, Dateien 0644; 8.6). Die Form prüft Vertrag 5, Abschnitt 6.11.
+  Fehlt nach einem grünen Lauf die Zeile `kern.ausgerollt`, schreibt der Ausroller seinen Zustand trotzdem (die Installation
+  ist geschehen), schreibt keine Rückmeldung und endet mit `anker.intern` (70; Befund N2 des Plattform-Reviews). Vorher stand
+  hier: „Der Ausroller schreibt die Quelle `ausrollen` in `protokoll` unter seinem eigenen Ordner (0700, nur root liest).“
 - **Roter Lauf des Ausrollers.** Ab A10 ist die Kennung verbraucht, auch bei rotem Ausgang (7.4). Hat der Kern den Zustand
   dabei geändert, schreibt der Ausroller ihn auch bei rotem Ausgang (`anker.installation`, `anker.nachpruefung`,
   `anker.intern`). Scheitert das Schreiben, endet er mit `anker.intern` (70). Ein zweiter Lauf mit demselben Schein endet mit
@@ -1207,6 +1350,37 @@ Stand 14.12.2026. Gebaut im Crate `anker`; Entscheid des Vertragsinhabers vom 14
     Liste nicht lesbar, sind die Gruppen nicht gemessen.
   - OPEN 31: `konto::acl_aus` ordnet das Ergebnis des Lesens einer ACL zu; bei `EOPNOTSUPP` entscheidet `statfs`
     (`OHNE_ACL`). `konto::prozess_gids` liest die Gruppen der Prozesse, `pruefbefehl::Ergebnis::vermerke` trägt den Vermerk.
+
+## 19. Bau-Vermerke, laufender Stand aus der Kette (Linux und macOS)
+
+Stand 21.12.2026. Gebaut im Crate `anker`; R1, Abschnitt 8.6. Windows endet weiter fail closed (Abschnitt 16).
+
+- **Kern.** `nachfuehren::nachfuehren` spielt die Kette nach und liefert den Zustand oder einen `nachfuehren::Befund`.
+  `Umgebung::stand_belegt` trägt das Ergebnis in die Anfrage; `teile_wie_bestaetigt` (Stufe 16 und Rückweg) verlangt es für
+  den Orchestrator ohne Nachweis. Neues Feld im Zustand: `ausrollen_letzte` (fehlt bei einem alten Zustand und wird nur
+  geschrieben, wenn es einen Wert hat).
+- **Plattform.** `sys::unix::programme::kette_ausrollen_lesen` liest den Ordner (8.6, Schritte 1 und 2). `nach_dem_lauf`
+  schreibt die Kette nach `rueckmeldung/protokoll` und die Rückmeldung erst nach der Zeile. Neuer Ort `orte::AUSROLLEN_KETTE`.
+- **Nicht geändert.** Stufe 16 vergleicht weiter mit dem laufenden und dem zuletzt bestätigten Stand. Es gibt keinen neuen
+  Code und keinen neuen Fall unter `faelle/`.
+- **Grenzen (hergeleitet).** Ein Ordner des Ausrollers, den ein Admin von Hand ändert, macht den Stand unbelegt, bis ein
+  Admin Dienst und Ausroller wieder gleich einrichtet (7.5). Zwischen der Zeile und `stand.json` liegt ein kurzes Fenster;
+  eine Anfrage darin sieht eine Abweichung und bekommt für den Orchestrator `anker.mensch_noetig`, ohne den Zustand zu ändern.
+  Eine Kette, deren alte Monate eine Pflege nach Vertrag 5, Abschnitt 5.8 gelöscht hat, beginnt nicht mehr bei 64 Nullen und
+  gilt als `hash`. Dieser Fall und Windows stehen in `faelle-ausstehend/`.
+- **macOS.** Der Code ist derselbe wie unter Linux (`cfg(unix)`). Gemessen ist er nur unter Linux; macOS ist hergeleitet.
+- **Gemessen.** Siehe das Ergebnis des Baus. Was dort nicht steht, ist hergeleitet.
+- **Scheine bis zur Übernahme (Nachtrag 21.12.2026, Entscheid des Orchestrators).** `Schein::uebernommen` (Vorgabe
+  `false`, wird nur geschrieben, wenn `true`); `nachfuehren` setzt es für jede Zeile `kern.ausgerollt` der übernommenen Kette;
+  `dienst::aufraeumen` räumt einen Schein nach `bis_ms` nur mit diesem Feld oder nach einem Abbruch (8.4). Ein fehlender
+  Schein bleibt fail closed (8.6, „Fehlender Schein“). Der Fall `stand-schein-aufgeraeumt` steht jetzt unter `faelle/`
+  (dazu `stand-schein-geraeumt`, Mutanten M-A65 und M-A66). Vorher stand hier unter „Grenzen“: „Räumt der Dienst einen
+  Schein auf (`bis_ms`, 8.4), bevor er dessen Zeile übernommen hat (etwa nach einem Lesefehler genau in diesem Fenster),
+  bleibt der Stand unbelegt, bis ein Admin eingreift.“
+- **Grenze (hergeleitet).** Ein Schein, der abläuft, ohne je auszurollen, bleibt mit seiner Kopie des Pakets im Zustand.
+  Der Dienst kann nicht unterscheiden, ob der Ausroller ihn noch schreibt (A5 prüft die Frist nur am Anfang). Die Zahl
+  solcher Scheine begrenzt heute nichts außer dem Bestätigen selbst. Ein Admin räumt sie, wenn er Dienst und Ausroller
+  wieder gleich einrichtet (7.5). Eine sichere Grenze braucht ein Zeichen des Ausrollers, dass die Kennung nie mehr kommt.
 
 ## OPEN
 
@@ -1372,6 +1546,14 @@ Stand 14.12.2026. Gebaut im Crate `anker`; Entscheid des Vertragsinhabers vom 14
   Abbruch gibt die Teile frei, die der Schein gesetzt hat. Ein Ablauf ohne Ausrollen gibt nichts frei und bleibt fail closed:
   Ein Mensch löst mit einer neuen Bestätigung, und der Orchestrator bekommt bis dahin `anker.teile_ausstehend` mit einem Grund,
   der das sagt. Die Varianten A und B stehen mit ihrem Grund unter `kern.abbrechen` (8.3) als erwogen und verworfen.
+  Bau-Vermerk 21.12.2026 (8.6, Abschnitt 19): Unter Linux und macOS liest der Dienst laufenden Stand und Vorgänger aus der
+  Kette des Ausrollers, prüft jede Zeile gegen seine eigenen Scheine und deren Bauscheine und vergleicht das Ergebnis mit
+  `stand.json`. Was er nicht belegt, macht den Stand unbelegt, und der Orchestrator allein bestätigt dann nichts. Damit ist
+  der Kandidat dieses Punkts für Linux und macOS gebaut. Offen bleiben Windows und die Fälle in `faelle-ausstehend/`.
+  Nachtrag 21.12.2026 (Entscheid des Orchestrators, 8.4 und 8.6): Der Dienst räumt einen Schein erst, wenn er seine Zeile
+  übernommen hat; fehlt ein Schein dennoch, bleibt es fail closed mit `anker.mensch_noetig`. Damit ist der Fall
+  `stand-schein-aufgeraeumt` geschlossen und steht unter `faelle/`. Offen bleiben Windows (`stand-windows`) und die gekürzte
+  Kette (`stand-kette-gekuerzt`).
 - R2. Abgleich, dass der gemessene Pfad des Hook-Programms der Pfad des Befehls im Eintrag ist (9.4); heute prüft der
   Prüfbefehl beide getrennt.
   Bau-Vermerk Schnitt 2: Unter Linux und macOS misst der Prüfbefehl das Programm am Pfad des Befehls (Abschnitt 16). Windows

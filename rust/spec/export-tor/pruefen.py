@@ -28,7 +28,9 @@ PUSH = ["et.aufruf", "et.vorgabe_ungueltig", "et.eingabe_gross", "et.eingabe", "
 # et.agentenref (13.3): nur der Hook kennt den lokalen Ref, dazu der Befehl push (13.6) seine Quelle.
 # Stufe 8 des Hooks: ein nicht eingetragenes Ziel lehnt nur der Hook ab (13.3); pruefe antwortet nicht_eingetragen.
 HOOK = ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hook_ohne_endung", "et.hookleer", "et.git_fassung", "et.git_fassung_hooks", "et.git_konfig", "et.hookpfad_falsch",
-        "et.ziel_nicht_eingetragen", "et.agentenref"]
+        "et.ziel_nicht_eingetragen", "et.agentenref",
+        # Nur der Hook pre-receive am Git-Server (13.8): Vorspulen, ein Release-Zweig, Jira-Befehle.
+        "et.kein_vorspulen", "et.release_offen", "et.jira_befehl"]
 INHALT = ["et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
           "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer"]
 GATE = ["gate.push_git_config_env", "gate.push_hookpfad", "gate.push_no_verify", "gate.push_unklar",

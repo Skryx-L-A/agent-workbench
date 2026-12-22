@@ -21,7 +21,7 @@ SCHEMA_DATEI = HIER / "manifest.schema.json"
 PAARE = (("faelle", "erwartet"),)
 # Die Ordner der ausstehenden Fälle des Nachtrags Halter; seit dessen Zug gibt es sie nicht mehr.
 AUSSTEHEND_ORDNER = ("faelle-ausstehend", "erwartet-ausstehend")
-PRAEFIX = {"manifest": "paket.", "liste": "paket.", "stueckliste": "paket.", "steuerdatei": "paket.", "entfernen": "paket.", "remove": "paket.", "einrichten": "einricht.", "profil": "paket.", "bauwerkzeuge": "paket.", "statisch": "paket.", "laufkonfig": "paket.", "dienstkonfig": "paket.", "kerneinheit": "paket.", "systemnutzer": "paket.", "umzug": "paket.", "deb": "paket.", "rollenprogramm": "paket."}
+PRAEFIX = {"manifest": "paket.", "liste": "paket.", "stueckliste": "paket.", "steuerdatei": "paket.", "entfernen": "paket.", "remove": "paket.", "einrichten": "einricht.", "profil": "paket.", "bauwerkzeuge": "paket.", "statisch": "paket.", "laufkonfig": "paket.", "dienstkonfig": "paket.", "kerneinheit": "paket.", "systemnutzer": "paket.", "umzug": "paket.", "deb": "paket.", "rollenprogramm": "paket.", "vorgaben": "paket."}
 # Codes, die das Schema allein erkennt; die übrigen prüft erst die Umsetzung (und hier die Referenz).
 SCHEMA_CODES = {
     "schluessel_unbekannt", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt", "anzahl", "version_form",
@@ -32,8 +32,10 @@ SCHEMA_BLIND = {
     "manifest-typ-fassung-bruch", "manifest-version-bereich-256", "manifest-version-bereich-65536",
     "manifest-pfad-form-punkt-punkt", "manifest-pfad-form-punkt-ende", "manifest-pfad-form-reserviert",
     "manifest-pfad-form-manifest", "manifest-pfad-form-manifest-linux", "manifest-pfad-form-manifest-macos", "manifest-pfad-form-gross",
+    # `@` only under Ubuntu: the schema allows it for every platform, the reference checks the platform (as with capitals)
+    "manifest-pfad-form-at-linux-gross", "manifest-pfad-form-at-macos", "manifest-pfad-form-at-windows",
 }
-FORMEN = {"manifest", "liste", "stueckliste", "steuerdatei", "entfernen", "remove", "einrichten", "profil", "bauwerkzeuge", "statisch", "laufkonfig", "dienstkonfig", "kerneinheit", "systemnutzer", "umzug", "deb", "rollenprogramm", "pruefung", "neustart", "sammeln", "nodemindest"}
+FORMEN = {"manifest", "liste", "stueckliste", "steuerdatei", "entfernen", "remove", "einrichten", "profil", "bauwerkzeuge", "statisch", "laufkonfig", "dienstkonfig", "kerneinheit", "systemnutzer", "umzug", "deb", "rollenprogramm", "pruefung", "neustart", "sammeln", "nodemindest", "verteilung", "vorgaben", "erstadmin"}
 
 
 def manifest_bytes(fall):
@@ -101,6 +103,20 @@ def main():
             # Nachtrag 10.12.2026, Mindestfassung von Node: die Zeilen der Referenz gleich den ausgeschriebenen, Exit 0 immer, nur ASCII
             if referenz.node_mindest_zeilen(fall) != erw["zeilen"] or erw["rc"] != 0:
                 fehler.append(f"{name}: erwartet {erw}, Referenz {referenz.node_mindest_zeilen(fall)}")
+            if any(not z.isascii() or len(z.encode()) > 200 for z in erw["zeilen"]):
+                fehler.append(f"{name}: Zeile über 200 Byte oder nicht ASCII")
+            continue
+        if form == "erstadmin":
+            ref = referenz.vorgabe_erstadmin(fall)
+            if ref != erw:
+                fehler.append(f"{name}: erwartet {erw}, Referenz {ref}")
+            if any(not z.isascii() or len(z.encode()) > 200 or any(n in z for n in fall.get("konten", {})) for z in erw["journal"]):
+                fehler.append(f"{name}: Zeile über 200 Byte, nicht ASCII oder mit einem Kontonamen")
+            continue
+        if form == "verteilung":
+            ref = referenz.verteilung_ablauf(fall)
+            if ref != erw:
+                fehler.append(f"{name}: erwartet {erw}, Referenz {ref}")
             if any(not z.isascii() or len(z.encode()) > 200 for z in erw["zeilen"]):
                 fehler.append(f"{name}: Zeile über 200 Byte oder nicht ASCII")
             continue
@@ -210,6 +226,8 @@ def main():
             ref = referenz.deb_setgid_code(fall["eintraege"], fall["schritt"])
         elif form == "rollenprogramm":
             ref = referenz.rollenprogramm_code(fall)
+        elif form == "vorgaben":
+            ref = referenz.vorgaben_code(fall)
         else:
             ref = referenz.stueckliste_code(fall)
         if ref != code:
@@ -233,8 +251,8 @@ def main():
         e = json.loads(p.read_text(encoding="utf-8"))
         if "code" in e:
             gesehen.add(e["code"])
-        if p.name.startswith("nodemindest-"):
-            continue  # Zeilen der Mindestfassung sind Text von postinst ("werkbank: ..."), keine Codes der Tabellen
+        if p.name.startswith("nodemindest-") or p.name.startswith("verteilung-") or p.name.startswith("erstadmin-"):
+            continue  # Zeilen von postinst und des Einrichtungsskripts ("werkbank: ...") sind Text, keine Codes der Tabellen
         for z in e.get("zeilen", []):
             gesehen.add(z.split(":", 1)[0])
     tabelle = set(codes_der_readme())
@@ -256,10 +274,10 @@ def main():
 
 # Codes der README, die kein sichtbarer Fall erreicht: `pruef.intern` entsteht nur durch einen Fehler im Programm.
 NICHT_SICHTBAR = {"pruef.intern"}
-# Codes der README, deren Fall mit dem Bau kommt: `pruef.halter_unkonfiguriert` (Prüfbefehl, Zustand `unkonfiguriert` der Prüfung
-# `halter`; Entscheid des Orchestrators, 02.12.2026). `werkbank-pruefen` kennt den Zustand; Referenz und Fall kommen mit dem Leser, den es
-# erst mit dem Dienstrahmen des Halters gibt. Hat der Code einen Fall, ist sein Eintrag hier ein Fehler.
-NOCH_OHNE_BAU = {"pruef.halter_unkonfiguriert"}
+# Codes der README, deren Fall mit dem Bau kommt. Hat der Code einen Fall, ist sein Eintrag hier ein Fehler. Seit dem 18.12.2026 leer:
+# `pruef.halter_unkonfiguriert` (Prüfbefehl, Zustand `unkonfiguriert` der Prüfung `halter`; Entscheid des Orchestrators, 02.12.2026)
+# hat den Fall `pruefung-halter-unkonfiguriert`. alt: {"pruef.halter_unkonfiguriert"}.
+NOCH_OHNE_BAU = set()
 
 
 def codes_der_readme():

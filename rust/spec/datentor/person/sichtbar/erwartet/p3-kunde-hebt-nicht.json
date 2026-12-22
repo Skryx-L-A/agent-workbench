@@ -1,0 +1,56 @@
+{
+ "exit": 0,
+ "ausgabe": {
+  "antworten": [
+   {
+    "darf": false,
+    "grund": "klasse-ueber-person",
+    "klasse": "intern",
+    "meldung": "Klasse der Einheit liegt über der Leseklasse der Person",
+    "leseklasse": "oeffentlich"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "intern",
+    "meldung": "frei",
+    "leseklasse": "intern"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "oeffentlich",
+    "meldung": "frei",
+    "leseklasse": "oeffentlich"
+   },
+   {
+    "darf": false,
+    "grund": "route-fuer-kunde-verboten",
+    "klasse": "oeffentlich",
+    "meldung": "Route c-kd ist für diesen Kunden verboten",
+    "leseklasse": "kundendaten"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-nicht-fuer-modell",
+    "klasse": "kundendaten",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route c-kd nicht freigegeben",
+    "leseklasse": "kundendaten"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-ueber-person",
+    "klasse": "kundendaten",
+    "meldung": "Klasse der Einheit liegt über der Leseklasse der Person",
+    "leseklasse": "intern"
+   },
+   {
+    "darf": false,
+    "grund": "kunde-ohne-eintrag",
+    "klasse": "intern",
+    "meldung": "Kunde ohne Eintrag in der Kundenvorgabe",
+    "leseklasse": "intern"
+   }
+  ]
+ }
+}

@@ -10,6 +10,7 @@
 //! then from the file read again with the check of the start. It never hands a changed list `admins` to the helper (G3). A loosening
 //! of a value of `werte` from the view needs a second admin; until the confirmation exists the service refuses it (G4).
 
+use regelebenen::identitaet::{self, Identitaetsfehler};
 use regelebenen::katalog::LESEKLASSEN;
 use regelebenen::vorgabe::{self, Firmenvorgabe, Vorgabefehler};
 use regelebenen::{Pruefung, Stand, Werte, Zeile};
@@ -53,7 +54,52 @@ pub(crate) struct Ebenen {
     /// The bytes of the settings file of `lauf.einstellungen`, for the notices of `pflichten::datei` (`regelebenen` 15.19.2, decision
     /// P3); `None` without the file.
     pub(crate) einstellungsdatei: Option<Vec<u8>>,
+    /// The file of the identity service as applied (`regelebenen` 15.23); `None` when the Firmenvorgabe asks for none.
+    pub(crate) identitaet: Option<Identitaetsstand>,
+    /// The folder of the chain for the lines `admin.notfall` (`lauf.protokoll`; contract 5, section 6.16); `None` without one, then
+    /// the list of accounts gives no right in an emergency (fail closed).
+    pub(crate) notfall_ordner: Option<String>,
 }
+
+/// What the file of the identity service gave the state (`regelebenen` 15.23.4). The service reads the file at the start and again
+/// before a check of a right once [`IDENTITAET_TAKT_MS`] have passed or the file has expired ([`Ebenen::identitaet_faellig`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Identitaetsstand {
+    /// The admins of the valid file, as pseudonyms; empty without one. With a valid file they are the only admins (rule 7).
+    pub(crate) zusatz: Vec<String>,
+    /// The admins of the list of accounts of the Firmenvorgabe, as pseudonyms: they count only without a valid file (rule 7).
+    pub(crate) liste: Vec<String>,
+    /// The admins of the list while there is no valid file: each use of their right writes `admin.notfall` first (rule 7).
+    pub(crate) notfall: Vec<String>,
+    /// The emergency admins whose last request wrote its line: only they count where the service checks a right without a
+    /// request of the person (the view after a change of another, the cost watch).
+    pub(crate) notfall_frei: Vec<String>,
+    /// The pseudonyms with the role `freigabe` from the valid file (rule 8).
+    pub(crate) freigabe: Vec<String>,
+    /// Platform id of the account (`uid-<uid>`, `sid-<SID>`) to its pseudonym, for every account of the valid file the system
+    /// confirmed; the service finds the measured account of a release here (rule 8).
+    pub(crate) konten: Vec<(String, String)>,
+    /// The pseudonyms with the role `einsicht` from the file.
+    pub(crate) einsicht: Vec<String>,
+    /// `gueltig_bis` of the valid file in milliseconds since 1970; `None` without one.
+    pub(crate) bis: Option<i64>,
+    /// The code of the file (`identitaet.fehlt`, `identitaet.ungueltig`, `identitaet.abgelaufen`), `None` when it is valid.
+    pub(crate) code: Option<&'static str>,
+    /// The last valid file, for the members of the teams (15.23.4, rule 6); never for a right.
+    pub(crate) letzte: Option<identitaet::Identitaet>,
+    /// When the service read the file last, in milliseconds since 1970.
+    pub(crate) gelesen_ms: i64,
+}
+
+/// The service reads the file of the identity service again before a check of a right when this much time has passed since the last
+/// read (10 s; the connector of the company renews it at least every 5 minutes, `regelebenen` 15.23.2).
+pub(crate) const IDENTITAET_TAKT_MS: i64 = 10_000;
+
+/// The kind of the line when the list of accounts gives a right in an emergency (contract 5, section 6.16; `regelebenen` 15.23.4
+/// rule 7).
+pub(crate) const NOTFALL: &str = "admin.notfall";
+/// The source of the chain of [`NOTFALL`] (contract 5, section 6.16).
+pub(crate) const NOTFALL_QUELLE: &str = "admin";
 
 /// The outcome of a change for the viewer who sent it.
 #[derive(Debug, Clone, PartialEq)]
@@ -161,6 +207,8 @@ impl Ebenen {
                 stand: leer,
                 zuordnung: Vec::new(),
                 einstellungsdatei: None,
+                identitaet: None,
+                notfall_ordner: None,
             };
         };
         let (geladen, mut code) = match geprueft {
@@ -217,6 +265,8 @@ impl Ebenen {
             stand,
             zuordnung,
             einstellungsdatei: None,
+            identitaet: None,
+            notfall_ordner: None,
         }
     }
 
@@ -236,6 +286,8 @@ impl Ebenen {
             },
             zuordnung: Vec::new(),
             einstellungsdatei: None,
+            identitaet: None,
+            notfall_ordner: None,
         }
     }
 
@@ -264,9 +316,246 @@ impl Ebenen {
             .unwrap_or_default()
     }
 
-    /// `true` if `wer` is an admin (15.2); never without a pseudonym.
+    /// `true` if `wer` is an admin (15.2); never without a pseudonym, never through an expired file of the identity service
+    /// (`regelebenen` 15.23.4, rule 1).
     pub(crate) fn ist_admin(&self, wer: Option<&str>) -> bool {
-        wer.is_some_and(|w| self.stand.ist_admin(w))
+        wer.is_some_and(|w| {
+            self.stand.ist_admin(w)
+                && !self.aus_abgelaufener_datei(w, crate::stelle::wanduhr_ms())
+                && (!self.ist_notfall(w)
+                    || self
+                        .identitaet
+                        .as_ref()
+                        .is_some_and(|i| i.notfall_frei.iter().any(|p| p == w)))
+        })
+    }
+
+    /// `true` if `wer` is an admin only through the list of accounts while there is no valid file (rule 7).
+    fn ist_notfall(&self, wer: &str) -> bool {
+        self.identitaet
+            .as_ref()
+            .is_some_and(|i| i.notfall.iter().any(|p| p == wer))
+    }
+
+    /// Rule 7 of `regelebenen` 15.23.4 (Nachtrag 18.12.2026): before the list of accounts gives `wer` a right in an emergency, the
+    /// line `admin.notfall` goes into the chain (contract 5, section 6.16), with the pseudonym and the code of the file only.
+    /// `true` when the line stands; `false` for anyone who is no emergency admin and when the line cannot be written (no right,
+    /// fail closed).
+    pub(crate) fn notfall_nutzen(&mut self, wer: Option<&str>, jetzt_ms: i64) -> bool {
+        let Some(w) = wer.filter(|w| self.stand.ist_admin(w) && self.ist_notfall(w)) else {
+            return false;
+        };
+        let grund = self
+            .identitaet
+            .as_ref()
+            .and_then(|i| i.code)
+            .unwrap_or(Identitaetsfehler::Fehlt.text());
+        let zeile =
+            json!({"aktionsname": NOTFALL, "ergebnis": "erlaubt", "grund": grund, "wer": w});
+        let geschrieben = self.notfall_ordner.as_deref().is_some_and(|o| {
+            formate::kette::anhaengen_zeile(
+                std::path::Path::new(o),
+                NOTFALL_QUELLE,
+                jetzt_ms,
+                &zeile,
+            )
+            .is_ok()
+        });
+        if let Some(i) = self.identitaet.as_mut() {
+            i.notfall_frei.retain(|p| p != w);
+            if geschrieben {
+                i.notfall_frei.push(w.to_owned());
+            }
+        }
+        geschrieben
+    }
+
+    /// Rule 8 of `regelebenen` 15.23.4 (Nachtrag 18.12.2026), before the service builds the proof of a release (DI-L6): with the
+    /// option `freigaberolle` only an account with the role `freigabe` may release. `konto` is the measured account of the viewer,
+    /// `jetzt_ms` the wall clock (an expired file gives no role).
+    ///
+    /// # Errors
+    /// `dienst.vorgabe_ungueltig` when a Firmenvorgabe is configured (`lauf.firmenvorgabe`) but did not load or does not count: a
+    /// broken file never switches the option off (decision of 18.12.2026, fail closed); without `lauf.firmenvorgabe` as before.
+    /// `dienst.freigaberolle_fehlt` when the option is on and the account lacks the role or nobody has it.
+    pub(crate) fn freigabe_pruefen(
+        &mut self,
+        konto: &str,
+        jetzt_ms: i64,
+    ) -> Result<(), &'static str> {
+        if self.vorgabe.as_ref().is_some_and(|v| v.code.is_some()) {
+            return Err(identitaet::VORGABE_UNGUELTIG);
+        }
+        self.identitaet_frist(jetzt_ms);
+        let abb = self
+            .vorgabe
+            .as_ref()
+            .filter(|v| v.code.is_none())
+            .and_then(|v| v.geladen.identitaet.as_deref());
+        let (freigabe, wer) = self.identitaet.as_ref().map_or((&[][..], None), |i| {
+            (
+                &i.freigabe[..],
+                i.konten
+                    .iter()
+                    .find(|(k, _)| k == konto)
+                    .map(|(_, p)| p.as_str()),
+            )
+        });
+        identitaet::freigabe_pruefen(abb, freigabe, wer.unwrap_or_default())
+    }
+
+    /// `true` if `wer` is an admin only through the file of the identity service and that file has expired at `jetzt_ms`.
+    fn aus_abgelaufener_datei(&self, wer: &str, jetzt_ms: i64) -> bool {
+        self.identitaet.as_ref().is_some_and(|i| {
+            i.bis.is_some_and(|b| jetzt_ms >= b) && i.zusatz.iter().any(|p| p == wer)
+        })
+    }
+
+    /// The file of the identity service at the start (`regelebenen` 15.23.4), after [`Ebenen::laden`] and only with a loaded
+    /// Firmenvorgabe whose field `identitaet` asks for the file. `bytes` is `None` when it is missing or failed the check of the
+    /// reader. A missing, invalid or expired file gives no rights; the list of accounts counts as before. A key in `teams` that is no
+    /// group (the service carries no groups yet) makes the Firmenvorgabe invalid: `identitaet.team_unbekannt`, as after a failed check.
+    /// `pseudonym` maps an account with the platform id of the file to its pseudonym, `None` for another platform id. Returns the
+    /// code of the file for one line on stderr, `None` when it is valid or not asked for.
+    pub(crate) fn identitaet_laden(
+        &mut self,
+        bytes: Option<&[u8]>,
+        jetzt_ms: i64,
+        pseudonym: impl FnMut(&str, &str) -> Option<String>,
+    ) -> Option<&'static str> {
+        self.identitaet_anwenden(bytes, jetzt_ms, pseudonym).0
+    }
+
+    /// `true` when the file asks to be read again before a check of a right: [`IDENTITAET_TAKT_MS`] after the last read, or at the
+    /// end of the valid file.
+    pub(crate) fn identitaet_faellig(&self, jetzt_ms: i64) -> bool {
+        self.identitaet.as_ref().is_some_and(|i| {
+            jetzt_ms - i.gelesen_ms >= IDENTITAET_TAKT_MS || i.bis.is_some_and(|b| jetzt_ms >= b)
+        })
+    }
+
+    /// Reads the file again in the run (`regelebenen` 15.23.4, rule 1): the rights of the old file go, those of the new one come; a
+    /// missing, invalid or expired file leaves no right from any earlier file, also for a running session at its next check. Returns
+    /// the code of the file when it changed and the lines `identitaet.rolle` of the changed roles (pseudonyms only).
+    pub(crate) fn identitaet_auffrischen(
+        &mut self,
+        bytes: Option<&[u8]>,
+        jetzt_ms: i64,
+        pseudonym: impl FnMut(&str, &str) -> Option<String>,
+    ) -> (Option<&'static str>, Vec<Value>) {
+        let vorher = self.identitaet.as_ref().and_then(|i| i.code);
+        let (code, zeilen) = self.identitaet_anwenden(bytes, jetzt_ms, pseudonym);
+        ((code != vorher).then_some(code).flatten(), zeilen)
+    }
+
+    fn identitaet_anwenden(
+        &mut self,
+        bytes: Option<&[u8]>,
+        jetzt_ms: i64,
+        pseudonym: impl FnMut(&str, &str) -> Option<String>,
+    ) -> (Option<&'static str>, Vec<Value>) {
+        let Some(abb) = self
+            .vorgabe
+            .as_ref()
+            .filter(|v| v.code.is_none())
+            .and_then(|v| v.geladen.identitaet.clone())
+        else {
+            return (None, Vec::new());
+        };
+        let vorher = self.identitaet.take();
+        let alt = identitaet::Rollen {
+            admins: self.stand.admins.clone(),
+            einsicht: vorher
+                .as_ref()
+                .map(|i| i.einsicht.clone())
+                .unwrap_or_default(),
+            freigabe: vorher
+                .as_ref()
+                .map(|i| i.freigabe.clone())
+                .unwrap_or_default(),
+            notfall: Vec::new(),
+        };
+        // the list of accounts of the Firmenvorgabe, kept from the first application on: with a valid file it is not in the state
+        let liste = vorher
+            .as_ref()
+            .map_or_else(|| self.stand.admins.clone(), |v| v.liste.clone());
+        let frei = vorher
+            .as_ref()
+            .map(|v| v.notfall_frei.clone())
+            .unwrap_or_default();
+        self.stand.admins.clone_from(&liste);
+        let letzte = vorher.and_then(|v| v.letzte);
+        let aktuell = identitaet::pruefen(bytes, jetzt_ms);
+        let mut konten: Vec<(String, String)> = Vec::new();
+        let mut pseudonym = pseudonym;
+        let mit_merken = |konto: &str, id: &str| {
+            let p = pseudonym(konto, id);
+            if let Some(p) = &p
+                && !konten.iter().any(|(k, _)| k == id)
+            {
+                konten.push((id.to_owned(), p.clone()));
+            }
+            p
+        };
+        match identitaet::anwenden(
+            &mut self.stand,
+            &abb,
+            aktuell.as_ref().ok(),
+            letzte.as_ref(),
+            mit_merken,
+        ) {
+            Ok(r) => {
+                let code = aktuell.as_ref().err().map(|f| f.text());
+                let zeilen = identitaet::wechsel(&alt, &r);
+                let bis = aktuell.as_ref().ok().map(|d| d.gueltig_bis_ms);
+                let gueltig = aktuell.is_ok();
+                self.identitaet = Some(Identitaetsstand {
+                    zusatz: if gueltig { r.admins } else { Vec::new() },
+                    notfall_frei: frei.into_iter().filter(|p| r.notfall.contains(p)).collect(),
+                    notfall: r.notfall,
+                    liste,
+                    einsicht: r.einsicht,
+                    freigabe: r.freigabe,
+                    konten,
+                    bis,
+                    code,
+                    letzte: aktuell.ok().or(letzte),
+                    gelesen_ms: jetzt_ms,
+                });
+                (code, zeilen)
+            }
+            Err(f) => {
+                self.stand = Stand {
+                    klassen: self.stand.klassen.clone(),
+                    gruppen: self.stand.gruppen.clone(),
+                    ..Stand::default()
+                };
+                self.zuordnung.clear();
+                if let Some(v) = self.vorgabe.as_mut() {
+                    v.geladen = Firmenvorgabe::fehlt();
+                    v.code = Some(f.text());
+                }
+                (None, Vec::new())
+            }
+        }
+    }
+
+    /// Rule 1 of `regelebenen` 15.23.4 before a change: from `gueltig_bis` on, the admins of the file lose the right and the role
+    /// `einsicht` goes. Returns `identitaet.abgelaufen` once, at the moment the file expires.
+    pub(crate) fn identitaet_frist(&mut self, jetzt_ms: i64) -> Option<&'static str> {
+        let i = self.identitaet.as_mut()?;
+        if i.bis.is_none_or(|b| jetzt_ms < b) {
+            return None;
+        }
+        i.zusatz.clear();
+        self.stand.admins.clone_from(&i.liste);
+        i.notfall.clone_from(&i.liste);
+        i.notfall_frei.clear();
+        i.einsicht.clear();
+        i.freigabe.clear();
+        i.bis = None;
+        i.code = Some(Identitaetsfehler::Abgelaufen.text());
+        i.code
     }
 
     /// The message `Einstellungen` of version 2 for `wer` (15.10). For an admin every pseudonym of an entry of `leseklassen` with
@@ -347,6 +636,10 @@ impl Ebenen {
             feld("schluessel"),
             feld("wert"),
         );
+        if let Some(code) = self.identitaet_frist(crate::stelle::wanduhr_ms()) {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "wb-dienst: identitaet: {code}");
+        }
         if !Self::schreibweg(e) {
             let Some(w) = wer else {
                 return Schritt::Fertig(Ergebnis {
@@ -354,7 +647,20 @@ impl Ebenen {
                     zeile: None,
                 });
             };
-            let p = regelebenen::setzen(&mut self.stand, w, &bereich, &ebene, &schluessel, &wert);
+            let mut probe = self.stand.clone();
+            if self.ist_notfall(w) {
+                // rule 7: first without the right of the list; only when that is refused does the emergency right count, after its line
+                probe.admins.retain(|p| p != w);
+            }
+            let mut p = regelebenen::setzen(&mut probe, w, &bereich, &ebene, &schluessel, &wert);
+            if p.code.is_none() {
+                probe.admins.clone_from(&self.stand.admins);
+                self.stand = probe;
+            } else if self.ist_notfall(w)
+                && self.notfall_nutzen(Some(w), crate::stelle::wanduhr_ms())
+            {
+                p = regelebenen::setzen(&mut self.stand, w, &bereich, &ebene, &schluessel, &wert);
+            }
             return Schritt::Fertig(Ergebnis {
                 grund: p.code.map(|c| c.text().to_owned()),
                 zeile: Some(p.zeile.als_wert()),
@@ -387,7 +693,7 @@ impl Ebenen {
         if gesperrt {
             return abgelehnt(pruefung.zeile, ZUSTAND_UNKLAR);
         }
-        if !self.stand.ist_admin(w) {
+        if !self.ist_admin(Some(w)) {
             return abgelehnt(pruefung.zeile, NICHT_BEFUGT);
         }
         if let Some(c) = pruefung.code {
@@ -546,6 +852,25 @@ impl Ebenen {
         neu.stand.werte.nutzer = std::mem::take(&mut self.stand.werte.nutzer);
         neu.stand.gruppennamen = std::mem::take(&mut self.stand.gruppennamen);
         neu.einstellungsdatei = self.einstellungsdatei.take();
+        // the file of the identity service stays applied while the reloaded Firmenvorgabe still asks for it (15.23.4)
+        neu.notfall_ordner = self.notfall_ordner.take();
+        if let Some(mut i) = self.identitaet.take()
+            && neu
+                .vorgabe
+                .as_ref()
+                .is_some_and(|v| v.geladen.identitaet.is_some())
+        {
+            // the list of the reloaded file; with a valid file of the identity service only its admins count (rule 7)
+            i.liste = std::mem::take(&mut neu.stand.admins);
+            if i.bis.is_some() {
+                neu.stand.admins.clone_from(&i.zusatz);
+            } else {
+                neu.stand.admins.clone_from(&i.liste);
+                i.notfall.clone_from(&i.liste);
+                i.notfall_frei.retain(|p| i.liste.contains(p));
+            }
+            neu.identitaet = Some(i);
+        }
         *self = neu;
         Ok(())
     }
@@ -739,6 +1064,7 @@ fn helfer_unix(pfad: Option<&str>, anfrage: &[u8], frist: std::time::Duration) -
     // the time to read is set before the writing side closes: macOS refuses `SO_RCVTIMEO` on a socket after `shutdown` (measured
     // 28.11.2026, the test `antwort_ohne_code_und_mit_code`); later the remaining time is set again where the system allows it
     if s.set_write_timeout(Some(d)).is_err()
+        // mutants: helfer_zeit_zuerst
         || s.set_read_timeout(Some(d)).is_err()
         || s.write_all(anfrage).is_err()
         || s.shutdown(std::net::Shutdown::Write).is_err()

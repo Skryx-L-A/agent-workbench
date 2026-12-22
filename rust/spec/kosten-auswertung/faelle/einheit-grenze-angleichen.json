@@ -15,7 +15,7 @@
   "felder": ["einheit", "budgets", "warnungen"],
   "stdout": {
    "einheit": 9,
-   "budgets": [{"grenze": "1000", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "1001", "ueberschritten": true}],
+   "budgets": [{"grenze": "1000", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "1001", "ueberschritten": true, "status": "ueberschritten", "untergrenze": "1001", "verbrauch_fehlt": 0, "preis_fehlt": 0}],
    "warnungen": [{"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "grenze": "1000", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "1001", "zeile": 2, "zeit": "2026-12-01T00:00:02.000Z"}]
   },
   "export": null

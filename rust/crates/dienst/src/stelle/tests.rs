@@ -785,6 +785,7 @@ fn den_nachweis_bildet_der_dienst_und_die_stelle_nimmt_ihn_an() {
         konten: [("uid-501".to_owned(), PS.to_owned())]
             .into_iter()
             .collect(),
+        eigenes: false,
     };
     let pruefer = stelle::PrueferH1::neu(schluessel);
     let h = "e1".repeat(32);
@@ -861,7 +862,8 @@ fn lauf_stelle_nennt_den_nachweis_streng() {
             schluessel: PathBuf::from("/srv/beispiel/h1.key"),
             konten: [("uid-501".to_owned(), PS.to_owned())]
                 .into_iter()
-                .collect()
+                .collect(),
+            eigenes: false,
         })
     );
     assert!(
@@ -1167,4 +1169,124 @@ fn sitzung_starten_traegt_die_bytes_der_startdatei_und_beim_worker_orchestrator_
         json!({"start": {"text": String::from_utf8_lossy(inhalt)}})
     );
     assert_eq!(starten_eingabe(b"\xff", None, None), None);
+}
+
+/// `nachweis_fuer` (Nachtrag 19.12.2026): with `eigenes` only the own account gets the pseudonym of the point, and the point is asked
+/// only for it; without `eigenes` the list stays as it is.
+#[test]
+fn eigenes_gibt_nur_dem_eigenen_konto_eine_person() {
+    let eigen = Nachweisort {
+        schluessel: PathBuf::from("/k"),
+        konten: std::collections::BTreeMap::new(),
+        eigenes: true,
+    };
+    let mit = |ps: &str| Nachweisort {
+        schluessel: PathBuf::from("/k"),
+        konten: [("uid-501".to_owned(), ps.to_owned())]
+            .into_iter()
+            .collect(),
+        eigenes: false,
+    };
+    assert_eq!(
+        nachweis_fuer(Some(&eigen), "uid-501", Some("uid-501"), || Some(
+            PS.to_owned()
+        )),
+        Some(mit(PS))
+    );
+    let leer = Nachweisort {
+        schluessel: PathBuf::from("/k"),
+        konten: std::collections::BTreeMap::new(),
+        eigenes: false,
+    };
+    let gefragt = std::cell::Cell::new(false);
+    let frage = || {
+        gefragt.set(true);
+        Some(PS.to_owned())
+    };
+    assert_eq!(
+        nachweis_fuer(Some(&eigen), "uid-502", Some("uid-501"), frage),
+        Some(leer.clone())
+    );
+    assert!(!gefragt.get(), "the point is not asked for another account");
+    assert_eq!(
+        nachweis_fuer(Some(&eigen), "uid-501", None, || Some(PS.to_owned())),
+        Some(leer.clone())
+    );
+    assert_eq!(
+        nachweis_fuer(Some(&eigen), "uid-501", Some("uid-501"), || None),
+        Some(leer)
+    );
+    let liste = mit(PS);
+    assert_eq!(
+        nachweis_fuer(Some(&liste), "uid-502", Some("uid-502"), || Some(
+            PS.to_owned()
+        )),
+        Some(mit(PS))
+    );
+    assert_eq!(
+        nachweis_fuer(None, "uid-501", Some("uid-501"), || Some(PS.to_owned())),
+        None
+    );
+}
+
+/// `"konten": "eigenes"` (Nachtrag 19.12.2026): only under Unix, only this text.
+#[test]
+fn lauf_stelle_nennt_eigenes_nur_unter_unix() {
+    let eigen = ort_lesen_fuer(
+        &json!({"ordner": "/srv/beispiel/stelle", "erwartet": {"uid": 501},
+                "nachweis": {"schluessel": "/k", "konten": "eigenes"}}),
+        false,
+    )
+    .expect("ort");
+    assert_eq!(
+        eigen.nachweis,
+        Some(Nachweisort {
+            schluessel: PathBuf::from("/k"),
+            konten: std::collections::BTreeMap::new(),
+            eigenes: true,
+        })
+    );
+    for falsch in [
+        json!("Eigenes"),
+        json!("eigen"),
+        json!(["eigenes"]),
+        json!(null),
+    ] {
+        let wert = json!({"ordner": "/srv/beispiel/stelle", "erwartet": {"uid": 501},
+                          "nachweis": {"schluessel": "/k", "konten": falsch}});
+        assert_eq!(ort_lesen_fuer(&wert, false), None, "{wert}");
+    }
+    assert_eq!(
+        ort_lesen_fuer(
+            &json!({"erwartet": {"sid": DIENST_SID_BEISPIEL},
+                    "nachweis": {"schluessel": "C:\\k", "konten": "eigenes"}}),
+            true
+        ),
+        None
+    );
+}
+
+#[test]
+fn sitzung_starten_traegt_das_gemessene_konto_nur_in_der_form_der_adminliste() {
+    let mut e = json!({"start": {"text": "{}"}});
+    konto_einsetzen(
+        &mut e,
+        &crate::lokal::Wer::windows("S-1-5-21-1-2-3-1001".to_owned(), "PC\\anna".to_owned()),
+    );
+    assert_eq!(
+        e,
+        json!({"start": {"text": "{}"}}),
+        "a name outside the form goes without account"
+    );
+    #[cfg(unix)]
+    {
+        konto_einsetzen(
+            &mut e,
+            &crate::lokal::Wer::unix("linux", 1001, "anna".to_owned()),
+        );
+        assert_eq!(
+            e,
+            json!({"start": {"text": "{}"}, "konto": "anna", "konto_id": "uid-1001"})
+        );
+    }
 }

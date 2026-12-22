@@ -1,0 +1,10 @@
+{
+ "exit": 65,
+ "code": "anmelden.gateway_form",
+ "stdout": "",
+ "stderr": "werkbank-anmelden: anmelden.gateway_form: Schluessel des Gateways hat falsche Form\n",
+ "ziel_datei": "nicht-angelegt",
+ "login_gestartet": false,
+ "reste_geloescht": 0,
+ "reste_uebrig": 0
+}

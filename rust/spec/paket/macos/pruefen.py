@@ -42,6 +42,7 @@ ORDNER = {".", "./library", "./library/launchdaemons", "./library/werkbank", "./
 FEST = {
     "./library/launchdaemons/werkbank.halter.plist": "100644",
     "./library/werkbank/share/werkbank.dienst.plist.vorlage": "100644",
+    "./library/werkbank/share/rollen-cdhash.json": "100644",
     "./library/werkbank/manifest.json": "100644",
     "./library/werkbank/sbom.cdx.json": "100644",
     "./private/etc/paths.d/werkbank": "100644",

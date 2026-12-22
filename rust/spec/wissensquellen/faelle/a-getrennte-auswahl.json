@@ -1,0 +1,54 @@
+{
+ "beschreibung": "Zwei Quellen auf demselben Repo mit getrennter Auswahl.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "nur": [
+     "src",
+     "docsatz"
+    ],
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "v": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "nur": [
+     "texte"
+    ],
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q6"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

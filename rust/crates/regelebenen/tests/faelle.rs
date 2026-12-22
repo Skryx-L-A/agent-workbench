@@ -18,10 +18,18 @@
 //!   whole; a result with prices, one without and every code in at least one case.
 //! - `faelle-modellklassen/` with `erwartet-modellklassen/` (15.20): `modellklassen::wirksam` for the state and the person of each
 //!   case, the list as a whole; an empty list, a selection and every code in at least one case.
+//! - `faelle-modellfreigabe/` with `erwartet-modellfreigabe/` (15.25): `modellfreigabe::wirksam` and, for the same state and
+//!   person, `modellklassen::wirksam`, both lists as a whole; an empty list, a release and every code in at least one case.
 //! - `faelle-pflichten/` with `erwartet-pflichten/` (15.19.2): `pflichten::datei` for the settings file and the state of each
 //!   case, the bytes and the notices as a whole, and every code in at least one case.
 //! - `faelle-inventar/` with `erwartet-inventar/` (15.19.3): `inventar::inventar`, inventory and export as a whole, and every code
 //!   in at least one case.
+//! - `faelle-identitaet/` with `erwartet-identitaet/` (15.23.6, A211): the company default with the field `identitaet`, the file
+//!   of the identity service at the time of the case, the roles, the groups, the lines and every step `setzen` as a whole; every
+//!   code in at least one case, and no account and no group name of the file in a line.
+//! - `faelle-vorschau/` with `erwartet-vorschau/` (15.28, A216): `vorschau::vorschau` for the active state, the candidate, the asker,
+//!   the area and the contexts of each case, the report or the error as a whole, with the check before applying where the case has
+//!   `jetzt`; every code in at least one case.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -30,8 +38,9 @@ use regelebenen::inventar::{self, Inventarfehler};
 use regelebenen::katalog::LESEKLASSEN;
 use regelebenen::pflichten::{self, KUNDE_UNBEKANNT, Pflichtfehler};
 use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler, Vorgabehinweis};
+use regelebenen::vorschau::{self, Bereich};
 use regelebenen::{Code, Stand, Werte, frist, setzen, sicht};
-use regelebenen::{auswertung, gate, kosten, modellklassen};
+use regelebenen::{auswertung, gate, identitaet, kosten, modellfreigabe, modellklassen};
 use serde_json::{Value, json};
 
 const HELFER_UID: u32 = 990;
@@ -709,4 +718,338 @@ fn faelle_modellklassen() {
         arten, soll,
         "an empty list, a selection and every code in at least one case"
     );
+}
+
+/// One case of `faelle-identitaet/` (15.23.6): the company default with the field `identitaet`, the file at the time `jetzt`, the last
+/// valid file `zuvor`, then every step `setzen` on the state. On a code of the company default the steps run on a state without
+/// admins, as the service does without a valid company default.
+/// The outcome of rule 8 of 15.23.4 for each pseudonym of `freigaben` of the case: `null` or the code. Without a loaded company
+/// default (`geladen` false) no release goes (decision of 18.12.2026, fail closed).
+fn freigaben_von(
+    fall: &Value,
+    geladen: bool,
+    abbildung: Option<&identitaet::Abbildung>,
+    freigabe: &[String],
+) -> Vec<Value> {
+    fall["freigaben"]
+        .as_array()
+        .expect("releases")
+        .iter()
+        .map(|w| {
+            let ergebnis = if geladen {
+                identitaet::freigabe_pruefen(abbildung, freigabe, w.as_str().expect("pseudonym"))
+            } else {
+                Err(identitaet::VORGABE_UNGUELTIG)
+            };
+            ergebnis.err().map_or(Value::Null, |c| json!(c))
+        })
+        .collect()
+}
+
+/// The groups of the company file: key and members.
+type Gruppenliste = Vec<(String, Vec<String>)>;
+
+/// The classes, the groups and the values of the company file of a case of 15.23.6.
+fn firma_von(fall: &Value) -> (Vec<String>, Gruppenliste, Werte) {
+    let klassen: Vec<String> =
+        serde_json::from_value(fall["firma"]["klassen"].clone()).expect("classes");
+    let gruppen: Vec<(String, Vec<String>)> = fall["firma"]["gruppen"]
+        .as_object()
+        .expect("groups")
+        .iter()
+        .map(|(g, m)| {
+            (
+                g.clone(),
+                serde_json::from_value(m.clone()).expect("members"),
+            )
+        })
+        .collect();
+    let werte: Werte = Stand::aus_wert(
+        &json!({"klassen": [], "admins": [], "gruppen": {}, "werte": fall["werte"]}),
+    )
+    .expect("values")
+    .werte;
+    (klassen, gruppen, werte)
+}
+
+fn identitaet_von(fall: &Value) -> Value {
+    let zu: BTreeMap<String, String> =
+        serde_json::from_value(fall["zuordnung"].clone()).expect("mapping");
+    // the platform id of each account as the system knows it; another id in the file maps to no pseudonym (15.23.2)
+    let system: BTreeMap<String, String> =
+        serde_json::from_value(fall["system"].clone()).expect("system");
+    let mit_id = |k: &str, id: &str| {
+        (system.get(k).map(String::as_str) == Some(id))
+            .then(|| zu.get(k).cloned())
+            .flatten()
+    };
+    let (klassen, gruppen, werte) = firma_von(fall);
+    let leer = Stand {
+        klassen: klassen.clone(),
+        gruppen: gruppen.clone(),
+        werte: werte.clone(),
+        ..Stand::default()
+    };
+    let schritte = |mut stand: Stand| -> Vec<Value> {
+        fall["schritte"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .map(|s| {
+                let a = &s["setzen"];
+                setzen(
+                    &mut stand,
+                    a["wer"].as_str().expect("wer"),
+                    &a["bereich"],
+                    &a["ebene"],
+                    &a["schluessel"],
+                    &a["wert"],
+                )
+                .als_wert()
+            })
+            .collect()
+    };
+    let fehler = |code: &str, zeilen: Vec<Value>| {
+        let f = freigaben_von(fall, false, None, &[]);
+        json!({"name": fall["name"], "code": code, "identitaet": null, "admins": null, "einsicht": null,
+               "freigabe": null, "notfall": null, "gruppen": null, "zeilen": zeilen,
+               "schritte": schritte(leer.clone()), "freigaben": f})
+    };
+    let bytes = serde_json::to_vec(&fall["firmenvorgabe"]).expect("bytes");
+    let nach = |k: &str| zu.get(k).cloned();
+    let Ok((fv, mut stand)) = vorgabe::laden(&bytes)
+        .and_then(|fv| fv.stand(klassen, gruppen, werte, nach).map(|s| (fv, s)))
+    else {
+        return fehler(Vorgabefehler::Ladefehler.text(), Vec::new());
+    };
+    let mut code = None;
+    let mut einsicht = Vec::new();
+    let mut freigabe = Vec::new();
+    let mut notfall = Vec::new();
+    let mut zeilen = Vec::new();
+    if let Some(abb) = &fv.identitaet {
+        let jetzt = identitaet::zeit_ms(fall["jetzt"].as_str().expect("time")).expect("time");
+        let datei = fall["datei"].as_str().map(str::as_bytes);
+        let aktuell = identitaet::pruefen(datei, jetzt);
+        let letzter = fall["zuvor"]
+            .as_str()
+            .map(|t| identitaet::laden(t.as_bytes()).expect("valid before"));
+        let alt = identitaet::anwenden(&mut stand.clone(), abb, letzter.as_ref(), None, mit_id);
+        match identitaet::anwenden(
+            &mut stand,
+            abb,
+            aktuell.as_ref().ok(),
+            letzter.as_ref(),
+            mit_id,
+        ) {
+            Ok(neu) => {
+                if let Err(f) = aktuell {
+                    code = Some(f.text());
+                    zeilen.push(f.zeile());
+                }
+                zeilen.extend(identitaet::wechsel(&alt.expect("as now"), &neu));
+                einsicht = neu.einsicht;
+                freigabe = neu.freigabe;
+                notfall = neu.notfall;
+            }
+            Err(f) => return fehler(f.text(), vec![f.zeile()]),
+        }
+    }
+    let gruppen: serde_json::Map<String, Value> = stand
+        .gruppen
+        .iter()
+        .map(|(g, m)| (g.clone(), json!(m)))
+        .collect();
+    let f = freigaben_von(fall, true, fv.identitaet.as_deref(), &freigabe);
+    json!({"name": fall["name"], "code": null, "identitaet": code, "admins": stand.admins, "einsicht": einsicht,
+           "freigabe": freigabe, "notfall": notfall, "gruppen": gruppen, "zeilen": zeilen,
+           "schritte": schritte(stand), "freigaben": f})
+}
+
+#[test]
+fn faelle_identitaet() {
+    let alle = faelle("faelle-identitaet", "erwartet-identitaet");
+    assert!(alle.len() >= 32, "{} cases", alle.len());
+    let mut codes: BTreeSet<String> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        let ist = identitaet_von(fall);
+        assert_eq!(&ist, soll, "{name}");
+        let freigaben = ist["freigaben"].as_array().expect("releases");
+        for c in [&ist["code"], &ist["identitaet"]]
+            .into_iter()
+            .chain(freigaben)
+        {
+            if let Some(c) = c.as_str() {
+                codes.insert(c.to_owned());
+            }
+        }
+        // 15.23.4, rule 4: no account and no group name of the identity service in a line
+        let mut zeilen: Vec<Value> = ist["zeilen"].as_array().expect("lines").clone();
+        zeilen.extend(
+            ist["schritte"]
+                .as_array()
+                .expect("steps")
+                .iter()
+                .map(|s| s["zeile"].clone()),
+        );
+        let text = serde_json::to_string(&zeilen).expect("text");
+        // accounts, identifiers of persons and groups, group names and sources of the file and of the file before
+        let dateien: Vec<Value> = [&fall["datei"], &fall["zuvor"]]
+            .iter()
+            .filter_map(|t| t.as_str().and_then(|t| serde_json::from_str(t).ok()))
+            .collect();
+        let mut verboten: Vec<String> = fall["zuordnung"]
+            .as_object()
+            .expect("mapping")
+            .keys()
+            .cloned()
+            .collect();
+        for k in dateien
+            .iter()
+            .flat_map(|d| d["konten"].as_array().into_iter().flatten())
+        {
+            let person = &k["person"];
+            for t in [
+                &k["konto"],
+                &k["konto_id"],
+                &person["aussteller"],
+                &person["subjekt"],
+            ] {
+                verboten.push(t.as_str().expect("text").to_owned());
+            }
+            for g in k["gruppen"].as_array().expect("groups") {
+                for t in [&g["quelle"], &g["kennung"], &g["name"]] {
+                    verboten.extend(t.as_str().map(str::to_owned));
+                }
+            }
+        }
+        for v in &verboten {
+            assert!(!text.contains(v.as_str()), "{name}: {v} stands in a line");
+        }
+    }
+    let mut soll: BTreeSet<String> = identitaet::Identitaetsfehler::ALLE
+        .iter()
+        .map(|f| f.text().to_owned())
+        .collect();
+    soll.insert(Vorgabefehler::Ladefehler.text().to_owned());
+    soll.insert(identitaet::FREIGABEROLLE_FEHLT.to_owned());
+    soll.insert(identitaet::VORGABE_UNGUELTIG.to_owned());
+    assert_eq!(codes, soll, "every code in at least one case");
+}
+
+/// The result of `modellfreigabe::wirksam` as in `erwartet-modellfreigabe/`: `{"code", "modellfreigabe", "modellklassen"}`, with
+/// the classes of `modellklassen::wirksam` for the same state and person (A194; the case of the return shows both).
+fn modellfreigabe_von(fall: &Value) -> Value {
+    let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+    let wer = fall["wer"].as_str();
+    let klassen: Vec<Value> = modellklassen::wirksam(&stand, wer)
+        .expect("the classes of a case of the release are valid")
+        .iter()
+        .map(modellklassen::Modellklasse::als_wert)
+        .collect();
+    match modellfreigabe::wirksam(&stand, wer) {
+        Ok(l) => json!({
+            "code": null,
+            "modellfreigabe": l.iter().map(modellfreigabe::Modellfreigabe::als_wert).collect::<Vec<_>>(),
+            "modellklassen": klassen
+        }),
+        Err(f) => json!({"code": f.code(), "modellfreigabe": null, "modellklassen": klassen}),
+    }
+}
+
+#[test]
+fn faelle_modellfreigabe() {
+    let alle = faelle("faelle-modellfreigabe", "erwartet-modellfreigabe");
+    assert!(alle.len() >= 12, "{} cases", alle.len());
+    let mut arten: BTreeSet<String> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        assert_eq!(&modellfreigabe_von(fall), soll, "{name}");
+        arten.insert(
+            match (soll["code"].as_str(), soll["modellfreigabe"].as_array()) {
+                (Some(c), _) => c.to_owned(),
+                (None, Some(l)) if l.is_empty() => "leer".to_owned(),
+                _ => "Freigabe".to_owned(),
+            },
+        );
+    }
+    let soll: BTreeSet<String> = ["leer", "Freigabe", "ebenen.wert_ungueltig"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        arten, soll,
+        "an empty list, a release and every code in at least one case"
+    );
+}
+
+/// The area of a case: the text `firma`, or an object with the list `teams`.
+fn bereich_von(w: &Value) -> Bereich {
+    if let Some(t) = w.get("teams").and_then(Value::as_array) {
+        return Bereich::Teams(
+            t.iter()
+                .map(|x| x.as_str().expect("team").to_owned())
+                .collect(),
+        );
+    }
+    assert_eq!(w, "firma");
+    Bereich::Firma
+}
+
+/// The result of `vorschau::vorschau` as in `erwartet-vorschau/`: `{"name", "bericht"}` with `anwenden` where the case has `jetzt`, or
+/// `{"name", "fehler"}`. The stage of the asker comes before the contexts, as in the function.
+fn vorschau_von(name: &str, fall: &Value) -> Value {
+    let aktiv = Stand::aus_wert(&fall["aktiv"]).expect("state");
+    let kandidat = Stand::aus_wert(&fall["kandidat"]).expect("candidate");
+    let wer = fall["wer"].as_str().expect("wer");
+    let kontexte = vorschau::kontexte_lesen(&fall["kontexte"]);
+    let ergebnis = match &kontexte {
+        Ok(k) => vorschau::vorschau(&aktiv, &kandidat, wer, &bereich_von(&fall["bereich"]), k),
+        Err(_) if !aktiv.ist_admin(wer) => Err(vorschau::Vorschaufehler::NichtBefugt),
+        Err(f) => Err(f.clone()),
+    };
+    match ergebnis {
+        Ok(v) => {
+            let mut aus = json!({"name": name, "bericht": v.als_wert()});
+            if let Some(j) = fall.get("jetzt") {
+                let jetzt_aktiv = Stand::aus_wert(&j["aktiv"]).expect("state");
+                let jetzt_kandidat = Stand::aus_wert(&j["kandidat"]).expect("candidate");
+                aus["anwenden"] =
+                    match vorschau::anwenden_pruefen(&v, &jetzt_aktiv, &jetzt_kandidat) {
+                        Ok(()) => Value::Null,
+                        Err(f) => json!(f.code()),
+                    };
+            }
+            aus
+        }
+        Err(f) => json!({"name": name, "fehler": f.als_wert()}),
+    }
+}
+
+#[test]
+fn faelle_vorschau() {
+    let alle = faelle("faelle-vorschau", "erwartet-vorschau");
+    assert!(alle.len() >= 30, "{} cases", alle.len());
+    let mut codes: BTreeSet<String> = BTreeSet::new();
+    for (datei, fall, soll) in &alle {
+        let name = datei.trim_end_matches(".json");
+        assert_eq!(&vorschau_von(name, fall), soll, "{name}");
+        for c in [soll["fehler"]["code"].as_str(), soll["anwenden"].as_str()]
+            .into_iter()
+            .flatten()
+        {
+            codes.insert(c.to_owned());
+        }
+    }
+    let soll: BTreeSet<String> = [
+        "vorschau.nicht_befugt",
+        "vorschau.anzahl",
+        "vorschau.kontext_ungueltig",
+        "vorschau.kandidat_ungueltig",
+        "vorschau.veraltet",
+        "vorschau.kandidat_anders",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    assert_eq!(codes, soll, "every code in at least one case");
 }

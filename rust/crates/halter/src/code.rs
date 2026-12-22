@@ -68,6 +68,10 @@ pub enum Code {
     Nachweis,
     /// Stage 28.
     ZielFehler,
+    /// Stage 28b: TLS to the target, the chain leads to no root of the trust store of the system (Linux).
+    ZielTlsKette,
+    /// Stage 28c: TLS to the target, the certificate does not name the host of the target (Linux).
+    ZielTlsName,
     /// Stage 28a.
     ZielKomprimiert,
     /// Stage 29.
@@ -115,6 +119,8 @@ impl Code {
             Self::ScheinBenutzt => ("halter.schein_benutzt", "Schein schon benutzt"),
             Self::Nachweis => ("halter.nachweis", "Nachweis ungueltig"),
             Self::ZielFehler => ("halter.ziel_fehler", "Ziel nicht erreichbar"),
+            Self::ZielTlsKette => ("halter.ziel_tls_kette", "TLS zum Ziel: Kette unbekannt"),
+            Self::ZielTlsName => ("halter.ziel_tls_name", "TLS zum Ziel: Hostname passt nicht"),
             Self::ZielKomprimiert => ("halter.ziel_komprimiert", "Antwort komprimiert"),
             Self::McpFehler => ("halter.mcp_fehler", "MCP-Server meldet Fehler"),
             Self::LeckGesperrt => ("halter.leck_gesperrt", "Antwort enthielt einen Schluessel"),
@@ -157,7 +163,7 @@ mod tests {
     /// The contract with the tables of section 2.1 ("Start und Exitcodes") and section 7.
     const VERTRAG: &str = include_str!("../../../spec/halter/README.md");
 
-    const ALLE: [Code; 36] = [
+    const ALLE: [Code; 38] = [
         Code::ZuGross,
         Code::Peer,
         Code::ZuViele,
@@ -190,6 +196,8 @@ mod tests {
         Code::ScheinBenutzt,
         Code::Nachweis,
         Code::ZielFehler,
+        Code::ZielTlsKette,
+        Code::ZielTlsName,
         Code::ZielKomprimiert,
         Code::McpFehler,
         Code::LeckGesperrt,

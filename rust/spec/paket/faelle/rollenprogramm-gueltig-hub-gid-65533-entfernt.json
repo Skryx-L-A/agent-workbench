@@ -1,0 +1,38 @@
+{
+ "beschreibung": "das Rollenprogramm des Hubs trägt gid 65533 aus dem Archiv: 0755 und Code 22 (Entscheid des Orchestrators, 18.12.2026)",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "0755"
+  }
+ ],
+ "journal": "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22\n",
+ "postinst_rc": 0
+}

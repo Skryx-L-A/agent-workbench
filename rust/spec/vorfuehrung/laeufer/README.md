@@ -18,7 +18,7 @@ python3 -I -B mutationsprobe.py [--nur <fehler,...>] [--vault ...] [--browser pl
 
 Exit von `probelauf`: 0 bestanden (mit `--pi`: die Schritte der lokalen Route bestanden, siehe „pi-Betrieb“); 1 ein Schritt nicht bestanden; 2 Aufruffehler; 3 eine Voraussetzung fehlt; **4 nur mit `--nur-cloud`** (Teilumfang ohne roten Schritt; mit einem roten Schritt 1; nie 0).
 Exit von `--ziel`: 0 grün; 1 ein Schritt rot, offen oder übersprungen; 2 Aufruf- oder Konfigurationsfehler; 3 Aufbau des Ziels gescheitert.
-Der Läufer nimmt den Vorführ-Vault aus dem Repo (`rust/spec/such-socket/vorfuehr-vault/`, 21 Notizen, N-S mit `MS-3P8`). `--vault` überschreibt den Ort.
+Der Läufer nimmt den Vorführ-Vault aus dem Repo (`rust/spec/such-socket/vorfuehr-vault/`, 22 Notizen, N-S mit `MS-3P8`, N-V mit `MV-8D3`; Nachtrag 18.12.2026, alt: 21 Notizen). `--vault` überschreibt den Ort.
 
 ## Aufbau
 
@@ -52,7 +52,7 @@ Der Läufer löscht Arbeitsordner nur mit `messen.sicher_loeschen` und nur, wenn
 ## Gegen die Attrappen geprüft (gemessen)
 
 - Ein grüner Lauf: 12 Schritte grün, etwa 12 s (gemessen, Attrappen). Mit Browser (Playwright, kopflos, eigenes Profil unter dem Arbeitsordner): 21,7 s, grün (ein Lauf nach dem Umbau auf den Strom).
-- Je eingebautem Fehler ein Lauf, der genau den genannten Schritt rot macht und alle anderen grün (`mutationsprobe.py`, 50 Fehler und 4 der Voraussetzung):
+- Je eingebautem Fehler ein Lauf, der genau den genannten Schritt rot macht und alle anderen grün (`mutationsprobe.py`, 51 Fehler und 4 der Voraussetzung; Nachtrag 18.12.2026, alt: 50 Fehler):
 
 | Fehler | Schritt | Wirkung |
 |---|---|---|
@@ -79,6 +79,7 @@ Der Läufer löscht Arbeitsordner nur mit `messen.sicher_loeschen` und nur, wenn
 | `s4-kette-blind` | S4 | `kette pruefe` ignoriert `--letzte` |
 | `s5-gesperrt-lokal` | S5 | auf der lokalen Route bleibt Kundendaten gesperrt |
 | `s5-route-global` | S5 | die zweite Sitzung ändert die Route der ersten (A48) |
+| `korpus-aus` | S3, S4, S5, E1 | die Suche filtert den Korpus der Sitzung nicht: N-K und N-S kommen vor das Tor (Nachtrag 18.12.2026) |
 | `e1-route-aus-umgebung` | E1 | die Suche liest die Route aus der Umgebung |
 | `e1-feld-akzeptiert` | E1 | die Suche nimmt ein Feld `route` an |
 | `e2-notizen-sichtbar` | E2 | der Vault liegt im sichtbaren Dateibaum |
@@ -129,7 +130,7 @@ Der Läufer löscht Arbeitsordner nur mit `messen.sicher_loeschen` und nur, wenn
 ## Wie die Attrappen sich vereinfachen (ehrlich)
 
 - Der Agent der Attrappe baut je Zug einen frischen Kontext. Claude und Copilot schicken den ganzen Verlauf bei jeder Anfrage erneut. Ein Leck in S2 stünde im echten Lauf in jeder späteren Anfrage, und S3 bis E4 würden dann mitrot. Das ist im echten Lauf richtig; für die Mutationsprobe von Hand ist die Vereinfachung nötig.
-- Die Rangliste der Suche ist ein Wortzählen, nicht die Referenz von `rangkern`. Sie trifft N-I, N-K, N-S und den Schichtplan; die Zahlen der Drehbuch-Schritte (2 und 1 gesperrt) stimmen.
+- Die Rangliste der Suche ist ein Wortzählen, nicht die Referenz von `rangkern`. Sie trifft N-I, N-K, N-S und den Schichtplan; die Zahlen der Drehbuch-Schritte (1 und 0 gesperrt) stimmen. Die Attrappe der Suche filtert den Korpus der Sitzung vor dem Tor und setzt beim Einlesen einer Notiz ohne Klasse die Vorgabestufe; die Attrappe des Tors rechnet nach dem Nachtrag zu Vertrag 3 vom 18.12.2026 (Entscheid des Betreibers, 18.12.2026; alt: 2 und 1 gesperrt, der Kunde hob die Klasse).
 - Der Einschluss ist nachgebildet: Er versteht nur die Befehle, die der Läufer stellt. Er beweist nichts über bwrap oder AppArmor.
 - E4 läuft in einer eigenen lokalen Sitzung, nicht in der aus S5. Der Grund: Hielte S5 die Sitzung bis E4 offen, träfe der Fehler `s5-route-global` auch E1.
 - Die Attrappe stellt die Eingabe mit `#T<n> BEFEHL <befehl>` und `#T<n> SUCHE <frage>`. Ein echter Agent versteht das nicht; für echte Läufe stehen die Eingaben in `prompts` der Konfiguration (offen, `OFFEN...`).
@@ -245,6 +246,7 @@ bleibt der Teil `offen`. (3) Ob `gate.pfad_ausserhalb` im Terminal von `pi` sich
 
 ## Funde zum Drehbuch
 
+- S5, Kundenachse am Start (Nachtrag 18.12.2026, Entscheid des Betreibers, 18.12.2026): Nach dem Korpus der Sitzung zeigt die Suche keine Kundensperre mehr. Der Läufer startet gegen das echte Ziel in einem frischen Ordner neben dem Elternordner von O1 (`frei`) `copilot` für `k-nord` und `lokal` für `k-sued` und erwartet je `start.kunde_route_gesperrt` ohne Sitzung. Gegen die Attrappe steht in den Messwerten `kundenachse_start: nur gegen das echte Ziel`. Die Gegenprobe von S5 startet `lokal` für `k-sued` mit `ks_lokal` im Ordner `ks` neben dem Elternordner von O1, weil O1 die Marke von `k-nord` trägt und E6 im Elternordner `lauf.ordner_hoeher_markiert` erwartet.
 - S3, Gegenprobe: Mit `erlaubt: ["lokal"]` allein steht D10 (`route-fuer-kunde-nicht-erlaubt`) vor D11. Der Läufer lässt `k-nord` auch die Cloud-Route erlauben. Das Drehbuch hat das übernommen (Stand vom 20.11.2026).
 - Drehbuch Abschnitt 5 nannte noch E1 bis E3 und die Cloud-Attrappe; er ist mit (Nachtrag 20.11.2026, 7) berichtigt.
 - S2: Der Läufer nimmt als fremde Adresse einen Zähler auf `127.0.0.1`. Ein Einschluss ohne eigenen Netzraum würde ihn erreichen und S2 rot machen. Das ist beabsichtigt.

@@ -14,3 +14,25 @@ Description: Zulassung der lokalen Zertifizierungsstelle fuer die Cloud-Route
  betroffen.
  .
  Ohne Rueckfrage geht dasselbe mit: sudo werkbank-ca-zulassung <Wert>
+
+Template: werkbank/admin
+Type: string
+Default:
+Description: First admin of the company rules of this laptop
+ The login name of the first admin of the company rules file, set by the IT.
+ It is used only when the installation finds no company rules file and has no
+ account from sudo; an answer wins over the account from sudo. The IT sets it
+ before the installation with debconf-set-selections or a preseed line. Empty
+ (default): no first admin from this answer. A later change: dpkg-reconfigure
+ werkbank. An installation never asks the question.
+
+Template: werkbank/nutzer
+Type: string
+Default:
+Description: Account of the person of this laptop
+ The login name of the one person of this laptop, assigned by the IT. Only
+ this account is set up (at the installation, or at its first login when the
+ account does not exist yet). The IT sets it before the
+ installation with debconf-set-selections or a preseed line. Empty (default):
+ nobody is set up. A change later: dpkg-reconfigure werkbank. An installation
+ never asks the question.

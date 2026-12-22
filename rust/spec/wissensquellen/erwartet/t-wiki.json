@@ -1,0 +1,22 @@
+{
+ "einheit": {
+  "datenklasse": "kundendaten",
+  "kunde": "k-brot"
+ },
+ "herkunft": {
+  "art": "wiki",
+  "bereich": "BROT",
+  "fundstelle": {
+   "revision": "12",
+   "seite": "seite-4711"
+  },
+  "quelle": "wiki"
+ },
+ "ok": true,
+ "qualitaet": {
+  "befunde": [
+   "ok"
+  ],
+  "klasse": "ok"
+ }
+}

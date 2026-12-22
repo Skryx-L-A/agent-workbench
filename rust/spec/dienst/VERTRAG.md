@@ -18,7 +18,7 @@ eine Uhr und einen Unix-Socket. Er **übersetzt nur**: Jede Regel des Kerns blei
 im Träger. Der Dienst entscheidet nichts über Eingaben, Größen, OSC 52, Bündelung oder Rückstau; er reicht Ereignisse an den Kern, führt dessen Wirkungen
 aus und macht aus seinen Nachrichten Rahmen auf dem Socket.
 
-**`wb-dienst` ist ein Programm des Durchstichs** (Projektentscheid 6, `EN` Abschnitt 7; Nachtrag **Projektentscheid, 20.11.2026**: gilt „wird nicht ausgerollt“ für den Probelauf nicht mehr): Es wird nicht im Alltag des Betreibers gestartet, **läuft aber im Probelauf-Paket als Dienst des Benutzers** (`systemd --user`), nie als root-Dienst: ohne Root, ohne Fähigkeiten, ohne `unsafe`, ohne Netzwerk-Socket (der Dienst bleibt ohne TCP, die Brücke ist ein eigener Prozess).
+**`wb-dienst` ist ein Programm des Durchstichs** (Projektentscheid 6, `EN` Abschnitt 7; Nachtrag **Projektentscheid, 20.11.2026**: gilt „wird nicht ausgerollt“ für den Probelauf nicht mehr): Es wird nicht im Alltag des Betreibers gestartet, **läuft aber im Probelauf-Paket als Dienst des Benutzers** (`systemd --user`), nie als root-Dienst: ohne Root, ohne Fähigkeiten, ohne `unsafe` (unter Unix; unter Windows nur in `src/sys/windows.rs`, Abschnitt 21, Nachtrag 01.12.2026), ohne Netzwerk-Socket (der Dienst bleibt ohne TCP, die Brücke ist ein eigener Prozess).
 Sein 0700-Ordner liegt unter `$XDG_RUNTIME_DIR/werkbank/` (je Benutzer, 0700, von systemd angelegt; Namen im Vertrag `bruecke`, Abschnitt 2). Die Person
 steht in der Startdatei, der Socket hat nur Ordner- und Dateirechte (keine Prüfung des Gegenübers; die Peer-Prüfung kommt aus der Plattformschicht, `EN`
 Abschnitt 6 Punkt 6). **Die fehlende Peer-Prüfung bleibt benannt: Im Probelauf ist der Ordner 0700 unter `$XDG_RUNTIME_DIR` die Grenze** (Projektentscheid, 20.11.2026). Das README des Crates sagt das in den ersten Zeilen.
@@ -32,7 +32,7 @@ Dienst::neu(Startdatei) -> Result<Dienst, StartFehler>            // bindet den 
 Dienst::laufen(&mut self) -> i32                                  // Ereignisschleife bis SIGTERM oder SIGINT; Exitcode 0
 ```
 
-Der Dienst nutzt Fäden und `std` (kein `tokio`, kein `axum`, kein `tungstenite`; `EN` Abschnitt 2). Kein TCP-Hörer (A120). Kein `unsafe`.
+Der Dienst nutzt Fäden und `std` (kein `tokio`, kein `axum`, kein `tungstenite`; `EN` Abschnitt 2). Kein TCP-Hörer (A120). Kein `unsafe` (unter Unix; unter Windows nur in `src/sys/windows.rs`, Abschnitt 21, Nachtrag 01.12.2026).
 Die Referenz ist ein einfädiges Python-Programm; ein Bau darf Fäden benutzen, wenn die beobachtbare Folge nach DI4 bis DI8 dieselbe bleibt.
 
 ## 2. Aufruf
@@ -753,7 +753,7 @@ Zwei Mutanten sind wegen des Zeitverhaltens zu zwei Läufen gedacht und verlasse
 ## 11. Pflichten des Baus außerhalb der Außentests
 
 - README des Crates: `wb-dienst` ist ein Programm des Durchstichs (Abschnitt 1); im Probelauf ein Benutzerdienst.
-- **Benutzerdienst (Projektentscheid, 20.11.2026):** `wb-dienst` läuft als Dienst des Benutzers (`systemd --user`), nie als root; **kein `unsafe`, kein Root, keine Fähigkeiten (`capabilities`), kein Netzwerk-Socket** (`AF_UNIX` genügt). Die Einheit des Pakets setzt `RuntimeDirectory=werkbank` mit `RuntimeDirectoryMode=0700` und `NoNewPrivileges=yes`.
+- **Benutzerdienst (Projektentscheid, 20.11.2026):** `wb-dienst` läuft als Dienst des Benutzers (`systemd --user`), nie als root; **kein `unsafe`, kein Root, keine Fähigkeiten (`capabilities`), kein Netzwerk-Socket** (`AF_UNIX` genügt). Die Einheit des Pakets setzt `RuntimeDirectory=werkbank` mit `RuntimeDirectoryMode=0700`. **Nachtrag 18.12.2026:** Die Einheit des Kern-Dienstes setzt **kein** `NoNewPrivileges` (Vertrag `paket`, `werkbank-kern.service`): Unter dem Flag weist AppArmor den Profilwechsel des Starters nach `bwrap` ab; der Einschluss setzt es für den Harness. alt: „und `NoNewPrivileges=yes`.“
   Die **Startdatei** ist Installationskonfiguration: Das Paket legt sie an (nicht die Ansicht) und trägt `lauf.programm`, `lauf.einstellungen`, `socket.ordner` ein (die Werte sind Sache des Pakets); der Dienst liest diese Pfade aus keiner anderen Quelle.
 - Kein `unsafe`, keine Panik auf Eingaben, `cargo deny` nach `rust/deny.toml`, keine neue Abhängigkeit außer `rustix` für `geteuid`.
 - **`geteuid` über `rustix` (Nachtrag 20.11.2026, Projektentscheid, 19.11.2026 F5):** `rustix` **1.1.6** als **direkte** Abhängigkeit des Crates `dienst`, mit dem Merkmal `process` (schon in der `Cargo.lock`; kein `unsafe` im eigenen Code). Der **Grund steht in `Cargo.toml`** (am Eintrag: `std` hat keinen Aufruf für die effektive Benutzerkennung, DI2 Punkt 2 braucht sie, `unsafe` ist verboten); die **Stückliste** des Produkts und die **Vermerke** (Hinweise zu Lizenzen und Abhängigkeiten) werden vom Bau nachgezogen. `deny.toml` bleibt gültig, wenn `cargo deny` mit dem neuen Eintrag grün bleibt. Die Frage (Crate oder andere Prüfung) ist damit entschieden.
@@ -1346,7 +1346,7 @@ Stand: gebaut 29.11.2026. Dieser Nachtrag ersetzt Punkt 8. Er gilt nur für Wind
 11. **Gegenproben** (je eine Fassung von `src/sys/windows.rs` mit einer gezielten Lücke, als Testprogramm in der Windows-VM, nur die Fälle von `l9`). Jede macht mindestens einen Fall rot: Ohne `FILE_OPEN_REPARSE_POINT` folgt der Gang einer Junction (`eine_junction_ist_ausserhalb_auch_in_der_mitte_und_in_der_suche`, die Junction `j` listet den Ordner außerhalb). Eine Sperre über den langen Namen in der Liste statt über den Griff lässt einen Kurznamen der Junction durch (`ein_kurzname_bleibt_im_ordner`). Ohne die Prüfung von `NumberOfLinks` liest die Suche einen harten Link auf eine Datei außerhalb (`die_suche_oeffnet_keinen_harten_link_auf_eine_datei_draussen`). Ohne den Vergleich von Volume und Datei-Kennung liest die Suche einen getauschten Eintrag (`rennen_ein_eintrag_wird_zwischen_liste_und_oeffnen_getauscht`). Ein Öffnen über den ganzen Pfadtext macht 11 Fälle rot. Ein Glied mit `:` ist doppelt gesperrt: in `glied_gut` und in `name_gut` von `loeschen_windows.rs`. Öffnet die Gegenprobe nur das erste Schloss, bleibt jeder Fall grün; öffnet sie beide, listet `dd:$I30:$INDEX_ALLOCATION` den Ordner `dd` (`kein_alternativer_datenstrom`).
 12. **Messung (29.11.2026, Windows 11 Build 26300 in einer VM, NTFS mit Kurznamen, erhöhtes Konto mit aktivem `SeBackupPrivilege`, `SeRestorePrivilege` und `SeCreateSymbolicLinkPrivilege`).** Die 30 Fälle von `l9` sind grün, ebenso alle 146 Unit-Tests des Crates (die Prüfungen der Quellen und der Fälle von `regelebenen` sind beim Übersetzen eingebettet und brauchen keinen Quellordner). Mutanten der neuen Funktionen (cargo-mutants listet sie, jeder Mutant ist ein eigener Kreuzbau, Lauf in der VM mit Frist 120 s): 160 Mutanten, 8 nicht übersetzbar, 138 gefangen, 1 über die Frist (`pos *= weiter`, eine Schleife ohne Ende), 13 überlebt, alle gleichwertig. Zwölf machen `|` zu `^` auf Konstanten mit getrennten Bits, das gibt denselben Wert. Einer setzt beim ersten Öffnen der Wurzel kein Recht (`FILE_READ_ATTRIBUTES & SYNCHRONIZE` ergibt 0): Ein Griff ohne Recht erlaubt nach der Dokumentation von `CreateFileW` das Abfragen der Attribute, und als `RootDirectory` braucht er kein Recht; verweigert die Zugriffsliste das Lesen der Attribute, scheitert das zweite Öffnen, das dieses Recht verlangt, und die Antwort bleibt `nicht_lesbar`. Er überlebt im erhöhten und im gewöhnlichen Konto (Punkt 13). Die Entscheidung, ob ein Status von `NtCreateFile` einen Griff gab, steht in `ist_griff`; ihre fünf Mutanten sind gefangen. Außenfälle unter Windows (Prüfbau, drei Läufer, drei Läufe bei wechselnder Last des Wirts): 309, 307 und 306 grün von 332, je 4 nicht anwendbar. Außer den Fällen aus Abschnitt 21d Punkt 6 war in zwei Läufen je ein anderes Paar rot (`di12_ende_aufraeumen` mit `di3_ablehnung_nur_sender`, `di12_sende_pid_link` mit `di1_start_groesse_1000`). Gegenmessung allein, mit einem Läufer, abwechselnd mit einem Prüfbau von `development` ohne diesen Nachtrag und mit diesem Bau: je Paar drei Läufe je Bau, alle vier Fälle in 12 von 12 Ergebnissen je Bau grün. Hergeleitet: Die Fälle erreichen L9 nicht, denn über den Socket greift vorher Punkt 6.
 13. **Konto ohne Adminrechte (gemessen am 29.11.2026, dieselbe VM, lokales Konto nur in der Gruppe Benutzer, Integritätsstufe mittel, ohne `SeBackupPrivilege`, `SeRestorePrivilege` und `SeCreateSymbolicLinkPrivilege`, angemeldet über ssh mit Schlüssel).** Ohne Entwicklermodus sind 25 der 30 Fälle von `l9` grün. Rot sind nur Fälle, deren Aufbau ein Recht braucht, das das Konto nicht hat: vier legen einen symbolischen Link an (Fehler 1314, `gutes_lesen`, `ein_link_auf_einen_ordner_draussen_ist_ausserhalb`, `ein_link_auf_eine_datei_draussen_wird_nie_gelesen`, `die_wurzel_als_link_oder_junction_wird_nicht_geoeffnet`), einer den Einhängepunkt. Mit Entwicklermodus sind 29 von 30 grün. Der Einhängepunkt bleibt rot: Das Konto setzt den Reparse-Punkt, aber das System folgt ihm nicht zum Volume; `mountvol` braucht Adminrechte. Ein Konto ohne Adminrechte kann also keinen Einhängepunkt anlegen, über den es aus dem Arbeitsordner hinaus käme. Offen ist der Fall mit einem Einhängepunkt, den ein Administrator in den Arbeitsordner eines gewöhnlichen Kontos legt. Die Fälle mit Zugriffslisten (`unlesbare_eintraege_markieren_die_antwort`) und alle übrigen geben dieselben Antworten wie im erhöhten Konto. Die 13 überlebenden Mutanten und die fünf von `ist_griff` geben unter diesem Konto dieselben Ergebnisse wie im erhöhten.
-14. **Grenzen (Projektentscheid 29.11.2026).** (a) **Ungemessen:** ein Einhängepunkt, den ein Administrator in den Arbeitsordner eines Kontos ohne Adminrechte legt. Hergeleitet antwortet der Dienst dort wie im erhöhten Konto mit `pfad_ausserhalb`, weil die Prüfung dem Reparse-Attribut des geöffneten Griffs gilt und nicht dem Konto. Die nächste Messrunde unter Windows (Rechner der Pilotgruppe oder VM) misst diesen Fall mit: Aufbau als Administrator, Prüfung als gewöhnliches Konto. (b) **ReFS (hergeleitet, nicht gemessen):** Punkt 7 vergleicht Volume und die 64 Bit der Datei-Kennung (`BY_HANDLE_FILE_INFORMATION`, `FileId` aus `FileIdBothDirectoryInfo`). ReFS vergibt 128 Bit lange Kennungen; dort können zwei Einträge in den unteren 64 Bit theoretisch zusammenfallen, und der Vergleich hielte einen getauschten Eintrag dann für denselben. Für NTFS, das Dateisystem des Pilots, gilt das nicht. Unter ReFS ist L9 darum nicht zugesagt.
+14. **Grenzen (Projektentscheid 29.11.2026).** (a) **Ungemessen:** ein Einhängepunkt, den ein Administrator in den Arbeitsordner eines Kontos ohne Adminrechte legt. Hergeleitet antwortet der Dienst dort wie im erhöhten Konto mit `pfad_ausserhalb`, weil die Prüfung dem Reparse-Attribut des geöffneten Griffs gilt und nicht dem Konto. Die nächste Messrunde unter Windows (Testrechner oder VM) misst diesen Fall mit: Aufbau als Administrator, Prüfung als gewöhnliches Konto. (b) **ReFS (hergeleitet, nicht gemessen):** Punkt 7 vergleicht Volume und die 64 Bit der Datei-Kennung (`BY_HANDLE_FILE_INFORMATION`, `FileId` aus `FileIdBothDirectoryInfo`). ReFS vergibt 128 Bit lange Kennungen; dort können zwei Einträge in den unteren 64 Bit theoretisch zusammenfallen, und der Vergleich hielte einen getauschten Eintrag dann für denselben. Für NTFS, das Dateisystem des Pilots, gilt das nicht. Unter ReFS ist L9 darum nicht zugesagt.
 
 ## Nachtrag 26.11.2026: Oberfläche L1, L2, L3, L5, L6, L11
 
@@ -3341,11 +3341,39 @@ Klick nicht aufwacht.
   Faltung mit Stelle, Name, Worker und Journalzeile, `weckfehler`, die Grenze von P26 und der Bestand über einen Neustart.
 - Einheitstests in `src/ruhe.rs` und `src/bestand.rs` (Form des Bestands mit den neuen Feldern, Grenze 328).
 - Der Prüfclient kennt den Rahmen `Eingang` (`ARTEN` in `pruefclient.py`).
-- OPEN: Die Kettenzeile `sitzung.gefaltet` (Vertrag `protokollzeile`, Zeilenart in `formate::kette`, Schlüssel `lauf.kette` der Startdatei,
+- alt: OPEN: Die Kettenzeile `sitzung.gefaltet` (Vertrag `protokollzeile`, Zeilenart in `formate::kette`, Schlüssel `lauf.kette` der Startdatei,
   Abhängigkeit `formate` im Dienst) kommt mit eigener Spur; bis dahin belegt die Zeile im Journal (DI-R5 Punkt 5) die Verbindung beider
-  Kennungen (Projektentscheid, 08.12.2026, Frage 3). Seit dem Nachtrag 04.12.2026 nennt `lauf.protokoll` den Ordner der Kette (DI-P3
-  Punkt 1), und `formate` ist schon eine Abhängigkeit des Dienstes (DI-P3). Die Spur klärt, ob sie diesen Schlüssel statt eines neuen
-  `lauf.kette` nimmt und in welche Quelle die Zeile kommt; die Quelle `vorgabe` trägt nur die zwei Arten von DI-P3 (DI-P3 Punkt 2).
+  Kennungen (Projektentscheid, 08.12.2026, Frage 3). Seit dem 21.12.2026 erledigt: siehe den Nachtrag 21.12.2026 unten (Protokollzeile der
+  Faltung); der Dienst nimmt den Schlüssel `lauf.protokoll` und eine eigene Quelle `sitzung`.
+
+## Nachtrag 21.12.2026: Protokollzeile der Faltung
+
+Grundlage: Vertrag `protokollzeile` (`rust/spec/protokollzeile/README.md`), Abschnitt 6.19 (Zeile `sitzung.gefaltet`); Nachtrag 08.12.2026,
+DI-R5 Punkt 5 und DI-P3. Wo dieser Nachtrag nichts sagt, gilt DI-R5 unverändert.
+
+1. **Die Zeile.** Faltet der Dienst eine ruhende Sitzung P in ihre Nachfolgerin S (DI-R5 Punkt 5), schreibt er genau eine Zeile
+   `sitzung.gefaltet` in die Kette: `alt` ist P, `neu` ist S, `grund` ist der Anlass des Weckens (`wecken` für das Ereignis `Wecken`,
+   `nachricht` für eine direkte Nachricht, `fortsetzen` für `Fortsetzen`, `unbekannt`, wenn der Dienst ihn nicht mehr kennt), `platz` ist die
+   Stelle von S in der `Sitzungsliste` nach der Faltung, von 0 an, und `eingang` die Zahl der Nachrichten, die auf P warteten (DI-R7 Punkt 5).
+   Der Dienst merkt sich den Anlass je Sitzung im Speicher, vom Annehmen des Weckens bis zur Faltung. Die Zeile nennt keinen Text, keinen
+   Namen und keinen Pfad. Ohne Faltung, auch bei einem Wecken, das scheitert (DI-R5 Punkte 6 und 7), entsteht keine Zeile.
+2. **Ort.** Der Schlüssel ist `lauf.protokoll` (DI-P3 Punkt 1), kein neuer Schlüssel `lauf.kette`. Die Quelle ist `sitzung`, Dateien
+   `sitzung-<JJJJ-MM>.jsonl` im selben Ordner. Ohne `lauf.protokoll` entsteht keine Zeile in der Kette. Zeit: die Wanduhr (UTC) im Augenblick der
+   Faltung.
+3. **Zusätzlich zur Journalzeile, nicht statt.** Die Zeile `wb-dienst: gefaltet <P> <S>` auf stderr bleibt, wie DI-R5 Punkt 5 sie festlegt.
+   Grund: Ohne `lauf.protokoll` und bei einem Fehler im Ordner der Kette ist sie der einzige Beleg; die Prüfclients und die Zugänge zu stderr
+   lesen sie schon.
+4. **Scheitert das Schreiben, faltet der Dienst trotzdem.** Die Faltung ändert nur Namen, Plätze und Kennungen und gibt kein Recht; hielte der
+   Dienst sie an, bliebe S außerhalb der Liste, und P ließe sich nur noch schließen. Der Dienst schreibt dann auf stderr eine zweite Zeile
+   `wb-dienst: sitzung.gefaltet nicht geschrieben: <code>` mit dem festen Code von `formate` (kein Pfad, kein Text). Damit gilt „genau eine Zeile“
+   von DI-R5 Punkt 5 für die Zeile der Faltung selbst; die Meldung über den Fehler ist eine weitere Zeile.
+5. **Prüfmittel.** Einheitstests in `src/faltungszeile.rs` (Felder, Gründe, Grenzen, Schreiben und Prüfen der Kette über `formate`);
+   Integrationstest `rust/crates/dienst/tests/ruhe.rs`, `jede_faltung_schreibt_genau_eine_zeile_in_die_kette` (Feature `pruefbau`): drei Faltungen
+   mit je einem Anlass, jede genau eine Zeile mit den Kennungen, dem Platz und der Zahl der Nachrichten, `formate::kette::pruefe_quelle` grün
+   über die ganze Kette, eine Zeile `wb-dienst: gefaltet` je Faltung; und `eine_kette_die_nicht_schreibt_haelt_die_faltung_nicht_auf` (Punkt 4).
+6. **Nicht in diesem Nachtrag.** Der echte Einlieferweg der Nachrichten (DI-R7 Punkt 6), das Schließen einer ruhenden Sitzung mit Nachfolgerin
+   und die Anzeige im Browser: OPEN wie bisher.
+
 
 ## Nachtrag 08.12.2026: Entwurfsmarkierung (A78)
 
@@ -4225,7 +4253,8 @@ wie der Dienst sie betreibt. Freigabe: Entscheide des Orchestrators, 16.12.2026 
    eigenen Kinder (Abschnitt 17) bleibt darum unberührt. Wechselt der Monat nach der Uhr des Dienstes, verschiebt der Faden das Fenster und prüft die Quelle `gateway` ganz.
 3. **Nur Admins.** Die Nachricht `Budgetwarnungen` (Rahmen `Nachricht`, Form in Abschnitt 15.5 des Vertrags `kosten-auswertung`, dazu `t` nach DI7) bekommt nur ein Betrachter des lokalen
    Wegs, dessen Pseudonym `Ebenen::ist_admin` als Admin beurteilt. Ein Betrachter der Brücke bekommt sie nie, auch nicht mit dem Pseudonym eines Admins; ein Nichtadmin und ein
-   Betrachter ohne Pseudonym bekommen sie nie. Die Nachricht trägt keine Sitzung, keine Route, kein Pseudonym, kein Konto und keinen Pfad.
+   Betrachter ohne Pseudonym bekommen sie nie. Die Nachricht trägt keine Sitzung, keine Route, kein Pseudonym, kein Konto und keinen Pfad. Sie trägt die Liste `budgets` aus Abschnitt 15.5 des
+   Vertrags `kosten-auswertung` (Nachtrag 21.12.2026, OPEN 11) unverändert aus dem Kern; der Dienst ergänzt nur `art` und `t`.
 4. **Zeitpunkt.** Ein Admin bekommt die letzte Meldung beim Verbinden nach `Fristen` und vor `Startwahl` (DI12 Punkt 10 bleibt: `Startwahl` ist die letzte Nachricht des Satzes)
    und, weil das Pseudonym erst mit der Antwort der Stelle kommt, nach dieser Antwort („Kanal zur Stelle“, Punkt 9). Bei jeder neuen Meldung des Fadens bekommt sie jeder Admin.
 5. **Ende des Fadens.** Endet der Faden von selbst (auch durch eine Panik), schickt er `Botschaft::Kosten` ohne Inhalt. Die Schleife schickt dann die letzte Meldung mit der
@@ -4245,7 +4274,7 @@ wie der Dienst sie betreibt. Freigabe: Entscheide des Orchestrators, 16.12.2026 
    `WB_PRUEF_KOSTENWACHE_HAENGT_MS=10000`. Der Schalter verlängert nur die Wache: Jeder Takt wartet die angegebene Zeit (höchstens 60000 ms), bevor er liest und rechnet, und danach läuft der Takt
    unverändert; er schaltet keine Prüfung ab. Der Code steht hinter `#[cfg(feature = "pruefbau")]`; im ausgelieferten Bau liest der Dienst keine Variable dafür. Erwartung: Solange die Wache hängt, beantwortet der Dienst
    `Zustand` in unter 1 s, und der Admin bekommt `Budgetwarnungen` erst, nachdem das Hängen vorbei ist, frühestens 10 s nach dem Start des Dienstes (die Wache hing also im eigenen Faden, nicht in der Schleife). Im
-   ausgelieferten Bau zeigt `ohne_pruefbau_liest_der_dienst_den_schalter_nicht`, dass die Variable ohne Wirkung bleibt (die Meldung kommt ohne Wartezeit). Gegenprobe: Liefe die Wache im Faden der Schleife,
+   ausgelieferten Bau zeigt `ohne_pruefbau_liest_der_dienst_den_schalter_nicht`, dass die Variable ohne Wirkung bleibt (die Meldung kommt ohne Wartezeit). Derselbe Fall prüft, dass jede `Budgetwarnungen` die Liste `budgets` als Liste trägt (Nachtrag 21.12.2026). Gegenprobe: Liefe die Wache im Faden der Schleife,
    hielte sie die Schleife für die ganze Dauer des Hängens; der Einheitstest `eine_wache_im_faden_der_schleife_hielte_die_schleife` (`src/kostenwache.rs`) misst dasselbe Hängen im Faden des Aufrufers und bricht
    die Grenze von 1 s. Von Hand für das ganze Programm: Die Schleife ruft den Takt der Wache selbst auf (ein Aufruf von `Schritt::schritt` der `Echt` in `post_abholen` in `src/dienst.rs` bei jedem Durchlauf) und
    startet keinen Faden; dann steht die Schleife die 10 s des Schalters, und der Programmtest ist rot.
@@ -4265,8 +4294,322 @@ Der Codec des Rahmens aus Abschnitt 5 liegt in einem eigenen Crate, `rust/crates
 
 Der Dienst (`rust/crates/dienst/src/rahmen.rs`) und die Brücke (`rust/crates/bruecke/src/dienst.rs`) nehmen den Codec von dort; der Dienst behält in `rahmen.rs` nur die Arten (`A_*`). Der Läufer folgt. Dienst, Brücke und Läufer bilden damit für dieselbe Art und Nutzlast dieselben Byte; die Fälle `bytes_der_leitung` im Crate und im Dienst und `the_frame_bytes_are_the_same_as_those_of_the_service` in der Brücke halten dieselbe Tabelle von Hand geschriebener Byte. Das Verhalten ändert sich nicht: die Höchstgröße, die Fehlerfälle und die Codes sind dieselben wie vorher. Die Angaben „`rahmen.rs`, `code`“ im Abschnitt DI3 (Grenze hinaus, `Ablehnung` und `Fehler`) meinen seitdem `KopfFehler::code` im Crate `rahmen`; alt: sie nannten die Datei `rahmen.rs` des Dienstes.
 
+## Nachtrag 18.12.2026: Sauberes Ende eines Laufs (Linux; Entscheid des Orchestrators, 18.12.2026)
+
+Zusage für die erste lauffähige Version unter Linux: Das normale Ende und der harte Abbruch eines Laufs lassen keinen Prozess und keinen Socket des Laufs zurück. Dieser Abschnitt fasst zusammen, welche Stelle welchen Rest räumt, und nennt die Fälle, die es belegen. Er ändert kein Verhalten; die Regeln selbst stehen in Abschnitt 17 (Subreaper und Waisen), in Abschnitt 18 (Meldung), in DI12 Punkt 12 und 15 (Sitzungsende und Nummern) und im Vertrag `start` („Lebensdauer des Such-Prozesses“, „Elternprozess des Starters“).
+
+1. **Wer räumt was.** Die Linien greifen ineinander; jede reicht für einen Teil der Fälle allein.
+   - Der Einschluss (`bwrap --die-with-parent`, eigener PID-Namensraum) beendet den Harness mit allem darin, sobald der Starter endet.
+   - Das Trampolin setzt `PR_SET_PDEATHSIG = SIGKILL` für den Starter und `SIGTERM` für Suche und Modellweg. Der Wächter (`werkbank-lauf-kind --wache`) beendet beide Kinder auch dann, wenn das Todessignal wegen des Profils nicht ankommt, und entfernt den Sitzungsordner und den Socket-Ordner des Laufs.
+   - Der Dienst ist Subreaper und beendet am Ende einer Sitzung deren Waisen (Abschnitt 17).
+   - Der Terminal des Laufs ist die PTY des Dienstes. Endet der Dienst, schließt der Kernel den Master und schickt `SIGHUP` an `werkbank-lauf`, das ihn an den Starter weiterreicht.
+   - Beim nächsten Vergeben einer Nummer räumt der Dienst einen verwaisten Socket-Ordner des Laufs (DI12 Punkt 15b).
+2. **Gemessen am 18.12.2026** (Linux-Baurechner, echter Dienst als eigener Prozess, echtes `werkbank-lauf`, `bwrap`-Ersatz mit schlafendem Harness; für den Einschluss mit echtem `bwrap` der Fall `g1h`): In vier Enden bleibt nichts zurück. Weder lebt nach höchstens 30 s ein Prozess der Welt oder der Harness, noch liegt ein Eintrag in `lauf.laufzeit` oder `lauf.sitzungen`.
+   - Der Harness endet von selbst (normales Ende).
+   - `werkbank-lauf` endet durch SIGKILL, der Dienst läuft weiter; mit echtem `bwrap` gilt dasselbe (Fall `g1h`).
+   - Der Dienst endet durch SIGKILL, ohne `systemd`.
+   - Der Dienst endet durch SIGTERM; er endet mit 0 und sein Ordner ist leer.
+3. **Rest nach SIGKILL des Dienstes.** Nach SIGKILL des Dienstes liegen in seinem Ordner `dienst.sock` und `s-<n>` (mit der Startdatei und, auf der Cloud-Route, dem Schlüssel der Wegwerf-CA). Der Dienst räumt sie nicht, denn Abschnitt 4 Punkt 4 und 7 verbieten es ihm: Er ersetzt und löscht nie einen vorhandenen Eintrag, und der nächste Start endet mit 3. Im Paket entsteht der Rest nicht, weil `RuntimeDirectory=werkbank` den Ordner beim Ende der Einheit entfernt und die Einheit mit dem Hauptprozess auch jeden Prozess in ihrer Kontrollgruppe beendet (`KillMode` ist der Vorgabewert). Gemessen am 18.12.2026 mit einer Einheit `systemd --user` derselben Form (`RuntimeDirectory`, kein `Restart`, ein Kind in eigener Sitzung): Nach SIGKILL des Hauptprozesses war das Kind nach 1 s beendet und der Ordner samt Socket entfernt. Wer den Dienst ohne diese Einheit startet, räumt den Ordner selbst.
+4. **Nicht gemessen.** Der Weg unter dem AppArmor-Profil `werkbank-einschluss` auf Ubuntu 26.04 ist auf dem Baurechner nicht gemessen (dort gibt es kein AppArmor). Der Wächter ist für genau diesen Weg gebaut (Vertrag `start`, Wächter, Punkt 3). Der Lebenszyklustest auf dem Firmenlaptop belegt ihn.
+5. **Fälle.** `rust/crates/lauf/tests/kreuz.rs`: `ende_normal_hinterlaesst_nichts`, `hartes_ende_von_lauf_hinterlaesst_nichts`, `hartes_ende_des_dienstes_hinterlaesst_keinen_prozess`, `ende_des_dienstes_mit_sigterm_hinterlaesst_nichts` und die Kontrolle `kontrolle_die_pruefung_sieht_einen_uebrig_gebliebenen_prozess` (ein liegengebliebener Prozess der Welt wird gefunden). `rust/crates/lauf/tests/einschluss.rs`: `g1h_the_world_ends_when_the_program_is_killed`. Eine Gegenprobe, die einen Fall ohne eine einzelne Linie rot macht, gibt es nicht: Nimmt man dem Trampolin Todessignal, `setsid` und Wächter, endet der Lauf in den Fällen B und C trotzdem sauber, weil Subreaper und PTY die Reste beenden (gemessen am 18.12.2026; die Linien decken einander).
+
+## Nachtrag 18.12.2026: MCP-Hub je Sitzung (DI-H; Vertrag `mcp-hub`, Abschnitte 2 und 9; Linux)
+
+Der Kern-Dienst startet für eine Sitzung den MCP-Hub (Vertrag `mcp-hub`) als Nutzer-Einheit und reicht nur dessen Socket in den Einschluss.
+Der Hub läuft außerhalb des Einschlusses unter dem Konto der Person. Vorbild ist die Suche (Vertrag `such-socket`, Abschnitt 4): ein Prozess
+je Sitzung draußen, im Einschluss nur ein Socket an einem festen Pfad, die Identität aus dem Start und nie aus einer Anfrage. Der Schreiber ist
+`rust/crates/dienst/src/mcp_hub.rs`. Unter macOS und Windows gibt es keinen Hub (Vertrag `mcp-hub`, Abschnitt 9): Der Dienst startet dort nie
+einen, und keine Sitzung bekommt einen MCP-Eintrag `werkbank`.
+
+1. **Schlüssel `lauf.mcp_hub` der Startdatei (DI1).** Wahlfrei, genau `{"ordner": <Pfad>, "stand": <Pfad>, "halter": <Pfad>}`, jeder Wert ein
+   absoluter Pfad wie bei `lauf.sitzungen`; jede andere Form ist Exit 2 (`lauf`). Ohne den Schlüssel startet der Dienst nie einen Hub, und keine
+   Sitzung hat MCP-Werkzeuge (wie bisher).
+   - `ordner`: der Ordner der Hub-Ordner, im Paket `/run/user/<uid>/werkbank/hub`. Er muss der Ordner `%t/werkbank/hub` der Einheiten aus
+     Vertrag `mcp-hub`, Abschnitt 9 sein; `%t` ist für den Nutzer-Manager `/run/user/<uid>`. `/run/user/<uid>/werkbank` ist das
+     `RuntimeDirectory` der Kern-Einheit (0700).
+   - `stand`: der Ordner der Pins (Vertrag `mcp-hub`, Abschnitt 4), im Paket `<heim>/.local/state/werkbank/hub-stand`. Er bleibt über die
+     Sitzungen hinweg; sonst wäre jede Liste beim nächsten Start wieder `erstmals`. Der Dienst legt ihn an, wenn er fehlt (nur das letzte
+     Segment, Modus 0700); ein vorhandener Eintrag muss ein Ordner des eigenen Kontos mit Modus genau 0700 sein, kein Verweis.
+   - `halter`: die Konfiguration des Halters, im Paket `/etc/werkbank/halter.json` (`root:root`, 0644; Vertrag `halter`, Abschnitt 2.3).
+2. **Wann.** Beim Start einer Sitzung (`Starten`, `Fortsetzen`, `Wiederbeleben`, auch der Start eines Workers), nach dem Ordner der Sitzung und
+   vor dem Kind `lauf`, wenn alles gilt: `lauf.mcp_hub` steht in der Startdatei, und mindestens ein Server steht in `mcp` der Einstellungen
+   (Vertrag 2) und als Schlüssel in `server` von `halter.json`. Die Server der Sitzung sind diese Schnittmenge in der Reihenfolge von `mcp`.
+   Ein Server nur auf einer Seite fehlt ohne Code. Ist die Schnittmenge leer (auch: `mcp` fehlt oder ist leer), startet kein Hub und es gibt
+   keinen Code. `halter.json` liest der Dienst nur, wenn `mcp` mindestens einen Server nennt.
+3. **Was der Dienst tut, in dieser Reihenfolge.**
+   1. `halter.json` lesen: eine gewöhnliche Datei ohne Verweis, höchstens 1 048 576 Byte, ein JSON-Objekt mit dem Objekt `server`. Der Dienst
+      nimmt nur die Schlüssel von `server`; er liest keinen anderen Teil und keinen Schlüssel eines Geheimnisses (die Datei hat keine).
+   2. Die Server prüfen: jeder eine Kennung `^[a-z0-9][a-z0-9._-]{0,63}$` ohne `__`, höchstens 16 (Vertrag `mcp-hub`, Abschnitt 2).
+   3. `person` bestimmen: das Pseudonym des eigenen Kontos über die Stelle (`person.pseudonym` mit `uid-<euid>` auf `stelle-kern`, wie
+      DI-L11 Punkt 4). Der Hub läuft unter diesem Konto, also handelt er für diese Person. Ohne `lauf.stelle` gibt es kein Pseudonym.
+   4. `stand` sicherstellen (Punkt 1).
+   5. Den Ordner `<ordner>/<sitzung>` mit Modus 0700 neu anlegen (`<ordner>` selbst nur das letzte Segment, 0700, wenn er fehlt). Ein
+      vorhandener Eintrag `<ordner>/<sitzung>` wird nie übernommen: Er ist ein Fehler, und der Dienst lässt ihn stehen.
+   6. `<ordner>/<sitzung>/start.json` schreiben, Modus 0600, exklusiv: RFC 8785 nach Vertrag `mcp-hub`, Abschnitt 2, mit genau
+      `fassung` 1, `sitzung` (die Kennung `s-<n>`), `lauf` (dieselbe Kennung), `person`, `server` (Punkt 2), `stand` (Punkt 1) und
+      `stelle` (`{"ordner": <lauf.stelle.ordner>, "uid": <erwartete uid aus lauf.stelle.erwartet>}`). Kein `daten_max` (Vorgabe des Hubs).
+   7. `systemctl --user start werkbank-mcp-hub@<sitzung>.socket` (Programm `/usr/bin/systemctl`, leere Umgebung außer
+      `XDG_RUNTIME_DIR=/run/user/<euid>` und `PATH=/usr/bin:/bin`, Frist 10 s, danach SIGKILL). Exit 0 heißt gestartet. Die Einheit legt
+      `<ordner>/<sitzung>/mcp.sock` an; der Hub selbst startet erst mit der ersten Verbindung.
+   8. Das Kind `lauf` bekommt das Paar `--mcp-hub <ordner>/<sitzung>/mcp.sock` vor der Startdatei, nach `--gate-kanal`, wenn beide da sind.
+      Ohne Hub fehlt das Paar, und der Aufruf ist Byte für Byte der bisherige.
+4. **Fehler: fail closed.** Scheitert einer der Schritte 1 bis 7, startet die Sitzung ohne MCP-Werkzeuge: kein Paar `--mcp-hub`, kein Eintrag
+   `werkbank` im Harness. Nie greift der Dienst auf einen direkten Server, eine andere Datei oder einen anderen Ordner zurück. Der Dienst
+   räumt, was er in diesem Start angelegt hat (Punkt 5), und schreibt eine Zeile in sein Betriebsprotokoll (stderr):
+   `wb-dienst: mcp-hub <sitzung> <code>`, ohne Pfad, Server oder Text des Systems. Die Codes:
+
+   | Code | Schritt |
+   |---|---|
+   | `dienst.hub_halter` | 1: `halter.json` fehlt, ist kein gewöhnlicher Eintrag, zu groß oder außerhalb der Form |
+   | `dienst.hub_server` | 2: ein Server außerhalb der Form oder mehr als 16 |
+   | `dienst.hub_person` | 3: kein `lauf.stelle`, die Stelle antwortet nicht oder ohne Pseudonym |
+   | `dienst.hub_stand` | 4: `stand` fehlt und lässt sich nicht anlegen, oder ist kein eigener Ordner mit 0700 |
+   | `dienst.hub_ordner` | 5 und 6: Ordner vorhanden oder nicht anlegbar, Datei nicht schreibbar |
+   | `dienst.hub_einheit` | 7: `systemctl` nicht startbar, Exit nicht 0 oder Frist überschritten |
+
+   Die Sitzung selbst startet trotzdem; sie wird nicht abgelehnt. Grund: Die MCP-Werkzeuge sind ein Zusatz, und ohne Hub erreicht der Agent
+   kein MCP-Werkzeug (Punkt 7).
+5. **Ende.** Endet die Sitzung (Kindende), scheitert ihr Start nach Schritt 7, oder endet der Dienst, ruft der Dienst
+   `systemctl --user stop werkbank-mcp-hub@<sitzung>.socket werkbank-mcp-hub@<sitzung>.service` (dieselbe Umgebung und Frist) und entfernt
+   danach `<ordner>/<sitzung>` mit `start.json` und `mcp.sock` relativ zum geöffneten Ordner `<ordner>` (`loeschen.rs`, ohne einem Verweis
+   zu folgen; nur Einträge der Namen `start.json` und `mcp.sock`, sonst bleibt der Ordner stehen). Der Ordner `stand` bleibt. Ein
+   Fehler beim Stoppen ändert nichts am Ende der Sitzung; er steht als `wb-dienst: mcp-hub <sitzung> dienst.hub_stopp` im Protokoll.
+6. **Im Einschluss (Vertrag `start`, Crate `einschluss`).** Mit `--mcp-hub <pfad>` bindet der Einschluss nur diesen einen Socket, nur lesend,
+   an den festen Pfad `/run/werkbank/mcp.sock` (`einschluss::GAST_MCP_SOCKET`). Kein anderer Pfad des Hub-Ordners kommt hinein, weder
+   `start.json` noch `stand` noch `<ordner>`. Der Harness spricht MCP über stdio; im Einschluss verbindet das Programm `werkbank-mcp-shim`
+   (Crate `mcp-hub`, zweites Programm) stdin und stdout mit dem Socket, Byte für Byte, ohne eigenes Verständnis von MCP. Die
+   Harness-Konfiguration bekommt genau einen zusätzlichen MCP-Eintrag `werkbank` mit dem Programm `werkbank-mcp-shim` ohne Argumente. Ohne
+   `--mcp-hub` gibt es weder den Socket noch den Eintrag. Den Teil von `lauf` (Option, Feld der Beschreibung, Eintrag je Harness, der
+   Shim neben `programme.such_mcp`) legt der Vertrag `start` fest, Abschnitt „MCP-Hub der Sitzung“. Ob ein Werkzeug von `werkbank`
+   laufen darf, entscheidet weiter das Gate.
+7. **Gegenproben.**
+   - Der Agent erreicht keinen anderen Hub-Socket: Im Einschluss liegt nur `/run/werkbank/mcp.sock`; `/run/user/<uid>` ist dort leer
+     (Messung M1 vom 21.11.2026, Vertrag `start`), also auch `<ordner>` und jeder Socket einer anderen Sitzung.
+   - Der Agent erreicht keinen MCP-Server direkt: Der Schlüssel liegt beim Halter, das Netz des Einschlusses lässt nur die Ziele des
+     Modellwegs zu, und der Harness kennt außer `werkbank` und der Suche keinen Server.
+   - Ohne Hub kein MCP-Werkzeug: Ohne `lauf.mcp_hub`, ohne Server in beiden Listen und nach jedem Fehler aus Punkt 4 bekommt `lauf` kein
+     Paar `--mcp-hub`; der Fall `ohne_hub_kein_paar_und_kein_ordner` in `src/mcp_hub.rs` prüft das.
+   - Ein Hub-Ordner, der schon da ist (auch ein Verweis), wird nie benutzt (`ein_vorhandener_hubordner_wird_nicht_benutzt`).
+8. **Steuerung im Test.** `systemctl` steht hinter der Schnittstelle `mcp_hub::Einheit` (`starten`, `stoppen`). Der Dienst nimmt im
+   ausgelieferten Bau immer `Systemctl`; die Tests geben eine Attrappe. Der Weg Kern -> Socket -> Shim läuft im Test mit dem echten Programm
+   `werkbank-mcp-hub` (Prüfbau) gegen einen Ersatz-Halter: `rust/crates/dienst/tests/mcp_hub_weg.rs`. Die Attrappe der Einheit bindet
+   `mcp.sock` wie die Socket-Einheit und startet bei der ersten Verbindung den Hub wie die Service-Einheit (`--start <ordner>/<sitzung>/start.json`).
+9. **Offen.**
+   - Die Einheiten selbst, das Programm `werkbank-mcp-shim` unter `/usr/lib/werkbank`, die Rollengruppe `wb-hub` und der Schlüssel
+     `lauf.mcp_hub` in der Startdatei des Pakets baut der Paketvertrag.
+   - Die Regel des Gate für die Werkzeuge von `werkbank` (Vertrag `start`, Abschnitt „MCP-Hub der Sitzung“, Punkt 5).
+   - Ein Lauf unter echtem systemd mit echtem Harness ist nicht gemessen; gemessen ist der Weg mit der Attrappe der Einheiten (Punkt 8).
+
+## Nachtrag 18.12.2026: Identitätsdienst im Dienst (Notfall-Liste der Admins, Rolle `freigabe`)
+
+Freigabe des Betreibers, 18.12.2026, auf die Anwenderrückmeldung zu A211. Form und Regeln stehen im Vertrag Regelebenen, Abschnitt 15.23
+(Regeln 7 und 8); die Kettenzeile in Vertrag 5, Abschnitt 6.16. Dieser Nachtrag legt fest, was der Dienst tut.
+
+### DI-I1 Datei des Identitätsdienstes im Lauf
+
+Verlangt die geladene Firmenvorgabe die Datei (`identitaet.datei: true`), liest der Dienst sie beim Start und vor jeder Prüfung eines
+Rechts erneut, sobald 10 Sekunden seit dem letzten Lesen vergangen sind oder `gueltig_bis` erreicht ist: vor `Einstellungen`,
+vor `EinstellungSetzen` und vor einer `Freigabe` (DI-L6). Er liest sie mit derselben Prüfung des Lesers wie die Firmenvorgabe
+(`vorgabe_leser::identitaet_lesen`; unter Windows noch nicht, dort gilt `identitaet.fehlt`).
+
+### DI-I2 Kontenliste nur im Notfall
+
+1. Ist die Datei gültig, sind nur die Admins aus ihr Admins. Die Konten der Liste `admins` der Firmenvorgabe sind dann keine Admins.
+2. Fehlt die Datei, ist sie abgelaufen oder ungültig, sind die Konten der Liste Admins im Notfall. Bevor der Dienst einem von ihnen ein
+   Recht gibt, schreibt er die Zeile `admin.notfall` in die Kette der Quelle `admin` im Ordner `lauf.protokoll` (Vertrag 5,
+   Abschnitt 6.16): `wer` ist das Pseudonym, `grund` der Code der Datei. Das Konto steht nie in der Zeile.
+3. Stellen: vor der Nachricht `Einstellungen` an diesen Betrachter (die Sicht eines Admins); vor einer Änderung des Schreibwegs
+   (Stufe 0); vor einer anderen Änderung nur, wenn sie ohne das Admin-Recht abgelehnt würde. Eine Änderung, die die Person auch ohne
+   das Recht machen darf, schreibt keine Zeile.
+4. Fail closed: Fehlt `lauf.protokoll`, scheitert das Schreiben oder ist die Kette gebrochen, gilt die Person für diese Anfrage nicht als
+   Admin: Sicht ohne `admin`, Änderung mit `ebenen.nicht_befugt` oder dem Code, den `setzen` ohne das Recht gibt.
+5. Stellen ohne Anfrage der Person (die Sicht nach der Änderung eines anderen, die Empfänger der Kostenwache, DI-K1) zählen eine
+   Person im Notfall nur als Admin, wenn ihre letzte Anfrage die Zeile geschrieben hat.
+
+### DI-I3 Rolle `freigabe`
+
+Mit `identitaet.freigaberolle: true` prüft der Dienst in DI-L6 Punkt 4 nach `konto_ohne_person` und vor dem Nachweis, ob das gemessene
+Konto des Betrachters (`uid-<uid>`, `sid-<SID>`) in der gültigen Datei steht, vom System bestätigt ist und die Rolle `freigabe` hat.
+Sonst, auch wenn niemand die Rolle hat oder die Datei nicht gültig ist, antwortet er dem Sender
+`Ablehnung {"grund": "dienst.freigaberolle_fehlt"}` und sendet nichts an die Stelle. Ein Admin ohne die Rolle wird ebenso abgelehnt.
+Ohne die Option gilt DI-L6 unverändert. Die Stelle selbst (`stelle.rs`, Vertrag `stelle`) ändert sich nicht.
+Entscheid 18.12.2026 (fail closed): Ist `lauf.firmenvorgabe` gesetzt, die Firmenvorgabe aber nicht ladbar oder ungültig (jeder Startcode,
+auch `firmenvorgabe.protokoll` und `identitaet.team_unbekannt`), antwortet der Dienst an derselben Stelle
+`Ablehnung {"grund": "dienst.vorgabe_ungueltig"}`, auch ohne die Option. Ohne `lauf.firmenvorgabe` gilt DI-L6 wie bisher.
+
+### Gegenproben des Nachtrags 18.12.2026
+
+`identitaet_notfall_nur_mit_zeile`: ohne Ordner und mit einem Ordner, in den nicht geschrieben werden kann, kein Recht; mit der
+Kette steht die Zeile mit Pseudonym und Code und ohne Konto, danach gilt das Recht; mit gültiger Datei gilt die Liste nicht mehr.
+`identitaet_freigabe_nur_mit_rolle`: mit Rolle frei, Admin ohne Rolle abgelehnt, ohne Datei abgelehnt, ungültige Firmenvorgabe
+abgelehnt, ohne Firmenvorgabe frei, ohne Option frei.
+Die Fälle `identitaet-*` im Vertrag Regelebenen (15.23.6) prüfen dieselben Regeln in Bibliothek und Referenz.
+
+## Nachtrag 19.12.2026: `lauf.stelle.nachweis.konten` „eigenes“ (Stelle als Nutzerdienst)
+
+Entscheid des Orchestrators, 19.12.2026 (Vertrag `stelle`, Abschnitt 22): Unter Linux läuft die Stelle als Nutzerdienst der
+Person, und sie vergibt das Pseudonym der Person erst beim ersten `person.pseudonym` zufällig. Eine feste Zuordnung in
+`lauf.stelle.nachweis.konten` kann das Paket darum nicht schreiben.
+
+1. **Form.** Unter Unix darf `konten` statt des Objekts genau der Text `"eigenes"` sein. Jeder andere Text, jede andere Art und
+   `"eigenes"` unter Windows machen `lauf.stelle` ungültig (Exitcode 2, `lauf_stelle_ungueltig`), wie bisher.
+2. **Wirkung.** Mit `"eigenes"` hat nur das eigene Konto des Dienstes eine Person: Ist das gemessene Konto einer Freigabe
+   (DI-L11 Punkt 17) oder einer Abnahme (`entwurf.abnehmen`) `uid-<eigene uid>`, fragt der Dienst die Stelle mit
+   `person.pseudonym` und bildet den Nachweis mit diesem Pseudonym. Jedes andere Konto ist `konto_ohne_person`, ohne Frage an
+   die Stelle. Antwortet die Stelle nicht oder ohne Pseudonym, ebenso `konto_ohne_person` (fail closed). Schlüssel, Nachweis und
+   alle übrigen Prüfungen bleiben unverändert.
+3. **Code.** `stelle::nachweis_fuer` in `rust/crates/dienst/src/stelle.rs`, aufgerufen in `freigabe_lokal` (`dienst.rs`) und in
+   der Abnahme (`dienst/entwurf.rs`). Tests: `lauf_stelle_nennt_den_nachweis_streng` (Form) und
+   `eigenes_gibt_nur_dem_eigenen_konto_eine_person` (Wirkung, die Stelle wird für ein fremdes Konto nicht gefragt).
+
+## Nachtrag 18.12.2026: Routenlage, `Startwahl` Fassung 3 und Ablehnung eines Laufs (A46, A129)
+
+**Geändert am 22.12.2026** (Nachtrag „Routenlage gehärtet“): Punkt 1 (Form von `route`, `routen` und `projekte`, Route ohne Eintrag) und Punkt 3
+(Klasse mit Kunde, Code `projekt_ordner`, Prüfung nach dem Warten). Bei Abweichungen gilt der neuere Nachtrag.
+
+Grundlage: A46 und A129 der Anforderungsliste; Entscheide des Orchestrators vom 17.12.2026: `Startwahl` Fassung 3 statt die Nachricht
+`Routen` zu beleben, die `Sitzungsliste` mit dem Feld `zone`, der Dienstteil im Crate `dienst`. Code: `src/routenlage.rs`,
+`src/startdatei.rs` (`lauf.routenlage`), `src/dienst.rs` (`routenlage`, `einstellungen_und_routenlage` aus `starten_fuer`, `start_abschliessen`), `src/verwaltung.rs`
+(`listenfelder`). Die Ansicht legt der Vertrag `seite` fest (Nachtrag 18.12.2026 „Routen und Zonen“, Lücke L14).
+
+1. **Quelle `lauf.routenlage`.** Ein neuer optionaler Schlüssel der Startdatei, ein absoluter Pfad. Er ist die Übergangsquelle, bis der
+   Lader von `regelebenen` (`routen_status` der Firmenvorgabe) und die Modellzonen von Vertrag 2 liefern (Punkt 6). Der Dienst liest die
+   Datei bei jeder `Startwahl` und bei jedem `Starten` neu, wie die Einstellungsdatei: eine reguläre Datei von höchstens 65 536 Byte in
+   dieser geschlossenen Form (Fassung 1):
+
+   ```json
+   {"fassung": 1,
+    "routen_status": [{"route": "r2", "status": "gesperrt", "grund": "Vertrag in Prüfung"}],
+    "zonen": [{"schluessel": "z4", "name": "Z4", "praefix": "PUBLIC", "klassen": "niedrigste", "regel": "nur öffentliche",
+               "routen": ["rp", "r2"]}],
+    "projekte": [{"schluessel": "q", "klasse": "kundendaten", "ordner": "/srv/projekte/q"}]}
+   ```
+
+   | Feld | Form | Bedeutung |
+   |---|---|---|
+   | `fassung` | genau `1`, Pflicht | |
+   | `routen_status` | Liste, 0 bis 64, fehlt: leer; je Eintrag genau `route` (Text, 1 bis 64 Zeichen), `status` (`frei`, `gesperrt`, `evaluierung`), `grund` (Text, 1 bis 200 Zeichen, ohne Steuerzeichen); `route` ohne Doppel | Teil von `routen_status` aus `regelebenen` Abschnitt 3.1; eine Route ohne Eintrag ist `gesperrt`; alt: `frei` (geändert, siehe Nachtrag 22.12.2026 „Routenlage gehärtet“) |
+   | `zonen` | Liste, 0 bis 64, fehlt: leer; je Zone genau `schluessel` (Schlüsselform von Vertrag 3), `name` und `praefix` (Text, 1 bis 32 Zeichen), `klassen` (`alle`, `niedrigste`, `keine`), `regel` (Text, 1 bis 64 Zeichen), `routen` (Liste von Texten, 0 bis 64) | Zone mit Anzeigedaten (A129) und Klassensatz wie `datentor zonen` Abschnitt 3; `regel` ist der Name der Regel für die Meldung, etwa „nur öffentliche“ |
+   | `projekte` | Liste, 0 bis 256, fehlt: leer; je Eintrag genau `schluessel` (Schlüsselform) und `klasse` (Text, 1 bis 64 Zeichen); `schluessel` ohne Doppel | die Klasse der Daten eines Projekts (A32) |
+
+   Ungültig ist die Datei außerdem, wenn eine Route in zwei Zonen oder zweimal in einer Zone steht oder ein Schlüssel oder ein Name
+   einer Zone doppelt vorkommt. Steht eine Zone in der Datei, ist die Option „Modellzonen“ an: Jede Route braucht dann eine Zone (A127, Vorlage der Firma
+   Punkt 5).
+
+2. **`Startwahl` Fassung 3.** Ohne `lauf.routenlage` bleibt jede `Startwahl` Byte für Byte wie vorher (Fassung 1); kein Fall unter
+   `tests/faelle/` ändert sich. Mit dem Schlüssel trägt die Nachricht `fassung: 3`, und jede Route mit `schluessel` trägt zusätzlich:
+
+   | Feld | Wert |
+   |---|---|
+   | `status` | `frei`, `gesperrt` oder `evaluierung` aus `routen_status` |
+   | `grund` | `null` für eine wählbare Route; sonst der Grund aus `routen_status` oder, bei einer freien Route, „Route hat keine Zone“ (Option an, Route ohne Zone) oder „Regel: <regel>“ (Zone mit `keine`) |
+   | `zone` | `{"name", "praefix"}` der Zone der Route, sonst `null` |
+   | `waehlbar` | `true` nur bei `frei` und, mit Zonen, bei einer Zone, die eine Klasse zulässt |
+
+   Fassung 3 baut auf Fassung 1 auf. Name und Effort (Fassung 2, Lücke L10) gehören nicht dazu; trägt der Dienst später beides, bekommt
+   die Nachricht eine neue Fassung. Ist die Datei nicht lesbar, trägt jede Route `status` `gesperrt`, `grund` „Routenlage nicht lesbar“,
+   `zone` `null` und `waehlbar` `false` (fail closed). Ob die Zone die Klasse einer Sitzung sehen darf, steht nicht in der `Startwahl`:
+   Die Klasse hängt am Projekt des Starts und wird beim Start geprüft (Punkt 3).
+
+3. **Prüfung eines Laufs (Stufe R).** Direkt nach dem Lesen der Einstellungsdatei und der `Startwahl` (DI12 Punkt 3.2), vor dem
+   Rückfall und seiner Messung, vor den Stufen 14 bis 18, vor Nummer, Ordner und Kind. Sie gilt für `Starten`, `Fortsetzen`,
+   `Wiederbeleben` und den Start eines Workers. Die erste Verletzung antwortet mit `Ablehnung` `{"grund", "code", "text"}`; `grund` und
+   `code` sind dasselbe Wort. Es entsteht kein Kind, kein Ordner und keine Nummer, also geht nichts an ein Modell.
+
+   | Code | Wann | Text |
+   |---|---|---|
+   | `routenlage_unlesbar` | `lauf.routenlage` steht in der Startdatei, die Datei ist nicht lesbar oder verletzt die Form | `Routenlage nicht lesbar` |
+   | `route_gesperrt` | Die Route hat `status` `gesperrt` oder `evaluierung` (für alle, A46) | `Route <route> ist gesperrt: <grund>` oder `Route <route> ist in Evaluierung: <grund>` |
+   | `zone_fehlt` | Option an, die Route steht in keiner Zone | `Route <route> hat keine Zone` |
+   | `zone_klasse` | Die Zone der Route darf die Klasse der Sitzung nicht sehen (A129) | `Zone <name> [<praefix>] darf die Klasse <klasse> nicht sehen, Regel: <regel>` |
+
+   Ein `Starten` kommt in der Hülle `{"art": "Starten", "start": {…}, "kennung": …}` (Prüfung `starten_form`; das App-Fenster sendet
+   seit dem 21.12.2026 diese Hülle; alt: die Struktur flach neben `art` und `kennung`, die der Dienst mit `start_form` ablehnt). Route, Projekt und Modell liest Stufe R aus `start`; ein Start in der falschen Form erreicht Stufe R nicht.
+
+   Die Klasse der Sitzung ist die Klasse ihres Projekts: `projekt` der Start-Struktur, nachgeschlagen in `projekte`. Ohne Projekt oder
+   ohne seinen Eintrag gilt `vorgabestufe` der Einstellungsdatei, die Klasse ungeprüfter Daten (fail closed; Vorlage der Firma:
+   „Unmarkiertes Projekt gilt als CUSTOMER“). Die Grenze der Zone ist wie in `datentor zonen` Abschnitt 5: `alle` bis zur höchsten Klasse,
+   `niedrigste` nur die erste, `keine` keine. Eine Klasse, die `klassen` der Einstellungsdatei nicht kennt, ist `zone_klasse`.
+
+4. **`Sitzungsliste`.** Ein Eintrag trägt `zone` `{"name", "praefix"}`, wenn die Route beim Start eine Zone hatte; sonst fehlt das Feld.
+   Der Dienst liest die Zone am Ende des Starts und hält sie nur im Speicher: Ein Eintrag des Bestands nach einem Neustart hat keine.
+
+5. **Abgrenzung.** Die Regeln Z1 bis Z7 des Tors (Nutzer, Bedingungen `nachrangig`, `freigabe` und `gesperrt`, Ausnahmen zur
+   Evaluierung, Regeln je Gruppe und Nutzer) prüft der Dienst nicht; `evaluierung` sperrt hier für alle, auch mit einer Ausnahme. Der
+   Dienst ruft `datentor::zonen::darf_zonen` nicht. Grund: Die Laufprüfung des Tors verlangt ein Nutzerpseudonym (Z1), und ein Betrachter
+   über `dienst.sock` hat keines; die Prüfung würde jeden Start ablehnen. Die Zone engt nur ein: Stufe 16a des Starts gilt unverändert
+   danach.
+
+6. **Fehlende Lieferungen anderer Spuren (OPEN).** (a) Der Lader von `routen_status` im Crate `regelebenen`; heute steht das Feld nur
+   im Vertrag. (b) Die Option „Modellzonen“ mit Zonenliste und den Anzeigedaten `name`, `praefix` und `regel` in Vertrag 2
+   (`datentor/zonen/VERTRAG.md` Abschnitt 2, OPEN 4). (c) Die Klasse je Projekt (A32). (d) `darf_zonen` in Stufe 16a des Crates `start`.
+   Sobald (a) bis (c) liefern, liest der Dienst die Daten dort statt aus `lauf.routenlage`; Form und Codes der Punkte 2 bis 4 bleiben.
+
+7. **Prüfmittel.** Einheitstests in `src/routenlage.rs` (Form, Grenzen der Datei, Felder der Fassung 3, Prüfung je Code) und in
+   `src/startdatei.rs` (`routenlage_ist_wahlweise_ein_absoluter_pfad`); Außentests `tests/routenlage.rs`: Lauf über eine gesperrte Route
+   (A46), Zone gegen Klasse des Projekts mit den drei Sitzungen von A129, nicht lesbare Datei und Lauf ohne Schlüssel. Jeder abgelehnte
+   Lauf hinterlässt keine Startdatei des Kinds.
+
+## Nachtrag 22.12.2026: Routenlage gehärtet (Schlüsselform, Route ohne Eintrag, Kunde, Projekt und Arbeitsordner, Prüfung nach dem Warten)
+
+Grundlage: drei Befunde eines Lese-Reviews und der Entscheid des Orchestrators vom 22.12.2026. Er ändert den Nachtrag vom 18.12.2026
+„Routenlage, `Startwahl` Fassung 3 und Ablehnung eines Laufs“; seine Punkte sind unten mit „18.12. Punkt n“ genannt. Code:
+`src/routenlage.rs`, `src/dienst.rs` (`lauf_von`, `startwahl_mit_lage`, `routen_fremd_melden`, `routenlage_erneut`), `src/anfordern.rs`
+(`noch_startbar_fuer`). Ohne den Schlüssel `lauf.routenlage` ändert sich nichts.
+
+1. **Schlüsselform und Route ohne Eintrag.** `route` in `routen_status` und jede Route in `routen` einer Zone haben die Schlüsselform von
+   Vertrag 2 (1 bis 64 Zeichen `a-z`, `0-9`, `.`, `_`, `-`, das erste Zeichen Buchstabe oder Ziffer). Eine andere Form, etwa `R2` oder ein
+   Leerzeichen am Ende, macht die Datei ungültig: Jeder Start ist `routenlage_unlesbar`.
+   alt: „`route` (Text, 1 bis 64 Zeichen)“ und „`routen` (Liste von Texten, 0 bis 64)“ (18.12. Punkt 1).
+   Eine Route ohne Eintrag in `routen_status` ist `gesperrt` mit dem Grund „kein Eintrag in der Routenlage“, in der `Startwahl` (`status`,
+   `grund`, `waehlbar` `false`) und beim Start (`route_gesperrt`). Ein Platz in einer Zone ersetzt den Eintrag nicht: Sonst bliebe eine Route offen,
+   deren Sperre unter einem anderen gültigen Namen steht. Wer `lauf.routenlage` setzt, nennt jede offene Route mit `frei`.
+   alt: „eine Route ohne Eintrag ist `frei`“ (18.12. Punkt 1).
+2. **Meldung einer Route, die die Einstellungen nicht kennen.** Nennt die Datei in `routen_status` oder in einer Zone eine Route, die nicht in der
+   Einstellungsdatei steht, schreibt der Dienst je Route eine Zeile auf stderr: `wb-dienst: routenlage_route_unbekannt: <route>`. Er prüft das
+   bei jeder `Startwahl` und schreibt nur, wenn sich die Liste dieser Routen geändert hat. Die Datei bleibt gültig: Der Eintrag wirkt auf keine Route,
+   und die gemeinte Route ist nach Punkt 1 gesperrt. alt: keine Meldung.
+3. **Klasse mit Kunde.** Nennt der Start einen `kunde`, rechnet die Zonenprüfung mit der höchsten Klasse der Einstellungsdatei, wie Stufe 16a des
+   Vertrags `start`. Ein genanntes Projekt senkt sie nie.
+   alt: „Die Klasse der Sitzung ist die Klasse ihres Projekts“, ohne Rücksicht auf `kunde` (18.12. Punkt 3).
+4. **Projekt und Arbeitsordner.** Jeder Eintrag in `projekte` hat das Pflichtfeld `ordner`: ein absoluter Pfad (Text, 1 bis 4096 Zeichen, ohne
+   Steuerzeichen), kein Pfad doppelt. alt: „je Eintrag genau `schluessel` (Schlüsselform) und `klasse`“ (18.12. Punkt 1). Eine Datei
+   mit `projekte` ohne `ordner` ist damit ungültig.
+   Steht mindestens ein Projekt in der Datei, misst der Dienst bei jedem Start den Arbeitsordner und die Ordner der Projekte (alle Verweise aufgelöst).
+   Das Projekt des Ordners ist das Projekt, dessen Ordner der Arbeitsordner ist oder in dessen Ordner er liegt; bei verschachtelten Projekten
+   das innerste. Danach gilt:
+
+   | Genanntes Projekt | Projekt des Ordners | Folge |
+   |---|---|---|
+   | gleich dem Projekt des Ordners | vorhanden | Klasse dieses Projekts |
+   | ein anderer Name | vorhanden | Ablehnung `projekt_ordner` |
+   | steht in `projekte` | keines | Ablehnung `projekt_ordner` |
+   | steht nicht in `projekte` | keines | `vorgabestufe`, wie bisher |
+   | keines | vorhanden | die höhere von `vorgabestufe` und der Klasse des Projekts des Ordners; alt: `vorgabestufe` |
+   | keines | keines | `vorgabestufe`, wie bisher |
+
+   Der neue Code steht in der Reihenfolge der Stufe R nach `route_gesperrt` und vor `zone_fehlt`. Er gilt auch ohne Zonen.
+
+   | Code | Wann | Text |
+   |---|---|---|
+   | `projekt_ordner` | Das genannte Projekt ist nicht das Projekt des Arbeitsordners | `Projekt <projekt> passt nicht zum Arbeitsordner` |
+   | `projekt_ordner` | Der Arbeitsordner lässt sich nicht messen, etwa weil er fehlt | `Projekt des Arbeitsordners nicht messbar` |
+   | `projekt_ordner` | Zwei Einträge führen über verschiedene Schreibweisen zum selben Ordner | `Arbeitsordner gehört zu mehreren Projekten` |
+
+   Der Text nennt keinen Pfad. Grenze: Der Dienst misst zum Zeitpunkt der Prüfung. Wird ein Verweis danach umgehängt, sieht er das nicht;
+   Punkt 5 verkürzt dieses Fenster nur für Starts, die warten.
+5. **Prüfung nach dem Warten.** Wartet ein Start auf die Stelle oder auf eine Messung, wiederholt der Dienst danach die ganze Stufe R mit neu gelesener
+   Routenlage und neu gelesener Einstellungsdatei. Eine inzwischen gesperrte Route oder eine inzwischen verbotene Zone endet mit demselben Code wie vor
+   dem Warten. Ein Ordner der Sitzung wird entfernt; es entsteht kein Kind. Ist die Einstellungsdatei dann nicht lesbar, ist die Antwort
+   `einst_unlesbar`. alt: Stufe R lief nur einmal, vor dem Warten (18.12. Punkt 3).
+   Grenze: Hat die Stelle `sitzung.starten` schon angenommen, bleibt ihre Zeile stehen, wie bei `schon_fortgesetzt`. Eine laufende Sitzung endet durch
+   eine spätere Sperre nicht.
+6. **Prüfmittel.** Einheitstests in `src/routenlage.rs`. Außentests in `tests/routenlage.rs` (falsche Form, Route ohne Eintrag, Meldung, Kunde, Projekt
+   und Ordner), `tests/messung.rs` (`eine_sperre_waehrend_der_messung_haelt_den_start_auf`) und `tests/anfordern.rs`
+   (`eine_sperre_waehrend_der_frage_an_die_stelle_haelt_den_start_auf`).
+
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-hub`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

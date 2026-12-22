@@ -50,6 +50,7 @@ struct Fall {
 impl Fall {
     /// A repository of the person as `einrichtung-umstellen` leaves it, the hook folder and the empty folder of the agent.
     fn neu() -> Fall {
+        gemeinsam::userns_voraussetzung();
         let mut w = Welt::neu();
         w.bwrap = None;
         kopie(

@@ -31,17 +31,15 @@ def _antwort(grund, klasse, route):
 
 
 def darf(vorgabe, einheit, route, kunde, fehler=()):
+    """Nachtrag 18.12.2026 zu Vertrag 3 (Entscheid des Betreibers, 18.12.2026): Die wirksame Klasse ist die eigene Klasse;
+    eine Einheit ohne gültige Klasse ist gesperrt (die Vorgabestufe setzt nur das Einlesen, etwa die Such-Attrappe); der Kunde
+    hebt die Klasse nicht, und seine Regeln D8 bis D11 gelten für jede Einheit mit Kunden. alt: ohne Klasse die Vorgabestufe,
+    mit Kunden die höchste Klasse."""
     klassen = vorgabe["klassen"]
     hoechste = klassen[-1]
-    vorgabestufe = vorgabe.get("vorgabestufe", hoechste)
     roh = einheit.get("klasse") if isinstance(einheit, dict) else None
-    gueltig = roh is None or (isinstance(roh, str) and roh in klassen)
-    if not gueltig:
-        wirksam = None
-    elif kunde is not None:
-        wirksam = hoechste
-    else:
-        wirksam = vorgabestufe if roh is None else roh
+    gueltig = isinstance(roh, str) and roh in klassen
+    wirksam = roh if gueltig else None
     if route is None or route == "":
         return _antwort("route-fehlt", wirksam, route)
     r = next((x for x in vorgabe["routen"] if x["schluessel"] == route), None)
@@ -51,9 +49,9 @@ def darf(vorgabe, einheit, route, kunde, fehler=()):
         return _antwort("einheit-ohne-klasse", None, route)
     if klassen.index(wirksam) > klassen.index(r["klasse"]):
         return _antwort("klasse-ueber-route", wirksam, route)
-    if wirksam == hoechste or kunde is not None:
-        if kunde is None:
-            return _antwort("kunde-fehlt", wirksam, route)
+    if kunde is None and wirksam == hoechste:
+        return _antwort("kunde-fehlt", wirksam, route)
+    if kunde is not None:
         k = next((x for x in vorgabe["kunden"] if x["schluessel"] == kunde), None)
         if k is None:
             return _antwort("kunde-ohne-eintrag", wirksam, route)

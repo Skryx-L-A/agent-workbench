@@ -130,6 +130,14 @@ pub trait Quelle: Send + Sync + 'static {
     /// # Errors
     /// [`Nein`] when the service, the filter engine or the list of the containers cannot be read whole.
     fn wfp(&self) -> Result<WfpRoh, Nein>;
+    /// Whether the run folder of the calling person (`%ProgramData%\agent-workbench\lauf\<SID>`) exists. `Ok(false)` is the state
+    /// before the first project (decision of the orchestrator, 18.12.2026): the checks `halter`, `einstellungen` and `vault` are then
+    /// "not yet applicable" instead of a finding.
+    ///
+    /// # Errors
+    /// [`Nein`] when the existence cannot be told (a right is missing, the SID is not known); the state before the first project is
+    /// then not assumed (fail closed).
+    fn laufordner_da(&self) -> Result<bool, Nein>;
     /// The bytes of `lauf.json` of the calling person: the one configuration of the product that names the settings file and the vault
     /// (contract, section "Orte und Rechte", and "Annahme 4").
     ///
@@ -323,6 +331,23 @@ pub fn halter_urteil(roh: Result<HalterRoh, Nein>) -> Halter {
     }
 }
 
+/// Whether `laufordner_da` says that no person has a run folder yet. Only a sure "no" counts; a failed query is not "before the first
+/// project" (fail closed).
+fn vor_dem_ersten_projekt(laufordner: Result<bool, Nein>) -> bool {
+    laufordner == Ok(false)
+}
+
+/// The state of `halter` before the first project: the start form of the holder (no pipe) is then a note, not a finding. Every other
+/// state, and the same state with a run folder, stays as it is.
+#[must_use]
+pub fn halter_vor_projekt(halter: Halter, laufordner: Result<bool, Nein>) -> Halter {
+    if halter == Halter::Unkonfiguriert && vor_dem_ersten_projekt(laufordner) {
+        Halter::NochNichtAnwendbar
+    } else {
+        halter
+    }
+}
+
 /// The state of `wfp`: service, group, then every known container with both blocks.
 #[must_use]
 pub fn wfp_urteil(roh: Result<WfpRoh, Nein>) -> Wfp {
@@ -337,8 +362,9 @@ pub fn wfp_urteil(roh: Result<WfpRoh, Nein>) -> Wfp {
         Wfp::SperreFehlt
     } else if r.container.is_empty() {
         // the engine is the only list of the containers: an empty one is no proof that nothing is missing (decision of the
-        // orchestrator, 16.12.2026)
-        Wfp::NichtPruefbar
+        // orchestrator, 16.12.2026), so it is never `ok`. Before the first project the blocks are not yet applicable: rc 20 with
+        // a note, never 0 and never a finding (decision of the orchestrator, 18.12.2026; alt: `nicht_pruefbar`, rc 1).
+        Wfp::NochNichtAnwendbar
     } else {
         Wfp::Ok
     }
@@ -472,17 +498,29 @@ pub fn sammeln(
             let _ = tx.send(f(&*q, bis));
         });
     };
-    start(|q, _| Teil::Halter(halter_urteil(q.halter())));
+    start(|q, _| {
+        let h = halter_urteil(q.halter());
+        // only the start form needs the answer about the run folder
+        Teil::Halter(if h == Halter::Unkonfiguriert {
+            halter_vor_projekt(h, q.laufordner_da())
+        } else {
+            h
+        })
+    });
     start(|q, _| Teil::Wfp(wfp_urteil(q.wfp())));
     start(|q, _| {
         Teil::Einstellungen(match q.lauf_json().and_then(|b| lauf_pfade(&b)) {
             Ok((pfad, _)) => einstellungen_urteil(q.einstellungen(&pfad)),
+            Err(Nein) if vor_dem_ersten_projekt(q.laufordner_da()) => {
+                Einstellungen::NochNichtAnwendbar
+            }
             Err(Nein) => Einstellungen::NichtPruefbar,
         })
     });
     start(|q, _| {
         Teil::Vault(match q.lauf_json().and_then(|b| lauf_pfade(&b)) {
             Ok((_, pfad)) => vault_urteil(q.vault(&pfad)),
+            Err(Nein) if vor_dem_ersten_projekt(q.laufordner_da()) => Vault::NochNichtAnwendbar,
             Err(Nein) => Vault::NichtPruefbar,
         })
     });
@@ -554,6 +592,19 @@ impl Quelle for Echt {
         wfp_roh(dienst_lage(plattform::wfp::DIENST), || {
             plattform::sys::wfp_lesen().map_err(|_| Nein)
         })
+    }
+
+    /// The existence of the folder of the calling person under `lauf`, asked without following a link: any entry there (also a file
+    /// or a link) is "there", so that `lauf.json` is read and judged. Only "not found" is "no run folder"; every other error is
+    /// `Nein`.
+    fn laufordner_da(&self) -> Result<bool, Nein> {
+        let datei = lauf_pfad()?;
+        let ordner = datei.parent().ok_or(Nein)?;
+        match std::fs::symlink_metadata(ordner) {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(_) => Err(Nein),
+        }
     }
 
     fn lauf_json(&self) -> Result<Vec<u8>, Nein> {

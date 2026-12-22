@@ -1,0 +1,113 @@
+{
+ "name": "vorschau-kunde-projekt-gebunden",
+ "bericht": {
+  "aktiv": "f396431ad9f7c7d9cfc24bbae2475ee414fc0e7282464bdcc36f345a05365cac",
+  "kandidat": "9cb5118f46b8bb4a40aebcfd6695b5db81a6ea2ed4717716ecb3da7d43025eb8",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "projekt": "p-eins",
+     "kunde": "k-zwei"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "kosten.preise",
+      "vorher": {
+       "wert": {},
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": {
+        "waehrung": "EUR",
+        "einheit": 2,
+        "routen": {}
+       },
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.budgets",
+      "vorher": {
+       "wert": [],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [
+        {
+         "projekt": "p-eins",
+         "grenze": 500
+        },
+        {
+         "kunde": "k-zwei",
+         "grenze": 900
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "wirkung": "strenger",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.kunden",
+      "vorher": {
+       "wert": {
+        "p-eins": "k-eins"
+       },
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": {
+        "p-eins": "k-zwei"
+       },
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.budgets/kunde/k-zwei",
+      "vorher": {
+       "wert": null,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 900,
+       "herkunft": "firma"
+      },
+      "wirkung": "strenger",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.kunden/projekt/p-eins",
+      "vorher": {
+       "wert": "k-eins",
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": "k-zwei",
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.budgets/projekt/p-eins",
+      "vorher": {
+       "wert": null,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 500,
+       "herkunft": "firma"
+      },
+      "wirkung": "strenger",
+      "regel": "nur_firma"
+     }
+    ]
+   }
+  ]
+ }
+}

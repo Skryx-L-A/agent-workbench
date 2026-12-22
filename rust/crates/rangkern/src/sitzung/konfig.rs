@@ -39,7 +39,8 @@ const SOCKET_RECHTE: &str = "--socket-rechte";
 const DIENST: &str = "--dienst";
 const DIENST_BRAIND: &str = "braind";
 
-/// The option of the customer of the corpus: only with `--dienst`.
+/// The option of the customer of the session and of the corpus (contract 4, "Kunde der Sitzung", addendum of 18.12.2026):
+/// with and without `--dienst`, on every platform.
 const KUNDE: &str = "--kunde";
 
 /// The five options that are required.
@@ -111,7 +112,8 @@ pub struct Konfig {
     pub paket_sid: Option<String>,
     /// The service mode for `braind` (`--dienst braind`): the corpus of a stage and the fields for its peer.
     pub dienst: bool,
-    /// The customer of the corpus (`--kunde`), only in the service mode; it must be in `kunden` of the settings (exit 78).
+    /// The customer of the session (`--kunde`), in every mode; it must be in `kunden` of the settings (exit 78). Only notes
+    /// without a customer and notes of this customer are in the corpus of the session.
     pub kunde: Option<String>,
 }
 
@@ -219,16 +221,20 @@ impl Konfig {
 
 /// The service mode and the customer (addendum "Anfrage des Dienstes", section 2). `None` is a usage error: `--dienst` with
 /// another value than `braind`, `--dienst` with the probe run (`--probelauf`, `--marker`, `--marker-zaehlung`), `--dienst`
-/// with `--socket-rechte` other than `0600`, `--dienst` under Windows, `--kunde` without `--dienst`, and `--kunde` that is
-/// no key. Whether the customer is in the settings is checked with them (exit 78).
+/// with `--socket-rechte` other than `0600`, `--dienst` under Windows, and `--kunde` that is no key. `--kunde` without
+/// `--dienst` is the customer of the session (addendum of 18.12.2026). Whether the customer is in the settings is checked
+/// with them (exit 78).
 fn dienst_lesen(
     plattform: Plattform,
     parsed: &Args,
     schalter: usize,
 ) -> Option<(bool, Option<String>)> {
     let kunde = parsed.option(KUNDE);
+    if kunde.is_some_and(|kunde| !is_key(kunde)) {
+        return None;
+    }
     let Some(wert) = parsed.option(DIENST) else {
-        return kunde.is_none().then_some((false, None));
+        return Some((false, kunde.map(str::to_owned)));
     };
     if wert != DIENST_BRAIND || plattform == Plattform::Windows {
         return None;
@@ -240,9 +246,6 @@ fn dienst_lesen(
         .option(SOCKET_RECHTE)
         .is_some_and(|rechte| rechte != "0600")
     {
-        return None;
-    }
-    if kunde.is_some_and(|kunde| !is_key(kunde)) {
         return None;
     }
     Some((true, kunde.map(str::to_owned)))

@@ -201,14 +201,17 @@ pub struct Suche<'a> {
     pub protokoll: &'a Path,
     /// The SID of the app container of step 6d.
     pub paket_sid: &'a str,
+    /// The customer of the start file, `None` without one (contract 4, "Kunde der Sitzung").
+    pub kunde: Option<&'a str>,
 }
 
 /// The arguments of the search process under Windows (contract 4 with its addendum for Windows): the Unix form without
-/// `--socket-rechte`, the pipe `pipe` as `--socket`, and `--paket-sid`.
+/// `--socket-rechte`, the pipe `pipe` as `--socket`, and `--paket-sid`; then, as under Unix, `--kunde` with the customer of
+/// the start, left out without one.
 #[must_use]
 pub fn such_argumente(s: &Suche<'_>, pipe: &str) -> Vec<String> {
     let text = |p: &Path| p.to_string_lossy().into_owned();
-    vec![
+    let mut a = vec![
         "sitzung".to_owned(),
         text(s.vault),
         "--socket".to_owned(),
@@ -223,7 +226,11 @@ pub fn such_argumente(s: &Suche<'_>, pipe: &str) -> Vec<String> {
         text(s.protokoll),
         "--paket-sid".to_owned(),
         s.paket_sid.to_owned(),
-    ]
+    ];
+    if let Some(kunde) = s.kunde {
+        a.extend(["--kunde".to_owned(), kunde.to_owned()]);
+    }
+    a
 }
 
 /// Step 7a: the search process with a new pipe from `zufall` (32 hex characters), started in its job, ready with

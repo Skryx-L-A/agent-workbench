@@ -1,0 +1,15 @@
+{
+ "beschreibung": "Antwort und `SUDO_USER` nennen dasselbe Konto: genau ein Admin",
+ "form": "erstadmin",
+ "antwort": "bert",
+ "sudo_user": "bert",
+ "eintrag": null,
+ "konten": {
+  "anna": 1001,
+  "bert": 1002,
+  "root": 0,
+  "toor": 0,
+  "max.muster": 1003,
+  "max.muster@firma.example": 1004
+ }
+}

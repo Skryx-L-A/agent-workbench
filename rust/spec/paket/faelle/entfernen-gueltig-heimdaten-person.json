@@ -1,0 +1,29 @@
+{
+ "beschreibung": "ausdrückliche Ausnahme 4: Pins des Hubs, Schlüssel, Kette und Personen der Stelle im Heim bleiben, mit den Ebenen darüber",
+ "form": "entfernen",
+ "nutzer": "nutzer1",
+ "heimwurzel": "/srv/beispiel/heim",
+ "ergebnisdatei": "/srv/beispiel/heim/nutzer1/probelauf-ergebnis.json",
+ "vorher": [
+  "datei:/etc/hostname",
+  "datei:/srv/beispiel/heim/nutzer1/.bashrc",
+  "ordner:/var/lib/apt",
+  "datei:/var/log/dpkg.log",
+  "konto:nutzer1"
+ ],
+ "nachher": [
+  "datei:/etc/hostname",
+  "datei:/srv/beispiel/heim/nutzer1/.bashrc",
+  "ordner:/var/lib/apt",
+  "datei:/var/log/dpkg.log",
+  "konto:nutzer1",
+  "ordner:/srv/beispiel/heim/nutzer1/.local",
+  "ordner:/srv/beispiel/heim/nutzer1/.local/state",
+  "ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank",
+  "ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank/hub-stand",
+  "datei:/srv/beispiel/heim/nutzer1/.local/state/werkbank/hub-stand/pins.json",
+  "ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank/stelle",
+  "datei:/srv/beispiel/heim/nutzer1/.local/state/werkbank/stelle/h1.schluessel",
+  "datei:/srv/beispiel/heim/nutzer1/.local/state/werkbank/stelle/protokoll/kette.jsonl"
+ ]
+}

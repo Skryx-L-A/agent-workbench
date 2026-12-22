@@ -28,9 +28,9 @@ fn einstellungen() -> String {
                     "ziel": "http://127.0.0.1:11434/v1", "modell": "qwen3:8b", "netzziele": []}],
         "kunden": [{"schluessel": "k-beispiel", "erlaubt": ["lokal-beispiel"], "verboten": []}],
         "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []},
-        "mcp": {"tickets": {"lesen": ["get"], "schreiben": ["update"], "freigabe": true, "frist_ms": 60000, "einloesefrist_ms": 30000},
-                "notizen": {"lesen": [], "schreiben": ["anlegen"], "freigabe": false},
-                "such-mcp": {"lesen": ["brain_suche"], "schreiben": []}}
+        "mcp": {"tickets": {"inventar_freigegeben": true, "lesen": ["get"], "schreiben": ["update"], "freigabe": true, "frist_ms": 60000, "einloesefrist_ms": 30000},
+                "notizen": {"inventar_freigegeben": true, "lesen": [], "schreiben": ["anlegen"], "freigabe": false},
+                "such-mcp": {"inventar_freigegeben": true, "lesen": ["brain_suche"], "schreiben": []}}
     })
     .to_string()
 }

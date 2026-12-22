@@ -1,0 +1,19 @@
+{
+ "beschreibung": "der Name hat die Form ein Punkt am Ende: postinst richtet die Person ein",
+ "form": "verteilung",
+ "ort": "postinst",
+ "antwort": "a.",
+ "konten": {
+  "a.": {
+   "uid": 1001,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

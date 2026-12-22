@@ -1,0 +1,129 @@
+{
+ "beschreibung": "BOM und CRLF werden gelesen.",
+ "form": "dokument",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "ablage": {
+    "art": "dokumentablage",
+    "bereiche": {
+     "kunden/brot": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org/ablage",
+     "wurzel": "abteilung"
+    }
+   },
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "index": {
+    "art": "vektorindex",
+    "bereiche": {
+     "handbuecher": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "vertraulich",
+    "ort": {
+     "server": "https://index.example.org"
+    }
+   },
+   "notizen": {
+    "art": "markdown-vault",
+    "ort": {
+     "repo": "https://git.example.org/person-a/notizen.git",
+     "zweig": "main"
+    },
+    "regeldatei": "/srv/regeln/notizen.json"
+   },
+   "planung": {
+    "art": "planung",
+    "nur": [
+     "P1",
+     "P2"
+    ],
+    "ort": {
+     "server": "planung"
+    }
+   },
+   "portal": {
+    "art": "fachportal",
+    "datenklasse": "oeffentlich",
+    "ort": {
+     "server": "fachportal"
+    }
+   },
+   "tagebuch": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   },
+   "tickets": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "tickets"
+    },
+    "schreiben": true
+   },
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q9"
+ ],
+ "richtung": "gut",
+ "text": "﻿---\r\nsource_key: wiki\r\nsource_system: wiki\r\nsource_id: \"seite-4711\"\r\nsource_revision: \"12\"\r\nsource_author: Person A\r\nsource_changed_at: \"2026-11-06T15:00:00Z\"\r\nconverter: wandler\r\nconverter_version: \"2.1\"\r\nconverted_at: \"2026-11-06T15:05:00Z\"\r\nsource_area: TEAM\r\n---\r\n\r\n# Frist\r\n\r\nDie Frist beträgt 10 Tage.\r\n",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

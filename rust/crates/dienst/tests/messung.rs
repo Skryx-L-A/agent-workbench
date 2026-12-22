@@ -71,6 +71,11 @@ fn einstellungen(port: u16) -> Value {
 
 /// The service with `lauf.modellwahl` (a home of the test without a list) and the settings of [`einstellungen`].
 fn dienst(w: &Wegwerf, port: u16) -> (Prozess, Probe) {
+    dienst_mit(w, port, &json!({}))
+}
+
+/// [`dienst`] with more keys of `lauf`.
+fn dienst_mit(w: &Wegwerf, port: u16, lauf_zusatz: &Value) -> (Prozess, Probe) {
     let heim = w.0.join("heim");
     std::fs::create_dir(&heim).expect("home");
     let datei = w.0.join("einst.json");
@@ -89,6 +94,9 @@ fn dienst(w: &Wegwerf, port: u16) -> (Prozess, Probe) {
         "einstellungen": datei.to_string_lossy(),
         "modellwahl": {"heim": heim.to_string_lossy()},
     });
+    for (k, v) in lauf_zusatz.as_object().into_iter().flatten() {
+        start["lauf"][k] = v.clone();
+    }
     let prozess = Prozess::starten(w, &start);
     let probe = Probe::neu(&w.socket(), false);
     (prozess, probe)
@@ -368,4 +376,35 @@ fn sigterm_waehrend_der_messung() {
         "a folder of the session was made"
     );
     assert!(!startdatei_da(&w, "s-1"), "a start file was written");
+}
+
+/// Nachtrag 22.12.2026 of the route state, point 4 (rot vor grün): a route blocked while its start waits for the measurement refuses
+/// that start with the code of a blocked route; no child, no start file.
+#[test]
+fn eine_sperre_waehrend_der_messung_haelt_den_start_auf() {
+    let w = Wegwerf::neu("mf-sperre");
+    let (port, empfang) = langsamer_server(VERZOEGERUNG);
+    let datei = w.0.join("routenlage.json");
+    let lage = |status: &str| {
+        json!({"fassung": 1, "routen_status": [{"route": "lokal-langsam", "status": status, "grund": "Test"}]})
+            .to_string()
+    };
+    std::fs::write(&datei, lage("frei")).expect("route state");
+    let (prozess, mut a) = dienst_mit(&w, port, &json!({"routenlage": datei.to_string_lossy()}));
+    let _ = a.zustand();
+    a.ereignis(&starten_ereignis());
+    let _ = angenommen(&empfang);
+    let neu = w.0.join("routenlage.neu");
+    std::fs::write(&neu, lage("gesperrt")).expect("route state");
+    std::fs::rename(&neu, &datei).expect("replace");
+    assert!(
+        a.warte(Duration::from_secs(10), |p| !p.ablehnungen_voll.is_empty()
+            || !gestartet(p).is_empty())
+    );
+    assert_eq!(gestartet(&a), Vec::<String>::new());
+    let abl = a.ablehnungen_voll[0].clone();
+    assert_eq!(abl["code"], "route_gesperrt");
+    assert_eq!(abl["text"], "Route lokal-langsam ist gesperrt: Test");
+    assert!(!ordner(&w, "s-1").exists() && !startdatei_da(&w, "s-1"));
+    ende(prozess, &w);
 }

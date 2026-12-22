@@ -46,19 +46,29 @@ pub fn ist_braind(gemessen: Option<(i32, u32)>, eltern: Option<i32>, eigene_euid
 /// The service mode of a process: the customer of its corpus and the class of a note without one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dienst {
-    /// The customer of the corpus (`--kunde`), none for a stage without customer data.
+    /// The customer of the corpus (`--kunde`), none for a stage without customer data; the same as the customer of the
+    /// session, whose [`Korpus`] filters the list.
     pub kunde: Option<String>,
     /// The `vorgabestufe` of the settings: the field `klasse` of a note without a class.
     pub vorgabestufe: String,
 }
 
-impl Dienst {
+/// The corpus of a session (contract 4, "Kunde der Sitzung", addendum of 18.12.2026) and of a stage of `braind` (section 3):
+/// the notes without a customer and, with the customer `kunde`, the notes of that customer. It acts before the gate, so a
+/// note of another customer is in no list, no `gesperrt`, no reference and no log line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Korpus<'k> {
+    /// The customer of the session (`--kunde`), none for a session without a customer.
+    pub kunde: Option<&'k str>,
+}
+
+impl Korpus<'_> {
     /// Whether the note at `rel` belongs to the corpus. A path that is not in the index is kept: the gate blocks it as
     /// contract 4 does (a note that vanished since the list was made).
     fn behalten(&self, rel: &str, notes: &HashMap<&str, &NoteRec>) -> bool {
         notes
             .get(rel)
-            .is_none_or(|note| im_korpus(self.kunde.as_deref(), &note.kunde))
+            .is_none_or(|note| im_korpus(self.kunde, &note.kunde))
     }
 
     /// Whether the note at `rel` is a note of the index that does not belong to the corpus.
@@ -98,7 +108,9 @@ impl Dienst {
                 .retain(|rel| self.behalten(rel, notes));
         }
     }
+}
 
+impl Dienst {
     /// The field `klasse` of a note: the text of `datenklasse`, without a value the `vorgabestufe`. A note with another type
     /// or no note at all never passes the gate (`einheit-ohne-klasse`); should it all the same, its class is the empty text,
     /// which no class has, so that `braind` blocks it (fail closed).

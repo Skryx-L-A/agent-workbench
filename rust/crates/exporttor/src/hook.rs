@@ -30,7 +30,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::aufruf::{PushAufruf, UmstellenAufruf};
+use crate::aufruf::{PreReceiveAufruf, PushAufruf, UmstellenAufruf};
 use crate::ausgabe::Ausgang;
 use crate::code::Code;
 use crate::eingabe::{Eingabe, Seite};
@@ -61,6 +61,11 @@ impl Anschluss for Gebaut {
 
     fn hook_pre_commit(&self) -> Ausgang {
         crate::vorcommit::hook_pre_commit(Path::new("."))
+    }
+
+    fn hook_pre_receive(&self, aufruf: &PreReceiveAufruf, stdin: &mut dyn Read) -> Ausgang {
+        crate::server::pre_receive(aufruf, stdin, std::env::vars_os())
+            .unwrap_or_else(Ausgang::fehler)
     }
 
     fn push(&self, aufruf: &PushAufruf) -> Ausgang {
@@ -1736,16 +1741,16 @@ pub(crate) fn sitzung_lesen(roh: &[u8]) -> Option<(String, Option<String>)> {
 
 /// One line of stdin: `<lokaler ref> <lokaler hash> <remote ref> <remote hash>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct RefZeile {
+pub(crate) struct RefZeile {
     /// The local ref as git names it: a full name, or the text of the call when that is no ref (a hash, `HEAD`, `x^0`).
-    lokal_ref: String,
-    lokal: String,
-    remote_ref: String,
-    remote: String,
+    pub(crate) lokal_ref: String,
+    pub(crate) lokal: String,
+    pub(crate) remote_ref: String,
+    pub(crate) remote: String,
 }
 
 /// Whether `h` is 40 or 64 lower-case hex digits.
-fn hash_form(h: &str) -> bool {
+pub(crate) fn hash_form(h: &str) -> bool {
     (h.len() == 40 || h.len() == 64)
         && h.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -1841,17 +1846,17 @@ pub(crate) fn vom_agenten(
 }
 
 /// What the hook knows about the remote and the session for every line.
-struct Lage {
+pub(crate) struct Lage {
     /// The URL the core checks: for ssh the host after `ssh -G` (see [`pruef_url`]).
-    pruef_url: String,
-    projekt: Option<String>,
-    kunde: Option<String>,
-    freigabe: Value,
+    pub(crate) pruef_url: String,
+    pub(crate) projekt: Option<String>,
+    pub(crate) kunde: Option<String>,
+    pub(crate) freigabe: Value,
     /// The branch HEAD of the remote points to; `None` when the remote does not name it.
-    hauptzweig: Option<String>,
+    pub(crate) hauptzweig: Option<String>,
     /// The commits of this repository that a ref of the remote points to, as the remote names its refs (contract 13.3, OPEN
     /// 21); empty when the remote did not answer (fail closed: every pushed commit counts as new).
-    am_remote: Vec<String>,
+    pub(crate) am_remote: Vec<String>,
 }
 
 /// The refs of the remote as the remote says it (`git ls-remote --symref`), never from a local ref: the text of the answer.
@@ -1920,7 +1925,7 @@ fn remote_hashes(text: &str) -> Option<BTreeSet<String>> {
 
 /// Of `hashes`, those that are a commit in this repository (`git cat-file --batch-check`); an object the repository does
 /// not have, or that is no commit, bounds nothing. `None` when git fails or answers in another form.
-fn lokale_commits(hashes: &BTreeSet<String>) -> Option<Vec<String>> {
+pub(crate) fn lokale_commits(hashes: &BTreeSet<String>) -> Option<Vec<String>> {
     if hashes.is_empty() {
         return Some(Vec::new());
     }
@@ -2847,7 +2852,7 @@ fn hook_datei(baum: &Path) -> Result<(PathBuf, HookDatei, Wer), Code> {
 }
 
 /// The input of `pruefe` for one line of stdin (contract 13.3), as JSON.
-fn eingabe_fuer(z: &RefZeile, lage: &Lage) -> Result<Vec<Value>, Code> {
+pub(crate) fn eingabe_fuer(z: &RefZeile, lage: &Lage) -> Result<Vec<Value>, Code> {
     // A branch without `refs/heads/`; every other ref (a tag, `refs/for/main`) by its full name, which the core treats as a ref
     // without a branch (contract 9.1, Z1).
     let ast = z.remote_ref.strip_prefix("refs/heads/").map(str::to_owned);
@@ -2935,16 +2940,18 @@ fn projekt_und_kunde(
             let (p, k) = sitzung_lesen(&b).ok_or(Code::Eingabe)?;
             (Some(p), k)
         }
-        None => (
-            normalform(pruef_url).and_then(|n| {
-                optionen
-                    .repo_projekte
-                    .iter()
-                    .find(|(k, _)| n.gleich(k))
-                    .map(|(_, p)| p.clone())
-            }),
-            None,
-        ),
+        None => (projekt_der_zuordnung(optionen, pruef_url), None),
+    })
+}
+
+/// The project of `url` in `push_tor.repo_projekte` (13.3); `None` without a mapping or for a URL without a normal form.
+pub(crate) fn projekt_der_zuordnung(optionen: &Optionen, url: &str) -> Option<String> {
+    normalform(url).and_then(|n| {
+        optionen
+            .repo_projekte
+            .iter()
+            .find(|(k, _)| n.gleich(k))
+            .map(|(_, p)| p.clone())
     })
 }
 
@@ -3063,7 +3070,7 @@ fn ssh_und_ziel(url: &str, wer: &Wer, hookordner: &Path) -> (Option<Vec<String>>
 }
 
 /// At most `grenze` bytes from `ein`; `None` when it holds more or cannot be read.
-fn begrenzt_lesen(ein: &mut dyn Read, grenze: usize) -> Option<Vec<u8>> {
+pub(crate) fn begrenzt_lesen(ein: &mut dyn Read, grenze: usize) -> Option<Vec<u8>> {
     let mut roh = Vec::new();
     if ein.take(grenze as u64 + 1).read_to_end(&mut roh).is_err() || roh.len() > grenze {
         return None;
@@ -3072,7 +3079,7 @@ fn begrenzt_lesen(ein: &mut dyn Read, grenze: usize) -> Option<Vec<u8>> {
 }
 
 /// The input as JSON bytes; `et.eingabe_gross` beyond `grenze` bytes.
-fn eingabe_bytes(wert: &Value, grenze: usize) -> Result<Vec<u8>, Code> {
+pub(crate) fn eingabe_bytes(wert: &Value, grenze: usize) -> Result<Vec<u8>, Code> {
     let bytes = serde_json::to_vec(wert).map_err(|_| Code::Intern)?;
     if bytes.len() > grenze {
         return Err(Code::EingabeGross);
@@ -3082,7 +3089,7 @@ fn eingabe_bytes(wert: &Value, grenze: usize) -> Result<Vec<u8>, Code> {
 
 /// The answer over the decisions of all lines, read in order: the first error or refusal ends it; without one the
 /// decision that used an approval, else the last; `None` without a line.
-fn antwort_waehlen(
+pub(crate) fn antwort_waehlen(
     entscheide: impl Iterator<Item = Result<Entscheid, Code>>,
 ) -> Result<Option<Entscheid>, Code> {
     let mut antwort: Option<Entscheid> = None;

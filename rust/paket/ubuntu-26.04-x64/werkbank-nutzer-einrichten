@@ -1,0 +1,290 @@
+#!/bin/sh
+# werkbank-nutzer-einrichten <uid> | --stand -- sets up the one person of the laptop when the account that the IT assigned logs in (contract
+# rust/spec/paket, part A, "Verteilung ohne Handarbeit", V1 to V3, decision of the orchestrator, 18.12.2026). The unit werkbank-nutzer@<uid>.service
+# (root, oneshot) calls it at every login; user@<uid>.service wants that unit and does not wait for it (drop-in werkbank-nutzer.conf).
+# The person comes only from the debconf answer werkbank/nutzer (set by the IT with debconf-set-selections or a preseed). No other account is set up.
+# Rules for `<uid>`, in this order:
+#   1. A uid that is no number: no effect, exit 0, the line `anderes Konto`.
+#   2. No answer, or an answer of a form that is not valid, or the uid 0: the line `keine Zuordnung`, exit 0.
+#   3. The assigned account is not resolvable (getent passwd) or has no home folder: the line `wartet auf das zugeordnete Konto`, exit 0.
+#   4. The uid is not the uid of the assigned account: the line `anderes Konto`, exit 0.
+#   5. The mark /var/lib/werkbank/eingerichtet/<uid> exists and no note `<uid>.nachholen` lies next to it: the line `Person steht schon fest`, exit 0.
+#      The note comes from a postinst that had to leave the person out because the lock stayed held; then the setup runs again.
+#      The rules 2 to 5 are checked before the lock without the database of debconf (so no such account ever waits), and again under the lock.
+#   6. Else it takes the lock /run/werkbank-einrichtung/sperre (the same lock as postinst; at most 120 s, else the line `Sperre belegt, naechste
+#      Anmeldung` and exit 75), looks at the mark again, and runs `dpkg-reconfigure -f noninteractive werkbank` with WERKBANK_EINRICHTUNG=1. postinst
+#      reads the person from the same answer, runs every step again (each can be repeated), starts the user units and writes the mark as its last step.
+#      While dpkg is busy (an `apt` is running) it gives the lock back and tries again after 5 s, until the 120 s are over: exit 75 and the line
+#      `dpkg belegt, naechste Anmeldung`. The next login tries again.
+# `--stand` prints one line and exits 0: `eingerichtet` (the mark exists), `teilweise` (traces of the person without the mark, or the note `nachholen`), `wartet` (an
+# account is assigned and nothing is set up yet, or the account cannot be resolved yet) or `keine-zuordnung`.
+# The script reads no environment of the person and no folder of the person. The lines have a fixed text and carry no path.
+ETCW=/etc/werkbank
+DATEN=/var/lib/werkbank
+
+log() {
+    logger -t werkbank-installation "$1" 2>/dev/null || true
+    echo "$1"
+    return 0
+}
+
+SPERRE_ZEILE="werkbank: nutzer-einrichten: Sperre belegt, wartet"
+# --- sperre begin
+# The lock of the setup: postinst, werkbank-nutzer-einrichten and werkbank-ca-zulassung take the same file, so only one of them writes at a time (contract
+# "Verteilung ohne Handarbeit", V3). The file lies in a folder that only root may enter (root:root 0700, decision of the orchestrator, 22.12.2026; alt:
+# /run/lock/werkbank-einrichten.lock, in a folder where every account may create names: a foreign folder of that name ended the script, and a foreign
+# reader could hold the lock). /run is empty after every boot, so each user of the lock makes the folder itself. Nothing ever deletes the file: a second
+# file under the same name would allow two holders.
+# sperre_nehmen <seconds> opens the file on file descriptor 9 (append, never truncate) and waits for the lock at most that long: 0 taken (also when flock
+# is missing), 1 not taken. The process keeps the lock until it ends or calls `flock -u 9`. `command exec` and not `exec`: a failed redirection of the
+# special builtin ends the whole script under dash, and `|| ...` never runs.
+SPERRE_ORDNER=/run/werkbank-einrichtung
+SPERRE=$SPERRE_ORDNER/sperre
+WARTE=120
+sperre_oeffnen() {
+    sn_umask=$(umask)
+    umask 077
+    sn_rc=1
+    mkdir -m 0700 "$SPERRE_ORDNER" 2>/dev/null || true
+    if [ ! -L "$SPERRE_ORDNER" ] && [ -d "$SPERRE_ORDNER" ] && [ "$(stat -c '%u:%g:%a' "$SPERRE_ORDNER" 2>/dev/null)" = 0:0:700 ]; then
+        command exec 9>>"$SPERRE" && sn_rc=0
+    fi
+    umask "$sn_umask"
+    return "$sn_rc"
+}
+sperre_nehmen() {
+    command -v flock >/dev/null 2>&1 || return 0
+    if ! sperre_oeffnen; then
+        log "werkbank: Ordner der Sperre /run/werkbank-einrichtung nicht sicher oder nicht nutzbar"
+        return 1
+    fi
+    flock -n 9 && return 0
+    # The lock is held by the other side: one fixed line says that this run waits (proof of the serialisation, contract "Verteilung ohne Handarbeit", V3).
+    log "$SPERRE_ZEILE"
+    flock -w "$1" 9
+}
+# --- sperre end
+
+# --- zuordnung begin
+# zuordnung <answer>: decides from the debconf answer werkbank/nutzer which account is the person (contract "Verteilung ohne Handarbeit", V1 and V2).
+# It sets ZU_STAND to `keine-zuordnung` (no answer, a name of an invalid form: the form is `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$`, an account of a
+# directory service is `first.last`, possibly with the domain (decision of the orchestrator, 18.12.2026); or root; or the uid 0), `wartet` (the account is not resolvable by getent passwd, or its home is no absolute folder that exists) or
+# `bereit`; with `bereit` also ZU_NAME and ZU_UID. There is no check of the uid range, the shell or the form of the account: only the IT assigns.
+# The variables carry the prefix zu_ (sh has no `local`).
+ZU_STAND="" ZU_NAME="" ZU_UID=""
+zuordnung() {
+    ZU_STAND=keine-zuordnung ZU_NAME="" ZU_UID=""
+    zu_name=${1:-}
+    case "$zu_name" in
+        "" | root) return 0 ;;
+        *[!a-z0-9._@-]*) return 0 ;;
+        [a-z_]*) ;;
+        *) return 0 ;;
+    esac
+    zu_lokal=${zu_name%%@*}
+    [ "${#zu_lokal}" -le 64 ] || return 0
+    case "$zu_name" in
+        *@*)
+            zu_dom=${zu_name#*@}
+            case "$zu_dom" in "" | *@* | *[!a-z0-9.-]*) return 0 ;; esac
+            [ "${#zu_dom}" -le 190 ] || return 0
+            ;;
+    esac
+    zu_pw=$(getent passwd "$zu_name" 2>/dev/null | head -n 1)
+    if [ "${zu_pw%%:*}" != "$zu_name" ]; then
+        ZU_STAND=wartet
+        return 0
+    fi
+    zu_rest=${zu_pw#*:*:}
+    zu_uid=${zu_rest%%:*}
+    zu_rest=${zu_rest#*:*:*:}
+    zu_heim=${zu_rest%%:*}
+    case "$zu_uid" in
+        "" | *[!0-9]* | 0) return 0 ;;
+    esac
+    case "$zu_heim" in
+        /*) [ -d "$zu_heim" ] || { ZU_STAND=wartet; return 0; } ;;
+        *) ZU_STAND=wartet; return 0 ;;
+    esac
+    ZU_STAND=bereit ZU_NAME=$zu_name ZU_UID=$zu_uid
+    return 0
+}
+# --- zuordnung end
+
+# debconf_person: prints the answer werkbank/nutzer (nothing for an empty or unknown answer) and succeeds; it fails when the database cannot be read
+# (it is locked while a package run of apt or dpkg holds it: debconf-communicate then prints nothing on stdout and exits 1).
+debconf_person() {
+    dp_text=$(printf 'GET werkbank/nutzer\n' | debconf-communicate werkbank 2>/dev/null | head -n 1)
+    case "$dp_text" in
+        "0 "*) printf '%s' "${dp_text#0 }" ;;
+        "0") ;;
+        "10 "*) ;;
+        *) return 1 ;;
+    esac
+    return 0
+}
+
+# debconf_lesen <seconds>: sets PERSON from the answer; waits while the database is locked, at most <seconds>; fails if it stays locked.
+debconf_lesen() {
+    dl_ende=$(($(date +%s) + $1))
+    while :; do
+        if PERSON=$(debconf_person); then return 0; fi
+        [ "$(date +%s)" -lt "$dl_ende" ] || return 1
+        sleep 2
+    done
+}
+
+# lauf_person: prints the person of lauf.json (the last part of `zustand`), or nothing.
+lauf_person() {
+    [ -f "$ETCW/lauf.json" ] && [ ! -L "$ETCW/lauf.json" ] || return 0
+    lp_z=$(head -c 65536 "$ETCW/lauf.json" 2>/dev/null | tr '\n\r\t' '   ' | sed -n 's/.*"zustand" *: *"\([^"\\]*\)".*/\1/p')
+    printf '%s' "${lp_z##*/}"
+    return 0
+}
+
+# marke_da <uid>: the mark of a finished setup (a plain file, no link).
+marke_da() {
+    [ -f "$DATEN/eingerichtet/$1" ] && [ ! -L "$DATEN/eingerichtet/$1" ]
+}
+
+# fertig <uid>: the mark is there and no postinst left the person out since then (the note `<uid>.nachholen`, step 1 of postinst).
+fertig() {
+    marke_da "$1" && [ ! -e "$DATEN/eingerichtet/$1.nachholen" ]
+}
+
+# antwort_ohne_sperre: prints the answer werkbank/nutzer from the file of debconf and succeeds when the file has the question. It takes no lock of debconf:
+# `debconf-communicate` locks the database, and a postinst that loads the confmodule at that moment ends with 1 (measured in the VM), so the look before the
+# lock of the setup must not call it. debconf replaces the file with a rename, so the text is always whole. Without the question it fails.
+DEBCONF_DATEI=/var/cache/debconf/config.dat
+antwort_ohne_sperre() {
+    awk '/^Name: / { da = ($0 == "Name: werkbank/nutzer"); if (da) n = 1 }
+        /^$/ { da = 0 }
+        da && /^Value: / { w = substr($0, 8) }
+        END { if (!n) exit 1; print w }' "$DEBCONF_DATEI" 2>/dev/null
+}
+
+# nichts_zu_tun <uid>: decides from PERSON; writes the line and ends the script with 0 when this login has nothing to set up, else it returns.
+nichts_zu_tun() {
+    zuordnung "$PERSON"
+    case "$ZU_STAND" in
+        keine-zuordnung) log "werkbank: nutzer-einrichten: keine Zuordnung" ;;
+        wartet) log "werkbank: nutzer-einrichten: wartet auf das zugeordnete Konto" ;;
+        *)
+            if [ "$1" != "$ZU_UID" ]; then
+                log "werkbank: nutzer-einrichten: anderes Konto"
+            elif fertig "$ZU_UID"; then
+                log "werkbank: nutzer-einrichten: Person steht schon fest"
+            else
+                return 0
+            fi
+            ;;
+    esac
+    exit 0
+}
+
+if [ "${1:-}" = --stand ]; then
+    # a locked database (a package run is going on) counts as `wartet`
+    debconf_lesen 10 || { echo wartet; exit 0; }
+    zuordnung "$PERSON"
+    case "$ZU_STAND" in
+        keine-zuordnung) echo keine-zuordnung ;;
+        wartet) echo wartet ;;
+        *)
+            if fertig "$ZU_UID"; then
+                echo eingerichtet
+            elif marke_da "$ZU_UID" || [ "$(lauf_person)" = "$ZU_NAME" ] || [ -e "$DATEN/$ZU_NAME" ]; then
+                echo teilweise
+            else
+                echo wartet
+            fi
+            ;;
+    esac
+    exit 0
+fi
+
+uid=${1:-}
+case "$uid" in
+    "" | *[!0-9]*)
+        log "werkbank: nutzer-einrichten: anderes Konto"
+        exit 0
+        ;;
+esac
+
+# An account that is not the person, and the person whose setup is finished, end here without waiting for the lock (decision of the orchestrator, 22.12.2026;
+# alt: they waited up to 120 s and could end with 75). Without the file of debconf the mark alone decides; every other case goes on to the lock.
+if PERSON=$(antwort_ohne_sperre); then
+    nichts_zu_tun "$uid"
+elif fertig "$uid"; then
+    log "werkbank: nutzer-einrichten: Person steht schon fest"
+    exit 0
+fi
+
+# The lock of the setup comes first, before the debconf answer is read (decision of the orchestrator, 21.12.2026; alt: after the answer): `debconf-communicate`
+# and `dpkg-reconfigure` hold the debconf database, and a `postinst` of the package that starts at the same moment found it locked and failed (measured in the VM).
+# `postinst` takes the same lock before it loads the confmodule, so one of the two waits for the other.
+ende=$(($(date +%s) + WARTE))
+if ! sperre_nehmen "$WARTE"; then
+    log "werkbank: nutzer-einrichten: Sperre belegt, naechste Anmeldung"
+    exit 75
+fi
+# While apt holds the debconf database (the postinst of this very package starts the user manager and with it this run) the answer cannot be read:
+# that is no "no assignment"; the run waits for the end of the package run and ends with 75 when the database stays locked.
+if ! debconf_lesen "$WARTE"; then
+    log "werkbank: nutzer-einrichten: debconf belegt, naechste Anmeldung"
+    exit 75
+fi
+# The same rules again, now under the lock: a run that held it before may have finished the setup meanwhile.
+nichts_zu_tun "$uid"
+
+log "werkbank: nutzer-einrichten: $ZU_UID wird eingerichtet"
+# `dpkg-reconfigure` takes no lock of dpkg (measured in the VM: it ran while a `dpkg -i` held the lock), so it could run its postinst while an `apt` unpacks this
+# very package. The wrapper takes the frontend lock of dpkg (fcntl, like dpkg) without waiting and hands it on to `dpkg-reconfigure` (the lock survives `exec`);
+# it ends with 99 when dpkg is busy. A second `apt` that starts meanwhile finds the lock held and ends with the usual message.
+DPKG_SPERRE=/var/lib/dpkg/lock-frontend
+DPKG_BELEGT=99
+DPKG_SPERRE_PY='import fcntl, os, sys
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o640)
+try:
+    fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(99)
+os.set_inheritable(fd, True)
+os.execvp(sys.argv[2], sys.argv[2:])'
+while :; do
+    ausgabe=$(LC_ALL=C WERKBANK_EINRICHTUNG=1 DEBIAN_FRONTEND=noninteractive python3 -c "$DPKG_SPERRE_PY" "$DPKG_SPERRE" dpkg-reconfigure -f noninteractive werkbank 2>&1)
+    rc=$?
+    [ "$rc" -eq 0 ] && break
+    # a lock of dpkg (the code 99 of the wrapper, or the text of dpkg or debconf), or a package that is not fully installed yet because an `apt` is in the middle of
+    # its run: give the lock of the setup back, wait and try again until the end of the time; any other failure ends the run
+    busy=""
+    [ "$rc" -eq "$DPKG_BELEGT" ] && busy=1
+    case "$ausgabe" in
+        *"lock was locked"* | *"is locked by another process"* | *"lock-frontend"* | *"not fully installed"*) busy=1 ;;
+    esac
+    if [ -z "$busy" ]; then
+        log "werkbank: nutzer-einrichten: dpkg-reconfigure gescheitert, Code $rc"
+        exit "$rc"
+    fi
+    if [ "$(date +%s)" -ge "$ende" ]; then
+        log "werkbank: nutzer-einrichten: dpkg belegt, naechste Anmeldung"
+        exit 75
+    fi
+    command -v flock >/dev/null 2>&1 && flock -u 9
+    sleep 5
+    rest=$((ende - $(date +%s)))
+    [ "$rest" -ge 1 ] || rest=1
+    if ! sperre_nehmen "$rest"; then
+        log "werkbank: nutzer-einrichten: Sperre belegt, naechste Anmeldung"
+        exit 75
+    fi
+    if fertig "$ZU_UID"; then
+        log "werkbank: nutzer-einrichten: Person steht schon fest"
+        exit 0
+    fi
+done
+if ! fertig "$ZU_UID"; then
+    log "werkbank: nutzer-einrichten: Einrichtung unvollstaendig, keine Marke"
+    exit 1
+fi
+log "werkbank: nutzer-einrichten: $ZU_UID eingerichtet"
+exit 0

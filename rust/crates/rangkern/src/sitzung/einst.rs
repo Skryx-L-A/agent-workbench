@@ -147,6 +147,7 @@ pub fn lesen(bytes: &[u8]) -> Result<Einstellungen, Fehler> {
         kunden,
         freigaben,
     )
+    .and_then(|v| v.mit_strengen_klassen(einst.strenge_klassen()))
     .map_err(|_| TOR_ABGELEHNT)?;
     Ok(Einstellungen {
         vorgabe,

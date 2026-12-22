@@ -1,0 +1,39 @@
+{
+ "beschreibung": "Ein öffentliches Fachportal ist nie beschreibbar.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "portal": {
+    "art": "fachportal",
+    "datenklasse": "oeffentlich",
+    "ort": {
+     "server": "fachportal"
+    },
+    "schreiben": true
+   }
+  }
+ },
+ "regel": [
+  "Q5"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

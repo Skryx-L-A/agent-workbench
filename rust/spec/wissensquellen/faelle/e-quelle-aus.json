@@ -1,0 +1,53 @@
+{
+ "anfrage": {
+  "bereich": "TEAM"
+ },
+ "beschreibung": "Eine abgeschaltete Quelle liefert nichts.",
+ "form": "einstufen",
+ "quelle": "wiki",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "wiki": {
+    "an": false,
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q8"
+ ],
+ "regeldateien": {},
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -2,7 +2,7 @@
 
 Dieses Dokument nennt, was die Werkbank gegen Fehler und Missbrauch leistet. Jede Aussage darüber trägt die Kennung der Anforderung, deren Außentest sie belegt. Eine Aussage steht hier nur, wenn dieser Außentest im ausgelieferten Stand grün ist; der Paketbau prüft das mit `rust/spec/unterlagen/pruefen.py`. Fehlt eine Aussage, ist ihr Außentest in diesem Stand nicht grün.
 
-Begriffe: Ein **Lauf** ist eine Sitzung eines Agenten in einem Arbeitsordner. Die **Route** ist der Weg zu einem Modell, lokal oder in der Cloud. Eine **Einheit** ist ein Stück Daten mit seiner Klasse. Der **Halter** ist der Dienst, der die Geheimnisse außerhalb des Laufs hält. Die **Tür** ist der einzige Netzweg eines Laufs.
+Begriffe: Ein **Lauf** ist eine Sitzung eines Agenten in einem Arbeitsordner. Die **Route** ist der Weg zu einem Modell, lokal oder in der Cloud. Eine **Einheit** ist ein Stück Daten mit seiner Klasse. Der **Halter** ist der Dienst, der die Geheimnisse außerhalb des Laufs hält. Die **Tür** ist der einzige Netzweg eines Laufs. Die **Entscheidungsstelle** entscheidet über die Freigabe eines MCP-Schreibaufrufs; sie führt nichts aus.
 
 ## 1. Agent und Mensch
 
@@ -42,10 +42,30 @@ Begriffe: Ein **Lauf** ist eine Sitzung eines Agenten in einem Arbeitsordner. Di
 
 **Schutz [A156]:** Ein Arbeitsordner ohne Marke gilt als Ordner eines Kunden. Seine Daten tragen damit die Klasse „Kunde“, bis ein Admin die Vorgabe umstellt.
 
-## 5. Installation
+## 5. Freigaben und Protokoll
+
+**Schutz [A92]:** Ein Agent oder Worker erteilt keine Freigabe. Die Entscheidungsstelle misst, wer sie aufruft, an der Verbindung und nie an einem Feld der Anfrage. Ein Prozess im Einschluss eines Laufs darf bei ihr keinen Vorgang aufrufen, und eine Freigabe verlangt zusätzlich den Nachweis des Menschen mit Signatur.
+
+**Schutz [A105]:** Eine Freigabe gilt für genau diesen Aufruf, genau einmal, nur innerhalb ihrer Frist und nur von einem Menschen mit gültigem Nachweis. Die Stelle bildet den Digest aus Server, Werkzeug und Argumenten selbst; ändert sich eines davon, entsteht eine neue Anfrage. Eine Sammelfreigabe gibt es nicht.
+
+**Schutz [A102]:** Das Protokoll ist eine Hashkette. Jede Zeile trägt den sha256 der vorigen Zeile, und eine geänderte Zeile macht die Prüfung der Kette rot.
+
+## 6. Installation
 
 **Schutz [A73]:** Die Dateien des Produkts liegen systemweit und sind für Benutzer schreibgeschützt. Die Firmenvorgabe liegt in einem Pfad der Admins, die Daten eines Nutzers in seinem Profil.
 
 ## Was dieses Dokument nicht behauptet
 
 Anforderungen ohne grünen Außentest in diesem Stand stehen hier nicht, auch wenn ihr Code schon im Produkt ist. Die Liste aller Anforderungen und ihr Stand stehen auf der Stand-Seite des Projekts.
+
+Grenzen, die der Neubau selbst nennt:
+
+- Die Entscheidungsstelle läuft unter der Kennung der Person. Gegen einen übernommenen Prozess derselben Person hält sie nicht ab, denn dieselbe Kennung liest ihre Schlüssel. Das nennt der Vertrag der Stelle, Abschnitt 22, ausdrücklich.
+- Der Prüfbefehl unter Linux prüft die Stelle und den MCP-Hub noch nicht. Fehlt die Stelle, endet jede Freigabe sicher mit `stelle_nicht_erreichbar`; der Prüfbefehl meldet das nicht.
+- Die Stelle unter Windows ist als Dienst `wb-stelle` im Paket; der Befehl `wb stelle einrichten` fehlt dort noch.
+
+<!-- vom Bauvorgang angefuegt -->
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `wb-stelle`.
+> Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
+> sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
+> *Named here, not shipped here.*

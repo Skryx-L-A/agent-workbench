@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Der Versatz zählt Zeichen, nicht Bytes.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "# Ärger\n\nÜber das Ärgernis.\n\n## Öl\n\nÖlpreis.\n",
+ "versatz": 36,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

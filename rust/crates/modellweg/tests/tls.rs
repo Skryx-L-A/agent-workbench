@@ -1,7 +1,8 @@
 //! M8 of section 12 without touching the truststore of the system: a throw-away CA exists only in this test. The TLS of
 //! the model path trusts it only when the OpenSSL default path points to it (`SSL_CERT_FILE`, the same mechanism as the
-//! system store on Linux); with the empty environment of production it fails with `mw.ziel_nicht_erreichbar`. A wrong
-//! host name fails too, and a silent handshake ends within the deadline.
+//! system store on Linux); with the empty environment of production or a foreign CA it fails with `mw.ziel_tls` and the
+//! text of the chain, a wrong host name with `mw.ziel_tls` and the text of the host name (section 6, addendum 18.12.2026),
+//! and a silent handshake ends within the deadline.
 //!
 //! Since stage 0 (section 3, F1) the program refuses to start with `SSL_CERT_FILE` in its environment. The trusting half
 //! therefore runs the library in a child process of this test binary that has the variable (`im_kind`); the program
@@ -119,9 +120,24 @@ fn tls_attrappe(w: &Wegwerf, name: &str) -> (SocketAddr, std::path::PathBuf) {
 /// The variable that makes a run of this binary the child of `im_kind`: the port of the stand-in.
 const KIND_PORT: &str = "MW_TLS_KIND_PORT";
 
+/// The body of the answer for `mw.ziel_tls` with the text of the chain or of the host name.
+const TLS_KETTE: &str =
+    r#"{"error":{"code":"mw.ziel_tls","message":"TLS zum Ziel: Kette unbekannt"}}"#;
+const TLS_NAME: &str =
+    r#"{"error":{"code":"mw.ziel_tls","message":"TLS zum Ziel: Hostname passt nicht"}}"#;
+
+/// Writes a second throw-away CA, which signed nothing, to `name` in `w`.
+fn fremde_ca(w: &Wegwerf, name: &str) -> std::path::PathBuf {
+    let k = schluessel();
+    let ca = zertifikat("mw-fremde-ca", &k, None, true);
+    let datei = w.pfad(name);
+    std::fs::write(&datei, ca.to_pem().expect("pem")).expect("write the CA");
+    datei
+}
+
 /// Runs the test `kind_bis_zum_ziel` of this binary as a child with `SSL_CERT_FILE=ca` and the stand-in at `port`;
-/// returns the status the model path answered (from the line `status=<n>` of the child).
-fn im_kind(ca: &std::path::Path, port: u16) -> u16 {
+/// returns the status and the body the model path answered (lines `status=<n>` and `koerper=<body>` of the child).
+fn im_kind(ca: &std::path::Path, port: u16) -> (u16, String) {
     let aus = std::process::Command::new(std::env::current_exe().expect("test binary"))
         .args([
             "--exact",
@@ -137,14 +153,21 @@ fn im_kind(ca: &std::path::Path, port: u16) -> u16 {
         .expect("start the child");
     assert!(aus.status.success(), "{aus:?}");
     let text = String::from_utf8_lossy(&aus.stdout);
-    text.lines()
+    let status = text
+        .lines()
         .find_map(|z| z.split_once("status=").map(|(_, n)| n))
         .and_then(|n| n.trim().parse().ok())
-        .unwrap_or_else(|| panic!("no status in {text}"))
+        .unwrap_or_else(|| panic!("no status in {text}"));
+    let koerper = text
+        .lines()
+        .find_map(|z| z.strip_prefix("koerper="))
+        .unwrap_or_else(|| panic!("no body in {text}"))
+        .to_owned();
+    (status, koerper)
 }
 
 /// Only as the child of `im_kind` (else nothing): the library of the model path with the TLS of the system, one request
-/// to `https://localhost:<port>/v1`; writes `status=<n>`.
+/// to `https://localhost:<port>/v1`; writes `status=<n>` and `koerper=<body>`.
 #[test]
 fn kind_bis_zum_ziel() {
     let Some(port) = std::env::var_os(KIND_PORT) else {
@@ -175,7 +198,14 @@ fn kind_bis_zum_ziel() {
     .expect("ready");
     let ant = Antwort::lies(&anfrage(&b.dienst, &post(&koerper("x"), "")));
     std::io::stdout()
-        .write_all(format!("status={}\n", ant.status).as_bytes())
+        .write_all(
+            format!(
+                "status={}\nkoerper={}\n",
+                ant.status,
+                String::from_utf8_lossy(&ant.koerper)
+            )
+            .as_bytes(),
+        )
         .expect("stdout");
 }
 
@@ -192,7 +222,10 @@ fn m8_tls_trusts_the_default_path_of_openssl_only() {
     let w = Wegwerf::neu("tls");
     let (adresse, ca) = tls_attrappe(&w, "localhost");
     let ziel = format!("https://localhost:{}/v1", adresse.port());
-    assert_eq!(im_kind(&ca, adresse.port()), 200);
+    assert_eq!(im_kind(&ca, adresse.port()).0, 200);
+    // A foreign CA in the default path: the chain is unknown.
+    let fremd = fremde_ca(&w, "fremd.pem");
+    assert_eq!(im_kind(&fremd, adresse.port()), (502, TLS_KETTE.to_owned()));
     let ca = OsString::from(ca);
 
     // Stage 0: the program itself never starts with the variable (section 3, F1).
@@ -212,19 +245,23 @@ fn m8_tls_trusts_the_default_path_of_openssl_only() {
 
     let mut p = lauf(&w, &ziel, &[]);
     let ant = Antwort::lies(&ueber_socket(&w.pfad("m.sock"), &post(&koerper("x"), "")));
-    assert_eq!(ant.status, 502);
+    assert_eq!(
+        (ant.status, String::from_utf8_lossy(&ant.koerper).as_ref()),
+        (502, TLS_KETTE)
+    );
     assert_eq!(p.beende(), Some(0));
-    // One line: the refused start of stage 0 wrote none; the trusting run of the child wrote into its own folder.
+    // One line: the refused start of stage 0 wrote none; the runs of the child wrote into their own folders.
     let z = zeilen(&w.protokoll());
     assert_eq!(z.len(), 1);
-    assert_eq!(z[0]["grund"], "mw.ziel_nicht_erreichbar");
+    assert_eq!(z[0]["grund"], "mw.ziel_tls");
+    assert_eq!(z[0]["ergebnis"], "ziel_fehler");
 }
 
 #[test]
 fn m8_the_host_name_is_checked() {
     let w = Wegwerf::neu("tlsname");
     let (adresse, ca) = tls_attrappe(&w, "anders.beispiel.invalid");
-    assert_eq!(im_kind(&ca, adresse.port()), 502);
+    assert_eq!(im_kind(&ca, adresse.port()), (502, TLS_NAME.to_owned()));
 }
 
 #[test]

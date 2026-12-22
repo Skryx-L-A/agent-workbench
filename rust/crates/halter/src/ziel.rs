@@ -135,10 +135,26 @@ impl Leitung for native_tls::TlsStream<Tcp> {
     }
 }
 
+/// The code of a failed TLS handshake from the text of its error (contract, section 7, rows 28b and 28c): OpenSSL names a
+/// chain without a known root `certificate verify failed` and a certificate for another host `hostname mismatch`. Every
+/// other text, also those of the other systems, is `halter.ziel_fehler`. The check itself is never changed.
+#[must_use]
+pub fn tls_code(text: &str) -> Code {
+    let t = text.to_ascii_lowercase();
+    if t.contains("hostname mismatch") {
+        Code::ZielTlsName
+    } else if t.contains("certificate verify failed") {
+        Code::ZielTlsKette
+    } else {
+        Code::ZielFehler
+    }
+}
+
 /// Opens a connection to `a` within [`FRIST_VERBINDEN`].
 ///
 /// # Errors
-/// `halter.ziel_fehler` for every failure (name, connection, TLS, deadline).
+/// `halter.ziel_tls_kette` and `halter.ziel_tls_name` for a failed check of the certificate ([`tls_code`]),
+/// `halter.ziel_fehler` for every other failure (name, connection, TLS, deadline).
 pub fn verbinden(a: &Adresse) -> Result<Box<dyn Leitung>, Code> {
     let beginn = Instant::now();
     let adressen = (a.host.as_str(), a.port)
@@ -171,7 +187,7 @@ pub fn verbinden(a: &Adresse) -> Result<Box<dyn Leitung>, Code> {
         .map_err(|_| Code::ZielFehler)?;
     let strom = verbinder
         .connect(&a.host, tcp)
-        .map_err(|_| Code::ZielFehler)?;
+        .map_err(|e| tls_code(&e.to_string()))?;
     Ok(Box::new(strom))
 }
 
@@ -558,6 +574,54 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
     use std::net::TcpListener;
+
+    /// Rows 28b and 28c (addendum "Gateway-Schlüssel im Halter", 18.12.2026): the texts of OpenSSL for a chain without a
+    /// known root and for a certificate of another host give their own code. Counter-checks: every other failure of the
+    /// handshake or of the connection stays `halter.ziel_fehler`.
+    #[test]
+    fn a_failed_check_of_the_certificate_has_its_own_code() {
+        let kette = "error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed:../ssl/statem/statem_clnt.c:1889: (unable to get local issuer certificate)";
+        let name = "error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed:../ssl/statem/statem_clnt.c:1889: (hostname mismatch)";
+        assert_eq!(tls_code(kette), Code::ZielTlsKette);
+        assert_eq!(tls_code(name), Code::ZielTlsName);
+        assert_eq!(tls_code(&kette.to_ascii_uppercase()), Code::ZielTlsKette);
+        for anders in [
+            "error:0A00010B:SSL routines:ssl3_get_record:wrong version number",
+            "connection reset by peer",
+            "",
+        ] {
+            assert_eq!(tls_code(anders), Code::ZielFehler, "{anders}");
+        }
+        assert_eq!(
+            Code::ZielTlsKette.paar(),
+            ("halter.ziel_tls_kette", "TLS zum Ziel: Kette unbekannt")
+        );
+        assert_eq!(
+            Code::ZielTlsName.paar(),
+            ("halter.ziel_tls_name", "TLS zum Ziel: Hostname passt nicht")
+        );
+    }
+
+    /// A target that answers the handshake with plain bytes is no failed check of the certificate: `halter.ziel_fehler`.
+    #[test]
+    fn a_target_without_tls_stays_ziel_fehler() {
+        let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = horcher.local_addr().expect("addr").port();
+        let faden = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = horcher.accept() {
+                let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+            }
+        });
+        let a = Adresse {
+            host: "localhost".to_owned(),
+            port,
+            tls: true,
+            kopf: "authorization".to_owned(),
+            vorsatz: "Bearer ".to_owned(),
+        };
+        assert_eq!(verbinden(&a).err(), Some(Code::ZielFehler));
+        faden.join().expect("thread");
+    }
 
     /// A way to a target with given reads (a real socket only for the deadlines): the parts in order, then the end.
     struct Schein {

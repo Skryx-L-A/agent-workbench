@@ -4,9 +4,9 @@
   "antworten": [
    {
     "darf": false,
-    "grund": "klasse-ueber-route",
-    "klasse": "kundendaten",
-    "meldung": "Klasse der Einheit liegt über Route c-oeff"
+    "grund": "kundendaten-an-cloud",
+    "klasse": "oeffentlich",
+    "meldung": "Kundendaten an Cloud-Route c-oeff ohne Freigabe"
    },
    {
     "darf": true,
@@ -22,9 +22,9 @@
    },
    {
     "darf": false,
-    "grund": "klasse-ueber-route",
-    "klasse": "kundendaten",
-    "meldung": "Klasse der Einheit liegt über Route l-intern"
+    "grund": "route-fuer-kunde-verboten",
+    "klasse": "intern",
+    "meldung": "Route l-intern ist für diesen Kunden verboten"
    },
    {
     "darf": true,
@@ -46,9 +46,15 @@
    },
    {
     "darf": false,
-    "grund": "klasse-nicht-fuer-modell",
+    "grund": "route-fuer-kunde-nicht-erlaubt",
+    "klasse": "intern",
+    "meldung": "Route c-kd ist für diesen Kunden nicht erlaubt"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-ueber-route",
     "klasse": "kundendaten",
-    "meldung": "Klasse der Einheit ist für das Modell auf Route c-kd nicht freigegeben"
+    "meldung": "Klasse der Einheit liegt über Route l-intern"
    }
   ]
  }

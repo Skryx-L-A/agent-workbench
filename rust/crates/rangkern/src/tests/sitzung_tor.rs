@@ -8,15 +8,21 @@ use serde_json::json;
 use crate::cli::hit_json;
 use crate::hit::SearchHit;
 use crate::notes::{NoteRec, note_rec};
+use crate::sitzung::braind::Korpus;
 use crate::sitzung::einst;
 use crate::sitzung::tor::{Durchgelassen, Gruppe, Paar, Tor};
 
 /// The settings of the tests: `eng` sees `oeffentlich`, `cloud` sees `intern`, `lokal` sees everything for `k-nord`.
 fn tor(route: &str) -> Tor {
+    tor_mit(route, "kundendaten")
+}
+
+/// The same settings with the vorgabestufe `stufe`.
+fn tor_mit(route: &str, stufe: &str) -> Tor {
     let einstellungen = json!({
         "fassung": 1,
         "klassen": ["oeffentlich", "intern", "kundendaten"],
-        "vorgabestufe": "kundendaten",
+        "vorgabestufe": stufe,
         "routen": [
             {"schluessel": "eng", "art": "cloud", "klasse": "oeffentlich"},
             {"schluessel": "cloud", "art": "cloud", "klasse": "intern"},
@@ -82,19 +88,20 @@ fn the_judgement_follows_class_and_customer_of_the_note() {
             "{front}"
         );
     }
-    // A customer makes the effective class the highest: not for `cloud`, for `lokal` if the customer allows it.
+    // A customer does not raise the class (contract 3, addendum of 18.12.2026): its rules apply to the own class, so `k-nord`
+    // keeps an `intern` note from `cloud` and lets an `oeffentlich` note to `lokal`.
     assert_eq!(
         urteil("cloud", "datenklasse: intern\nkunde: k-nord"),
-        ("klasse-ueber-route", s("kundendaten"), s("k-nord"))
+        ("route-fuer-kunde-nicht-erlaubt", s("intern"), s("k-nord"))
     );
     assert_eq!(
         urteil("lokal", "datenklasse: oeffentlich\nkunde: k-nord"),
-        ("frei", s("kundendaten"), s("k-nord"))
+        ("frei", s("oeffentlich"), s("k-nord"))
     );
     // A customer without an entry: the log keeps its key if it has the key form, and nothing if it has not.
     assert_eq!(
         urteil("lokal", "datenklasse: intern\nkunde: k-x"),
-        ("kunde-ohne-eintrag", s("kundendaten"), s("k-x"))
+        ("kunde-ohne-eintrag", s("intern"), s("k-x"))
     );
     for front in [
         "datenklasse: intern\nkunde: K-Nord",
@@ -105,7 +112,7 @@ fn the_judgement_follows_class_and_customer_of_the_note() {
     ] {
         assert_eq!(
             urteil("lokal", front),
-            ("kunde-ohne-eintrag", s("kundendaten"), None),
+            ("kunde-ohne-eintrag", s("intern"), None),
             "{front}"
         );
     }
@@ -128,6 +135,29 @@ fn the_judgement_follows_class_and_customer_of_the_note() {
         urteil("cloud", "datenklasse: intern\nclass: source"),
         ("frei", s("intern"), None)
     );
+}
+
+/// Reading in sets the vorgabestufe for a note without a class, never the gate (contract 3, addendum of 18.12.2026, point 2):
+/// with the vorgabestufe `intern` such a note reaches the route `cloud` of the class `intern`, with `kundendaten` it does not.
+/// A class that is there but invalid stays blocked whatever the vorgabestufe.
+#[test]
+fn reading_in_gives_a_note_without_class_the_vorgabestufe() {
+    let n = note("a.md", "x: 1");
+    for front in ["x: 1", "datenklasse:", "datenklasse: null"] {
+        let n = note("a.md", front);
+        let u = tor_mit("cloud", "intern").urteil(Some(&n));
+        assert_eq!((u.grund, u.klasse), ("frei", s("intern")), "{front}");
+        let u = tor_mit("cloud", "kundendaten").urteil(Some(&n));
+        assert_eq!(
+            (u.grund, u.klasse),
+            ("klasse-ueber-route", s("kundendaten")),
+            "{front}"
+        );
+    }
+    let u = tor_mit("lokal", "kundendaten").urteil(Some(&n));
+    assert_eq!((u.grund, u.klasse), ("kunde-fehlt", s("kundendaten")));
+    let u = tor_mit("lokal", "oeffentlich").urteil(Some(&note("a.md", "datenklasse: geheim")));
+    assert_eq!((u.grund, u.klasse), ("einheit-ohne-klasse", None));
 }
 
 #[test]
@@ -403,4 +433,50 @@ fn a_contradiction_stays_only_with_an_allowed_partner() {
         &[paar("a.md", "a2.md")],
     );
     assert!(!durch.hits[0].contradiction);
+}
+
+/// The corpus of the session (contract 4, "Kunde der Sitzung", addendum of 18.12.2026): a session for `k-nord` does not find an
+/// `intern` note of `k-sued`, not as a hit, not in `gesperrt` and not in a log group; a session without a customer finds no
+/// note with a customer. Without the filter the note of `k-sued` is a hit: the settings allow `k-sued` on `lokal`.
+#[test]
+fn the_corpus_of_the_session_keeps_out_every_other_customer() {
+    let einstellungen = json!({
+        "fassung": 1,
+        "klassen": ["oeffentlich", "intern", "kundendaten"],
+        "vorgabestufe": "kundendaten",
+        "routen": [{"schluessel": "lokal", "art": "lokal", "klasse": "kundendaten"}],
+        "kunden": [
+            {"schluessel": "k-nord", "erlaubt": ["lokal"], "verboten": []},
+            {"schluessel": "k-sued", "erlaubt": ["lokal"], "verboten": []}
+        ],
+        "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}
+    });
+    let einst = einst::lesen(einstellungen.to_string().as_bytes()).expect("valid settings");
+    let tor = Tor::new(einst.vorgabe, "lokal".to_string());
+    let lage = Lage::new(&[
+        ("sued.md", "datenklasse: intern\nkunde: k-sued"),
+        ("nord.md", "datenklasse: intern\nkunde: k-nord"),
+        ("frei.md", "datenklasse: intern"),
+        ("sued-gross.md", "datenklasse: kundendaten\nkunde: K-Sued"),
+    ]);
+    let alle = ["sued.md", "nord.md", "frei.md", "sued-gross.md"];
+    let notes = lage.map();
+    let durch = |kunde: Option<&str>| {
+        let korpus = Korpus { kunde };
+        let mut durch = tor.durchlassen(korpus.liste(Lage::liste(&alle), &notes), 10, &notes, &[]);
+        korpus.nachfolger_kuerzen(&mut durch.hits, &notes);
+        durch
+    };
+    let nord = durch(Some("k-nord"));
+    assert_eq!(rels(&nord), ["nord.md", "frei.md"]);
+    assert_eq!(nord.gesperrt(), 0);
+    assert!(nord.gruppen.is_empty());
+    let ohne = durch(None);
+    assert_eq!(rels(&ohne), ["frei.md"]);
+    assert_eq!(ohne.gesperrt(), 0);
+    assert!(ohne.gruppen.is_empty());
+    // Counter-check: without the corpus the note of `k-sued` is a hit, and the key of another form shows in a log group.
+    let ungefiltert = tor.durchlassen(Lage::liste(&alle), 10, &notes, &[]);
+    assert_eq!(rels(&ungefiltert), ["sued.md", "nord.md", "frei.md"]);
+    assert_eq!(ungefiltert.gesperrt(), 1);
 }

@@ -1,0 +1,12 @@
+{
+ "aufrufe": [
+  "anna daemon-reload",
+  "anna --no-block start wb-halter.service",
+  "anna --no-block start werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service"
+ ],
+ "ausgabe": [
+  "werkbank: Start des Halters von anna nach der Erstinstallation: wb-halter.service",
+  "werkbank: Start der Dienste von anna nach der Einrichtung: werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service"
+ ],
+ "rc": 0
+}

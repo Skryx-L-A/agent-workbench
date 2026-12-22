@@ -2,10 +2,12 @@
  "name": "pl-vorgabestufe",
  "regeln": [
   "P7",
+  "P2",
+  "D4",
   "D5",
   "A35"
  ],
- "beschreibung": "Lesen ohne Route: Inhalt ohne Klasse bekommt die Vorgabestufe intern.",
+ "beschreibung": "Lesen ohne Route: Inhalt ohne Klasse ist auch mit Vorgabestufe intern gesperrt (D4); die Person prüft das Tor davor.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -127,6 +129,13 @@
    "einheit": {},
    "kontext": {
     "nutzer": "p-in"
+   },
+   "lesen": true
+  },
+  {
+   "einheit": {},
+   "kontext": {
+    "nutzer": "p-x"
    },
    "lesen": true
   }

@@ -66,6 +66,14 @@ fn dienst_braind_with_and_without_a_customer_is_valid() {
     let konfig = lesen(&ohne_dienst(&dir, &[])).expect("valid");
     assert!(!konfig.dienst);
     assert_eq!(konfig.kunde, None);
+    // `--kunde` without `--dienst` is the customer of the session (contract 4, "Kunde der Sitzung", addendum of 18.12.2026),
+    // also under macOS.
+    let konfig = lesen(&ohne_dienst(&dir, &["--kunde", "k-a"])).expect("valid");
+    assert!(!konfig.dienst);
+    assert_eq!(konfig.kunde.as_deref(), Some("k-a"));
+    let konfig = Konfig::lesen_fuer(Plattform::MacOs, &ohne_dienst(&dir, &["--kunde", "k-a"]))
+        .expect("valid");
+    assert_eq!(konfig.kunde.as_deref(), Some("k-a"));
 }
 
 #[test]
@@ -101,15 +109,15 @@ fn every_usage_error_of_dienst_and_kunde_is_exit_64() {
         "--socket-rechte 0666",
         args(&dir, &["--socket-rechte", "0666"]),
     ));
-    fehl.push((
-        "--kunde without --dienst",
-        ohne_dienst(&dir, &["--kunde", "k-a"]),
-    ));
     let lang = "k".repeat(65);
     for form in ["K-A", "-ka", ".ka", "k a", "", "k\u{e4}", lang.as_str()] {
         fehl.push((
             "--kunde not of the key form",
             args(&dir, &["--kunde", form]),
+        ));
+        fehl.push((
+            "--kunde not of the key form, without --dienst",
+            ohne_dienst(&dir, &["--kunde", form]),
         ));
     }
     fehl.push((

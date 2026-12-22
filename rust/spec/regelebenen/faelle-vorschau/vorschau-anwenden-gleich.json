@@ -1,0 +1,120 @@
+{
+ "name": "vorschau-anwenden-gleich",
+ "anforderungen": [
+  "A216"
+ ],
+ "beschreibung": "der aktive Stand und die Kandidatenfassung sind beim Anwenden dieselben wie bei der Vorschau: anwenden null",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "gate.sperrliste": [
+     "rm -rf"
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "person": "ps_00000000000000000000000000000c01"
+  }
+ ],
+ "jetzt": {
+  "aktiv": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "admins": [
+    "ps_00000000000000000000000000000b01",
+    "ps_00000000000000000000000000000b02"
+   ],
+   "gruppen": {
+    "g-eins": [
+     "ps_00000000000000000000000000000c01"
+    ],
+    "g-zwei": [
+     "ps_00000000000000000000000000000c02"
+    ]
+   },
+   "werte": {
+    "firma": {
+     "gate.sperrliste": [
+      "rm -rf"
+     ]
+    },
+    "gruppen": {},
+    "nutzer": {}
+   }
+  },
+  "kandidat": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "admins": [
+    "ps_00000000000000000000000000000b01",
+    "ps_00000000000000000000000000000b02"
+   ],
+   "gruppen": {
+    "g-eins": [
+     "ps_00000000000000000000000000000c01"
+    ],
+    "g-zwei": [
+     "ps_00000000000000000000000000000c02"
+    ]
+   },
+   "werte": {
+    "firma": {},
+    "gruppen": {},
+    "nutzer": {}
+   }
+  }
+ }
+}

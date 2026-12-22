@@ -1,0 +1,11 @@
+[Unit]
+Description=werkbank MCP-Hub der Sitzung %i
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/werkbank/werkbank-mcp-hub --start %t/werkbank/hub/%i/start.json
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+Restart=no

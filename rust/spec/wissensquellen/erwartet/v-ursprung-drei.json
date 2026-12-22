@@ -1,0 +1,21 @@
+{
+ "bereit": [
+  "code"
+ ],
+ "quellen": {
+  "code": {
+   "schreiben": false,
+   "status": "bereit"
+  },
+  "kopie1": {
+   "doppelt_von": "code",
+   "schreiben": false,
+   "status": "doppelter-ursprung"
+  },
+  "kopie2": {
+   "doppelt_von": "code",
+   "schreiben": false,
+   "status": "doppelter-ursprung"
+  }
+ }
+}

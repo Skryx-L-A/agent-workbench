@@ -1,0 +1,19 @@
+{
+ "beschreibung": "Gegenfall: ein Schrägstrich: keine Zuordnung, genau eine feste Zeile",
+ "form": "verteilung",
+ "ort": "postinst",
+ "antwort": "max/x",
+ "konten": {
+  "max/x": {
+   "uid": 1001,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

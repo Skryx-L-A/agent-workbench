@@ -313,6 +313,28 @@
         "herkunft": "firma",
         "wert": []
        },
+       "einsicht.antrag_frist_ms": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 600000
+       },
+       "einsicht.regel": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": "rolle-vier-augen"
+       },
+       "einsicht.zwecke": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": [
+         "pruefung",
+         "vorfall",
+         "auskunft"
+        ]
+       },
        "export_tor.entwurf_sperrt": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -384,6 +406,12 @@
         "grund": "nur_strenger",
         "herkunft": "firma",
         "wert": {}
+       },
+       "modellfreigabe": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": []
        },
        "modellklassen": {
         "aenderbar": true,

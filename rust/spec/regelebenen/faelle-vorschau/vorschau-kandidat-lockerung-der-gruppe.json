@@ -1,0 +1,68 @@
+{
+ "name": "vorschau-kandidat-lockerung-der-gruppe",
+ "anforderungen": [
+  "A216",
+  "A26",
+  "T3"
+ ],
+ "beschreibung": "eine Gruppe der Kandidatenfassung lockert gegen die Firma der Kandidatenfassung: ebenen.lockerung, keine Teilvorschau",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {
+    "g-eins": {
+     "optionen.herabstufen": true
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "person": "ps_00000000000000000000000000000c01"
+  }
+ ]
+}

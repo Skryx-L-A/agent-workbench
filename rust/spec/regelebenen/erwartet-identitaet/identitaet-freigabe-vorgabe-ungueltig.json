@@ -1,0 +1,16 @@
+{
+ "name": "identitaet-freigabe-vorgabe-ungueltig",
+ "code": "firmenvorgabe.ladefehler",
+ "identitaet": null,
+ "admins": null,
+ "einsicht": null,
+ "freigabe": null,
+ "notfall": null,
+ "gruppen": null,
+ "zeilen": [],
+ "schritte": [],
+ "freigaben": [
+  "dienst.vorgabe_ungueltig",
+  "dienst.vorgabe_ungueltig"
+ ]
+}

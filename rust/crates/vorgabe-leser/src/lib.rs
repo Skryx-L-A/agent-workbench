@@ -105,6 +105,31 @@ pub fn pruefen_oder_fehlt(
     }
 }
 
+/// The bytes of the file of the identity service (`regelebenen` 15.23.2), `identitaet.json` in the folder of the company default
+/// `vorgabe_pfad`, with the check of the company default (H3 of the reader: owner root or the helper user, the folder and the parents
+/// as for the company default) and the bound [`regelebenen::identitaet::GRENZE_DATEI`] plus one byte. `None` when the file is missing,
+/// fails the check or cannot be read: `identitaet.fehlt`, no rights from the file (fail closed). Under Windows the file is not read
+/// yet (`regelebenen` 15.23.7, open): always `None`.
+#[must_use]
+pub fn identitaet_lesen(vorgabe_pfad: &str, eigner: Eigner) -> Option<Vec<u8>> {
+    #[cfg(unix)]
+    {
+        let pfad = std::path::Path::new(vorgabe_pfad).with_file_name(regelebenen::identitaet::NAME);
+        unix::lesen_bis(
+            pfad.to_str()?,
+            eigner,
+            regelebenen::identitaet::GRENZE_DATEI,
+        )
+        .ok()
+        .flatten()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (vorgabe_pfad, eigner);
+        None
+    }
+}
+
 /// `ERROR_FILE_NOT_FOUND` of Win32 (`winerror.h`): "The system cannot find the file specified."
 #[cfg_attr(not(windows), allow(dead_code))]
 const ERROR_FILE_NOT_FOUND: i32 = 2;
@@ -142,14 +167,15 @@ fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorgabefehler> {
     }
 }
 
-/// The bytes of an open file, at most one byte more than [`vorgabe::GRENZE_DATEI`], so that H4 refuses a larger file whole and
-/// never a part of it. A failed read is `firmenvorgabe.ladefehler`.
+/// The bytes of an open file, at most one byte more than `grenze`, so that the loader refuses a larger file whole and never a part
+/// of it; the company default reads with [`vorgabe::GRENZE_DATEI`]. A failed read is
+/// `firmenvorgabe.ladefehler`.
 #[cfg_attr(not(any(unix, windows)), allow(dead_code))]
-fn begrenzt_lesen(datei: std::fs::File) -> Result<Vec<u8>, Vorgabefehler> {
+fn begrenzt_lesen_bis(datei: std::fs::File, grenze: usize) -> Result<Vec<u8>, Vorgabefehler> {
     use std::io::Read;
     let mut roh = Vec::new();
     datei
-        .take(u64::try_from(vorgabe::GRENZE_DATEI).unwrap_or(u64::MAX) + 1)
+        .take(u64::try_from(grenze).unwrap_or(u64::MAX) + 1)
         .read_to_end(&mut roh)
         .map_err(|_| Vorgabefehler::Ladefehler)?;
     Ok(roh)
@@ -228,9 +254,18 @@ mod unix {
             .collect()
     }
 
-    /// See [`super::pruefen_oder_fehlt`]: H3 at the descriptors, then [`super::begrenzt_lesen`]. `None` ("fehlt") only when
+    /// See [`super::pruefen_oder_fehlt`]: H3 at the descriptors, then [`super::begrenzt_lesen_bis`]. `None` ("fehlt") only when
     /// the open of the file relative to the folder fails with `ENOENT` and parents and folder pass H3 at the same descriptors.
     pub(super) fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorgabefehler> {
+        lesen_bis(pfad, eigner, vorgabe::GRENZE_DATEI)
+    }
+
+    /// As [`lesen`] with the bound `grenze` (the file of the identity service, 16 MiB).
+    pub(super) fn lesen_bis(
+        pfad: &str,
+        eigner: Eigner,
+        grenze: usize,
+    ) -> Result<Option<Vec<u8>>, Vorgabefehler> {
         let unsicher = Vorgabefehler::DateiUnsicher;
         let pfad = Path::new(pfad);
         let (Some(ordner), Some(name)) = (pfad.parent(), pfad.file_name()) else {
@@ -284,7 +319,7 @@ mod unix {
         let Some(df) = df else {
             return Err(unsicher);
         };
-        super::begrenzt_lesen(std::fs::File::from(df)).map(Some)
+        super::begrenzt_lesen_bis(std::fs::File::from(df), grenze).map(Some)
     }
 }
 
@@ -299,7 +334,8 @@ mod tests {
 
     use super::{
         EBENE_WINDOWS, ERROR_FILE_NOT_FOUND, Eigner, HELFERNUTZER, LESER_WINDOWS, NAME,
-        ORDNER_WINDOWS, eltern, fehlt_windows, orte_windows, pruefen, pruefen_oder_fehlt,
+        ORDNER_WINDOWS, eltern, fehlt_windows, identitaet_lesen, orte_windows, pruefen,
+        pruefen_oder_fehlt,
     };
 
     const GUT: &str = r#"{"admins": ["konto-admin"], "leseklassen": [{"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "intern"}]}"#;
@@ -518,6 +554,42 @@ mod tests {
         assert_eq!(h.uid, erwartet);
         assert_eq!(HELFERNUTZER, "werkbank-vorgabe");
     }
+    /// The file of the identity service next to the company default (`regelebenen` 15.23.2): read with the same check and its own
+    /// bound of 16 MiB; missing, writable for others or a link give `None` (`identitaet.fehlt`).
+    #[test]
+    fn the_file_of_the_identity_service_is_read_with_the_same_check() {
+        use regelebenen::identitaet::{GRENZE_DATEI as GRENZE_ID, NAME as NAME_ID};
+        let w = Wegwerf::neu("identitaet");
+        let vorgabe = w.datei(GUT, 0o644);
+        assert_eq!(identitaet_lesen(&vorgabe, w.ich()), None, "missing");
+        let d = w.0.join(NAME_ID);
+        fs::write(&d, "{}").expect("file");
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o644)).expect("mode");
+        assert_eq!(identitaet_lesen(&vorgabe, w.ich()), Some(b"{}".to_vec()));
+        // larger than the company default may be, within its own bound: read whole; one byte more is read and refused by the loader
+        let gross = vec![b' '; GRENZE_DATEI + 10];
+        fs::write(&d, &gross).expect("file");
+        assert_eq!(
+            identitaet_lesen(&vorgabe, w.ich()).map(|b| b.len()),
+            Some(gross.len())
+        );
+        const { assert!(GRENZE_ID > GRENZE_DATEI) };
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o666)).expect("mode");
+        assert_eq!(
+            identitaet_lesen(&vorgabe, w.ich()),
+            None,
+            "writable for others"
+        );
+        fs::remove_file(&d).expect("remove");
+        symlink(&vorgabe, &d).expect("link");
+        assert_eq!(identitaet_lesen(&vorgabe, w.ich()), None, "a link");
+        let ohne = Eigner {
+            uid: None,
+            eltern: false,
+        };
+        assert_eq!(identitaet_lesen(&vorgabe, ohne), None, "no helper user");
+    }
+
     #[test]
     fn a_missing_file_in_a_good_folder_is_missing() {
         let w = Wegwerf::neu("fehlt");

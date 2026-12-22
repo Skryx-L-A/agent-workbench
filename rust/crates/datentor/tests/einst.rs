@@ -10,8 +10,10 @@ const EINST: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendat
 "kunden":[{"schluessel":"k-beispiel","erlaubt":["lokal-beispiel","cloud-beispiel"],"verboten":[]}],
 "kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
 
-// A cloud route and a local route both become routes of the gate, each with its kind. Customer data take the highest class;
-// without an entry in `modellklassen` the safe default keeps it from a cloud route only (D16), so the local route is free.
+// A cloud route and a local route both become routes of the gate, each with its kind. The customer does not raise the class
+// (decision of the operator, 18.12.2026); a unit of a customer on a cloud route needs the release of the pair, and the settings
+// give none (`kundendaten_an_cloud` `nie`), so D11 blocks the cloud route; the local route is free. Before: the customer raised
+// the unit to the highest class and D16 blocked the cloud route.
 #[test]
 fn cloud_und_lokal_werden_routen_des_tors() {
     let einst = lesen_einstellungen(EINST.as_bytes()).expect("settings");
@@ -21,6 +23,6 @@ fn cloud_und_lokal_werden_routen_des_tors() {
     };
     let lokal = darf(&v, &oef, Some("lokal-beispiel"), Some("k-beispiel"));
     let cloud = darf(&v, &oef, Some("cloud-beispiel"), Some("k-beispiel"));
-    assert_eq!(cloud.grund, Grund::KlasseNichtFuerModell, "{cloud:?}");
+    assert_eq!(cloud.grund, Grund::KundendatenAnCloud, "{cloud:?}");
     assert_eq!(lokal.grund, Grund::Frei, "{lokal:?}");
 }

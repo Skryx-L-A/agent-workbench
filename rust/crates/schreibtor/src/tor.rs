@@ -85,22 +85,16 @@ fn pruefen(
         return Err(Ablehnung::ZielGesperrt);
     }
     bestand_pruefen(&f, bestand)?;
-    let alt = bestand.and_then(|b| {
-        wirksam(
-            vorgabe,
-            &Einheit {
-                klasse: b.klasse.als_text(),
-            },
-            b.kunde.als_text(),
-        )
-        .ok()
-    });
+    let alt = bestand.and_then(|b| wirksam(vorgabe, &bestand_einheit(vorgabe, b)).ok());
     let auto = matches!(wahl, Wahl::Auto);
     if auto && bestand.is_some() && alt.is_none() {
         return Err(Ablehnung::BestandOhneKlasse);
     }
+    // Dropping the customer of the existing note lowers it, too: the customer no longer raises the class (contract 3,
+    // addendum of 18.12.2026), so without this the customer axis would loosen without a reason (section 2a).
+    let kunde_weg = bestand.is_some_and(|b| b.kunde.als_text().is_some()) && f.kunde.is_none();
     let senkt = match (wahl, alt) {
-        (Wahl::Klasse(neu), Some(alt)) => vorgabe.rang(neu) < vorgabe.rang(alt),
+        (Wahl::Klasse(neu), Some(alt)) => vorgabe.rang(neu) < vorgabe.rang(alt) || kunde_weg,
         _ => false,
     };
     if senkt && !f.grund {
@@ -165,15 +159,16 @@ fn wahl_von<'a>(modell: bool, f: &Form<'a>) -> Wahl<'a> {
 
 /// S8: `darf` of the contract `datentor` for the note at the target on the route of the session.
 fn bestand_frei(v: &Vorgabe, b: &Bestand, route: Option<&str>) -> bool {
-    darf(
-        v,
-        &Einheit {
-            klasse: b.klasse.als_text(),
-        },
-        route,
-        b.kunde.als_text(),
-    )
-    .darf()
+    darf(v, &bestand_einheit(v, b), route, b.kunde.als_text()).darf()
+}
+
+/// The existing note as the gate sees it after reading it in (contract 3, addendum of 18.12.2026, point 2): its own class;
+/// a note without a class gets the `vorgabestufe` here, never in the gate. A class that is no text stays the empty text,
+/// which D4 blocks (`bestand-ohne-klasse`, fail closed). The customer does not raise the class.
+fn bestand_einheit<'b>(v: &'b Vorgabe, b: &'b Bestand) -> Einheit<'b> {
+    Einheit {
+        klasse: Some(b.klasse.als_text().unwrap_or_else(|| v.vorgabestufe())),
+    }
 }
 
 /// S9 and S10: a note must be there or not, and the hash must be the one of the note.

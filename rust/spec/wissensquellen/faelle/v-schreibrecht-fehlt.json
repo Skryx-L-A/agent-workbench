@@ -1,0 +1,56 @@
+{
+ "beschreibung": "Angemeldet mit schreiben, aber ohne Schreibrecht: bereit, nur lesend.",
+ "form": "verbindung",
+ "hub_server": [
+  "tickets"
+ ],
+ "proben": {
+  "tickets": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false
+  }
+ },
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "tickets": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "tickets"
+    },
+    "schreiben": true
+   }
+  }
+ },
+ "regel": [
+  "Q13",
+  "Q5"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "beschreibung": "ein privater Pfad steht in den Zeichenketten eines Programms (so trägt ihn ein Bau in sein Debug-Gerüst)",
+ "form": "vorgaben",
+ "tabelle": "[rules]\n\\bzqxvorgabe-alpha\\b\tstandard\n\\bZqxhersteller Beta\\b\tthe maker\n/zqxprivat/gamma/arbeit\t$HOME\n[keep]\nZqxhersteller Beta/oeffentlich\n",
+ "sperrliste": "zqxsperrwert-delta\n",
+ "baum": [
+  {
+   "pfad": "usr/share/werkbank/hinweis.txt",
+   "text": "Eine Zeile.\nNoch eine Zeile ohne Muster.\n"
+  },
+  {
+   "pfad": "usr/bin/werkbank-prog",
+   "b64": "f0VMRgAAIG5ldXRyYWxlIFplaWNoZW5rZXR0ZW4gAA=="
+  },
+  {
+   "pfad": "usr/bin/werkbank-lauf",
+   "b64": "f0VMRgABIAAgL3pxeHByaXZhdC9nYW1tYS9hcmJlaXQvc3JjL21haW4ucnMgAA=="
+  }
+ ]
+}

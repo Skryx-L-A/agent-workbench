@@ -134,6 +134,80 @@ pub fn efforts(m: &Modell) -> Value {
     }
 }
 
+/// The name of the secret of the gateway of the company (contract `halter`, addendum "Gateway-Schlüssel im Halter",
+/// 18.12.2026). Its own query asks `GET <praefix>/v1/models`, and its list has the form of a local measurement.
+pub const GATEWAY_SCHLUESSEL: &str = "anmeldung.gateway";
+/// The path of the own query at the gateway; no other is ever sent there.
+pub const GATEWAY_PFAD: &str = "/v1/models";
+/// The harness of a list of the gateway (contract `modellwahl`, section 3, "Gateway über den Halter").
+pub const GATEWAY_HARNESS: &str = "pi";
+/// The provider of a list of the gateway.
+pub const GATEWAY_ANBIETER: &str = "wb-lokal";
+/// The source of a list of the gateway: the answer of `GET /v1/models`.
+pub const GATEWAY_QUELLE: &str = "lokal-v1-models";
+
+/// The file of the list of the gateway `ziel` (`pi-<ziel>.json`), `None` if the name breaks [`ziel_gilt`].
+#[must_use]
+pub fn gateway_liste_datei(ziel: &str) -> Option<String> {
+    ziel_gilt(ziel).then(|| format!("{GATEWAY_HARNESS}-{ziel}.json"))
+}
+
+/// A list of the gateway `nicht_geprueft` with `grund` at `gemessen_ms`.
+#[must_use]
+pub fn gateway_ohne_messung(grund: &str, gemessen_ms: Option<i64>) -> Value {
+    json!({
+        "fassung": 1, "harness": GATEWAY_HARNESS, "anbieter": GATEWAY_ANBIETER, "quelle": GATEWAY_QUELLE,
+        "stand": "nicht_geprueft", "grund": grund, "gemessen_ms": gemessen_ms, "verworfen": 0, "abgeschnitten": false,
+        "modelle": [],
+    })
+}
+
+/// The list of the gateway from one answer of `GET /v1/models` with `status` and the whole `koerper`, measured at
+/// `gemessen_ms` (the rule of a local measurement, contract `modellwahl`, section 3, "Abbildung"): 401 and 403 are
+/// [`NICHT_BERECHTIGT`]; another status than 200, a body that is no strict JSON object or has no list `data` is
+/// [`UNGUELTIG`]. Each entry with a text `id` that passes [`name_gilt`] and stands there the first time is a model with
+/// `verfuegbar` `ja` and no efforts; every other entry counts in `verworfen`; after [`MODELLE_MAX`] models the list is
+/// cut.
+#[must_use]
+pub fn gateway_liste(status: u16, koerper: &[u8], gemessen_ms: i64) -> Value {
+    if STATUS_NICHT_BERECHTIGT.contains(&status) {
+        return gateway_ohne_messung(NICHT_BERECHTIGT, Some(gemessen_ms));
+    }
+    let daten = (status == 200)
+        .then(|| crate::json::streng_lesen(koerper))
+        .flatten()
+        .and_then(|v| v.get("data").and_then(Value::as_array).cloned());
+    let Some(daten) = daten else {
+        return gateway_ohne_messung(UNGUELTIG, Some(gemessen_ms));
+    };
+    let mut namen: Vec<&str> = Vec::new();
+    let (mut verworfen, mut abgeschnitten) = (0_u64, false);
+    for e in &daten {
+        let Some(name) = e
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|n| name_gilt(n) && !namen.contains(n))
+        else {
+            verworfen += 1;
+            continue;
+        };
+        if namen.len() == MODELLE_MAX {
+            abgeschnitten = true;
+            break;
+        }
+        namen.push(name);
+    }
+    let modelle: Vec<Value> = namen
+        .iter()
+        .map(|n| json!({"modell": n, "verfuegbar": "ja", "grund": null, "efforts": null}))
+        .collect();
+    json!({
+        "fassung": 1, "harness": GATEWAY_HARNESS, "anbieter": GATEWAY_ANBIETER, "quelle": GATEWAY_QUELLE,
+        "stand": "gemessen", "grund": null, "gemessen_ms": gemessen_ms, "verworfen": verworfen,
+        "abgeschnitten": abgeschnitten, "modelle": modelle,
+    })
+}
+
 /// A list `nicht_geprueft` with `grund` at `gemessen_ms` (`null` only for `keine_messung`).
 #[must_use]
 pub fn ohne_messung(grund: &str, gemessen_ms: Option<i64>) -> Value {

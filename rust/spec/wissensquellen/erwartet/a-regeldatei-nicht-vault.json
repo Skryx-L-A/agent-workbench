@@ -1,0 +1,8 @@
+{
+ "exit": 5,
+ "grund": "regeldatei-nur-vault",
+ "gueltig": false,
+ "quellen": [
+  "code"
+ ]
+}

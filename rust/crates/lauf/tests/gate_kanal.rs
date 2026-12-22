@@ -120,23 +120,6 @@ fn bauen(ziel: &Path, paket: &str, name: &str) -> Result<PathBuf, String> {
     }
 }
 
-/// Whether `bwrap` may make a user namespace on this host; without it the case is red, never skipped.
-fn bwrap_geht() -> bool {
-    Command::new("/usr/bin/bwrap")
-        .args([
-            "--unshare-user",
-            "--unshare-net",
-            "--ro-bind",
-            "/",
-            "/",
-            "--",
-            "/usr/bin/true",
-        ])
-        .env_clear()
-        .gesperrt_status()
-        .is_ok_and(|s| s.success())
-}
-
 /// One listening socket of the service of the test, read on its own thread: every connection until the first end of the
 /// guard, the bytes of all of them in order.
 struct Hoerer {
@@ -201,10 +184,7 @@ fn harness_schreiben(w: &Welt, gate: &Path, dienst: &Path, meldung: &Path) {
 /// A world with the real `bwrap`, the real forwarder and the real gate program in the program folder; returns the world,
 /// the folder of the service and the copy of the gate.
 fn welt() -> (Welt, PathBuf, PathBuf) {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     let mut w = Welt::neu();
     w.bwrap = None;
     kopie(

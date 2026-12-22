@@ -64,6 +64,30 @@ fn wahl(
     }
 }
 
+/// The field „Route“ (B69 with gap L14, A46): like [`wahl`], but a route that is not waehlbar stays in the list with its line
+/// (status, reason, zone; [`crate::routen::Lage::zeile`]) and is `disabled`, so neither the mouse nor the keyboard chooses it.
+fn routenwahl(a: A, f: &crate::start::Startform) -> Element {
+    let wert = f.route.wert.clone();
+    let eintraege: Vec<(String, String, bool)> = f
+        .route
+        .eintraege
+        .iter()
+        .map(|e| (e.wert.clone(), e.text.clone(), f.waehlbar(&e.wert)))
+        .collect();
+    rsx! {
+        div { class: "form-zeile",
+            label { class: "form-name", r#for: "wahl-route", "Route" }
+            select { class: "feld", id: "wahl-route", name: "wahl-route", "data-testid": "route-wahl",
+                onchange: move |e: FormEvent| { let mut k = a.kern; k.write().start.route_waehlen(&e.value()); },
+                for (w, t, frei) in eintraege {
+                    option { key: "{w}", value: "{w}", selected: w == wert, disabled: !frei,
+                        "data-gesperrt": if frei { None } else { Some("true") }, "{t}" }
+                }
+            }
+        }
+    }
+}
+
 /// The id after a name; a session without a name shows its id once.
 fn option_id(s: &Sitzung) -> Option<String> {
     (s.anzeigename() != s.id).then(|| s.id.clone())
@@ -215,6 +239,15 @@ pub(crate) fn sitzungen(a: A) -> Element {
                     onsubmit: move |e: FormEvent| {
                         e.prevent_default();
                         let Some(t) = token() else { return; };
+                        // A46 (gap L14): without a waehlbar route nothing goes out, the error field says why
+                        if a.kern.read().start.route_fehlt() {
+                            let mut k = a.kern;
+                            let vorher = k.peek().fehler_nr();
+                            let w = k.write().keine_route();
+                            wirken(a, w);
+                            fehler_in_blick(a, vorher);
+                            return;
+                        }
                         // SE6.4 (Nachtrag 29.11.2026): without a waehlbar model nothing goes out, the error field says why
                         if a.kern.read().start.modell_fehlt() {
                             let mut k = a.kern;
@@ -279,7 +312,7 @@ pub(crate) fn sitzungen(a: A) -> Element {
                                 span { class: "form-grund", {woerter::GRUND_KEINE_DENKSTUFE} }
                             }
                         }
-                        {wahl(a, "wahl-route", "route-wahl", "Route", f.route.clone(), |k, v| k.start.route_waehlen(&v))}
+                        {routenwahl(a, &f)}
                     }
                     h3 { class: "gruppe-titel", "Kunde" }
                     div { class: "karte",

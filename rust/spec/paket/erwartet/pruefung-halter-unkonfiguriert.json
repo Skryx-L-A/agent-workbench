@@ -1,0 +1,9 @@
+{
+ "rc": 1,
+ "strom": "stdout",
+ "zeilen": [
+  "pruef.halter_unkonfiguriert: Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden.",
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
+  "pruef.rot: 1 Befunde."
+ ]
+}

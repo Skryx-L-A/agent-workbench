@@ -55,6 +55,9 @@ mod macos;
 pub(crate) use macos::einschluss as sandbox_einschluss;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use macos::sandkasten;
+/// macOS: the processes of the system and the question for the mark of a run, for the watch (`waechter.rs`).
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{Prozessblick, alle_pids, prozess, schreiben_erlaubt};
 
 // Windows (decision of 25.11.2026): every line of Windows code of the crate stands in `windows.rs`, which the mutation gate leaves
 // out; the other modules only call what is named here (checked by `tests/sys_regel.rs`).

@@ -1,0 +1,36 @@
+{
+ "name": "vorschau-team-gedachtes-mitglied",
+ "bericht": {
+  "aktiv": "742fe75321236c447fdacd97571d019013aeecac764cdd147eeae1484c22f8eb",
+  "kandidat": "25fafd94c2f52ceb0dd65bd95feb3bd050eb3bc69a51f84516a2d1b13379844b",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "team": "g-eins"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 20,
+       "herkunft": "gruppe g-eins"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "team": "g-zwei"
+    },
+    "aenderungen": []
+   }
+  ]
+ }
+}

@@ -30,6 +30,7 @@ MELDUNG = {
     "route-fuer-kunde-nicht-erlaubt": "Route {route} ist für diesen Kunden nicht erlaubt",
     "kundendaten-an-cloud": "Kundendaten an Cloud-Route {route} ohne Freigabe",
     "klasse-nicht-fuer-modell": "Klasse der Einheit ist für das Modell auf Route {route} nicht freigegeben",
+    "klasse-nur-eigene-route": "Klasse der Einheit darf nur auf eine Route ihrer Klasse, nicht auf Route {route}",
 }
 
 KL3 = ["oeffentlich", "intern", "kundendaten"]
@@ -205,7 +206,7 @@ FAELLE = [
          (anf("intern", None), ("route-fehlt", "intern")),
          (anf("intern", FEHLT), ("route-fehlt", "intern")),
          (anf(7, None), ("route-fehlt", None)),
-         (anf("intern", "", "k-nord"), ("route-fehlt", "kundendaten")),
+         (anf("intern", "", "k-nord"), ("route-fehlt", "intern")),
      ]),
     ("d3-route-ohne-klasse", ["D3", "A42", "D12"],
      "Unbekannte Route, Route mit Klasse null und Route ohne Feld klasse sind gesperrt; die Gegenprobe mit Klasse ist frei.",
@@ -230,58 +231,99 @@ FAELLE = [
          (anf({"name": "intern"}, "lokal"), ("einheit-ohne-klasse", None)),
          (anf("geheim", "lokal", "k-nord"), ("einheit-ohne-klasse", None)),
      ]),
-    ("d5-vorgabestufe-fehlt", ["D5", "A35", "D7"],
-     "Ohne Feld vorgabestufe bekommt eine Einheit ohne Klasse die höchste Klasse und kommt auf keiner Route an.",
+    ("d5-vorgabestufe-fehlt", ["D4", "D5", "A35", "D12"],
+     "Eine Einheit ohne Klasse sperrt mit einheit-ohne-klasse, auch ohne Feld vorgabestufe; die Vorgabestufe gibt erst das Einlesen.",
      V_VORFUEHRUNG, [
-         (anf(None, "cloud"), ("klasse-ueber-route", "kundendaten")),
-         (anf(FEHLT, "lokal"), ("kunde-fehlt", "kundendaten")),
-         (anf(None, "lokal", "k-nord"), ("frei", "kundendaten")),
+         (anf(None, "cloud"), ("einheit-ohne-klasse", None)),
+         (anf(FEHLT, "lokal"), ("einheit-ohne-klasse", None)),
+         (anf(None, "lokal", "k-nord"), ("einheit-ohne-klasse", None)),
      ]),
-    ("d5-vorgabestufe-intern", ["D5", "A35"],
-     "Der Admin setzt die Vorgabestufe auf intern; dieselbe Einheit ohne Klasse kommt über die Cloud-Route an.",
+    ("d5-vorgabestufe-intern", ["D4", "D5", "A35"],
+     "Auch mit Vorgabestufe intern sperrt eine Einheit ohne Klasse; dieselbe Einheit mit der Klasse intern kommt über die Cloud-Route an.",
      V_STUFE_INTERN, [
-         (anf(None, "cloud"), ("frei", "intern")),
-         (anf(FEHLT, "cloud"), ("frei", "intern")),
-         (anf(None, "cloud", "k-nord"), ("klasse-ueber-route", "kundendaten")),
+         (anf(None, "cloud"), ("einheit-ohne-klasse", None)),
+         (anf(FEHLT, "cloud"), ("einheit-ohne-klasse", None)),
+         (anf(None, "cloud", "k-nord"), ("einheit-ohne-klasse", None)),
+         (anf("intern", "cloud"), ("frei", "intern")),
      ]),
-    ("d5-kunde-hebt", ["D5"],
-     "Eine Einheit mit Kunde gilt als höchste Klasse; intern mit Kunde k-nord ergibt kundendaten. Ein leerer Text ist ein Kunde.",
+    ("d5-kunde-hebt-nicht", ["D5", "D10", "D14"],
+     "Der Kunde hebt die Klasse nicht; intern mit Kunde k-nord bleibt intern, und die Kundenregeln gelten. Ein leerer Text ist ein Kunde.",
      V_VORFUEHRUNG, [
-         (anf("intern", "lokal", "k-nord"), ("frei", "kundendaten")),
-         (anf("intern", "cloud", "k-nord"), ("klasse-ueber-route", "kundendaten")),
-         (anf("oeffentlich", "lokal", "k-nord"), ("frei", "kundendaten")),
+         (anf("intern", "lokal", "k-nord"), ("frei", "intern")),
+         (anf("intern", "cloud", "k-nord"), ("route-fuer-kunde-nicht-erlaubt", "intern")),
+         (anf("oeffentlich", "lokal", "k-nord"), ("frei", "oeffentlich")),
          (anf("intern", "lokal", None), ("frei", "intern")),
-         (anf("intern", "cloud", ""), ("klasse-ueber-route", "kundendaten")),
-         (anf("intern", "lokal", ""), ("kunde-ohne-eintrag", "kundendaten")),
+         (anf("intern", "cloud", ""), ("kunde-ohne-eintrag", "intern")),
+         (anf("intern", "lokal", ""), ("kunde-ohne-eintrag", "intern")),
      ]),
-    ("d5-fehlende-klasse-mit-kunde", ["D5", "A35", "D6", "D8"],
-     "Eine Einheit ohne Klasse hat die Vorgabestufe; mit Kunde gilt sie als höchste Klasse und braucht die Kundenregeln.",
+    ("d5-fehlende-klasse-mit-kunde", ["D4", "D5", "D12"],
+     "Eine Einheit ohne Klasse sperrt mit und ohne Kunde, vor jeder Regel der Klasse und des Kunden.",
      V_ACHSEN, [
-         (anf(None, "l-intern"), ("frei", "intern")),
-         (anf(FEHLT, "l-kd"), ("frei", "intern")),
-         (anf(None, "c-oeff"), ("klasse-ueber-route", "intern")),
-         (anf(None, "l-intern", "k-a"), ("klasse-ueber-route", "kundendaten")),
-         (anf(None, "l-kd", "k-a"), ("frei", "kundendaten")),
-         (anf(None, "l-kd", "k-x"), ("kunde-ohne-eintrag", "kundendaten")),
+         (anf(None, "l-intern"), ("einheit-ohne-klasse", None)),
+         (anf(FEHLT, "l-kd"), ("einheit-ohne-klasse", None)),
+         (anf(None, "c-oeff"), ("einheit-ohne-klasse", None)),
+         (anf(None, "l-intern", "k-a"), ("einheit-ohne-klasse", None)),
+         (anf(None, "l-kd", "k-a"), ("einheit-ohne-klasse", None)),
+         (anf(None, "l-kd", "k-x"), ("einheit-ohne-klasse", None)),
      ]),
-    ("d5-ein-kunde-drei-klassen", ["D5", "D6"],
-     "Drei Klassen und eine fehlende Klasse desselben Kunden entscheiden gleich: alle gelten als höchste Klasse.",
+    ("d5-ein-kunde-drei-klassen", ["D4", "D5", "D6", "D11"],
+     "Jede Klasse desselben Kunden wird für sich geprüft; die Cloud-Route ohne Freigabe sperrt jede, die fehlende Klasse sperrt immer.",
      V_ACHSEN, [
-         (anf(k, r, "k-a"), (g, "kundendaten"))
-         for k in ["oeffentlich", "intern", "kundendaten", None]
-         for r, g in [("l-intern", "klasse-ueber-route"), ("l-kd", "frei"), ("c-oeff", "klasse-ueber-route")]
+         (anf("oeffentlich", "l-intern", "k-a"), ("frei", "oeffentlich")),
+         (anf("oeffentlich", "l-kd", "k-a"), ("frei", "oeffentlich")),
+         (anf("oeffentlich", "c-oeff", "k-a"), ("kundendaten-an-cloud", "oeffentlich")),
+         (anf("intern", "l-intern", "k-a"), ("frei", "intern")),
+         (anf("intern", "l-kd", "k-a"), ("frei", "intern")),
+         (anf("intern", "c-oeff", "k-a"), ("klasse-ueber-route", "intern")),
+         (anf("kundendaten", "l-intern", "k-a"), ("klasse-ueber-route", "kundendaten")),
+         (anf("kundendaten", "l-kd", "k-a"), ("frei", "kundendaten")),
+         (anf("kundendaten", "c-oeff", "k-a"), ("klasse-ueber-route", "kundendaten")),
+         (anf(None, "l-intern", "k-a"), ("einheit-ohne-klasse", None)),
+         (anf(None, "l-kd", "k-a"), ("einheit-ohne-klasse", None)),
+         (anf(None, "c-oeff", "k-a"), ("einheit-ohne-klasse", None)),
      ]),
-    ("d5-kundenregel-gegen-klasse", ["D5", "D6", "D7", "D9", "D12", "D16"],
-     "Erlaubt der Kunde eine Route unter der höchsten Klasse, sperrt die Klasse; verbietet er sie, gilt das nur mit Kunde.",
+    ("d5-kundenregel-gegen-klasse", ["D5", "D6", "D7", "D9", "D10", "D11", "D12", "D16"],
+     "Der Kunde verschärft nur: Seine Liste erlaubt öffnet keine Route über der Klasse, sein Verbot sperrt auch eine passende Klasse.",
      V_ACHSEN, [
-         (anf("oeffentlich", "c-oeff", "k-a"), ("klasse-ueber-route", "kundendaten")),
+         (anf("oeffentlich", "c-oeff", "k-a"), ("kundendaten-an-cloud", "oeffentlich")),
          (anf("oeffentlich", "c-oeff"), ("frei", "oeffentlich")),
          (anf("intern", "l-intern"), ("frei", "intern")),
-         (anf("intern", "l-intern", "k-b"), ("klasse-ueber-route", "kundendaten")),
+         (anf("intern", "l-intern", "k-b"), ("route-fuer-kunde-verboten", "intern")),
          (anf("kundendaten", "l-kd", "k-b"), ("frei", "kundendaten")),
          (anf("kundendaten", "l-kd"), ("kunde-fehlt", "kundendaten")),
          (anf("kundendaten", "c-kd", "k-a"), ("klasse-nicht-fuer-modell", "kundendaten")),
-         (anf("intern", "c-kd", "k-b"), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("intern", "c-kd", "k-b"), ("route-fuer-kunde-nicht-erlaubt", "intern")),
+         (anf("kundendaten", "l-intern", "k-a"), ("klasse-ueber-route", "kundendaten")),
+     ]),
+    ("d8-d11-jede-klasse-mit-kunde", ["D8", "D9", "D10", "D11", "A50", "A51"],
+     "Die Kundenregeln gelten für jede Einheit mit Kunde, auch unter der höchsten Klasse; ohne Kunde gelten sie nicht.",
+     V_A51, [
+         (anf("intern", "r1", "k-a"), ("frei", "intern")),
+         (anf("intern", "r1", "k-b"), ("route-fuer-kunde-verboten", "intern")),
+         (anf("oeffentlich", "r1", "k-c"), ("kunde-ohne-eintrag", "oeffentlich")),
+         (anf("intern", "r2", "k-a"), ("route-fuer-kunde-nicht-erlaubt", "intern")),
+         (anf("oeffentlich", "r1", "k-ohne-liste"), ("route-fuer-kunde-nicht-erlaubt", "oeffentlich")),
+         (anf("intern", "r2"), ("frei", "intern")),
+         (anf("oeffentlich", "r1"), ("frei", "oeffentlich")),
+     ]),
+    ("d11-jede-kundeneinheit-cloud-nie", ["D11", "A50"],
+     "Vorgabe nie: Eine Einheit mit Kunde geht in keiner Klasse ohne Freigabe an eine Cloud-Route; ohne Kunde geht dieselbe Klasse.",
+     V_A50, [
+         (anf("intern", "c-intern", "k-k"), ("kundendaten-an-cloud", "intern")),
+         (anf("oeffentlich", "c1", "k-l"), ("kundendaten-an-cloud", "oeffentlich")),
+         (anf("oeffentlich", "c-intern", "k-k"), ("kundendaten-an-cloud", "oeffentlich")),
+         (anf("intern", "c-intern"), ("frei", "intern")),
+         (anf("oeffentlich", "c1"), ("frei", "oeffentlich")),
+         (anf("intern", "lokal", "k-k"), ("frei", "intern")),
+     ]),
+    ("d11-jede-kundeneinheit-freigabe", ["D11", "A50"],
+     "Die Freigabe für genau das Paar öffnet die Cloud-Route für jede Klasse unter der Route; ein anderes Paar bleibt gesperrt.",
+     V_A50_FREI, [
+         (anf("intern", "c-intern", "k-k"), ("frei", "intern")),
+         (anf("oeffentlich", "c-intern", "k-k"), ("frei", "oeffentlich")),
+         (anf("intern", "c2", "k-k"), ("kundendaten-an-cloud", "intern")),
+         (anf("intern", "c1", "k-l"), ("kundendaten-an-cloud", "intern")),
+         (anf("kundendaten", "c-intern", "k-k"), ("klasse-ueber-route", "kundendaten")),
      ]),
     ("d6-klassenordnung", ["D6", "D7", "A34"],
      "Die Klasse der Route ist die höchste, die sie sehen darf.",
@@ -299,7 +341,7 @@ FAELLE = [
          (anf("s1", "r2"), ("frei", "s1")),
          (anf("s2", "r2"), ("frei", "s2")),
          (anf("s3", "r2", "k-a"), ("klasse-ueber-route", "s3")),
-         (anf("s0", "r3", "k-a"), ("frei", "s3")),
+         (anf("s0", "r3", "k-a"), ("frei", "s0")),
          (anf("s3", "r3"), ("kunde-fehlt", "s3")),
      ]),
     ("d6-eine-klasse", ["D6", "D7"], "Mit nur einer Klasse ist jede Einheit Kundendaten.",
@@ -333,7 +375,7 @@ FAELLE = [
          (anf("kundendaten", "c1", "k-l"), ("kundendaten-an-cloud", "kundendaten")),
          (anf("kundendaten", "c2", "k-k"), ("kundendaten-an-cloud", "kundendaten")),
          (anf("kundendaten", "c-intern", "k-k"), ("klasse-ueber-route", "kundendaten")),
-         (anf("intern", "c1", "k-k"), ("frei", "kundendaten")),
+         (anf("intern", "c1", "k-k"), ("frei", "intern")),
      ]),
     ("d11-kundenwerkzeug", ["D11", "A52"],
      "Das Cloud-Werkzeug des Kunden ist eine eigene Route; ohne Freigabe gehen keine Kundendaten dorthin.",
@@ -356,6 +398,16 @@ FAELLE = [
          (anf("kundendaten", "c1", "k-n"), ("route-fuer-kunde-nicht-erlaubt", "kundendaten")),
          (anf("geheim", "c-x", "k-x"), ("route-ohne-klasse", None)),
          (anf("geheim", "c1", "k-x"), ("einheit-ohne-klasse", None)),
+     ]),
+    ("d12-fehlende-klasse", ["D2", "D3", "D4", "D12"],
+     "Eine fehlende Klasse sperrt nach Route fehlt und Route ohne Klasse und vor Klasse über Route und jeder Kundenregel.",
+     V_REIHE, [
+         (anf(None, "", "k-x"), ("route-fehlt", None)),
+         (anf(None, "c-x", "k-x"), ("route-ohne-klasse", None)),
+         (anf(None, "c-intern", "k-x"), ("einheit-ohne-klasse", None)),
+         (anf(FEHLT, "c1", "k-v"), ("einheit-ohne-klasse", None)),
+         (anf(None, "c1"), ("einheit-ohne-klasse", None)),
+         (anf("kundendaten", "c-intern", "k-x"), ("klasse-ueber-route", "kundendaten")),
      ]),
     ("d14-byte-genau", ["D14", "D3"],
      "Route und Kunde werden byte-genau verglichen; die Meldung nennt die Route so, wie sie übergeben wurde.",
@@ -633,6 +685,50 @@ UNGUELTIG += [
 ]
 
 
+# ---------------------------------------------------------------- addendum 18.12.2026 (rule D17, strenge_klassen)
+
+KL4 = ["oeffentlich", "intern", "streng", "kundendaten"]
+V_STRENG = {"klassen": KL4,
+            "routen": [route("l-streng", "lokal", "streng"), route("l-kd", "lokal", "kundendaten"),
+                       route("l-intern", "lokal", "intern")],
+            "kunden": [kunde("k-a", erlaubt=["l-streng", "l-kd", "l-intern"])],
+            "kundendaten_an_cloud": NIE, "strenge_klassen": ["streng"]}
+V_STRENG_OHNE = {k: w for k, w in V_STRENG.items() if k != "strenge_klassen"}
+
+FAELLE += [
+    ("d17-strenge-klasse-nur-eigene-route", ["D17", "D6"],
+     "Eine strenge Klasse geht nur auf eine Route genau ihrer Klasse; eine höhere Route sperrt sie, eine niedrigere sperrt D6.",
+     V_STRENG, [
+         (anf("streng", "l-streng"), ("frei", "streng")),
+         (anf("streng", "l-kd"), ("klasse-nur-eigene-route", "streng")),
+         (anf("streng", "l-kd", "k-a"), ("klasse-nur-eigene-route", "streng")),
+         (anf("streng", "l-intern"), ("klasse-ueber-route", "streng")),
+         (anf("intern", "l-streng"), ("frei", "intern")),
+         (anf("intern", "l-kd"), ("frei", "intern")),
+         (anf("kundendaten", "l-streng", "k-a"), ("klasse-ueber-route", "kundendaten")),
+     ]),
+    ("d17-ohne-strenge-klassen", ["D6", "D17"],
+     "Ohne strenge_klassen gilt D6 allein: die Route der höchsten Klasse nimmt auch streng an.",
+     V_STRENG_OHNE, [
+         (anf("streng", "l-kd"), ("frei", "streng")),
+         (anf("streng", "l-streng"), ("frei", "streng")),
+     ]),
+]
+
+
+def ungueltig_streng(name, beschreibung, sk):
+    v = json.loads(json.dumps(V_STRENG))
+    v["strenge_klassen"] = sk
+    return (name, ["D13", "D17"], beschreibung, {"name": name, "vorgabe": v, "anfragen": [anf("intern", "l-intern")]})
+
+
+UNGUELTIG += [
+    ungueltig_streng("d17-u-klasse-unbekannt", "Eine strenge Klasse steht nicht in klassen.", ["geheim"]),
+    ungueltig_streng("d17-u-klasse-doppelt", "Eine strenge Klasse steht zweimal in der Liste.", ["streng", "streng"]),
+    ungueltig_streng("d17-u-keine-liste", "strenge_klassen ist keine Liste.", "streng"),
+    ungueltig_streng("d17-u-null", "strenge_klassen null ist kein gültiger Wert.", None),
+]
+
 
 # ---------------------------------------------------------------- reference (only to check the tables above)
 
@@ -666,8 +762,13 @@ def gueltig(v):
         return len(xs) == len(set(xs))
 
     if not isinstance(v, dict) or not set(v) <= {"klassen", "vorgabestufe", "routen", "kunden", "kundendaten_an_cloud",
-                                                 "modellklassen"}:
+                                                 "modellklassen", "strenge_klassen"}:
         return False
+    if "strenge_klassen" in v:
+        sk = v["strenge_klassen"]
+        if (not isinstance(sk, list) or not isinstance(v.get("klassen"), list)
+                or not all(isinstance(x, str) and x in v["klassen"] for x in sk) or len(sk) != len(set(sk))):
+            return False
     if "modellklassen" in v and not modellklassen_gueltig(v["modellklassen"], v.get("klassen")):
         return False
     if not {"klassen", "routen", "kunden"} <= set(v):
@@ -743,23 +844,19 @@ def auswahl(v, art, anbieter, modell):
 
 
 def referenz(v, a):
-    """(reason, effective class) by rust/spec/VERTRAEGE.md, section 4."""
+    """(reason, effective class) by rust/spec/VERTRAEGE.md, section 4, with the addendum of 18.12.2026 (separate axes)."""
     kl = v["klassen"]
     top = kl[-1]
-    stufe = v.get("vorgabestufe", top)
     routen = {r["schluessel"]: r for r in v["routen"]}
     kunden = {k["schluessel"]: k for k in v["kunden"]}
     frei = {(f["route"], f["kunde"]) for f in v.get("kundendaten_an_cloud", {}).get("freigaben", [])}
     roh = a["einheit"].get("klasse")
     r_ = a.get("route")
     k_ = a.get("kunde")
-    if roh is None:
-        eigene = stufe
-    elif isinstance(roh, str) and roh in kl:
-        eigene = roh
-    else:
-        eigene = None
-    wirksam = None if eigene is None else (top if k_ is not None else eigene)
+    # D4 and D5: the effective class is the own class; a missing (null) or unknown class has none, and the customer
+    # does not raise it. The vorgabestufe is given when a unit is read in, never in the gate (A35, way i).
+    eigene = roh if isinstance(roh, str) and roh in kl else None
+    wirksam = eigene
     if not r_:
         return "route-fehlt", wirksam
     r = routen.get(r_)
@@ -769,22 +866,26 @@ def referenz(v, a):
         return "einheit-ohne-klasse", wirksam
     if kl.index(wirksam) > kl.index(r["klasse"]):
         return "klasse-ueber-route", wirksam
+    # D17 (addendum of 18.12.2026): a strict class goes only to a route of exactly this class
+    if wirksam in v.get("strenge_klassen", []) and r["klasse"] != wirksam:
+        return "klasse-nur-eigene-route", wirksam
     # A199: the class must be in the selection of every recipient; no recipient at all frees nothing (fail closed)
     empfaenger = empfaenger_von(a)
     if not empfaenger or any(wirksam not in auswahl(v, r["art"], an, mo) for an, mo in empfaenger):
         return "klasse-nicht-fuer-modell", wirksam
-    if k_ is not None or wirksam == top:
-        if k_ is None:
-            return "kunde-fehlt", wirksam
-        k = kunden.get(k_)
-        if k is None:
-            return "kunde-ohne-eintrag", wirksam
-        if r_ in k.get("verboten", []):
-            return "route-fuer-kunde-verboten", wirksam
-        if r_ not in k.get("erlaubt", []):
-            return "route-fuer-kunde-nicht-erlaubt", wirksam
-        if r["art"] == "cloud" and (r_, k_) not in frei:
-            return "kundendaten-an-cloud", wirksam
+    # D7: the highest class without a customer
+    if k_ is None:
+        return ("kunde-fehlt" if wirksam == top else "frei"), wirksam
+    # D8 to D11 for every unit with a customer, whatever its class; the customer only narrows
+    k = kunden.get(k_)
+    if k is None:
+        return "kunde-ohne-eintrag", wirksam
+    if r_ in k.get("verboten", []):
+        return "route-fuer-kunde-verboten", wirksam
+    if r_ not in k.get("erlaubt", []):
+        return "route-fuer-kunde-nicht-erlaubt", wirksam
+    if r["art"] == "cloud" and (r_, k_) not in frei:
+        return "kundendaten-an-cloud", wirksam
     return "frei", wirksam
 
 
@@ -803,6 +904,9 @@ def tiefe(x):
     return 0
 
 
+FEHLER = []
+
+
 def main():
     dateien = {}
     namen = set()
@@ -817,7 +921,8 @@ def main():
         for a, (grund, klasse) in paare:
             assert anfrage_form_gueltig(a), (name, a)
             ref = referenz(v, a)
-            assert ref == (grund, klasse), f"{name}: {a} erwartet {(grund, klasse)}, Referenz {ref}"
+            if ref != (grund, klasse):
+                FEHLER.append(f"{name}[{len(anfragen)}]: {a} erwartet {(grund, klasse)}, Referenz {ref}")
             anfragen.append(a)
             antworten.append(antwort(grund, klasse, a.get("route")))
         fall = {"name": name, "regeln": regeln, "beschreibung": beschreibung, "vorgabe": v, "anfragen": anfragen}
@@ -826,6 +931,7 @@ def main():
             assert tiefe(fall) == TIEFE[name], (name, tiefe(fall))
         dateien[name] = (json.dumps(fall, ensure_ascii=False, indent=1).encode() + b"\n",
                          {"exit": 0, "ausgabe": {"antworten": antworten}})
+    assert not FEHLER, "Erwartungen gegen die Referenz:\n" + "\n".join(FEHLER)
     # Nachtrag 20.11., 3: each new invalid case has a valid twin that differs only in the changed value
     zwilling = json.loads(json.dumps(V_VORFUEHRUNG))
     zwilling["kundendaten_an_cloud"] = {"vorgabe": "nie", "freigaben": [{"route": "cloud", "kunde": "k-nord"}]}

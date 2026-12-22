@@ -32,7 +32,10 @@
     "laufzeit": "/var/lib/werkbank/l/1234",
     "bestand": "/var/lib/werkbank/anna-b/dienst/bestand.json",
     "gespraeche": "/var/lib/werkbank/anna-b/gespraeche",
-    "agenten": "/var/lib/werkbank-agenten/anna-b"
+    "agenten": "/var/lib/werkbank-agenten/anna-b",
+    "firmenvorgabe": "/etc/werkbank/vorgabe/firmenvorgabe.json",
+    "vorgabe_helfer": "/run/werkbank-vorgabe/vorgabe.sock",
+    "protokoll": "/var/lib/werkbank/anna-b/protokoll"
    },
    "anfang": {
     "personen": {

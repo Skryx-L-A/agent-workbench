@@ -9,7 +9,7 @@ use kosten::kern::{Budget, Einstellung, Kettenfehler, Umgebung, Ziel, lauf};
 use serde_json::{Value, json};
 
 /// Every case file of the folder; a new file must be named here, so none is skipped.
-const DATEIEN: [&str; 29] = [
+const DATEIEN: [&str; 34] = [
     "an-summen",
     "andere-zeilen",
     "anschluss-an",
@@ -27,6 +27,11 @@ const DATEIEN: [&str; 29] = [
     "budget-projekt-genau-grenze",
     "budget-projekt-ueberschritten",
     "budget-startlast-zaehlt",
+    "budget-status-kunde-monate",
+    "budget-status-ueberschritten-luecke",
+    "budget-status-unvollstaendig",
+    "budget-status-vollstaendig",
+    "budget-status-zaehler-getrennt",
     "budget-warnung-einmal",
     "einheit-angleichen",
     "einheit-grenze-angleichen",
@@ -339,7 +344,7 @@ fn gleichlauf_befehl_und_wache() {
             mit_warnung += 1;
         }
     }
-    assert_eq!(verglichen, 11);
+    assert_eq!(verglichen, 16);
     assert!(mit_warnung >= 8, "{mit_warnung}");
 }
 
@@ -378,6 +383,6 @@ fn alle_faelle() {
             gelaufen += 1;
         }
     }
-    // 27 cases with one run, 13 variants of aufruf-fehler, 13 of zeile-form
-    assert_eq!(gelaufen, 27 + 13 + 13);
+    // 32 cases with one run, 13 variants of aufruf-fehler, 13 of zeile-form
+    assert_eq!(gelaufen, 32 + 13 + 13);
 }

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::katalog::{self, Eintrag, KATALOG, Platz, Richtung, Typ};
+use crate::modellfreigabe;
 use crate::modellklassen;
 
 /// The fixed codes of `setzen` (15.4). The order of the variants is the order of the stages.
@@ -156,6 +157,17 @@ impl Stand {
             .map(|(g, _)| g.as_str())
     }
 
+    /// The keys of every group that lists `wer`, in the order of the company file. A person in several groups gets the rules of all
+    /// of them, each only stricter (15.23.4, rule 3).
+    #[must_use]
+    pub fn gruppen_des(&self, wer: &str) -> Vec<&str> {
+        self.gruppen
+            .iter()
+            .filter(|(_, m)| m.iter().any(|x| x == wer))
+            .map(|(g, _)| g.as_str())
+            .collect()
+    }
+
     /// The display name of the group `g`, `None` without one (3.1, `gruppennamen`).
     #[must_use]
     pub fn gruppenname(&self, g: &str) -> Option<&str> {
@@ -176,9 +188,9 @@ impl Stand {
                 .map(|(g, n)| (g.as_str(), n.as_str()))
                 .collect();
         }
-        self.gruppe_des(wer)
-            .and_then(|g| self.gruppenname(g).map(|n| (g, n)))
+        self.gruppen_des(wer)
             .into_iter()
+            .filter_map(|g| self.gruppenname(g).map(|n| (g, n)))
             .collect()
     }
 
@@ -338,6 +350,30 @@ impl Einstellungen {
                 .collect(),
         )
     }
+
+    /// The view with the default beside the effective value (A30, 15.5): per key of the catalogue `vorgabe` (the default of the
+    /// catalogue), `wert` and `herkunft` as in [`Einstellungen::als_wert`], and `abweichend`, `true` if `wert` is not the default.
+    /// An admin console shows every option with both values from this.
+    #[must_use]
+    pub fn als_wert_mit_vorgabe(&self) -> Value {
+        Value::Object(
+            self.0
+                .iter()
+                .map(|(s, e)| {
+                    let vorgabe = katalog::eintrag(s).map_or(Value::Null, |k| k.vorgabe.wert());
+                    (
+                        (*s).to_owned(),
+                        serde_json::json!({
+                            "vorgabe": vorgabe,
+                            "wert": e.wert,
+                            "herkunft": e.herkunft,
+                            "abweichend": e.wert != vorgabe,
+                        }),
+                    )
+                })
+                .collect(),
+        )
+    }
 }
 
 /// The place of a change: its kind and its target (the key of the group or the pseudonym of the person).
@@ -378,7 +414,8 @@ fn kette<'s>(
     match (art, ziel) {
         (Platz::Gruppe, Some(g)) => k.push(gruppe(g)),
         (Platz::Nutzer, Some(n)) => {
-            if let Some(g) = stand.gruppe_des(n) {
+            // every group of the person, in the order of the company file; each level only tightens (15.23.4, rule 3)
+            for g in stand.gruppen_des(n) {
                 k.push(gruppe(g));
             }
             k.push(("nutzer".to_owned(), w.nutzer.get(n)));
@@ -467,6 +504,9 @@ fn zusammen(
     if e.typ == Typ::Modellklassen {
         return modellklassen::zusammen(kette, klassen);
     }
+    if e.typ == Typ::Modellfreigabe {
+        return modellfreigabe::zusammen(kette);
+    }
     let mut wert = e.vorgabe.wert();
     let mut herkunft = "firma".to_owned();
     for (name, werte) in kette {
@@ -521,6 +561,9 @@ fn zusammen(
 fn ist_lockerung(e: &Eintrag, oben: &Value, neu: &Value) -> bool {
     if e.typ == Typ::Modellklassen {
         return modellklassen::ist_lockerung(oben, neu);
+    }
+    if e.typ == Typ::Modellfreigabe {
+        return modellfreigabe::ist_lockerung(oben, neu);
     }
     match e.richtung {
         Richtung::AusStrenger => *neu == Value::Bool(true) && *oben == Value::Bool(false),
@@ -665,7 +708,7 @@ pub fn setzen(
 pub fn sicht(stand: &Stand, wer: &str) -> Einstellungen {
     let admin = stand.ist_admin(wer);
     let k = kette(stand, Platz::Nutzer, Some(wer));
-    let gruppe = stand.gruppe_des(wer);
+    let gruppen = stand.gruppen_des(wer);
     Einstellungen(
         KATALOG
             .iter()
@@ -689,7 +732,8 @@ pub fn sicht(stand: &Stand, wer: &str) -> Einstellungen {
                     l.retain(|x| match x.get("ebene").and_then(Value::as_str) {
                         Some("nutzer") => x.get("wer").and_then(Value::as_str) == Some(wer),
                         Some("gruppe") => {
-                            gruppe.is_some_and(|g| x.get("wer").and_then(Value::as_str) == Some(g))
+                            let w = x.get("wer").and_then(Value::as_str);
+                            gruppen.iter().any(|g| w == Some(*g))
                         }
                         _ => false,
                     });
@@ -732,6 +776,41 @@ mod tests {
             "gruppennamen": namen,
             "werte": {"firma": {}, "gruppen": {"g-eins": {"terminal.schriftgroesse": 15}}, "nutzer": {}}
         }))
+    }
+
+    #[test]
+    fn the_view_with_the_default_beside_the_value() {
+        let s = stand(
+            json!({"terminal.schriftgroesse": 15}),
+            json!({}),
+            json!({"aussehen.thema": "dunkel"}),
+        );
+        let w = sicht(&s, U).als_wert_mit_vorgabe();
+        assert_eq!(
+            w["terminal.schriftgroesse"],
+            json!({"vorgabe": 13, "wert": 15, "herkunft": "firma", "abweichend": true})
+        );
+        assert_eq!(
+            w["aussehen.thema"],
+            json!({"vorgabe": "system", "wert": "dunkel", "herkunft": "nutzer", "abweichend": true})
+        );
+        assert_eq!(
+            w["aussehen.farbsatz"],
+            json!({"vorgabe": "grau", "wert": "grau", "herkunft": "firma", "abweichend": false})
+        );
+        // every key of the catalogue, with its default, and the value and origin of the view
+        let ansicht = sicht(&s, U).als_wert();
+        let alle = w.as_object().expect("object");
+        assert_eq!(alle.len(), KATALOG.len());
+        for (k, e) in alle {
+            assert_eq!(e["wert"], ansicht[k]["wert"], "{k}");
+            assert_eq!(e["herkunft"], ansicht[k]["herkunft"], "{k}");
+            assert_eq!(
+                e["vorgabe"],
+                katalog::eintrag(k).expect("key").vorgabe.wert(),
+                "{k}"
+            );
+        }
     }
 
     #[test]

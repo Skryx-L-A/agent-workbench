@@ -10,6 +10,9 @@
 //!   owner (the same way as `rust/crates/bruecke/tests/aussen/pruefclient.py`).
 //!
 //! Needs `unshare`, `mount` and `sh` and user namespaces; without them the tests are red, not skipped.
+//! Before the first namespace of a test process, [`userns_voraussetzung`] runs `unshare -Urm true` once: when it fails,
+//! every such test ends red with a fixed message that names the missing prerequisite (Ubuntu with
+//! `kernel.apparmor_restrict_unprivileged_userns=1`), never green and never skipped.
 #![cfg(target_os = "linux")]
 
 mod gemeinsam;
@@ -20,7 +23,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
 
 use gemeinsam::{
@@ -97,6 +100,47 @@ fn zeilen(r: impl std::io::Read + Send + 'static) -> mpsc::Receiver<String> {
     rx
 }
 
+/// The probe of the prerequisite "user namespaces", once per test process, by the way of these tests: `unshare -Urm true`.
+/// Without it this panics with two fixed lines: the probe and the first line of its stderr (at most 200 characters), then
+/// what to do. There is no switch to skip it.
+fn userns_voraussetzung() {
+    static PROBE: OnceLock<Result<(), String>> = OnceLock::new();
+    let ergebnis = PROBE.get_or_init(|| {
+        let probe = "unshare -Urm true";
+        let aus = Command::new("unshare")
+            .args(["-Urm", "true"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output();
+        match aus {
+            Ok(a) if a.status.success() => Ok(()),
+            Ok(a) => {
+                let text = String::from_utf8_lossy(&a.stderr);
+                let zeile: String = text
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .take(200)
+                    .collect();
+                Err(format!("{probe} failed: {zeile}"))
+            }
+            Err(e) => {
+                let zeile: String = e.to_string().chars().take(200).collect();
+                Err(format!("{probe} failed: {zeile}"))
+            }
+        }
+    });
+    if let Err(grund) = ergebnis {
+        panic!(
+            "userns prerequisite missing: {grund}\non Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load the test profile with rust/tools/userns-testprofil.sh laden (as root) or allow user namespaces for the test runner; this is not a finding of the product"
+        );
+    }
+}
+
 /// Starts the program with `args` and exactly `env`.
 ///
 /// With `namensraum` it runs in a user and mount namespace of its own (`unshare -Urm`; uid 0 there, which is this
@@ -104,6 +148,7 @@ fn zeilen(r: impl std::io::Read + Send + 'static) -> mpsc::Receiver<String> {
 /// the child started here. With `run` that folder is bound over `/run/user` inside the namespace first.
 fn starte(args: &[OsString], env: &[(&str, &str)], namensraum: bool, run: Option<&Path>) -> Lauf {
     let mut cmd = if namensraum {
+        userns_voraussetzung();
         let mut c = Command::new("unshare");
         c.args(["-Urm", "--", "sh", "-c"]);
         c.arg(
@@ -379,6 +424,7 @@ fn mw_l3_the_environment_of_the_running_process_is_empty() {
         ("LD_PRELOAD", "/srv/beispiel/x.so"),
         ("WB_REST", "mw-l3-wert"),
     ];
+    userns_voraussetzung();
     let kontrolle = Command::new("unshare")
         .args(["-Urm", "--", "sh", "-c", "exec sleep 30"])
         .env_clear()
@@ -508,6 +554,7 @@ fn kinder_texte(pid: u32) -> Vec<String> {
 /// namespace.
 #[test]
 fn mw_l5_no_child() {
+    userns_voraussetzung();
     let kontrolle = Command::new("unshare")
         .args(["-Urm", "--", "sh", "-c", "sleep 30; true"])
         .env_clear()

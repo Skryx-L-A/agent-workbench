@@ -1,0 +1,45 @@
+{
+ "name": "identitaet-gruppe-umbenannt",
+ "code": null,
+ "identitaet": null,
+ "admins": [
+  "ps_00000000000000000000000000000d01"
+ ],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [],
+  "g-team-b": []
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.rolle",
+   "wer": "ps_00000000000000000000000000000d01",
+   "alt": [],
+   "neu": [
+    "admin"
+   ]
+  }
+ ],
+ "schritte": [
+  {
+   "angenommen": true,
+   "code": null,
+   "zeile": {
+    "aktionsname": "regel.geaendert",
+    "alt": null,
+    "antrag": null,
+    "code": null,
+    "ebene": "firma",
+    "ergebnis": "geaendert",
+    "handelnd": "ps_00000000000000000000000000000d01",
+    "neu": "ce909dca98cda51076c531fa0d7b36531ac536987ea2e636210bdbf180632c45",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   }
+  }
+ ],
+ "freigaben": []
+}

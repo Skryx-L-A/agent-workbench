@@ -350,6 +350,185 @@ fn aus_wacht_nur_mit_fortsetzen_und_info_weckt_nie() {
     assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
 }
 
+/// The folder of the chain of the run (`lauf.protokoll`), made with mode 0700.
+fn kettenordner(w: &Wegwerf) -> PathBuf {
+    let ordner = w.0.join("protokoll");
+    std::fs::create_dir_all(&ordner).expect("folder of the chain");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    ordner
+}
+
+/// The lines of the source `sitzung` in `ordner`, in the order of the month files, as JSON.
+fn faltzeilen(ordner: &std::path::Path) -> Vec<Value> {
+    let mut namen: Vec<String> = std::fs::read_dir(ordner)
+        .expect("folder")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| {
+            n.starts_with("sitzung-")
+                && std::path::Path::new(n)
+                    .extension()
+                    .is_some_and(|e| e == "jsonl")
+        })
+        .collect();
+    namen.sort();
+    namen
+        .iter()
+        .flat_map(|n| {
+            std::fs::read_to_string(ordner.join(n))
+                .expect("month file")
+                .lines()
+                .map(|z| serde_json::from_str::<Value>(z).expect("a line of the chain"))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Nachtrag 21.12.2026, contract 5 section 6.19: every fold writes exactly one line `sitzung.gefaltet` into the chain of
+/// `lauf.protokoll`, for each reason of a waking (`wecken`, `fortsetzen`, `nachricht`), with the old and the new identifier, the place in
+/// the list and the number of waiting messages. The line on stderr stays. `formate` checks the whole chain.
+#[test]
+#[allow(clippy::too_many_lines)] // three folds of one run of the service, each with its own check of the line
+fn jede_faltung_schreibt_genau_eine_zeile_in_die_kette() {
+    let w = Wegwerf::neu("ruhe-kette");
+    let kette = kettenordner(&w);
+    let lauf = json!({"protokoll": kette.to_string_lossy()});
+    let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({"*": laeuft()}), &lauf));
+    let mut v = Probe::neu(&w.socket(), false);
+    let s1 = laufend(&mut v);
+    let s2 = laufend(&mut v);
+    assert!(faltzeilen(&kette).is_empty(), "no fold, no line");
+
+    // 1. `Wecken` of the second session: place 1, nothing waits
+    v.ereignis(&json!({"art": "Pausieren", "sitzung": s2}));
+    warte_zustand(&mut v, &s2, "pausiert");
+    warte_kindende(&mut v, &s2);
+    let s3 = antwort(&mut v, &json!({"art": "Wecken", "sitzung": s2})).expect("waking");
+    los(&mut v, &s3);
+    warte_faltung(&mut v, &s2, &s3);
+    let z = faltzeilen(&kette);
+    assert_eq!(z.len(), 1, "exactly one line for one fold: {z:?}");
+    assert_eq!(
+        (z[0]["aktionsname"].clone(), z[0]["ergebnis"].clone()),
+        (json!("sitzung.gefaltet"), json!("gefaltet"))
+    );
+    assert_eq!(
+        (&z[0]["alt"], &z[0]["neu"], &z[0]["grund"]),
+        (&json!(s2), &json!(s3), &json!("wecken"))
+    );
+    assert_eq!((&z[0]["platz"], &z[0]["eingang"]), (&json!(1), &json!(0)));
+
+    // 2. `Fortsetzen` of a session that is off, two messages waiting: place 0
+    v.ereignis(&json!({"art": "Abschalten", "sitzung": s1}));
+    warte_zustand(&mut v, &s1, "aus");
+    warte_kindende(&mut v, &s1);
+    eingang(&mut v, &s1, "direkt");
+    eingang(&mut v, &s1, "info");
+    warte_liste(&mut v, "two messages wait", |l| {
+        eintrag(l, &s1)["eingang"] == 2
+    });
+    let s4 = antwort(&mut v, &json!({"art": "Fortsetzen", "sitzung": s1})).expect("Fortsetzen");
+    los(&mut v, &s4);
+    warte_faltung(&mut v, &s1, &s4);
+    let z = faltzeilen(&kette);
+    assert_eq!(z.len(), 2, "{z:?}");
+    assert_eq!(
+        (&z[1]["alt"], &z[1]["neu"], &z[1]["grund"]),
+        (&json!(s1), &json!(s4), &json!("fortsetzen"))
+    );
+    assert_eq!((&z[1]["platz"], &z[1]["eingang"]), (&json!(0), &json!(2)));
+
+    // 3. a direct message to a paused session wakes it: place 1, the one message that woke it waits
+    v.ereignis(&json!({"art": "Pausieren", "sitzung": s3}));
+    warte_zustand(&mut v, &s3, "pausiert");
+    warte_kindende(&mut v, &s3);
+    let n = v.nachrichten.len();
+    eingang(&mut v, &s3, "direkt");
+    assert!(
+        v.warte(Duration::from_secs(15), |p| p.nachrichten[n..]
+            .iter()
+            .any(|m| m["art"] == "Gestartet")),
+        "a direct message wakes"
+    );
+    let s5 = v.nachrichten[n..]
+        .iter()
+        .find(|m| m["art"] == "Gestartet")
+        .and_then(|m| m["sitzung"].as_str())
+        .expect("identifier")
+        .to_owned();
+    los(&mut v, &s5);
+    warte_faltung(&mut v, &s3, &s5);
+    let z = faltzeilen(&kette);
+    assert_eq!(z.len(), 3, "{z:?}");
+    assert_eq!(
+        (&z[2]["alt"], &z[2]["neu"], &z[2]["grund"]),
+        (&json!(s3), &json!(s5), &json!("nachricht"))
+    );
+    assert_eq!((&z[2]["platz"], &z[2]["eingang"]), (&json!(1), &json!(1)));
+
+    // the whole chain checks green; every line has exactly the ten fields; stderr keeps one line per fold
+    let pruefung =
+        formate::kette::pruefe_quelle(&kette, "sitzung", formate::kette::NULL_HASH, None)
+            .expect("source");
+    assert!(pruefung.ok(), "{pruefung:?}");
+    assert_eq!(pruefung.zeilen, 3);
+    for zeile in &z {
+        assert_eq!(
+            zeile.as_object().map(serde_json::Map::len),
+            Some(10),
+            "{zeile}"
+        );
+    }
+    let stderr = p.stderr_zeilen();
+    for (alt, neu) in [(&s2, &s3), (&s1, &s4), (&s3, &s5)] {
+        assert_eq!(
+            stderr
+                .iter()
+                .filter(|l| **l == format!("wb-dienst: gefaltet {alt} {neu}"))
+                .count(),
+            1,
+            "{stderr:?}"
+        );
+    }
+    assert!(
+        !stderr.iter().any(|l| l.contains("nicht geschrieben")),
+        "{stderr:?}"
+    );
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+}
+
+/// A folder of the chain that cannot take the line does not stop the fold: the successor takes the place, stderr names the code, and the
+/// line of the chain is missing (the fold grants nothing; contract, Nachtrag 21.12.2026).
+#[test]
+fn eine_kette_die_nicht_schreibt_haelt_die_faltung_nicht_auf() {
+    let w = Wegwerf::neu("ruhe-kette-fehlt");
+    // the folder does not exist, so `formate` cannot write
+    let lauf = json!({"protokoll": w.0.join("gibt-es-nicht").to_string_lossy()});
+    let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({"*": laeuft()}), &lauf));
+    let mut v = Probe::neu(&w.socket(), false);
+    let s1 = laufend(&mut v);
+    v.ereignis(&json!({"art": "Pausieren", "sitzung": s1}));
+    warte_zustand(&mut v, &s1, "pausiert");
+    warte_kindende(&mut v, &s1);
+    let s2 = antwort(&mut v, &json!({"art": "Wecken", "sitzung": s1})).expect("waking");
+    los(&mut v, &s2);
+    let l = warte_faltung(&mut v, &s1, &s2);
+    assert_eq!(ids(&l), std::slice::from_ref(&s2));
+    let stderr = p.stderr_zeilen();
+    assert!(
+        stderr.contains(&format!("wb-dienst: gefaltet {s1} {s2}")),
+        "{stderr:?}"
+    );
+    assert!(
+        stderr
+            .iter()
+            .any(|z| z.starts_with("wb-dienst: sitzung.gefaltet nicht geschrieben: ")),
+        "{stderr:?}"
+    );
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+}
+
 /// DI-R2 to DI-R7: every refusal in the order of the contract, and `Beenden` of a resting session.
 #[test]
 #[allow(clippy::too_many_lines)] // one run of the service through every refusal

@@ -445,6 +445,59 @@ fn case_b_foreign_traffic_on_the_port_of_the_counter_does_not_count_and_is_named
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// (k) a program that the harness starts without a shell (an MCP server, a language server, a formatter or a hook from a
+// file of the project) lies outside the tool cell, but in the same enclosure: the boundaries of (a) and (b) hold for it
+// (contract gate, 13a.8, limit "programs that the harness starts without a shell"). The stand-in harness is
+// `python3`, which starts the stand-in directly with the probe (`Welt::kind_start`) and passes its line on.
+
+const KENNUNG: &str = "kennung: OK einschluss-attrappe-marker-7f3a";
+
+#[test]
+fn case_k_a_program_without_a_shell_cannot_read_what_is_outside() {
+    let welt = Welt::neu();
+    welt.kind_start.set(true);
+    let args = welt.profil().argumente();
+    // the control: the child runs and answers (the cases below would be empty if it did not)
+    assert_eq!(welt.probe(&args, &["kennung"]), KENNUNG);
+    assert_eq!(fall_a(&welt, &args), Ok(()));
+}
+
+#[test]
+fn case_k_a_program_without_a_shell_reaches_no_address_outside() {
+    let welt = Welt::neu();
+    welt.kind_start.set(true);
+    let args = welt.profil().argumente();
+    assert_eq!(welt.probe(&args, &["kennung"]), KENNUNG);
+    let zaehler = Zaehler::neu();
+    assert_eq!(fall_b(&welt, &args, &zaehler, true), Ok(()));
+}
+
+#[test]
+fn case_k_counter_probe_each_boundary_missing_turns_it_red_for_the_child_too() {
+    let welt = Welt::neu();
+    welt.kind_start.set(true);
+    let args = welt.profil().argumente();
+    let vault = s(&welt.vault);
+    let mutant = davor(&args, &["--ro-bind", &vault, &vault]);
+    assert!(
+        fall_a(&welt, &mutant).is_err(),
+        "the case stayed green with the vault bound: the child would not see the folder"
+    );
+    // a shared network: the child reaches the counter of the host (only the local counter is tried)
+    let zaehler = Zaehler::neu();
+    let mutant = ersetzt(&args, &["--unshare-net"], &["--share-net"]);
+    assert!(
+        fall_b(&welt, &mutant, &zaehler, false).is_err(),
+        "the case stayed green with a shared network"
+    );
+    assert_eq!(
+        zaehler.stand(),
+        1,
+        "the child did not reach the counter with a shared network"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // (f) no loopback port of the host is reachable; only a forwarder handed in by a Unix socket is
 
 fn fall_f(welt: &Welt, args: &[String], dienst: &Zaehler, bruecke: bool) -> Urteil {
@@ -971,6 +1024,7 @@ fn nach_dem_ende(
 /// ([`gestartet_und_gebunden`]), and judges the session after the end of the shell ([`nach_dem_ende`]). No step waits
 /// for a fixed time: every wait is for a state, bounded by [`ENDE_FRIST`].
 fn nach_dem_starter(args: &[String], erwartung: Erwartung) -> Urteil {
+    gemeinsam::userns_voraussetzung();
     // the shell keeps its standard input for bwrap (without it, sh gives a job in the background /dev/null)
     let mut shell = std::process::Command::new("/bin/sh")
         .args([
@@ -1000,6 +1054,7 @@ fn nach_dem_starter(args: &[String], erwartung: Erwartung) -> Urteil {
 /// forked the child, so with `--die-with-parent` the end of that thread ends the session. The thread ends after the
 /// set-up on purpose: a thread that ended before `bwrap` set its signal would leave nothing to measure.
 fn nach_dem_startfaden(args: &[String], erwartung: Erwartung) -> Urteil {
+    gemeinsam::userns_voraussetzung();
     let mut alle = vec!["--info-fd".to_owned(), "2".to_owned()];
     alle.extend(wartendes_programm(args));
     let (mut kind, ein, rx, _info, faden) = std::thread::spawn(move || {
@@ -1110,6 +1165,7 @@ fn eltern(pid: u32) -> Option<u32> {
 /// another parent), then releases the block. No step depends on a clock:
 /// the kill lands in the window every time.
 fn im_aufbaufenster(welt: &Welt, args: &[String]) -> Fenster {
+    gemeinsam::userns_voraussetzung();
     let leine = gemeinsam::leine(&welt.wurzel);
     let block = gemeinsam::fifo(&welt.wurzel.join("block"));
     let mut freigabe = gemeinsam::fifo_offen(&block);
@@ -1213,6 +1269,7 @@ fn warten_bis(was: &str, mut bedingung: impl FnMut() -> bool) {
 /// blocks. The test kills the shell once the outer one sleeps in that write. Returns the PID of the inner `bwrap`, whether
 /// the program ever wrote a line, and the place where the inner one sleeps once it has stopped moving.
 fn vor_der_freigabe(welt: &Welt, args: &[String]) -> (u32, bool, String) {
+    gemeinsam::userns_voraussetzung();
     let leine = gemeinsam::leine(&welt.wurzel);
     let status = gemeinsam::fifo(&welt.wurzel.join("status"));
     let mut shell = std::process::Command::new("/bin/sh")
@@ -1296,6 +1353,7 @@ fn aufbaufenster_a_starter_dead_before_the_release_leaves_no_program_but_a_waiti
 /// whether the program was ended with it ([`nach_dem_ende`]). Here `lebt` is enough: the anchor starts the program only
 /// once PID 1 sleeps in `do_wait`, so the session is bound when the program speaks.
 fn sitzung_endet_mit_dem_starter(welt: &Welt, args: &[String]) -> Urteil {
+    gemeinsam::userns_voraussetzung();
     let leine = gemeinsam::leine(&welt.wurzel);
     let mut shell = std::process::Command::new("/bin/sh")
         .args([
@@ -1394,6 +1452,7 @@ fn setgid_kopie(ordner: &std::path::Path, gruppe: u32) -> std::path::PathBuf {
 
 /// The output of `programm -g` (the effective gid of that program), outside or with the arguments `args` of `bwrap`.
 fn egid_von(args: Option<&[String]>, programm: &std::path::Path) -> String {
+    gemeinsam::userns_voraussetzung();
     let mut befehl = match args {
         None => std::process::Command::new(programm),
         Some(args) => {

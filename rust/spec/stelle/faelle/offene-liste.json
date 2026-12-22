@@ -6,7 +6,7 @@
     "Nachtrag 4"
   ],
   "einstellungen": {
-    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"inventar_freigegeben\":true,\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"inventar_freigegeben\":true,\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"inventar_freigegeben\":true,\"lesen\":[\"brain_suche\"],\"schreiben\":[]},\"gesperrt\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"]},\"geprueft\":{\"inventar_freigegeben\":true,\"review_by\":\"2026-01-31\",\"lesen\":[\"get\"],\"schreiben\":[\"update\"]}}}"
   },
   "pruefer": {
     "art": "h1",
@@ -151,7 +151,8 @@
               "vorschau": "Vorher: offen, Nachher: erledigt VORSCHAU-5K",
               "vorschau_sha256": "e6733bda06a026fbeda9df0df864083e088f88d2e7f10d3bd347a8d469978bef",
               "digest": "d85cb830a14fbe3aa0a484fcf41ef2e1ce64289c2fc06e8394273906641ad854",
-              "frist_bis_ms": 1795179661000
+              "frist_bis_ms": 1795179661000,
+              "klasse": "unumkehrbar"
             },
             {
               "anfrage": "mf-1795179540000-2",
@@ -161,7 +162,8 @@
               "vorschau": null,
               "vorschau_sha256": null,
               "digest": "c530b9fcae3f187c1006ab0da66af62cbecf5dbd48c299e3845953ae4f18e484",
-              "frist_bis_ms": 1795179661001
+              "frist_bis_ms": 1795179661001,
+              "klasse": "unumkehrbar"
             },
             {
               "anfrage": "mf-1795179540000-3",
@@ -171,7 +173,8 @@
               "vorschau": "Vorher: offen, Nachher: erledigt VORSCHAU-5K",
               "vorschau_sha256": "e6733bda06a026fbeda9df0df864083e088f88d2e7f10d3bd347a8d469978bef",
               "digest": "05881af04e02c031ec0f18d4c1c7ee8993e61ef5c975062f76b4b4702fb8aa5d",
-              "frist_bis_ms": 1795179661002
+              "frist_bis_ms": 1795179661002,
+              "klasse": "unumkehrbar"
             }
           ]
         },
@@ -238,7 +241,8 @@
               "vorschau": null,
               "vorschau_sha256": null,
               "digest": "c530b9fcae3f187c1006ab0da66af62cbecf5dbd48c299e3845953ae4f18e484",
-              "frist_bis_ms": 1795179661001
+              "frist_bis_ms": 1795179661001,
+              "klasse": "unumkehrbar"
             }
           ]
         },

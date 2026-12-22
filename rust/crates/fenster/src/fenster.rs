@@ -693,8 +693,8 @@ fn sitzung_farbe(r: &Rollen, s: &Sitzung) -> Color32 {
 /// the view core ([`Sitzung::zustand_text`]), the same as in the window "Sitzungen" and in the browser view.
 pub(crate) fn zeile_zusatz(s: &Sitzung, worker: Option<usize>) -> String {
     match worker {
-        Some(n) => format!("{n} Worker · {}", s.zustand_text()),
-        None => s.zustand_text(),
+        Some(n) => format!("{n} Worker · {}", s.zustand_mit_zone()),
+        None => s.zustand_mit_zone(),
     }
 }
 
@@ -725,7 +725,7 @@ pub(crate) fn sitzung_grund(s: &Sitzung, m: Option<&Modellwahl>) -> Option<Strin
 /// The name of a row of the sidebar for assistive technology: name, id and state, then the hint like the `aria-label` of
 /// the browser view („…, Modell von der Werkbank gewählt“).
 pub(crate) fn zeile_name(name: &str, s: &Sitzung, m: Option<&Modellwahl>) -> String {
-    let mut t = format!("{name}, {}, {}", s.id, s.zustand_text());
+    let mut t = format!("{name}, {}, {}", s.id, s.zustand_mit_zone());
     if let Some(h) = sitzung_hinweis(s, m) {
         t.push_str(", ");
         t.push_str(h);
@@ -1152,6 +1152,50 @@ fn wahl_malen(
         }
     }
     (neu, ids)
+}
+
+/// The field „Route“ of the start form (B69 with gap L14, A46): a drop-down like [`wahl_malen`], but a route that is not
+/// waehlbar stays in the list with its line (status, reason, zone; the text of the view core, the same as in the browser view)
+/// and is locked, so neither the mouse nor the keyboard chooses it. Returns the route clicked and the ids of the controls.
+fn routenwahl_malen(
+    ui: &mut Ui,
+    f: &ansicht::start::Startform,
+    breite: f32,
+) -> (Option<String>, Vec<Id>) {
+    let feld = &f.route;
+    let aktuell = feld
+        .eintraege
+        .iter()
+        .find(|e| e.wert == feld.wert)
+        .map_or_else(|| feld.wert.clone(), |e| e.text.clone());
+    let mut neu = None;
+    let cb = egui::ComboBox::from_id_salt("route-wahl")
+        .selected_text(aktuell)
+        .width(breite)
+        .show_ui(ui, |ui| {
+            for e in &feld.eintraege {
+                let frei = f.waehlbar(&e.wert);
+                let k = ui.add_enabled(
+                    frei,
+                    egui::Button::selectable(feld.wert == e.wert, e.text.as_str()),
+                );
+                ui.ctx().accesskit_node_builder(k.id, |n| {
+                    n.set_author_id("route-wahl".to_owned());
+                    if !frei {
+                        n.set_class_name("route-gesperrt");
+                    }
+                });
+                if frei && k.clicked() {
+                    neu = Some(e.wert.clone());
+                }
+            }
+        });
+    ui.ctx().accesskit_node_builder(cb.response.id, |n| {
+        n.set_role(Role::ComboBox);
+        n.set_label("Route".to_owned());
+        n.set_author_id("route-wahl".to_owned());
+    });
+    (neu, vec![cb.response.id])
 }
 
 /// One cell of the table of deadlines: the deadline and its origin.
@@ -4414,13 +4458,11 @@ impl Fenster {
                         }
                         self.modal_halte_neu.extend(ids);
                     }
-                    let (ro, ids) = wahl(
-                        ui,
-                        "Route",
-                        false,
-                        &self.kern.start.route.clone(),
-                        "route-wahl",
-                    );
+                    // A46 (gap L14): a route that is not waehlbar stays visible with its line and cannot be chosen
+                    let startform = self.kern.start.clone();
+                    let (ro, ids) = formzeile(ui, r, "Route", false, |ui, breite| {
+                        routenwahl_malen(ui, &startform, breite)
+                    });
                     self.modal_halte_neu.extend(ids);
                     if let Some(ro) = ro {
                         self.kern.start.route_waehlen(&ro);
@@ -4443,7 +4485,14 @@ impl Fenster {
             ui.add_space(10.0);
             // without a choosable model there is no start: "Starten" is locked with the hint as its reason
             let modell = startmodell(&self.kern.start.modell);
-            let gesperrt = modell.is_none();
+            // A46 (gap L14): without a waehlbar route "Starten" is locked as well, with its own reason
+            let ohne_route = self.kern.start.route_fehlt();
+            let gesperrt = modell.is_none() || ohne_route;
+            let sperrgrund = if ohne_route {
+                ansicht::woerter::KEINE_ROUTE_WAEHLBAR
+            } else {
+                kein_modell_hinweis()
+            };
             // "Starten" on the right with its text in the middle, like today and the browser view (F1)
             let k = ui
                 .allocate_ui_with_layout(
@@ -4452,24 +4501,24 @@ impl Fenster {
                     |ui| {
                         ui.spacing_mut().button_padding = vec2(14.0, 5.0);
                         ui.add_enabled(!gesperrt, startknopf(r, gesperrt))
-                            .on_disabled_hover_text(kein_modell_hinweis())
+                            .on_disabled_hover_text(sperrgrund)
                     },
                 )
                 .inner;
             ui.ctx().accesskit_node_builder(k.id, |n| {
                 n.set_author_id("sitzung-start".to_owned());
                 if gesperrt {
-                    n.set_description(kein_modell_hinweis().to_owned());
+                    n.set_description(sperrgrund.to_owned());
                 }
             });
             self.modal_halte_neu.push(k.id);
             if k.clicked()
+                && !ohne_route
                 && let Some(m) = modell
             {
                 let mut s = self.kern.start.struktur();
                 // the model of the start is the one checked above, never `auto`
                 s["modell"] = json!(m);
-                s["art"] = json!("Starten");
                 if self.hat(10) {
                     // L10: version 2 of the start structure with name and effort (SE6 point 3)
                     s["fassung"] = json!(2);
@@ -4484,8 +4533,10 @@ impl Fenster {
                 // from the view core, as in the browser view (contract `seite`, Nachtrag "Die Start-Kennung ist Pflicht",
                 // point 4 and "App-Fenster"; `Kern::kein_zufall`). alt: the start went without it.
                 if let Some(kennung) = self.kern.start.kennung.fuer(&s, self.zufall) {
-                    s["kennung"] = json!(kennung);
-                    self.senden(&s);
+                    // the form of the service on the local path (contract `dienst`, `starten_form`): the structure under `start`,
+                    // the identifier beside `art`, nothing else on the top level. alt (21.12.2026): the structure flat beside `art`
+                    // and `kennung`, which the service refuses with `start_form`.
+                    self.senden(&json!({"art": "Starten", "start": s, "kennung": kennung}));
                 } else {
                     let w = self.kern.kein_zufall();
                     self.wirkungen(w);
@@ -5590,6 +5641,7 @@ mod tests {
             ruhe: None,
             eingang: 0,
             weckfehler: None,
+            zone: None,
         }
     }
 

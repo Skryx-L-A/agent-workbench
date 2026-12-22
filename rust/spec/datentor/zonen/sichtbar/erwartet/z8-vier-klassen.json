@@ -36,6 +36,17 @@
     }
    },
    {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "s0",
+    "meldung": "frei",
+    "protokoll": {
+     "zone": "z-unten",
+     "grund": null,
+     "ausnahme": null
+    }
+   },
+   {
     "darf": false,
     "grund": "klasse-ueber-zone",
     "klasse": "s3",

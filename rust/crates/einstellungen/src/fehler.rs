@@ -103,6 +103,12 @@ pub enum Fehler {
     /// Stage 47: version 3 (addendum 17.12.2026), `ordner` of a rule of the block `schreiben` or of an entry of `orte` is a
     /// text that breaks the form of a folder.
     OrdnerForm,
+    /// Stage 48: version 2 (addendum 18.12.2026), `review_by` of a server in the block `mcp` is a text, but no calendar day
+    /// `JJJJ-MM-TT` from the year 1970 on.
+    DatumForm,
+    /// Stage 49: version 3 (addendum 18.12.2026, separate highest class), a route whose class is in `strenge_klassen` is a
+    /// cloud route, or its target is the workstation itself.
+    StrengeRoute,
 }
 
 impl Fehler {
@@ -157,6 +163,8 @@ impl Fehler {
             Self::MitgliedDoppelt => "einst.mitglied_doppelt",
             Self::VorbelegungUnbekannt => "einst.vorbelegung_unbekannt",
             Self::OrdnerForm => "einst.ordner_form",
+            Self::DatumForm => "einst.datum_form",
+            Self::StrengeRoute => "einst.strenge_route",
         }
     }
 
@@ -211,6 +219,8 @@ impl Fehler {
             Self::MitgliedDoppelt => "Mitglied mehrfach in den Gruppen",
             Self::VorbelegungUnbekannt => "Vorbelegung unbekannt",
             Self::OrdnerForm => "Ordner hat falsche Form",
+            Self::DatumForm => "Datum hat falsche Form",
+            Self::StrengeRoute => "strenge Klasse auf Cloud oder Arbeitsplatz",
         }
     }
 
@@ -264,6 +274,8 @@ impl Fehler {
             Self::MitgliedDoppelt => 45,
             Self::VorbelegungUnbekannt => 46,
             Self::OrdnerForm => 47,
+            Self::DatumForm => 48,
+            Self::StrengeRoute => 49,
         }
     }
 }
@@ -555,6 +567,18 @@ mod tests {
                 47,
                 "einst.ordner_form",
                 "Ordner hat falsche Form",
+            ),
+            (
+                Fehler::DatumForm,
+                48,
+                "einst.datum_form",
+                "Datum hat falsche Form",
+            ),
+            (
+                Fehler::StrengeRoute,
+                49,
+                "einst.strenge_route",
+                "strenge Klasse auf Cloud oder Arbeitsplatz",
             ),
         ];
         for (fehler, stufe, code, grund) in tabelle {

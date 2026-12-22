@@ -1,0 +1,15 @@
+{
+ "bereit": [
+  "spiegel"
+ ],
+ "quellen": {
+  "code": {
+   "schreiben": false,
+   "status": "nicht-erreichbar"
+  },
+  "spiegel": {
+   "schreiben": false,
+   "status": "bereit"
+  }
+ }
+}

@@ -1,0 +1,53 @@
+{
+ "anfrage": {
+  "pfad": "personal/a.pdf"
+ },
+ "beschreibung": "Angemeldet ist ein Ort über dem geschützten: das Dokument darunter wird gehoben.",
+ "form": "einstufen",
+ "quelle": "x",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "x": {
+    "art": "dokumentablage",
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org",
+     "wurzel": "ablage"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q14"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "untergrenzen": {
+  "orte": [
+   {
+    "datenklasse": "vertraulich",
+    "ort": "https://dokumente.example.org/ablage/personal",
+    "zugang": "versionsverwaltung"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -62,6 +62,14 @@ kernsperre = { path = "../kernsperre" } # section 3a, duty 5: the lock "no child
 # statically linked. Only for x86_64-pc-windows-gnu, the target of the delivery: `openssl-src` needs a Windows perl to
 # configure OpenSSL for msvc, so under x86_64-pc-windows-msvc modellweg builds without mode 2 and refuses it at the start
 # (contract 8, section 17a.10, point 9).
+# winsys with the feature `ladeconfig`, only for x86_64-pc-windows-gnu, the target of the delivery: the symbol `_load_config_used`, so
+# that GNU ld writes the load configuration with DependentLoadFlags 0x800 into modellweg.exe (contract 8, section 17a.10, point 9). Only
+# this crate turns the feature on; no other program and no test program of another crate gets the symbol unless its build also
+# holds modellweg (Cargo unifies the features of one build; decision of the orchestrator, 18.12.2026).
+[target.'cfg(all(windows, target_env = "gnu"))'.dependencies.winsys]
+path = "../winsys"
+features = ["ladeconfig"]
+
 [target.'cfg(all(windows, target_env = "gnu"))'.dependencies.openssl]
 version = "0.10"
 features = ["vendored"]

@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "unvollstaendig": [
+  {
+   "gelesen": 1000,
+   "grund": "grenze",
+   "quelle": "wiki"
+  }
+ ]
+}

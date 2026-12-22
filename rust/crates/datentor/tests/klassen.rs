@@ -121,15 +121,15 @@ fn rang_und_wirksam() {
     assert_eq!(v.rang("s3"), Some(3));
     assert_eq!(v.rang("S3"), None);
     assert_eq!(v.rang(""), None);
-    assert_eq!(wirksam(&v, &Einheit { klasse: Some("s2") }, None), Ok("s2"));
+    // D5 (addendum of 18.12.2026): the own class; without a class or with an unknown one D4, never the vorgabestufe.
+    assert_eq!(wirksam(&v, &Einheit { klasse: Some("s2") }), Ok("s2"));
+    assert_eq!(wirksam(&v, &Einheit { klasse: Some("s0") }), Ok("s0"));
     assert_eq!(
-        wirksam(&v, &Einheit { klasse: Some("s0") }, Some("")),
-        Ok("s3")
+        wirksam(&v, &Einheit { klasse: None }),
+        Err(Grund::EinheitOhneKlasse)
     );
-    assert_eq!(wirksam(&v, &Einheit { klasse: None }, None), Ok("s1"));
-    assert_eq!(wirksam(&v, &Einheit { klasse: None }, Some("k")), Ok("s3"));
     assert_eq!(
-        wirksam(&v, &Einheit { klasse: Some("x") }, Some("k")),
+        wirksam(&v, &Einheit { klasse: Some("x") }),
         Err(Grund::EinheitOhneKlasse)
     );
 }
@@ -180,7 +180,8 @@ fn k1_grundklasse() {
 }
 
 #[test]
-fn k2_kunde_hebt() {
+fn k2_kunde_hebt_nicht() {
+    // K2 (addendum of 18.12.2026): the customer goes to darf unchanged and does not raise the class or change the origin.
     let v = v4();
     let mut i = leer();
     i.kunde = Some("");
@@ -188,17 +189,19 @@ fn k2_kunde_hebt() {
     let e = wirksame_klasse(&v, &an(), &lage(S2), &i);
     assert_eq!(
         kurz(&e),
-        (Some("s3"), Herkunft::Kunde, Senkung::NichtGeerbt)
+        (Some("s0"), Herkunft::Eigen, Senkung::NichtGeerbt)
     );
     assert_eq!(e.kunde.as_deref(), Some(""));
     let mut j = senkbar();
     j.kunde = Some("k-a");
     let e = wirksame_klasse(&v, &an(), &lage(S2), &j);
+    // H3 still holds: content of a customer is never lowered.
     assert_eq!(
         kurz(&e),
-        (Some("s3"), Herkunft::Kunde, Senkung::Kundendaten)
+        (Some("s2"), Herkunft::Geerbt, Senkung::Kundendaten)
     );
-    assert_eq!(e.einheit(), Einheit { klasse: Some("s3") });
+    assert_eq!(e.einheit(), Einheit { klasse: Some("s2") });
+    assert_eq!(e.kunde.as_deref(), Some("k-a"));
 }
 
 #[test]
@@ -468,9 +471,10 @@ fn k4_ganze_einheit() {
     assert_eq!(kurz(&ganze_klasse(&v, &l, &[a])).0, Some("s0"));
     a.kunde = Some("k-a");
     let e = ganze_klasse(&v, &l, &[a, b]);
+    // K4 after K1 only: the customer of a part does not raise the whole unit (addendum of 18.12.2026).
     assert_eq!(
         (e.klasse.as_deref(), e.kunde.as_deref()),
-        (Some("s3"), Some("k-a"))
+        (Some("s2"), Some("k-a"))
     );
     b.kunde = Some("k-a");
     assert_eq!(ganze_klasse(&v, &l, &[a, b]).kunde.as_deref(), Some("k-a"));
@@ -627,7 +631,6 @@ fn codes() {
         (H::Geerbt, "geerbt"),
         (H::Vorgabestufe, "vorgabestufe"),
         (H::Gesenkt, "gesenkt"),
-        (H::Kunde, "kunde"),
         (H::Teile, "teile"),
         (H::Ungueltig, "ungueltig"),
     ] {

@@ -160,6 +160,9 @@ impl Welt {
                 ollama.to_owned(),
                 "--embed-timeout-ms".to_owned(),
                 "300".to_owned(),
+                // the session of the customer: its blocked note stays in the corpus (contract 4, "Kunde der Sitzung")
+                "--kunde".to_owned(),
+                "k-nord".to_owned(),
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

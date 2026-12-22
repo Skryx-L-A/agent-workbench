@@ -27,8 +27,9 @@ use super::{
 use crate::ausroller::{self, Aufruf, SCHEIN_GRENZE, ScheinDatei};
 use crate::client;
 use crate::codes::Code;
-use crate::dienst::{self, Eingang, Peer, Umgebung};
+use crate::dienst::{self, Eingang, Liegend, Peer, Umgebung};
 use crate::json::{kanon, lies_streng};
+use crate::nachfuehren::{self, Kettenlage};
 use crate::nachweis::WebAuthnEd25519;
 use crate::orte::{self, System};
 use crate::pruefbefehl::{self, Einrichtung, Kontolage};
@@ -272,6 +273,29 @@ impl Eingang for EingangUnix<'_> {
         // without randomness the challenge carries an empty nonce, which no proof can answer (fail closed)
         zufall_hex().unwrap_or_default()
     }
+
+    fn liegender_schein(&self) -> Liegend {
+        liegender_schein(self.orte)
+    }
+}
+
+/// The slip in `ausrollen/` ([`Liegend`]): a file that is no regular file, too large or without an id is `Unlesbar`.
+fn liegender_schein(orte: &Orte) -> Liegend {
+    let pfad = orte.datei(orte::ausrollen(orte.system()), orte::SCHEIN);
+    if let Err(e) = std::fs::symlink_metadata(&pfad)
+        && e.kind() == io::ErrorKind::NotFound
+    {
+        return Liegend::Keiner;
+    }
+    lies_datei(&pfad, SCHEIN_GRENZE)
+        .and_then(|b| lies_streng(&b))
+        .and_then(|v| {
+            v.get("daten")
+                .and_then(|d| d.get("kennung"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .map_or(Liegend::Unlesbar, Liegend::Schein)
 }
 
 /// Everything the service holds between requests.
@@ -296,6 +320,85 @@ pub fn dienst_zustand_lesen(orte: &Orte) -> Option<Dienst> {
         &orte.datei(orte::zustand(s), orte::DIENST_ZUSTAND),
         ZUSTAND_GRENZE,
     )
+}
+
+/// The most bytes of the chain `ausrollen` the service reads (section 8.6); a longer chain is not proven.
+pub const KETTE_GRENZE: u64 = 16 << 20;
+
+/// The chain `ausrollen` in `rueckmeldung/protokoll` (section 8.6). The folder must be a folder of root without a link
+/// that no group and no other account may write; the check of contract 5 (section 5.4) must be green; every month file
+/// is a regular file of root, read without following a link, ending with a line feed. No folder: [`Kettenlage::Fehlt`].
+#[must_use]
+pub fn kette_ausrollen_lesen(orte: &Orte) -> Kettenlage {
+    let ordner = orte.datei(orte::rueckmeldung(orte.system()), orte::AUSROLLEN_KETTE);
+    let gebrochen = |grund: &str| Kettenlage::Gebrochen(grund.to_owned());
+    let st = match rustix::fs::statat(
+        rustix::fs::CWD,
+        &ordner,
+        rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+    ) {
+        Ok(st) => st,
+        Err(rustix::io::Errno::NOENT) => return Kettenlage::Fehlt,
+        Err(_) => return gebrochen("ordner_nicht_lesbar"),
+    };
+    let ordner_gut = rustix::fs::FileType::from_raw_mode(st.st_mode)
+        == rustix::fs::FileType::Directory
+        && st.st_uid == orte.root_uid()
+        && st.st_mode & 0o022 == 0;
+    if !ordner_gut {
+        return gebrochen("ordner_rechte");
+    }
+    match formate::kette::pruefe_quelle(&ordner, "ausrollen", formate::kette::NULL_HASH, None) {
+        Ok(p) if p.ok() => {}
+        Ok(p) => {
+            return gebrochen(&p.bruch.map_or_else(String::new, |b| b.grund));
+        }
+        Err(e) => return gebrochen(&e.code()),
+    }
+    let Ok(eintraege) = std::fs::read_dir(&ordner) else {
+        return gebrochen("ordner_nicht_lesbar");
+    };
+    let mut monate = Vec::new();
+    for e in eintraege {
+        let Ok(e) = e else {
+            return gebrochen("ordner_nicht_lesbar");
+        };
+        let name = e.file_name().to_string_lossy().into_owned();
+        let monat = name
+            .strip_prefix("ausrollen-")
+            .and_then(|r| r.strip_suffix(".jsonl"));
+        if monat.is_some_and(|m| m.len() == 7) {
+            monate.push(name);
+        }
+    }
+    monate.sort();
+    let mut zeilen = Vec::new();
+    let mut gelesen: u64 = 0;
+    for name in monate {
+        let Ok((datei, st)) = oeffnen(&ordner.join(&name)) else {
+            return gebrochen("datei_nicht_lesbar");
+        };
+        if !regulaer(&st) || st.st_uid != orte.root_uid() {
+            return gebrochen("datei_rechte");
+        }
+        let Ok(bytes) = super::lesen_bis(datei, KETTE_GRENZE) else {
+            return gebrochen("datei_nicht_lesbar");
+        };
+        gelesen = gelesen.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+        if gelesen > KETTE_GRENZE {
+            return gebrochen("zu_gross");
+        }
+        let Ok(text) = String::from_utf8(bytes) else {
+            return gebrochen("kein_utf8");
+        };
+        let Some(rumpf) = text.strip_suffix('\n').or(text.is_empty().then_some("")) else {
+            return gebrochen("letzte_zeile_unvollstaendig");
+        };
+        if !rumpf.is_empty() {
+            zeilen.extend(rumpf.split('\n').map(str::to_owned));
+        }
+    }
+    Kettenlage::Zeilen(zeilen)
 }
 
 /// The report of the rollout in `rueckmeldung/` (section 8.4), only from a regular file of root without a link.
@@ -340,6 +443,31 @@ impl Dienstlage {
             && schreibe_atomar(&ordner, orte::SCHEIN, text.as_bytes(), 0o600).is_ok()
     }
 
+    /// Takes the slip in `ausrollen/` away if the state `z` names it as aborted (section 8.4, decision of the
+    /// orchestrator, 22.12.2026). A slip of another id stays. If it cannot be removed, or its id cannot be read, a note
+    /// goes to the system log; the abort stays in the state while the file lies there ([`dienst::aufraeumen`]), and the
+    /// next request tries again.
+    #[allow(
+        clippy::print_stderr,
+        reason = "the one line of a program for the system log (section 8.2)"
+    )]
+    fn abgebrochenen_schein_entfernen(&self, z: &Dienst) {
+        if z.abbrueche.is_empty() {
+            return;
+        }
+        let ordner = self.orte.pfad(orte::ausrollen(self.orte.system()));
+        let grund = match liegender_schein(&self.orte) {
+            Liegend::Schein(k) if z.abbrueche.contains(&k) => entfernen(&ordner, orte::SCHEIN)
+                .err()
+                .map(|_| "nicht_entfernt"),
+            Liegend::Schein(_) | Liegend::Keiner => None,
+            Liegend::Unlesbar => Some("nicht_lesbar"),
+        };
+        if let Some(grund) = grund {
+            eprintln!("{}: abgebrochener schein {grund}", Code::Intern.text());
+        }
+    }
+
     /// One request line: the report of the rollout first, then the core, then chain, state and slip, and after every
     /// request the package copies the service no longer needs away (section 8.4). The answer line.
     pub fn bearbeite(&self, peer: &Peer, zeile: &[u8]) -> String {
@@ -369,23 +497,45 @@ impl Dienstlage {
     }
 
     /// The request itself on the state `z`, see [`Dienstlage::bearbeite`].
+    fn anfrage(&self, z: &mut Dienst, peer: &Peer, zeile: &[u8]) -> String {
+        self.anfrage_um(z, peer, zeile, super::jetzt_ms)
+    }
+
+    /// [`Dienstlage::anfrage`] with the clock `uhr` (test seam: the service calls it with the clock of the system).
     #[allow(
         clippy::print_stderr,
         reason = "the one line of a program for the system log (section 8.2)"
     )]
-    fn anfrage(&self, z: &mut Dienst, peer: &Peer, zeile: &[u8]) -> String {
-        // a report taken over is written before the request: if that fails, the request ends internal and the state stays
-        // as it was (fail closed)
-        if let Some(m) = rueckmeldung_lesen(&self.orte) {
-            let alt = z.clone();
-            if z.uebernehmen(&m) && !self.zustand_schreiben(z) {
-                *z = alt;
-                eprintln!("{}: zustand", Code::Intern.text());
-                return intern_antwort();
-            }
-        }
+    fn anfrage_um(&self, z: &mut Dienst, peer: &Peer, zeile: &[u8], uhr: fn() -> u64) -> String {
+        // the running version from the chain of the rollout (section 8.6); a version taken over is written before the
+        // request: if that fails, the request ends internal and the state stays as it was. A version the chain does not
+        // prove leaves the state and lets the orchestrator alone confirm nothing (fail closed).
+        let lage = kette_ausrollen_lesen(&self.orte);
+        let rueck = rueckmeldung_lesen(&self.orte);
+        let alt = z.clone();
+        let stand_belegt =
+            match nachfuehren::nachfuehren(z, &lage, rueck.as_ref(), &self.stamm, &Ed25519) {
+                Ok(true) if !self.zustand_schreiben(z) => {
+                    *z = alt;
+                    eprintln!("{}: zustand", Code::Intern.text());
+                    return intern_antwort();
+                }
+                Ok(_) => true,
+                Err(b) => {
+                    let grund = match &lage {
+                        Kettenlage::Gebrochen(g) => g.as_str(),
+                        _ => "",
+                    };
+                    eprintln!(
+                        "{}: kette ausrollen {} {grund}",
+                        Code::Intern.text(),
+                        b.text()
+                    );
+                    false
+                }
+            };
         let vorher = z.clone();
-        let jetzt = super::jetzt_ms();
+        let jetzt = uhr();
         let mut eingang = EingangUnix { orte: &self.orte };
         let mut u = Umgebung {
             stamm: &self.stamm,
@@ -395,6 +545,7 @@ impl Dienstlage {
             geraete: &WebAuthnEd25519,
             signierer: &self.signierer,
             eingang: &mut eingang,
+            stand_belegt,
         };
         let e = dienst::bearbeite(&mut u, z, peer, zeile);
         // the line comes before the effect: without it there is no slip and no new state (fail closed)
@@ -419,6 +570,8 @@ impl Dienstlage {
             let _ = self.zustand_schreiben(z);
             return intern_antwort();
         }
+        // after the state: the abort is on the disk before its slip goes
+        self.abgebrochenen_schein_entfernen(z);
         kanon(&e.antwort).unwrap_or_else(intern_antwort)
     }
 }
@@ -881,10 +1034,13 @@ fn ausrollen_unter(orte: &Orte, argumente: &[OsString]) -> u8 {
     nach_dem_lauf(orte, vorher.as_ref(), &e, super::jetzt_ms())
 }
 
-/// After a run of the rollout with the state `vorher` before it. On success the own state, then the report for the
-/// service (owned by root, 0644), then the chain; a missing line of the chain is `anker.intern` (the state stays
-/// written: the installation happened). A red run writes its line from A3 on, and the own state when the core changed it
-/// (the used id once A10 started the installer, section 7.4); a state that cannot be written is `anker.intern`. The exit.
+/// After a run of the rollout with the state `vorher` before it. On success the own state, then the chain, then the
+/// report for the service (owned by root, 0644) only after its line; a missing line of the chain is `anker.intern` (the
+/// state stays written: the installation happened). A state that cannot be written is `anker.intern` without line and
+/// report: the service stays at the version the state of the rollout names, and the next line starts there (decision of
+/// the orchestrator, 22.12.2026). A red run writes its line from A3 on, and the own state when the core changed it (the
+/// used id once A10 started the installer, section 7.4); a state that cannot be written is `anker.intern`. The chain lies in `rueckmeldung/protokoll` (root 0755, files 0644), where the service reads the
+/// running version (section 8.6). The exit.
 #[must_use]
 pub fn nach_dem_lauf(
     orte: &Orte,
@@ -893,10 +1049,12 @@ pub fn nach_dem_lauf(
     jetzt_ms: u64,
 ) -> u8 {
     let ordner = orte.pfad(orte::ausroller(orte.system()));
-    let protokoll = ordner.join("protokoll");
+    let rueck = orte.pfad(orte::rueckmeldung(orte.system()));
+    let protokoll = rueck.join(orte::AUSROLLEN_KETTE);
     let kette_schreiben = || {
-        let _ = ordner_sichern(&protokoll);
-        kette(&protokoll, "ausrollen", 0o600, jetzt_ms, &e.zeilen)
+        ordner_offen_sichern(&rueck, orte.root_uid()).is_ok()
+            && ordner_offen_sichern(&protokoll, orte.root_uid()).is_ok()
+            && kette(&protokoll, "ausrollen", 0o644, jetzt_ms, &e.zeilen)
     };
     let zustand_schreiben =
         |z: &Ausroller| json_schreiben(&ordner, orte::AUSROLLER_ZUSTAND, z, 0o600);
@@ -914,17 +1072,13 @@ pub fn nach_dem_lauf(
         let code = if geschrieben { e.code } else { None };
         return ende(code.unwrap_or(Code::Intern));
     }
-    // the report in its own folder, never in the folder the unit watches (section 8.4, OPEN 26)
-    let rueck = orte.pfad(orte::rueckmeldung(orte.system()));
+    // the report in its own folder, never in the folder the unit watches (section 8.4, OPEN 26), and only after its
+    // line: the service checks the report against the chain (section 8.6). The line only after the state: a line the
+    // state does not know makes the next one start at the wrong version (`reihenfolge`)
     let gemeldet = zustand_schreiben(nachher)
-        && ordner_offen_sichern(&rueck, orte.root_uid()).is_ok()
+        && kette_schreiben()
         && json_schreiben(&rueck, orte::STAND, &nachher.rueckmeldung(), 0o644);
-    let gekettet = kette_schreiben();
-    if gemeldet && gekettet {
-        0
-    } else {
-        ende(Code::Intern)
-    }
+    if gemeldet { 0 } else { ende(Code::Intern) }
 }
 
 // ------------------------------------------------------------------ client

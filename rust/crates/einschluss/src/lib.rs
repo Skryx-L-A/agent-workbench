@@ -16,7 +16,8 @@
 //! There is no `seccomp` filter yet. A fault of the kernel breaks this enclosure.
 //!
 //! Use: describe ([`Beschreibung`]), build ([`Profil::bauen`], pure, runs on every platform), check the host
-//! ([`Profil::vorpruefen`], Linux only: on another system it answers [`Fehler::NichtVerfuegbar`]), then run
+//! ([`Profil::vorpruefen`], Linux only: on another system it answers [`Fehler::NichtVerfuegbar`]; under macOS the run takes
+//! the Seatbelt way of [`mac::vorbereiten`] instead, whose self test runs before every start), then run
 //! [`Profil::befehl`]. The program "Lauf starten" (not part of this crate) calls these steps and replaces itself by the
 //! command, so the pseudo-terminal stays the terminal of the harness.
 //!
@@ -51,8 +52,8 @@ pub use beschreibung::COPILOT_PKG_ZIEL;
 pub use beschreibung::{
     Beschreibung, COPILOT_PLATZHALTER, COPILOT_POLICY_ZIEL, Cloud, DATEI_ZIELE, DATEN_FD,
     DATEN_JE_BESCHREIBUNG, DATEN_MAX, DATEN_ZIELE, Datei, Daten, ETC_DATEIEN,
-    GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER,
-    GESPRAECH_ORTE, GitOrdner, HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KETTEN,
+    GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MCP_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET,
+    GAST_WEITER, GESPRAECH_ORTE, GitOrdner, HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KETTEN,
     KETTEN_ZUSTAND, KONFIG_MASKE_MODUS, KONFIG_MASKEN, LOKAL_PORT, OPENCODE_HEIM_GITIGNORE,
     OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER, OPENCODE_INHALT, OPENCODE_KONFIG_GITIGNORE,
     OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PROGRAMMORDNER, OPENCODE_PURE,
@@ -86,3 +87,11 @@ pub use beschreibung::{
 };
 // the Seatbelt profile under macOS: pure, built and tested on every platform (contract `macos-einschluss`)
 pub mod seatbelt;
+// the start under the Seatbelt profile: the pure parts on every platform, the host checks, the self test and the start only
+// under macOS (contract `macos-einschluss`, version 2, steps 6c and 8a to 8e, section 7)
+pub mod mac;
+// the calls of the system of the macOS start; the only module with `unsafe`, and only macOS builds it
+#[cfg(target_os = "macos")]
+mod sys {
+    pub(crate) mod macos;
+}

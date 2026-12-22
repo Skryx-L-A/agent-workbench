@@ -1,0 +1,11 @@
+{
+ "bereit": [
+  "tickets"
+ ],
+ "quellen": {
+  "tickets": {
+   "schreiben": false,
+   "status": "bereit"
+  }
+ }
+}

@@ -337,7 +337,20 @@ fn copilot_switches_the_tool_lsp_and_the_experimental_mode_off_and_empties_its_t
     );
     assert_eq!(konfigschutz("copilot"), None);
     let s = COPILOT_KONFIGSCHUTZ_UNIX;
-    assert_eq!(s.optionen, ["--excluded-tools", "lsp", "--no-experimental"]);
+    assert_eq!(
+        s.optionen,
+        [
+            "--available-tools",
+            "bash",
+            "read_bash",
+            "stop_bash",
+            "list_bash",
+            "such-mcp-brain_suche",
+            "--excluded-tools",
+            "lsp",
+            "--no-experimental"
+        ]
+    );
     assert_eq!(
         s.platzhalter,
         [
@@ -821,4 +834,90 @@ fn pi_gets_the_mcp_file_of_the_search() {
     );
     assert_eq!(PI_MCP_ZIEL, ".pi/agent/mcp.json");
     assert_ne!(Some(PI_MCP_ZIEL), datei_ziel("pi"));
+}
+
+/// The lock of the read tool: only with the block `harness`, with forbidden places and for a harness outside
+/// `LESEWERKZEUG_GESPERRT` the start ends with `lesewerkzeug`.
+#[test]
+fn the_read_tool_ends_the_start_only_with_the_block_and_forbidden_places() {
+    for h in ["pi", "opencode", "claude", "x"] {
+        assert_eq!(
+            lesewerkzeug_offen(h, true, true),
+            Some("lesewerkzeug"),
+            "{h}"
+        );
+        assert_eq!(lesewerkzeug_offen(h, false, true), None, "{h}");
+        assert_eq!(lesewerkzeug_offen(h, true, false), None, "{h}");
+    }
+    assert_eq!(LESEWERKZEUG_GESPERRT, ["copilot"]);
+    assert_eq!(lesewerkzeug_offen("copilot", true, true), None);
+    // the allow list of copilot names no tool that reads or writes a file in its own process
+    for w in [
+        "view",
+        "glob",
+        "grep",
+        "rg",
+        "create",
+        "edit",
+        "str_replace_editor",
+        "apply_patch",
+        "lsp",
+        "sql",
+        "task",
+    ] {
+        assert!(!COPILOT_WERKZEUGE_UNIX.contains(&w), "{w}");
+        assert!(!COPILOT_KONFIGSCHUTZ_UNIX.optionen[..6].contains(&w), "{w}");
+    }
+}
+
+/// The switches of the own read tools (contract 1, "Sperre des Lesewerkzeugs"): pi gets `--tools` with only its shell and
+/// the search tool, opencode the entry `permission` with `*` denied first and only its shell and the search tool allowed
+/// after it; no other harness gets a switch here. The lock stays: the switches change nothing of `lesewerkzeug_offen`.
+#[test]
+fn the_switches_of_the_read_tools_allow_only_the_shell_and_the_search_tool() {
+    assert_eq!(
+        werkzeug_schalter("pi"),
+        w(&["--tools", "bash,mcp__such_mcp__brain_suche"])
+    );
+    for h in ["opencode", "copilot", "claude", "x"] {
+        assert_eq!(werkzeug_schalter(h), Vec::<String>::new(), "{h}");
+    }
+    // the search tool of pi is the one of its MCP file (server `such-mcp`, written `such_mcp` in the tool name)
+    assert!(pi_mcp(Path::new("/p/such-mcp")).contains("\"such-mcp\""));
+    let text = opencode_konfig("m", None, Some(Path::new("/p/such-mcp")));
+    let mit = opencode_mit_werkzeugsperre(&text).expect("object");
+    assert!(
+        mit.starts_with(
+            r#"{"permission":{"*":"deny","bash":"allow","such-mcp_brain_suche":"allow"},"autoupdate":false,"#
+        ),
+        "{mit}"
+    );
+    assert!(mit.ends_with(&text[1..]), "the rest stays as it was");
+    assert!(einstellungen::json::lesen(mit.as_bytes()).is_ok(), "{mit}");
+    assert!(!text.contains("permission"), "without the block no entry");
+    assert_eq!(opencode_mit_werkzeugsperre("[]"), None);
+    // no read or write tool of pi or opencode is allowed
+    for t in [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "glob",
+        "list",
+        "edit",
+        "write",
+        "apply_patch",
+        "patch",
+        "lsp",
+    ] {
+        assert!(!PI_WERKZEUGE_UNIX.contains(&t), "{t}");
+        assert!(!OPENCODE_WERKZEUGE_UNIX.contains(&t), "{t}");
+    }
+    for h in ["pi", "opencode", "claude"] {
+        assert_eq!(
+            lesewerkzeug_offen(h, true, true),
+            Some("lesewerkzeug"),
+            "{h}"
+        );
+    }
 }

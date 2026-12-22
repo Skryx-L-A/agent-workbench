@@ -125,9 +125,14 @@ impl Abbruch {
                 | Fehler::BwrapFehlt
                 | Fehler::BwrapNichtAusfuehrbar
                 | Fehler::TiocstiOffen
-                | Fehler::LandlockFehlt => 6,
+                | Fehler::LandlockFehlt
+                // the faults of the macOS start (`crate::mac`); this starter never meets them, they sort into the rows
+                // of the table: the host cannot, the test run failed, the replacement failed
+                | Fehler::SeatbeltFehlt
+                | Fehler::SeatbeltFremd => 6,
                 Fehler::NamensraumGesperrt => 7,
-                Fehler::Probelauf { .. } => 8,
+                Fehler::Probelauf { .. } | Fehler::Kanarie(_) => 8,
+                Fehler::HarnessFehlt => 9,
             },
             Abbruch::Exec => 9,
         }

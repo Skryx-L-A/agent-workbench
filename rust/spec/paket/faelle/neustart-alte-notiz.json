@@ -34,5 +34,9 @@
   ]
  },
  "scheitert": {},
- "notiz": "wb wb-halter.service werkbank-bruecke.service werkbank-kern.service"
+ "notiz": "wb wb-halter.service werkbank-bruecke.service werkbank-kern.service",
+ "marken": [
+  1000,
+  1001
+ ]
 }

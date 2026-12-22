@@ -68,7 +68,7 @@
    {
     "darf": false,
     "grund": "kunde-ohne-eintrag",
-    "klasse": "kundendaten",
+    "klasse": "intern",
     "meldung": "Kunde ohne Eintrag in der Kundenvorgabe",
     "leseklasse": "kundendaten"
    },
@@ -82,14 +82,14 @@
    {
     "darf": false,
     "grund": "klasse-ueber-person",
-    "klasse": "kundendaten",
+    "klasse": "intern",
     "meldung": "Klasse der Einheit liegt über der Leseklasse der Person",
     "leseklasse": "oeffentlich"
    },
    {
     "darf": false,
     "grund": "route-fuer-kunde-verboten",
-    "klasse": "kundendaten",
+    "klasse": "intern",
     "meldung": "Route r-kd ist für diesen Kunden verboten",
     "leseklasse": "kundendaten"
    }

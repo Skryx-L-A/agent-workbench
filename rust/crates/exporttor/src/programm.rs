@@ -11,7 +11,7 @@ use std::panic;
 use std::path::Path;
 use std::process;
 
-use crate::aufruf::{self, Aufruf, PushAufruf, UmstellenAufruf};
+use crate::aufruf::{self, Aufruf, PreReceiveAufruf, PushAufruf, UmstellenAufruf};
 use crate::ausgabe::Ausgang;
 use crate::code::Code;
 use crate::eingabe::Eingabe;
@@ -34,6 +34,13 @@ pub trait Anschluss {
 
     /// `hook pre-commit`: the marking of AI content (A77) over the staged files of the repository of the current folder.
     fn hook_pre_commit(&self) -> Ausgang;
+
+    /// `hook pre-receive --optionen <pfad> [...]` on the git server (section 13.8): builds the input of every line of `stdin`
+    /// from the repository of the current folder and decides over the whole push. Without its own implementation a connection
+    /// refuses with `et.intern` (fail closed).
+    fn hook_pre_receive(&self, _aufruf: &PreReceiveAufruf, _stdin: &mut dyn Read) -> Ausgang {
+        Ausgang::fehler(Code::Intern)
+    }
 
     /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`; under Windows also `--container <sid>`.
     fn einrichtung_pruefen(
@@ -235,6 +242,7 @@ pub fn ausgang_von(
         ),
         Aufruf::HookPrePush { remote, url } => anschluss.hook_pre_push(&remote, &url, &mut stdin),
         Aufruf::HookPreCommit => anschluss.hook_pre_commit(),
+        Aufruf::HookPreReceive(a) => anschluss.hook_pre_receive(&a, &mut stdin),
         Aufruf::EinrichtungPruefen {
             hookordner,
             repo,

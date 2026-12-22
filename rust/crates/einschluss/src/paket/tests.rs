@@ -448,6 +448,7 @@ fn sitzung_muster() -> Beschreibung {
         modell_socket: Some(PathBuf::from("/var/tmp/k/s-1/modell.sock")),
         anfordern_socket: None,
         gate_socket: None,
+        mcp_socket: None,
         lokal_weiter: None,
         cloud: None,
         paket: Some(Paket {

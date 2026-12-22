@@ -825,23 +825,28 @@ fn laufen(name: &str) -> usize {
             None => assert_eq!(lauf.rc.map(i64::from), e["rc"].as_i64(), "{pname}: rc"),
         }
         let stdout = String::from_utf8_lossy(&lauf.stdout);
+        // stdout is compared first; its message carries stderr, which names the result and time of each probe of a red
+        // check (contract section 7, point 7), so an unexpected `gate.hook_wirkt_nicht` shows why the probe failed.
+        let stderr = String::from_utf8_lossy(&lauf.stderr);
         if let Some(s) = e.get("stdout") {
-            assert_eq!(stdout, s.as_str().expect("stdout"), "{pname}: stdout");
+            assert_eq!(
+                stdout,
+                s.as_str().expect("stdout"),
+                "{pname}: stdout; stderr {stderr:?}"
+            );
         }
         if let Some(m) = e.get("stdout_muster") {
             let re = regex::Regex::new(m.as_str().expect("pattern")).expect("pattern");
-            assert!(re.is_match(&stdout), "{pname}: stdout {stdout:?}");
+            assert!(
+                re.is_match(&stdout),
+                "{pname}: stdout {stdout:?}; stderr {stderr:?}"
+            );
         }
         if let Some(s) = e.get("stderr") {
-            assert_eq!(
-                String::from_utf8_lossy(&lauf.stderr),
-                s.as_str().expect("stderr"),
-                "{pname}: stderr"
-            );
+            assert_eq!(stderr, s.as_str().expect("stderr"), "{pname}: stderr");
         }
         if let Some(m) = e.get("stderr_muster") {
             let re = regex::Regex::new(m.as_str().expect("pattern")).expect("pattern");
-            let stderr = String::from_utf8_lossy(&lauf.stderr);
             assert!(re.is_match(&stderr), "{pname}: stderr {stderr:?}");
         }
         if let Some(ms) = p.get("hoechstens_ms") {

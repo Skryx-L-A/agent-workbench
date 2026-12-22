@@ -1,9 +1,14 @@
 # Exclusions of the mutation gate for the crate datentor. Format and rules: mutants/README.md.
 
-# zonen.rs, `delete !` in Pruefung::grund at the marker zone_cloud_a50 (the line below the marker): equivalent mutant.
-# A customer gives the unit the highest class (wirksamer_rang in lib.rs). A zone question names no provider, so
-# modell_sieht lets no cloud route see the highest class, and KlasseNichtFuerModell ends grund before this branch.
-# Without a customer, grund ends before this branch as well (Frei or KundeFehlt). So the route at this branch is always
-# local, `eintrag.art == Art::Cloud` is false, and the negation behind it decides nothing. The branch stays in the code
-# as a second guard, for the case that a zone question names a model one day.
-gleichwertig re ^crates/datentor/src/zonen.rs:{zone_cloud_a50}:48: delete ! in Pruefung<'_>::grund$
+# umbau.rs, `replace < with <=` in auftrag_fuer (`0 < wirksam` of the rule rebuilder): equivalent mutant. darf_umbau asks
+# for a rebuilder only after D6 `klasse-ueber-route` or D16 `klasse-nicht-fuer-modell`. D6 needs a class above the class of
+# the route, so its rank is at least 1. With rank 0 the reason is D16, and `erlaubt_als(v, frage, 0)` asks the gate again
+# for the class of rank 0 on the same route with the same recipients, which D16 refuses the same way. With rank 0 the
+# condition is false with `<` and with `<=`.
+gleichwertig re ^crates/datentor/src/umbau.rs:{regel_rang_null}:31: replace < with <= in auftrag_fuer$
+
+# alt (addendum of 18.12.2026: the customer no longer raises the class, so a unit of a customer below the highest class
+# reaches the branch at the marker zone_cloud_a50 on a cloud route, and the test `grenze_der_zone_und_der_regeln` catches
+# the mutant): „gleichwertig re ^crates/datentor/src/zonen.rs:(marker zone_cloud_a50):48: delete ! in Pruefung<'_>::grund$“ with the
+# reason „A customer gives the unit the highest class (wirksamer_rang in lib.rs). […] So the route at this branch is always
+# local, `eintrag.art == Art::Cloud` is false, and the negation behind it decides nothing.“

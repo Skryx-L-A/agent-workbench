@@ -3,10 +3,11 @@
  "regeln": [
   "A127",
   "Z0",
+  "D4",
   "D5",
   "A35"
  ],
- "beschreibung": "Option aus: der Fall d5-vorgabestufe-intern aus Vertrag 3 mit derselben Erwartung. Der Admin setzt die Vorgabestufe auf intern; dieselbe Einheit ohne Klasse kommt über die Cloud-Route an.",
+ "beschreibung": "Option aus: der Fall d5-vorgabestufe-intern aus Vertrag 3 mit derselben Erwartung. Auch mit Vorgabestufe intern sperrt eine Einheit ohne Klasse; dieselbe Einheit mit der Klasse intern kommt über die Cloud-Route an.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -62,6 +63,13 @@
    },
    "route": "cloud",
    "kunde": "k-nord"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "cloud",
+   "kunde": null
   }
  ]
 }

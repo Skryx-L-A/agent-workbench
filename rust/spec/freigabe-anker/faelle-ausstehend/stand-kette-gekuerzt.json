@@ -1,0 +1,18 @@
+{
+ "beschreibung": "Die Pflege nach Vertrag 5, Abschnitt 5.8 hat alte Monate der Kette ausrollen geloescht; der Anker des letzten geloeschten Monats bleibt, und die zuletzt uebernommene Zeile liegt in einem Monat, der noch da ist.",
+ "abschnitt": "8.6",
+ "plattform": "linux",
+ "lage": {
+  "kette": "erste vorhandene Zeile mit vorher gleich letzte des Ankers, Zeile kette.gekuerzt am Ende",
+  "ausrollen_letzte": "eine Zeile im vorhandenen Monat"
+ },
+ "erwartet": {
+  "belegt": true,
+  "laufend": "unveraendert"
+ },
+ "heute": {
+  "belegt": false,
+  "befund": "hash",
+  "grund": "der Kern rechnet die Verkettung ab 64 Nullen nach und kennt den Anker nicht"
+ }
+}

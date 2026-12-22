@@ -1,0 +1,63 @@
+{
+ "name": "mf-unten-gibt-nie-frei",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "Werte unten, die lockerer sind als oben (gespeichert, bevor die Firma enger wurde), geben nichts frei: sofort der Gruppe für anb-a, freigegeben true des Nutzers für ein Modell von anb-a und für ein Modell eines Anbieters ohne Eintrag oben",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-a",
+      "neue_modelle": "nach_freigabe"
+     }
+    ]
+   },
+   "gruppen": {
+    "g-eins": {
+     "modellfreigabe": [
+      {
+       "anbieter": "anb-a",
+       "neue_modelle": "sofort"
+      }
+     ]
+    }
+   },
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "modellfreigabe": [
+      {
+       "anbieter": "anb-a",
+       "modell": "modell-a",
+       "freigegeben": true
+      },
+      {
+       "anbieter": "anb-c",
+       "modell": "modell-c",
+       "freigegeben": true
+      }
+     ]
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

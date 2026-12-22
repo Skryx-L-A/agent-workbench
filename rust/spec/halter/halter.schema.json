@@ -117,7 +117,7 @@
             },
             "anfrage": {
               "type": "string",
-              "pattern": "^mf_[0-9a-f]{32}$"
+              "pattern": "^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$"
             },
             "art": {
               "$ref": "#/$defs/kennung"
@@ -171,9 +171,11 @@
             "strom.ende",
             "modell.suche",
             "mcp.aufruf",
+            "mcp.liste",
             "schluessel.setzen",
             "schluessel.loeschen",
-            "anmeldung.uebergeben"
+            "anmeldung.uebergeben",
+            "git.aufruf"
           ]
         }
       },
@@ -472,6 +474,39 @@
           "if": {
             "properties": {
               "op": {
+                "const": "mcp.liste"
+              }
+            }
+          },
+          "then": {
+            "additionalProperties": false,
+            "required": [
+              "lauf",
+              "server",
+              "person"
+            ],
+            "properties": {
+              "fassung": true,
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "op": true,
+              "lauf": {
+                "$ref": "#/$defs/kennung"
+              },
+              "server": {
+                "$ref": "#/$defs/kennung"
+              },
+              "person": {
+                "$ref": "#/$defs/person"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
                 "const": "schluessel.setzen"
               }
             }
@@ -580,6 +615,72 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "git.aufruf"
+              }
+            }
+          },
+          "then": {
+            "additionalProperties": false,
+            "required": [
+              "host",
+              "methode",
+              "pfad",
+              "abfrage",
+              "kopf",
+              "koerper_b64",
+              "anmeldung"
+            ],
+            "properties": {
+              "fassung": true,
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "op": true,
+              "host": {
+                "type": "string",
+                "pattern": "^[a-z0-9.:-]{1,253}$"
+              },
+              "methode": {
+                "enum": [
+                  "GET",
+                  "POST"
+                ]
+              },
+              "pfad": {
+                "type": "string",
+                "pattern": "^/[A-Za-z0-9._~/-]{0,511}$"
+              },
+              "abfrage": {
+                "$ref": "#/$defs/abfrage"
+              },
+              "kopf": {
+                "$ref": "#/$defs/kopf"
+              },
+              "koerper_b64": {
+                "$ref": "#/$defs/b64"
+              },
+              "anmeldung": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[ -~]{1,8192}$"
+              },
+              "freigaben": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "$ref": "#/$defs/git_freigabe"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -671,6 +772,12 @@
                     "minimum": 0,
                     "maximum": 9007199254740991
                   }
+                }
+              },
+              "werkzeuge": {
+                "type": "array",
+                "items": {
+                  "type": "object"
                 }
               }
             }
@@ -1215,7 +1322,10 @@
                 "additionalProperties": {
                   "enum": [
                     "lesend",
-                    "schreibend"
+                    "schreibend",
+                    "lesen",
+                    "umkehrbar",
+                    "unumkehrbar"
                   ]
                 }
               },
@@ -1269,6 +1379,9 @@
               }
             ]
           }
+        },
+        "git": {
+          "$ref": "#/$defs/git_block"
         }
       }
     },
@@ -1641,7 +1754,10 @@
                 "additionalProperties": {
                   "enum": [
                     "lesend",
-                    "schreibend"
+                    "schreibend",
+                    "lesen",
+                    "umkehrbar",
+                    "unumkehrbar"
                   ]
                 }
               },
@@ -1694,6 +1810,164 @@
                 }
               }
             ]
+          }
+        },
+        "git": {
+          "$ref": "#/$defs/git_block"
+        }
+      }
+    },
+    "git_freigabe": {
+      "description": "Signed approval of one push (contract git-adapter, section 5a).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "daten",
+        "signatur"
+      ],
+      "properties": {
+        "daten": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "alt",
+            "art",
+            "ausgestellt",
+            "gueltig_bis",
+            "kennung",
+            "kid",
+            "neu",
+            "ref",
+            "repo_id"
+          ],
+          "properties": {
+            "art": {
+              "enum": [
+                "push",
+                "jira"
+              ]
+            },
+            "ausgestellt": {
+              "$ref": "#/$defs/ms"
+            },
+            "gueltig_bis": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 253402300799
+            },
+            "kennung": {
+              "type": "string",
+              "pattern": "^fg-[a-z0-9-]{1,60}$"
+            },
+            "alt": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "kid": {
+              "$ref": "#/$defs/kennung"
+            },
+            "neu": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "^refs/heads/[!-~]{1,244}$",
+              "maxLength": 255
+            },
+            "repo_id": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        },
+        "signatur": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        }
+      }
+    },
+    "git_block": {
+      "description": "The block git of halter.json (contract git-adapter, section 4); optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ziele"
+      ],
+      "properties": {
+        "ziele": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "propertyNames": {
+            "$ref": "#/$defs/kennung"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "host",
+              "port",
+              "tls",
+              "benutzer",
+              "schluessel",
+              "platzhalter",
+              "projekte",
+              "geschuetzt",
+              "ticket_im_zweig"
+            ],
+            "properties": {
+              "host": {
+                "type": "string",
+                "pattern": "^[a-z0-9.:-]{1,253}$"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "tls": {
+                "type": "boolean"
+              },
+              "benutzer": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,64}$"
+              },
+              "schluessel": {
+                "type": "string",
+                "pattern": "^anmeldung\\.[a-z0-9][a-z0-9._-]*$",
+                "maxLength": 64
+              },
+              "platzhalter": {
+                "type": "string",
+                "pattern": "^wbgit_[0-9a-f]{32}$"
+              },
+              "projekte": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 256,
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){0,7}$",
+                  "maxLength": 512
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
+              },
+              "ticket_im_zweig": {
+                "type": "boolean"
+              },
+              "geschuetzt": {
+                "type": "array",
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-][A-Za-z0-9._/-]{0,254}$"
+                }
+              }
+            }
           }
         }
       }

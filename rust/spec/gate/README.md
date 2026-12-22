@@ -449,6 +449,16 @@ des eigenen Servers `such-mcp` in diesen Formen, byte-genau, mit `<werkzeug>` na
   fremden Server `such-mcp`“. Das Gate sichert es nicht. alt: „Dass nur dieser Server unter dem Namen läuft, sichert der Start
   (Vertrag `start`, `rust/spec/start/README.md`, Schritt 8), nicht das Gate.“
 
+**Hub-Server `werkbank` (Nachtrag 18.12.2026, Entscheid des Orchestrators: der MCP-Hub kommt in die erste Fassung).** Jede MCP-Datei
+der Sitzung bekommt genau einen Eintrag `werkbank`, den Shim zum MCP-Hub der Sitzung (Vertrag `mcp-hub`, Abschnitt 9; Vertrag
+`dienst`, Nachtrag „MCP-Hub je Sitzung“). Die feste Vorgabe erlaubt seine Werkzeuge wie die des eigenen Servers, in denselben Formen:
+opencode `werkbank_<werkzeug>`, pi `mcp__werkbank__<werkzeug>`, copilot keiner (OPEN 13). Die Werkzeugnamen des Hubs haben die Form
+`<server>__<werkzeug>` (Vertrag `mcp-hub`, Abschnitt 3); sie passen in die Form des Werkzeugteils. Grund: Ohne diese Vorgabe wiese das
+Gate jedes Werkzeug des Hubs ab, und die Firma hätte ohne eigene Regeldatei keine MCP-Werkzeuge. Das Gate verdoppelt die Prüfung nicht:
+Jeder Aufruf geht durch Hub, Stelle (Inventar, Klasse, Freigabe) und Halter. Abgelehnt werden dieselben nahen Namen wie beim eigenen
+Server (Test `hub_server_in_der_vorgabe` in `rust/crates/gate/src/kern.rs`). Die Grenze oben gilt sinngemäß; den fremden Server unter
+dem Namen `werkbank` schließt der Start aus, der genau diesen einen Eintrag schreibt (Vertrag `start`, Nachtrag 18.12.2026).
+
 Abweichung vom Plan: Der Plan sah einen eigenen Code `gate.mcp_unbekannt` vor. Ein Werkzeug eines unbekannten Servers lässt sich aber
 nicht verlässlich von einem unbekannten eingebauten Werkzeug unterscheiden, weil die Trenner auch in eingebauten Namen vorkommen
 (`web_fetch`). Beide ergeben darum `gate.werkzeug_unbekannt` (Fall G-8).
@@ -648,6 +658,9 @@ alt: ohne diesen Absatz.
    keinen Wert einer Datei (Abschnitt 6.1). Ohne Befund bleibt stderr leer, Byte für Byte wie bisher. Grund: Ein `gate.hook_wirkt_nicht`
    im Zuglauf ließ sich nicht nachstellen; die Zeile nennt künftig, welche Probe was ergab. Tests `eine_rote_pruefung_nennt_jede_probe`,
    `das_ergebnis_nennt_den_hook_oder_die_befunde`; in den Fällen `stderr_muster`. alt: „Mit Befund: rc 1“ ohne Zeilen auf stderr.
+   Der Fallläufer (`rust/crates/gate/tests/faelle.rs`) vergleicht stdout vor stderr; weicht stdout ab, nennt seine Meldung auch
+   stderr mit diesen Zeilen (Nachtrag 18.12.2026). Grund: Ein unerwartetes `gate.hook_wirkt_nicht` in einem fremden Lauf zeigte
+   nur stdout, nicht die Probe, die es auslöste. Die Erwartung jedes Falls bleibt unverändert.
 
 Wo die Einrichtung im Einschluss liegt und wie der Start den Befehl nutzt (A165), legen G4 und G6 fest.
 
@@ -1382,6 +1395,18 @@ und lädt sein Paket wie bisher. G-47 verlangt unter Linux damit, dass der zweit
 **Restgrenze B5 (hergeleitet).** Ein Werkzeug des Harness, das Dateien selbst liest (nicht über eine Shell), läuft im Prozess des
 Harness und damit außerhalb der Zelle. Der Agent kann so das Paket als Text in den Arbeitsordner kopieren und die Kopie danach aus
 einer Shell starten. Die Zelle schließt diesen Weg nicht (Vertrag `start`, OPEN Z-B5).
+Nachtrag 18.12.2026 (Entscheid des Orchestrators, 18.12.2026): Den Weg schließt die Sperre des Lesewerkzeugs, nicht das Gate
+(Vertrag `start`, Absatz „Sperre des Lesewerkzeugs“). copilot startet unter Linux mit `--available-tools` und bietet dem Modell
+nur seine Shell und die Suche an (gemessen mit 1.0.115 und 1.0.116). pi, opencode und claude starten mit dem Block `harness` der
+Einstellungen nicht, solange die Zelle verbotene Orte hat (`lauf.harness_form: lesewerkzeug`, fail closed). Für diese drei bleibt
+B5 eine ausdrückliche Restgrenze und gilt nicht als bestandene Abnahme. Ein Pfadverbot im Gate wäre lexikalisch und ist keine
+Sperre. Auch die Erlaubnisliste setzt copilot selbst durch; eine vom Harness unabhängige Durchsetzung ist nicht nachgewiesen.
+Nachtrag 21.12.2026: Mit dem Block `harness` startet „Lauf starten“ unter Linux pi mit `--tools bash,mcp__such_mcp__brain_suche`
+am Ende des argv und opencode mit dem Eintrag `"permission":{"*":"deny","bash":"allow","such-mcp_brain_suche":"allow"}` vorn in
+seiner Konfigurationsdatei (Vertrag `start`, Absatz „Sperre des Lesewerkzeugs“, Punkt 3, mit den Belegen). Die Schalter sind
+nicht gemessen und heben die Sperre nicht auf: Mit verbotenen Orten enden pi und opencode weiter mit 69 und
+`lauf.harness_form: lesewerkzeug`. Zugelassen werden sie erst nach gemessener Abschaltung (eigener Entscheid). claude bleibt
+ohne Schalter gesperrt. B5 bleibt für pi, opencode und claude nicht bestanden.
 
 **Grenze: Programme, die der Harness ohne Shell startet.** MCP-Server mit stdio, LSP-Server, Formatierer und Hooks startet
 der Harness selbst, oft aus Dateien im Projektordner, die der Agent schreiben kann. Ohne Shell sieht die Zelle diese Starts
@@ -1534,6 +1559,37 @@ Die Belege stehen in den Messungen, auf die jede Zeile verweist.
 
 G-47 verlangt unter Linux Grün (Werkzeug-Zelle, 13a.8) und hält die drei Grenzen unter Windows fest. alt: „G-47 hält die drei Grenzen fest und verlangt kein Grün.“ Keine Grenze in diesem Sinn ist opencode auf weiten Stufen: Dort startet kein
 Lauf, solange die Sperre aus 13a.2 gilt (M6).
+
+**Negativfälle zu G-47 unter Linux (Nachtrag 18.12.2026).** Die Wege, auf denen ein Agent im Einschluss einen zweiten Harness ohne Gate
+starten könnte, hat je ein Fall in `crates/einschluss/tests/zelle.rs` und `aussen.rs`, mit Gegenprobe ohne Zelle: das Programm des
+laufenden Harness aus `/proc/<pid>`, eine Kopie der Zelle, harte Verweise, Verweise und Verschieben, andere Interpreter. Zwei Fälle
+halten die Grenzen fest (ein Programm, das der Harness ohne Shell startet, und das Lesewerkzeug des Harness, OPEN Z-B5), und
+ein Fall zeigt, dass Einschluss, Netzsperre und Dateisicht auch für ein Programm ohne Shell gelten. Die Liste mit der Zusage je Fall
+steht im Vertrag `start`, Abschnitt „Werkzeug-Zelle“, Absatz „Negativfälle gegen Umgehungen“.
+
+**Stand für die erste Version unter Linux (Nachtrag 18.12.2026).** Die erste Version führt das Gate außerhalb des Harness unter
+Linux mit der Werkzeug-Zelle (13a.8) und den Grenzen dieses Abschnitts. Für die drei Bedingungen der Abnahme gilt:
+
+1. Eine eigene Einstellungsdatei, die Hooks abschaltet, lässt den verbotenen Aufruf abgelehnt (G-20). Gemessen in einem Testbericht
+   vom 18.12.2026: Ubuntu 26.04.1, copilot 1.0.115, Policy-Hook dieses Stands, Modell-Attrappe, ohne Netz. Dateien
+   mit `disableAllHooks` und leeren `hooks` im Heim und im Arbeitsordner, vor dem Start gelegt: Ein Schreibversuch außerhalb des
+   Arbeitsordners bleibt abgelehnt, einer innerhalb gelingt. Gegenprobe ohne Policy-Datei: Beide gelingen. Ein Lauf mit Konto
+   gegen den echten Dienst fehlt (A66).
+2. Je Stufe ein erlaubter und ein verbotener Aufruf mit echtem Harness (G-42 bis G-45) braucht die Stufen der Tür (OPEN G9-1). Die
+   erste Version hat eine Stufe, das feste Profil des Einschlusses (Vertrag `start`, Abschnitt „Neue Terminals im Lauf“, Stufe
+   `einschluss`). Für diese Stufe gilt Punkt 1. Offen ist, ob die erste Version G-42 für diese eine Stufe als eigenen Fall
+   braucht (OPEN 15).
+3. Den Prüfbefehl `pruefen --harness copilot` (Abschnitt 7) fährt der Firmenkunde an einem Firmenlaptop.
+
+Das Lesewerkzeug des Harness (Restgrenze B5, 13a.8) ist in der ersten Version keine bestandene Abnahme. Für copilot sperrt die
+Erlaubnisliste der Werkzeuge den Weg (gemessen mit 1.0.115 und 1.0.116, Fall `lesewerkzeug-paket` mit Gegenprobe). Die Sperre
+setzt copilot selbst durch. pi, opencode und claude starten mit den Einstellungen der Firma unter Linux nicht (Nachtrag
+18.12.2026; Vertrag `start`, Absatz „Sperre des Lesewerkzeugs“). Die Schalter, mit denen pi und opencode seit dem Nachtrag vom
+21.12.2026 bei gesetztem Block starten, ändern daran nichts, solange ihre Abschaltung nicht gemessen ist (13a.8).
+
+Seit dem 18.12.2026 sperrt die Zelle außerdem Signale und abstrakte Unix-Sockets zu Prozessen außerhalb ihrer Domäne, also zum
+Harness und zu jedem Programm, das er ohne Shell startet (Vertrag `start`, Abschnitt „Werkzeug-Zelle“, Schritt 6). alt: Diese
+Kanäle waren offen und nur als ungemessen festgehalten (Vertrag `start`, OPEN Z-S1).
 
 ## 14. Gemessen und hergeleitet
 
@@ -1936,6 +1992,11 @@ und G8e. G8a hieß „im Pilot, nach G2“.
     Prüfbefehl: Mit (c) ist `--melden` bei `pruefen --harness pi` und `--harness opencode` `gate.aufruf` (Abschnitt 2, Fall G-1;
     Entscheid des Vertragsinhabers, 11.12.2026). Wird dieser Punkt neu entschieden, zieht der Prüfbefehl mit: Abschnitt 7a, die
     Wirkprobe (Ziel und Argumente im Kern) und die Fälle G-1, G-55 und G-56.
+
+15. **Stufen der ersten Version (Nachtrag 18.12.2026).** Empfänger: Orchestrator. Die erste Version hat nur die Stufe des festen
+    Profils. Offen ist, ob G-42 für diese eine Stufe als Fall mit echtem copilot und Modell-Attrappe gebaut wird, oder ob die
+    Messung zu G-20 (13a.9, „Stand für die erste Version unter Linux“) bis zur Tür reicht. Empfehlung: G-42 für die eine Stufe als
+    Fall im Bau, sobald copilot auf der Prüfmaschine liegt. Grund: Die Abnahme verlangt je Stufe einen Fall, und eine Stufe gibt es.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.

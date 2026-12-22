@@ -554,9 +554,10 @@ const VORGANG_FELDER: [&str; 9] = [
     "zeit",
 ];
 
-/// The kinds of caller of the point: the six of contract 6, section 3, and the three of its version 2, section 3 (`brain`,
-/// `brain_mensch` and `hersteller`; contract 5, section 6.8, addendum of 16.12.2026).
-const AUFRUFER_STELLE: [&str; 9] = [
+/// The kinds of caller of the point: the six of contract 6, section 3, the three of its version 2, section 3 (`brain`,
+/// `brain_mensch` and `hersteller`; contract 5, section 6.8, addendum of 16.12.2026) and `konsole` (version 2, section 15;
+/// addendum of 18.12.2026).
+const AUFRUFER_STELLE: [&str; 10] = [
     "kern",
     "hub",
     "mensch",
@@ -566,11 +567,14 @@ const AUFRUFER_STELLE: [&str; 9] = [
     "brain",
     "brain_mensch",
     "hersteller",
+    "konsole",
 ];
 
 /// The operations whose refusal is a line `vorgang.abgelehnt` (contract 6, section 4). A refused
-/// `sitzung.starten` is a line `sitzung.abgelehnt`, so its name never stands in this field.
-const VORGAENGE_STELLE: [&str; 9] = [
+/// `sitzung.starten` is a line `sitzung.abgelehnt`, so its name never stands in this field. Since 18.12.2026 also the four
+/// operations of the look (version 2, section 4.6); since 21.12.2026 the change of a duty and the three operations of the
+/// access of the maker (version 2, sections 4.1 and 4.5).
+const VORGAENGE_STELLE: [&str; 17] = [
     "mcp.anfragen",
     "mcp.entscheiden",
     "mcp.einloesen",
@@ -580,6 +584,14 @@ const VORGAENGE_STELLE: [&str; 9] = [
     "person.pseudonym",
     "worker.anfordern",
     "entwurf.abnehmen",
+    "einsicht.anfragen",
+    "antrag.bestaetigen",
+    "antrag.ergebnis",
+    "antrag.offene",
+    "pflicht.aendern",
+    "hersteller.gewaehren",
+    "hersteller.beenden",
+    "hersteller.zugriff",
 ];
 
 /// The results of a line `mcp.schreibaufruf` (contract 6, section 7.1).
@@ -587,7 +599,7 @@ const ERGEBNISSE_SCHREIBAUFRUF: [&str; 4] =
     ["eingeloest", "abgelehnt", "abgelaufen", "ohne_freigabe"];
 
 /// An identifier of the point that carries the load time (E1): the prefix, then `[0-9]{1,15}-[1-9][0-9]{0,9}`.
-fn ladekennung_ok(wert: &str, praefix: &str) -> bool {
+pub(super) fn ladekennung_ok(wert: &str, praefix: &str) -> bool {
     let ziffern = |text: &str, hoechstens: usize| {
         (1..=hoechstens).contains(&text.len()) && text.bytes().all(|c| c.is_ascii_digit())
     };
@@ -694,14 +706,16 @@ pub(super) fn sitzung_form(map: &Map<String, Value>) -> bool {
 }
 
 /// The line is a closed `vorgang.abgelehnt` line of version 2 (contract 5, section 6.8): nine fields, the caller
-/// only as a fixed kind, the operation only as one of the six names of contract 6.
+/// only as a fixed kind, the operation only as one of the names of contract 6 (register `VORGAENGE_STELLE`).
 pub(super) fn vorgang_form(map: &Map<String, Value>) -> bool {
     let text = |schluessel: &str| map.get(schluessel).and_then(Value::as_str);
     felder_genau(map, &VORGANG_FELDER)
         && text("aktionsname") == Some("vorgang.abgelehnt")
         && text("ergebnis") == Some("abgelehnt")
         && map.get("fassung").and_then(Value::as_u64) == Some(2)
-        && text_oder_null(map, "anfrage", anfrage_kennung_ok)
+        && text_oder_null(map, "anfrage", |a| {
+            anfrage_kennung_ok(a) || ladekennung_ok(a, "an-") || super::zugangzeilen::zugang_ok(a)
+        })
         && text("aufrufer").is_some_and(|a| AUFRUFER_STELLE.contains(&a))
         && text("grund").is_some_and(schluessel_ok)
         && text("vorgang").is_some_and(|v| VORGAENGE_STELLE.contains(&v))
@@ -924,10 +938,9 @@ pub(super) fn regel_form(map: &Map<String, Value>) -> bool {
 
 /// Kinds of version 2 whose form another contract lays down (register group „in anderen Verträgen festgelegt",
 /// contract 5, section 3). This check only knows that they exist, so a chain that holds them stays whole.
-const REGISTER_FREMD: [&str; 22] = [
-    "hersteller.zugang",
-    "hersteller.zugriff",
-    "pflicht.aenderung",
+/// Since 21.12.2026 without `hersteller.zugang`, `hersteller.zugriff` and `pflicht.aenderung`: their form is checked here
+/// (section 6.18).
+const REGISTER_FREMD: [&str; 20] = [
     "protokoll.einsicht",
     "vorgang.gedrosselt",
     "modell.aufruf",
@@ -946,6 +959,8 @@ const REGISTER_FREMD: [&str; 22] = [
     "vorgabe.abgelehnt",
     // contract 5, section 6.13: registered, form not yet checked (decision of the orchestrator, 16.12.2026)
     "kosten.budget_ueberschritten",
+    // contract 5, section 6.16: registered, form not yet checked (Nachtrag 18.12.2026)
+    "admin.notfall",
     // contract sicherung, sections 10.3 and 20 (decision of the orchestrator, 17.12.2026)
     "rueckspiel.uebernommen",
     "rueckspiel.abgelehnt",
@@ -955,7 +970,8 @@ const REGISTER_FREMD: [&str; 22] = [
 /// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`, `suche.rueckfall`,
 /// `ordnermarke.geloest`, `ordnermarke.gesenkt`, `person.geloescht`, `person.auskunft`, `modellweg.aufruf`,
 /// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`, `entwurf.abgenommen`, `lauf.harness`,
-/// `regel.geaendert`, `regel.abgelehnt`, `braind.zugriff`) has the closed form of
+/// `regel.geaendert`, `regel.abgelehnt`, `braind.zugriff`, `uebergang`, `hersteller.zugang`, `hersteller.zugriff`,
+/// `pflicht.aenderung`, `sitzung.gefaltet`) has the closed form of
 /// version 2, and whether a line of version 2 carries a kind of the register at all (contract 5, section 3,
 /// decision of the operator, 23.11.2026: fail closed for version 2). A line of version 1g or 1s comes here with `fassung_2`
 /// false and passes, because no register holds for it.
@@ -977,8 +993,18 @@ pub(super) fn zeilenart_ok(map: &Map<String, Value>, fassung_2: bool) -> bool {
         Some("regel.geaendert" | "regel.abgelehnt") => fassung_2 && regel_form(map),
         // the line of a pruning after the retention (section 5.8)
         Some(super::kuerzen::ART) => fassung_2 && super::kuerzen::gekuerzt_form(map),
+        // the lines of the access of the maker and of the change of a duty (section 6.18)
+        Some(art) if super::zugangzeilen::ARTEN.contains(&art) => {
+            fassung_2 && super::zugangzeilen::form(map)
+        }
         // the line of the brain service (section 6.15)
         Some(super::zugriffzeile::ART) => fassung_2 && super::zugriffzeile::zugriff_form(map),
+        // the line of the transition of a vault (section 6.17)
+        Some(super::uebergangszeile::ART) => {
+            fassung_2 && super::uebergangszeile::uebergang_form(map)
+        }
+        // the fold of a resting session (section 6.19)
+        Some(super::faltungszeile::ART) => fassung_2 && super::faltungszeile::gefaltet_form(map),
         // the approval anchor (section 6.11)
         Some(art) if super::ankerzeilen::ARTEN.contains(&art) => {
             fassung_2 && super::ankerzeilen::anker_form(map)
@@ -2044,6 +2070,145 @@ mod tests {
         }
         for falsch in ["brain-mensch", "Brain_mensch", "braind", "anna"] {
             assert!(!vorgang_form(&va(falsch)), "{falsch}");
+        }
+    }
+
+    /// The look of version 2 (section 4.6, addendum of 18.12.2026): `konsole` stands in `aufrufer`, the four operations of the
+    /// look in `vorgang`, and `anfrage` is a request `mf-` or a petition `an-` of the point; a neighbouring form does not.
+    #[test]
+    fn die_ablehnung_nennt_auch_die_einsicht() {
+        let va = |anfrage: Value, aufrufer: &str, vorgang: &str| {
+            json!({"aktionsname": "vorgang.abgelehnt", "anfrage": anfrage, "aufrufer": aufrufer, "ergebnis": "abgelehnt",
+                   "fassung": 2, "grund": "stelle.antrag_nicht_bestaetigt", "vorgang": vorgang,
+                   "vorher": "0".repeat(64), "zeit": "2026-11-20T13:00:00.000Z"})
+            .as_object()
+            .expect("object")
+            .clone()
+        };
+        for vorgang in [
+            "einsicht.anfragen",
+            "antrag.bestaetigen",
+            "antrag.ergebnis",
+            "antrag.offene",
+        ] {
+            assert!(
+                vorgang_form(&va(Value::Null, "konsole", vorgang)),
+                "{vorgang}"
+            );
+            assert!(
+                vorgang_form(&va(json!("an-1795179540000-1"), "brain_mensch", vorgang)),
+                "{vorgang}"
+            );
+        }
+        assert!(vorgang_form(&va(
+            json!("mf-1795179540000-1"),
+            "konsole",
+            "mcp.stand"
+        )));
+        for falsch in [
+            "an-1795179540000-0",
+            "an-x-1",
+            "an-1795179540000",
+            "aq-1795179540000-1",
+        ] {
+            assert!(
+                !vorgang_form(&va(json!(falsch), "konsole", "antrag.ergebnis")),
+                "{falsch}"
+            );
+        }
+        for falsch in ["Konsole", "konsole.", "stelle-konsole"] {
+            assert!(
+                !vorgang_form(&va(Value::Null, falsch, "einsicht.anfragen")),
+                "{falsch}"
+            );
+        }
+        for falsch in ["einsicht.export", "antrag.anfragen", "protokoll.einsicht"] {
+            assert!(
+                !vorgang_form(&va(Value::Null, "konsole", falsch)),
+                "{falsch}"
+            );
+        }
+    }
+
+    #[test]
+    fn die_ablehnung_nennt_herstellerzugang_und_pflicht() {
+        let va = |anfrage: Value, aufrufer: &str, vorgang: &str| {
+            json!({"aktionsname": "vorgang.abgelehnt", "anfrage": anfrage, "aufrufer": aufrufer, "ergebnis": "abgelehnt",
+                   "fassung": 2, "grund": "stelle.hersteller_aus", "vorgang": vorgang,
+                   "vorher": "0".repeat(64), "zeit": "2026-11-20T13:00:00.000Z"})
+            .as_object()
+            .expect("object")
+            .clone()
+        };
+        for vorgang in [
+            "pflicht.aendern",
+            "hersteller.gewaehren",
+            "hersteller.beenden",
+        ] {
+            assert!(
+                vorgang_form(&va(Value::Null, "mensch", vorgang)),
+                "{vorgang}"
+            );
+        }
+        let hz = json!("hz-1795179540000-1");
+        assert!(vorgang_form(&va(
+            hz.clone(),
+            "hersteller",
+            "hersteller.zugriff"
+        )));
+        assert!(vorgang_form(&va(hz, "mensch", "hersteller.beenden")));
+        assert!(vorgang_form(&va(
+            json!("an-1795179540000-1"),
+            "mensch",
+            "antrag.bestaetigen"
+        )));
+        for falsch in [
+            "hz-1795179540000-0",
+            "hz-x-1",
+            "hz-1795179540000",
+            "hy-1795179540000-1",
+        ] {
+            assert!(
+                !vorgang_form(&va(json!(falsch), "hersteller", "hersteller.zugriff")),
+                "{falsch}"
+            );
+        }
+        for falsch in [
+            "hersteller.zugang",
+            "pflicht.aenderung",
+            "hersteller.entziehen",
+        ] {
+            assert!(
+                !vorgang_form(&va(Value::Null, "mensch", falsch)),
+                "{falsch}"
+            );
+        }
+        let mut zusatz = va(Value::Null, "mensch", "pflicht.aendern");
+        zusatz.insert("pflicht".to_owned(), json!("vier_augen"));
+        assert!(!vorgang_form(&zusatz), "an extra field");
+        let mut fehlt = va(Value::Null, "mensch", "pflicht.aendern");
+        fehlt.remove("anfrage");
+        assert!(!vorgang_form(&fehlt), "a missing field");
+    }
+
+    #[test]
+    fn die_drei_arten_sind_nicht_mehr_frei() {
+        for art in [
+            "hersteller.zugang",
+            "hersteller.zugriff",
+            "pflicht.aenderung",
+        ] {
+            let frei = json!({"aktionsname": art, "ergebnis": "ok", "fassung": 2,
+                              "vorher": "0".repeat(64), "zeit": "2026-11-20T13:00:00.000Z"});
+            assert!(
+                !zeilenart_ok(frei.as_object().expect("object"), true),
+                "{art}"
+            );
+            // as every closed kind: only version 2 carries it
+            assert!(
+                !zeilenart_ok(frei.as_object().expect("object"), false),
+                "{art}"
+            );
         }
     }
 }

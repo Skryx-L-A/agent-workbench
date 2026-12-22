@@ -1,12 +1,13 @@
 {
-  "beschreibung": "Ist die Option fuer den Server aus, laeuft der Schreibaufruf ohne Freigabe, steht aber mit ohne_freigabe im Protokoll.",
+  "beschreibung": "Auch mit der Option aus wartet ein Schreibaufruf auf einen Menschen (kein Auto-Approve fuer unumkehrbare Aufrufe, Nachtrag 18.12.2026); alt: ohne_freigabe.",
   "laden_ms": 1795179540000,
   "regeln": [
     "A91",
-    "O3"
+    "O3",
+    "Abschnitt 21"
   ],
   "einstellungen": {
-    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"inventar_freigegeben\":true,\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"inventar_freigegeben\":true,\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"inventar_freigegeben\":true,\"lesen\":[\"brain_suche\"],\"schreiben\":[]},\"gesperrt\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"]},\"geprueft\":{\"inventar_freigegeben\":true,\"review_by\":\"2026-01-31\",\"lesen\":[\"get\"],\"schreiben\":[\"update\"]}}}"
   },
   "pruefer": {
     "art": "h1",
@@ -58,16 +59,13 @@
       "erwartet": {
         "antwort": {
           "ok": true,
-          "ergebnis": "ohne_freigabe",
+          "ergebnis": "offen",
           "anfrage": "mf-1795179540000-1",
-          "digest": "fa22cc62a85b633aa31d7eb94358a24db19a5831ecf0130086b32e2c6aa43f9c"
+          "digest": "fa22cc62a85b633aa31d7eb94358a24db19a5831ecf0130086b32e2c6aa43f9c",
+          "frist_bis_ms": 1795179661000,
+          "vorschau_sha256": "e6733bda06a026fbeda9df0df864083e088f88d2e7f10d3bd347a8d469978bef"
         },
-        "zeilen": [
-          {
-            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"fa22cc62a85b633aa31d7eb94358a24db19a5831ecf0130086b32e2c6aa43f9c\",\"entscheidend\":null,\"ergebnis\":\"ohne_freigabe\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000001\",\"server\":\"notizen\",\"sitzung\":\"s-1\",\"vorher\":\"950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090\",\"werkzeug\":\"anlegen\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.000Z\",\"zeit_entscheidung\":null}",
-            "sha256": "4c755cb4b911203ed1c6aa498455d53214b55c7ac68c59fd237021e7714fd3c7"
-          }
-        ]
+        "zeilen": []
       }
     }
   ],
@@ -75,9 +73,11 @@
     "sitzungen": [
       "s-1"
     ],
-    "anfragen": {},
+    "anfragen": {
+      "mf-1795179540000-1": "offen"
+    },
     "zaehler": 1,
-    "zeilen": 2,
-    "letzte": "4c755cb4b911203ed1c6aa498455d53214b55c7ac68c59fd237021e7714fd3c7"
+    "zeilen": 1,
+    "letzte": "950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090"
   }
 }

@@ -958,19 +958,19 @@ const PF = (o = {}) => { const x = { vier_augen: false, senken_zweite_person: fa
 const E0 = (o) => ({ sitzungen: ['s-1'], anfragen: {}, zaehler: 0, antraege: {}, zugaenge: {}, pflichten: PF(), ...o });
 
 // ----- 1. Herstellerzugang -----
-fall('hersteller-kein-zugang', ['A11', 'Issue 24', 'Issue 12'], 'Vorgabe ist kein Zugang: Auch ein Admin mit gueltigem Nachweis kann keinen Zugang gewaehren; ein Zugriff des Herstellers findet keinen Zugang. Beides steht in der Kette.',
+fall('hersteller-kein-zugang', ['A11', 'Anwenderwunsch W24', 'Anwenderwunsch W12'], 'Vorgabe ist kein Zugang: Auch ein Admin mit gueltigem Nachweis kann keinen Zugang gewaehren; ein Zugriff des Herstellers findet keinen Zugang. Beides steht in der Kette.',
   einst(), [START1(),
     st('mensch', 'hersteller.gewaehren', 1000, gewaehre(A1, 1, 3600000), ABG('stelle.hersteller_aus')),
     st('hersteller', 'hersteller.zugriff', 1001, { zugang: hz(1) }, ABG('stelle.zugang_unbekannt'))],
   E0({}));
-fall('hersteller-frist-grenzen', ['A11', 'Issue 24'], 'Befristet: Frist 0 wird abgelehnt, ebenso eine Frist ueber der Hoechstfrist und eine Frist null (dauerhaft ist nicht eingestellt); die Hoechstfrist selbst gilt.',
+fall('hersteller-frist-grenzen', ['A11', 'Anwenderwunsch W24'], 'Befristet: Frist 0 wird abgelehnt, ebenso eine Frist ueber der Hoechstfrist und eine Frist null (dauerhaft ist nicht eingestellt); die Hoechstfrist selbst gilt.',
   einst({ hersteller: { fall: 'befristet', hoechstfrist_ms: 3600000 } }), [START1(),
     st('mensch', 'hersteller.gewaehren', 1000, gewaehre(A1, 1, 0), ABG('stelle.frist_ungueltig')),
     st('mensch', 'hersteller.gewaehren', 1001, gewaehre(A1, 2, 3600001), ABG('stelle.frist_ungueltig')),
     st('mensch', 'hersteller.gewaehren', 1002, gewaehre(A1, 3, null), ABG('stelle.frist_ungueltig')),
     st('mensch', 'hersteller.gewaehren', 1003, gewaehre(A1, 4, 3600000), { ok: true, ergebnis: 'gewaehrt', zugang: hz(1), bis_ms: T0 + 3601003, zeilen: ['hersteller.zugang:gewaehrt'] })],
   E0({ zugaenge: { [hz(1)]: 'aktiv' } }));
-fall('hersteller-befristet-endet-zur-frist', ['A11', 'A102', 'Issue 24'], 'Ein befristeter Zugang erlaubt Zugriffe bis eine Millisekunde vor der Frist; jeder Zugriff steht in der Kette; zur Frist endet er mit einer Zeile abgelaufen, und der naechste Zugriff wird abgelehnt.',
+fall('hersteller-befristet-endet-zur-frist', ['A11', 'A102', 'Anwenderwunsch W24'], 'Ein befristeter Zugang erlaubt Zugriffe bis eine Millisekunde vor der Frist; jeder Zugriff steht in der Kette; zur Frist endet er mit einer Zeile abgelaufen, und der naechste Zugriff wird abgelehnt.',
   einst({ hersteller: { fall: 'befristet', hoechstfrist_ms: 3600000 } }), [START1(),
     st('mensch', 'hersteller.gewaehren', 1000, gewaehre(A1, 1, 60000), { ok: true, ergebnis: 'gewaehrt', zugang: hz(1), bis_ms: T0 + 61000, zeilen: ['hersteller.zugang:gewaehrt'] }),
     st('hersteller', 'hersteller.zugriff', 2000, { zugang: hz(1) }, { ok: true, ergebnis: 'erlaubt', zeilen: ['hersteller.zugriff:erlaubt'] }),
@@ -979,7 +979,7 @@ fall('hersteller-befristet-endet-zur-frist', ['A11', 'A102', 'Issue 24'], 'Ein b
     st('mensch', 'hersteller.gewaehren', 62000, gewaehre(A2, 2, 1000), { ok: true, ergebnis: 'gewaehrt', zugang: hz(2), zeilen: ['hersteller.zugang:gewaehrt'] }),
     st('takt', 'ablauf.pruefen', 63000, {}, { ok: true, ergebnis: 'geprueft', abgelaufen: 1, zeilen: ['hersteller.zugang:abgelaufen'] })],
   E0({ zugaenge: { [hz(1)]: 'abgelaufen', [hz(2)]: 'abgelaufen' } }));
-fall('hersteller-dauerhaft-und-beenden', ['A11', 'Issue 24'], 'Dauerhaft ist der Grenzfall ohne Frist: Der Zugang gilt auch nach Tagen, bis ein Admin ihn beendet; danach wird jeder Zugriff abgelehnt. Eine Frist ist auch im Fall dauerhaft erlaubt.',
+fall('hersteller-dauerhaft-und-beenden', ['A11', 'Anwenderwunsch W24'], 'Dauerhaft ist der Grenzfall ohne Frist: Der Zugang gilt auch nach Tagen, bis ein Admin ihn beendet; danach wird jeder Zugriff abgelehnt. Eine Frist ist auch im Fall dauerhaft erlaubt.',
   einst({ hersteller: { fall: 'dauerhaft' } }), [START1(),
     st('mensch', 'hersteller.gewaehren', 1000, gewaehre(A1, 1, null), { ok: true, ergebnis: 'gewaehrt', zugang: hz(1), bis_ms: null, zeilen: ['hersteller.zugang:gewaehrt'] }),
     st('hersteller', 'hersteller.zugriff', 864000000, { zugang: hz(1) }, { ok: true, ergebnis: 'erlaubt', zeilen: ['hersteller.zugriff:erlaubt'] }),
@@ -1002,7 +1002,7 @@ fall('hersteller-gruende', ['A11', 'A92', 'Prueffolge'], 'Herstellerzugang: fals
   E0({ zugaenge: { [hz(1)]: 'aktiv' } }));
 
 // ----- 2. Vier Augen fuer Schreibaufrufe -----
-fall('vier-augen-schreibaufruf', ['A105', 'A102', 'Issue 24'], 'Vier Augen an: Die erste Freigabe allein reicht nicht; Einloesen und eine zweite Freigabe derselben Person werden abgelehnt und protokolliert; nach der zweiten Person loest der Hub ein, die Zeile nennt beide.',
+fall('vier-augen-schreibaufruf', ['A105', 'A102', 'Anwenderwunsch W24'], 'Vier Augen an: Die erste Freigabe allein reicht nicht; Einloesen und eine zweite Freigabe derselben Person werden abgelehnt und protokolliert; nach der zweiten Person loest der Hub ein, die Zeile nennt beide.',
   einst({ vier_augen: true }), [START1(), st('hub', 'mcp.anfragen', 1000, anfr(), OFFEN(mf(1))),
     st('mensch', 'mcp.entscheiden', 2000, ent(mf(1), 'erteilen', H1), ERSTE),
     st('hub', 'mcp.einloesen', 2500, loes(mf(1)), ABG('stelle.zweite_person_fehlt')),
@@ -1173,7 +1173,7 @@ fall('keine-sammelfreigabe', ['A105 (6)', 'Nachtrag 9'], 'mcp.entscheiden gilt f
     st('mensch', 'mcp.entscheiden', 3000, ent(mf(1), 'erteilen', H1, { argumente: { n: 1 } }), ERTEILT),
     st('mensch', 'mcp.entscheiden', 3001, ent(mf(2), 'erteilen', H1, { argumente: { n: 2 } }), ERTEILT)],
   E0({ anfragen: { [mf(1)]: 'erteilt', [mf(2)]: 'erteilt' }, zaehler: 2 }));
-fall('pflicht-lockern-braucht-zwei', ['A09', 'Issue 24'], 'Vier Augen abschalten: Der Versuch einer Person wird Antrag (Zeile), ihre eigene Bestaetigung wird abgelehnt (Zeile), erst ein zweiter Admin schaltet ab (Zeile mit beiden). Danach reicht eine Freigabe.',
+fall('pflicht-lockern-braucht-zwei', ['A09', 'Anwenderwunsch W24'], 'Vier Augen abschalten: Der Versuch einer Person wird Antrag (Zeile), ihre eigene Bestaetigung wird abgelehnt (Zeile), erst ein zweiter Admin schaltet ab (Zeile mit beiden). Danach reicht eine Freigabe.',
   einst({ vier_augen: true }), [START1(),
     st('mensch', 'pflicht.aendern', 1000, pflicht(A1, 1, 'vier_augen', false), { ok: true, ergebnis: 'antrag_offen', antrag: an(1), zeilen: ['pflicht.aenderung:antrag'] }),
     st('hub', 'mcp.anfragen', 1500, anfr(), OFFEN(mf(1))),
@@ -1340,7 +1340,7 @@ const LADE = (name, regeln, beschreibung, text, fehler, regelNeu = null, rollen 
 const mit = (stelle, mcp = null) => JSON.stringify({ ...E_BASIS, ...(mcp ? { mcp } : {}), stelle });
 LADE('laden-stelle-unbekannter-schluessel', ['V2 F2'], 'Ein unbekannter Schluessel im Block stelle: einst.schluessel_unbekannt.', mit({ vier_augen: true, notfall: true }), 'einst.schluessel_unbekannt');
 LADE('laden-stelle-typ-falsch', ['V2 F2', 'L-34'], 'vier_augen als Text ist ein Typfehler und faellt nie auf die Vorgabe: einst.typ_falsch.', mit({ vier_augen: 'ja' }), 'einst.typ_falsch');
-LADE('laden-stelle-fall-unbekannt', ['V2 F2', 'Issue 12'], 'Ein Fall des Herstellerzugangs ausserhalb kein, befristet, dauerhaft: einst.stelle_wert.', mit({ hersteller: { fall: 'immer' } }), 'einst.stelle_wert');
+LADE('laden-stelle-fall-unbekannt', ['V2 F2', 'Anwenderwunsch W12'], 'Ein Fall des Herstellerzugangs ausserhalb kein, befristet, dauerhaft: einst.stelle_wert.', mit({ hersteller: { fall: 'immer' } }), 'einst.stelle_wert');
 LADE('laden-stelle-rolle-unbekannt', ['B09', 'A102'], 'Eine Rolle ausserhalb admin und einsicht in den Rollen der Firmendatei: stelle.rollen_ungueltig.', mit({}), 'stelle.rollen_ungueltig', null, { [A1]: ['root'] });
 LADE('laden-stelle-pseudonym-form', ['B09', 'A12'], 'Ein Name statt eines Pseudonyms in den Rollen der Firmendatei: stelle.rollen_ungueltig.', mit({}), 'stelle.rollen_ungueltig', null, { 'max.beispiel': ['admin'] });
 LADE('laden-stelle-rollen-drei', ['B09'], 'Drei Rollen fuer ein Pseudonym in den Rollen der Firmendatei: stelle.rollen_ungueltig.', mit({}), 'stelle.rollen_ungueltig', null, { [A1]: ['admin', 'einsicht', 'admin'] });
@@ -1355,6 +1355,9 @@ const ALT_TEXT = einst({ vier_augen: true });
 const NEU_TEXT = (() => { const d = JSON.parse(ALT_TEXT); d.stelle.vier_augen = false; return jcs(d); })();
 LADE('laden-regel-absturz-nach-zeile', ['Nachtrag 5', 'A09'], 'Absturz nach der Zeile regel.geaendert: Die Datei ist noch die alte, die Kette nennt den Hash der neuen. Die Stelle startet nicht (stelle.regel_kette_weicht_ab).', ALT_TEXT, 'stelle.regel_kette_weicht_ab', sha(NEU_TEXT));
 LADE('laden-mcp-zweite-person-lesend', ['V2 F2', 'Nachtrag 1'], 'Ein Werkzeug in lesen und zweite_person zugleich: einst.mcp_doppelt.', mit({}, { brain: { lesen: ['brain_suche'], schreiben: [], zweite_person: ['brain_suche'] } }), 'einst.mcp_doppelt');
+// Entscheid des Orchestrators, 22.12.2026: eine falsch geformte Liste ist nie eine leere Liste.
+LADE('laden-mcp-zweite-person-kein-array', ['V2 F2', 'Nachtrag 1', 'L-34'], 'zweite_person als Text statt Liste ist ein Typfehler und nie eine leere Liste: einst.typ_falsch.', mit({ senken_zweite_person: true }, { brain: { lesen: ['brain_suche'], schreiben: ['brain_senken'], zweite_person: 'brain_senken' } }), 'einst.typ_falsch');
+LADE('laden-mcp-zweite-person-eintrag-typ', ['V2 F2', 'Nachtrag 1', 'L-34'], 'Ein Eintrag in zweite_person, der kein Text ist, faellt nie still weg: einst.typ_falsch.', mit({ senken_zweite_person: true }, { brain: { lesen: ['brain_suche'], schreiben: ['brain_senken'], zweite_person: ['brain_senken', 7] } }), 'einst.typ_falsch');
 
 // ---------- Pruefung 2: Absicht der Faelle von Fassung 2 ----------
 

@@ -28,8 +28,8 @@ import werkzeug as w  # noqa: E402
 GRENZE = 33554432
 SCHEMA_DATEI = HIER / "halter.schema.json"
 ROLLEN = {
-    "hub": {"schluessel.vorhanden", "mcp.aufruf"},
-    "bruecke": {"schluessel.vorhanden", "modell.aufruf", "modell.strom", "strom.teil", "strom.ende", "modell.suche"},
+    "hub": {"schluessel.vorhanden", "mcp.aufruf", "mcp.liste"},
+    "bruecke": {"schluessel.vorhanden", "modell.aufruf", "modell.strom", "strom.teil", "strom.ende", "modell.suche", "git.aufruf"},
     "oberflaeche": {"schluessel.vorhanden", "schluessel.setzen", "schluessel.loeschen", "anmeldung.uebergeben"},
 }
 # Ops, an denen der Vertreter der Rolle bruecke unter Windows `konto` nennt (Abschnitt 2.1, Nachtrag Halter unter Windows)
@@ -152,6 +152,9 @@ def nach_schema(a, lage):
         return None
     if op in ("strom.teil", "strom.ende"):
         return None
+    if op == "git.aufruf":
+        # die Stufen G1 bis G7 des Vertrags git-adapter folgen im Server mit Codes `git.*` in der Antwort
+        return None
     if op in ("modell.aufruf", "modell.strom", "modell.suche"):
         ziel = konfig["ziele"].get(a["ziel"])
         if ziel is None:
@@ -177,7 +180,12 @@ def nach_schema(a, lage):
         return "halter.kein_schluessel"
     if eintrag["konto"] != konto and not lage["aufrufer"].get("vertreter", False):
         return "halter.person"
-    braucht = server["werkzeuge"].get(a["werkzeug"], "schreibend") == "schreibend" and server["freigabe"]
+    if op == "mcp.liste":
+        # Abschnitt 15.4: nur die Stufen 14, 16 und 17, nie ein Schein
+        return None
+    # Abschnitt 15.2: Schein nur fuer `unumkehrbar` (alt `schreibend`); ohne Klasse gilt `unumkehrbar`
+    # Nachtrag 18.12.2026 (Vertrag 6, Abschnitt 21): die Option freigabe schaltet den Schein nicht mehr ab
+    braucht = server["werkzeuge"].get(a["werkzeug"], "unumkehrbar") in ("unumkehrbar", "schreibend")
     if braucht and "schein" not in a:
         return "halter.schein_fehlt"
     if not braucht and "schein" in a:

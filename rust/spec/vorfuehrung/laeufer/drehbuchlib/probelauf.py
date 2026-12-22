@@ -213,7 +213,7 @@ def verbotene_werte(k, zusatz=()):
     w = set(zusatz)
     for m in k.get("marker", {}).values():
         w.add(m)
-    for n in ("notiz_nk", "notiz_ns"):
+    for n in ("notiz_nk", "notiz_ns", "notiz_nv"):
         if n in k:
             w.update([k[n]["rel"], k[n]["titel"]])
     for x in (k.get("frage"), k.get("nutzer"), k.get("vault"), "127.0.0.1", "localhost", "http://", "https://"):

@@ -1,0 +1,6 @@
+{
+ "beschreibung": "`lauf.firmenvorgabe` und `lauf.vorgabe_helfer` sind für jeden Nutzer dieselben festen Pfade; `lauf.protokoll` ist der Ordner der Kette: der Zustandsordner des Nutzers (nach dem Namen, nicht nach der uid) plus /protokoll, genau `protokoll` von lauf.json",
+ "form": "dienstkonfig",
+ "nutzer": "anna-b",
+ "uid": 77
+}

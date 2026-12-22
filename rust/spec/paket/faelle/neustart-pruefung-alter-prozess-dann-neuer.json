@@ -1,0 +1,42 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 22.12.2026: der alte Prozess der Stelle endet nach zwei Abfragen, der neue läuft: keine Zeile",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-stelle.service",
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "altprozess": {
+  "wb": {
+   "werkbank-stelle.service": 2
+  }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
+}

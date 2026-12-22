@@ -45,3 +45,7 @@ pub fn stelle_fragen(
 pub fn pumpen(verbindung: peerkanal::Verbindung, pumpe: &std::os::unix::net::UnixStream) {
     crate::lokal::pumpen(verbindung, pumpe);
 }
+
+/// The hub of a session (Nachtrag 18.12.2026 "MCP-Hub je Sitzung"): the writer of the service, unchanged, for the way core -> socket ->
+/// shim in `tests/mcp_hub_weg.rs`.
+pub use crate::mcp_hub::{Anlass, Einheit, Hub, HubOrt, starten as hub_starten};

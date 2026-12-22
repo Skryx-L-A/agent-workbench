@@ -52,9 +52,39 @@ impl Code {
         "stelle.server_nicht_erlaubt",
         "Server fuer diesen Aufrufer nicht erlaubt",
     );
+    /// Stage 16b (section 4, "Stufe 16b an der Stelle"): the account may not use the route, or the company default that the
+    /// configuration names cannot be read.
+    pub(crate) const ROUTE_NICHT_FREIGEGEBEN: Self = Self::Vertrag(
+        "stelle.route_nicht_freigegeben",
+        "Route fuer dieses Konto nicht freigegeben",
+    );
     /// A nonce of a valid proof came a second time (version 2, section 5).
     pub(crate) const NONCE_BENUTZT: Self =
         Self::Vertrag("stelle.nonce_benutzt", "Nachweis schon benutzt");
+    /// The person lacks the role the operation needs (version 2, section 4.6).
+    pub(crate) const ROLLE_FEHLT: Self = Self::Vertrag("stelle.rolle_fehlt", "Rolle fehlt");
+    /// A look without a required purpose or with one outside the list (version 2, section 4.6).
+    pub(crate) const ZWECK_UNGUELTIG: Self =
+        Self::Vertrag("stelle.zweck_ungueltig", "Zweck fehlt oder unbekannt");
+    /// The rule of a look is `niemand` (version 2, section 4.6, B08).
+    pub(crate) const EINSICHT_AUS: Self = Self::Vertrag("stelle.einsicht_aus", "Einsicht aus");
+    /// No request of a look with this identifier (version 2, section 4.6).
+    pub(crate) const ANTRAG_UNBEKANNT: Self =
+        Self::Vertrag("stelle.antrag_unbekannt", "Antrag unbekannt");
+    /// The deadline of the request or of the pick-up passed (version 2, section 4.6).
+    pub(crate) const ANTRAG_ABGELAUFEN: Self =
+        Self::Vertrag("stelle.antrag_abgelaufen", "Antrag abgelaufen");
+    /// The pick-up of a request that nobody confirmed yet (version 2, section 4.6).
+    pub(crate) const ANTRAG_NICHT_BESTAETIGT: Self =
+        Self::Vertrag("stelle.antrag_nicht_bestaetigt", "Antrag nicht bestaetigt");
+    /// Another person than the requester picks up (version 2, section 4.6).
+    pub(crate) const NICHT_ANTRAGSTELLER: Self = Self::Vertrag(
+        "stelle.nicht_antragsteller",
+        "Nur der Antragsteller holt ab",
+    );
+    /// The pick-up of a look that was picked up already (version 2, section 4.6).
+    pub(crate) const BEREITS_ABGEHOLT: Self =
+        Self::Vertrag("stelle.bereits_abgeholt", "Ergebnis schon abgeholt");
     /// More valid `mcp.anfragen` of `brain_mensch` in one window than the limit (addendum 17.12.2026, M3).
     pub(crate) const HANDELN_GRENZE: Self = Self::Vertrag(
         "stelle.handeln_grenze",
@@ -67,6 +97,48 @@ impl Code {
     pub(crate) const SELBE_PERSON: Self = Self::Vertrag(
         "stelle.selbe_person",
         "Dieselbe Person darf hier nicht entscheiden",
+    );
+
+    /// The review date of the server has passed (section 19.2, addendum 18.12.2026).
+    pub(crate) const PRUEFDATUM_ABGELAUFEN: Self = Self::Vertrag(
+        "stelle.pruefdatum_abgelaufen",
+        "Pruefdatum des Servers abgelaufen",
+    );
+
+    /// The inventory of the server is not released (section 21, addendum 18.12.2026; contract 2, `inventar_freigegeben`).
+    pub(crate) const INVENTAR_FEHLT: Self = Self::Vertrag(
+        "stelle.inventar_fehlt",
+        "Inventar des Servers nicht freigegeben",
+    );
+
+    /// The case of the access of the maker is `kein` (version 2, section 4.1).
+    pub(crate) const HERSTELLER_AUS: Self =
+        Self::Vertrag("stelle.hersteller_aus", "Herstellerzugang aus");
+    /// Another access of the maker is active (version 2, section 4.1).
+    pub(crate) const ZUGANG_AKTIV: Self =
+        Self::Vertrag("stelle.zugang_aktiv", "Zugang schon aktiv");
+    /// No access with this identifier (version 2, section 4.1).
+    pub(crate) const ZUGANG_UNBEKANNT: Self =
+        Self::Vertrag("stelle.zugang_unbekannt", "Zugang unbekannt");
+    /// The deadline of the access came (version 2, section 4.1).
+    pub(crate) const ZUGANG_ABGELAUFEN: Self =
+        Self::Vertrag("stelle.zugang_abgelaufen", "Zugang abgelaufen");
+    /// The access was ended (version 2, section 4.1).
+    pub(crate) const ZUGANG_BEENDET: Self =
+        Self::Vertrag("stelle.zugang_beendet", "Zugang beendet");
+    /// No duty of this name (version 2, section 4.5).
+    pub(crate) const PFLICHT_UNBEKANNT: Self =
+        Self::Vertrag("stelle.pflicht_unbekannt", "Pflicht unbekannt");
+    /// The duty has the value already (version 2, section 4.5).
+    pub(crate) const PFLICHT_UNVERAENDERT: Self =
+        Self::Vertrag("stelle.pflicht_unveraendert", "Wert schon gesetzt");
+    /// A request for the same duty is open (version 2, section 4.5).
+    pub(crate) const ANTRAG_LAEUFT: Self =
+        Self::Vertrag("stelle.antrag_laeuft", "Antrag laeuft schon");
+    /// The rule file is not the one of the last line `regel.geaendert` (version 2, section 4.5).
+    pub(crate) const REGEL_KETTE_WEICHT_AB: Self = Self::Vertrag(
+        "stelle.regel_kette_weicht_ab",
+        "Regeldatei weicht von der Kette ab",
     );
 
     /// The code and its reason, as the tables of the contracts list them.

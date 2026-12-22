@@ -1,0 +1,19 @@
+{
+ "beschreibung": "Gegenfall: 191 Zeichen in der Domäne: keine Zuordnung",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "a@ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+ "konten": {
+  "a@ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd": {
+   "uid": 1001,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

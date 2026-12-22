@@ -368,7 +368,16 @@ impl Dienst {
             w.alt.as_deref(),
             w.git.as_ref(),
         )
-        .and_then(|b| crate::stelle::starten_eingabe(&b, orchestrator, zusage));
+        .and_then(|b| crate::stelle::starten_eingabe(&b, orchestrator, zusage))
+        .map(|mut e| {
+            // stage 16b: the measured account of the viewer that started; a worker and a viewer of `dienst.sock` send none
+            if let Ziel::Betrachter(nr, _) = &w.ziel
+                && let Some(wer) = self.betrachter.get(nr).and_then(|b| b.wer.as_ref())
+            {
+                crate::stelle::konto_einsetzen(&mut e, wer);
+            }
+            e
+        });
         let gesendet = eingabe.is_some_and(|eingabe| {
             self.stelle.as_ref().is_some_and(|faden| {
                 faden.auftrag(Auftrag::Starten {
@@ -411,8 +420,8 @@ impl Dienst {
         }
     }
 
-    /// The orchestrator of a worker still runs (DI-L1 point 2, stage 2 point 4), and the session a start continues is not continued
-    /// by another start that came first (DI-L3 point 2).
+    /// The orchestrator of a worker still runs (DI-L1 point 2, stage 2 point 4), the session a start continues is not continued
+    /// by another start that came first (DI-L3 point 2), and the route state still admits the start ([`Self::routenlage_erneut`]).
     fn noch_startbar(&self, w: &Wartestart) -> Result<(), Abgelehnt> {
         self.noch_startbar_fuer(w.worker.as_ref(), &w.anfrage, w.alt.as_deref())
     }
@@ -433,7 +442,7 @@ impl Dienst {
         if fortgesetzt {
             return Err(Abgelehnt::fest("schon_fortgesetzt"));
         }
-        Ok(())
+        self.routenlage_erneut(anfrage)
     }
 }
 

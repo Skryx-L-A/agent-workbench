@@ -43,6 +43,8 @@ programm usr/bin/werkbank-ordnermarke bin:lauf:werkbank-ordnermarke
 # "Kostenauswertung und Budgets" stays "aus" in the default; the command then ends with exit 2 before it reads anything.
 programm usr/bin/werkbank-kosten bin:kosten:werkbank-kosten
 programm usr/bin/werkbank-ca-zulassung datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung
+# werkbank-nutzer-einrichten and its two unit files (contract paket, "Verteilung ohne Handarbeit", V2): the setup of the person at the first login.
+programm usr/lib/werkbank/werkbank-nutzer-einrichten datei:paket/ubuntu-26.04-x64/werkbank-nutzer-einrichten
 programm usr/bin/werkbank-gateway bin:lauf:werkbank-gateway
 programm usr/lib/werkbank/einschluss-weiter bin:einschluss:einschluss-weiter
 programm usr/lib/werkbank/werkbank-einschluss bin:einschluss:werkbank-einschluss
@@ -53,10 +55,20 @@ programm usr/lib/werkbank/kette bin:formate:kette
 dienst usr/lib/werkbank/werkbank-kern bin:dienst:wb-dienst
 dienst usr/lib/werkbank/werkbank-bruecke bin:bruecke:wb-bruecke
 dienst usr/lib/werkbank/werkbank-modellweg bin:modellweg:modellweg
+# The MCP hub of a session (contract rust/spec/mcp-hub, "Unit unter Linux"; decision of the orchestrator, 18.12.2026): a role program like the model route, root:wb-hub
+# 2755 from dpkg-statoverride (step I) or from the archive (step II). Its two template units are not enabled.
+dienst usr/lib/werkbank/werkbank-mcp-hub bin:mcp-hub:werkbank-mcp-hub
+# The decision point of the approvals (contract rust/spec/stelle, section 22; decision of the orchestrator, 19.12.2026): a user service of the person like the core
+# service, root:root 0755 without a setgid bit, linked dynamic. Its user unit is werkbank-stelle.service; the install configuration is written by postinst.
+dienst usr/lib/werkbank/werkbank-stelle bin:stelle:werkbank-stelle
 dienst usr/lib/werkbank/werkbank-halter bin:halter:werkbank-halter
 dienst usr/lib/werkbank/werkbank-vorgabe bin:vorgabe-helfer:werkbank-vorgabe
 programm usr/lib/werkbank/rangkern bin:rangkern:rangkern
 programm usr/lib/werkbank/such-mcp bin:such-mcp:such-mcp
+# The thin MCP program of the MCP hub in the enclosure (contract rust/spec/dienst, "Nachtrag 18.12.2026: MCP-Hub je Sitzung", point 6; decision of the orchestrator, 18.12.2026):
+# second program of the crate mcp-hub, next to such-mcp (werkbank-lauf looks for it beside `programme.such_mcp`), root:root 0755, no setgid, linked static
+# like such-mcp (it runs in the enclosure with the environment of the agent).
+programm usr/lib/werkbank/werkbank-mcp-shim bin:mcp-hub:werkbank-mcp-shim
 programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
 # The export gate (contract rust/spec/export-tor) and the hook pre-push that calls it (contract rust/spec/paket, "Hook pre-push und
 # wb-export-tor"): the hook calls the program only at this fixed path and sets PATH to the system folders. postinst copies both hooks
@@ -95,6 +107,7 @@ daten usr/share/werkbank/probelauf/einstellungen.json datei:spec/einstellungen/v
 daten usr/share/werkbank/probelauf/erststart.json datei:spec/einstellungen/erststart.json
 daten usr/share/werkbank/probelauf/konfig.json datei:spec/vorfuehrung/laeufer/konfig.probelauf.json
 daten usr/share/werkbank/probelauf/vorfuehr-vault/betrieb/mi-4f9-wartungsfenster-presslinie.md datei:spec/such-socket/vorfuehr-vault/betrieb/MI-4F9-wartungsfenster-presslinie.md
+daten usr/share/werkbank/probelauf/vorfuehr-vault/betrieb/mv-8d3-wartungskosten-presslinie.md datei:spec/such-socket/vorfuehr-vault/betrieb/MV-8D3-wartungskosten-presslinie.md
 daten usr/share/werkbank/probelauf/vorfuehr-vault/betrieb/besprechung-montag.md datei:spec/such-socket/vorfuehr-vault/betrieb/besprechung-montag.md
 daten usr/share/werkbank/probelauf/vorfuehr-vault/betrieb/energieverbrauch-halle.md datei:spec/such-socket/vorfuehr-vault/betrieb/energieverbrauch-halle.md
 daten usr/share/werkbank/probelauf/vorfuehr-vault/betrieb/ersatzteile-lager.md datei:spec/such-socket/vorfuehr-vault/betrieb/ersatzteile-lager.md
@@ -118,8 +131,13 @@ daten usr/share/werkbank/probelauf/vorfuehr-vault/projekte/umbau-kantine.md date
 daten usr/lib/systemd/user/werkbank-kern.service datei:paket/ubuntu-26.04-x64/werkbank-kern.service
 daten usr/lib/systemd/user/werkbank-bruecke.service datei:paket/ubuntu-26.04-x64/werkbank-bruecke.service
 daten usr/lib/systemd/user/wb-halter.service datei:paket/ubuntu-26.04-x64/wb-halter.service
+daten usr/lib/systemd/user/werkbank-stelle.service datei:paket/ubuntu-26.04-x64/werkbank-stelle.service
+daten usr/lib/systemd/user/werkbank-mcp-hub@.service datei:paket/ubuntu-26.04-x64/werkbank-mcp-hub-einheit.service
+daten usr/lib/systemd/user/werkbank-mcp-hub@.socket datei:paket/ubuntu-26.04-x64/werkbank-mcp-hub-steckdose.socket
 daten usr/lib/systemd/system/werkbank-vorgabe.socket datei:paket/ubuntu-26.04-x64/werkbank-vorgabe.socket
 daten usr/lib/systemd/system/werkbank-vorgabe.service datei:paket/ubuntu-26.04-x64/werkbank-vorgabe.service
+daten usr/lib/systemd/system/werkbank-nutzer@.service datei:paket/ubuntu-26.04-x64/werkbank-nutzer-einheit.service
+daten usr/lib/systemd/system/user@.service.d/werkbank-nutzer.conf datei:paket/ubuntu-26.04-x64/werkbank-nutzer.conf
 daten usr/share/werkbank/vorgabe/firmenvorgabe.json datei:paket/ubuntu-26.04-x64/firmenvorgabe.json
 # The template of the policy hook of copilot for the IT (contract gate, section 10; A67): delivered as data, never installed;
 # the IT copies it to /etc/github-copilot/policy.d/ (contract paket, "Anleitung fuer die IT: die Policy-Vorlage fuer copilot setzen").
@@ -128,4 +146,7 @@ daten usr/share/werkbank/vorlage/copilot-policy-wb-gate.json datei:paket/ubuntu-
 # them without a new build; postinst warns on a lower node of pi, the start of pi reads the same file.
 daten usr/share/werkbank/node-mindest.txt datei:paket/ubuntu-26.04-x64/node-mindest.txt
 daten usr/share/werkbank/sbom.cdx.json erzeugt:sbom
+# The documents of the product (contract rust/spec/unterlagen): the list of network targets for the IT (A189), written by
+# paket/netzziele.py from the route templates of both packages; the test Netzziele in test_bau.py keeps it byte equal to that output.
+daten usr/share/werkbank/unterlagen/netzziele.md datei:paket/unterlagen/netzziele.md
 daten etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss datei:paket/ubuntu-26.04-x64/usr.lib.werkbank.werkbank-einschluss

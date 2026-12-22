@@ -22,7 +22,28 @@ const PRAEFIXE: [&str; 3] = ["gho_", "ghu_", "github_pat_"];
 /// A token. No `Debug`, no `Clone`.
 pub struct Token(String);
 
+/// Overwrites `bytes` with zeros. `black_box` keeps the compiler from dropping the writes as dead stores.
+pub fn nullen(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(&*bytes);
+}
+
 impl Token {
+    /// A token from a text that the caller has checked (the value of `werkbank-anmelden gateway`).
+    #[cfg(unix)]
+    #[must_use]
+    pub(crate) fn aus_text(text: String) -> Token {
+        Token(text)
+    }
+
+    /// Overwrites the text with zeros (same length), after the one write into the key file.
+    #[cfg(unix)]
+    pub(crate) fn nullen(&mut self) {
+        let mut bytes = std::mem::take(&mut self.0).into_bytes();
+        nullen(&mut bytes);
+        self.0 = bytes.into_iter().map(char::from).collect();
+    }
+
     /// The text, for the one write into the key file.
     #[must_use]
     pub fn as_str(&self) -> &str {

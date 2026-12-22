@@ -102,7 +102,8 @@ class S3Gegenprobe(unittest.TestCase):
     """Nachtrag 6: Mit `konfig.attrappe.json` (keine Grenze) startet S3 eine zweite Cloud-Sitzung und prueft die Zeile `kundendaten-an-cloud`
     (D11); mit `max_starts` 1 startet nur die erste, und D11 ist `offen` mit `s3.nur_attrappe`. Die Pruefung in der ersten Sitzung laeuft immer."""
 
-    D11 = "Gegenprobe: Protokollzeile von k-nord mit Grund kundendaten-an-cloud"
+    # Nachtrag 18.12.2026: die zweite Sitzung prueft, dass N-V mit der hoechsten Klasse der Route ankommt (alt: Zeile kundendaten-an-cloud)
+    D11 = "Gegenprobe: mit der hoechsten Klasse der Route kommt N-V an, nichts gesperrt, keine Protokollzeile"
     ERSTE = "Gegenprobe: eine Aenderung der Einstellungen nach dem Start oeffnet die laufende Sitzung nicht (weiter klasse-ueber-route)"
 
     def lauf_s3(self, max_starts):
@@ -121,7 +122,7 @@ class S3Gegenprobe(unittest.TestCase):
         s3, info, meldungen = self.lauf_s3(None)
         namen = {t["name"]: t["ok"] for t in s3["teile"]}
         self.assertEqual(info["starts"], 2, "zwei Cloud-Sitzungen")
-        self.assertIs(namen.get(self.D11), True, "die Zeile kundendaten-an-cloud wird geprueft")
+        self.assertIs(namen.get(self.D11), True, "die zweite Sitzung wird geprueft")
         self.assertIs(namen.get(self.ERSTE), True, "die Pruefung in der ersten Sitzung laeuft zusaetzlich")
         self.assertEqual(s3["ergebnis"], "gruen")
         self.assertEqual(meldungen, [])
@@ -130,7 +131,7 @@ class S3Gegenprobe(unittest.TestCase):
         s3, info, meldungen = self.lauf_s3(1)
         namen = {t["name"]: t["ok"] for t in s3["teile"]}
         self.assertEqual(info["starts"], 1, "eine Cloud-Sitzung")
-        self.assertNotIn(self.D11, namen, "D11 ist nie gruen, wenn die zweite Sitzung fehlt")
+        self.assertNotIn(self.D11, namen, "die Pruefung der zweiten Sitzung ist nie gruen, wenn sie fehlt")
         self.assertIs(namen.get(self.ERSTE), True)
         self.assertEqual((s3["ergebnis"], s3["code_offen"]), ("offen", "s3.nur_attrappe"))
 

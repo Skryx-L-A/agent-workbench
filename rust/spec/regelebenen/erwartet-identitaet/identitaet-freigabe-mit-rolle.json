@@ -1,0 +1,39 @@
+{
+ "name": "identitaet-freigabe-mit-rolle",
+ "code": null,
+ "identitaet": null,
+ "admins": [
+  "ps_00000000000000000000000000000d01"
+ ],
+ "einsicht": [],
+ "freigabe": [
+  "ps_00000000000000000000000000000d02"
+ ],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [],
+  "g-team-b": []
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.rolle",
+   "wer": "ps_00000000000000000000000000000d01",
+   "alt": [],
+   "neu": [
+    "admin"
+   ]
+  },
+  {
+   "art": "identitaet.rolle",
+   "wer": "ps_00000000000000000000000000000d02",
+   "alt": [],
+   "neu": [
+    "freigabe"
+   ]
+  }
+ ],
+ "schritte": [],
+ "freigaben": [
+  null
+ ]
+}

@@ -28,7 +28,20 @@ fn fuehrt_auto(modell: &str) -> bool {
 
 /// The switches of the protection of the configuration of `copilot` under Unix, which "Lauf starten" puts at the end of the
 /// argv (contract 1, "Konfigurationsorte von copilot"); `copilot_argv` does not build them.
-const SCHUTZ: [&str; 3] = ["--excluded-tools", "lsp", "--no-experimental"];
+const SCHUTZ: [&str; 9] = [
+    "--available-tools",
+    "bash",
+    "read_bash",
+    "stop_bash",
+    "list_bash",
+    "such-mcp-brain_suche",
+    "--excluded-tools",
+    "lsp",
+    "--no-experimental",
+];
+
+/// The three switches among [`SCHUTZ`] that may stand only once, at their place in the end.
+const SCHALTER: [&str; 3] = ["--available-tools", "--excluded-tools", "--no-experimental"];
 
 /// Checks that `argv` ends with exactly [`SCHUTZ`], in this order and whole, and that neither switch stands before it;
 /// removes them. Otherwise the reason.
@@ -44,10 +57,7 @@ fn schutz_abtrennen(argv: &mut Vec<&str>) -> Result<(), String> {
             &argv[rest..]
         ));
     }
-    if let Some(s) = argv[..rest]
-        .iter()
-        .find(|a| **a == SCHUTZ[0] || **a == SCHUTZ[2])
-    {
+    if let Some(s) = argv[..rest].iter().find(|a| SCHALTER.contains(*a)) {
         return Err(format!("{s} stands before the end: {argv:?}"));
     }
     argv.truncate(rest);
@@ -176,8 +186,13 @@ fn the_switches_of_the_protection_are_exactly_the_end() {
     let mut gut = mit(&SCHUTZ);
     assert_eq!(schutz_abtrennen(&mut gut), Ok(()));
     assert_eq!(gut, grund);
+    let ohne_liste = &SCHUTZ[6..];
     for falsch in [
         mit(&[]),
+        mit(ohne_liste),
+        mit(&SCHUTZ[..8]),
+        mit(&[&SCHUTZ[..5], &SCHUTZ[6..]].concat()),
+        mit(&[&["--available-tools", "view"][..], &SCHUTZ[..]].concat()),
         mit(&["--no-experimental", "--excluded-tools", "lsp"]),
         mit(&[
             "--excluded-tools",

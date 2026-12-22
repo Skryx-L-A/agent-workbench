@@ -1,0 +1,86 @@
+{
+ "name": "d12-fehlende-klasse",
+ "regeln": [
+  "D2",
+  "D3",
+  "D4",
+  "D12"
+ ],
+ "beschreibung": "Eine fehlende Klasse sperrt nach Route fehlt und Route ohne Klasse und vor Klasse über Route und jeder Kundenregel.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "c-intern",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "c1",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-v",
+    "erlaubt": [
+     "c1"
+    ],
+    "verboten": [
+     "c1"
+    ]
+   },
+   {
+    "schluessel": "k-n",
+    "erlaubt": []
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "",
+   "kunde": "k-x"
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "c-x",
+   "kunde": "k-x"
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "c-intern",
+   "kunde": "k-x"
+  },
+  {
+   "einheit": {},
+   "route": "c1",
+   "kunde": "k-v"
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "c1",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "c-intern",
+   "kunde": "k-x"
+  }
+ ]
+}

@@ -69,8 +69,11 @@ pub struct Ort {
 pub struct Nachweisort {
     /// The absolute path of the key file.
     pub schluessel: PathBuf,
-    /// Account to pseudonym.
+    /// Account to pseudonym; empty with [`Nachweisort::eigenes`].
     pub konten: std::collections::BTreeMap<String, String>,
+    /// `"konten": "eigenes"` (Unix, Nachtrag 19.12.2026 "Stelle als Nutzerdienst"): only the own account of the service has a
+    /// person, with the pseudonym the decision point gives for it (`person.pseudonym`); every other account has none.
+    pub eigenes: bool,
 }
 
 /// The start of the SID of a virtual service account (`NT SERVICE\<name>`); `peerkanal::Sid::neu` checks the five numbers behind it.
@@ -119,7 +122,8 @@ fn abs_pfad_form(t: &str, windows: bool) -> bool {
     }
 }
 
-/// Reads `lauf.stelle.nachweis`: exactly `{"schluessel": <absolute path>, "konten": {<account>: <pseudonym>, ..}}`.
+/// Reads `lauf.stelle.nachweis`: exactly `{"schluessel": <absolute path>, "konten": {<account>: <pseudonym>, ..}}`, or under Unix
+/// `"konten": "eigenes"` (Nachtrag 19.12.2026).
 fn nachweis_lesen(wert: &Value, windows: bool) -> Option<Nachweisort> {
     let o = wert.as_object().filter(|o| o.len() == 2)?;
     let schluessel = o
@@ -128,6 +132,13 @@ fn nachweis_lesen(wert: &Value, windows: bool) -> Option<Nachweisort> {
         .filter(|t| !t.contains('\0'))
         .filter(|t| abs_pfad_form(t, windows))
         .map(PathBuf::from)?;
+    if !windows && o.get("konten")? == "eigenes" {
+        return Some(Nachweisort {
+            schluessel,
+            konten: std::collections::BTreeMap::new(),
+            eigenes: true,
+        });
+    }
     let konten = o
         .get("konten")?
         .as_object()
@@ -139,7 +150,11 @@ fn nachweis_lesen(wert: &Value, windows: bool) -> Option<Nachweisort> {
             konto_form(k, windows).then(|| (k.clone(), ps.to_owned()))
         })
         .collect::<Option<_>>()?;
-    Some(Nachweisort { schluessel, konten })
+    Some(Nachweisort {
+        schluessel,
+        konten,
+        eigenes: false,
+    })
 }
 
 fn kennung_form(t: &str) -> bool {
@@ -492,6 +507,20 @@ pub(crate) fn starten_eingabe(
     Some(e)
 }
 
+/// The account of a start of the local way in the input of `sitzung.starten` (stage 16b, contract `stelle` section 4, "Stufe 16b an
+/// der Stelle"): `konto` (the measured name) and `konto_id` (`uid-<uid>` or `sid-<SID>`, [`konto_aus`]). Nothing for a name that has
+/// not the form of the list of admin accounts or an account without an id: then the start gets only the routes released for all
+/// (fail closed). A worker sends none; the authority gives it the account of its orchestrator.
+pub(crate) fn konto_einsetzen(eingabe: &mut Value, wer: &crate::lokal::Wer) {
+    let Some(id) = konto_aus(&wer.json()) else {
+        return;
+    };
+    if regelebenen::vorgabe::ist_konto(wer.name()) {
+        eingabe["konto"] = json!(wer.name());
+        eingabe["konto_id"] = json!(id);
+    }
+}
+
 /// The form of the answer of `sitzung.starten`: exactly
 /// `{"ok": true, "ergebnis": "gestartet", "sitzung": <the identifier sent>, "route": <text>, "route_art": "cloud" | "lokal"}`.
 pub(crate) fn gestartet_lesen(o: &Map<String, Value>, sitzung: &str) -> Option<()> {
@@ -676,6 +705,27 @@ pub(crate) fn nachweis_bilden(
         offen.vorschau_sha256.as_deref(),
     );
     Ok(stelle::nachweis_h1(&schluessel, ps, &h))
+}
+
+/// `lauf.stelle.nachweis` for one account (Nachtrag 19.12.2026): unchanged without [`Nachweisort::eigenes`]; with it, the same key
+/// and as the only entry `konto` with the pseudonym from `eigen` (the decision point), and only when `konto` is `eigenes_konto`, the
+/// own account of the service. For every other account no entry, so the proof is [`KONTO_OHNE_PERSON`]; `eigen` is not called then.
+pub(crate) fn nachweis_fuer(
+    ort: Option<&Nachweisort>,
+    konto: &str,
+    eigenes_konto: Option<&str>,
+    eigen: impl FnOnce() -> Option<String>,
+) -> Option<Nachweisort> {
+    let n = ort?;
+    if !n.eigenes {
+        return Some(n.clone());
+    }
+    let ps = (eigenes_konto == Some(konto)).then(eigen).flatten();
+    Some(Nachweisort {
+        schluessel: n.schluessel.clone(),
+        konten: ps.into_iter().map(|ps| (konto.to_owned(), ps)).collect(),
+        eigenes: false,
+    })
 }
 
 /// What the service knows of the requests of the point.

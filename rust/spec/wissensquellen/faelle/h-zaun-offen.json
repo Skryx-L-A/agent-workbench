@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Ein Codeblock ohne Schluss reicht bis zum Ende: die Überschrift darin zählt nicht, davor gibt es keine.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "schlecht",
+ "text": "```\n# A\nText.\n",
+ "versatz": 8,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

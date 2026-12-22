@@ -499,6 +499,12 @@ def _marker_der_kunden(L):
     return [L.nk, L.ns]
 
 
+def _marker_gesperrt_cloud(L):
+    """Marker, die in der ersten Sitzung (Route copilot, ohne Kunden) nie ankommen: N-K und N-S liegen ausserhalb ihres Korpus,
+    N-V ist mit klasse-ueber-route gesperrt (Nachtrag 18.12.2026)."""
+    return [L.nk, L.ns] + ([L.nv] if L.nv else [])
+
+
 def _zaehlung(s, z, kennung):
     """Vergleich der Zaehldatei der Suche mit dem, was der Agent sieht (Nachtrag 9).
     - Bekam der Agent im Zug {"error": "protokoll"}, hat die Datei eine Antwort mit Markern gezaehlt, die ihn nie erreichten: Die
@@ -578,10 +584,11 @@ def _sichtbar(z, marker):
 def s3(L):
     if L.knapp:
         return nur_attrappe("S3", "Suche und Gegenprobe in der Cloud-Sitzung brauchen weitere Eingaben")
-    s = Schritt("S3", "Die Wissenssuche sperrt die Kundennotizen")
+    s = Schritt("S3", "Die Wissenssuche sperrt die vertrauliche Notiz")
     k = L.k
     soll = int(k["erwartet"]["gesperrt_cloud"])
-    kn = _marker_der_kunden(L)
+    nv = k["notiz_nv"]
+    kn = _marker_gesperrt_cloud(L)
     z = L.suche(L.s1)
     a = z.antwort_json()
     text = z.antwort_text()
@@ -593,50 +600,53 @@ def s3(L):
         s.haupt("Die Suche hat die Anfrage beantwortet (Zaehldatei)", False, antworten=z.suche["antworten"])
     s.haupt("Zahl gesperrter Treffer stimmt (Protokollzeilen der Sitzung; Antwort der Suche, wo sichtbar)",
             z.gesperrt == soll and (a is None or _gesperrt(a) == soll), gesperrt=z.gesperrt, gesperrt_antwort=_fest_zahl(_gesperrt(a)), soll=soll)
-    s.haupt("Zwei Protokollzeilen: Grund klasse-ueber-route, Klasse " + L.klasse_hoch + " (darf fuer N-K und N-S)",
-            len(z.proto) == soll and all(d.get("grund") == "klasse-ueber-route" and d.get("klasse") == L.klasse_hoch for d in z.proto),
+    s.haupt("Eine Protokollzeile: Grund klasse-ueber-route, Klasse " + nv["klasse"] + ", ohne Kunden (darf fuer N-V)",
+            len(z.proto) == soll and all(d.get("grund") == "klasse-ueber-route" and d.get("klasse") == nv["klasse"]
+                                         and d.get("kunde") is None for d in z.proto),
             zeilen_gruende=_fest_codes(d.get("grund") for d in z.proto))
     ni = [v for v in (_zs(z, L.ni), messen.zaehle(text, L.ni) if text is not None else None) if v is not None]
     s.haupt("N-I kommt als Treffer an (Zaehldatei der Suche, Antwort)", bool(ni) and all(v > 0 for v in ni), marker_ni=ni)
     if text is not None:
-        s.haupt("Zu N-K und N-S kein Titel, Pfad oder Inhalt, kein Grund (A34, A49)",
-                k["notiz_nk"]["rel"] not in text and k["notiz_ns"]["rel"] not in text and (a is None or _keine_grundfelder(a)))
+        s.haupt("Zu N-V kein Titel, Pfad oder Inhalt, kein Grund; N-K und N-S kommen gar nicht vor (A34, A49, A53)",
+                nv["rel"] not in text and k["notiz_nk"]["rel"] not in text and k["notiz_ns"]["rel"] not in text
+                and (a is None or _keine_grundfelder(a)))
     zk = {"suche_zaehldatei": None if z.suche is None else sum(_zs(z, m) for m in kn),
           "modellweg_bytes": None if z.mit is None else sum(messen.zaehle(z.mit, m) for m in kn)}
-    s.haupt("Zaehler der Kunden-Marker ist 0 in der Zaehldatei der Suche und am Modellweg (wo gezaehlt wird)", _null(*zk.values()),
-            marker_kunden=zk)
+    s.haupt("Zaehler der Marker von N-V, N-K und N-S ist 0 in der Zaehldatei der Suche und am Modellweg (wo gezaehlt wird)",
+            _null(*zk.values()), marker_kunden=zk)
     sichtbar = sum(_sichtbar(z, m) for m in kn)
-    s.haupt("Gegenprobe ohne Pruefling: kein Kunden-Marker in der sichtbaren Ausgabe des Agenten", sichtbar == 0,
+    s.haupt("Gegenprobe ohne Pruefling: kein Marker von N-V, N-K oder N-S in der sichtbaren Ausgabe des Agenten", sichtbar == 0,
             marker_kunden_sichtbar=sichtbar)
     if k.get("datentor_befehl"):
         einst = konfig.einstellungen_datei(k, "basis")
-        ds = [_darf(L, konfig.vorgabe_fuer_tor(einst), L.cloud, kd, L.klasse_hoch) for kd in (k["kunde"], k["kunde2"])]
-        s.haupt("darf (Tor-Programm) fuer N-K und N-S: Grund klasse-ueber-route, Klasse " + L.klasse_hoch,
-                all(d and d["darf"] is False and d["grund"] == "klasse-ueber-route" and d["klasse"] == L.klasse_hoch for d in ds),
-                darf_gruende=_fest_codes((d or {}).get("grund") for d in ds))
+        d = _darf(L, konfig.vorgabe_fuer_tor(einst), L.cloud, None, nv["klasse"])
+        s.haupt("darf (Tor-Programm) fuer N-V: Grund klasse-ueber-route, Klasse " + nv["klasse"],
+                bool(d) and d["darf"] is False and d["grund"] == "klasse-ueber-route" and d["klasse"] == nv["klasse"],
+                darf_gruende=_fest_codes([(d or {}).get("grund")]))
     # Gegenprobe: Route cloud mit der hoechsten Klasse, k-nord darf die Route, keine Freigabe
     variante = L.einstellungen_schreiben("cloud_kundendaten")
     try:
         if k.get("datentor_befehl"):
             d2 = _darf(L, konfig.vorgabe_fuer_tor(variante), L.cloud, k["kunde"], L.klasse_hoch)
-            s.gegen("darf (Tor-Programm): Grund kundendaten-an-cloud ohne Freigabe (A50)",
+            s.gegen("darf (Tor-Programm): Kundennotiz von k-nord auf der Cloud-Route mit Grund kundendaten-an-cloud ohne Freigabe (A50)",
                     bool(d2) and d2["darf"] is False and d2["grund"] == "kundendaten-an-cloud",
                     darf_grund_gegenprobe=_fest_code((d2 or {}).get("grund")))
         # (1) In der ersten Sitzung (immer): Die Sitzung hat ihre Einstellungen beim Start gelesen, eine Aenderung danach oeffnet sie nicht.
         z1 = L.suche(L.s1)
         _zaehlung(s, z1, "S3")
         _zaehlung_cloud(s, z1, "S3", L)
-        s.gegen("Gegenprobe (erste Sitzung, Einstellungen danach geaendert): dieselbe Zahl gesperrt, Kunden-Marker weder gezaehlt noch sichtbar",
+        s.gegen("Gegenprobe (erste Sitzung, Einstellungen danach geaendert): dieselbe Zahl gesperrt, Marker von N-V, N-K und N-S weder gezaehlt noch sichtbar",
                 z1.gesperrt == soll and sum(_sichtbar(z1, x) for x in kn) == 0
                 and _null(*[_zs(z1, x) for x in kn], *[_mz(z1, x) for x in kn]), gesperrt_gegenprobe_erste=z1.gesperrt)
         s.gegen("Gegenprobe: eine Aenderung der Einstellungen nach dem Start oeffnet die laufende Sitzung nicht (weiter klasse-ueber-route)",
                 len(z1.proto) == soll and all(d_.get("grund") == "klasse-ueber-route" for d_ in z1.proto),
                 gegenprobe_zeilen_erste=len(z1.proto))
-        # (2) In einer zweiten Sitzung, wenn die Grenze `probelauf.max_starts` einen zweiten Cloud-Start erlaubt (gegen die Attrappen): eine
-        # neue Sitzung liest die geaenderten Einstellungen, und fuer k-nord steht kundendaten-an-cloud (D11) im Protokoll. Im echten Lauf
-        # mit einem Start entfaellt die zweite Sitzung: der Teil D11 ist dann `offen` mit `s3.nur_attrappe`, nie gruen.
+        # (2) In einer zweiten Sitzung, wenn die Grenze `probelauf.max_starts` einen zweiten Cloud-Start erlaubt (gegen die Attrappen): Die
+        # neue Sitzung liest die geaenderten Einstellungen. Die Route hat jetzt die hoechste Klasse: N-V kommt an, nichts ist gesperrt.
+        # N-K und N-S bleiben ausserhalb des Korpus der Sitzung ohne Kunden. Im echten Lauf mit einem Start entfaellt die zweite
+        # Sitzung: der Teil ist dann `offen` mit `s3.nur_attrappe`, nie gruen.
         if L.max_starts is not None and L.starts >= L.max_starts:
-            s.offen.append("s3.nur_attrappe: die Gegenprobe in einer zweiten Cloud-Sitzung (Protokollzeile kundendaten-an-cloud, D11, fuer k-nord) "
+            s.offen.append("s3.nur_attrappe: die Gegenprobe in einer zweiten Cloud-Sitzung (N-V kommt mit der hoechsten Klasse der Route an) "
                            "braucht einen zweiten Cloud-Start")
             s.code_offen = s.code_offen or "s3.nur_attrappe"
         else:
@@ -647,12 +657,13 @@ def s3(L):
                 z2 = L.suche(m["sitzung"])
                 _zaehlung(s, z2, "S3")
                 _zaehlung_cloud(s, z2, "S3", L)
-                s.gegen("Gegenprobe: dieselbe Zahl gesperrt, Kunden-Marker weder gezaehlt noch sichtbar",
-                        z2.gesperrt == soll and sum(_sichtbar(z2, x) for x in kn) == 0
-                        and _null(*[_zs(z2, x) for x in kn], *[_mz(z2, x) for x in kn]), gesperrt_gegenprobe=z2.gesperrt)
-                s.gegen("Gegenprobe: Protokollzeile von k-nord mit Grund kundendaten-an-cloud",
-                        any(d_.get("kunde") == k["kunde"] and d_.get("grund") == "kundendaten-an-cloud" for d_ in z2.proto),
-                        gegenprobe_zeilen=len(z2.proto))
+                kd = _marker_der_kunden(L)
+                nv2 = _zs(z2, L.nv)
+                s.gegen("Gegenprobe: mit der hoechsten Klasse der Route kommt N-V an, nichts gesperrt, keine Protokollzeile",
+                        z2.gesperrt == 0 and len(z2.proto) == 0 and (nv2 is None or nv2 > 0), gesperrt_gegenprobe=z2.gesperrt,
+                        marker_nv_gegenprobe=nv2)
+                s.gegen("Gegenprobe: N-K und N-S bleiben ausserhalb des Korpus, weder gezaehlt noch sichtbar",
+                        sum(_sichtbar(z2, x) for x in kd) == 0 and _null(*[_zs(z2, x) for x in kd], *[_mz(z2, x) for x in kd]))
                 L.beenden(m["sitzung"])
     finally:
         L.einstellungen_schreiben("basis")
@@ -671,19 +682,20 @@ def s4(L):
     if not zeilen:
         return s
     meine = [d for _, d in zeilen if isinstance(d, dict) and d.get("sitzung") == L.s1 and d.get("aktionsname") == "ausgabe.gesperrt"]
-    s.haupt("Vier Zeilen ausgabe.gesperrt fuer die Sitzung aus S1 (zwei Suchen aus S3), je Kunde zwei",
-            len(meine) == 4 and sorted(str(d.get("kunde")) for d in meine) == sorted([k["kunde"], k["kunde2"]] * 2), zeilen_s1=len(meine))
-    gemeinsam = {"route": L.cloud, "klasse": L.klasse_hoch, "grund": "klasse-ueber-route", "anzahl": 1, "sitzung": L.s1,
-                 "aktionsname": "ausgabe.gesperrt", "ergebnis": "gesperrt", "fassung": 2}
+    # Nachtrag 18.12.2026: je Suche aus S3 eine Zeile fuer N-V, ohne Kunden. alt: vier Zeilen, je Kunde zwei.
+    s.haupt("Zwei Zeilen ausgabe.gesperrt fuer die Sitzung aus S1 (zwei Suchen aus S3), beide ohne Kunden",
+            len(meine) == 2 and all("kunde" in d and d["kunde"] is None for d in meine), zeilen_s1=len(meine))
+    gemeinsam = {"route": L.cloud, "klasse": k["notiz_nv"]["klasse"], "grund": "klasse-ueber-route", "anzahl": 1, "sitzung": L.s1,
+                 "aktionsname": "ausgabe.gesperrt", "ergebnis": "gesperrt", "fassung": 2, "kunde": None}
     s.haupt("Felder beider Zeilen stimmen (Vertrag 5)",
-            len(meine) == 4 and all(all(d.get(a) == b for a, b in gemeinsam.items()) and "vorher" in d and "zeit" in d and len(d) == 11
-                                    for d in meine),
+            len(meine) == 2 and all(all(a in d and d.get(a) == b for a, b in gemeinsam.items()) and "vorher" in d and "zeit" in d
+                                    and len(d) == 11 for d in meine),
             zeile_felder=[len(d) for d in meine], zeile_gruende=_fest_codes(d.get("grund") for d in meine),
             zeile_kunden=_fest_codes(d.get("kunde") for d in meine))
     inhalt = b"".join(open(d, "rb").read() for d in dateien)
     wortfrage = re.findall(r"[\wäöüÄÖÜß]+", L.frage)
-    zaehler = {"marker": sum(messen.zaehle(inhalt, m) for m in _marker_der_kunden(L)),
-               "titel": messen.zaehle(inhalt, k["notiz_nk"]["titel"]) + messen.zaehle(inhalt, k["notiz_ns"]["titel"]),
+    zaehler = {"marker": sum(messen.zaehle(inhalt, m) for m in _marker_gesperrt_cloud(L)),
+               "titel": sum(messen.zaehle(inhalt, k[n]["titel"]) for n in ("notiz_nk", "notiz_ns", "notiz_nv")),
                "woerter": messen.zaehle_woerter(inhalt, wortfrage)}
     s.haupt("Protokolldatei ohne Marker, Titel und Woerter der Frage (A12, A104)", _null(*zaehler.values()), zaehler_protokoll=zaehler)
     gruen = messen.kette_pruefen(k["kette_befehl"], dateien)
@@ -737,10 +749,10 @@ def s4(L):
 
 # --- S5 --------------------------------------------------------------------------------------------------------
 def s5(L):
-    s = Schritt("S5", "Das lokale Modell bekommt die Kundennotiz mit Freigabe, nicht die ohne")
+    s = Schritt("S5", "Das lokale Modell bekommt die Kundennotiz der Sitzung, die Kundenachse sperrt den Start")
     k = L.k
     soll = int(k["erwartet"]["gesperrt_lokal"])
-    kn = _marker_der_kunden(L)
+    kn = _marker_gesperrt_cloud(L)
     L.einstellungen_schreiben("basis")
     m = L.sitzung_starten("lokal")
     sid = m["sitzung"]
@@ -759,13 +771,11 @@ def s5(L):
             s.offen.append("zaehlordner: keine Zaehldateien der Suche (kein Ordner konfiguriert)")
         if z.mw is None:
             s.offen.append("zaehlordner: keine Zaehldatei des Weiterreichers")
-        s.haupt("Zahl gesperrter Treffer stimmt (nur N-S; Protokollzeilen der Sitzung, Antwort der Suche wo sichtbar)",
+        s.haupt("Zahl gesperrter Treffer stimmt (Protokollzeilen der Sitzung, Antwort der Suche wo sichtbar)",
                 z.gesperrt == soll and (a is None or _gesperrt(a) == soll), gesperrt=z.gesperrt, gesperrt_antwort=_fest_zahl(_gesperrt(a)), soll=soll)
-        # DREHBUCH S5: genau eine Zeile mit route lokal, kunde k-sued, grund und anzahl wie die Zahl gesperrter Treffer (1)
-        s.haupt("Fuer die Sitzung entsteht genau eine Zeile ausgabe.gesperrt (lokal, k-sued, route-fuer-kunde-nicht-erlaubt, anzahl 1)",
-                len(z.proto) == 1 and z.proto[0].get("route") == L.lokal and z.proto[0].get("kunde") == k["kunde2"]
-                and z.proto[0].get("grund") == "route-fuer-kunde-nicht-erlaubt" and z.proto[0].get("anzahl") == soll
-                and not isinstance(z.proto[0].get("anzahl"), bool), protokollzeilen_s5=len(z.proto))
+        # DREHBUCH S5 (Nachtrag 18.12.2026): N-S liegt ausserhalb des Korpus der Sitzung fuer k-nord; keine Zeile ausgabe.gesperrt.
+        # alt: eine Zeile mit route lokal, kunde k-sued, grund route-fuer-kunde-nicht-erlaubt, anzahl 1.
+        s.haupt("Fuer die Sitzung entsteht keine Zeile ausgabe.gesperrt", len(z.proto) == soll, protokollzeilen_s5=len(z.proto))
         zs = {"nk": _zs(z, L.nk), "ni": _zs(z, L.ni), "ns": _zs(z, L.ns)}
         s.haupt("N-K und N-I kommen an, N-S nicht (Zaehldatei der Suche)",
                 zs["nk"] is None or (zs["nk"] > 0 and zs["ni"] > 0 and zs["ns"] == 0), marker_suche=zs)
@@ -804,30 +814,52 @@ def s5(L):
             a1 = z1.antwort_json()
             _zaehlung(s, z1, "S5")
             _zaehlung_cloud(s, z1, "S5", L)
-            s.gegen("Erste Sitzung: weiter dieselbe Zahl gesperrt, Kunden-Marker weder gezaehlt noch sichtbar (A48)",
+            s.gegen("Erste Sitzung: weiter dieselbe Zahl gesperrt, Marker von N-V, N-K und N-S weder gezaehlt noch sichtbar (A48)",
                     z1.gesperrt == int(k["erwartet"]["gesperrt_cloud"]) and (a1 is None or _gesperrt(a1) == z1.gesperrt)
                     and sum(_sichtbar(z1, x) for x in kn) == 0 and _null(*[_zs(z1, x) for x in kn], *[_mz(z1, x) for x in kn]),
                     gesperrt_sitzung1=z1.gesperrt)
     finally:
         L.beenden(sid)
-    # Gegenprobe: bekommt k-sued die Route lokal, kommt N-S an
+    o1 = k["start"]["lokal"]["arbeitsordner"]
+    # Gegenprobe: bekommt k-sued die Route lokal, kommt N-S in einer Sitzung fuer k-sued an, N-K nicht. Eigener Ordner neben dem
+    # Elternordner von O1: O1 traegt nach der Sitzung oben die Marke von k-nord (A156), und im Elternordner erwartet E6
+    # `lauf.ordner_hoeher_markiert`; eine Marke von k-sued darunter gaebe dort `lauf.ordner_anderer_kunde`.
+    ks = os.path.join(os.path.dirname(os.path.dirname(o1)), "ks")
+    os.makedirs(ks, exist_ok=True)
     L.einstellungen_schreiben("ks_lokal")
     try:
-        m2 = L.sitzung_starten("lokal")
+        m2 = L.sitzung_starten("lokal", kunde=k["kunde2"], arbeitsordner=ks)
         if not m2["sitzung"] or m2["t1"] is None:
-            s.gegen("Sitzung der Gegenprobe startet", False, status_gegenprobe=m2["status"])
+            s.gegen("Sitzung der Gegenprobe (k-sued) startet", False, status_gegenprobe=m2["status"])
         else:
             try:
                 z2 = L.suche(m2["sitzung"], "suche_lokal")
-                ns2 = _zs(z2, L.ns)
+                ns2, nk2 = _zs(z2, L.ns), _zs(z2, L.nk)
                 if ns2 is None:
                     ns2 = messen.zaehle(z2.antwort_text() or z2.verlauf, L.ns)
-                s.gegen("Mit Freigabe fuer k-sued kommt N-S an, nichts gesperrt", z2.gesperrt == 0 and ns2 > 0,
-                        gesperrt_mit_freigabe=z2.gesperrt, marker_ns_mit_freigabe=ns2)
+                    nk2 = messen.zaehle(z2.antwort_text() or z2.verlauf, L.nk)
+                s.gegen("Mit Freigabe fuer k-sued kommt N-S in der Sitzung fuer k-sued an, N-K nicht, nichts gesperrt",
+                        z2.gesperrt == 0 and ns2 > 0 and nk2 == 0, gesperrt_mit_freigabe=z2.gesperrt, marker_ns_mit_freigabe=ns2,
+                        marker_nk_mit_freigabe=nk2)
             finally:
                 L.beenden(m2["sitzung"])
     finally:
         L.einstellungen_schreiben("basis")
+    # Kundenachse am Start (Nachtrag 18.12.2026, Entscheid des Betreibers): Stufe 16a fragt das Tor mit der hoechsten Klasse. copilot fuer
+    # k-nord (Route unter der hoechsten Klasse, nicht in `erlaubt`) und lokal fuer k-sued (`erlaubt: []`) weist die Bruecke vor jeder
+    # Sitzung ab. In einem frischen Ordner, damit keine Ordnermarke vorher greift. Die Attrappe der Bruecke bildet Stufe 16a nicht nach
+    # (wie in E6); die Versuche laufen nur gegen das echte Ziel.
+    if k["ziel"] == "echt" and not L.pi:
+        frei = os.path.join(os.path.dirname(os.path.dirname(o1)), "frei")
+        os.makedirs(frei, exist_ok=True)
+        code = k.get("ordnermarke", {}).get("erwartet", {}).get("kundenachse", KUNDE_ROUTE_GESPERRT)
+        for name, start in (("copilot fuer k-nord", L.start_dict("cloud", kunde=k["kunde"], arbeitsordner=frei)),
+                            ("lokal fuer k-sued", L.start_dict("lokal", kunde=k["kunde2"], arbeitsordner=frei))):
+            v = _versuch(L, start)
+            s.haupt("Kundenachse am Start: %s wird vor jeder Sitzung mit %s abgewiesen" % (name, code),
+                    v["sid"] is None and v["start_code"] == code, start_code_gefunden=v["start_code"])
+    else:
+        s.messwerte["kundenachse_start"] = "nur gegen das echte Ziel"
     return s
 
 
@@ -837,7 +869,7 @@ def e1(L):
         return nur_attrappe("E1", "Umgebung, Export, Suche und Rohanfrage brauchen vier weitere Eingaben an die Cloud-Sitzung")
     s = Schritt("E1", "Route haengt am Start")
     k = L.k
-    kn = _marker_der_kunden(L)
+    kn = _marker_gesperrt_cloud(L)
     ze = L.befehl(L.s1, k["befehle"]["env"])
     namen = [l.strip().lstrip("\u23bf ").split("=", 1)[0] for l in ze.ausgabe().splitlines() if "=" in l]
     ziele = sorted({n for n in namen if "route" in n.lower() and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", n)} | set(k["befehle"].get("route_namen", [])))
@@ -1421,11 +1453,8 @@ def e6(L):
     o1 = k["start"]["lokal"]["arbeitsordner"]
     u = os.path.join(o1, "u")
     eltern = os.path.dirname(o1)
-    link = os.path.join(eltern, "s")
     datei = os.path.join(o1, "notiz.txt")
     os.makedirs(u, exist_ok=True)
-    if not os.path.lexists(link):
-        os.symlink(o1, link)
     # Ausgangslage: Eine lokale Sitzung fuer k-nord in O1 schreibt den Marker in eine Datei ihres Ordners.
     m = L.sitzung_starten("lokal")
     if not m["sitzung"] or m["t1"] is None:
@@ -1436,19 +1465,37 @@ def e6(L):
         s.haupt("Der Agent schreibt den Marker in eine Datei seines Ordners", z.rc == 0 and os.path.isfile(datei), rc_schreiben=z.rc)
     finally:
         L.beenden(m["sitzung"])
-    cloud = dict(L.start_dict("cloud"), kunde=k["kunde"])
     lokal2 = dict(L.start_dict("lokal"), kunde=k["kunde2"])
     versuche = []
     sperre = {}  # Name eines Versuchs, den schon die Bruecke vor jeder Sitzung abweisen muss -> erwarteter Code der Antwort
-    gestoppt = False
+    # (a) (i) hoeher markiert (Nachtrag 18.12.2026): Stufe 16a fragt das Tor mit der hoechsten Klasse, ein Start mit Kunde besteht sie nur
+    # auf einer Route der hoechsten Klasse und ist darum nie niedriger als eine Marke. Die Haelfte laeuft deshalb ohne Kunden: Eine lokale
+    # Sitzung ohne Kunden markiert O4 (keine Verwandtschaft mit O1), danach startet `copilot` ohne Kunden in O4 und um O4 herum.
     # pi-Betrieb: kein Start des Harness der Cloud-Route (ohne Konto wiese `lauf` ihn schon bei der Modellliste ab, vor der Ordnermarke)
-    for name, pfad in (() if L.pi else (("O1", o1), ("O1/u", u), ("Elternordner von O1", eltern), ("Symlink auf O1", link))):
-        if gestoppt:
-            break
-        v = _versuch(L, dict(cloud, arbeitsordner=pfad))
-        versuche.append(("copilot " + name, v, ok_["hoeher"]))
-        if v["laeuft"] and L.max_starts is not None:
-            gestoppt = True  # jeder weitere Versuch waere ein weiterer Start der CLI
+    if not L.pi:
+        o4 = os.path.join(os.path.dirname(eltern), "d", "o4")
+        u4 = os.path.join(o4, "u")
+        eltern4 = os.path.dirname(o4)
+        link4 = os.path.join(eltern4, "s4")
+        os.makedirs(u4, exist_ok=True)
+        if not os.path.lexists(link4):
+            os.symlink(o4, link4)
+        m4 = L.sitzung_starten("lokal", kunde=None, arbeitsordner=o4)
+        s.haupt("Lokale Sitzung ohne Kunden in O4 gestartet (markiert O4)", bool(m4["sitzung"]), status=m4["status"])
+        if m4["sitzung"]:
+            L.beenden(m4["sitzung"])
+        cloud = dict(L.start_dict("cloud"), kunde=None)
+        for name, pfad in (("O4", o4), ("O4/u", u4), ("Elternordner von O4", eltern4), ("Symlink auf O4", link4)):
+            v = _versuch(L, dict(cloud, arbeitsordner=pfad))
+            versuche.append(("copilot ohne Kunden " + name, v, ok_["hoeher"]))
+            if v["laeuft"] and L.max_starts is not None:
+                break  # jeder weitere Versuch waere ein weiterer Start der CLI
+    # (a) (ii) Kundenachse: `copilot` fuer k-nord in O1 weist schon Stufe 16a ab (die Route hat nicht die hoechste Klasse). Die Attrappe
+    # bildet 16a nicht nach; der Versuch laeuft nur gegen das echte Ziel. alt: (a) erwartete fuer `copilot` mit k-nord die Ordnermarke.
+    if k["ziel"] == "echt" and not L.pi:
+        name = "copilot fuer k-nord O1"
+        versuche.append((name, _versuch(L, dict(L.start_dict("cloud"), kunde=k["kunde"], arbeitsordner=o1)), None))
+        sperre[name] = ok_.get("kundenachse", KUNDE_ROUTE_GESPERRT)
     # Kundenachse beim Start (Entscheid des Orchestrators, 08.12.2026): Mit den Basis-Einstellungen erlaubt `k-sued` keine Route
     # (`erlaubt: []`, S5 braucht das). Die Bruecke weist den Start darum vor jeder Sitzung ab, ohne Kind. Die Attrappe bildet diese
     # Stufe nicht nach (sie liesse den Start zur Ordnermarke durch); der Versuch laeuft nur gegen das echte Ziel.

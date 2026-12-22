@@ -9,6 +9,12 @@
   "@<heim>/.copilot/wb-mcp.json",
   "--session-id",
   "<harness-kennung>",
+  "--available-tools",
+  "bash",
+  "read_bash",
+  "stop_bash",
+  "list_bash",
+  "such-mcp-brain_suche",
   "--excluded-tools",
   "lsp",
   "--no-experimental"
@@ -28,7 +34,7 @@
  "zustandsordner_beim_start": "leer",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "copilot --model gpt-6-luna --disable-builtin-mcps --additional-mcp-config --session-id --excluded-tools --no-experimental",
+  "argv": "copilot --model gpt-6-luna --disable-builtin-mcps --additional-mcp-config --session-id --available-tools --excluded-tools --no-experimental",
   "effort": "weglassen",
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

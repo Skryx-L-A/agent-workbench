@@ -39,9 +39,9 @@ fn einstellungen() -> String {
                     "ziel": "http://127.0.0.1:11434/v1", "modell": "qwen3:8b", "netzziele": []}],
         "kunden": [{"schluessel": "k-beispiel", "erlaubt": ["lokal-beispiel"], "verboten": []}],
         "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []},
-        "mcp": {"tickets": {"lesen": ["get"], "schreiben": ["update"], "freigabe": true, "frist_ms": 60000, "einloesefrist_ms": 30000},
-                "notizen": {"lesen": [], "schreiben": ["anlegen"], "freigabe": false},
-                "such-mcp": {"lesen": ["brain_suche"], "schreiben": []}}
+        "mcp": {"tickets": {"inventar_freigegeben": true, "lesen": ["get"], "schreiben": ["update"], "freigabe": true, "frist_ms": 60000, "einloesefrist_ms": 30000},
+                "notizen": {"inventar_freigegeben": true, "lesen": [], "schreiben": ["anlegen"], "freigabe": false},
+                "such-mcp": {"inventar_freigegeben": true, "lesen": ["brain_suche"], "schreiben": []}}
     })
     .to_string()
 }
@@ -100,7 +100,7 @@ fn the_last_identifier_keeps_its_form_and_every_later_request_is_refused() {
     assert!(!form::anfrage(&format!("mf-{LADEN}-{}", ANFRAGE_MAX + 1)));
     assert_eq!(r.zustand.zaehler, ANFRAGE_MAX);
 
-    // Both ways that take an identifier: with a release (open request) and without (line `ohne_freigabe`).
+    // Both servers take an identifier; since section 21 the option off of `notizen` also opens a request.
     for (server, werkzeug) in [("tickets", "update"), ("notizen", "anlegen")] {
         let n = schritt(
             &r.zustand,

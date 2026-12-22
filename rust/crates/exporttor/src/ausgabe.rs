@@ -17,7 +17,7 @@ pub struct Ausgang {
     pub stderr: String,
 }
 
-fn text(s: &str) -> String {
+pub(crate) fn text(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "null".to_owned())
 }
 
@@ -29,7 +29,7 @@ fn text_oder_null(t: Option<&str>) -> String {
     t.map_or_else(|| "null".to_owned(), text)
 }
 
-fn fund(f: &Fund) -> String {
+pub(crate) fn fund(f: &Fund) -> String {
     format!(
         "{{\"stufe\":{},\"aenderung\":{},\"commit\":{},\"datei\":{},\"zeile\":{},\"art\":{},\"eintrag\":{}}}",
         text(f.stufe.text()),

@@ -4,11 +4,15 @@
 //!
 //! The link editor of msvc writes this directory itself. GNU ld takes it from the symbol `_load_config_used` into entry 10 of
 //! the data directories (measured with a program in C, GNU ld 2.47, 05.12.2026); without that symbol the gnu build has none.
-//! So the symbol stands here only under `cfg(all(windows, target_env = "gnu"))`. The structure and its value are built on every
-//! system, and the test below checks size, alignment and the offset of the field against the values of the SDK.
+//! So the symbol stands here only under `cfg(all(windows, target_env = "gnu", feature = "ladeconfig"))`. The structure and its
+//! value are built on every system, and the test below checks size, alignment and the offset of the field against the values of
+//! the SDK.
 //!
-//! Today `modellweg.exe` is the one program built for gnu. Every gnu program that links this crate gets the same load
-//! configuration; that is wanted, because the gate crt asks it of every program.
+//! Today `modellweg.exe` is the one program built for gnu, and only `modellweg` turns the feature `ladeconfig` on (decision of the
+//! orchestrator, 18.12.2026). Without the feature no program gets the symbol: in a debug build of a test program for gnu,
+//! `--gc-sections` dropped the section of the symbol while GNU ld still wrote it into entry 10 (RVA 0 - `ImageBase`, size 0), and the
+//! loader refused the program with error 193. alt: "Every gnu program that links this crate gets the same load configuration; that
+//! is wanted, because the gate crt asks it of every program."
 //!
 //! The one `unsafe` of this module is the attribute that gives the symbol its name (`export_name`): two symbols of that name
 //! would collide at the link. Every other field is 0: no security cookie, no table of the guard.
@@ -159,7 +163,7 @@ pub const LADECONFIG: Ladeconfig = Ladeconfig {
 // the program defines that name: the runtime of mingw-w64 has no load configuration (measured: the gnu build without this
 // symbol has LoadConfigTableRVA 0). A second definition would end the link with an error, not at run time. The value is
 // constant, read only and has the layout of the SDK (`repr(C)`, size checked above and in the test).
-#[cfg(all(windows, target_env = "gnu"))]
+#[cfg(all(windows, target_env = "gnu", feature = "ladeconfig"))]
 #[used]
 #[unsafe(export_name = "_load_config_used")]
 pub static LADECONFIG_SYMBOL: Ladeconfig = LADECONFIG;

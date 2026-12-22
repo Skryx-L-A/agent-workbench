@@ -1,0 +1,54 @@
+# User unit of the decision point of the approvals (program werkbank-stelle of the crate stelle; contract rust/spec/stelle, sections 13, 14 and 22; contract
+# rust/spec/paket, part A, "Dienste"; decision of the orchestrator, 19.12.2026). One decision point per person, as the core service, the bridge and the holder:
+# it runs under the account of the person and offers its channels `kern`, `hub` and `mensch` as Unix sockets (mode 0600) in the folder
+# /run/user/<uid>/werkbank-stelle (0700). Only processes of the same account reach them; the agent in the enclosure does not reach /run/user/<uid>.
+# The limit: against a compromised process of the person (the hub too) this does not protect, the same uid reads the keys (contract stelle, section 22).
+# The install configuration is /etc/werkbank/stelle/<uid>.json (root:root 0644, written by postinst); the program is called with exactly this one argument.
+# The folder is its own RuntimeDirectory (werkbank-stelle) and not a part of RuntimeDirectory=werkbank of the core unit: with a nested folder systemd
+# would remove the sockets of the point when the core service stops.
+# ConditionPathExists: the unit starts only for the account that is set up (the mark of the setup, %U is the uid of the user manager), only with its
+# install configuration, and only with the settings file of the person (the point does not start without it: exit 78). Another account skips the unit
+# without a failure.
+# Restart=on-failure: only after a crash. The exit codes 64 (call) and 78 (configuration, settings, key, store, chain) are errors of the situation and do
+# not start again. A restart of the point makes every open session, request and grant invalid (contract stelle, section 1).
+# ExecStartPost: the unit counts as started only when the socket `stelle-kern.sock` is there (decision of the orchestrator, 22.12.2026). The core asks for
+# the pseudonyms of the admins once, at its start, and its After= waits for this command. Without it the core was faster, and the company had no admin
+# until the core started again (measured). The command only tests the path, at most 50 times with 0.1 s between (5 s: step 4b of
+# postinst gives all units together 10 s), and never connects. Without a socket after that it ends with 0 and writes one fixed line into the journal: the
+# point stays active and the core starts all the same, then without an admin until it starts again.
+# Allowed (the options imply NoNewPrivileges in a user manager; the point has no setgid bit, so this does not matter): NoNewPrivileges,
+# RestrictAddressFamilies, SystemCallArchitectures, LockPersonality, MemoryDenyWriteExecute, RestrictRealtime, RestrictNamespaces, SystemCallFilter.
+# NOT allowed here: every option that needs a mount namespace (PrivateUsers, ProtectSystem, ProtectHome, PrivateTmp, PrivateDevices, ProtectKernel*,
+# ProtectControlGroups, ProtectClock, ProtectHostname, ReadOnlyPaths, InaccessiblePaths, ReadWritePaths, BindPaths, TemporaryFileSystem). systemd then
+# sets PrivateUsers=yes, the point would see the uid of every peer as the overflow uid and refuse every caller. The build refuses such a unit
+# (contract rust/spec/paket, "Dienste"; check `stelle_einheit_namensraum`).
+[Unit]
+Description=Werkbank decision point
+ConditionPathExists=/var/lib/werkbank/eingerichtet/%U
+ConditionPathExists=/etc/werkbank/stelle/%U.json
+ConditionPathExists=/var/lib/werkbank/%u/einstellungen.json
+Before=werkbank-kern.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/werkbank/werkbank-stelle --konfig /etc/werkbank/stelle/%U.json
+ExecStartPost=/bin/sh -c 'i=0; until [ -S "$$1" ]; do i=$$((i+1)); [ "$$i" -le 50 ] || { echo "werkbank: Stelle nach 5 s ohne Socket, die Firma hat bis zum Neustart des Kerns keinen Admin"; exit 0; }; sleep 0.1; done' sh %t/werkbank-stelle/stelle-kern.sock
+Restart=on-failure
+RestartSec=2
+RestartPreventExitStatus=64 78
+RuntimeDirectory=werkbank-stelle
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=default.target

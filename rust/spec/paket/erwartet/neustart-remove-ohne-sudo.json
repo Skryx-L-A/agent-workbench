@@ -2,7 +2,9 @@
  "aufrufe": [
   "wb stop wb-halter.service",
   "wb stop werkbank-bruecke.service",
-  "wb stop werkbank-kern.service"
+  "wb stop werkbank-kern.service",
+  "wb stop werkbank-stelle.service",
+  "wb stop werkbank-mcp-hub@*.socket werkbank-mcp-hub@*.service"
  ],
  "ausgabe": [],
  "rc": 0

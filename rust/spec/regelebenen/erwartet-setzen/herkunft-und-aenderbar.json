@@ -150,6 +150,12 @@
      "aenderbar": true,
      "grund": "nur_strenger"
     },
+    "modellfreigabe": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": "nur_strenger"
+    },
     "kosten.auswertung": {
      "wert": false,
      "herkunft": "firma",
@@ -212,6 +218,28 @@
     },
     "protokoll.aufbewahrung_tage": {
      "wert": 365,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "einsicht.regel": {
+     "wert": "rolle-vier-augen",
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "einsicht.zwecke": {
+     "wert": [
+      "pruefung",
+      "vorfall",
+      "auskunft"
+     ],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "einsicht.antrag_frist_ms": {
+     "wert": 600000,
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"
@@ -369,6 +397,12 @@
      "aenderbar": true,
      "grund": "nur_strenger"
     },
+    "modellfreigabe": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": "nur_strenger"
+    },
     "kosten.auswertung": {
      "wert": false,
      "herkunft": "firma",
@@ -431,6 +465,28 @@
     },
     "protokoll.aufbewahrung_tage": {
      "wert": 365,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "einsicht.regel": {
+     "wert": "rolle-vier-augen",
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "einsicht.zwecke": {
+     "wert": [
+      "pruefung",
+      "vorfall",
+      "auskunft"
+     ],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "einsicht.antrag_frist_ms": {
+     "wert": 600000,
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"
@@ -588,6 +644,12 @@
      "aenderbar": true,
      "grund": null
     },
+    "modellfreigabe": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
     "kosten.auswertung": {
      "wert": false,
      "herkunft": "firma",
@@ -650,6 +712,28 @@
     },
     "protokoll.aufbewahrung_tage": {
      "wert": 365,
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "einsicht.regel": {
+     "wert": "rolle-vier-augen",
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "einsicht.zwecke": {
+     "wert": [
+      "pruefung",
+      "vorfall",
+      "auskunft"
+     ],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "einsicht.antrag_frist_ms": {
+     "wert": 600000,
      "herkunft": "firma",
      "aenderbar": true,
      "grund": null

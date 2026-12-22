@@ -469,8 +469,23 @@ pub const PI_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
 /// settings file are empty and bound read only: `copilot mcp add` of the agent fails, no server of the agent stands there,
 /// and no status line command, `bashEnv` or hook of the agent stands in the user settings. The options stand at the end
 /// of the argv (measured with 1.0.116, contract 1, "Konfigurationsorte von copilot").
+///
+/// First comes `--available-tools` with [`COPILOT_WERKZEUGE_UNIX`] (lock of the read tool, decision of the orchestrator,
+/// 18.12.2026): copilot offers the model only its shell tools and the search tool, so no built-in tool reads or writes a
+/// file in the process of copilot, outside the tool cell. Every file access goes through the shell, which is the cell. An
+/// allow list also keeps out every tool a later version adds (contract 1, "Werkzeug-Zelle", "Sperre des Lesewerkzeugs").
 pub const COPILOT_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
-    optionen: &["--excluded-tools", "lsp", "--no-experimental"],
+    optionen: &[
+        "--available-tools",
+        COPILOT_WERKZEUGE_UNIX[0],
+        COPILOT_WERKZEUGE_UNIX[1],
+        COPILOT_WERKZEUGE_UNIX[2],
+        COPILOT_WERKZEUGE_UNIX[3],
+        COPILOT_WERKZEUGE_UNIX[4],
+        "--excluded-tools",
+        "lsp",
+        "--no-experimental",
+    ],
     dateien: &[],
     variablen: &[],
     leere_ordner: &[],
@@ -484,6 +499,18 @@ pub const COPILOT_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
     sperrordner: false,
     nur_lesbar: &[],
 };
+
+/// The only tools copilot offers the model under Unix ([`COPILOT_KONFIGSCHUTZ_UNIX`]): the shell and its sessions, and the
+/// tool of the search server `such-mcp` (`<server>-<tool>`). Measured with 1.0.115 and 1.0.116: with the list the model sees
+/// exactly these five; `view` and `grep` end with "Tool 'view' does not exist" and the file does not reach the model;
+/// without it both read a file of a forbidden place through a link in the working folder.
+pub const COPILOT_WERKZEUGE_UNIX: [&str; 5] = [
+    "bash",
+    "read_bash",
+    "stop_bash",
+    "list_bash",
+    "such-mcp-brain_suche",
+];
 
 /// `claude` under Unix, beside its managed settings ([`claude_verwaltet`]): `--setting-sources user` leaves out the settings
 /// of the working folder, whose hooks and variables would run outside the gate, and the settings file of the user is empty
@@ -951,6 +978,65 @@ pub fn pi_argv_ungeprueft(harness: &str, argv: &[String]) -> Option<&'static str
     (!vorn || vertraut).then_some("pi-argumente")
 }
 
+/// The harnesses whose own tools for files are switched off under Unix and measured ([`COPILOT_WERKZEUGE_UNIX`]): with them
+/// every file access of the model goes through the shell, which is the tool cell (contract 1, "Sperre des Lesewerkzeugs").
+pub const LESEWERKZEUG_GESPERRT: [&str; 1] = ["copilot"];
+
+/// `Some("lesewerkzeug")` when the settings have the block `harness` (`harness_block`), the tool cell has forbidden places
+/// (`verboten`) and `harness` is not one of [`LESEWERKZEUG_GESPERRT`]: its own read tool runs in its process, outside the
+/// cell, and would reach the forbidden places (decision of the orchestrator, 18.12.2026; fail closed). `None` otherwise;
+/// without the block nothing changes, and the limit stays (contract 1, OPEN Z-B5).
+#[must_use]
+pub fn lesewerkzeug_offen(
+    harness: &str,
+    harness_block: bool,
+    verboten: bool,
+) -> Option<&'static str> {
+    (harness_block && verboten && !LESEWERKZEUG_GESPERRT.contains(&harness))
+        .then_some("lesewerkzeug")
+}
+
+/// The only tools `pi` offers the model with the block `harness` under Unix ([`werkzeug_schalter`]): its shell and the tool
+/// of the search server `such-mcp` as [`pi_mcp`] names it. `--tools` is an allow list of built-in, extension and MCP tools
+/// once an entry starts with `mcp__` (`pi --help` and `the previous implementation` of 1.10.0; MCP filter since 1.0.4 by its changelog).
+/// The switch is not measured: it does not lift the lock ([`lesewerkzeug_offen`]; contract 1, "Sperre des Lesewerkzeugs").
+pub const PI_WERKZEUGE_UNIX: [&str; 2] = ["bash", "mcp__such_mcp__brain_suche"];
+
+/// The only tools `opencode` offers the model with the block `harness` under Unix ([`opencode_mit_werkzeugsperre`]): its
+/// shell (`bash`, the tool and permission name of 1.19.5) and the tool of the search server (`such-mcp_brain_suche`).
+pub const OPENCODE_WERKZEUGE_UNIX: [&str; 2] = ["bash", "such-mcp_brain_suche"];
+
+/// The switches of the own read tools of `harness` with the block `harness` under Unix, at the end of the argv: for `pi`
+/// `--tools` with [`PI_WERKZEUGE_UNIX`], for every other harness none (`opencode` takes them in its configuration file,
+/// [`opencode_mit_werkzeugsperre`]; copilot has its allow list always, [`COPILOT_KONFIGSCHUTZ_UNIX`]). The switches do not
+/// lift the lock of [`lesewerkzeug_offen`]; they are admitted only after a measured switch-off (contract 1, "Sperre des
+/// Lesewerkzeugs").
+#[must_use]
+pub fn werkzeug_schalter(harness: &str) -> Vec<String> {
+    match harness {
+        "pi" => vec!["--tools".to_owned(), PI_WERKZEUGE_UNIX.join(",")],
+        _ => Vec::new(),
+    }
+}
+
+/// The configuration text `text` of `opencode` ([`opencode_konfig`]) with the entry `permission` first: `"*"` is `deny`,
+/// then each of [`OPENCODE_WERKZEUGE_UNIX`] is `allow`. opencode 1.19.5 hides every tool whose last matching rule with the
+/// pattern `*` is `deny` (`Permission.disabled`, source of v1.19.5, `packages/opencode/src/permission/index.ts`); the rules
+/// keep the order of the keys, so only the shell and the search tool stay. Not measured; it does not lift the lock of
+/// [`lesewerkzeug_offen`]. `None` when `text` is no object.
+#[must_use]
+pub fn opencode_mit_werkzeugsperre(text: &str) -> Option<String> {
+    let rest = text.strip_prefix('{')?;
+    let erlaubt: Vec<String> = OPENCODE_WERKZEUGE_UNIX
+        .iter()
+        .map(|w| format!(",{}:\"allow\"", text_schreiben(w)))
+        .collect();
+    Some(format!(
+        "{{\"permission\":{{\"*\":\"deny\"{}}},{rest}",
+        erlaubt.concat()
+    ))
+}
+
 /// The words that mark a platform package by its name (`opencode-linux-x64`, `@github/copilot-linux-x64`).
 const ZELLE_PLATTFORM: [&str; 4] = ["-linux-", "-darwin-", "-win32-", "-windows-"];
 
@@ -1007,3 +1093,57 @@ mod zelle_tests;
 
 #[cfg(test)]
 mod tests;
+
+/// The file name of the shim of the MCP hub beside `programme.such_mcp` (contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung",
+/// point 6; the package puts both into the same folder).
+pub const WERKBANK_SHIM: &str = "werkbank-mcp-shim";
+
+/// The name of the one MCP entry of the hub at every harness.
+pub const WERKBANK_SERVER: &str = "werkbank";
+
+/// Contract `dienst`, Nachtrag "MCP-Hub je Sitzung", point 6: the configuration text `text` of an MCP file or of managed settings
+/// with exactly one more server, `werkbank`, whose program is `shim` without arguments (it connects to the fixed socket of the hub
+/// in the enclosure). The entry stands first in `mcpServers` (claude, copilot, pi) or in `mcp` (opencode); managed settings admit
+/// its command beside the search tool. `shim` `None` gives `text` unchanged. `None` when the text has not exactly one place for the
+/// entry (fail closed: the caller starts without the hub).
+#[must_use]
+pub fn mit_werkbank(harness: &str, text: &str, shim: Option<&Path>) -> Option<String> {
+    let Some(shim) = shim else {
+        return Some(text.to_owned());
+    };
+    let s = text_schreiben(&shim.to_string_lossy());
+    let (anker, eintrag) = if text.contains("\"allowedMcpServers\":[") {
+        (
+            "\"allowedMcpServers\":[",
+            format!("{{\"serverCommand\":[{s}]}},"),
+        )
+    } else {
+        match harness {
+            "claude" => (
+                "{\"mcpServers\":{",
+                format!("\"{WERKBANK_SERVER}\":{{\"command\":{s},\"args\":[]}},"),
+            ),
+            "copilot" => (
+                "{\"mcpServers\":{",
+                format!(
+                    "\"{WERKBANK_SERVER}\":{{\"type\":\"local\",\"command\":{s},\"args\":[],\"tools\":[\"*\"]}},"
+                ),
+            ),
+            "pi" => (
+                "{\"mcpServers\":{",
+                format!(
+                    "\"{WERKBANK_SERVER}\":{{\"command\":{s},\"args\":[],\"exposure\":\"direct\"}},"
+                ),
+            ),
+            "opencode" => (
+                ",\"mcp\":{",
+                format!(
+                    "\"{WERKBANK_SERVER}\":{{\"type\":\"local\",\"command\":[{s}],\"enabled\":true}},"
+                ),
+            ),
+            _ => return None,
+        }
+    };
+    (text.matches(anker).count() == 1)
+        .then(|| text.replacen(anker, &format!("{anker}{eintrag}"), 1))
+}

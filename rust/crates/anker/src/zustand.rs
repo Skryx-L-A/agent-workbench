@@ -76,6 +76,10 @@ pub struct Schein {
     /// `bestaetigt_teile` before this slip set it; `None` for `null` or for a slip that sets nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub teile_vorher: Option<String>,
+    /// The service took over the line `kern.ausgerollt` of this slip from the chain of the rollout (section 8.6). Only
+    /// such a slip, or an aborted one, goes after its `bis_ms` (section 8.4). Missing in an older state: not taken over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uebernommen: bool,
 }
 
 /// The state of the anchor service.
@@ -111,6 +115,10 @@ pub struct Dienst {
     /// counts. The field is required: a state without it is refused.
     #[serde(deserialize_with = "pflicht")]
     pub bestaetigt_teile: Option<String>,
+    /// The sha256 of the last line of the chain `ausrollen` the service took over (R1, section 8.6); missing before the
+    /// first one. The line must stay in the chain; only lines after it change the running version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ausrollen_letzte: Option<String>,
 }
 
 /// A field that must be present and may be `null` (serde would read a missing `Option` as `None`).
@@ -319,6 +327,7 @@ mod tests {
             nonce_zaehler: 0,
             offene_nonces: Vec::new(),
             bestaetigt_teile: None,
+            ausrollen_letzte: None,
         }
     }
 
@@ -333,6 +342,7 @@ mod tests {
             bauschein,
             setzt_teile: false,
             teile_vorher: None,
+            uebernommen: false,
         }
     }
 

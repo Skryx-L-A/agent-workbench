@@ -8,8 +8,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use landlock::{
-    AccessFs, BitFlags, CompatLevel, Compatible, PathBeneath, Ruleset, RulesetAttr, RulesetCreated,
-    RulesetCreatedAttr, RulesetStatus,
+    ABI, AccessFs, BitFlags, CompatLevel, Compatible, LandlockStatus, PathBeneath, Ruleset,
+    RulesetAttr, RulesetCreated, RulesetCreatedAttr, RulesetStatus, Scope,
 };
 use rustix::fs::{Mode, OFlags};
 
@@ -150,6 +150,12 @@ impl Landlock for Kern {
         let satz = Ruleset::default()
             .set_compatibility(CompatLevel::HardRequirement)
             .handle_access(zugriff(&BEHANDELT))
+            // signals and abstract unix sockets to processes outside the domain (the harness), from ABI 6; below it the
+            // domain stays as before, the rights of the file system remain a hard requirement
+            .and_then(|r| {
+                r.set_compatibility(CompatLevel::BestEffort)
+                    .scope(Scope::AbstractUnixSocket | Scope::Signal)
+            })
             .and_then(Ruleset::create)
             .map_err(|_| ZelleFehler::LandlockFehlt)?;
         Ok(Some(satz))
@@ -198,9 +204,55 @@ impl Landlock for Kern {
         let status = satz
             .restrict_self()
             .map_err(|_| ZelleFehler::LandlockAbgelehnt("restrict"))?;
-        if status.ruleset != RulesetStatus::FullyEnforced {
+        if !vollstaendig(&status.ruleset, status.landlock) {
             return Err(ZelleFehler::LandlockFehlt);
         }
         Ok(())
+    }
+}
+
+/// `true` when the domain holds as the cell asks: fully, or partly only because the kernel is below ABI 6 and so knows no
+/// scopes (the only part asked with `BestEffort`).
+fn vollstaendig(ruleset: &RulesetStatus, landlock: LandlockStatus) -> bool {
+    match ruleset {
+        RulesetStatus::FullyEnforced => true,
+        RulesetStatus::PartiallyEnforced => matches!(
+            landlock,
+            LandlockStatus::Available { effective_abi, .. } if effective_abi < ABI::V6
+        ),
+        RulesetStatus::NotEnforced => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn da(abi: ABI) -> LandlockStatus {
+        LandlockStatus::Available {
+            effective_abi: abi,
+            kernel_abi: None,
+        }
+    }
+
+    #[test]
+    fn a_partial_domain_holds_only_below_abi_6() {
+        assert!(vollstaendig(&RulesetStatus::FullyEnforced, da(ABI::V6)));
+        assert!(vollstaendig(&RulesetStatus::FullyEnforced, da(ABI::V2)));
+        assert!(vollstaendig(&RulesetStatus::PartiallyEnforced, da(ABI::V5)));
+        assert!(vollstaendig(&RulesetStatus::PartiallyEnforced, da(ABI::V2)));
+        assert!(!vollstaendig(
+            &RulesetStatus::PartiallyEnforced,
+            da(ABI::V6)
+        ));
+        assert!(!vollstaendig(
+            &RulesetStatus::PartiallyEnforced,
+            da(ABI::V10)
+        ));
+        assert!(!vollstaendig(
+            &RulesetStatus::PartiallyEnforced,
+            LandlockStatus::NotImplemented
+        ));
+        assert!(!vollstaendig(&RulesetStatus::NotEnforced, da(ABI::V5)));
     }
 }

@@ -1,0 +1,37 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 19.12.2026: die Stelle läuft mit den anderen drei Einheiten: ein Aufruf, die Stelle zuerst; ihre offenen Sitzungen und Freigaben verfallen wie die des Kerns",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-stelle.service",
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1000,
+  1001
+ ]
+}

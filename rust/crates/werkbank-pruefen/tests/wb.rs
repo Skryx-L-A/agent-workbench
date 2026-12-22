@@ -5,8 +5,8 @@ use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_wb");
 
-/// Outside Windows the program says that it is not available and ends with 2, for every call.
-#[cfg(not(windows))]
+/// Outside Windows and Linux the program says that it is not available and ends with 2, for every call.
+#[cfg(not(any(windows, target_os = "linux")))]
 #[test]
 fn ausserhalb_von_windows_nicht_verfuegbar() {
     for a in [&[][..], &["--version"], &["pruefen"]] {
@@ -15,6 +15,65 @@ fn ausserhalb_von_windows_nicht_verfuegbar() {
         assert_eq!(aus.stdout, b"");
         assert_eq!(aus.stderr, b"wb: nicht verfuegbar: only on Windows\n");
     }
+}
+
+/// Under Linux `wb pruefen` runs `werkbank-pruefen` (the tests in `tests/wb_pruefen.rs`). Every other call that Linux does not serve
+/// ends with 2, and its line names the commands of Linux (contract `rust/spec/paket`, section "Das Programm wb unter Linux").
+#[cfg(target_os = "linux")]
+#[test]
+fn unter_linux_nicht_verfuegbar_mit_den_befehlen_von_linux() {
+    let zeile: &[u8] = b"wb: nicht verfuegbar: only on Windows (unter Linux: wb pruefen, wb vorgabe, wb protokoll, wb sichern, wb wiederherstellen, wb sicherung)\n";
+    for a in [
+        &[][..],
+        &["--version"],
+        &["halter"],
+        &["lizenzen"],
+        &["stelle", "einrichten"],
+    ] {
+        let aus = Command::new(BIN).args(a).output().expect("program starts");
+        assert_eq!(aus.status.code(), Some(2), "{a:?}");
+        assert_eq!(aus.stdout, b"");
+        assert_eq!(aus.stderr, zeile, "{a:?}");
+    }
+}
+
+/// Outside Windows `wb protokoll …` runs (contract paket, part "wb protokoll"): a wrong call ends with 64 before any connection, and
+/// a folder of the socket that does not exist ends with 69 and nothing on stdout.
+#[cfg(not(windows))]
+#[test]
+fn ausserhalb_von_windows_laeuft_protokoll() {
+    for a in [
+        &["protokoll"][..],
+        &["protokoll", "einsicht", "stelle", "2026-11"],
+        &[
+            "protokoll",
+            "einsicht",
+            "fremd",
+            "2026-11",
+            "--ordner",
+            "/srv/beispiel/k",
+        ],
+    ] {
+        let aus = Command::new(BIN).args(a).output().expect("program starts");
+        assert_eq!(aus.status.code(), Some(64), "{a:?}");
+        assert_eq!(aus.stdout, b"");
+        assert_eq!(
+            aus.stderr,
+            b"wb.aufruf: Das Programm kennt diesen Aufruf nicht.\n"
+        );
+    }
+    let fehlt = std::env::temp_dir().join(format!("wb-protokoll-fehlt-{}", std::process::id()));
+    let aus = Command::new(BIN)
+        .args(["protokoll", "export", "stelle", "2026-11", "--ordner"])
+        .arg(&fehlt)
+        .output()
+        .expect("program starts");
+    assert_eq!(aus.status.code(), Some(69));
+    assert_eq!(aus.stdout, b"");
+    assert_eq!(
+        aus.stderr,
+        b"wb.protokoll_stelle_nicht_erreichbar wb.protokoll_ordner_unsicher\n"
+    );
 }
 
 /// Outside Windows `wb vorgabe …` runs (contract paket, part "wb vorgabe"): a wrong call ends with 64, `pruefen` reads the list of

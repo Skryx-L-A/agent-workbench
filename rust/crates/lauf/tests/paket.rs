@@ -19,32 +19,13 @@ use std::process::Command;
 
 use gemeinsam::{FASSUNG, Gesperrt, Lauf, Welt, datei, kopie, plattform};
 
-fn bwrap_geht() -> bool {
-    Command::new("/usr/bin/bwrap")
-        .args([
-            "--unshare-user",
-            "--unshare-net",
-            "--ro-bind",
-            "/",
-            "/",
-            "--",
-            "/usr/bin/true",
-        ])
-        .env_clear()
-        .gesperrt_status()
-        .is_ok_and(|s| s.success())
-}
-
 fn weiter() -> PathBuf {
     vorbau::weiter(gemeinsam::LAUF)
 }
 
 /// A world with the real `bwrap` and the real forwarder; the harness `copilot` probes the package place inside.
 fn echte_welt() -> Welt {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     let mut w = Welt::neu();
     w.bwrap = None;
     kopie(

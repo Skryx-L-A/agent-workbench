@@ -63,6 +63,7 @@ fn suche() -> Suche<'static> {
         einstellungen: Path::new(r"C:\Daten\einstellungen.json"),
         protokoll: Path::new(r"C:\Daten\protokoll"),
         paket_sid: PAKET,
+        kunde: None,
     }
 }
 
@@ -232,6 +233,15 @@ fn the_search_process_gets_the_pipe_and_the_sid_of_the_container() {
         .to_vec()
     );
     assert!(!starts[0].1.iter().any(|a| a == "--socket-rechte"));
+    assert!(!starts[0].1.iter().any(|a| a == "--kunde"));
+    // with a customer, `--kunde` follows as under Unix (contract 4, "Kunde der Sitzung")
+    let mit = Suche {
+        kunde: Some("k-beispiel"),
+        ..suche()
+    };
+    let a = such_argumente(&mit, &pipe);
+    assert_eq!(a[..14], such_argumente(&suche(), &pipe)[..]);
+    assert_eq!(a[14..], ["--kunde", "k-beispiel"]);
 }
 
 #[test]

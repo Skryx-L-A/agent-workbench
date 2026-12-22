@@ -1,0 +1,67 @@
+{
+ "beschreibung": "Zwei Quellen auf demselben MCP-Server mit getrennter Auswahl.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "t": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "nur": [
+     "RAD"
+    ],
+    "ort": {
+     "server": "wiki"
+    },
+    "schreiben": true
+   },
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "nur": [
+     "BROT"
+    ],
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q6"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

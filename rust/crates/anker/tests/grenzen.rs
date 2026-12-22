@@ -52,6 +52,7 @@ fn zeile(f: &Value, roh: &[u8]) -> (Value, Dienst) {
         geraete: Krypto::Symbolisch.geraete(),
         signierer: &signierer,
         eingang: &mut p,
+        stand_belegt: true,
     };
     let peer = Peer {
         konto: Some("orchestrator".into()),
@@ -233,6 +234,7 @@ fn confirm_raises_the_highest_version_and_signs_the_slip() {
         geraete: Krypto::Symbolisch.geraete(),
         signierer: &signierer,
         eingang: &mut p,
+        stand_belegt: true,
     };
     let peer = Peer {
         konto: Some("orchestrator".into()),

@@ -1,0 +1,54 @@
+{
+ "beschreibung": "Gegenfall: Einheiten im Zustand failed bei einem Konto ohne Marke bekommen weder reset-failed noch start noch eine Zeile",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ],
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000",
+  "1001"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ],
+  "anna": []
+ },
+ "scheitert": {
+  "anna": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "notiz": null,
+ "gescheitert": {
+  "anna": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "marken": [
+  1000
+ ]
+}

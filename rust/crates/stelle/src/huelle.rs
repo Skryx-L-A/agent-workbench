@@ -16,8 +16,9 @@ pub mod windows;
 
 #[cfg(unix)]
 pub use unix::{
-    Konfig, annehmen_schleife, aufbewahrung_laden, kanaele_anlegen, konfig_einlesen, konfig_lesen,
-    laden_aus, laufen, modellklassen_laden, schluessel_lesen,
+    Konfig, annehmen_schleife, aufbewahrung_laden, einsicht_laden, kanaele_anlegen,
+    konfig_einlesen, konfig_lesen, konto_name, laden_aus, laufen, modellklassen_laden,
+    schluessel_lesen,
 };
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -32,7 +33,7 @@ use formate::kette::{
 };
 use serde_json::{Value, json};
 
-use crate::{Antwort, Aufrufer, Code, Ereignis, Vorgang, Zustand, entscheide_mit, form};
+use crate::{Antwort, Aufrufer, Code, Ereignis, Vorgang, Zustand, entscheide_mit_als, form};
 
 // The Unix tests of the shell (`tests.rs`) take these names of the Unix part from this module.
 #[cfg(all(test, unix))]
@@ -60,6 +61,10 @@ pub const KANAELE: [(Aufrufer, &str); 3] = [
 /// in `erlaubt`; without it no request of this kind reaches the point (fail closed).
 pub const KANAL_BRAIN_MENSCH: (Aufrufer, &str) = (Aufrufer::BrainMensch, "stelle-brain-mensch");
 
+/// The channel of `konsole` (version 2, section 4.6, addendum 18.12.2026): it exists only when the configuration names the key
+/// `konsole` in `erlaubt`; `wb protokoll` is its client.
+pub const KANAL_KONSOLE: (Aufrufer, &str) = (Aufrufer::Konsole, "stelle-konsole");
+
 /// The operation of a frame `{"vorgang": <name>, "eingabe": <value>}`, read strictly (section 13.3), or `None`.
 #[must_use]
 pub fn rahmen_lesen(bytes: &[u8]) -> Option<Vorgang> {
@@ -84,6 +89,42 @@ pub fn rahmenfehler() -> Vec<u8> {
 fn antwort_zeile(a: &Antwort) -> Vec<u8> {
     let mut z = kanonisch(&a.json()).unwrap_or_default().into_bytes();
     z.push(b'\n');
+    z
+}
+
+/// The lines of the month file `<quelle>-<monat>.jsonl` in the folder of the chain (contract 5), each as its raw text without
+/// LF. `Some` with no line when the file does not exist; `None` when it cannot be read or is no UTF-8.
+fn monatszeilen(ordner: &Path, quelle: &str, monat: &str) -> Option<Vec<String>> {
+    let pfad = ordner.join(format!("{quelle}-{monat}.jsonl"));
+    let bytes = match std::fs::read(pfad) {
+        Ok(b) => b,
+        Err(f) if f.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    let text = String::from_utf8(bytes).ok()?;
+    // every line of the chain ends with LF (contract 5); the text after the last LF is no line
+    let mut zeilen: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    zeilen.pop();
+    Some(zeilen)
+}
+
+/// The answer `einsicht_erlaubt` with the field `zeilen` (version 2, section 13), or `stelle.protokoll_fehler` when the month
+/// cannot be read or the answer would exceed [`RAHMEN_MAX`].
+fn einsicht_antwort(a: &Antwort, ordner: &Path, quelle: &str, monat: &str) -> Vec<u8> {
+    let fehler = || antwort_zeile(&Antwort::Nein(Code::ProtokollFehler));
+    let Some(zeilen) = monatszeilen(ordner, quelle, monat) else {
+        return fehler();
+    };
+    let mut wert = a.json();
+    wert["zeilen"] = json!(zeilen);
+    let Ok(text) = kanonisch(&wert) else {
+        return fehler();
+    };
+    let mut z = text.into_bytes();
+    z.push(b'\n');
+    if z.len() > RAHMEN_MAX {
+        return fehler();
+    }
     z
 }
 
@@ -170,9 +211,24 @@ impl Stelle {
     /// One event (section 13.1): decide, write the lines in one append under the lock, and only then answer. A failed write
     /// takes the way back to the old state and answers `stelle.protokoll_fehler`: there is no release then.
     pub fn ereignis(&mut self, aufrufer: Aufrufer, vorgang: Vorgang, jetzt_ms: i64) -> Vec<u8> {
+        self.ereignis_als(aufrufer, vorgang, None, jetzt_ms)
+    }
+
+    /// [`Stelle::ereignis`] with the account name measured for the kind `konsole` (version 2, section 4.6). On the answer
+    /// `einsicht_erlaubt` the shell adds the lines of `<quelle>-<monat>.jsonl` of the folder of the chain as the field `zeilen`
+    /// (the raw text of each line), and only after the line `protokoll.einsicht` is written (E2). A file that does not exist
+    /// gives no lines; a file that cannot be read, or an answer above [`RAHMEN_MAX`], answers `stelle.protokoll_fehler` (the
+    /// line of the look stays, the look is used up).
+    pub fn ereignis_als(
+        &mut self,
+        aufrufer: Aufrufer,
+        vorgang: Vorgang,
+        konto: Option<&str>,
+        jetzt_ms: i64,
+    ) -> Vec<u8> {
         let e = Ereignis { aufrufer, vorgang };
         // in place, with the way back (addendum 17.12.2026, M3): the lines first; if they fail, the old state comes back
-        let r = entscheide_mit(&mut self.zustand, &e, jetzt_ms);
+        let r = entscheide_mit_als(&mut self.zustand, &e, konto, jetzt_ms);
         if !r.zeilen.is_empty() {
             let geschrieben = r.zeilen_texte(&self.letzte).ok().and_then(|texte| {
                 anhaengen_zeilen(&self.protokoll, "stelle", &self.letzte, &texte).ok()
@@ -183,7 +239,12 @@ impl Stelle {
             };
             self.letzte = neu;
         }
-        antwort_zeile(&r.antwort)
+        match &r.antwort {
+            Antwort::EinsichtErlaubt { monat, quelle, .. } => {
+                einsicht_antwort(&r.antwort, &self.protokoll, quelle, monat)
+            }
+            andere => antwort_zeile(andere),
+        }
     }
 
     /// A refusal of `peerkanal` as an event of the loop (contract 6, section 16.3, point 8): one line `kanal.abgewiesen` with
@@ -214,7 +275,8 @@ impl Stelle {
     pub fn schritt(&mut self, nachricht: Option<Nachricht>) {
         match nachricht {
             Some(Nachricht::Anfrage(a)) => {
-                let zeile = self.ereignis(a.aufrufer, a.vorgang, jetzt_ms());
+                let zeile =
+                    self.ereignis_als(a.aufrufer, a.vorgang, a.konto.as_deref(), jetzt_ms());
                 let _ = a.antwort.send(zeile);
             }
             Some(Nachricht::Abweisung(grund)) => {
@@ -296,6 +358,8 @@ pub fn jetzt_ms() -> i64 {
 pub struct Anfrage {
     /// The measured kind of the channel.
     pub aufrufer: Aufrufer,
+    /// The account name of the measured uid for the kind `konsole`, else `None` (version 2, section 4.6).
+    pub konto: Option<String>,
     /// The operation of the frame.
     pub vorgang: Vorgang,
     /// The answer line goes back here.
@@ -343,7 +407,17 @@ pub fn verbindung_bedienen<V: Read + Write>(
     aufrufer: Aufrufer,
     schleife: &mpsc::Sender<Nachricht>,
 ) {
-    verbindung_bedienen_mit(verbindung, aufrufer, schleife, &|zeile| {
+    verbindung_bedienen_als(verbindung, aufrufer, None, schleife);
+}
+
+/// [`verbindung_bedienen`] with the account name measured for the kind `konsole`; every request of the connection carries it.
+pub fn verbindung_bedienen_als<V: Read + Write>(
+    verbindung: V,
+    aufrufer: Aufrufer,
+    konto: Option<&str>,
+    schleife: &mpsc::Sender<Nachricht>,
+) {
+    verbindung_bedienen_konto(verbindung, aufrufer, konto, schleife, &|zeile| {
         #[allow(
             clippy::print_stderr,
             reason = "the operating log of the point is stderr (section 13.3)"
@@ -362,6 +436,16 @@ pub fn verbindung_bedienen_mit<V: Read + Write>(
     schleife: &mpsc::Sender<Nachricht>,
     melden: &dyn Fn(&str),
 ) {
+    verbindung_bedienen_konto(verbindung, aufrufer, None, schleife, melden);
+}
+
+fn verbindung_bedienen_konto<V: Read + Write>(
+    verbindung: V,
+    aufrufer: Aufrufer,
+    konto: Option<&str>,
+    schleife: &mpsc::Sender<Nachricht>,
+    melden: &dyn Fn(&str),
+) {
     let mut leser = BufReader::new(verbindung);
     while let Some(zeile) = zeile_lesen(&mut leser) {
         let Some(vorgang) = rahmen_lesen(&zeile) else {
@@ -373,6 +457,7 @@ pub fn verbindung_bedienen_mit<V: Read + Write>(
         if schleife
             .send(Nachricht::Anfrage(Anfrage {
                 aufrufer,
+                konto: konto.map(str::to_owned),
                 vorgang,
                 antwort: tx,
             }))
@@ -442,12 +527,16 @@ fn schleife_ueber(
 
 // Two attributes, not `all(test, unix)`, as for `tests` below.
 #[cfg(test)]
+mod einsicht_tests;
+#[cfg(test)]
 #[cfg(unix)]
 mod pseudonym_tests;
 #[cfg(test)]
 mod schleife_tests;
 #[cfg(test)]
 mod testordner;
+#[cfg(test)]
+mod vorgaenge_tests;
 // Two attributes, not `all(test, unix)`: cargo-mutants leaves a module out only on a plain `cfg(test)`, and these are tests.
 #[cfg(test)]
 #[cfg(unix)]

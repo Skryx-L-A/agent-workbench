@@ -190,6 +190,81 @@ fn the_kinds_of_section_6_10_are_registered() {
     let _ = std::fs::remove_dir_all(&ordner);
 }
 
+/// The kind `admin.notfall` of section 6.16 stands in the register and its source `admin` is taken (Nachtrag 18.12.2026); another kind
+/// in the source stays `feld_ungueltig:zeile`.
+#[test]
+fn the_kind_of_section_6_16_is_registered() {
+    let ordner =
+        std::env::temp_dir().join(format!("formate-register-admin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ordner);
+    std::fs::create_dir_all(&ordner).expect("folder");
+    let zeile = serde_json::json!({"aktionsname": "admin.notfall", "ergebnis": "erlaubt",
+        "grund": "identitaet.fehlt", "wer": format!("ps_{}", "0".repeat(32))});
+    assert!(super::anhaengen_zeile(&ordner, "admin", 1_795_179_600_000, &zeile).is_ok());
+    let letzte = super::letzte_zeile_der_art(&ordner, "admin", NULL_HASH, &[]).expect("green");
+    assert_eq!(
+        letzte.map(|g| g.zeile["aktionsname"].clone()),
+        Some(serde_json::json!("admin.notfall"))
+    );
+    let fremd = serde_json::json!({"aktionsname": "admin.unbekannt", "ergebnis": "erlaubt"});
+    assert_eq!(
+        super::anhaengen_zeile(&ordner, "admin", 1_795_179_600_001, &fremd),
+        Err(Fehler::FeldUngueltig("zeile"))
+    );
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+/// The kind `sitzung.gefaltet` of section 6.19 stands in the register with its closed form and its source `sitzung` is taken; a line that
+/// leaves the form, and a source outside the list, are refused. The writer and the checker of the folder agree on the line.
+#[test]
+fn the_fold_line_of_section_6_19_is_written_and_checked_in_the_source_sitzung() {
+    let ordner =
+        std::env::temp_dir().join(format!("formate-quelle-sitzung-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ordner);
+    std::fs::create_dir_all(&ordner).expect("folder");
+    let zeile = |alt: &str, neu: &str| {
+        serde_json::json!({"aktionsname": "sitzung.gefaltet", "alt": alt, "eingang": 0, "ergebnis": "gefaltet",
+            "grund": "wecken", "neu": neu, "platz": 1})
+    };
+    assert!(
+        super::anhaengen_zeile(&ordner, "sitzung", 1_795_179_600_000, &zeile("s-1", "s-3")).is_ok()
+    );
+    assert!(
+        super::anhaengen_zeile(&ordner, "sitzung", 1_795_179_600_001, &zeile("s-4", "s-5")).is_ok()
+    );
+    let letzte = super::letzte_zeile_der_art(&ordner, "sitzung", NULL_HASH, &[]).expect("green");
+    assert_eq!(
+        letzte.map(|g| g.zeile["neu"].clone()),
+        Some(serde_json::json!("s-5"))
+    );
+    let pruefung = super::pruefe_quelle(&ordner, "sitzung", NULL_HASH, None).expect("source");
+    assert!(pruefung.ok(), "{pruefung:?}");
+    assert_eq!(pruefung.zeilen, 2);
+    // the same identifier twice, a count above the limit and a field of its own leave the form
+    for falsch in [
+        zeile("s-1", "s-1"),
+        serde_json::json!({"aktionsname": "sitzung.gefaltet", "alt": "s-1", "eingang": 1000, "ergebnis": "gefaltet",
+            "grund": "wecken", "neu": "s-3", "platz": 1}),
+        serde_json::json!({"aktionsname": "sitzung.gefaltet", "alt": "s-1", "eingang": 0, "ergebnis": "gefaltet",
+            "grund": "wecken", "neu": "s-3", "platz": 1, "name": "x"}),
+    ] {
+        assert_eq!(
+            super::anhaengen_zeile(&ordner, "sitzung", 1_795_179_600_002, &falsch),
+            Err(Fehler::FeldUngueltig("zeile")),
+            "{falsch}"
+        );
+    }
+    assert_eq!(
+        abschnitt("sitzung", 1_795_179_600_000).as_deref(),
+        Ok("sitzung-2026-11.jsonl")
+    );
+    assert_eq!(
+        abschnitt("sitzungen", 1_795_179_600_000),
+        Err(Fehler::FeldUngueltig("quelle"))
+    );
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
 /// The source `vorgabe` (decision of the project, 04.12.2026): the writer and the reader of section 5.7 take it, a source outside the
 /// list stays `feld_ungueltig:quelle`.
 #[test]

@@ -1,0 +1,553 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "name": "gwdienst_status",
+        "inputSchema": {
+          "properties": {},
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "fachwissen_ask_experts",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "question": {
+              "type": "string",
+              "description": "The development question to ask"
+            }
+          },
+          "required": [
+            "question"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "fachwissen_find_content",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "The topic or technology to search for"
+            },
+            "page": {
+              "description": "Page number (default 1)",
+              "type": "number"
+            },
+            "pageSize": {
+              "description": "Number of results to return (default 10, max 20)",
+              "type": "number"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "fachwissen_explore_content",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "contentIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "IDs of the specific pieces of content to query (from find_content results)"
+            },
+            "question": {
+              "type": "string",
+              "description": "The question to ask about those pieces of content"
+            }
+          },
+          "required": [
+            "contentIds",
+            "question"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "fachwissen_new_conversation",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {},
+          "type": "object"
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": false
+        }
+      },
+      {
+        "name": "fachwissen_find_best_practice",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "The specific implementation task"
+            },
+            "language": {
+              "description": "Optional programming language context",
+              "type": "string"
+            },
+            "framework": {
+              "description": "Optional framework context",
+              "type": "string"
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "firma_jira_jira_get_issue",
+        "inputSchema": {
+          "properties": {
+            "issue_key": {
+              "description": "Jira issue key (e.g., 'PROJ-123', 'ACV2-642')",
+              "pattern": "^[A-Z][A-Z0-9_]+-\\d+(?:-\\d+)*$",
+              "type": "string"
+            },
+            "fields": {
+              "default": "assignee,created,description,issuetype,labels,priority,reporter,status,summary,updated,versions",
+              "description": "(Optional) Comma-separated list of fields to return (e.g., 'summary,status,customfield_10010'). You may also provide a single field as a string (e.g., 'duedate'). Use '*all' for all fields (including custom fields), or omit for essential fields only.",
+              "type": "string"
+            },
+            "expand": {
+              "default": null,
+              "description": "(Optional) Fields to expand. Examples: 'renderedFields' (for rendered content), 'transitions' (for available status transitions), 'changelog' (for history)",
+              "type": "string"
+            },
+            "comment_limit": {
+              "default": 10,
+              "description": "Maximum number of comments to include (0 or null for no comments)",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "properties": {
+              "description": "(Optional) A comma-separated list of issue properties to return",
+              "default": null,
+              "type": "string"
+            },
+            "update_history": {
+              "default": true,
+              "description": "Whether to update the issue view history for the requesting user",
+              "type": "boolean"
+            },
+            "include": {
+              "default": null,
+              "description": "(Optional) Comma-separated sections to inline in the response, avoiding extra tool calls. Supported: all, remote_links, transitions, watchers, changelog, comments, worklogs, epic_summary. 'epic_summary' only applies when the issue is an Epic: it adds child-issue aggregations (counts by status, assignee, and type, plus a completion percentage). By default the summary is aggregate-only; set 'epic_summary_children=true' to also inline a compact child list. Note: transitions inlined via include are lightweight (no required_fields). Use jira_get_transitions with expand_fields=true for full field metadata.",
+              "type": "string"
+            },
+            "epic_summary_children": {
+              "default": false,
+              "description": "When true and 'epic_summary' is included on an Epic, also inline a compact list of child issues (key, status, assignee) alongside the aggregates. Ignored unless 'epic_summary' is requested and the issue is an Epic.",
+              "type": "boolean"
+            },
+            "max_epic_children": {
+              "default": 100,
+              "description": "Maximum number of child issues to aggregate for 'epic_summary' (1-500). If the cap is reached the summary sets 'truncated': true.",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "use_display_names": {
+              "default": false,
+              "description": "When true, custom field keys in the output use human-readable display names (e.g. 'Story Points') instead of opaque IDs (e.g. 'customfield_10243'). The 'names' expansion is added automatically. Standard fields are unaffected.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "issue_key"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "title": "Get Issue"
+        }
+      },
+      {
+        "name": "firma_jira_jira_search",
+        "inputSchema": {
+          "properties": {
+            "jql": {
+              "description": "JQL query string (Jira Query Language). Examples:\n- Find Epics: \"issuetype = Epic AND project = PROJ\"\n- Find issues in Epic: \"parent = PROJ-123\"\n- Find by status: \"status = 'In Progress' AND project = PROJ\"\n- Find by assignee: \"assignee = currentUser()\"\n- Find recently updated: \"updated >= -7d AND project = PROJ\"\n- Find by label: \"labels = frontend AND project = PROJ\"\n- Find by priority: \"priority = High AND project = PROJ\"",
+              "type": "string"
+            },
+            "fields": {
+              "default": "assignee,created,description,issuetype,labels,priority,reporter,status,summary,updated,versions",
+              "description": "(Optional) Comma-separated fields to return in the results. Use '*all' for all fields, or specify individual fields like 'summary,status,assignee,priority'",
+              "type": "string"
+            },
+            "limit": {
+              "default": 10,
+              "description": "Maximum number of results (1-50)",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "start_at": {
+              "default": 0,
+              "description": "Starting index for pagination (0-based)",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "projects_filter": {
+              "default": null,
+              "description": "(Optional) Comma-separated list of project keys to filter results by. Overrides the environment variable JIRA_PROJECTS_FILTER if provided.",
+              "type": "string"
+            },
+            "expand": {
+              "default": null,
+              "description": "(Optional) fields to expand. Examples: 'renderedFields', 'transitions', 'changelog'",
+              "type": "string"
+            },
+            "page_token": {
+              "default": null,
+              "description": "(Optional) Pagination token from a previous search result. Cloud only — Server/DC uses start_at for pagination.",
+              "type": "string"
+            },
+            "use_display_names": {
+              "default": false,
+              "description": "When true, custom field keys in the output use human-readable display names (e.g. 'Story Points') instead of opaque IDs (e.g. 'customfield_10243'). The 'names' expansion is added automatically. Standard fields are unaffected.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "jql"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "title": "Search Issues"
+        }
+      },
+      {
+        "name": "firma_wiki_list_spaces",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "parent": {
+              "description": "Optional: only list spaces nested below this space, e.g. [\"Documentation\"].",
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            "start": {
+              "default": 0,
+              "description": "Pagination offset (0 = from the start).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "limit": {
+              "default": 100,
+              "description": "How many spaces to return (default 100, max 500).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          "type": "object"
+        },
+        "annotations": {
+          "openWorldHint": true,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "firma_wiki_list_pages",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "space": {
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "description": "Full space path as an array of literal names, from outermost to innermost. Example: [\"Documentation\", \"API.v2\"] nests the space \"API.v2\" inside \"Documentation\". Dots within an element are literal, not nesting separators."
+            },
+            "start": {
+              "default": 0,
+              "description": "Pagination offset (0 = from the start).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "limit": {
+              "default": 50,
+              "description": "How many pages to return (default 50, max 200).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "openWorldHint": true,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "firma_wiki_get_page",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "space": {
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "description": "Full space path as an array of literal names, from outermost to innermost. Example: [\"Documentation\", \"API.v2\"] nests the space \"API.v2\" inside \"Documentation\". Dots within an element are literal, not nesting separators."
+            },
+            "page": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Page name (leaf only, not the full path). Usually \"WebHome\" for the section root."
+            },
+            "offset": {
+              "default": 0,
+              "description": "Character offset into the content (for long pages).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "max_chars": {
+              "default": 50000,
+              "description": "Maximum number of content characters to return (default 50000, max 200000).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200000
+            }
+          },
+          "required": [
+            "space",
+            "page"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "openWorldHint": true,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "firma_wiki_get_page_children",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "space": {
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "description": "Full space path as an array of literal names, from outermost to innermost. Example: [\"Documentation\", \"API.v2\"] nests the space \"API.v2\" inside \"Documentation\". Dots within an element are literal, not nesting separators."
+            },
+            "page": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Parent page name (leaf, usually \"WebHome\")."
+            },
+            "start": {
+              "default": 0,
+              "description": "Pagination offset (0 = from the start).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "limit": {
+              "default": 50,
+              "description": "How many children to return (default 50, max 200).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          "required": [
+            "space",
+            "page"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "openWorldHint": true,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "firma_wiki_get_attachments",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "space": {
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "description": "Full space path as an array of literal names, from outermost to innermost. Example: [\"Documentation\", \"API.v2\"] nests the space \"API.v2\" inside \"Documentation\". Dots within an element are literal, not nesting separators."
+            },
+            "page": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Page name (leaf, e.g. \"WebHome\")."
+            },
+            "start": {
+              "default": 0,
+              "description": "Pagination offset (0 = from the start).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "limit": {
+              "default": 50,
+              "description": "How many attachments to return (default 50, max 200).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          "required": [
+            "space",
+            "page"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "openWorldHint": true,
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "firma_wiki_search",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "What to find. Plain words work best (\"visibility calculation\", \"domain visibility\"). Advanced: \"exact phrase\" for phrase match, AND / OR / NOT for booleans. Parentheses and quotes must be balanced."
+            },
+            "engine": {
+              "default": "solr",
+              "description": "Which backend to use. ALMOST ALWAYS leave default (\"solr\") — that one searches actual content. Only pass \"legacy\" if Solr returns an error (rare).",
+              "type": "string",
+              "enum": [
+                "solr",
+                "legacy"
+              ]
+            },
+            "scope": {
+              "description": "Restrict matching to a single field: \"content\" (page body), \"title\" or \"name\" (page name). Default = all fields, which is usually what you want.",
+              "type": "string",
+              "enum": [
+                "content",
+                "title",
+                "name"
+              ]
+            },
+            "space": {
+              "description": "Optional: narrow results to one section. Use an array of literal space names, e.g. [\"Documentation\", \"API.v2\"]. Dots within names are literal. Omit this on the first attempt — full-wiki search is usually fine.",
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            "start": {
+              "default": 0,
+              "description": "Pagination offset (0 = from the start).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "limit": {
+              "default": 20,
+              "description": "How many results to return (default 20, max 100).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        },
+        "annotations": {
+          "openWorldHint": true,
+          "readOnlyHint": true
+        }
+      }
+    ]
+  }
+}

@@ -1,10 +1,12 @@
 {
  "name": "d5-ein-kunde-drei-klassen",
  "regeln": [
+  "D4",
   "D5",
-  "D6"
+  "D6",
+  "D11"
  ],
- "beschreibung": "Drei Klassen und eine fehlende Klasse desselben Kunden entscheiden gleich: alle gelten als höchste Klasse.",
+ "beschreibung": "Jede Klasse desselben Kunden wird für sich geprüft; die Cloud-Route ohne Freigabe sperrt jede, die fehlende Klasse sperrt immer.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

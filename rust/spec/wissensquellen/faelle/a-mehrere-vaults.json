@@ -1,0 +1,56 @@
+{
+ "beschreibung": "Drei Vaults derselben Person in drei Repos.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "notizen": {
+    "art": "markdown-vault",
+    "ort": {
+     "repo": "https://git.example.org/person-a/notizen.git",
+     "zweig": "main"
+    },
+    "regeldatei": "/srv/regeln/notizen.json"
+   },
+   "tagebuch": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   },
+   "zweiter": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "https://git.example.org/person-a/lesen",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q1",
+  "Q6"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

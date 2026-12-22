@@ -1,0 +1,50 @@
+{
+ "beschreibung": "BOM und CRLF zugleich.",
+ "form": "vault",
+ "quelle": "offen",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "offen": {
+    "art": "markdown-vault",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q12"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "stand": {
+  "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+  "dateien": [
+   {
+    "rel": "a.md",
+    "text": "﻿---\r\ndatenklasse: kundendaten\r\nkunde: k-brot\r\n---\r\nText\r\n"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

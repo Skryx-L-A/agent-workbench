@@ -1,0 +1,31 @@
+{
+ "beschreibung": "is_generated gesetzt, aber ohne Befund generiert.",
+ "dateien": {
+  "seite.bewertung.json": "{\"dokument\": {\"datei\": \"seite.md\", \"id\": \"wiki:seite-4711\", \"roh_sha256\": \"231a88d29acec2741fd231cc3bce91d2a0a947f194a0cacb2c54f7ddaeb7d05b\"}, \"dokumentbewertung\": {\"aktion\": \"keine\", \"befunde\": [\"ok\"], \"klasse\": \"ok\"}, \"einheiten\": [], \"schema\": \"wb-bewertung/1\"}",
+  "seite.md": "---\nsource_key: wiki\nsource_system: wiki\nsource_id: \"seite-4711\"\nsource_revision: \"12\"\nsource_author: Person A\nsource_changed_at: \"2026-11-06T15:00:00Z\"\nconverter: wandler\nconverter_version: \"2.1\"\nconverted_at: \"2026-11-06T15:05:00Z\"\nsource_area: TEAM\nis_generated: true\n---\n\n# Frist\n\nDie Frist beträgt 10 Tage.\n"
+ },
+ "dokument_name": "seite.md",
+ "form": "bewertung",
+ "regel": [
+  "Q10"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

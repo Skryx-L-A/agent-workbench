@@ -1,0 +1,5 @@
+{
+ "beschreibung": "Liste mit einem Eintrag, der kein Objekt ist",
+ "form": "antwort",
+ "text": "{\"art\":\"antwort\",\"fassung\":1,\"id\":8,\"ok\":true,\"werkzeuge\":[\"get\"]}"
+}

@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "unvollstaendig": [
+  {
+   "gelesen": 0,
+   "grund": "werkzeug-gesperrt",
+   "quelle": "wiki"
+  }
+ ]
+}

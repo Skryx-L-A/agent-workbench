@@ -678,7 +678,7 @@ Ordner.
 |---|---|---|---|---|
 | R-11 | Zuordnung einer Sitzung zu ihrer Vergabe | `Starten` trägt ein optionales Feld mit der Kennung der Vergabe, das der Dienst in den Eintrag der `Sitzungsliste` übernimmt. Dann sendet der Runner bei „Start unklar“ `Beenden` und meldet erst nach `beendet` in der Liste `abgebrochen`. | Ohne Zuordnung bleibt eine Sitzung nach verlorener Antwort ohne Runner, der sie beenden kann. | Inhaber Vertrag `dienst` |
 | R-12 | Namensauflösung ohne Frist | die Auflösung in einem eigenen Faden mit der Frist von 45 s ausführen | `getaddrinfo` kann die Hauptschleife anhalten. | Orchestrator |
-| R-13 | Übrige Funde des Reviews: N2 (Aufräumen nach der Wanduhr), N3 (Kopf eines Rahmens über 4 GiB, Crate `rahmen` im Zweig `an earlier branch`), N5 (Start-Struktur neu serialisiert), N6 (Elternordner des Zustandsordners) und die fehlenden Fälle der Liste „Was fehlt“ außer H1, M1 und dem Widerruf aus M2 | je nach dem Vorschlag des Reviews in einem eigenen Auftrag | nicht Teil dieses Nachtrags | Orchestrator |
+| R-13 | Übrige Funde des Reviews: N2 (Aufräumen nach der Wanduhr), N3 (Kopf eines Rahmens über 4 GiB, Crate `rahmen`), N5 (Start-Struktur neu serialisiert), N6 (Elternordner des Zustandsordners) und die fehlenden Fälle der Liste „Was fehlt“ außer H1, M1 und dem Widerruf aus M2 | je nach dem Vorschlag des Reviews in einem eigenen Auftrag | nicht Teil dieses Nachtrags | Orchestrator |
 
 ## 16. Nachtrag 17.12.2026: Geprüfte Antworten der Vergabestelle (V; Entscheid des Orchestrators, 17.12.2026)
 

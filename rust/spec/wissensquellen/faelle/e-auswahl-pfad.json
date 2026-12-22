@@ -1,0 +1,47 @@
+{
+ "anfrage": {
+  "pfad": "texte/a.md"
+ },
+ "beschreibung": "Ein Pfad in der Auswahl nur.",
+ "form": "einstufen",
+ "quelle": "code",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "nur": [
+     "texte"
+    ],
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q8"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

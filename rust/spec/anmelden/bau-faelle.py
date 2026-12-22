@@ -13,7 +13,7 @@ HIER = Path(__file__).resolve().parent
 
 # Code -> (Exit, fester Satz). Spiegel der Tabelle in README.md Abschnitt 5; pruefen.py vergleicht beide.
 CODES = {
-    "anmelden.aufruf": (64, "Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu]"),
+    "anmelden.aufruf": (64, "Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu] | gateway [--neu]"),
     "anmelden.cli_fehlt": (10, "Die Copilot CLI wurde nicht gefunden."),
     "anmelden.login_abgebrochen": (11, "Die Anmeldung wurde nicht abgeschlossen."),
     "anmelden.kein_token": (12, "Die Anmeldung hat kein Token geliefert."),
@@ -28,6 +28,7 @@ CODES = {
     "anmelden.quelle_unsicher": (20, "Die Konfiguration der Copilot CLI ist keine eigene regulaere Datei bis 1 MiB."),
     "anmelden.quelle_nicht_schreibbar": (21, "Die Konfiguration der Copilot CLI ist nicht neu schreibbar."),
     "anmelden.abschirmung": (5, "Der Schutz vor einem Kernabbild ist nicht setzbar."),
+    "anmelden.gateway_form": (65, "Schluessel des Gateways hat falsche Form"),
 }
 SIGNALE = {"INT": 130, "TERM": 143, "HUP": 129}
 GERAETE_ZEILEN = (
@@ -79,6 +80,7 @@ FAELLE = {
     "aufruf-anderes-harness": fall("anderes Harness", args=["claude"]),
     "aufruf-neu-zuerst": fall("--neu vor dem Harness", args=["--neu", "copilot"]),
     "aufruf-doppelt": fall("--neu zweimal", args=["copilot", "--neu", "--neu"]),
+    "gateway-ohne-wert": fall("gateway ohne Wert auf stdin (der Test gibt keine Eingabe): kein Schlüssel, keine Datei", args=["gateway"]),
     "cli-fehlt": fall("kein copilot im PATH", attrappe="fehlt"),
     "login-abgebrochen": fall("die CLI endet mit Exit 1 ohne Token", attrappe="abbruch"),
     "kein-token-ohne-config": fall("die CLI endet mit 0, aber ohne config.json", attrappe="ohne-config"),
@@ -147,6 +149,8 @@ def erwartet(f, kaputt):
         return e
 
     e["reste_uebrig"] = 0 if f["reste"] == "keine" else 1
+    if a == ["gateway"]:
+        return fehler("anmelden.gateway_form")  # Nachtrag Gateway: ohne Wert auf stdin endet der Befehl vor jeder Datei
     if not gueltig:
         return fehler("anmelden.aufruf")
     if f["reste"] == "nicht-loeschbar":

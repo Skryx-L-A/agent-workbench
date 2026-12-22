@@ -20,7 +20,7 @@
   "exit": 0,
   "felder": ["budgets", "einheit", "ok", "waehrung", "warnungen"],
   "stdout": {
-   "budgets": [{"grenze": "10", "kunde": "k-eins", "monat": "2026-12", "projekt": null, "summe": "12", "ueberschritten": true}],
+   "budgets": [{"grenze": "10", "kunde": "k-eins", "monat": "2026-12", "projekt": null, "summe": "12", "ueberschritten": true, "status": "ueberschritten", "untergrenze": "12", "verbrauch_fehlt": 0, "preis_fehlt": 0}],
    "einheit": 9,
    "ok": true,
    "waehrung": "EUR",

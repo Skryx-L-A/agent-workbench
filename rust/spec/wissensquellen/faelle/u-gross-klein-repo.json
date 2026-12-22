@@ -1,0 +1,53 @@
+{
+ "anfrage": {
+  "pfad": "a.md"
+ },
+ "beschreibung": "Andere Groß- und Kleinschreibung im Pfad einer URL umgeht die Untergrenze nicht.",
+ "form": "einstufen",
+ "quelle": "x",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "x": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/Team/WERKZEUG.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q14"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "untergrenzen": {
+  "orte": [
+   {
+    "datenklasse": "vertraulich",
+    "ort": "https://git.example.org/team/werkzeug",
+    "zugang": "git"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

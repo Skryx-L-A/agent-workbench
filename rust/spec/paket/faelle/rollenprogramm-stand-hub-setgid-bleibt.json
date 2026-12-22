@@ -1,0 +1,38 @@
+{
+ "beschreibung": "gid 65533 am Hub, und die Datei behält 2755",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "2755"
+  }
+ ],
+ "journal": "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22\n",
+ "postinst_rc": 0
+}

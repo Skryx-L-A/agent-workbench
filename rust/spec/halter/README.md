@@ -108,6 +108,29 @@ Die 19 Fälle aus `faelle-ausstehend/` liegen jetzt in `faelle/` (Abschnitt 12).
 gebaut; die Zeilen gehen auf die Fehlerausgabe (OPEN 34), das Haltesignal ist eine Naht ohne Auslöser (OPEN 41). Neu sind OPEN 41 bis 44.
 Stand des Baus: Abschnitt 2.2a.
 
+**Nachtrag Gateway-Schlüssel im Halter (Entscheid des Orchestrators, 18.12.2026; Vertrag 8, Abschnitt 5.2 und Teil E):** Der
+Schlüssel des OpenAI-kompatiblen Gateways der Firma liegt beim Halter wie die anderen Schlüssel, nicht mehr in einer Datei der
+Person. Er ist ein Geheimnis **der Person**, Art `anmeldung.gateway` im Bereich `person`, mit denselben Regeln wie
+`anmeldung.copilot`: der Halter setzt ihn nur bei `modell.aufruf` und `modell.strom` der Rolle `bruecke` ein, nur für das Ziel, dessen
+`schluessel` ihn nennt, und nur für das Konto des Aufrufers (Stufen 16 und 17). Grund: Die Firma gibt einen persönlichen
+Bearer-Zugang je Person aus, keinen Rechner- oder Sammelschlüssel; der Bereich `maschine` (`modell.*`) wäre ein solcher. Das Ziel
+des Gateways in `halter.json` ist ein gewöhnliches Ziel: `host` und `port` aus dem `ziel` der lokalen Route, `tls` `true`,
+`praefix` der Pfad des `ziel` vor `/v1` (leer, wenn es keinen gibt), `kopf` `authorization`, `vorsatz` `Bearer `, `schluessel`
+`anmeldung.gateway`, `pfade` genau `GET /v1/models` und `POST /v1/chat/completions`. Wer `halter.json` schreibt und wie der Wert in
+die Ablage kommt, regelt der Paketvertrag (Nachtrag Gateway-Schlüssel) und der Anmelde-Vertrag (`werkbank-anmelden gateway`, Wert
+von stdin, nie in argv). Neu sind außerdem:
+- **Eigene Abfrage auch für das Gateway** (Abschnitt 4, Punkt „Eigene Abfrage“, Ziele): Ein Ziel mit `anmeldung.gateway` und einer
+  Regel, die `GET /v1/models` deckt, fragt der Halter wie ein Ziel von copilot selbst ab, mit derselben Begrenzung, derselben Regel
+  „Nach `nicht_berechtigt`“ und demselben Ort; die Liste heißt `pi-<ziel>.json` (Vertrag `modellwahl`, Abschnitt 3) und hat die
+  Form einer lokalen Messung (`harness` `pi`, `anbieter` `wb-lokal`, `quelle` `lokal-v1-models`, ohne `efforts`). Grund: „Lauf
+  starten“ hat die Rolle `bruecke` nicht (sie kommt aus der Gruppe `wb-bruecke`), und kein Schlüssel soll in `lauf` liegen.
+- **Zwei Codes für TLS zum Ziel** (Abschnitt 7, Zeilen 28b und 28c): `halter.ziel_tls_kette`, wenn die Kette zu keiner Wurzel des
+  Truststores des Systems führt, und `halter.ziel_tls_name`, wenn das Zertifikat den Host des Ziels nicht nennt. Jeder andere
+  Fehler der Verbindung bleibt `halter.ziel_fehler`. Die Prüfung selbst ändert sich nicht: `native-tls` mit den Vorgaben, nie
+  abgeschaltet. Die Unterscheidung gilt unter Linux (Text von OpenSSL); unter Windows und macOS bleibt `halter.ziel_fehler`.
+alt: Der Schlüssel des Gateways lag als `/var/lib/werkbank/<nutzer>/modellweg.schluessel` bei der Person, und Punkt 16 der OPEN
+sah für Betriebsart 1 den Bereich `maschine` (`modell.<ziel>`) vor. Es ändern sich die Abschnitte 4 und 7 und OPEN 16.
+
 Der Vertrag steht vor dem Code. Dieser Stand enthält die sichtbaren Fälle. Verdeckte Fälle und Mutanten folgen mit dem
 Bau. Was nur auf einem System prüfbar ist, steht als Außentest in Abschnitt 11: W für die Windows-VM, L für den Linux-Baurechner, M für
 den Mac.
@@ -208,8 +231,8 @@ Schein und für `setzen` und `loeschen` der Menschen-Nachweis.
 
 | Rolle | erlaubte Ops |
 |---|---|
-| `hub` | `schluessel.vorhanden`, `mcp.aufruf` |
-| `bruecke` | `schluessel.vorhanden`, `modell.aufruf`, `modell.strom`, `strom.teil`, `strom.ende`, `modell.suche` |
+| `hub` | `schluessel.vorhanden`, `mcp.aufruf`, `mcp.liste` (Abschnitt 15.4) |
+| `bruecke` | `schluessel.vorhanden`, `modell.aufruf`, `modell.strom`, `strom.teil`, `strom.ende`, `modell.suche`, `git.aufruf` (Nachtrag git-Adapter) |
 | `oberflaeche` | `schluessel.vorhanden`, `schluessel.setzen`, `schluessel.loeschen`, `anmeldung.uebergeben` |
 
 alt: `bruecke` durfte `schluessel.vorhanden` und `modell.aufruf`. neu: dazu `modell.strom` mit `strom.teil` und
@@ -798,6 +821,33 @@ keine Pipe hat. Ablauf:
      `socket_entfernen_bei_wiederverwendeter_inode` (Wiederverwendung nachgestellt, mit Gegenprobe, dass Gerät und Inode allein
      übereinstimmen) und `socket_entfernen_bei_echter_wiederverwendung` (bindet und entfernt bis zu 64-mal, bis das Dateisystem eine
      Inode-Nummer wiederverwendet; tmpfs und btrfs zählen hoch, dort prüft er nichts).
+   - Austausch zwischen Prüfung und Entfernen (Nachtrag 18.12.2026, Entscheid des Orchestrators, 18.12.2026): Der Wächter
+     benennt `halter.sock` zuerst atomar um, unter `halter.sock.weg.` und 32 neuen zufälligen kleinen Hexziffern im selben Ordner,
+     ohne ein Ziel zu ersetzen (`renameat2` mit `RENAME_NOREPLACE`; `start::socket_entfernen`). Er prüft Gerät, Inode und Kennung am
+     umbenannten Eintrag und entfernt nur diesen. Ein Socket, den ein anderes Programm nach der Prüfung unter `halter.sock` bindet,
+     bleibt darum liegen. Ein fremder Eintrag geht ohne Ersetzen unter `halter.sock` zurück. Ist der Name inzwischen neu belegt,
+     bleibt der fremde Eintrag unter dem Zufallsnamen liegen, und auf der Fehlerausgabe steht einmal
+     `halter.socket_verlegt: fremder Eintrag nicht zurueckgelegt, halter.sock ist neu belegt; er liegt unter <Name>`. Fehlt
+     `halter.sock`, ändert er nichts; scheitert das Umbenennen anders oder fehlt der Zufall, ändert er ebenfalls nichts. Solange der
+     Eintrag beiseite liegt, scheitert eine Verbindung zu `halter.sock`. Denselben Weg nimmt der Start (Schritt 4,
+     `start::endpunkt`) für einen toten eigenen Socket: Er benennt ihn beiseite, vergleicht Gerät und Inode am umbenannten Eintrag
+     mit dem zuvor angesehenen und entfernt nur diesen; danach bindet er neu. Ein anderer Eintrag geht ohne Ersetzen zurück, und
+     der Start endet mit 74. Bindet ein anderes Programm nach der Prüfung `halter.sock`, bleibt sein Socket, und der Start endet
+     mit 74. alt: Der Start sah den toten Socket zweimal an und entfernte danach den Eintrag unter `halter.sock`.
+     Grenze: Den Ordner `wb-halter` (0700, eigener Eigentümer, in `/run/user/<uid>`) ändern nur Prozesse derselben uid und root.
+     Der Halter läuft als Nutzereinheit unter der uid der Person; ein solcher Prozess kann den Socket ohnehin jederzeit selbst
+     entfernen. Gruppe und fremde Nutzer erreichen den Ordner nicht. Ganz schließen lässt sich der Austausch gegen dieselbe uid nicht:
+     Unix entfernt einen Eintrag nur über seinen Namen. Ein Prozess derselben uid, der den Zufallsnamen im Ordner liest und den
+     Eintrag zwischen Prüfung und Entfernen dort austauscht, bleibt das verbleibende Fenster. Er gewinnt dabei nichts, was er nicht
+     schon hat. macOS und Windows betrifft das nicht: Unter macOS startet der Halter nicht (Exit `Intern`, `start` nur unter
+     Linux), unter Windows bedient er eine benannte Pipe ohne Eintrag im Dateisystem. Tests in `rust/crates/halter/tests/anlauf.rs`:
+     `endpunkt_laesst_einen_austausch_nach_der_pruefung` (Naht `start::endpunkt_mit`: fremder Socket nach der Prüfung bleibt, 74;
+     ohne Austausch entfernt und neu gebunden; ohne Eintrag kein Aufruf der Naht),
+     `socket_entfernen_laesst_einen_austausch_nach_der_pruefung` (die Naht `start::socket_entfernen_mit` bindet nach der Prüfung
+     einen fremden Socket unter `halter.sock`; er bleibt und nimmt an) und `socket_entfernen_legt_ein_fremdes_zurueck` (Zurücklegen,
+     belegter Name mit `Verlegt`, inzwischen verschwundener Eintrag) und `ende_zeile_je_ergebnis` (die Zeile des
+     Wächters je Ergebnis, `start::ende_zeile`). alt: Der Wächter prüfte `halter.sock` und entfernte danach den
+     Eintrag unter demselben Namen; ein Austausch dazwischen wurde entfernt.
 8. Rechte, Wiederanlauf und Ereignisquelle setzt der Installer (Paketvertrag, Teil B3); die Werte sind die des Rahmens.
 
 Gebaut, unter Linux geprüft (Clippy, Tests, Mutanten im Diff) und im Kreuzbau für `x86_64-pc-windows-gnu` und
@@ -1472,7 +1522,11 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       Halter endet mit 70; systemd startet ihn nach `Restart=on-failure` neu (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). alt: „Unter Linux
       beendet eine Panik nur den Faden, der Halter bedient weiter (OPEN 47).“ alt: kein Satz zur Panik; nach Abschnitt 2.2a,
       „Dienstlauf“, Punkt 7, beendete sie nur den Faden, ohne Ereignis und ohne Wiederanlauf.
-    - **Ziele (Entscheid des Orchestrators, 29.11.2026).** Jedes Ziel aus `halter.json`, dessen `schluessel` `anmeldung.copilot` ist,
+    - **Ziele (Entscheid des Orchestrators, 29.11.2026; Nachtrag Gateway-Schlüssel, 18.12.2026).** Jedes Ziel aus `halter.json`,
+      dessen `schluessel` `anmeldung.copilot` oder `anmeldung.gateway` ist (für `anmeldung.gateway` gilt statt `GET /models` die Regel
+      `GET /v1/models`, die Anfrage ist `GET <praefix>/v1/models`, und Liste und Zeitdatei heißen `pi-<ziel>.json` und
+      `pi-<ziel>.zuletzt.json`; Anmeldung, Begrenzung und Gültigkeit gelten je Ziel mit dem Wert seines `schluessel`; alt: nur
+      `anmeldung.copilot`),
       dessen `pfade` eine Regel haben, die `GET /models` deckt (wie Stufe 15), und dessen Name die Namensregel besteht (Punkt „Ort
       und Rechte“). Ein Nachsehen geht die Ziele in der Reihenfolge ihrer Namen nacheinander durch. Jedes Ziel hat seinen eigenen
       Plan (Anmeldung, Abstand, Rückzug, letzte Abfrage), seine eigene Liste und seine eigene Zeile; ein Fehler an einem Ziel
@@ -1796,6 +1850,22 @@ Linux, wo die Person ihre eigene Anmeldung als Datei schreibt.
   (`halter.bereich`), `s07-uebergeben-bruecke` und `s07-uebergeben-hub` (`halter.rolle`), `s11-uebergeben-wert-leerzeichen`
   (`halter.wert_form`) und `s08-uebergeben-nachweis` (Feld `nachweis`, `halter.schluessel_unbekannt`).
 
+### `git.aufruf` (nur Rolle `bruecke`, Nachtrag git-Adapter)
+
+Herkunft: Auftrag Provider-Adapter git, 18.12.2026. Der Modellweg gibt eine Anfrage des git-Smart-HTTP-Protokolls an den Halter; der
+Halter tauscht den Platzhalter gegen den Zugangswert des Kontos und ruft den Git-Server der Firma. Felder, Prüfstufen G1 bis G9,
+signierte Freigaben und Antwortform stehen im Vertrag `rust/spec/git-adapter/README.md`, Abschnitte 2a, 5 und 5a.
+
+- **Hier gilt nur die Form** (Stufen 1 bis 13 dieses Vertrags). Nach dem Schema folgen keine Stufen 14 bis 27; die Stufen des
+  git-Adapters liefern ihre Codes `git.*` im Kopf `x-werkbank-code` einer Antwort `beginn`.
+- **Block `git` in `halter.json`:** optionaler siebter Schlüssel (Abschnitte 2.2a und 2.3a), Form im Vertrag git-Adapter, Abschnitt 4.
+  Ohne ihn kennt der Halter kein Git-Ziel. alt: sechs Schlüssel, genau.
+- **Geheimnis:** `anmeldung.<kennung>` des aufrufenden Kontos, wie `modell.aufruf` mit `anmeldung.*`.
+- **Journal:** eine Zeile je Aufruf ohne Köpfe, Körper und Wert (Vertrag git-Adapter, Abschnitt 2a).
+- **Einlösen:** Die Kennung `fg-…` einer genutzten Freigabe steht bis zu ihrer Frist in derselben Liste wie `einmal` der Scheine
+  (Abschnitt 6); beide Formen überschneiden sich nicht.
+- **Fälle:** Crate-Tests `rust/crates/halter/tests/git_aufruf.rs`; keine Fälle in `faelle/`.
+
 ## 5. Antworten
 
 Jede Zeile hat `art`, `fassung` (`1`) und `id`. Die Form ist geschlossen; das Schema `$defs/antwort` ist die vollständige
@@ -1823,14 +1893,15 @@ Der Schein (`$defs/schein`) besteht aus `daten` und `signatur`:
 | `art` | Kennung | genau `mcp-schein` (nicht der Ticket-Schlüssel der Stelle; Nachtrag 18.11.2026) |
 | `fassung` | Ganzzahl | genau `1` |
 | `kid` | Kennung | Schlüsselkennung; der Halter kennt nur die `kid` aus `halter.json` |
-| `anfrage` | Text | `mf_<32 hex>`, Anfrage bei der Stelle |
+| `anfrage` | Text | `^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$`, die Kennung der Anfrage bei der Stelle (Vertrag 6, Abschnitt 4; Nachtrag 18.12.2026, alt: `mf_<32 hex>`) |
 | `digest` | 64 hex | der freigegebene Aufruf |
 | `lauf` | Kennung | Lauf, für den freigegeben wurde |
 | `ausgestellt`, `ablauf` | Ganzzahl | Millisekunden seit 1970, UTC |
 | `einmal` | 32 hex | 128 Bit Zufall der Stelle |
 
 `signatur` ist Ed25519 (RFC 8032) über die RFC-8785-Bytes von `daten`, Base64 mit Auffüllung (88 Zeichen). Der öffentliche
-Schlüssel je `kid` steht in `halter.json`; er gehört dem eigenen Schlüsselpaar der Stelle nur für MCP-Scheine.
+Schlüssel je `kid` steht in `halter.json`; er gehört dem eigenen Schlüsselpaar der Stelle nur für MCP-Scheine. Wie die Stelle
+den Schein ausstellt (Schlüssel, `kid`, `einmal`, `lauf` gleich `sitzung`), steht in Vertrag 6, Abschnitt 20 (Nachtrag 18.12.2026).
 
 Prüfung in fester Reihenfolge (Stufen 19 bis 26 in Abschnitt 7): `kid` bekannt; Signatur gültig; `art` und `fassung`;
 `lauf` gleich `lauf` der Anfrage; `digest` gleich dem selbst gerechneten; Zeitform (`ablauf − ausgestellt` von 1 bis 86400000,
@@ -1888,6 +1959,8 @@ Brücke reichen nur den Code weiter.
 | 26 | `halter.schein_benutzt` | `einmal` schon eingelöst | `Schein schon benutzt` |
 | 27 | `halter.nachweis` | Menschen-Nachweis ungültig oder nicht frisch | `Nachweis ungueltig` |
 | 28 | `halter.ziel_fehler` | Ziel oder Server nicht erreichbar, Frist zum Ziel verstrichen (Abschnitt 3), Rahmen des Ziels nicht lesbar oder gegen RFC 6455 Abschnitt 5 (Abschnitt 4, Rahmenregeln), zu viele oder zu lange Antwortköpfe | `Ziel nicht erreichbar` |
+| 28b | `halter.ziel_tls_kette` | TLS zum Ziel: die Kette führt zu keiner Wurzel des Truststores des Systems (nur Linux; Nachtrag Gateway-Schlüssel) | `TLS zum Ziel: Kette unbekannt` |
+| 28c | `halter.ziel_tls_name` | TLS zum Ziel: das Zertifikat nennt den Host des Ziels nicht (nur Linux; Nachtrag Gateway-Schlüssel) | `TLS zum Ziel: Hostname passt nicht` |
 | 28a | `halter.ziel_komprimiert` | Antwort mit `content-encoding` außer `identity`, 101 mit `sec-websocket-extensions` oder Rahmen mit RSV-Bit (Nachtrag B05) | `Antwort komprimiert` |
 | 29 | `halter.mcp_fehler` | MCP-Server meldet einen JSON-RPC-Fehler | `MCP-Server meldet Fehler` |
 | 30 | `halter.leck_gesperrt` | eine ausgehende Zeile enthielte ein Geheimnis (Abschnitt 8) | `Antwort enthielt einen Schluessel` |
@@ -1970,8 +2043,8 @@ Treffer ist ein Versuch, ein Geheimnis hinauszuziehen; ohne Spur bliebe er unbem
 Der Grund der Kettenzeile ist `leck` (Stufe 30). **Kettenzeile (Nachtrag Socket, vorhanden nach Ziel und Kette; Fund F4):** Jeder
 Treffer schreibt zusätzlich zur Journalzeile genau eine Zeile `halter.leck_gesperrt` in die Kette des Halters. Vertrag 5 führt die
 Art im Register (`formate`, `REGISTER_FREMD`, Gruppe „in anderen Verträgen festgelegt“); ihre Form steht nur hier. Felder genau:
-`aktionsname`, `ergebnis` (`abgelehnt`), `fassung` (2), `grund` (`leck`), `op` (`modell.aufruf`, `modell.strom` oder
-`mcp.aufruf`), `vorher`, `zeit` und `ziel` (der Name des Ziels oder Servers aus `halter.json`). Nie der Wert, nie ein Teil des
+`aktionsname`, `ergebnis` (`abgelehnt`), `fassung` (2), `grund` (`leck`), `op` (`modell.aufruf`, `modell.strom`,
+`mcp.aufruf` oder `mcp.liste`, Abschnitt 15.4), `vorher`, `zeit` und `ziel` (der Name des Ziels oder Servers aus `halter.json`). Nie der Wert, nie ein Teil des
 Treffers, keine Form, kein Pfad, kein Kopf, kein Körper, kein `id`, kein `lauf`. Kann der Halter die Kette nicht fortschreiben,
 gilt die Regel aus Abschnitt 2.3 (je verlorener Zeile eine Zeile `halter.kette_fehler`, die Antwort bleibt `halter.leck_gesperrt`). alt: „Die
 Kettenzeile selbst schreibt der Halter erst, wenn Vertrag 5 ihre Art in sein Register aufnimmt.“ Seit 28.11.2026 gibt eine nicht
@@ -2143,7 +2216,8 @@ für `bruecke`) und Stufe 14 (`ziel` in `halter.json`); welcher Code bei beiden 
 Bau, weil das Schema die Stufen nicht trennt. Dazu kommen vier Fälle des Nachtrags N1 (zwei gültig, zwei mit
 `halter.pfad_verboten`, Abschnitt 4). Der Nachtrag Erststart bringt sieben Anfragen dazu (fünf mit `halter.pfad_verboten`, zwei
 gültig, Abschnitt 4). Mit den 20 Fällen `kw-*` (Nachtrag Start unter Windows; OPEN 38; fünf davon zur Startform, OPEN 45) und den 19 Fällen der Übergabe und des Vertreters (Nachtrag Server
-unter Windows) sind es heute 241 Fälle (alt: 236, davor 217, davor 216, davor 202, davor 188).
+unter Windows), den fünf Fällen des Nachtrags 18.12.2026 zu den drei Klassen (Abschnitt 15.2) und den fünf Fällen mit dem Schein
+der Stelle (`*-schein-der-stelle*`, Vertrag 6, Abschnitt 20) und dem Fall `s18-freigabe-aus-ohne-schein` (Vertrag 6, Abschnitt 21) sind es heute 252 Fälle (alt: 251, davor 241, davor 236, davor 217, davor 216, davor 202, davor 188).
 
 **Fälle der Form `konfig` (Nachtrag Rolle aus der Gruppe).** 36 Fälle `k-*` (8 gültig, 28 mit `halter.konfig`; alt: 29, davon 7
 gültig; neu sind die sieben Fälle zu `erststart_antwortform`, Nachtrag Erststart) prüfen
@@ -2571,8 +2645,104 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Abbau überschritten. Gemessen ohne Folge bei einem Stop von Hand; beim Herunterfahren nicht gemessen. Vorschlag: der Hinweis über der
     Frist oder ein zweiter Prüfpunkt während des Wartens. Offen.“
 
+## 15. Nachtrag 18.12.2026: Zentrales MCP-Gateway der Firma
+
+Herkunft: Anwenderzusage (18.12.2026). Die Werkbank spricht das zentrale MCP-Gateway der Firma als MCP-Server über HTTP an
+(Streamable HTTP, `POST /mcp`, Antwort als JSON oder SSE). Jede Anfrage an das Gateway trägt `Authorization: Bearer <Schlüssel>` mit
+dem persönlichen Schlüssel der Person. Den Schlüssel hält der Halter; er steht nie im Projekt und nie in der Konfiguration eines
+Harness. Der Hub (Vertrag `mcp-hub`) kennt ihn nie.
+
+### 15.1 Das Gateway in `halter.json`
+
+Das Gateway ist ein gewöhnlicher Server (`server.<kennung>`, Abschnitt 2.3a); die Form ändert sich dafür nicht:
+
+```json
+{"host": "mcp.firma.invalid", "port": 443, "tls": true, "pfad": "/mcp", "kopf": "authorization", "vorsatz": "Bearer ",
+ "schluessel": "mcp.gateway", "freigabe": true, "werkzeuge": {"gwdienst_status": "lesen", "fachwissen_new_conversation": "umkehrbar"},
+ "lokal": false}
+```
+
+- `schluessel` ist ein Geheimnis der Art `mcp` im Bereich `person` (Abschnitt 4): jede Person hat ihren eigenen Schlüssel.
+- Der Halter setzt `vorsatz` und Wert in den Kopf `kopf` ein, wie bei jedem Remote-Server (Abschnitt 4, `mcp.aufruf`).
+
+### 15.2 Drei Werkzeugklassen in `werkzeuge`
+
+alt: Werte `lesend` und `schreibend`. neu: dazu `lesen`, `umkehrbar` und `unumkehrbar` (dieselben Klassen wie Vertrag 6,
+Abschnitt 19). `lesend` gilt als `lesen`, `schreibend` als `unumkehrbar`; jede vorhandene Datei gilt unverändert. Jeder andere Wert ist
+ein Fehler der Form (Exit 78 beim Start, wie bisher).
+
+- Einen Schein braucht genau ein Aufruf eines `unumkehrbar`-Werkzeugs, auf jedem Server (Stufe 18; Nachtrag 18.12.2026, Vertrag 6,
+  Abschnitt 21: kein Auto-Approve, die Option `freigabe` schaltet den Schein nicht mehr ab; Fälle `a-mcp-freigabe-aus` jetzt mit
+  Schein und `s18-freigabe-aus-ohne-schein`). alt: „auf einem Server mit `freigabe: true`“, davor: jeder schreibende Aufruf.
+- Ein `umkehrbar`-Werkzeug braucht keinen Schein; ein beiliegender Schein ist `halter.schein_unerwartet`. Grund: Die Stelle antwortet
+  für diese Klasse `ohne_freigabe` und stellt keinen Schein aus.
+- Ein Name ohne Klasse gilt als `unumkehrbar` (A89 unverändert).
+
+### 15.3 Sitzung nach Streamable HTTP (gebaut 18.12.2026)
+
+Das Gateway spricht MCP `2025-06-18`. Ein Server dieser Fassung darf eine Sitzung verlangen. Der Halter führt darum vor jeder Anfrage an
+einen Server den Handschlag aus, je Op auf eigenen Verbindungen und ohne Sitzung über die Op hinaus:
+
+1. `POST <pfad>` mit `{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"werkbank-halter","version":"1"},"protocolVersion":"2025-06-18"}}`.
+   Die Antwort (JSON oder SSE, wie bisher) muss `result.protocolVersion` gleich `2025-06-18` tragen, sonst `halter.ziel_fehler`.
+   Ein Kopf `mcp-session-id` (1 bis 128 Zeichen `\x21` bis `\x7e`) wird gemerkt; ein anderer Wert ist `halter.ziel_fehler`.
+2. `POST <pfad>` mit `{"jsonrpc":"2.0","method":"notifications/initialized"}`; erwartet ein Status 2xx (gewöhnlich 202). Ein
+   Körper wird gelesen und verworfen.
+3. Die eigentliche Anfrage mit `id` 2 (bei `mcp.liste` je Seite die nächste Zahl: 2, 3, …).
+4. Mit gemerkter Sitzung zum Schluss `DELETE <pfad>`; dessen Ausgang ändert die Antwort nicht. Der Halter sendet es auch, wenn
+   Schritt 1 eine falsche Fassung meldet oder Schritt 2 oder 3 scheitert.
+
+Ab Schritt 2 trägt jede Anfrage die Köpfe `mcp-protocol-version: 2025-06-18` und, falls gemerkt, `mcp-session-id` (MCP 2025-06-18:
+die Sitzungskennung gehört an jede Anfrage nach `initialize`). alt: „Schritt 3 mit den beiden Köpfen“. Ein JSON-RPC-Fehler auf
+`initialize` ist wie in Schritt 3 `halter.mcp_fehler` mit der Zahl.
+
+Jeder Schritt trägt den Kopf mit dem Schlüssel. Die Leck-Sperre (Abschnitt 8) gilt für jede Antwort, die herausgeht. Ein Fehler in
+Schritt 1 bis 3 ist `halter.ziel_fehler`, ein JSON-RPC-Fehler `halter.mcp_fehler`. Ein Server ohne Sitzung (kein Kopf `mcp-session-id`)
+bekommt die Schritte 1 bis 3 ohne `DELETE`. alt: „Bis der Handschlag gebaut ist, sendet der Halter nur Schritt 3 ohne die beiden Köpfe.“
+
+Gebaut in `rust/crates/halter/src/mcp.rs` (`Sitzung`, `aufrufen`, `liste`). Tests: `rust/crates/halter/tests/mcp_sitzung.rs` gegen
+einen lokalen Server mit Sitzungspflicht auf eigenem Port (ohne Sitzungskennung und ohne `mcp-protocol-version` antwortet er 400):
+Ablauf und Köpfe je Schritt, Server ohne Sitzung, falsche Fassung, ungültige Sitzungskennung, 17. Seite, Leck, JSON-RPC-Fehler. Unter
+Linux zusätzlich `hub_liest_die_liste_mit_handschlag` und `liste_mit_schluessel_ist_gesperrt` in `tests/dienst.rs` über den Socket.
+
+### 15.4 Op `mcp.liste` (nur Rolle `hub`; gebaut 18.12.2026)
+
+Der Hub liest `tools/list` bei jedem Sitzungsstart (Vertrag `mcp-hub`, Abschnitt 4). Den Schlüssel hält der Halter, also geht auch
+die Liste über ihn.
+
+| Feld | Typ | Grenzen |
+|---|---|---|
+| `lauf` | Kennung | Lauf, für den der Hub arbeitet |
+| `server` | Kennung | muss in `halter.json` stehen |
+| `person` | Text | `^ps_[0-9a-f]{32}$`, Pseudonym der Person |
+
+- Der Halter sendet `tools/list` (mit Handschlag, 15.3) und folgt `nextCursor` bis zu 16 Seiten; eine 17. Seite ist
+  `halter.ziel_fehler`. Antwort: `werkzeuge`, die Liste der Objekte aus `result.tools` aller Seiten in ihrer Reihenfolge, unverändert.
+  Alle Seiten zusammen höchstens 33554432 Byte (RFC 8785 der Listen), sonst `halter.ziel_fehler`. `nextCursor` fehlt, ist `null` oder
+  ein Text; ein anderer Typ und ein `result` ohne Liste `tools` sind `halter.ziel_fehler`.
+- Nie ein Schein; `schein` ist `halter.schluessel_unbekannt`. Die Stufen 14, 16 und 17 gelten wie bei `mcp.aufruf`, 18 bis 27 nicht.
+- Die Klasse eines Werkzeugs nennt die Antwort nicht; sie steht in `werkzeuge` von `halter.json` und bei der Stelle.
+- Protokoll wie ein lesender `mcp.aufruf` (Abschnitt 9): Eine gelungene Liste schreibt keine Zeile. Ein Treffer der Leck-Sperre
+  schreibt die Journalzeile und die Kettenzeile `halter.leck_gesperrt` mit `op` `mcp.liste` und dem Server als `ziel`.
+- Form der Antwort (Schema `$defs/antwort`): `werkzeuge` ist eine Liste von Objekten.
+- Fälle: `a-mcp-liste`, `a-mcp-liste-vertreter`, `s07-bruecke-mcp-liste`, `s07-oberflaeche-mcp-liste`, `s08-mcp-liste-schein`,
+  `s08-mcp-liste-werkzeug`, `s09-mcp-liste-ohne-lauf`, `s09-mcp-liste-ohne-person`, `s11-mcp-liste-person`,
+  `s14-mcp-liste-server-unbekannt`, `s16-mcp-liste-fremder-token`, `s17-mcp-liste-person-falsch`, `o-mcp-liste`,
+  `o-mcp-liste-kein-objekt`.
+
+### 15.5 Rollen
+
+Die Rollentabelle (Abschnitt 2.1) führt für `hub` die Op `mcp.liste`: `hub` darf `schluessel.vorhanden`, `mcp.aufruf`, `mcp.liste`.
+
+### 15.6 Offen
+
+1. Erledigt 18.12.2026: Bau von 15.3 und 15.4. alt: „Bau von 15.3 und 15.4 (HTTP-Handschlag, Seiten, neue Op mit Fällen).“
+2. Erledigt 18.12.2026: keine eigene Zeile, Leck wie `mcp.aufruf` (15.4). alt: „Die Journal- und Kettenzeile von `mcp.liste`.“
+3. Ob der Halter eine Sitzung des Gateways über mehrere Ops halten soll (heute je Op ein Handschlag, hergeleitet: zwei Anfragen mehr je
+   Aufruf).
+
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

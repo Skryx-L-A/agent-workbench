@@ -49,6 +49,9 @@ pub const FRIST_ERSTE: Duration = Duration::from_secs(10);
 pub const FRIST_WEITERE: Duration = Duration::from_secs(300);
 /// Most payload bytes of one line `teil`.
 pub const TEIL_MAX: usize = 65_536;
+/// Most bytes of the body of the own query at the gateway of the company (addendum "Gateway-Schlüssel im Halter"): a
+/// longer answer is `antwort_ungueltig`, never cut.
+pub const GATEWAY_KOERPER_MAX: usize = 4_194_304;
 
 /// The journal of the delivered build under Linux: each line (with its LF) on stderr, which the unit hands to the journal. Under
 /// Windows the program sets [`Dienst::journal`] to a function that also writes the event log (section 2.2a, "Ereignisprotokoll").
@@ -187,6 +190,63 @@ fn teile_senden<S: Write>(strom: &mut S, id: &Value, daten: &[u8]) -> io::Result
         senden(strom, &antwort::teil(id, t))?;
     }
     Ok(())
+}
+
+/// The answer of `git.aufruf` as lines of the holder: `beginn` with status and heads, `teil` per at most 65536 bytes, `ende`;
+/// a break after the head is `ende` with `halter.leck_gesperrt` or `halter.ziel_fehler`.
+struct GitZeilen<'a, S: Write> {
+    strom: &'a mut S,
+    id: &'a Value,
+    /// `false` once a line could not be written: the connection ends.
+    offen: bool,
+}
+
+impl<S: Write> GitZeilen<'_, S> {
+    fn schicken(&mut self, wert: &Value) -> io::Result<()> {
+        let r = senden(self.strom, wert);
+        if r.is_err() {
+            self.offen = false;
+        }
+        r
+    }
+}
+
+impl<S: Write> crate::git::Ausgang for GitZeilen<'_, S> {
+    fn kopf(&mut self, status: u16, zeilen: &[(String, String)]) -> io::Result<()> {
+        let mut m = Map::new();
+        for (n, w) in zeilen {
+            let neu = match m.get(n).and_then(Value::as_str) {
+                Some(alt) => format!("{alt}, {w}"),
+                None => w.clone(),
+            };
+            m.insert(n.clone(), Value::String(neu));
+        }
+        let id = self.id;
+        self.schicken(&antwort::beginn(id, status, m))
+    }
+
+    fn teil(&mut self, daten: &[u8]) -> io::Result<()> {
+        let id = self.id;
+        for t in daten.chunks(TEIL_MAX) {
+            self.schicken(&antwort::teil(id, t))?;
+        }
+        Ok(())
+    }
+
+    fn ende(&mut self) -> io::Result<()> {
+        let id = self.id;
+        self.schicken(&antwort::ende(id))
+    }
+
+    fn abbruch(&mut self, code: crate::git::Code) {
+        let c = if code == crate::git::Code::LeckGesperrt {
+            Code::LeckGesperrt
+        } else {
+            Code::ZielFehler
+        };
+        let id = self.id;
+        let _ = self.schicken(&antwort::ende_fehler(id, c));
+    }
 }
 
 /// A head of `beginn` holds a secret (name or value).
@@ -430,16 +490,17 @@ impl Dienst {
             .and_then(|z| z.clone())
     }
 
-    /// The file of `datei` (`liste` or `zuletzt`) of the target `ziel`; `None` if the name breaks
-    /// [`modellwahl::ziel_gilt`] or holds a value of `werte` (the leak lock), so that no secret ever stands in a file name.
+    /// The file of `datei` (`liste` or `zuletzt` of `copilot`, `gateway` for the list of the gateway of the company) of the
+    /// target `ziel`; `None` if the name breaks [`modellwahl::ziel_gilt`] or holds a value of `werte` (the leak lock), so
+    /// that no secret ever stands in a file name.
     fn modellwahl_datei(datei: &str, ziel: &str, werte: &[Geheim]) -> Option<String> {
         if leck::trifft(werte, ziel.as_bytes()) {
             return None;
         }
-        if datei == "zuletzt" {
-            modellwahl::zuletzt_datei(ziel)
-        } else {
-            modellwahl::liste_datei(ziel)
+        match datei {
+            "zuletzt" => modellwahl::zuletzt_datei(ziel),
+            "gateway" => modellwahl::gateway_liste_datei(ziel),
+            _ => modellwahl::liste_datei(ziel),
         }
     }
 
@@ -470,7 +531,9 @@ impl Dienst {
                 klasse
             }
         };
-        let zeile = modellwahl::fehler_zeile(datei, klasse);
+        // the journal names the kind of file of section 4 (`liste` or `zuletzt`); the list of the gateway is a list
+        let zeile =
+            modellwahl::fehler_zeile(if datei == "gateway" { "liste" } else { datei }, klasse);
         (self.journal)(zeile.as_bytes());
         self.modellwahl_fehler_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.modellwahl_fehler_letzte.lock() {
@@ -491,19 +554,33 @@ impl Dienst {
         self.eigen_letzte.lock().ok().and_then(|z| z.clone())
     }
 
+    /// The kind of the own query of the target `z`: `liste` and the path `GET /models` for a target with
+    /// [`modellwahl::SCHLUESSEL`], `gateway` and `GET /v1/models` for one with [`modellwahl::GATEWAY_SCHLUESSEL`]
+    /// (addendum "Gateway-Schlüssel im Halter", 18.12.2026); `None` for every other target.
+    fn eigene_art(z: &Ziel) -> Option<(&'static str, &'static str)> {
+        match z.regel.schluessel.as_str() {
+            modellwahl::SCHLUESSEL => Some(("liste", eigenabfrage::PFAD)),
+            modellwahl::GATEWAY_SCHLUESSEL => Some(("gateway", modellwahl::GATEWAY_PFAD)),
+            _ => None,
+        }
+    }
+
     /// The targets of the own query, in the order of their names: every target of `halter.json` that holds
-    /// [`modellwahl::SCHLUESSEL`], has a rule for `GET /models` (as stage 15) and whose name gives a file of the list
-    /// ([`Dienst::modellwahl_datei`]; decision of the orchestrator, 29.11.2026: each target is asked itself).
+    /// [`modellwahl::SCHLUESSEL`] or [`modellwahl::GATEWAY_SCHLUESSEL`], has a rule for the path of its kind
+    /// ([`Dienst::eigene_art`], as stage 15) and whose name gives a file of the list ([`Dienst::modellwahl_datei`];
+    /// decision of the orchestrator, 29.11.2026: each target is asked itself).
     fn eigene_ziele(&self, werte: &[Geheim]) -> Vec<(&str, &Ziel)> {
         self.konfig
             .ziele
             .iter()
             .filter(|(name, z)| {
-                z.regel.schluessel == modellwahl::SCHLUESSEL
-                    && z.regel.pfade.iter().any(|r| {
-                        pruefung::regel_passt(r, eigenabfrage::METHODE, eigenabfrage::PFAD)
-                    })
-                    && Self::modellwahl_datei("liste", name, werte).is_some()
+                Self::eigene_art(z).is_some_and(|(datei, pfad)| {
+                    z.regel
+                        .pfade
+                        .iter()
+                        .any(|r| pruefung::regel_passt(r, eigenabfrage::METHODE, pfad))
+                        && Self::modellwahl_datei(datei, name, werte).is_some()
+                })
             })
             .map(|(name, z)| (name.as_str(), z))
             .collect()
@@ -526,12 +603,13 @@ impl Dienst {
             .collect();
         let mut zeilen = Vec::new();
         for konto in self.eigene_konten() {
-            let token = alle
-                .iter()
-                .find(|g| g.name == modellwahl::SCHLUESSEL && (konto.is_none() || g.konto == konto))
-                .map(|g| &g.wert);
-            let abdruck = token.map(|t| crate::sha512::sha512(&[t.bytes()]));
             for (name, z) in self.eigene_ziele(&werte) {
+                // the secret the target names: `anmeldung.copilot` or `anmeldung.gateway`
+                let token = alle
+                    .iter()
+                    .find(|g| g.name == z.regel.schluessel && (konto.is_none() || g.konto == konto))
+                    .map(|g| &g.wert);
+                let abdruck = token.map(|t| crate::sha512::sha512(&[t.bytes()]));
                 if let Some(zeile) =
                     self.eigenabfrage_bei(konto.as_deref(), name, z, abdruck, token, &werte)
                 {
@@ -564,7 +642,8 @@ impl Dienst {
         token: Option<&Geheim>,
         werte: &[Geheim],
     ) -> Option<String> {
-        let datei = Self::modellwahl_datei("liste", name, werte)?;
+        let (art, _) = Self::eigene_art(z)?;
+        let datei = Self::modellwahl_datei(art, name, werte)?;
         let jetzt = (self.uhr)();
         let gilt = self
             .speicher
@@ -579,7 +658,7 @@ impl Dienst {
             .anlass(abdruck, gilt, jetzt)?;
         let token = token?;
         let (liste, ergebnis, status) = self.eigen_messen(konto, name, z, token, werte);
-        let geschrieben = self.modellwahl_ablegen(konto, "liste", name, werte, &liste);
+        let geschrieben = self.modellwahl_ablegen(konto, art, name, werte, &liste);
         if let Ok(mut p) = self.eigen_plan.lock() {
             p.entry(schluessel(konto, name))
                 .or_default()
@@ -606,16 +685,24 @@ impl Dienst {
         token: &Geheim,
         werte: &[Geheim],
     ) -> (Value, &'static str, Option<u16>) {
+        let gateway = z.regel.schluessel == modellwahl::GATEWAY_SCHLUESSEL;
         let ohne = |grund: &'static str, status: Option<u16>| {
-            (
-                modellwahl::ohne_messung(grund, Some((self.uhr)())),
-                grund,
-                status,
-            )
+            let jetzt = Some((self.uhr)());
+            let liste = if gateway {
+                modellwahl::gateway_ohne_messung(grund, jetzt)
+            } else {
+                modellwahl::ohne_messung(grund, jetzt)
+            };
+            (liste, grund, status)
+        };
+        let pfad = if gateway {
+            modellwahl::GATEWAY_PFAD
+        } else {
+            eigenabfrage::PFAD
         };
         let anfrage = Geheim::neu(ziel::anfrage(
             eigenabfrage::METHODE,
-            &format!("{}{}", z.praefix, eigenabfrage::PFAD),
+            &format!("{}{}", z.praefix, pfad),
             &z.adresse,
             &Map::new(),
             token.bytes(),
@@ -652,11 +739,20 @@ impl Dienst {
             return ohne(modellwahl::UNGUELTIG, status);
         };
         let mut kopie = Sammler::neu();
+        let mut roh: Vec<u8> = Vec::new();
         let mut sperre = Sperre::neu(werte);
         loop {
             match koerper.naechstes() {
                 Ok(Some(b)) => {
-                    kopie.schieben(&b);
+                    if gateway {
+                        // the body of the gateway is read whole, at most as much as one list may come from
+                        if roh.len() + b.len() > GATEWAY_KOERPER_MAX {
+                            return ohne(modellwahl::UNGUELTIG, status);
+                        }
+                        roh.extend_from_slice(&b);
+                    } else {
+                        kopie.schieben(&b);
+                    }
                     if sperre.schieben(&b).is_err() {
                         self.leck_bei("modell.aufruf", name);
                         let (liste, _, st) = ohne(modellwahl::UNGUELTIG, status);
@@ -667,9 +763,13 @@ impl Dienst {
                 Err(_) => return ohne(modellwahl::UNGUELTIG, status),
             }
         }
-        let gelesen = kopie.lesen(werte, true, k.status);
-        self.modellliste_setzen(konto, name, gelesen.werte.ids.clone());
-        let liste = modellwahl::liste_aus(&gelesen, k.status, (self.uhr)());
+        let liste = if gateway {
+            modellwahl::gateway_liste(k.status, &roh, (self.uhr)())
+        } else {
+            let gelesen = kopie.lesen(werte, true, k.status);
+            self.modellliste_setzen(konto, name, gelesen.werte.ids.clone());
+            modellwahl::liste_aus(&gelesen, k.status, (self.uhr)())
+        };
         let ergebnis = if liste["stand"] == eigenabfrage::GEMESSEN {
             eigenabfrage::GEMESSEN
         } else {
@@ -853,6 +953,7 @@ impl Dienst {
                 suche_senden(strom, &g, wert)
             }
             Op::McpAufruf => self.mcp(strom, &g, &werte, &mcp_wert),
+            Op::McpListe => self.mcp_liste(strom, &g, &werte, &mcp_wert),
             Op::ModellAufruf | Op::ModellStrom => {
                 let Some(z) = self.konfig.ziele.get(s(o, "ziel")) else {
                     return senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
@@ -864,12 +965,109 @@ impl Dienst {
                 self.modell(strom, leser, aufrufer, &g, z, wert, &werte)
             }
             Op::AnmeldungUebergeben => self.uebergeben(strom, &g, aufrufer),
+            Op::GitAufruf => {
+                // the secrets of the caller for the git targets: `anmeldung.*` of its account (contract git-adapter, section 1)
+                let mut eigene = BTreeMap::new();
+                for z in self.konfig.git.ziele.values() {
+                    if let Some(w) = wert_von(&z.schluessel, Some(konto)) {
+                        eigene.insert(z.schluessel.clone(), Geheim::neu(w.bytes().to_vec()));
+                    }
+                }
+                self.git(strom, &g, &eigene, &werte)
+            }
             // setzen and loeschen never pass stage 27 (no valid proof, OPEN 1); strom.teil and strom.ende never pass
             // stage 7a without an open stream
             Op::Setzen | Op::Loeschen | Op::StromTeil | Op::StromEnde => {
                 senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok()
             }
         }
+    }
+
+    /// `git.aufruf` (contract `rust/spec/git-adapter/README.md`): the request of the model path as [`crate::git::Anfrage`],
+    /// stages G1 to G7 and the call through [`crate::git::bearbeiten`]; the answer goes out as `beginn`, `teil` and `ende`,
+    /// a refusal of the stages as an answer of the target with `x-werkbank-code`. The approvals come signed in the request
+    /// and are redeemed under the one lock of the tickets. One journal line per request, never a head, a body or a value.
+    fn git<S: Write>(
+        &self,
+        strom: &mut S,
+        g: &Geprueft,
+        eigene: &BTreeMap<String, Geheim>,
+        werte: &[Geheim],
+    ) -> bool {
+        let o = &g.anfrage;
+        let Some(koerper) = b64::dekodieren(s(o, "koerper_b64")) else {
+            return senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
+        };
+        let mut pfad = s(o, "pfad").to_owned();
+        if let Some(a) = o.get("abfrage").and_then(Value::as_str) {
+            pfad.push('?');
+            pfad.push_str(a);
+        }
+        let mut kopf: Vec<(String, String)> = o
+            .get("kopf")
+            .and_then(Value::as_object)
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(n, w)| w.as_str().map(|w| (n.clone(), w.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(a) = o.get("anmeldung").and_then(Value::as_str) {
+            kopf.push(("authorization".to_owned(), a.to_owned()));
+        }
+        let anfrage = crate::git::Anfrage {
+            methode: s(o, "methode").to_owned(),
+            pfad,
+            host: s(o, "host").to_owned(),
+            kopf,
+            koerper,
+        };
+        let leer = Vec::new();
+        let einloesen = |e: &[(String, i64)]| self.alle_einloesen(e);
+        let freigaben = crate::git::Signiert {
+            liste: o
+                .get("freigaben")
+                .and_then(Value::as_array)
+                .unwrap_or(&leer),
+            kids: &self.konfig.kids,
+            jetzt_ms: (self.uhr)(),
+            start_ms: self.start_ms,
+            einloesen: &einloesen,
+        };
+        let teil = crate::git::Halterteil {
+            konfig: &self.konfig.git,
+            werte: eigene,
+            sperre: Some(werte),
+            freigaben: &freigaben,
+        };
+        let mut aus = GitZeilen {
+            strom,
+            id: &g.id,
+            offen: true,
+        };
+        let b = crate::git::bearbeiten(&teil, &anfrage, &mut aus);
+        if b.code == Some(crate::git::Code::LeckGesperrt) {
+            self.leck_treffer.fetch_add(1, Ordering::Relaxed);
+        }
+        (self.journal)(format!("{}\n", b.zeile(Some(&anfrage))).as_bytes());
+        aus.offen
+    }
+
+    /// Redeems every `einmal` of `e` under the one lock, all or none; `false` if one was redeemed already or stands twice.
+    fn alle_einloesen(&self, e: &[(String, i64)]) -> bool {
+        let Ok(mut b) = self.benutzt.lock() else {
+            return false;
+        };
+        let jetzt = (self.uhr)();
+        b.retain(|_, a| *a > jetzt);
+        let neu: BTreeSet<&str> = e.iter().map(|(k, _)| k.as_str()).collect();
+        if neu.len() != e.len() || e.iter().any(|(k, _)| b.contains_key(k)) {
+            return false;
+        }
+        for (k, a) in e {
+            b.insert(k.clone(), *a);
+        }
+        true
     }
 
     /// `anmeldung.uebergeben` (section 4; Windows): the line `halter.anmeldung_uebergeben` in the chain before the effect, then
@@ -969,6 +1167,37 @@ impl Dienst {
                 antwort::ok(&g.id, Some(("ergebnis", Value::Object(e))))
             }
             Ok(mcp::Ausgang::Fehler(n)) => antwort::mcp_fehler(&g.id, n),
+            Err(c) => {
+                if c == Code::LeckGesperrt {
+                    self.leck(g);
+                }
+                antwort::fehler(Some(&g.id), c)
+            }
+        };
+        senden(strom, &zeile).is_ok()
+    }
+
+    /// `mcp.liste` (section 15.4): the tools of the server with the token of the person; no ticket, no line on success
+    /// (like a reading `mcp.aufruf`), a hit of the leak lock writes its lines with the op `mcp.liste`.
+    fn mcp_liste<'a, S: Write>(
+        &self,
+        strom: &mut S,
+        g: &Geprueft,
+        werte: &[Geheim],
+        wert_von: &dyn Fn(&str, &str) -> Option<&'a Geheim>,
+    ) -> bool {
+        let o = &g.anfrage;
+        let Some(server) = self.konfig.server.get(s(o, "server")) else {
+            return senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
+        };
+        let Some(token) = wert_von(&server.regel.schluessel, s(o, "person")) else {
+            return senden(strom, &antwort::fehler(Some(&g.id), Code::KeinSchluessel)).is_ok();
+        };
+        let zeile = match mcp::liste(server, token, werte) {
+            Ok(mcp::Liste::Werkzeuge(w)) => {
+                antwort::ok(&g.id, Some(("werkzeuge", Value::Array(w))))
+            }
+            Ok(mcp::Liste::Fehler(n)) => antwort::mcp_fehler(&g.id, n),
             Err(c) => {
                 if c == Code::LeckGesperrt {
                     self.leck(g);

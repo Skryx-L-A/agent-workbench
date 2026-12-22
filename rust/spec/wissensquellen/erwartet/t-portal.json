@@ -1,0 +1,17 @@
+{
+ "einheit": {
+  "datenklasse": "oeffentlich",
+  "kunde": null
+ },
+ "herkunft": {
+  "art": "fachportal",
+  "bereich": null,
+  "fundstelle": {
+   "stand": "2026-12-01T00:00:00Z",
+   "url": "https://portal.example.org/norm/12"
+  },
+  "quelle": "portal"
+ },
+ "ok": true,
+ "qualitaet": null
+}

@@ -3,9 +3,13 @@
   "wb stop wb-halter.service",
   "wb stop werkbank-bruecke.service",
   "wb stop werkbank-kern.service",
+  "wb stop werkbank-stelle.service",
+  "wb stop werkbank-mcp-hub@*.socket werkbank-mcp-hub@*.service",
   "anna stop wb-halter.service",
   "anna stop werkbank-bruecke.service",
-  "anna stop werkbank-kern.service"
+  "anna stop werkbank-kern.service",
+  "anna stop werkbank-stelle.service",
+  "anna stop werkbank-mcp-hub@*.socket werkbank-mcp-hub@*.service"
  ],
  "ausgabe": [],
  "rc": 0

@@ -1,0 +1,7 @@
+{
+ "beschreibung": "ein Update über eine kern.json eines früheren Pakets ohne die drei Schlüssel: sie stehen danach in der Datei, das Admin-Feld lauf.groesse bleibt, keine Journalzeile",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "vorher_kern": "{\"lauf\":{\"programm\":\"/usr/lib/werkbank/werkbank-lauf\",\"groesse\":[200,50],\"bestand\":\"/var/lib/werkbank/nutzer1/dienst/bestand.json\"}}\n"
+}

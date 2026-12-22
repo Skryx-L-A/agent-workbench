@@ -168,6 +168,7 @@ fn beschreibung(
 
 /// Runs the profile of `b` with the real `bwrap` and gives the exit code and the output.
 fn starten(w: &Welt, b: &Beschreibung) -> (Option<i32>, String, String) {
+    gemeinsam::userns_voraussetzung();
     let args = w.zelle_argumente(b, Path::new(ZELLE));
     let mut c = Command::new("/usr/bin/bwrap");
     c.args(args).env_clear();

@@ -1,5 +1,8 @@
 //! The fixed codes of the own answers (contract 8, sections 6, 7 and 9): code, status, text and the result of the line.
 
+use crate::tls::TlsArt;
+use crate::ziel::Zielfehler;
+
 /// An own answer of the model path: a refusal of a stage, an error at the target or a blocked leak.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Code {
@@ -27,6 +30,8 @@ pub enum Code {
     ZaehlungFehler,
     /// The connection to the target failed.
     ZielNichtErreichbar,
+    /// Mode 1: the check of the target's certificate failed; the text names chain or host name (section 6).
+    ZielTls(TlsArt),
     /// The target sent no head in time.
     ZielFrist,
     /// The answer of the target carried the key.
@@ -45,9 +50,40 @@ pub enum Code {
     PeerFehler,
     /// Writing the answer to the harness failed (section 11): the line names it, though no answer of its own goes out.
     HarnessAbriss,
+    /// Mode 1 over the holder (section 5.2, addendum of 18.12.2026): the holder holds no key for the target.
+    HalterKeinSchluessel,
+    /// Mode 1 over the holder: the holder refused with another code, broke the way or sent a line outside the form.
+    HalterFehler,
+    /// Mode 1 over the holder: no line `beginn` within 600 s.
+    HalterFrist,
 }
 
 impl Code {
+    /// The code of a failed connection to the target in mode 1.
+    #[must_use]
+    pub fn aus_zielfehler(f: Zielfehler) -> Self {
+        match f {
+            Zielfehler::NichtErreichbar => Self::ZielNichtErreichbar,
+            Zielfehler::Tls(art) => Self::ZielTls(art),
+        }
+    }
+
+    /// The own code of mode 1 for a code of the holder or of the way to him (section 5.2, addendum of 18.12.2026):
+    /// `halter.ziel_fehler` is the target not reached, the two TLS codes are `mw.ziel_tls` with chain or host name,
+    /// `halter.kein_schluessel` and the passed limit keep their code of section 5.1, everything else is
+    /// `mw.halter_fehler`. Mode 2 keeps [`crate::halter::auf_mw`].
+    #[must_use]
+    pub fn aus_halter(code: &str) -> Self {
+        match code {
+            "halter.ziel_fehler" => Self::ZielNichtErreichbar,
+            "halter.ziel_tls_kette" => Self::ZielTls(TlsArt::Kette),
+            "halter.ziel_tls_name" => Self::ZielTls(TlsArt::Hostname),
+            "halter.kein_schluessel" | "mw.halter_kein_schluessel" => Self::HalterKeinSchluessel,
+            "mw.halter_frist" => Self::HalterFrist,
+            _ => Self::HalterFehler,
+        }
+    }
+
     /// The code as the contract writes it (`mw.…`).
     #[must_use]
     pub fn code(self) -> &'static str {
@@ -64,6 +100,7 @@ impl Code {
             Self::ModellNichtErlaubt => "mw.modell_nicht_erlaubt",
             Self::ZaehlungFehler => "mw.zaehlung_fehler",
             Self::ZielNichtErreichbar => "mw.ziel_nicht_erreichbar",
+            Self::ZielTls(_) => "mw.ziel_tls",
             Self::ZielFrist => "mw.ziel_frist",
             Self::LeckGesperrt => "mw.leck_gesperrt",
             Self::PeerFremdeSitzung => "mw.peer_fremde_sitzung",
@@ -71,6 +108,9 @@ impl Code {
             Self::PeerFehler => "mw.peer_fehler",
             Self::ScheinFalsch => "mw.schein_falsch",
             Self::HarnessAbriss => "mw.harness_abriss",
+            Self::HalterKeinSchluessel => "mw.halter_kein_schluessel",
+            Self::HalterFehler => "mw.halter_fehler",
+            Self::HalterFrist => "mw.halter_frist",
         }
     }
 
@@ -88,7 +128,7 @@ impl Code {
     #[must_use]
     pub fn status(self) -> u16 {
         match self {
-            Self::ProtokollFehlt | Self::ZaehlungFehler => 503,
+            Self::ProtokollFehlt | Self::ZaehlungFehler | Self::HalterKeinSchluessel => 503,
             Self::AnfrageUnlesbar | Self::JsonUngueltig | Self::HarnessAbriss => 400,
             Self::Ausgelastet => 429,
             Self::PfadUnbekannt => 404,
@@ -100,8 +140,11 @@ impl Code {
             | Self::PeerFrist
             | Self::PeerFehler
             | Self::ScheinFalsch => 403,
-            Self::ZielNichtErreichbar | Self::LeckGesperrt => 502,
-            Self::ZielFrist => 504,
+            Self::ZielNichtErreichbar
+            | Self::ZielTls(_)
+            | Self::LeckGesperrt
+            | Self::HalterFehler => 502,
+            Self::ZielFrist | Self::HalterFrist => 504,
         }
     }
 
@@ -123,6 +166,8 @@ impl Code {
             Self::ModellNichtErlaubt => "Modell nicht erlaubt",
             Self::ZaehlungFehler => "Zaehlung nicht schreibbar",
             Self::ZielNichtErreichbar => "Ziel nicht erreichbar",
+            Self::ZielTls(TlsArt::Kette) => "TLS zum Ziel: Kette unbekannt",
+            Self::ZielTls(TlsArt::Hostname) => "TLS zum Ziel: Hostname passt nicht",
             Self::ZielFrist => "Ziel antwortet nicht",
             Self::LeckGesperrt => "Antwort des Ziels gesperrt",
             Self::PeerFremdeSitzung => "Peer aus fremder Sitzung",
@@ -130,6 +175,9 @@ impl Code {
             Self::PeerFehler => "Peer nicht pruefbar",
             Self::ScheinFalsch => "Schein falsch",
             Self::HarnessAbriss => "Harness brach ab",
+            Self::HalterKeinSchluessel => "kein Schluessel beim Halter",
+            Self::HalterFehler => "Halter lehnte ab",
+            Self::HalterFrist => "Halter antwortete nicht",
         }
     }
 
@@ -137,7 +185,12 @@ impl Code {
     #[must_use]
     pub fn ergebnis(self) -> &'static str {
         match self {
-            Self::ZielNichtErreichbar | Self::ZielFrist => "ziel_fehler",
+            Self::ZielNichtErreichbar
+            | Self::ZielTls(_)
+            | Self::ZielFrist
+            | Self::HalterKeinSchluessel
+            | Self::HalterFehler
+            | Self::HalterFrist => "ziel_fehler",
             Self::LeckGesperrt => "leck_gesperrt",
             _ => "abgelehnt",
         }
@@ -189,6 +242,92 @@ mod tests {
         assert_eq!(Code::ZielFrist.text(), "Ziel antwortet nicht");
         assert_eq!(Code::ZielNichtErreichbar.status(), 502);
         assert_eq!(Code::ZielNichtErreichbar.text(), "Ziel nicht erreichbar");
+    }
+
+    /// Mode 1 over the holder (section 5.2, addendum of 18.12.2026): the codes of the holder in operation.
+    #[test]
+    fn the_codes_of_the_holder_in_mode_1() {
+        use crate::tls::TlsArt;
+        let fall = |c: &str| {
+            let k = Code::aus_halter(c);
+            (k.code(), k.status(), k.text(), k.ergebnis())
+        };
+        assert_eq!(
+            fall("halter.ziel_fehler"),
+            (
+                "mw.ziel_nicht_erreichbar",
+                502,
+                "Ziel nicht erreichbar",
+                "ziel_fehler"
+            )
+        );
+        assert_eq!(
+            Code::aus_halter("halter.ziel_tls_kette"),
+            Code::ZielTls(TlsArt::Kette)
+        );
+        assert_eq!(
+            fall("halter.ziel_tls_name"),
+            (
+                "mw.ziel_tls",
+                502,
+                "TLS zum Ziel: Hostname passt nicht",
+                "ziel_fehler"
+            )
+        );
+        assert_eq!(
+            fall("halter.kein_schluessel"),
+            (
+                "mw.halter_kein_schluessel",
+                503,
+                "kein Schluessel beim Halter",
+                "ziel_fehler"
+            )
+        );
+        assert_eq!(
+            fall("mw.halter_frist"),
+            (
+                "mw.halter_frist",
+                504,
+                "Halter antwortete nicht",
+                "ziel_fehler"
+            )
+        );
+        // Counter-check: every other code, also the compressed answer of mode 2, is `mw.halter_fehler` here.
+        for anders in [
+            "halter.ziel_komprimiert",
+            "halter.leck_gesperrt",
+            "halter.ziel_unbekannt",
+            "mw.halter_fehlt",
+            "x",
+        ] {
+            assert_eq!(
+                fall(anders),
+                ("mw.halter_fehler", 502, "Halter lehnte ab", "ziel_fehler"),
+                "{anders}"
+            );
+        }
+    }
+
+    /// `mw.ziel_tls` (section 6, addendum 18.12.2026): 502, result `ziel_fehler`, the text names chain or host name.
+    #[test]
+    fn a_failed_check_of_the_certificate_has_its_own_code() {
+        use crate::tls::TlsArt;
+        use crate::ziel::Zielfehler;
+        let kette = Code::aus_zielfehler(Zielfehler::Tls(TlsArt::Kette));
+        let name = Code::aus_zielfehler(Zielfehler::Tls(TlsArt::Hostname));
+        for c in [kette, name] {
+            assert_eq!(
+                (c.code(), c.status(), c.ergebnis()),
+                ("mw.ziel_tls", 502, "ziel_fehler")
+            );
+            assert!(c.text().is_ascii());
+        }
+        assert_eq!(kette.text(), "TLS zum Ziel: Kette unbekannt");
+        assert_eq!(name.text(), "TLS zum Ziel: Hostname passt nicht");
+        assert_eq!(
+            Code::aus_zielfehler(Zielfehler::NichtErreichbar),
+            Code::ZielNichtErreichbar
+        );
     }
 
     /// The three codes of the entrance (section 17a.3, addendum E1): refusals with 403 in the line, no answer, fixed text.

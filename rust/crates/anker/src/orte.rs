@@ -139,6 +139,9 @@ pub const SCHEIN: &str = "schein.json";
 pub const PAKET: &str = "paket";
 /// The report of the rollout in [`rueckmeldung`], owned by root.
 pub const STAND: &str = "stand.json";
+/// The folder of the chain `ausrollen` in [`rueckmeldung`] (root 0755, files 0644): the service reads the running
+/// version from it (R1, section 8.6).
+pub const AUSROLLEN_KETTE: &str = "protokoll";
 
 /// The core folder of the system (section 9.4): the program of a hook lies below it. Under Windows the platform puts
 /// the folder of the MSI in place of `<Installationsordner>`.

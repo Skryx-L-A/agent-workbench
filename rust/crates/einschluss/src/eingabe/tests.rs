@@ -21,6 +21,7 @@ fn muster(cloud: bool) -> Beschreibung {
         modell_socket: (!cloud).then(|| PathBuf::from("/srv/beispiel/s/modell.sock")),
         anfordern_socket: (!cloud).then(|| PathBuf::from("/srv/beispiel/s/anfordern.sock")),
         gate_socket: None,
+        mcp_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -565,4 +566,31 @@ fn the_git_folder_is_missing_without_it_and_a_closed_object_with_it() {
         "{text}"
     );
     assert_eq!(lesen_mit(&text), Some(mit));
+}
+
+/// Contract `dienst`, Nachtrag "MCP-Hub je Sitzung", point 6: `mcp_socket` may be missing like `gate_socket`. Without it the text is
+/// the one without the hub; with it the pair stands right after `anfordern_socket`; `null` or another type is refused.
+#[test]
+fn the_socket_of_the_hub_is_missing_without_a_hub_and_a_path_with_it() {
+    let ohne = muster(false);
+    let text = beschreibung_schreiben(&ohne);
+    assert!(!text.contains("mcp_socket"), "{text}");
+    let mut mit = ohne;
+    mit.mcp_socket = Some(PathBuf::from("/srv/beispiel/h/mcp.sock"));
+    let text_mit = beschreibung_schreiben(&mit);
+    let nach = "\"anfordern_socket\":\"/srv/beispiel/s/anfordern.sock\"";
+    assert_eq!(
+        text_mit,
+        text.replacen(
+            nach,
+            &format!("{nach},\"mcp_socket\":\"/srv/beispiel/h/mcp.sock\""),
+            1
+        )
+    );
+    assert_eq!(lesen_mit(&text_mit), Some(mit));
+    for falsch in ["null", "4", "[]", "{}", "true"] {
+        let falscher = text.replacen(nach, &format!("{nach},\"mcp_socket\":{falsch}"), 1);
+        assert_ne!(falscher, text);
+        assert_eq!(lesen_mit(&falscher), None, "{falsch}");
+    }
 }

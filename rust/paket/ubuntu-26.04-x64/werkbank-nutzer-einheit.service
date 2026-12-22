@@ -1,0 +1,8 @@
+[Unit]
+Description=Werkbank: set up the person of the laptop at the first login (uid %i)
+ConditionPathExists=/usr/lib/werkbank/werkbank-nutzer-einrichten
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/werkbank/werkbank-nutzer-einrichten %i
+TimeoutStartSec=600

@@ -282,7 +282,10 @@ fn laden_f2(f: &Value, laden_ms: i64) -> Option<Zustand> {
         serde_json::from_str(f["einstellungen"]["text"].as_str()?).ok()?;
     e.remove("stelle");
     for server in e.get_mut("mcp")?.as_object_mut()?.values_mut() {
-        server.as_object_mut()?.remove("zweite_person");
+        let server = server.as_object_mut()?;
+        server.remove("zweite_person");
+        // the cases of version 2 predate the release of the inventory (section 21); their servers count as released
+        server.insert("inventar_freigegeben".to_owned(), Value::Bool(true));
     }
     let k = |feld: &str| {
         super::mensch_tests::schluessel(f["pruefer"][feld].as_str().unwrap_or_default())

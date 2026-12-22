@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": "OFFEN",
+ "einheit": {
+  "datenklasse": "oeffentlich",
+  "kunde": null
+ },
+ "herkunft": "bereich",
+ "ok": true,
+ "schreiben": false
+}

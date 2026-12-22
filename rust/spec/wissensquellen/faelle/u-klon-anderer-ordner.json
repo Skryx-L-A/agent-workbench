@@ -1,0 +1,58 @@
+{
+ "anfrage": {
+  "pfad": "a.md"
+ },
+ "beschreibung": "/x und /x.git sind zwei Ordner: der genannte Pfad deckt den anderen nicht.",
+ "form": "einstufen",
+ "quelle": "x",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "x": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "/home/person-a/werkzeug",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q14"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "untergrenzen": {
+  "orte": [
+   {
+    "datenklasse": "kundendaten",
+    "ort": "https://git.example.org/team/werkzeug",
+    "zugang": "git"
+   },
+   {
+    "datenklasse": "vertraulich",
+    "ort": "/home/person-a/werkzeug.git",
+    "zugang": "git"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

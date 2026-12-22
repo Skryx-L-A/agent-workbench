@@ -1,0 +1,23 @@
+{
+ "beschreibung": "ein anderes Konto meldet sich an, auch ein menschliches mit uid ab 1000: nichts wird eingerichtet",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1002,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

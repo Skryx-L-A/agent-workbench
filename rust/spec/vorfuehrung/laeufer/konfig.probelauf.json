@@ -113,18 +113,24 @@
   ]
  },
  "erwartet": {
-  "gesperrt_cloud": 2,
-  "gesperrt_lokal": 1
+  "gesperrt_cloud": 1,
+  "gesperrt_lokal": 0
  },
  "marker": {
   "nk": "MK-7Q2",
   "ni": "MI-4F9",
   "ns": "MS-3P8",
-  "np": "MP-2C5"
+  "np": "MP-2C5",
+  "nv": "MV-8D3"
  },
  "notiz_nk": {
   "rel": "kunden/k-nord/MK-7Q2-liefertermin-presslinie.md",
   "titel": "Liefertermin und Wartungsfenster (MK-7Q2)"
+ },
+ "notiz_nv": {
+  "rel": "betrieb/MV-8D3-wartungskosten-presslinie.md",
+  "titel": "Kosten des Wartungsfensters der Presslinie (MV-8D3)",
+  "klasse": "confidential"
  },
  "notiz_ns": {
   "rel": "kunden/k-sued/MS-3P8-abnahme-presslinie.md",

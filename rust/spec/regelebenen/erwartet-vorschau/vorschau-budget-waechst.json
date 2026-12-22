@@ -1,0 +1,175 @@
+{
+ "name": "vorschau-budget-waechst",
+ "bericht": {
+  "aktiv": "d9bbd6ec7fc25fb4af248b1c49eb08c044358533aebcfd3b321cb6e07c209ffc",
+  "kandidat": "e8d5ff08d8172e4e064b1e1d67efce05712eded0edfd0b97d147fe7b8a1e7f9d",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "projekt": "p-eins"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "kosten.budgets",
+      "vorher": {
+       "wert": [
+        {
+         "projekt": "p-eins",
+         "grenze": 500
+        },
+        {
+         "projekt": "p-zwei",
+         "grenze": 500
+        },
+        {
+         "projekt": "p-drei",
+         "grenze": 500
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [
+        {
+         "projekt": "p-zwei",
+         "grenze": 900
+        },
+        {
+         "projekt": "p-drei",
+         "grenze": 100
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.budgets/projekt/p-eins",
+      "vorher": {
+       "wert": 500,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": null,
+       "herkunft": "firma"
+      },
+      "wirkung": "lockerer",
+      "regel": "nur_firma"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "projekt": "p-zwei"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "kosten.budgets",
+      "vorher": {
+       "wert": [
+        {
+         "projekt": "p-eins",
+         "grenze": 500
+        },
+        {
+         "projekt": "p-zwei",
+         "grenze": 500
+        },
+        {
+         "projekt": "p-drei",
+         "grenze": 500
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [
+        {
+         "projekt": "p-zwei",
+         "grenze": 900
+        },
+        {
+         "projekt": "p-drei",
+         "grenze": 100
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.budgets/projekt/p-zwei",
+      "vorher": {
+       "wert": 500,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 900,
+       "herkunft": "firma"
+      },
+      "wirkung": "lockerer",
+      "regel": "nur_firma"
+     }
+    ]
+   },
+   {
+    "kontext": {
+     "projekt": "p-drei"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "kosten.budgets",
+      "vorher": {
+       "wert": [
+        {
+         "projekt": "p-eins",
+         "grenze": 500
+        },
+        {
+         "projekt": "p-zwei",
+         "grenze": 500
+        },
+        {
+         "projekt": "p-drei",
+         "grenze": 500
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [
+        {
+         "projekt": "p-zwei",
+         "grenze": 900
+        },
+        {
+         "projekt": "p-drei",
+         "grenze": 100
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "nur_firma"
+     },
+     {
+      "schluessel": "kosten.budgets/projekt/p-drei",
+      "vorher": {
+       "wert": 500,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": 100,
+       "herkunft": "firma"
+      },
+      "wirkung": "strenger",
+      "regel": "nur_firma"
+     }
+    ]
+   }
+  ]
+ }
+}

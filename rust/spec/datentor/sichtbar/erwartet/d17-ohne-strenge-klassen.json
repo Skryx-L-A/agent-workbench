@@ -1,0 +1,19 @@
+{
+ "exit": 0,
+ "ausgabe": {
+  "antworten": [
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "streng",
+    "meldung": "frei"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "streng",
+    "meldung": "frei"
+   }
+  ]
+ }
+}

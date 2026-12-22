@@ -106,24 +106,28 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
             .grund
             .code()
     };
-    // The class of a route, and the vorgabestufe `intern` for a unit without a class.
+    // The class of a route, and the vorgabestufe `intern`, which the caller gives a unit without a class when it reads it in;
+    // the gate blocks a unit without a class (contract 3, addendum of 18.12.2026).
     assert_eq!(frage(Some("intern"), "cloud", None), "frei");
     assert_eq!(
         frage(Some("kundendaten"), "cloud", None),
         "klasse-ueber-route"
     );
-    assert_eq!(frage(None, "cloud", None), "frei");
+    assert_eq!(einst.vorgabe.vorgabestufe(), "intern");
+    assert_eq!(frage(None, "cloud", None), "einheit-ohne-klasse");
     assert_eq!(frage(Some("oeffentlich"), "lokal", None), "frei");
-    // A customer: allowed on `lokal` (a local route). On `cloud2` the release of `k-a` is not enough: a customer lifts the unit to the
-    // highest class, and a question without a model keeps it from every cloud route (rule D16 of the gate, addendum A194).
+    // A customer: allowed on `lokal` (a local route). A customer does not lift the class (addendum of 18.12.2026): on `cloud2`
+    // the release of `k-a` lets an `intern` unit pass, the highest class stays kept from every cloud route without a model (D16,
+    // addendum A194), and `cloud` is not among the routes of `k-a`.
     assert_eq!(frage(Some("intern"), "lokal", Some("k-a")), "frei");
+    assert_eq!(frage(Some("intern"), "cloud2", Some("k-a")), "frei");
     assert_eq!(
-        frage(Some("intern"), "cloud2", Some("k-a")),
+        frage(Some("kundendaten"), "cloud2", Some("k-a")),
         "klasse-nicht-fuer-modell"
     );
     assert_eq!(
         frage(Some("intern"), "cloud", Some("k-a")),
-        "klasse-ueber-route"
+        "route-fuer-kunde-nicht-erlaubt"
     );
     // `verboten` goes before `erlaubt`; a customer without `erlaubt` gets no route; an unknown customer has no entry.
     assert_eq!(
@@ -138,8 +142,7 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
         frage(Some("intern"), "lokal", Some("k-x")),
         "kunde-ohne-eintrag"
     );
-    // Without the release the answer stays the same: D16 comes before the release (D11), which the tests of the gate cover with a
-    // model entry.
+    // Without the release an `intern` unit of `k-a` does not reach `cloud2` (D11, for every unit with a customer).
     let ohne = {
         let mut wert = gueltig();
         wert["kundendaten_an_cloud"]["freigaben"] = json!([]);
@@ -156,14 +159,15 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
         )
         .grund
         .code(),
-        "klasse-nicht-fuer-modell"
+        "kundendaten-an-cloud"
     );
-    // Without `vorgabestufe` the highest class is the one of a unit without a class.
+    // Without `vorgabestufe` the highest class is the vorgabestufe; the gate still blocks a unit without a class.
     let hoechste = {
         let mut wert = gueltig();
         wert.as_object_mut().expect("object").remove("vorgabestufe");
         lesen(wert.to_string().as_bytes()).expect("valid")
     };
+    assert_eq!(hoechste.vorgabe.vorgabestufe(), "kundendaten");
     assert_eq!(
         darf(
             &hoechste.vorgabe,
@@ -173,7 +177,7 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
         )
         .grund
         .code(),
-        "klasse-ueber-route"
+        "einheit-ohne-klasse"
     );
 }
 
@@ -193,8 +197,13 @@ fn the_settings_of_the_demonstration_give_the_routes_and_the_gate() {
         "klasse-ueber-route"
     );
     assert_eq!(frage(Some("customer"), "lokal", Some("k-nord")), "frei");
-    // The vorgabestufe is `customer`, the highest class: a unit without a class does not go to the cloud route.
-    assert_eq!(frage(None, "copilot", None), "klasse-ueber-route");
+    // The vorgabestufe is `customer`, the highest class: a unit read in without a class does not go to the cloud route.
+    assert_eq!(einst.vorgabe.vorgabestufe(), "customer");
+    assert_eq!(
+        frage(Some("customer"), "copilot", None),
+        "klasse-ueber-route"
+    );
+    assert_eq!(frage(None, "copilot", None), "einheit-ohne-klasse");
     assert_eq!(
         frage(Some("customer"), "lokal", Some("k-sued")),
         "route-fuer-kunde-nicht-erlaubt"

@@ -1,0 +1,53 @@
+{
+ "beschreibung": "Zwei Ablagen mit Wurzeln, die nur im Namen beginnen wie die andere.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "a2": {
+    "art": "dokumentablage",
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org/ablage",
+     "wurzel": "abteilungen"
+    }
+   },
+   "ablage": {
+    "art": "dokumentablage",
+    "bereiche": {
+     "kunden/brot": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org/ablage",
+     "wurzel": "abteilung"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q6"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

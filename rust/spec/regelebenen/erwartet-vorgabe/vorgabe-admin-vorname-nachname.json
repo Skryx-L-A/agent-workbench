@@ -1,0 +1,25 @@
+{
+ "name": "vorgabe-admin-vorname-nachname",
+ "code": null,
+ "admins": [
+  "ps_00000000000000000000000000000b02",
+  "ps_00000000000000000000000000000b03",
+  "ps_00000000000000000000000000000b01"
+ ],
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000,
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000c01",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

@@ -371,7 +371,8 @@ ABGEWIESEN_KAPUTT = {"exit": 78, "stderr": "lauf.ordner_marke_kaputt: Ordnermark
 # none, direkt nach dem Modell (Abschnitt „Effort immer ausdrücklich“).
 # Seit dem Abschnitt „Konfigurationsorte von copilot“ endet das argv von copilot unter Unix mit den Schaltern des
 # Konfigschutzes (alt: Ende nach der MCP-Datei, den Werkzeugen oder der Sitzungsoption).
-COP_SCHUTZ = ["--excluded-tools", "lsp", "--no-experimental"]
+# Erlaubnisliste der Werkzeuge vor den Schaltern (Abschnitt „Sperre des Lesewerkzeugs“, Entscheid des Orchestrators, 18.12.2026)
+COP_SCHUTZ = ["--available-tools", "bash", "read_bash", "stop_bash", "list_bash", "such-mcp-brain_suche", "--excluded-tools", "lsp", "--no-experimental"]
 # claude (Abschnitt „Konfigurationsorte von claude“): die MCP-Datei als einzige Quelle von Servern, am Ende der Schalter des
 # Konfigschutzes. alt: nur `claude --model <modell>`.
 CLD_MCP = ["--mcp-config", "<heim>/.claude/wb-mcp.json", "--strict-mcp-config"]
@@ -760,10 +761,13 @@ AUFRUFE_N2 = [
     ("aufruf-copilot-werkzeuge-leer", "leere Liste: die Rückfrage bleibt, kein --allow-tool",
      {"start": datei(COPILOT, "s-3"), "einstellungen": einst_werkzeuge([])},
      {**ok_cop(argv_cop()), "argv_ohne": ["--allow-tool", *NICHT_ALLE]}),
-    ("aufruf-pi-werkzeuge-ohne-wirkung", "der Block ändert den Startbefehl von pi nicht",
+    # Sperre des Lesewerkzeugs (Entscheid des Orchestrators, 18.12.2026): mit dem Block startet pi unter Linux nicht, solange
+    # die Zelle verbotene Orte hat. alt: „der Block ändert den Startbefehl von pi nicht“, pi startete mit dem Befehl ohne
+    # `--allow-tool`.
+    ("aufruf-pi-werkzeuge-ohne-wirkung", "mit dem Block startet pi nicht: sein Lesewerkzeug ist nicht gesperrt, 69 lesewerkzeug",
      {"start": datei(LOKAL, "s-2"), "einstellungen": einst_werkzeuge(["shell", "write", "such-mcp"])},
-     {"exec": "pi", "harness_argv": ["pi", *PI_GATE, "--provider", "wb-lokal", "--model", "qwen3:8b"],
-      "argv_ohne": ["--allow-tool"]}),
+     {"exit": 69, "stderr": "lauf.harness_form_ungemessen: Paketform des Harness nicht gemessen\nlauf.harness_form: lesewerkzeug",
+      "suche_gestartet": True}),
     # Sperre auto (Entscheid des Orchestrators, 29.11.2026): Ein Modell mit auto als eigenem Glied endet vor jedem Kind mit
     # lauf.modell_auto (69). alt: Start mit --model auto --auto-tier efficiency.
     ("aufruf-copilot-auto", "Route ohne modell, Start mit modell auto: Sperre auto, 69, kein Kind",
@@ -2039,6 +2043,12 @@ fall("anfrage-16a-lokal-klasse-zu-niedrig", A, "Stufe 16a: lokale Route mit Klas
      mit(LOKAL, lambda o: o.update(route="lokal-intern")), GESPERRT, einstellungen=EINST_16A)
 fall("anfrage-16a-lokal-erlaubt", A, "Stufe 16a: lokale Route der höchsten Klasse, beim Kunden erlaubt: gültig",
      LOKAL, route_art="lokal", einstellungen=EINST_16A)
+# Nachtrag 18.12.2026: Stufe 16a fragt mit der höchsten Klasse, nicht mit der Vorgabestufe. Mit der Vorgabestufe intern und
+# der lokalen Route der Klasse intern, die der Kunde erlaubt, sperrt 16a trotzdem (D6).
+fall("anfrage-16a-hoechste-klasse-nicht-vorgabestufe", A,
+     "Stufe 16a fragt mit der höchsten Klasse: Vorgabestufe intern, lokale Route intern beim Kunden erlaubt: gesperrt",
+     mit(LOKAL, lambda o: o.update(route="lokal-intern")), GESPERRT,
+     einstellungen=mit(EINST_16A, lambda o: o.update(vorgabestufe="intern")))
 fall("datei-16a-lokal-erlaubt", D, "Stufe 16a: Startdatei, lokale Route erlaubt: gültig", datei(LOKAL, "s-2"),
      route_art="lokal", einstellungen=EINST_16A)
 fall("datei-16a-cloud-gesperrt", D, "Stufe 16a: Startdatei, Cloud mit Kunde: gesperrt", datei(CLOUD),

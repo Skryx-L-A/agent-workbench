@@ -274,6 +274,7 @@ impl Profil {
             .chain(b.modell_socket.iter())
             .chain(b.anfordern_socket.iter())
             .chain(b.gate_socket.iter())
+            .chain(b.mcp_socket.iter())
             .chain(relay)
         {
             if !quelle_pruefen(socket)?.file_type().is_socket() {

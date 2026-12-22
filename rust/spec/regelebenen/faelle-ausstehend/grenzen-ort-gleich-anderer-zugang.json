@@ -1,0 +1,46 @@
+{
+ "name": "grenzen-ort-gleich-anderer-zugang",
+ "anforderungen": [
+  "Q23"
+ ],
+ "beschreibung": "derselbe Text bei zwei Zugängen sind zwei Orte: gültig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "wissensquellen.grenzen": {
+     "orte": [
+      {
+       "zugang": "mcp",
+       "ort": "wiki",
+       "datei_max": 4096
+      },
+      {
+       "zugang": "index",
+       "ort": "wiki",
+       "datei_max": 8192
+      }
+     ]
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

@@ -109,8 +109,8 @@
    {
     "teile": [
      {
-      "klasse": "kundendaten",
-      "herkunft": "kunde",
+      "klasse": "intern",
+      "herkunft": "geerbt",
       "senkung": {
        "grund": "kundendaten",
        "vorschlag": null
@@ -119,7 +119,7 @@
       "darf": {
        "darf": false,
        "grund": "klasse-ueber-route",
-       "klasse": "kundendaten",
+       "klasse": "intern",
        "meldung": "Klasse der Einheit liegt über Route r-oeff"
       }
      },

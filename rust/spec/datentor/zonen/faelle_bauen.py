@@ -173,10 +173,11 @@ FAELLE = [
          (za("geheim", "r-conf", kontext=kx(grund=GRUND)), ("einheit-ohne-klasse", None, "conf"), {"grund": GRUND}),
      ]),
     ("z3-freigabe-vorher", ["A128-3", "Z7", "D16"],
-     "A128 (3) vor der Freigabe: über appr keine Kundendaten, auch nicht mit der Freigabe aus A50 ohne Projekt; intern geht.",
+     "A128 (3) vor der Freigabe: über appr keine Kundendaten, auch nicht mit der Freigabe aus A50 ohne Projekt; intern "
+     "ohne Kunde geht, intern mit Kunde braucht die Freigabe der Zone.",
      V_Z_A50, MZ, [
          (za("kundendaten", "r-appr", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
-         (za("intern", "r-appr", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("intern", "r-appr", "k", "p1"), ("zone-ohne-freigabe", "intern", "appr")),
          (za("intern", "r-appr"), ("frei", "intern", "appr")),
          (za(LAUF, "r-appr", "k", "p1"), ("frei", None, "appr")),
          (za("kundendaten", "r-conf", "k", "p1", kontext=kx(grund=GRUND)), ("klasse-nicht-fuer-modell", "kundendaten", "conf"),
@@ -353,17 +354,20 @@ FAELLE = [
          (za("kundendaten", "r-public-kd", "k-x"), ("klasse-ueber-zone", "kundendaten", "public")),
          (za("kundendaten", "r-local2", "k-x"), ("klasse-ueber-route", "kundendaten", "local")),
          (za("kundendaten", "r-appr", "k-x"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
-         (za(FEHLT, "r-local"), ("kunde-fehlt", "kundendaten", "local")),
-         (za("intern", "r-local", ""), ("kunde-ohne-eintrag", "kundendaten", "local")),
+         (za("kundendaten", "r-local"), ("kunde-fehlt", "kundendaten", "local")),
+         (za("intern", "r-local", ""), ("kunde-ohne-eintrag", "intern", "local")),
+         (za(FEHLT, "r-local"), ("einheit-ohne-klasse", None, "local")),
      ]),
-    ("z8-vier-klassen", ["Z6", "D5"], "Das Tor kennt keinen Klassennamen: niedrigste ist die erste Klasse, alle die letzte.",
+    ("z8-vier-klassen", ["Z6", "D5"],
+     "Das Tor kennt keinen Klassennamen: niedrigste ist die erste Klasse, alle die letzte. Der Kunde hebt die Klasse nicht.",
      {"klassen": ["s0", "s1", "s2", "s3"], "routen": [route("a", "lokal", "s3"), route("b", "lokal", "s3")],
       "kunden": [kunde("k", erlaubt=["a", "b"])]},
      mz(zonen=[zone("z-alle", "alle", "immer", ["a"]), zone("z-unten", "niedrigste", "immer", ["b"])]), [
          (za("s3", "a", "k"), ("frei", "s3", "z-alle")),
          (za("s0", "b"), ("frei", "s0", "z-unten")),
          (za("s1", "b"), ("klasse-ueber-zone", "s1", "z-unten")),
-         (za("s0", "b", "k"), ("klasse-ueber-zone", "s3", "z-unten")),
+         (za("s0", "b", "k"), ("frei", "s0", "z-unten")),
+         (za("s3", "b", "k"), ("klasse-ueber-zone", "s3", "z-unten")),
      ]),
     ("z8-zone-ohne-routen", ["Z2"], "Eine Zone ohne Feld routen ist gültig und gibt keiner Route eine Zone.",
      V_Z, mz(zonen=[zone("leer", "alle", "immer"), zone("local", "alle", "immer", ["r-local"])]), [
@@ -701,13 +705,12 @@ def referenz(v, m, a):
     frei_a50 = {(f["route"], f["kunde"]) for f in v.get("kundendaten_an_cloud", {}).get("freigaben", [])}
     frei_p = {(f["route"], f["kunde"], f["projekt"]) for f in m.get("freigaben", [])}
     zone_der_route = {r: z for z in m["zonen"] for r in z.get("routen", [])}
-    # D5
+    # D4 and D5 (addendum of 18.12.2026): the own class; a missing (null) or unknown class has none, no raise by the customer
     if e is None:
         eigene = wirksam = None
     else:
         roh = e.get("klasse")
-        eigene = v.get("vorgabestufe", top) if roh is None else (roh if isinstance(roh, str) and roh in kl else None)
-        wirksam = None if eigene is None else (top if k_ is not None else eigene)
+        eigene = wirksam = roh if isinstance(roh, str) and roh in kl else None
     z = zone_der_route.get(r_) if r_ else None
     # protokoll
     ausn = None
@@ -754,9 +757,9 @@ def referenz(v, m, a):
     # D16 (addendum A194): a question here names no model, so the safe default and every entry hold, as in contract 3
     if wirksam not in DT3.auswahl(v, r["art"], None, None):
         return ergebnis("klasse-nicht-fuer-modell")
-    if k_ is not None or wirksam == top:
-        if k_ is None:
-            return ergebnis("kunde-fehlt")
+    if k_ is None and wirksam == top:
+        return ergebnis("kunde-fehlt")
+    if k_ is not None:
         kd = kunden.get(k_)
         if kd is None:
             return ergebnis("kunde-ohne-eintrag")
@@ -809,6 +812,9 @@ def aus_vertrag3():
     return faelle
 
 
+FEHLER = []
+
+
 def main():
     dateien = {}
     namen = set()
@@ -824,10 +830,12 @@ def main():
             extra = extra[0] if extra else {}
             prot = erwartet_prot(erw, extra)
             ref = referenz(v, m, json.loads(json.dumps(a)))
-            assert ref == (erw[0], erw[1], prot), f"{name}: {a} erwartet {(erw[0], erw[1], prot)}, Referenz {ref}"
+            if ref != (erw[0], erw[1], prot):
+                FEHLER.append(f"{name}[{len(antworten)}]: {a} erwartet {(erw[0], erw[1], prot)}, Referenz {ref}")
             antworten.append(antwort(erw[0], erw[1], a.get("route"), prot))
         dateien[name] = (json.dumps(fall, ensure_ascii=False, indent=1).encode() + b"\n",
                          {"exit": 0, "ausgabe": {"antworten": antworten}})
+    assert not FEHLER, "Erwartungen gegen die Referenz:\n" + "\n".join(FEHLER)
     for name, regeln, beschreibung, fall in UNGUELTIG + zahlform_faelle():
         assert name not in namen, name
         namen.add(name)

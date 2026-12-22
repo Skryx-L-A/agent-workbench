@@ -1,0 +1,48 @@
+{
+ "hinweise": [
+  {
+   "hinweis": "duplikat",
+   "inhalt_sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+   "stuecke": [
+    {
+     "datenklasse": "intern",
+     "quelle": "notizen",
+     "stueck": 0
+    },
+    {
+     "datenklasse": "vertraulich",
+     "quelle": "wiki",
+     "stueck": 1
+    }
+   ]
+  }
+ ],
+ "ok": true,
+ "stuecke": [
+  {
+   "aktion": null,
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "qualitaet": null,
+   "quelle": "notizen",
+   "stueck": 0
+  },
+  {
+   "aktion": "abwerten",
+   "einheit": {
+    "datenklasse": "vertraulich",
+    "kunde": null
+   },
+   "qualitaet": {
+    "befunde": [
+     "duplikat"
+    ],
+    "klasse": "duplikat"
+   },
+   "quelle": "wiki",
+   "stueck": 1
+  }
+ ]
+}

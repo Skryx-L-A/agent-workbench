@@ -476,7 +476,7 @@ class Kern:
             os.makedirs(ordner, mode=0o700)
             sp = such.SuchProzess(self.k["vault"], os.path.join(ordner, "such.sock"), start["route"], sid,
                                   self.k["einstellungen"], self.k["protokoll"],
-                                  self.k["zaehlordner"], self.k["marker"], self.fehler, self, env)
+                                  self.k["zaehlordner"], self.k["marker"], self.fehler, self, env, kunde=start["kunde"])
             sp.starten()
         dauer = float(self.k.get("start_dauer_s", 0.2))
         if "s1-eingabefeld-spaet" in self.fehler:

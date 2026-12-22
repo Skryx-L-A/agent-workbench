@@ -4,6 +4,14 @@
 # purge: additionally delete the answer of the debconf question werkbank/ca_zulassung, the copy of bwrap (form B), /etc/werkbank/lauf.json, kern.json, bruecke.json, halter.json, vorgabe.json and the lock file gateway.lock of werkbank-gateway (and /etc/werkbank when empty), /var/lib/werkbank with the key file (overwrite, then remove) and, as the user, the store of the holder in the home and the home levels .local and .local/state that postinst made and marked; remove leaves the four files and the store.
 # Never stops the removal: no `set -e`; exit 0 for every action.
 
+# remove and purge: the marks of the setup (contract "Verteilung ohne Handarbeit", V3 and V5); an upgrade keeps them. The folder /run/werkbank-einrichtung with
+# the lock stays, also after purge: deleting it would allow two holders at once, it carries no data, and /run is empty after the next boot.
+case "$1" in
+    remove | purge)
+        rm -rf /var/lib/werkbank/eingerichtet 2>/dev/null || true
+        ;;
+esac
+
 # purge: the answer of the question of the package leaves debconf, so a new installation starts again with `offen`.
 if [ "$1" = purge ] && [ -e /usr/share/debconf/confmodule ]; then
     . /usr/share/debconf/confmodule
@@ -12,7 +20,7 @@ fi
 
 PROFILE="/etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss /etc/apparmor.d/usr.lib.werkbank.bwrap"
 # werkbank-modellweg.service is the unit of an earlier package; its trace is removed here as well.
-EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service werkbank-modellweg.service"
+EINHEITEN="werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service werkbank-modellweg.service"
 
 entladen() {
     command -v apparmor_parser >/dev/null 2>&1 || return 0
@@ -58,8 +66,18 @@ ablage_nutzer() {
             *) an_nutzer=$SUDO_USER ;;
         esac
     fi
+    # the form of the person: `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` (decision of the orchestrator, 18.12.2026)
     case "$an_nutzer" in
-        "" | *[!a-z0-9_-]* | [!a-z_]*) an_nutzer="" ;;
+        "" | *[!a-z0-9._@-]* | [!a-z_]*) an_nutzer="" ;;
+    esac
+    an_lokal=${an_nutzer%%@*}
+    [ "${#an_lokal}" -le 64 ] || an_nutzer=""
+    case "$an_nutzer" in
+        *@*)
+            an_dom=${an_nutzer#*@}
+            case "$an_dom" in "" | *@* | *[!a-z0-9.-]*) an_nutzer="" ;; esac
+            [ "${#an_dom}" -le 190 ] || an_nutzer=""
+            ;;
     esac
     [ -n "$an_nutzer" ] || return 1
     [ -n "$an_heim" ] || an_heim=$(getent passwd "$an_nutzer" 2>/dev/null | cut -d: -f6)
@@ -191,23 +209,27 @@ agenten_raeumen() {
 }
 # --- agenten end
 
-# purge (addendum "Rolle aus der Gruppe"): the entry of dpkg-statoverride of the role program, only when it is exactly the one of postinst, and
-# the group wb-bruecke, only when postinst made it (the mark under /var/lib/werkbank) and only when it has no member; else the group stays
-# and the journal gets code 27.
+# purge (addendum "Rolle aus der Gruppe"): the entry of dpkg-statoverride of a role program, only when it is exactly the one of postinst, and
+# the group of the role (wb-bruecke, wb-hub), only when postinst made it (its mark under /var/lib/werkbank) and only when it has no member;
+# else the group stays and the journal gets code 27. The function takes group, program and mark as parameters; without parameters it is the
+# bridge (mark rollengruppe-angelegt, unchanged for installed machines). The mark of wb-hub is rollengruppe-wb-hub-angelegt.
 DATEN=/var/lib/werkbank
 # --- rolle begin
 rolle_entfernen() {
+    re_gruppe=${1:-wb-bruecke}
+    re_programm=${2:-/usr/lib/werkbank/werkbank-modellweg}
+    re_name=${3:-rollengruppe-angelegt}
     if command -v dpkg-statoverride >/dev/null 2>&1; then
-        re_eintrag=$(dpkg-statoverride --list /usr/lib/werkbank/werkbank-modellweg 2>/dev/null)
-        if [ "$re_eintrag" = "root wb-bruecke 2755 /usr/lib/werkbank/werkbank-modellweg" ]; then
-            dpkg-statoverride --remove /usr/lib/werkbank/werkbank-modellweg >/dev/null 2>&1
+        re_eintrag=$(dpkg-statoverride --list "$re_programm" 2>/dev/null)
+        if [ "$re_eintrag" = "root $re_gruppe 2755 $re_programm" ]; then
+            dpkg-statoverride --remove "$re_programm" >/dev/null 2>&1
         fi
     fi
-    re_marke=$DATEN/rollengruppe-angelegt
-    if [ -f "$re_marke" ] && [ ! -L "$re_marke" ] && [ "$(head -c 64 "$re_marke" 2>/dev/null)" = wb-bruecke ]; then
-        if getent group wb-bruecke >/dev/null 2>&1; then
-            delgroup --system --only-if-empty wb-bruecke >/dev/null 2>&1 \
-                || logger -t werkbank-paket "werkbank: Rollengruppe wb-bruecke bleibt, Code 27" 2>/dev/null
+    re_marke=$DATEN/$re_name
+    if [ -f "$re_marke" ] && [ ! -L "$re_marke" ] && [ "$(head -c 64 "$re_marke" 2>/dev/null)" = "$re_gruppe" ]; then
+        if getent group "$re_gruppe" >/dev/null 2>&1; then
+            delgroup --system --only-if-empty "$re_gruppe" >/dev/null 2>&1 \
+                || logger -t werkbank-paket "werkbank: Rollengruppe $re_gruppe bleibt, Code 27" 2>/dev/null
         fi
     fi
     return 0
@@ -222,9 +244,16 @@ rolle_entfernen() {
 HEIM_MARKE=$DATEN/heim-angelegt
 HEIM_RAEUMEN='cd -P -- "$1" 2>/dev/null || exit 0
 [ -d .local ] && [ ! -L .local ] && [ -O .local ] || exit 0
-if [ "$2" = 1 ] && cd -P -- .local 2>/dev/null; then
-    [ -d state ] && [ ! -L state ] && [ -O state ] && rmdir -- state 2>/dev/null
-    cd -P -- "$1" 2>/dev/null || exit 0
+if [ "$2" = 1 ] || [ "$4" = 1 ]; then
+    (
+        cd -P -- .local 2>/dev/null || exit 0
+        [ -d state ] && [ ! -L state ] && [ -O state ] || exit 0
+        if [ "$4" = 1 ]; then
+            (cd -P -- state 2>/dev/null && [ -d werkbank ] && [ ! -L werkbank ] && [ -O werkbank ] && rmdir -- werkbank 2>/dev/null)
+        fi
+        [ "$2" = 1 ] && rmdir -- state 2>/dev/null
+        exit 0
+    )
 fi
 [ "$3" = 1 ] && [ -d .local ] && [ ! -L .local ] && [ -O .local ] && rmdir -- .local 2>/dev/null
 exit 0'
@@ -236,11 +265,18 @@ heim_raeumen() {
     fi
     hr_namen=$(head -c 65536 "$HEIM_MARKE" 2>/dev/null | cut -d' ' -f1 | sort -u)
     for hr_n in $hr_namen; do
-        case "$hr_n" in *[!a-z0-9_-]* | [!a-z_]*) continue ;; esac
-        hr_s=0 hr_l=0
+        case "$hr_n" in *[!a-z0-9._@-]* | [!a-z_]*) continue ;; esac
+        case "$hr_n" in
+            *@*)
+                hr_dom=${hr_n#*@}
+                case "$hr_dom" in "" | *@* | *[!a-z0-9.-]*) continue ;; esac
+                ;;
+        esac
+        hr_s=0 hr_l=0 hr_w=0
         grep -qxF -- "$hr_n state" "$HEIM_MARKE" 2>/dev/null && hr_s=1
         grep -qxF -- "$hr_n local" "$HEIM_MARKE" 2>/dev/null && hr_l=1
-        [ "$hr_s$hr_l" != 00 ] || continue
+        grep -qxF -- "$hr_n werkbank" "$HEIM_MARKE" 2>/dev/null && hr_w=1
+        [ "$hr_s$hr_l$hr_w" != 000 ] || continue
         hr_uid=$(id -u "$hr_n" 2>/dev/null) && hr_gid=$(id -g "$hr_n" 2>/dev/null) || hr_uid=""
         hr_heim=$(getent passwd "$hr_n" 2>/dev/null | cut -d: -f6)
         case "$hr_uid" in "" | *[!0-9]* | 0) hr_uid="" ;; esac
@@ -250,7 +286,7 @@ heim_raeumen() {
             logger -t werkbank-paket "werkbank: Heimordner nicht geraeumt" 2>/dev/null
             continue
         fi
-        setpriv --reuid="$hr_uid" --regid="$hr_gid" --clear-groups -- /bin/sh -c "$HEIM_RAEUMEN" sh "$hr_heim" "$hr_s" "$hr_l" >/dev/null 2>&1 \
+        setpriv --reuid="$hr_uid" --regid="$hr_gid" --clear-groups -- /bin/sh -c "$HEIM_RAEUMEN" sh "$hr_heim" "$hr_s" "$hr_l" "$hr_w" >/dev/null 2>&1 \
             || logger -t werkbank-paket "werkbank: Heimordner nicht geraeumt" 2>/dev/null
     done
     rm -f -- "$HEIM_MARKE" 2>/dev/null
@@ -340,6 +376,7 @@ case "$1" in
         abschalten
         rm -f /etc/systemd/user/default.target.wants/werkbank-kern.service \
             /etc/systemd/user/default.target.wants/werkbank-bruecke.service \
+            /etc/systemd/user/default.target.wants/werkbank-stelle.service \
             /etc/systemd/user/default.target.wants/wb-halter.service \
             /etc/systemd/user/default.target.wants/werkbank-modellweg.service 2>/dev/null
         rm -f /usr/lib/werkbank/bwrap 2>/dev/null
@@ -349,10 +386,17 @@ case "$1" in
         heim_raeumen
         # Before /var/lib/werkbank goes: it holds the mark of the group.
         rolle_entfernen
+        rolle_entfernen wb-hub /usr/lib/werkbank/werkbank-mcp-hub rollengruppe-wb-hub-angelegt
         daten_raeumen /var/lib/werkbank
         agenten_raeumen
         vorgabe_purge
         rm -f /etc/werkbank/lauf.json /etc/werkbank/kern.json /etc/werkbank/bruecke.json /etc/werkbank/halter.json /etc/werkbank/vorgabe.json /etc/werkbank/gateway.lock 2>/dev/null
+        # A run of postinst that was killed between `mktemp` and `mv` leaves its temporary file `.<name>.json.XXXXXX` in this folder (decision of the orchestrator,
+        # 21.12.2026); it would keep the `rmdir` below from removing the folder. `find` follows no link and stays in the folder.
+        find /etc/werkbank -maxdepth 1 -type f -name '.*.json.??????' -delete 2>/dev/null
+        # The decision point (Entscheid des Orchestrators, 19.12.2026): its install configuration and the admin file `vorgabe.json` next to it go with the folder;
+        # the keys, the chain and the persons in the home of the person stay (like the pins of the MCP hub).
+        rm -rf /etc/werkbank/stelle 2>/dev/null
         rmdir /etc/werkbank 2>/dev/null
         rmdir /usr/lib/werkbank /usr/share/werkbank 2>/dev/null
         ;;

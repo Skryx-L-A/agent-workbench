@@ -1,0 +1,101 @@
+{
+ "name": "d17-strenge-klasse-nur-eigene-route",
+ "regeln": [
+  "D17",
+  "D6"
+ ],
+ "beschreibung": "Eine strenge Klasse geht nur auf eine Route genau ihrer Klasse; eine höhere Route sperrt sie, eine niedrigere sperrt D6.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "streng",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "l-streng",
+    "art": "lokal",
+    "klasse": "streng"
+   },
+   {
+    "schluessel": "l-kd",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "l-intern",
+    "art": "lokal",
+    "klasse": "intern"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "l-streng",
+     "l-kd",
+     "l-intern"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": []
+  },
+  "strenge_klassen": [
+   "streng"
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "streng"
+   },
+   "route": "l-streng",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "streng"
+   },
+   "route": "l-kd",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "streng"
+   },
+   "route": "l-kd",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "streng"
+   },
+   "route": "l-intern",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "l-streng",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "l-kd",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-streng",
+   "kunde": "k-a"
+  }
+ ]
+}

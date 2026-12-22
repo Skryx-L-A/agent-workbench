@@ -67,6 +67,7 @@
  "erwartet_je_schritt": [
   {
    "bis": "2026-12",
+   "budgets": [],
    "stoerung": {
     "code": "ka.waehrung_gemischt",
     "datei": "gateway-2026-12.jsonl",
@@ -77,6 +78,7 @@
   },
   {
    "bis": "2026-12",
+   "budgets": [],
    "stoerung": {
     "code": "ka.waehrung_gemischt",
     "datei": "gateway-2026-12.jsonl",

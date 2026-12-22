@@ -1,0 +1,19 @@
+{
+ "beschreibung": "Gegenfall: Großbuchstaben in der Domäne: keine Zuordnung",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "a@B.example",
+ "konten": {
+  "a@B.example": {
+   "uid": 1001,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

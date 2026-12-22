@@ -93,9 +93,41 @@ fn lage_naht() -> Option<String> {
     wert
 }
 
+/// The help of the program (contract `rust/spec/paket`, part "Prüfbefehl"): the text on standard output, exit 0. Fixed text, no path
+/// and no name of a person in it.
+const HILFE: &str = concat!(
+    "werkbank-pruefen: prueft das Paket und die Einrichtung dieses Rechners. Der Lauf aendert nichts am Rechner.\n",
+    "\n",
+    "Aufrufe:\n",
+    "  werkbank-pruefen                          die sieben Pruefungen\n",
+    "  werkbank-pruefen --vor-entfernen          nur fuer prerm bei apt remove: meldet eine Schluesseldatei, die bleibt; rc immer 0\n",
+    "  werkbank-pruefen --programmordner <heim> <ordner>\n",
+    "                                            nur fuer postinst: prueft die Regel fuer einen Programmordner; rc 0 erlaubt, 1 verboten\n",
+    "  werkbank-pruefen --help, -h               diese Hilfe\n",
+    "\n",
+    "Exitcodes:\n",
+    "  0   kein Befund (letzte Zeile pruef.ok)\n",
+    "  1   mindestens ein Befund (letzte Zeile pruef.rot)\n",
+    "  20  kein Befund; nur die Stelle fehlt, und der Rechner hat mindestens zwei Konten (Installation fertig, Stelle einrichten)\n",
+    "  64  Aufruf falsch, eine Zeile auf stderr\n",
+    "  70  interner Fehler, eine Zeile auf stderr\n",
+);
+
 pub fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     if let Some(erstes) = args.next() {
+        // `--help` and `-h` alone print the help; with any other argument next to them the call is wrong.
+        if erstes == "--help" || erstes == "-h" {
+            return if args.next().is_none() {
+                ausgeben(&Ergebnis {
+                    rc: 0,
+                    strom: Strom::Stdout,
+                    zeilen: HILFE.lines().map(str::to_owned).collect(),
+                })
+            } else {
+                ausgeben(&aufruf_falsch())
+            };
+        }
         if erstes == "--programmordner" {
             return programmordner_aufruf(args);
         }

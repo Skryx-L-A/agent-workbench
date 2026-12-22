@@ -1,0 +1,54 @@
+{
+ "name": "mf-anbieter-unten-engt-modell-oben",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "wie bei modellklassen (Entscheid zu A194): ein Eintrag der Gruppe für den Anbieter (nach_freigabe) zieht auch ein Modell zurück, das die Firma einzeln freigibt; der Eintrag des Anbieters selbst ändert die Vorgabe nicht (Herkunft firma)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "freigegeben": true
+     },
+     {
+      "anbieter": "anb-b",
+      "modell": "modell-b",
+      "freigegeben": true
+     }
+    ]
+   },
+   "gruppen": {
+    "g-eins": {
+     "modellfreigabe": [
+      {
+       "anbieter": "anb-a",
+       "neue_modelle": "nach_freigabe"
+      }
+     ]
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

@@ -58,6 +58,35 @@ pub struct N {
     pub fm: Map<String, Value>,
     pub status: Option<String>,
     pub nach: Vec<(String, String)>,
+    /// The whole note as it stands in the case; its fields and its text come from the real reader.
+    pub roh: Option<String>,
+    /// Whether the note opens a front matter that cannot be read: it is in no corpus and blocks on every way.
+    pub unlesbar: bool,
+}
+
+impl N {
+    /// Takes the fields and the text from the raw note `roh` with the reader of the service.
+    fn mit_roh(mut self, roh: Option<&str>) -> Self {
+        let Some(roh) = roh else {
+            return self;
+        };
+        let wert = |f: Feldwert| match f {
+            Feldwert::Fehlt => Value::Null,
+            Feldwert::Text(t) => Value::String(t),
+            Feldwert::KeinText => Value::from(0),
+        };
+        let gelesen = braind::rechte::lesen_notiz(roh.as_bytes());
+        self.unlesbar = gelesen.is_none();
+        let (klasse, kunde, text) = gelesen.map_or(
+            (Feldwert::KeinText, Feldwert::KeinText, String::new()),
+            |g| (g.klasse, g.kunde, g.inhalt),
+        );
+        self.fm.insert("datenklasse".to_string(), wert(klasse));
+        self.fm.insert("kunde".to_string(), wert(kunde));
+        self.text = text;
+        self.roh = Some(roh.to_string());
+        self
+    }
 }
 
 /// An open proposal of the chat.
@@ -177,7 +206,11 @@ impl Welt {
                                         .collect()
                                 })
                                 .unwrap_or_default(),
+                            roh: None,
+                            unlesbar: false,
                         })
+                        .zip(l)
+                        .map(|(n, w)| n.mit_roh(w["roh"].as_str()))
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -225,6 +258,9 @@ impl Welt {
 
     /// The raw bytes of a note as the runner writes them (contract, section 15).
     pub fn roh(n: &N) -> Vec<u8> {
+        if let Some(roh) = &n.roh {
+            return roh.clone().into_bytes();
+        }
         let mut z = vec!["---".to_string()];
         for (k, v) in &n.fm {
             z.push(format!(
@@ -292,14 +328,7 @@ impl Welt {
             let kunde = Self::kunde_text(n);
             let (grund, klasse) = match self.klasse_gezeigt(n) {
                 None => ("einheit-ohne-klasse".to_string(), None),
-                Some(k) => (
-                    "klasse-ueber-person".to_string(),
-                    Some(if kunde.is_some() {
-                        self.hoechste().to_string()
-                    } else {
-                        k
-                    }),
-                ),
+                Some(k) => ("klasse-ueber-person".to_string(), Some(k)),
             };
             match aus
                 .iter_mut()
@@ -337,8 +366,9 @@ impl Welt {
             Feldwert::Text(k) if schluessel_ok(k) => Some(k.as_str()),
             _ => return Urteil::Gesperrt,
         };
+        // reading in gives a unit without a class the vorgabestufe; the gate blocks a unit without a class
         let klasse: Option<&str> = match &e.klasse {
-            Feldwert::Fehlt => None,
+            Feldwert::Fehlt => Some(self.vorgabestufe.as_str()),
             Feldwert::Text(s) => Some(s.as_str()),
             Feldwert::KeinText => Some(""),
         };
@@ -361,8 +391,7 @@ impl Welt {
                 )
                 .darf();
                 let cloud = self.routen.iter().any(|r| &r.0 == route && r.1);
-                let wirksam = klasse.unwrap_or(&self.vorgabestufe);
-                let boden = cloud && (kunde.is_some() || wirksam == self.hoechste());
+                let boden = cloud && (kunde.is_some() || klasse == Some(self.hoechste()));
                 tor && !boden
             }
         };
@@ -381,6 +410,9 @@ impl Welt {
         let k = usize::try_from(frage.k).unwrap_or(usize::MAX);
         let mut liste = Vec::new();
         for (i, n) in self.notizen.iter().enumerate() {
+            if n.unlesbar {
+                continue;
+            }
             if !format!("{} {}", n.titel, n.text)
                 .to_lowercase()
                 .contains(&q)
@@ -460,20 +492,12 @@ impl Welt {
         {
             return Err(Fehlercode::TorKlasseUnbekannt);
         }
-        let alt = self.klasse_gezeigt(&self.notizen[i]).map(|k| {
-            if Self::kunde_text(&self.notizen[i]).is_some() {
-                self.hoechste().to_string()
-            } else {
-                k
-            }
-        });
-        let neu = if kunde.is_some() {
-            self.hoechste()
-        } else {
-            klasse
-        };
-        let senkt = match (alt.as_deref().and_then(|a| self.rang(a)), self.rang(neu)) {
-            (Some(a), Some(n)) => n < a,
+        // the own class of the note; the customer does not lift it, and dropping the customer lowers (contract schreibtor,
+        // section 2a, addendum of 18.12.2026)
+        let alt = self.klasse_gezeigt(&self.notizen[i]);
+        let kunde_weg = Self::kunde_text(&self.notizen[i]).is_some() && kunde.is_none();
+        let senkt = match (alt.as_deref().and_then(|a| self.rang(a)), self.rang(klasse)) {
+            (Some(a), Some(n)) => n < a || kunde_weg,
             _ => false,
         };
         if senkt && grund.is_none() {
@@ -486,6 +510,7 @@ impl Welt {
             });
         }
         let n = &mut self.notizen[i];
+        n.roh = None;
         n.fm.insert("datenklasse".to_string(), Value::String(klasse.to_string()));
         match kunde {
             None => {
@@ -694,6 +719,8 @@ impl Schreibweg for Attrappe {
                     fm,
                     status: None,
                     nach: Vec::new(),
+                    roh: None,
+                    unlesbar: false,
                 };
                 let sha256 = Welt::sha(&n);
                 w.notizen.push(n);
@@ -804,6 +831,8 @@ impl Schreibweg for Attrappe {
             fm,
             status: None,
             nach: Vec::new(),
+            roh: None,
+            unlesbar: false,
         });
         Ok(Hochgeladen {
             raum: a.raum.clone(),

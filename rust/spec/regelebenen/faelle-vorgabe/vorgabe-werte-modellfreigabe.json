@@ -1,0 +1,58 @@
+{
+ "name": "vorgabe-werte-modellfreigabe",
+ "anforderungen": [
+  "A196",
+  "A27"
+ ],
+ "beschreibung": "modellfreigabe in werte: gültig, ein Anbieter mit sofort und ein Paar mit freigegeben; es steht danach in werte.firma (Abschnitt 15.25). So gibt das Paket oder die IT die ersten Modelle frei",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "werte": {
+   "modellfreigabe": [
+    {
+     "anbieter": "anb-a",
+     "neue_modelle": "sofort"
+    },
+    {
+     "anbieter": "anb-b",
+     "modell": "modell-b",
+     "freigegeben": true
+    }
+   ]
+  }
+ }
+}

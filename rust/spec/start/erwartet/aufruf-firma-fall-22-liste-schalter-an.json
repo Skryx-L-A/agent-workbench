@@ -11,6 +11,12 @@
   "@<heim>/.copilot/wb-mcp.json",
   "--allow-tool",
   "shell",
+  "--available-tools",
+  "bash",
+  "read_bash",
+  "stop_bash",
+  "list_bash",
+  "such-mcp-brain_suche",
   "--excluded-tools",
   "lsp",
   "--no-experimental"

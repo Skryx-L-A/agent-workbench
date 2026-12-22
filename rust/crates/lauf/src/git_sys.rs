@@ -19,7 +19,7 @@ pub(crate) use crate::dateien::{
 };
 use crate::fehler::{BuendelGrund, Fehler, PersonGrund};
 use crate::git_holen::Ende;
-use crate::git_ordner::{EINRICHTUNG, tor_grund};
+use crate::git_ordner::{Abweisung, EINRICHTUNG};
 use crate::konfig_form::{Ausfuhrtor, Konfig};
 
 /// The program git of every call of the host: a fixed path, never `git` from `PATH`.
@@ -228,7 +228,7 @@ pub(crate) fn hartes_ende() {
 
 /// `einrichtung-pruefen` of the export gate (contract `export-tor`, 13.4) for `repo`, in the trampoline `kind` with a
 /// cleared environment and [`UMGEBUNG`]; good only with exit code 0, else the reason of the code that the gate names. Paths that
-/// are no UTF-8 fail (the trampoline reads text).
+/// are no UTF-8 fail (the trampoline reads text). A refusal carries what the helper said ([`Abweisung`]).
 #[allow(
     clippy::trivially_copy_pass_by_ref,
     reason = "a uid here, a SID under Windows"
@@ -239,9 +239,11 @@ pub(crate) fn einrichtung_pruefen(
     repo: &Path,
     konto: &u32,
     _container: Option<&str>,
-) -> Result<(), PersonGrund> {
+) -> Result<(), Abweisung> {
+    use std::os::unix::process::ExitStatusExt;
+
     let (Some(h), Some(r)) = (hookordner.to_str(), repo.to_str()) else {
-        return Err(PersonGrund::Einrichtung);
+        return Err(Abweisung::ohne_antwort("pfad ohne UTF-8"));
     };
     let k = konto.to_string();
     Command::new(kind)
@@ -252,12 +254,16 @@ pub(crate) fn einrichtung_pruefen(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .output()
-        .map_err(|_| PersonGrund::Einrichtung)
+        .map_err(|e| Abweisung::ohne_antwort(&format!("start: {e}")))
         .and_then(|a| {
             if a.status.success() {
                 Ok(())
             } else {
-                Err(tor_grund(&a.stderr))
+                let ende = a.status.code().map_or_else(
+                    || format!("signal={}", a.status.signal().unwrap_or(0)),
+                    |n| format!("rc={n}"),
+                );
+                Err(Abweisung::nach_ende(&ende, &a.stderr))
             }
         })
 }

@@ -1,0 +1,44 @@
+{
+ "name": "mf-gleiches-modell-anderer-anbieter",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "dasselbe Modell bei einem anderen Anbieter hat einen eigenen Eintrag: modell-x ist bei anb-a frei, bei anb-b steht kein Eintrag, dort gilt die Vorgabe von anb-b (nach_freigabe)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-x",
+      "freigegeben": true
+     },
+     {
+      "anbieter": "anb-b",
+      "neue_modelle": "nach_freigabe"
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

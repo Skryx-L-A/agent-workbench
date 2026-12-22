@@ -1,0 +1,42 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 22.12.2026: die neue Stelle ist einen Augenblick `active` und endet; die zweite Abfrage nach dem Warten nennt sie",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-stelle.service",
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "stirbt": {
+  "wb": [
+   "werkbank-stelle.service"
+  ]
+ },
+ "marken": [
+  1000,
+  1001
+ ]
+}

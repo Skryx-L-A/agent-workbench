@@ -472,9 +472,14 @@ impl<'a> Lauf<'a> {
                 .map_err(Abbruch::Fehler)?;
                 self.gesperrt = self.gesperrt.saturating_add(1);
                 sperre_eintragen(&mut self.sperren, sperre);
-                let kunde = u32::from(notiz.einheit.kunde != Feldwert::Fehlt);
-                let zahl = self.hinweis(1, kunde);
-                self.gesperrt_melden(zahl)?;
+                let e = &notiz.einheit;
+                // Neither field can be read: the note may belong to another customer, whose notes are never counted here. The
+                // answer is the one of a missing note; only the log has the count (contract `braind` 4.1.1).
+                if (&e.klasse, &e.kunde) != (&Feldwert::KeinText, &Feldwert::KeinText) {
+                    let kunde = u32::from(e.kunde != Feldwert::Fehlt);
+                    let zahl = self.hinweis(1, kunde);
+                    self.gesperrt_melden(zahl)?;
+                }
                 Ok(nicht_gefunden())
             }
             Urteil::Unsichtbar => Ok(nicht_gefunden()),

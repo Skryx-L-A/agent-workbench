@@ -1,0 +1,83 @@
+{
+ "name": "modellfreigabe-admin-angenommen",
+ "anforderungen": [
+  "A196",
+  "A194",
+  "A27"
+ ],
+ "beschreibung": "ein Admin stellt auf der Firma für anb-a „sofort“ ein, sperrt dort modell-a und gibt bei anb-b modell-b frei; der Nutzer sieht die Liste sortiert mit Herkunft firma und darf sie verschärfen (nur_strenger); null nimmt sie zurück, dann gilt die Vorgabe []",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellfreigabe",
+    "wert": [
+     {
+      "anbieter": "anb-b",
+      "modell": "modell-b",
+      "freigegeben": true
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "freigegeben": false
+     },
+     {
+      "anbieter": "anb-a",
+      "neue_modelle": "sofort"
+     }
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000b01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellfreigabe",
+    "wert": null
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

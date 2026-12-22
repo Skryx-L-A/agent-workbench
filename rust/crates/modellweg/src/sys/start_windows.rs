@@ -127,7 +127,12 @@ fn vorbereiten_eins(
     fristen: Fristen,
     uhr: Uhr,
 ) -> Result<Bereit, Startfehler> {
-    let schluessel = schluessel::lies(&optionen.schluessel_datei).map_err(schluesselfehler)?;
+    // The holder way of mode 1 is Linux only; the call refuses `--halter-ziel` here (section 5.2, addendum of 18.12.2026).
+    let datei = optionen
+        .schluessel_datei
+        .as_ref()
+        .ok_or(Startfehler::Aufruf)?;
+    let schluessel = Some(schluessel::lies(datei).map_err(schluesselfehler)?);
     if !a.protokoll.is_dir() {
         return Err(Startfehler::ProtokollOrdner);
     }
@@ -149,6 +154,7 @@ fn vorbereiten_eins(
         route: a.route,
         protokoll: a.protokoll,
         schluessel,
+        halter: None,
         probelauf: zaehlung,
         pfad_voll: a.pfad_voll,
         schein: Some(schein),

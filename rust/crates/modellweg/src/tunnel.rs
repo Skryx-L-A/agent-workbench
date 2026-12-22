@@ -406,7 +406,7 @@ impl Tunnel {
             };
             let auftrag = Halterauftrag {
                 ziel,
-                methode: &k.methode,
+                innen: &k,
                 pfad: &pfad,
                 abfrage: abfrage.as_deref(),
                 kopf: &kopf,
@@ -438,7 +438,11 @@ impl Tunnel {
             fest_antworten(tls, code);
             Ende::ablehnung(code, m)
         };
-        let Some(verbindung) = self.verbinder[nummer].as_ref().and_then(|v| v.verbinde()) else {
+        // Mode 2 keeps one code for every failure at an unbound target (section 6); `mw.ziel_tls` belongs to mode 1.
+        let Some(verbindung) = self.verbinder[nummer]
+            .as_ref()
+            .and_then(|v| v.verbinde().ok())
+        else {
             return ablehnen(tls, "mw.ziel_nicht_erreichbar", meldung);
         };
         abbruch.setze_ziel(&self.betrieb, verbindung.abreissen);
@@ -551,8 +555,33 @@ impl Tunnel {
         let id = klient.naechste_id();
         let zeile = if a.umstellen {
             halter::modell_strom(id, name, a.pfad, a.abfrage, a.kopf)
+        } else if kopf_einsetzen::ist_git(a.pfad, a.abfrage) {
+            // A request of the git smart HTTP protocol goes as `git.aufruf` with the placeholder of the session
+            // (contract `git-adapter`, section 2a); the holder swaps it for the token after its stages.
+            let host = a.ziel.host.to_ascii_lowercase();
+            let anmeldung = kopf_einsetzen::anmeldung(a.innen);
+            halter::git_aufruf(
+                id,
+                &halter::GitAnfrage {
+                    host: &host,
+                    methode: &a.innen.methode,
+                    pfad: a.pfad,
+                    abfrage: a.abfrage,
+                    kopf: a.kopf,
+                    koerper: a.koerper,
+                    anmeldung: anmeldung.as_deref(),
+                },
+            )
         } else {
-            halter::modell_aufruf(id, name, a.methode, a.pfad, a.abfrage, a.kopf, a.koerper)
+            halter::modell_aufruf(
+                id,
+                name,
+                &a.innen.methode,
+                a.pfad,
+                a.abfrage,
+                a.kopf,
+                a.koerper,
+            )
         };
         let gesendet = zeile.and_then(|z| klient.senden(&z));
         if let Err(code) = gesendet {
@@ -807,7 +836,7 @@ fn rahmen_zum_harness(rahmung: Option<http::Rahmung>) -> (Vec<u8>, bool) {
 /// One checked request to a bound target, as it goes to the holder (section 5.1).
 struct Halterauftrag<'a> {
     ziel: &'a Ziel,
-    methode: &'a str,
+    innen: &'a kopf_einsetzen::InnenKopf,
     pfad: &'a str,
     abfrage: Option<&'a str>,
     kopf: &'a [halter::Kopf],

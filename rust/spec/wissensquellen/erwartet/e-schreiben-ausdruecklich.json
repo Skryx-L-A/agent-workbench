@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": "RAD",
+ "einheit": {
+  "datenklasse": "vertraulich",
+  "kunde": "k-rad"
+ },
+ "herkunft": "bereich",
+ "ok": true,
+ "schreiben": true
+}

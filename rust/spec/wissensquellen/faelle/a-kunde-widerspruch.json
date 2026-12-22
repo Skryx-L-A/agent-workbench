@@ -1,0 +1,45 @@
+{
+ "beschreibung": "Quelle eines Kunden, Bereich eines anderen Kunden.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "kunde": "k-brot",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q4"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

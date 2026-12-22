@@ -298,6 +298,7 @@ fn step_1_takes_the_channel_of_the_gate_only_right_before_the_start_file_after_t
             meldung: Some(Path::new(m)),
             worker: false,
             gate_kanal: Some(Path::new(g)),
+            mcp_hub: None,
             startdatei: &sechs[4],
         })
     );
@@ -308,6 +309,7 @@ fn step_1_takes_the_channel_of_the_gate_only_right_before_the_start_file_after_t
             meldung: Some(Path::new(m)),
             worker: true,
             gate_kanal: Some(Path::new(g)),
+            mcp_hub: None,
             startdatei: &sieben[5],
         })
     );
@@ -328,6 +330,7 @@ fn step_1_takes_the_channel_of_the_gate_only_right_before_the_start_file_after_t
                 meldung,
                 worker,
                 gate_kanal: None,
+                mcp_hub: None,
                 startdatei: args.last().expect("start file"),
             }
         );
@@ -630,6 +633,8 @@ fn lage(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> Lage {
         fortsetzung: None,
         denkt: false,
         gate_kanal: None,
+        mcp_hub: None,
+        mcp_shim: None,
         firma: None,
     }
 }
@@ -743,8 +748,15 @@ fn the_arguments_of_the_search_process_and_of_the_model_path() {
             pfad("protokoll"),
             "--socket-rechte".to_owned(),
             "0600".to_owned(),
+            "--kunde".to_owned(),
+            "k-beispiel".to_owned(),
         ]
     );
+    // a start without a customer leaves `--kunde` out (contract 4, "Kunde der Sitzung")
+    let ohne = lage(w, "pi", "cloud-beispiel", None);
+    let such = such_argumente(&ohne, &sock);
+    assert_eq!(such.len(), 14);
+    assert!(!such.iter().any(|a| a == "--kunde"));
     assert_eq!(
         modellweg_basis(&l, "openai-lokal", &sock),
         vec![
@@ -774,7 +786,8 @@ fn the_arguments_of_the_search_process_and_of_the_model_path() {
     ];
     assert_eq!(marker_optionen(&mit.start, "suche"), optionen);
     let such = such_argumente(&mit, &sock);
-    assert_eq!(such[14..], optionen[..]);
+    assert_eq!(such[14..16], ["--kunde", "k-beispiel"]);
+    assert_eq!(such[16..], optionen[..]);
     assert_eq!(text(Path::new("/srv/beispiel/a b")), "/srv/beispiel/a b");
 }
 
@@ -1100,6 +1113,37 @@ fn beschreibung_mit_kanal(
     )
 }
 
+/// The checked start of `harness` in the world `w`: opencode with its own world, every other harness with [`lage`].
+fn lage_fuer(w: &Path, harness: &str) -> Lage {
+    if harness == "opencode" {
+        let konfig = welt_opencode(w);
+        let start = w.join("start/start.json");
+        schreiben(&start, &start_text_opencode(w, "null"), 0o600);
+        let args = [start.into_os_string()];
+        pruefen_mit(&args, || Some(konfig.clone()), || Ok(vorgabe_gleich()))
+            .unwrap_or_else(|f| panic!("{f:?}"))
+    } else {
+        let route = if mit_cloud_ausgang(harness) {
+            "cloud-beispiel"
+        } else {
+            "lokal-beispiel"
+        };
+        lage(w, harness, route, None)
+    }
+}
+
+/// The settings [`EINST`] with the block `harness` (Vertrag 2, "Fassung 2: Block `harness`").
+fn einst_mit_block() -> Einstellungen {
+    let text = EINST.replacen(
+        r#","kundendaten_an_cloud""#,
+        r#","harness":{"copilot":{"werkzeuge_ohne_rueckfrage":[]}},"kundendaten_an_cloud""#,
+        1,
+    );
+    let e = einstellungen::lesen(text.as_bytes()).expect("settings");
+    assert!(e.harness_block());
+    e
+}
+
 /// [`beschreibung_von`] with the checked start changed by `anpassen` before `vorher` changes the world.
 fn beschreibung_mit_lage(
     name: &str,
@@ -1112,21 +1156,7 @@ fn beschreibung_mit_lage(
 ) {
     let o = crate::testhilfe::Ordner::neu(name);
     let w = o.0.clone();
-    let mut l = if harness == "opencode" {
-        let konfig = welt_opencode(&w);
-        let start = w.join("start/start.json");
-        schreiben(&start, &start_text_opencode(&w, "null"), 0o600);
-        let args = [start.into_os_string()];
-        pruefen_mit(&args, || Some(konfig.clone()), || Ok(vorgabe_gleich()))
-            .unwrap_or_else(|f| panic!("{f:?}"))
-    } else {
-        let route = if mit_cloud_ausgang(harness) {
-            "cloud-beispiel"
-        } else {
-            "lokal-beispiel"
-        };
-        lage(&w, harness, route, None)
-    };
+    let mut l = lage_fuer(&w, harness);
     anpassen(&mut l);
     vorher(&w);
     let umgebung = Umgebung {
@@ -1157,8 +1187,18 @@ fn beschreibung_mit_lage(
 /// settings and bound read-only.
 fn copilot_schutz_pruefen(b: &einschluss::Beschreibung, verwaltet: &Path) {
     assert_eq!(
-        b.argv[b.argv.len() - 3..],
-        ["--excluded-tools", "lsp", "--no-experimental"]
+        b.argv[b.argv.len() - 9..],
+        [
+            "--available-tools",
+            "bash",
+            "read_bash",
+            "stop_bash",
+            "list_bash",
+            "such-mcp-brain_suche",
+            "--excluded-tools",
+            "lsp",
+            "--no-experimental"
+        ]
     );
     for (ort, inhalt) in [
         (".copilot/mcp-config.json", "{\"mcpServers\":{}}\n"),
@@ -1173,6 +1213,121 @@ fn copilot_schutz_pruefen(b: &einschluss::Beschreibung, verwaltet: &Path) {
         assert_eq!(d.quelle.parent(), verwaltet.parent(), "{ort}");
         assert_eq!(std::fs::read_to_string(&d.quelle).expect("file"), inhalt);
     }
+}
+
+/// The lock of the read tool (contract 1, "Sperre des Lesewerkzeugs"): with the block `harness` in the settings, a harness
+/// whose own read tools are not switched off (here `pi`) does not start while the tool cell has forbidden places, and the
+/// start ends with `lauf.harness_form: lesewerkzeug` before any conversation; copilot starts with the same settings.
+/// Counter-check: without the block `pi` starts as before, with forbidden places.
+#[test]
+fn with_the_block_harness_only_a_harness_with_a_locked_read_tool_starts() {
+    let mit_block = einst_mit_block;
+    let (o, b) = beschreibung_mit_lage("lesewerkzeug-pi", "pi", |l| l.einst = mit_block(), |_| {});
+    assert_eq!(
+        b.map(|_| ()),
+        Err(Fehler::HarnessFormUngemessen("lesewerkzeug"))
+    );
+    assert!(
+        !o.0.join("zustand/gespraeche/s-9").exists(),
+        "the refused start makes no conversation"
+    );
+    let (_o, b) = beschreibung_mit_lage(
+        "lesewerkzeug-copilot",
+        "copilot",
+        |l| l.einst = mit_block(),
+        |_| {},
+    );
+    let b = b.expect("copilot starts with the block");
+    assert_ne!(b.zelle_verboten, Vec::<PathBuf>::new());
+    // counter-check: the same world without the block
+    let (_o, b) = beschreibung_mit_lage(
+        "lesewerkzeug-pi-ohne",
+        "pi",
+        |l| assert!(!l.einst.harness_block()),
+        |_| {},
+    );
+    let b = b.expect("pi starts without the block");
+    assert_ne!(
+        b.zelle_verboten,
+        Vec::<PathBuf>::new(),
+        "the cell has forbidden places"
+    );
+}
+
+/// The switches of the read tools (contract 1, "Sperre des Lesewerkzeugs"): with the block `harness` pi ends its argv with
+/// `--tools bash,mcp__such_mcp__brain_suche` and the configuration file of opencode begins with the entry `permission`
+/// (`*` denied, only the shell and the search tool allowed); without the block neither. The lock stays: with forbidden places
+/// opencode ends with `lesewerkzeug` like pi above, before any conversation.
+#[test]
+fn with_the_block_harness_pi_and_opencode_get_the_switches_of_their_read_tools() {
+    let sperre = r#"{"permission":{"*":"deny","bash":"allow","such-mcp_brain_suche":"allow"},"#;
+    for (harness, mit) in [
+        ("pi", true),
+        ("pi", false),
+        ("opencode", true),
+        ("opencode", false),
+    ] {
+        let ort = format!("{harness} mit Block {mit}");
+        let o = crate::testhilfe::Ordner::neu(&format!("schalter-{harness}-{mit}"));
+        let mut l = lage_fuer(&o.0, harness);
+        if mit {
+            l.einst = einst_mit_block();
+        }
+        assert_eq!(l.einst.harness_block(), mit, "{ort}");
+        let programm = l.konfig.harness.get(harness).expect("program").clone();
+        let argv = harness_argv(&l, &programm, &[]);
+        let schalter = argv.iter().position(|a| a == "--tools");
+        if harness == "pi" && mit {
+            let i = schalter.expect("--tools");
+            assert_eq!(
+                argv[i..],
+                ["--tools", "bash,mcp__such_mcp__brain_suche"],
+                "{ort}: at the end"
+            );
+            assert_eq!(harness::pi_argv_ungeprueft("pi", &argv), None, "{ort}");
+        } else {
+            assert_eq!(schalter, None, "{ort}: {argv:?}");
+        }
+        let dateien = harness_dateien(&l, &o.0.join("konfig-schalter")).expect("files");
+        if harness == "opencode" {
+            let datei = dateien
+                .iter()
+                .find(|d| d.ziel.ends_with("opencode/opencode.json"))
+                .expect("configuration file of opencode");
+            let text = std::fs::read_to_string(&datei.quelle).expect("file");
+            assert_eq!(text.starts_with(sperre), mit, "{ort}: {text}");
+            assert_eq!(text.contains("\"permission\""), mit, "{ort}");
+            assert!(einstellungen::json::lesen(text.as_bytes()).is_ok(), "{ort}");
+        }
+        for d in &dateien {
+            let text = std::fs::read_to_string(&d.quelle).unwrap_or_default();
+            assert!(
+                !text.contains("\"permission\"") || harness == "opencode",
+                "{ort}"
+            );
+        }
+    }
+    // the lock stays for opencode with the block and forbidden places
+    let (o, b) = beschreibung_mit_lage(
+        "lesewerkzeug-opencode",
+        "opencode",
+        |l| l.einst = einst_mit_block(),
+        |_| {},
+    );
+    assert_eq!(
+        b.map(|_| ()),
+        Err(Fehler::HarnessFormUngemessen("lesewerkzeug"))
+    );
+    assert!(
+        !o.0.join("zustand/gespraeche")
+            .read_dir()
+            .is_ok_and(|mut d| d.next().is_some()),
+        "the refused start makes no conversation"
+    );
+    // counter-check: the same world without the block starts, and its cell has forbidden places
+    let (_o, b) = beschreibung_mit_lage("lesewerkzeug-opencode-ohne", "opencode", |_| {}, |_| {});
+    let b = b.expect("opencode starts without the block");
+    assert_ne!(b.zelle_verboten, Vec::<PathBuf>::new());
 }
 
 #[test]
@@ -3514,6 +3669,8 @@ fn lage_route_without_a_model(w: &Path, harness: &str, modell: Option<&str>) -> 
         fortsetzung: None,
         denkt: false,
         gate_kanal: None,
+        mcp_hub: None,
+        mcp_shim: None,
         firma: None,
     }
 }
@@ -3785,4 +3942,235 @@ fn the_step_of_the_git_folder_refuses_a_working_folder_in_a_repository() {
     );
     std::fs::remove_dir(w.join("arbeit/.git")).expect("remove");
     assert_eq!(schritt(&l), Ok(false));
+}
+
+/// Contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 3.8: step 1 takes `--mcp-hub <pfad>` only right before the start
+/// file, after every other option, only with `--meldung`; the call of Windows has no hub.
+#[test]
+fn step_1_takes_the_socket_of_the_hub_only_right_before_the_start_file() {
+    use crate::aufruf::Aufruf;
+    let os = |w: &[&str]| -> Vec<OsString> { w.iter().map(OsString::from).collect() };
+    let (m, g, h, s) = (
+        "/srv/beispiel/m.sock",
+        "/srv/beispiel/gate.sock",
+        "/run/user/1000/werkbank/hub/s-1/mcp.sock",
+        "/srv/beispiel/start.json",
+    );
+    for (args, worker, gate) in [
+        (os(&["--meldung", m, "--mcp-hub", h, s]), false, None),
+        (
+            os(&["--meldung", m, "--worker", "--mcp-hub", h, s]),
+            true,
+            None,
+        ),
+        (
+            os(&["--meldung", m, "--gate-kanal", g, "--mcp-hub", h, s]),
+            false,
+            Some(Path::new(g)),
+        ),
+        (
+            os(&[
+                "--meldung",
+                m,
+                "--worker",
+                "--gate-kanal",
+                g,
+                "--mcp-hub",
+                h,
+                s,
+            ]),
+            true,
+            Some(Path::new(g)),
+        ),
+    ] {
+        assert_eq!(
+            aufruf_mit_kanal_lesen(&args),
+            Ok(Aufruf {
+                meldung: Some(Path::new(m)),
+                worker,
+                gate_kanal: gate,
+                mcp_hub: Some(Path::new(h)),
+                startdatei: args.last().expect("start file"),
+            }),
+            "{args:?}"
+        );
+        assert_eq!(
+            aufruf_lesen(&args),
+            Err(Fehler::Aufruf),
+            "Windows: {args:?}"
+        );
+    }
+    for falsch in [
+        os(&["--mcp-hub", h, s]),
+        os(&["--meldung", m, "--mcp-hub", "mcp.sock", s]),
+        os(&["--meldung", m, "--mcp-hub", "/a/../mcp.sock", s]),
+        os(&["--meldung", m, "--mcp-hub", h, "--mcp-hub", h, s]),
+        os(&["--meldung", m, "--mcp-hub", h, "--gate-kanal", g, s]),
+        os(&["--meldung", m, "--mcp-hub", h]),
+        os(&["--meldung", m, "--mcp-hub", h, s, "x"]),
+        os(&["--meldung", m, "--mcp-hub", h, "--mcp-hub"]),
+    ] {
+        assert_eq!(
+            aufruf_mit_kanal_lesen(&falsch),
+            Err(Fehler::Aufruf),
+            "{falsch:?}"
+        );
+    }
+}
+
+/// Contract `dienst`, Nachtrag "MCP-Hub je Sitzung", point 6: with the shim every MCP file and every set of managed settings holds
+/// exactly one more server, `werkbank`, with the shim without arguments; without the shim the text stays byte for byte.
+#[test]
+fn the_hub_is_one_more_mcp_entry_werkbank_at_every_harness() {
+    let such = Path::new("/usr/lib/werkbank/such-mcp");
+    let shim = Path::new("/usr/lib/werkbank/werkbank-mcp-shim");
+    let gate = Path::new("/usr/lib/werkbank/gate");
+    let texte = [
+        ("claude", harness::claude_mcp(such)),
+        ("claude", harness::claude_verwaltet(such, gate)),
+        ("copilot", harness::copilot_mcp(such)),
+        ("copilot", harness::copilot_verwaltet(such)),
+        ("pi", harness::pi_mcp(such)),
+        (
+            "opencode",
+            harness::opencode_konfig("qwen3:8b", None, Some(such)),
+        ),
+    ];
+    for (name, text) in &texte {
+        assert_eq!(
+            harness::mit_werkbank(name, text, None).as_deref(),
+            Some(text.as_str())
+        );
+        let mit = harness::mit_werkbank(name, text, Some(shim)).expect("one place");
+        let v: serde_json::Value = serde_json::from_str(&mit).expect("json");
+        let alt: serde_json::Value = serde_json::from_str(text).expect("json");
+        if let Some(erlaubt) = v.get("allowedMcpServers") {
+            assert_eq!(
+                erlaubt,
+                &serde_json::json!([{"serverCommand": [shim]}, {"serverCommand": [such]}]),
+                "{name}"
+            );
+        } else {
+            let (server, alt_server) = match *name {
+                "opencode" => (&v["mcp"], &alt["mcp"]),
+                _ => (&v["mcpServers"], &alt["mcpServers"]),
+            };
+            let o = server.as_object().expect("servers");
+            assert_eq!(
+                o.len(),
+                alt_server.as_object().expect("servers").len() + 1,
+                "{name}"
+            );
+            let w = &server["werkbank"];
+            let befehl = if *name == "opencode" {
+                w["command"].clone()
+            } else {
+                assert_eq!(w["args"], serde_json::json!([]), "{name}");
+                serde_json::json!([w["command"]])
+            };
+            assert_eq!(befehl, serde_json::json!([shim]), "{name}");
+            assert_eq!(server["such-mcp"], alt_server["such-mcp"], "{name}");
+        }
+    }
+    // a text without exactly one place, and an unknown harness, give no file (fail closed)
+    assert_eq!(harness::mit_werkbank("claude", "{}", Some(shim)), None);
+    assert_eq!(
+        harness::mit_werkbank("fremd", &harness::claude_mcp(such), Some(shim)),
+        None
+    );
+}
+
+/// Step 7a at a company path that cannot be taken (contract 8, part E, section E7, E-2): the diagnosis `fw.*` ends the start
+/// before the model path, never a fallback; a route that is no company path starts as before (the other tests of step 7a).
+#[test]
+fn step_7a_ends_a_company_path_that_cannot_be_taken_before_the_model_path() {
+    let basis = crate::testhilfe::Ordner::neu("modellweg-firmenweg");
+    let w = &basis.0;
+    let firma = br#"{"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+ "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}, "routen": [
+ {"schluessel": "cloud-beispiel", "art": "cloud", "klasse": "intern", "netzziele": [
+  {"host": "api.business.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true,
+   "pfade": [{"methode": "POST", "pfad": "/chat/completions"}]}]},
+ {"schluessel": "lokal-beispiel", "art": "lokal", "klasse": "kundendaten",
+  "ziel": "https://gateway.firma.example:8443/v1", "modell": "lokal-beispiel/modell-a", "netzziele": []}]}"#;
+    let mut l = lage(w, "pi", "lokal-beispiel", None);
+    l.einst = einstellungen::lesen(firma).expect("a valid file of contract 2");
+    l.konfig.schluessel.remove("lokal-beispiel");
+    l.konfig.ca_zulassung = "offen".to_owned();
+    let mut spuren = Spuren::default();
+    let r = l.einst.route("lokal-beispiel").expect("route").clone();
+    let f = modellweg_starten(&l, &r, &w.join("m.sock"), &mut spuren)
+        .map(|_| ())
+        .expect_err("no model path");
+    assert_eq!(
+        f,
+        Fehler::Firmenweg(crate::firmenweg::Diagnose::SchluesselFehlt)
+    );
+    assert_eq!(
+        f.zeile(),
+        "lauf.modellweg_fehlt: Modellweg nicht startbar\nlauf.firmenweg: fw.schluessel_fehlt: Kein Schluessel fuer das Gateway beim Halter\n"
+    );
+    assert_eq!(f.exitcode(), 69);
+    let r = l.einst.route("cloud-beispiel").expect("route").clone();
+    let f = modellweg_starten(&l, &r, &w.join("m.sock"), &mut spuren)
+        .map(|_| ())
+        .expect_err("no model path");
+    assert_eq!(f, Fehler::Firmenweg(crate::firmenweg::Diagnose::CaOffen));
+    assert_eq!(
+        f.zeile(),
+        "lauf.ca_nicht_zugelassen: Lokale CA nicht zugelassen\nlauf.firmenweg: fw.ca_offen: Lokale CA nicht zugelassen, Admin fragen\n"
+    );
+    assert_eq!(f.exitcode(), 78);
+    assert!(!w.join("bin/modellweg.args").exists(), "no child");
+    spuren.loeschen();
+}
+
+/// Step 7a at the gateway of the company (contract 8, section 5.2, addendum of 18.12.2026): the key lies with the holder,
+/// so the model path gets `--halter-ziel <host>` and never `--schluessel-datei`, also without an entry in `schluessel`.
+/// Counter-checks: a link named `anmeldung.gateway` is no sign-in (`fw.schluessel_fehlt`), and the loopback route keeps
+/// its key file (the test of each kind of route).
+#[test]
+fn step_7a_hands_the_gateway_to_the_holder() {
+    let basis = crate::testhilfe::Ordner::neu("modellweg-gateway");
+    let w = &basis.0;
+    let firma = br#"{"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+ "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}, "routen": [
+ {"schluessel": "lokal-beispiel", "art": "lokal", "klasse": "kundendaten",
+  "ziel": "https://gateway.firma.example:8443/v1", "modell": "lokal-beispiel/modell-a", "netzziele": []}]}"#;
+    let mut l = lage(w, "pi", "lokal-beispiel", None);
+    l.einst = einstellungen::lesen(firma).expect("a valid file of contract 2");
+    l.konfig.schluessel.remove("lokal-beispiel");
+    let geheim = w.join("heim/.local/state/agent-workbench/halter/geheim");
+    std::fs::create_dir_all(&geheim).expect("store");
+    std::os::unix::fs::symlink(w.join("k/lokal"), geheim.join("anmeldung.gateway")).expect("link");
+    let sock = w.join("m.sock");
+    let mut spuren = Spuren::default();
+    let r = l.einst.route("lokal-beispiel").expect("route").clone();
+    let fehler = modellweg_starten(&l, &r, &sock, &mut spuren)
+        .map(|_| ())
+        .expect_err("a link is no sign-in");
+    assert_eq!(
+        fehler,
+        Fehler::Firmenweg(crate::firmenweg::Diagnose::SchluesselFehlt)
+    );
+    assert!(!w.join("bin/modellweg.args").exists(), "no child");
+    std::fs::remove_file(geheim.join("anmeldung.gateway")).expect("remove the link");
+    std::fs::write(geheim.join("anmeldung.gateway"), b"wert\n").expect("sign-in");
+    let (kind, cloud) = modellweg_starten(&l, &r, &sock, &mut spuren).expect("gateway");
+    assert!(cloud.is_none());
+    let args = std::fs::read_to_string(w.join("bin/modellweg.args")).expect("arguments");
+    let mut erwartet = modellweg_basis(&l, "openai-lokal", &sock);
+    erwartet.extend(strings(&[
+        "--ziel",
+        "https://gateway.firma.example:8443/v1",
+        "--modell",
+        "lokal-beispiel/modell-a",
+        "--halter-ziel",
+        "gateway.firma.example",
+    ]));
+    let zeilen: Vec<&str> = args.lines().collect();
+    assert_eq!(&zeilen[..erwartet.len()], erwartet.as_slice());
+    assert!(!zeilen.contains(&"--schluessel-datei"), "{args}");
+    kind.beenden();
+    spuren.loeschen();
 }

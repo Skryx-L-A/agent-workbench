@@ -1,0 +1,20 @@
+{
+ "beschreibung": "eine private Vorgabe steht in den Zeichenketten eines Programms",
+ "form": "vorgaben",
+ "tabelle": "[rules]\n\\bzqxvorgabe-alpha\\b\tstandard\n\\bZqxhersteller Beta\\b\tthe maker\n/zqxprivat/gamma/arbeit\t$HOME\n[keep]\nZqxhersteller Beta/oeffentlich\n",
+ "sperrliste": "zqxsperrwert-delta\n",
+ "baum": [
+  {
+   "pfad": "usr/share/werkbank/hinweis.txt",
+   "text": "Eine Zeile.\nNoch eine Zeile ohne Muster.\n"
+  },
+  {
+   "pfad": "usr/bin/werkbank-prog",
+   "b64": "f0VMRgAAIG5ldXRyYWxlIFplaWNoZW5rZXR0ZW4gAA=="
+  },
+  {
+   "pfad": "usr/bin/werkbank-lauf",
+   "b64": "f0VMRgABIHZvcmhlciAAIHpxeHZvcmdhYmUtYWxwaGEgAA=="
+  }
+ ]
+}

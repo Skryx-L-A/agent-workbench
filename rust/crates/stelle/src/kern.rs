@@ -6,6 +6,8 @@ use formate::kette::{kanonisch, sha256_hex};
 use serde_json::{Map, Value, json};
 
 use crate::start::{self, Sicht};
+// section 19 (addendum 18.12.2026): the class of a tool
+use crate::einstellungen::Klasse;
 use crate::{
     Anfrage, Anfragezustand, Antwort, Aufrufer, Code, Ende, Ereignis, Ergebnis, Offen,
     Protokollzeile, Schreibaufruf, Sitzung, Vorgang, ZEIT_MAX, Zusage, Zusatz, Zustand, form,
@@ -227,18 +229,23 @@ fn felder(eingabe: &Value, pruefungen: &[(&str, Pruefung)]) -> bool {
 }
 
 /// The input of `sitzung.starten`: `{"start": {"text": …}}` or `{"start": {"b64": …}}`, with `orchestrator` and `zusage` as
-/// optional fields of the operation (section 15.2). `zusage` without `orchestrator` is no valid input.
+/// optional fields of the operation (section 15.2) and `konto` with `konto_id` (stage 16b). `zusage` without `orchestrator`
+/// is no valid input, nor `konto` without `konto_id` or the other way round.
 struct Starteingabe {
     bytes: Vec<u8>,
     orchestrator: Option<String>,
     zusage: Option<String>,
+    konto: Option<crate::routenfreigaben::Konto>,
 }
 
 fn starteingabe(eingabe: &Value) -> Option<Starteingabe> {
     let o = eingabe.as_object()?;
-    if o.keys()
-        .any(|k| !matches!(k.as_str(), "start" | "orchestrator" | "zusage"))
-    {
+    if o.keys().any(|k| {
+        !matches!(
+            k.as_str(),
+            "start" | "orchestrator" | "zusage" | "konto" | "konto_id"
+        )
+    }) {
         return None;
     }
     let text = |k: &str, gilt: fn(&str) -> bool| match o.get(k) {
@@ -250,6 +257,14 @@ fn starteingabe(eingabe: &Value) -> Option<Starteingabe> {
     if zusage.is_some() && orchestrator.is_none() {
         return None;
     }
+    let konto = match (
+        text("konto", regelebenen::vorgabe::ist_konto)?,
+        text("konto_id", crate::routenfreigaben::ist_konto_id)?,
+    ) {
+        (None, None) => None,
+        (Some(name), Some(id)) => Some(crate::routenfreigaben::Konto { name, id }),
+        _ => return None,
+    };
     let start = o.get("start")?.as_object().filter(|s| s.len() == 1)?;
     let bytes = match start.iter().next()? {
         (k, Value::String(t)) if k == "text" => Some(t.clone().into_bytes()),
@@ -260,6 +275,7 @@ fn starteingabe(eingabe: &Value) -> Option<Starteingabe> {
         bytes,
         orchestrator,
         zusage,
+        konto,
     })
 }
 
@@ -321,6 +337,13 @@ pub struct Rueckweg {
     sitzungen: Vec<(String, Option<Sitzung>)>,
     zusagen: Vec<(u64, Option<Zusage>)>,
     nonces: Vec<(String, Option<i64>)>,
+    antrag_zaehler: u64,
+    antraege: Vec<(u64, Option<crate::einsicht::Antrag>)>,
+    pflicht_antraege: Vec<(u64, Option<crate::pflicht::PflichtAntrag>)>,
+    /// The rule file before the event, once the event changed it (only an existing file changes).
+    regeldatei: Option<crate::Regeldatei>,
+    zugang_zaehler: u64,
+    zugaenge: Vec<(u64, Option<crate::hersteller::Zugang>)>,
 }
 
 /// Puts back the old values of one map, the last change first.
@@ -345,6 +368,8 @@ impl Rueckweg {
             zusage_zaehler: z.zusage_zaehler,
             pseudonym_fenster: z.pseudonym_fenster,
             handeln_fenster: z.handeln_fenster,
+            antrag_zaehler: z.antrag_zaehler,
+            zugang_zaehler: z.zugang_zaehler,
             ..Self::default()
         }
     }
@@ -361,6 +386,14 @@ impl Rueckweg {
         zurueck(&mut z.sitzungen, self.sitzungen);
         zurueck(&mut z.zusagen, self.zusagen);
         zurueck(&mut z.nonces, self.nonces);
+        z.antrag_zaehler = self.antrag_zaehler;
+        zurueck(&mut z.antraege, self.antraege);
+        zurueck(&mut z.pflicht_antraege, self.pflicht_antraege);
+        if let Some(datei) = self.regeldatei {
+            z.regeldatei = Some(datei);
+        }
+        z.zugang_zaehler = self.zugang_zaehler;
+        zurueck(&mut z.zugaenge, self.zugaenge);
     }
 }
 
@@ -375,6 +408,8 @@ pub struct Schritt {
     pub zeit_ms: i64,
     /// The way back to the state before the event.
     pub rueckweg: Rueckweg,
+    /// The new rule file after an effective change of a duty, as in [`Ergebnis`].
+    pub datei: Option<String>,
 }
 
 impl Schritt {
@@ -394,6 +429,11 @@ struct Lauf<'a> {
     jetzt: i64,
     zeilen: Vec<Protokollzeile>,
     ereignis: &'a Ereignis,
+    /// The account name the shell measured for the kind `konsole` (version 2, section 4.6); it only keys the store of
+    /// contract 9 and never goes into a line or an answer.
+    konto: Option<&'a str>,
+    /// The new rule file of an effective change of a duty (version 2, section 4.5).
+    datei: Option<String>,
 }
 
 impl Lauf<'_> {
@@ -403,6 +443,7 @@ impl Lauf<'_> {
             zeilen: self.zeilen,
             zeit_ms: self.jetzt,
             rueckweg: self.rueck,
+            datei: self.datei,
         }
     }
 
@@ -430,6 +471,12 @@ impl Lauf<'_> {
         self.rueck.nonces.push((k.to_owned(), alt));
     }
 
+    /// Notes the old value of the request of a look `n` before a change (version 2, section 4.6).
+    fn merke_antrag(&mut self, n: u64) {
+        let alt = self.z.antraege.get(&n).cloned();
+        self.rueck.antraege.push((n, alt));
+    }
+
     /// A refusal with its line (sections 7.2 and 7.3).
     fn nein(mut self, code: Code, sicht: Sicht) -> Schritt {
         let vorgang = &self.ereignis.vorgang;
@@ -437,12 +484,21 @@ impl Lauf<'_> {
             Protokollzeile::SitzungAbgelehnt(code, sicht)
         } else {
             Protokollzeile::VorgangAbgelehnt {
-                anfrage: vorgang
-                    .eingabe()
-                    .get("anfrage")
-                    .and_then(Value::as_str)
-                    .filter(|t| form::anfrage(t))
-                    .map(str::to_owned),
+                // version 2, section 7: any identifier `mf-` or `an-` of the input, in this order
+                anfrage: [
+                    ("anfrage", form::anfrage as fn(&str) -> bool),
+                    ("antrag", form::antrag),
+                    ("zugang", form::zugang),
+                ]
+                .iter()
+                .find_map(|(k, gilt)| {
+                    vorgang
+                        .eingabe()
+                        .get(*k)
+                        .and_then(Value::as_str)
+                        .filter(|t| gilt(t))
+                })
+                .map(str::to_owned),
                 aufrufer: self.ereignis.aufrufer,
                 grund: code,
                 vorgang: vorgang.name(),
@@ -486,6 +542,9 @@ impl Lauf<'_> {
             self.merke_anfrage(n);
             self.z.anfragen.remove(&n);
         }
+        // version 2, sections 4.5 and 4.6: the requests of a look and of a duty run out in the same stage, then the accesses
+        let antraege = self.antraege_fristen();
+        let zugaenge = self.zugaenge_fristen();
         // section 15.3: a promise holds while the time is below its end; an expired one goes without a line
         let aus: Vec<u64> = self
             .z
@@ -498,7 +557,10 @@ impl Lauf<'_> {
             self.merke_zusage(n);
             self.z.zusagen.remove(&n);
         }
-        u64::try_from(faellig.len()).unwrap_or(u64::MAX)
+        u64::try_from(faellig.len())
+            .unwrap_or(u64::MAX)
+            .saturating_add(antraege)
+            .saturating_add(zugaenge)
     }
 
     /// The clock drops every nonce whose `bis_ms` has come (addendum 17.12.2026, M3): the window refuses its proof from then
@@ -568,6 +630,26 @@ impl Lauf<'_> {
         if self.z.sitzungen.contains_key(&sitzung) {
             return self.nein(Code::SitzungVergeben, sicht);
         }
+        // stage 16b (section 4, "Stufe 16b an der Stelle"): a worker runs for the account of its orchestrator; a start of a
+        // worker without an account takes it, another account does not match the promise (section 15.2, stage 4, point 2)
+        let des_orchestrators = eingabe
+            .orchestrator
+            .as_deref()
+            .and_then(|o| self.z.sitzungen.get(o))
+            .map(|o| o.konto.clone());
+        let konto = match des_orchestrators {
+            Some(k) if eingabe.konto.is_none() => k,
+            Some(k) if k != eingabe.konto => return self.nein(Code::ZusageUngueltig, sicht),
+            _ => eingabe.konto.clone(),
+        };
+        if !crate::routenfreigaben::darf(
+            &self.z.routenfreigaben,
+            &start.route,
+            konto.as_ref(),
+            self.jetzt,
+        ) {
+            return self.nein(Code::ROUTE_NICHT_FREIGEGEBEN, sicht);
+        }
         // section 15.2, stage 4: a worker starts only with a held promise of its orchestrator whose values the start matches
         // exactly; the start uses it up, a refusal does not
         if let Some(orchestrator) = &eingabe.orchestrator {
@@ -595,6 +677,7 @@ impl Lauf<'_> {
                 kunde: start.kunde,
                 harness: start.harness,
                 orchestrator: eingabe.orchestrator,
+                konto,
             },
         );
         self.zeilen.push(Protokollzeile::SitzungGestartet(sicht));
@@ -620,11 +703,21 @@ impl Lauf<'_> {
         else {
             return self.nein(Code::ServerUnbekannt, Sicht::default());
         };
+        // section 21: without the release of its inventory no call of the hub reaches the server, of any class
+        if !server.inventar_freigegeben {
+            return self.nein(Code::INVENTAR_FEHLT, Sicht::default());
+        }
+        // section 19.2: a server past its review date is locked for every class, also `lesen`
+        if server.gesperrt(self.jetzt) {
+            return self.nein(Code::PRUEFDATUM_ABGELAUFEN, Sicht::default());
+        }
         if !self.z.sitzungen.contains_key(feld(eingabe, "sitzung")) {
             return self.nein(Code::SitzungUnbekannt, Sicht::default());
         }
         let werkzeug = feld(eingabe, "werkzeug");
-        if server.lesen.contains(werkzeug) {
+        // section 19.1: the class comes from the settings only; a name without a class is `unumkehrbar`
+        let klasse = server.klasse(werkzeug);
+        if klasse == Klasse::Lesen {
             return self.fertig(Antwort::Lesend);
         }
         // Every way below takes the next identifier; past ANFRAGE_MAX it would leave its own form (contract 6, section 4).
@@ -656,7 +749,9 @@ impl Lauf<'_> {
             bis: self.jetzt + frist,
             einloesefrist_ms: server.einloesefrist_ms,
         };
-        if !server.freigabe {
+        // section 19.1: `umkehrbar` runs without a human. Section 21: `unumkehrbar` always waits for a human; the option
+        // `freigabe` no longer switches that off (no auto-approve)
+        if klasse == Klasse::Umkehrbar {
             self.z.zaehler += 1;
             let kennung = self.z.kennung(self.z.zaehler);
             self.zeilen
@@ -782,6 +877,16 @@ impl Lauf<'_> {
         if server.lesen.contains(werkzeug) {
             return self.fertig(Antwort::Lesend);
         }
+        // version 2, section 4.3: the duty `senken_zweite_person` of the rule file switches the second person on for the tools of
+        // the list `zweite_person` of the server; the field can only switch it on, never off
+        let pflicht = self.z.regeldatei.as_ref().is_some_and(|d| {
+            d.pflicht("senken_zweite_person") == Some(true)
+                && d.zweite_person(server_name).iter().any(|w| w == werkzeug)
+        });
+        if pflicht && sitzung.is_none() {
+            return self.nein(Code::EingabeUngueltig, Sicht::default());
+        }
+        let zweite = zweite || pflicht;
         let vorschau = eingabe
             .get("vorschau")
             .and_then(Value::as_str)
@@ -914,6 +1019,20 @@ impl Lauf<'_> {
         if let Some(code) = stopp {
             return self.nein(code, Sicht::default());
         }
+        // section 19.2: a release of a server that is locked by now cannot be redeemed; it stays `erteilt`
+        let jetzt = self.jetzt;
+        if self
+            .z
+            .einstellungen
+            .mcp
+            .get(&a.server)
+            .is_some_and(|s| s.gesperrt(jetzt))
+        {
+            return self.nein(Code::PRUEFDATUM_ABGELAUFEN, Sicht::default());
+        }
+        let Some(a) = self.z.anfragen.get_mut(&n) else {
+            return self.nein(Code::AnfrageUnbekannt, Sicht::default());
+        };
         if neu != a.digest {
             return self.nein(Code::DigestAbweichend, Sicht::default());
         }
@@ -921,10 +1040,27 @@ impl Lauf<'_> {
         let zeile = endzeile(kennung.clone(), a, Ende::Eingeloest);
         let digest = a.digest.clone();
         let zusatz = zusatz(a);
+        // section 20: the slip binds the call of the holder; only a request of a session (the run of the hub) gets one
+        let schein = self
+            .z
+            .schein
+            .as_ref()
+            .zip(a.sitzung.as_deref())
+            .and_then(|(s, lauf)| {
+                let fuer_halter = crate::schein::digest_halter(
+                    eingabe.get("argumente"),
+                    &a.person,
+                    &a.server,
+                    a.vorschau_sha256.as_deref(),
+                    &a.werkzeug,
+                )?;
+                s.ausstellen(&kennung, &fuer_halter, lauf, a.entschieden_ms?, a.bis)
+            });
         self.zeilen.push(zeile);
         self.fertig(Antwort::Eingeloest {
             anfrage: kennung,
             digest,
+            schein,
             zusatz,
         })
     }
@@ -959,6 +1095,14 @@ impl Lauf<'_> {
                 vorschau_sha256: a.vorschau_sha256.clone(),
                 digest: a.digest.clone(),
                 frist_bis_ms: a.bis,
+                // section 21: the view of the release names the class; a server no longer in the settings counts as
+                // `unumkehrbar`, like a name without a class
+                klasse: self
+                    .z
+                    .einstellungen
+                    .mcp
+                    .get(&a.server)
+                    .map_or(Klasse::Unumkehrbar, |s| s.klasse(&a.werkzeug)),
             })
             .collect();
         self.fertig(Antwort::Offene(offene))
@@ -1095,13 +1239,27 @@ impl Lauf<'_> {
 /// once; the shell uses [`entscheide_mit`] instead.
 #[must_use]
 pub fn entscheide(zustand: &Zustand, ereignis: &Ereignis, jetzt_ms: i64) -> Ergebnis {
+    entscheide_als(zustand, ereignis, None, jetzt_ms)
+}
+
+/// [`entscheide`] with the account name the shell measured for the kind `konsole` (version 2, section 4.6, addendum 18.12.2026):
+/// the core takes the person of the console from the store of contract 9 under `bm-<konto>`. Without it every operation of
+/// `konsole` that needs the person ends with `stelle.person_fehler`. The account name never goes into a line or an answer.
+#[must_use]
+pub fn entscheide_als(
+    zustand: &Zustand,
+    ereignis: &Ereignis,
+    konto: Option<&str>,
+    jetzt_ms: i64,
+) -> Ergebnis {
     let mut z = zustand.clone();
-    let s = entscheide_mit(&mut z, ereignis, jetzt_ms);
+    let s = entscheide_mit_als(&mut z, ereignis, konto, jetzt_ms);
     Ergebnis {
         zustand: z,
         antwort: s.antwort,
         zeilen: s.zeilen,
         zeit_ms: s.zeit_ms,
+        datei: s.datei,
     }
 }
 
@@ -1110,6 +1268,17 @@ pub fn entscheide(zustand: &Zustand, ereignis: &Ereignis, jetzt_ms: i64) -> Erge
 /// (section 13.1).
 #[must_use]
 pub fn entscheide_mit(zustand: &mut Zustand, ereignis: &Ereignis, jetzt_ms: i64) -> Schritt {
+    entscheide_mit_als(zustand, ereignis, None, jetzt_ms)
+}
+
+/// [`entscheide_mit`] with the account name of the kind `konsole`, as in [`entscheide_als`].
+#[must_use]
+pub fn entscheide_mit_als(
+    zustand: &mut Zustand,
+    ereignis: &Ereignis,
+    konto: Option<&str>,
+    jetzt_ms: i64,
+) -> Schritt {
     let rueck = Rueckweg::neu(zustand);
     if !(0..=ZEIT_MAX).contains(&jetzt_ms) {
         return Schritt {
@@ -1117,6 +1286,7 @@ pub fn entscheide_mit(zustand: &mut Zustand, ereignis: &Ereignis, jetzt_ms: i64)
             zeilen: Vec::new(),
             zeit_ms: zustand.zeit_max,
             rueckweg: rueck,
+            datei: None,
         };
     }
     zustand.zeit_max = zustand.zeit_max.max(jetzt_ms);
@@ -1126,6 +1296,8 @@ pub fn entscheide_mit(zustand: &mut Zustand, ereignis: &Ereignis, jetzt_ms: i64)
         rueck,
         zeilen: Vec::new(),
         ereignis,
+        konto,
+        datei: None,
     };
     let abgelaufen = lauf.fristen();
     let vorgang = &ereignis.vorgang;
@@ -1145,7 +1317,16 @@ pub fn entscheide_mit(zustand: &mut Zustand, ereignis: &Ereignis, jetzt_ms: i64)
         Vorgang::PersonPseudonym(_) => pseudonym_eingabe(ereignis.aufrufer, eingabe),
         Vorgang::WorkerAnfordern(_) => felder(eingabe, &WORKER),
         Vorgang::EntwurfAbnehmen(_) => felder(eingabe, &ABNEHMEN),
-        Vorgang::McpOffene(_) | Vorgang::AblaufPruefen(_) => leer(eingabe),
+        Vorgang::EinsichtAnfragen(_) => einsicht::anfragen_eingabe(ereignis.aufrufer, eingabe),
+        Vorgang::AntragBestaetigen(_) => felder(eingabe, &einsicht::BESTAETIGEN),
+        Vorgang::AntragErgebnis(_) => einsicht::ergebnis_eingabe(ereignis.aufrufer, eingabe),
+        Vorgang::PflichtAendern(_) => felder(eingabe, &pflicht::AENDERN),
+        Vorgang::HerstellerGewaehren(_) => felder(eingabe, &hersteller::GEWAEHREN),
+        Vorgang::HerstellerBeenden(_) => felder(eingabe, &hersteller::BEENDEN),
+        Vorgang::HerstellerZugriff(_) => felder(eingabe, &hersteller::ZUGRIFF),
+        Vorgang::McpOffene(_) | Vorgang::AblaufPruefen(_) | Vorgang::AntragOffene(_) => {
+            leer(eingabe)
+        }
     };
     if !form {
         return lauf.nein(Code::EingabeUngueltig, Sicht::default());
@@ -1163,6 +1344,14 @@ pub fn entscheide_mit(zustand: &mut Zustand, ereignis: &Ereignis, jetzt_ms: i64)
         (Vorgang::PersonPseudonym(_), _) => lauf.pseudonym(eingabe),
         (Vorgang::WorkerAnfordern(_), _) => lauf.worker(eingabe),
         (Vorgang::EntwurfAbnehmen(_), _) => lauf.abnehmen(eingabe),
+        (Vorgang::EinsichtAnfragen(_), _) => lauf.einsicht_anfragen(eingabe),
+        (Vorgang::AntragBestaetigen(_), _) => lauf.antrag_bestaetigen(eingabe),
+        (Vorgang::AntragOffene(_), _) => lauf.antrag_offene(),
+        (Vorgang::AntragErgebnis(_), _) => lauf.antrag_ergebnis(eingabe),
+        (Vorgang::PflichtAendern(_), _) => lauf.pflicht_aendern(eingabe),
+        (Vorgang::HerstellerGewaehren(_), _) => lauf.hersteller_gewaehren(eingabe),
+        (Vorgang::HerstellerBeenden(_), _) => lauf.hersteller_beenden(eingabe),
+        (Vorgang::HerstellerZugriff(_), _) => lauf.hersteller_zugriff(eingabe),
         (_, None) => lauf.nein(Code::AnfrageUnbekannt, Sicht::default()),
         (Vorgang::McpEntscheiden(_), Some(n)) => lauf.entscheiden(eingabe, n),
         (Vorgang::McpEinloesen(_), Some(n)) => lauf.einloesen(eingabe, n),
@@ -1170,11 +1359,27 @@ pub fn entscheide_mit(zustand: &mut Zustand, ereignis: &Ereignis, jetzt_ms: i64)
     }
 }
 
+mod einsicht;
+mod hersteller;
+mod pflicht;
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod einsicht_tests;
 
 #[cfg(test)]
 pub(crate) mod mensch_tests;
 
 #[cfg(test)]
 mod m3_tests;
+
+#[cfg(test)]
+mod klassen_tests;
+
+#[cfg(test)]
+mod schein_tests;
+
+#[cfg(test)]
+mod inventar_tests;

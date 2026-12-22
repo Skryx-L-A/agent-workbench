@@ -134,6 +134,8 @@ pub enum VorgabeFehler {
     ModellklasseDoppelt(String),
     /// Two entries for the same pair of provider and model; the provider is named.
     ModellEintragDoppelt(String),
+    /// A class of `strenge_klassen` is not in `klassen` (addendum of 18.12.2026, separate highest class).
+    StrengeKlasseUnbekannt(String),
 }
 
 impl std::fmt::Display for VorgabeFehler {
@@ -167,6 +169,9 @@ impl std::fmt::Display for VorgabeFehler {
             Self::ModellEintragDoppelt(s) => {
                 write!(f, "provider {s:?} has two entries for the same model")
             }
+            Self::StrengeKlasseUnbekannt(s) => {
+                write!(f, "class {s:?} of strenge_klassen is not in klassen")
+            }
         }
     }
 }
@@ -178,13 +183,15 @@ impl std::error::Error for VorgabeFehler {}
 pub struct Vorgabe {
     /// The classes, the lowest first; never empty.
     klassen: Vec<String>,
-    /// The position of the class for a unit without a class.
+    /// The position of the class that reading in gives a unit without a class (A35); the gate itself never applies it.
     vorgabestufe: usize,
     routen: Vec<Route>,
     kunden: Vec<Kunde>,
     freigaben: Vec<Freigabe>,
     /// The entries of the addendum A194; empty without the block.
     modellklassen: Vec<Modellklassen>,
+    /// The positions of the classes of `strenge_klassen` (D17); empty without the field.
+    strenge: Vec<usize>,
 }
 
 /// True if `s` follows the name rule of `modell` in contract 1: 1 to 128 characters of `[A-Za-z0-9._:/@+-]`.
@@ -293,6 +300,7 @@ impl Vorgabe {
             kunden,
             freigaben,
             modellklassen: Vec::new(),
+            strenge: Vec::new(),
         })
     }
 
@@ -338,6 +346,37 @@ impl Vorgabe {
         Ok(self)
     }
 
+    /// Adds the field `strenge_klassen` (addendum of 18.12.2026, separate highest class): a unit of such a class may only
+    /// go to a route whose class is exactly this class (rule D17), whatever its rank and whatever the block `modellklassen`
+    /// says. Without this call the list is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first violation: a class outside `klassen` or a class named twice.
+    pub fn mit_strengen_klassen(mut self, strenge: &[String]) -> Result<Self, VorgabeFehler> {
+        let mut raenge = Vec::new();
+        for (i, k) in strenge.iter().enumerate() {
+            let Some(r) = self.rang(k) else {
+                return Err(VorgabeFehler::StrengeKlasseUnbekannt(k.clone()));
+            };
+            if strenge[..i].contains(k) {
+                return Err(VorgabeFehler::SchluesselDoppelt(k.clone()));
+            }
+            raenge.push(r);
+        }
+        self.strenge = raenge;
+        Ok(self)
+    }
+
+    /// The classes of `strenge_klassen` in the order of the field.
+    #[must_use]
+    pub fn strenge_klassen(&self) -> Vec<&str> {
+        self.strenge
+            .iter()
+            .filter_map(|&r| self.klassen.get(r).map(String::as_str))
+            .collect()
+    }
+
     /// The position of a class in `klassen`, the lowest class at 0, compared byte for byte (D14); `None` if the class
     /// is not in `klassen`.
     #[must_use]
@@ -351,7 +390,9 @@ impl Vorgabe {
         &self.klassen
     }
 
-    /// The key of the class of a unit without a class (A35); the highest class if the settings name none.
+    /// The key of the class that reading in gives a unit without a class (A35); the highest class if the settings name none.
+    /// The gate never applies it: a caller that reads a unit without a class sets this class explicitly before it asks the
+    /// gate (addendum of 18.12.2026, point 2), and a unit without a class is blocked by D4.
     #[must_use]
     pub fn vorgabestufe(&self) -> &str {
         self.klassen
@@ -392,7 +433,7 @@ impl Vorgabe {
 /// The unit as the gate sees it: only the class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Einheit<'a> {
-    /// The class of the unit; `None` means the unit has none (it gets the `vorgabestufe`, rule D5).
+    /// The class of the unit; `None` means the unit has none, which rule D4 blocks (addendum of 18.12.2026).
     pub klasse: Option<&'a str>,
 }
 
@@ -405,11 +446,14 @@ pub enum Grund {
     RouteFehlt,
     /// D3: the route is not in the settings or has no class.
     RouteOhneKlasse,
-    /// D4: the class of the unit is given but is not in `klassen`.
+    /// D4: the class of the unit is missing or is not in `klassen`.
     EinheitOhneKlasse,
     /// D6: the effective class of the unit lies above the class of the route.
     KlasseUeberRoute,
-    /// D7: customer data without a customer.
+    /// D17 (addendum of 18.12.2026, separate highest class): the effective class is in `strenge_klassen`, and the class
+    /// of the route is another class.
+    KlasseNurEigeneRoute,
+    /// D7: a unit of the highest class without a customer.
     KundeFehlt,
     /// D8: the customer is not in the settings.
     KundeOhneEintrag,
@@ -419,7 +463,7 @@ pub enum Grund {
     RouteFuerKundeNichtErlaubt,
     /// D16 (addendum A194): the effective class is not in the selection of the model.
     KlasseNichtFuerModell,
-    /// D11: customer data to a cloud route without a release for this route and customer.
+    /// D11: a unit with a customer to a cloud route without a release for this route and customer.
     KundendatenAnCloud,
 }
 
@@ -433,6 +477,7 @@ impl Grund {
             Self::RouteOhneKlasse => "route-ohne-klasse",
             Self::EinheitOhneKlasse => "einheit-ohne-klasse",
             Self::KlasseUeberRoute => "klasse-ueber-route",
+            Self::KlasseNurEigeneRoute => "klasse-nur-eigene-route",
             Self::KundeFehlt => "kunde-fehlt",
             Self::KundeOhneEintrag => "kunde-ohne-eintrag",
             Self::RouteFuerKundeVerboten => "route-fuer-kunde-verboten",
@@ -448,7 +493,8 @@ impl Grund {
 pub struct Antwort {
     /// The reason; `Grund::Frei` means allowed.
     pub grund: Grund,
-    /// The effective class of the unit (rule D5), or `None` if the unit has no valid class. It is set for every reason.
+    /// The effective class of the unit (rule D5, its own class), or `None` if the unit has no valid class. It is set for
+    /// every reason.
     pub klasse: Option<String>,
 }
 
@@ -470,6 +516,11 @@ impl Antwort {
             Grund::RouteOhneKlasse => format!("Route {r} hat keine Klasse"),
             Grund::EinheitOhneKlasse => "Einheit ohne gültige Klasse".to_owned(),
             Grund::KlasseUeberRoute => format!("Klasse der Einheit liegt über Route {r}"),
+            Grund::KlasseNurEigeneRoute => {
+                format!(
+                    "Klasse der Einheit darf nur auf eine Route ihrer Klasse, nicht auf Route {r}"
+                )
+            }
             Grund::KundeFehlt => "Kundendaten ohne Kunde".to_owned(),
             Grund::KundeOhneEintrag => "Kunde ohne Eintrag in der Kundenvorgabe".to_owned(),
             Grund::RouteFuerKundeVerboten => format!("Route {r} ist für diesen Kunden verboten"),
@@ -487,9 +538,10 @@ impl Antwort {
 /// Decides whether `einheit` may go to `route`; `kunde` is the customer the unit belongs to, or none.
 ///
 /// The route is the key of the session's route, never a value from the agent's request. The rules run in the order of the
-/// contract table; the first that applies decides (D12). Customer data are units with a customer or of the highest
-/// class; for them a cloud route also needs a release for exactly this route and customer (D11). Keys are compared byte
-/// for byte (D14). The function is pure and never panics (D15).
+/// contract table; the first that applies decides (D12). Class and customer are separate axes (addendum of 18.12.2026):
+/// the class rules D4, D6 and D16 check the unit's own class, the customer rules D8 to D11 hold for every unit with a
+/// customer, and a cloud route needs a release for exactly this route and customer (D11). Keys are compared byte for byte
+/// (D14). The function is pure and never panics (D15).
 #[must_use]
 pub fn darf(
     v: &Vorgabe,
@@ -511,7 +563,7 @@ pub fn darf_modell(
     kunde: Option<&str>,
     empfaenger: &[Modellbezug<'_>],
 ) -> Antwort {
-    let wirksam = wirksamer_rang(v, einheit, kunde);
+    let wirksam = wirksamer_rang(v, einheit);
     let klasse = wirksam.and_then(|w| v.klassen.get(w)).cloned();
     Antwort {
         grund: pruefen(v, wirksam, route, kunde, empfaenger),
@@ -544,34 +596,25 @@ fn modell_sieht(v: &Vorgabe, art: Art, m: Modellbezug<'_>, rang: usize) -> bool 
     }
 }
 
-/// D5, the effective class of `einheit` as a key of `klassen`: a unit with a customer has the highest class, a unit
-/// without a class has the `vorgabestufe`, otherwise its own class counts.
+/// D5, the effective class of `einheit` as a key of `klassen`: its own class. The customer does not raise it, and the
+/// `vorgabestufe` does not apply in the gate (addendum of 18.12.2026).
 ///
 /// # Errors
 ///
-/// Returns `Grund::EinheitOhneKlasse` if the class of the unit is given but not in `klassen` (D4); this is the only
-/// error.
-pub fn wirksam<'v>(
-    v: &'v Vorgabe,
-    einheit: &Einheit<'_>,
-    kunde: Option<&str>,
-) -> Result<&'v str, Grund> {
-    wirksamer_rang(v, einheit, kunde)
+/// Returns `Grund::EinheitOhneKlasse` if the class of the unit is missing or not in `klassen` (D4); this is the only error.
+pub fn wirksam<'v>(v: &'v Vorgabe, einheit: &Einheit<'_>) -> Result<&'v str, Grund> {
+    wirksamer_rang(v, einheit)
         .and_then(|w| v.klassen.get(w))
         .map(String::as_str)
         .ok_or(Grund::EinheitOhneKlasse)
 }
 
-/// D5 as a position in `klassen`; `None` for a class that is given but unknown.
-fn wirksamer_rang(v: &Vorgabe, einheit: &Einheit<'_>, kunde: Option<&str>) -> Option<usize> {
-    let eigene = match einheit.klasse {
-        None => Some(v.vorgabestufe),
-        Some(k) => v.rang(k),
-    };
-    eigene.map(|e| if kunde.is_some() { v.hoechste() } else { e })
+/// D5 as a position in `klassen`; `None` for a class that is missing or unknown (D4).
+fn wirksamer_rang(v: &Vorgabe, einheit: &Einheit<'_>) -> Option<usize> {
+    einheit.klasse.and_then(|k| v.rang(k))
 }
 
-/// The rules D2 to D11 in table order; `wirksam` is the effective class, `None` for a class that is given but unknown.
+/// The rules D2 to D11 in table order; `wirksam` is the effective class, `None` for a class that is missing or unknown.
 fn pruefen(
     v: &Vorgabe,
     wirksam: Option<usize>,
@@ -595,6 +638,9 @@ fn pruefen(
     if wirksam > routenrang {
         return Grund::KlasseUeberRoute;
     }
+    if v.strenge.contains(&wirksam) && routenrang != wirksam {
+        return Grund::KlasseNurEigeneRoute;
+    }
     let alle_sehen = !empfaenger.is_empty()
         && empfaenger
             .iter()
@@ -602,11 +648,12 @@ fn pruefen(
     if !alle_sehen {
         return Grund::KlasseNichtFuerModell;
     }
-    if wirksam != v.hoechste() {
-        return Grund::Frei;
-    }
     let Some(kunde) = kunde else {
-        return Grund::KundeFehlt;
+        return if wirksam == v.hoechste() {
+            Grund::KundeFehlt
+        } else {
+            Grund::Frei
+        };
     };
     if let Some(g) = kunde_pruefen(v, route, kunde) {
         return g;
@@ -617,7 +664,7 @@ fn pruefen(
     Grund::Frei
 }
 
-/// The rules D8 to D10 for customer data of `kunde` on `route`; `None` if none applies.
+/// The rules D8 to D10 for a unit of `kunde` on `route`, whatever its class; `None` if none applies.
 fn kunde_pruefen(v: &Vorgabe, route: &str, kunde: &str) -> Option<Grund> {
     let Some(k) = v.kunden.iter().find(|k| k.schluessel == kunde) else {
         return Some(Grund::KundeOhneEintrag);

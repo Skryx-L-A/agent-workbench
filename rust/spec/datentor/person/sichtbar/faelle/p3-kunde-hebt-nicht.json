@@ -1,0 +1,191 @@
+{
+ "name": "p3-kunde-hebt-nicht",
+ "regeln": [
+  "P3",
+  "D5",
+  "D9",
+  "D11",
+  "D16"
+ ],
+ "beschreibung": "Der Kunde hebt die Klasse nicht: Die Person braucht die eigene Klasse der Einheit, und die Kundenregeln gelten weiter. Die höchste Klasse gibt das Tor über die Cloud-Route ohne Modell nicht frei (D16, Nachtrag A194).",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "r-oe",
+    "art": "lokal",
+    "klasse": "oeffentlich"
+   },
+   {
+    "schluessel": "r-in",
+    "art": "lokal",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "r-kd",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "c-kd",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-ohne",
+    "art": "lokal"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-1",
+    "erlaubt": [
+     "r-kd",
+     "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-2",
+    "erlaubt": [
+     "r-kd"
+    ],
+    "verboten": [
+     "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-3",
+    "erlaubt": [
+     "r-kd"
+    ],
+    "verboten": [
+     "r-kd"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "c-kd",
+     "kunde": "k-1"
+    }
+   ]
+  }
+ },
+ "personen": {
+  "leseklassen": [
+   {
+    "ebene": "nutzer",
+    "wer": "p-oe",
+    "klasse": "oeffentlich"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "p-in",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "p-kd",
+    "klasse": "kundendaten"
+   },
+   {
+    "ebene": "gruppe",
+    "wer": "g-oe",
+    "klasse": "oeffentlich"
+   },
+   {
+    "ebene": "gruppe",
+    "wer": "g-in",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "gruppe",
+    "wer": "g-kd",
+    "klasse": "kundendaten"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "p-tief",
+    "klasse": "oeffentlich"
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r-kd",
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-oe"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r-kd",
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-in"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "c-kd",
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-oe"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "c-kd",
+   "kunde": "k-2",
+   "kontext": {
+    "nutzer": "p-kd"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "c-kd",
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-kd"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-kd",
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-in"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r-kd",
+   "kunde": "",
+   "kontext": {
+    "nutzer": "p-in"
+   }
+  }
+ ]
+}

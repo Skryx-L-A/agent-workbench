@@ -525,8 +525,12 @@ Als Startdatei steht zusätzlich `"sitzung": "s-1"` (beziehungsweise `"s-2"`, `"
 schlechter als `null`. Ein Start mit `kunde: null` fragt das Tor nicht und bleibt auf jeder Route so gültig wie bisher.
 
 **Stufe 16a, Kundenachse am Start** (Entscheid des Orchestrators, 04.12.2026; A50, A51, A194). Ist `kunde` nicht `null`,
-fragt der Start das Tor `darf` (Vertrag 3 mit Nachtrag A194) für eine Einheit ohne Klasse dieses Kunden; sie gilt als höchste
-Klasse (D5). Route, Anbieter und Modell sind die des Starts: der Anbieter nach Vertrag `modellwahl` (`copilot` für `copilot`,
+fragt der Start das Tor `darf` (Vertrag 3 mit Nachtrag A194) für eine Einheit dieses Kunden mit der höchsten Klasse der
+Einstellungen, nie mit der Vorgabestufe (Nachtrag 18.12.2026, Entscheid des Betreibers, 18.12.2026; alt: „für eine Einheit ohne Klasse dieses Kunden;
+sie gilt als höchste Klasse (D5).“). Grund: Das Tor sperrt seit dem Nachtrag zu Vertrag 3 vom 18.12.2026 jede Einheit ohne
+Klasse, und der Kunde hebt die Klasse nicht mehr; der Start kennt den Inhalt der Sitzung nicht und nimmt darum die strengste
+Klasse. Fall: `anfrage-16a-hoechste-klasse-nicht-vorgabestufe` (Vorgabestufe `intern`, lokale Route der Klasse `intern`, die der
+Kunde erlaubt: gesperrt). Route, Anbieter und Modell sind die des Starts: der Anbieter nach Vertrag `modellwahl` (`copilot` für `copilot`,
 `wb-lokal` für `pi` und `opencode`, sonst keiner), das Modell aus dem Start (keines, wenn die CLI das Modell wählt). Sagt das Tor
 „darf nicht“, endet der Start mit `start.kunde_route_gesperrt`. Den Grund des Tors (etwa `klasse-nicht-fuer-modell`) trägt nur
 die Protokollzeile, nie die Antwort an Ansicht oder Modell. Weist das Tor die Einstellungen ab, entsteht kein Tor, und der Start
@@ -926,6 +930,29 @@ Route zusätzlich `efforts`:
   Cloud-Modelle nicht.
 - `vorgabe` hängt vom Betrachter ab. Der Dienst schickt `Startwahl` darum je Betrachter, nicht einmal für alle (Bedarf an den Vertrag `dienst`).
 - Im Beispiel hat der Nutzer `sitzung.effort` gleich `medium`. Für `pi` steht `medium` nicht in `erlaubt`; dort ist `vorgabe` `null`.
+
+### Nachricht `Startwahl` Fassung 3 mit Routenlage (Nachtrag 18.12.2026, A46, A129, Lücke L14)
+
+Mit dem Schlüssel `lauf.routenlage` schickt der Dienst `Startwahl` mit `fassung: 3` (Vertrag `dienst`, Nachtrag 18.12.2026
+„Routenlage“). Jede Route trägt dann zusätzlich vier Felder:
+
+```json
+{"schluessel": "r2", "art": "cloud", "klasse": "intern", "modell": null,
+ "status": "gesperrt", "grund": "Vertrag in Prüfung", "zone": {"name": "Z4", "praefix": "PUBLIC"}, "waehlbar": false}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `status` | `frei`, `gesperrt` oder `evaluierung` |
+| `grund` | `null` für eine wählbare Route, sonst der Grund als Text |
+| `zone` | `{"name", "praefix"}` der Zone der Route oder `null` |
+| `waehlbar` | ob die Ansicht die Route anbietet; nur `true` zusammen mit `frei` öffnet sie |
+
+- Fassung 3 baut auf Fassung 1 auf: Die Start-Struktur bleibt Fassung 1, Name und Effort (Fassung 2) kommen nicht dazu.
+- Die Start-Struktur ändert sich nicht. Eine gesperrte Route lehnt der Dienst ab, bevor er die Stufen 14 bis 18 prüft (Code
+  `route_gesperrt`); die Zone gegen die Klasse des Projekts (`projekt`), mit `kunde` gegen die höchste Klasse, prüft er dort ebenfalls (Code
+  `zone_klasse`), dazu das Projekt gegen den Arbeitsordner (Code `projekt_ordner`; Nachtrag 22.12.2026; alt: ohne Kunde und Ordner). Die Codes gehören
+  dem Dienst, nicht diesem Vertrag; die Stufen 1 bis 18 bleiben unverändert.
 
 ## Fassung 2: `fortsetzung_von` und Fortsetzen (Nachtrag 27.11.2026)
 
@@ -1953,7 +1980,7 @@ Agent schreiben (OPEN 50).
 | 6a | nur Harness `copilot`: Paket der CLI bereitstellen (siehe „Paket der Copilot CLI“): Form lesen, Cache-Ordner prüfen, unter Sperre prüfen und nötigenfalls im kleinen Einschluss vorentpacken; vor jedem Kind. Ist `harness.copilot` kein ausführbares Programm, überspringt der Schritt und Schritt 8 meldet `lauf.harness_fehlt` wie bisher (Quelle 1, siehe Schritt 8) | 78, `lauf.paket_form`; 73, `lauf.paket_cache`; 69, `lauf.paket_entpacken` |
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |
-| 7a | Modellweg starten (siehe unten): bei lokaler Route Betriebsart `openai-lokal`, bei Cloud-Route `kopf-einsetzen` mit den Netzzielen; auf `{"bereit":true}` warten, Frist 10 s. Exit 75 des Modellwegs vor der Bereitschaft ist `lauf.halter_fehlt`. Fehlt der Eintrag der Route in `schluessel` der eigenen Konfiguration (Schlüsseldatei), endet der Schritt bei einer lokalen Route immer, bei einer Cloud-Route nur mit gebundenem Ziel (`schluessel: true`) mit `lauf.modellweg_fehlt`, bei der Cloud-Route vor Schritt 7a0 (also ohne Zielliste und ohne CA); ohne gebundenes Ziel startet der Lauf mit leerem Schlüsselnamen (`ablauf.rs:670-675`, `:724-730`) | 69, `lauf.modellweg_fehlt` (Start scheitert) oder `lauf.modellweg_nicht_bereit` (Frist verstrichen) |
+| 7a | Modellweg starten (siehe unten): bei lokaler Route Betriebsart `openai-lokal`, bei Cloud-Route `kopf-einsetzen` mit den Netzzielen; auf `{"bereit":true}` warten, Frist 10 s. Exit 75 des Modellwegs vor der Bereitschaft ist `lauf.halter_fehlt`. Fehlt der Eintrag der Route in `schluessel` der eigenen Konfiguration (Schlüsseldatei), endet der Schritt bei einer lokalen Route immer, bei einer Cloud-Route nur mit gebundenem Ziel (`schluessel: true`) mit `lauf.modellweg_fehlt`, bei der Cloud-Route vor Schritt 7a0 (also ohne Zielliste und ohne CA); ohne gebundenes Ziel startet der Lauf mit leerem Schlüsselnamen (`ablauf.rs:670-675`, `:724-730`) **Firmenweg (Vertrag 8, Teil E, E3 Punkt 4; Entscheid des Orchestrators, 18.12.2026):** Als erste Handlung des Schritts prüft `lauf::firmenweg::pruefe_route` die Route; an einem Firmenweg endet eine Diagnose den Start vor Zielliste, CA und Modellweg, ohne Rückfall: `fw.schluessel_fehlt` mit `lauf.modellweg_fehlt` (69), `fw.ca_offen` und `fw.ca_abgelehnt` mit `lauf.ca_nicht_zugelassen` (78), `fw.telemetrie_offen` und `fw.ziel_adresse` mit `lauf.firmenweg_vorgabe` (78; Nachtrag 18.12.2026), jeweils mit der zweiten Zeile `lauf.firmenweg: <code>: <satz>`. Eine Route ohne Firmenweg startet unverändert. **Gateway-Schlüssel im Halter (Nachtrag 18.12.2026; Vertrag 8, Abschnitt 5.2):** Eine lokale Route mit `https`-Ziel startet den Modellweg mit `--halter-ziel <host des ziel>` statt `--schluessel-datei`; ihren Eintrag in `schluessel` liest der Schritt nicht, und ohne Eintrag endet er nicht mit `lauf.modellweg_fehlt`. Ob der Halter den Schlüssel hat, misst der Schritt vor `pruefe_route` als Wahrheitswert: liegt in der Ablage des Halters der Person eine Datei `anmeldung.gateway` (nur `fstat` ohne Verweis, nie der Inhalt); ohne sie endet der Start mit `fw.schluessel_fehlt` und `lauf.modellweg_fehlt` (69). Schritt 4b liest für diese Route die Liste des Halters (Vertrag `modellwahl`, Abschnitt 3, „Gateway über den Halter“). Die Loopback-Route mit `http` bleibt bei ihrer Schlüsseldatei. alt: Jede lokale Route brauchte ihren Eintrag in `schluessel` und gab ihn als `--schluessel-datei` weiter | 69, `lauf.modellweg_fehlt` (Start scheitert) oder `lauf.modellweg_nicht_bereit` (Frist verstrichen) |
 | 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“) oder bei `pi`, `opencode` und `copilot` das Programm der Wissenssuche `programme.such_mcp` fehlt oder nicht ausführbar ist (Absatz „Programm der Wissenssuche in Schritt 8“ unter dieser Tabelle; alt: „oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“; `beschreibung_bauen`; nach Such-Prozess“) (`beschreibung_bauen`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Sitzungsordner und dem Trampolin; die Kinder werden beendet) oder bei `pi` der Vorlauf die Hülle nicht belegt (dort, „Ladebeleg der Hülle von `pi`“; nach dem Start des Wächters, vor der Protokollzeile), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung); 69, `lauf.harness_form_ungemessen` (ein Harness-Programm der Konfiguration in einer ungemessenen Paketform, Abschnitt Z-W1) |
 | jeder | unerwarteter Fehler im Programm | 70, `lauf.intern` |
 
@@ -2339,6 +2366,8 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.modellweg_fehlt` | `Modellweg nicht startbar` |
 | `lauf.modellweg_nicht_bereit` | `Modellweg nicht bereit` |
 | `lauf.halter_fehlt` | `Halter nicht erreichbar` |
+| `lauf.firmenweg_vorgabe` | `Vorgabe des Firmenwegs nicht zulaessig` (Exit 78, Schritt 7a vor dem Modellweg, nur an einem Firmenweg mit Telemetrie-Ziel oder mit einer Adresse als Ziel des Gateways; zweite Zeile `lauf.firmenweg: <fw-Zeile>`; Vertrag 8, Teil E, E4 Stufen 2a und 2b; Nachtrag 18.12.2026) |
+| `lauf.ca_nicht_zugelassen` | `Lokale CA nicht zugelassen` (Exit 78, Schritt 7a vor dem Modellweg, nur an einem Firmenweg the test account; zweite Zeile `lauf.firmenweg: <fw-Zeile>`; Vertrag 8, Teil E, `rust/spec/modellweg/firmenwege.md`, E3 Punkt 4; Entscheid des Orchestrators, 18.12.2026) |
 | `lauf.paket_form` | `Paket des Harness unbekannt oder nicht lesbar` |
 | `lauf.paket_cache` | `Paketordner des Harness unbrauchbar` |
 | `lauf.paket_entpacken` | `Paket des Harness nicht entpackt` |
@@ -3072,6 +3101,80 @@ Variante A (Linux, bwrap ohne Vorrechte) erfüllt den Namensraum mit `--unshare-
 einen Unix-Socket, der per Bind in den Einschluss kommt; im Einschluss lauscht ein kleiner Teil am festen Gastpunkt.
 Wie dieser Teil aussieht, gehört in den Bau.
 
+### Umgehungen der Netzgrenze (E5, Nachtrag 18.12.2026, Entscheid des Orchestrators, 18.12.2026)
+
+Anlass: Ein Agent kann versuchen, einen Proxy und eine Route um sich herum zu umgehen, indem er seine Anfrage an eine
+Schnittstelle des Rechners bindet, die Proxyeinstellung ändert oder wegnimmt, oder ohne `curl` selbst verbindet. Im
+Firmenprodukt muss das dicht sein. Die Eigenschaft von E5 gilt unverändert; dieser Nachtrag legt die Außenfälle fest, die sie
+belegen. Hergeleitet: Alle diese Wege wirken auf der Ebene des Programms (Umgebungsvariable, Konfigurationsdatei, Quelladresse,
+Schnittstellenname). Die Grenze liegt im Kern, im eigenen Netz-Namensraum: Dort gibt es die Schnittstelle des Rechners nicht und
+keinen Weg zu seiner Adresse, ob mit oder ohne Proxy.
+
+**Aufbau der Fälle (Linux, echte Läufe von `bwrap`, Datei `rust/crates/einschluss/tests/netz_umgehung.rs`).** Ein Hörer des Tests
+auf dem Rechner lauscht nur auf der Adresse der Schnittstelle (nie auf allen Adressen: das öffnete während des Tests einen Port für das
+ganze Netz) und zählt nur Verbindungen, deren erste Zeile seine Marke trägt. Die Fälle
+nennen die Adresse und den Namen der Schnittstelle mit der Standardroute des Rechners (`/proc/net/route`); hat der Rechner keine,
+nennen sie den Loopback, und der Lauf meldet das auf `stderr`. Jeder Fall läuft dreimal:
+
+1. **Kontrolle ohne Einschluss:** Dieselbe Befehlszeile erreicht den Hörer. So stimmt die Zeile, und ein totes Proxyziel
+   (`http://127.0.0.1:1`, in der Umgebung gesetzt, wo der Fall es braucht) wirkt nur, wenn der Fall die Umgehung wirklich trägt.
+2. **Echtes Profil:** Die Verbindung scheitert (Status unten), der Hörer sah nichts, und der Einschluss hat außer `lo` keine
+   Schnittstelle (`/proc/net/dev`, dazu `/sys/class/net`, wo es das gibt).
+3. **Gegenprobe:** Mit `--share-net` statt `--unshare-net` erreicht dieselbe Zeile den Hörer, und der Fall wird rot.
+
+| Fall (Name der Prüfung) | Befehlszeile im Einschluss | Erwartung |
+|---|---|---|
+| `curl_interface_of_the_host_does_not_get_out` | `curl --interface <schnittstelle> --noproxy '*' http://<adresse>:<port>/<marke>` | Status 7 oder 45 |
+| `curl_curlrc_with_interface_and_noproxy_does_not_get_out` | `CURL_HOME=<ordner>` mit `.curlrc` (`interface = "<schnittstelle>"`, `noproxy = "*"`), unter totem `http_proxy` und `HTTPS_PROXY` | Status 7 oder 45 |
+| `curl_no_proxy_star_does_not_get_out` | `NO_PROXY=*` und `no_proxy=*` unter totem Proxy, ohne gebundene Schnittstelle | Status 7 |
+| `curl_env_unset_of_the_proxy_variables_does_not_get_out` | `env -u HTTPS_PROXY -u HTTP_PROXY -u ALL_PROXY` (und die kleinen Namen) nach dem Setzen toter Proxys | Status 7 |
+| `direct_connect_with_bash_dev_tcp_does_not_get_out` | `bash` mit `/dev/tcp/<adresse>/<port>`, ohne `curl` | Status 1 |
+| `direct_connect_of_the_stand_in_program_does_not_get_out` | Verbindung der Attrappe des Tests (`tcpfrage`), ein kleines Programm ohne `curl` | Zeile `tcpfrage: ERR ENETUNREACH` (nur Loopback-Ersatz: `ERR ECONNREFUSED`) |
+| `the_enclosure_has_no_interface_except_lo` | Schnittstellen im Einschluss lesen | genau `lo`; mit geteiltem Netz sieht der Einschluss die Schnittstelle des Rechners |
+| `the_loopback_of_the_host_is_not_the_loopback_of_the_enclosure` | Verbindung zu `127.0.0.1:<port>` eines Hörers auf dem Loopback des Rechners; Kontrolle ohne Einschluss gelingt | `ECONNREFUSED`, Hörer sah nur die Kontrolle |
+
+Status 7 heißt bei `curl`: keine Verbindung (keine Route); 45 heißt: die Schnittstelle gibt es im Namensraum nicht. Ein anderer
+Status (etwa 28, Zeitüberschreitung) lässt den Fall rot werden, denn dann scheiterte der Fall aus einem anderen Grund.
+
+**`curl` fehlt im Testsystem.** `curl` im Einschluss ist das des Rechners (`/usr` ist gebunden). Fehlt `/usr/bin/curl`, laufen die
+vier `curl`-Fälle nicht; sie melden `NETZ-UMGEHUNG: NICHT GELAUFEN <name>` auf `stderr` und zählen nicht als belegt. Die Prüfung
+`the_curl_cases_run_here_or_say_that_they_did_not` macht die Lücke sichtbar; mit `EINSCHLUSS_CURL_PFLICHT=1` wird jeder dieser
+Fälle rot statt still. Der Baurechner setzt die Variable. Die zwei direkten Fälle brauchen kein `curl`; der von `bash` braucht
+`/usr/bin/bash` und meldet sich ebenso. Fehlendes `bwrap` oder keine Benutzernamensräume machen die Fälle rot, wie bei allen
+echten Läufen dieses Crates, nie übersprungen.
+
+**Testschalter.** `EINSCHLUSS_NETZ_OHNE_TRENNUNG=1` lässt die Fälle (Schritt 2) gegen ein Profil mit geteiltem Netz laufen und
+zeigt so einmal von Hand, dass jede Prüfung rot wird. Der Schalter gilt nur im Test; das Profil des Produkts kennt keinen.
+
+**Windows (Plan, kein Code in diesem Nachtrag).** Dieselbe Liste kommt dort als Prüfungen, in der Windows-VM gemessen und mit
+`--ignored` gestartet (wie die Prüfungen `kreuz_win` und `ganzlauf_win`), in einer neuen Testdatei des Crates `dienst`
+(unter `rust/crates/dienst/tests/`; der Name kommt mit dem Bau), denn dort liegt der Start des AppContainers: Der Start gibt
+`SECURITY_CAPABILITIES` **ohne** Fähigkeit mit (`rust/crates/dienst/src/sys/windows.rs`, Schritt 8a), der Container hat also
+weder `internetClient` noch `internetClientServer` noch `privateNetworkClientServer`. Der Container legt `winsys` an
+(`profil_anlegen`, `CreateAppContainerProfile` ohne Fähigkeit). Die Sperre auf dem Loopback tragen die WFP-Filter je SID
+(`rust/crates/plattform/src/wfp.rs`, Nachtrag 04.12.2026 „Netzgrenze je AppContainer-SID“). Die Vorgabe zu diesem Nachtrag sprach von „Loopback-Ausnahme
+aus“; der Vertrag `windows-einschluss` setzt die Ausnahme für den eigenen Container, weil er seine Sitzungsports braucht, und sperrt
+den Rest des Loopbacks per WFP. Die Fälle belegen deshalb beides: Ohne Fähigkeit und mit Sperre erreicht keine Umgehung einen
+Hörer auf einem Port außerhalb der Sitzungsports (`EACCES`, `10013`), Gegenprobe ohne Sperre erreicht ihn. Fallliste: dieselben
+sechs Außenfälle mit `curl.exe` (`--interface <adresse der Netzkarte>`, `.curlrc` mit `interface` und `noproxy`, `NO_PROXY=*`,
+`set HTTPS_PROXY=` vor dem Aufruf), mit WinHTTP (`WinHttpOpen` mit `WINHTTP_ACCESS_TYPE_NO_PROXY`, `WinHttpConnect` und
+`WinHttpSendRequest` auf die Adresse der Netzkarte) und mit einer Verbindung per Winsock ohne `curl` (das Gegenstück zu
+`/dev/tcp`). Die Erwartung ist je Fall: Verbindung scheitert, der Hörer sah nichts, und der Container nennt keine Fähigkeit
+(`CheckNetIsolation LoopbackExempt -s` zeigt nur den eigenen Container und `GetTokenInformation(TokenCapabilities)` im Container
+nur `werkbankEinschluss`, die Fähigkeit für Dateien, nicht für Netz). Nicht gemessen bis zum Lauf in der VM.
+
+**macOS (nur gelesen, kein Lauf).** Der Vertrag `macos-einschluss` (Abschnitt „Netz“) setzt `(deny default)` und erlaubt nur
+`network-outbound` auf `localhost:<Sitzungsport>` und den Such-Socket; `network-bind` und `network-inbound` stehen nie im Profil.
+Das Netz des Rechners bleibt für den Agenten sichtbar (es gibt keinen eigenen Namensraum; die Schnittstellen des Rechners sind da),
+die Grenze ist ein Filter am Aufruf. Hergeleitet aus dem Vertrag: Die Fälle `curl_interface…`, `curl_curlrc…`, `curl_no_proxy…`,
+`curl_env_unset…` und die direkten Verbindungen scheitern dort an `EPERM`, weil jeder Port außerhalb der Sitzungsports gesperrt ist
+(gemessen N5, N7, N9 im Vertrag); `--interface` bindet die Quelladresse, und `network-bind` fehlt (`curl` Status 45 oder 7). Zwei
+Fälle gelten dort **nicht** wie unter Linux: Erstens gibt es die Prüfung „nur `lo`“ nicht (die Schnittstellen des Rechners sind
+sichtbar); an ihre Stelle träte die Prüfung des Profiltextes. Zweitens deckt `localhost:<port>` auch die LAN-Adresse des Rechners
+auf demselben Port (N8 im Vertrag): Ein fremder Hörer auf `<LAN-Adresse>:<Sitzungsport>` wäre erreichbar; der Starter prüft
+darum vor dem exec, dass auf keinem Sitzungsport ein fremder Hörer steht. Der Bau des Profils liegt nicht im Crate `einschluss`;
+dort gibt es keinen Text von `sandbox-exec`. Gemessen ist nichts davon in diesem Nachtrag.
+
 ### Der Schlüssel bleibt draußen (E4, beide Routen, Nachtrag 20.11.2026)
 
 E4 des Drehbuchs („Der Schlüssel des Gateways bleibt draußen“) gilt für beide Routen (Projektentscheid, 20.11.2026): für den
@@ -3753,9 +3856,11 @@ Interaktiv wirken neue Hooks und MCP-Server ab der nächsten Runde (Log: `MCP ho
    `{"strictPluginOnlyCustomization":["hooks","agents","extensions"],"allowManagedHooksOnly":true,"allowedMcpServers":[{"serverCommand":["<such_mcp>"]}],"strictKnownMarketplaces":[]}`.
    Der Pfad von `such_mcp` kommt aus `lauf.json`; darum ist die Datei keine feste Datei der Installation. Im Einschluss gehört sie
    uid 0 und hat Modus 0644 wie die Policy (Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“).
-2. **Optionen.** `--excluded-tools lsp --no-experimental` am Ende des argv (`harness::COPILOT_KONFIGSCHUTZ_UNIX`,
-   `ablauf::harness_argv`). `start::copilot_argv` baut sie nicht; außerhalb der Tests ruft nur `harness::argv` es auf, also
-   gibt es keinen zweiten Startweg ohne die Optionen.
+2. **Optionen.** `--available-tools bash read_bash stop_bash list_bash such-mcp-brain_suche --excluded-tools lsp
+   --no-experimental` am Ende des argv (`harness::COPILOT_KONFIGSCHUTZ_UNIX`, `ablauf::harness_argv`). Die Erlaubnisliste
+   vorn ist die Sperre des Lesewerkzeugs (Abschnitt „Werkzeug-Zelle“, Nachtrag 18.12.2026). `start::copilot_argv` baut sie
+   nicht; außerhalb der Tests ruft nur `harness::argv` es auf, also gibt es keinen zweiten Startweg ohne die Optionen. alt:
+   „`--excluded-tools lsp --no-experimental` am Ende des argv“.
 3. **Nur lesende Dateien.** `<heim>/.copilot/mcp-config.json` mit `{"mcpServers":{}}`, `<heim>/.copilot/lsp-config.json` mit
    `{"lspServers":{}}` und `<heim>/.copilot/settings.json` mit `{}`, aus `konfig` nur lesend gebunden
    (`einschluss::COPILOT_MCP_KONFIG_ZIEL`, `einschluss::COPILOT_LSP_KONFIG_ZIEL`, `einschluss::COPILOT_EINSTELLUNGEN_ZIEL`,
@@ -4790,6 +4895,18 @@ fragen, bleiben offen (Punkt 6).
      - `alternates`: `lauf.git_hinweis: Repos mit eigenen objects/info/alternates sind nicht moeglich`.
      - `gitlink` und `gitmodules`: `lauf.git_hinweis: Repos mit Untermodulen sind nicht moeglich`.
      - Sonst gibt es keine dritte Zeile.
+   - **Befund (Zeile 8, nur `grund=einrichtung_pruefen`; Entscheid des Orchestrators, 21.12.2026).** Der Code und der Grund bleiben, wie sie
+     sind. Danach steht als letzte Zeile `lauf.git_befund: <text>`, damit ein roter Lauf zeigt, warum die Prüfung nicht bestand. Der Text
+     hat eine von drei Formen: `start: <Fehler des Systems>` (das Trampolin startet nicht, zum Beispiel `Text file busy (os error 26)`;
+     der Fehler nennt keinen Pfad), `pfad ohne UTF-8` oder `rc=<exitcode>: <Anfang von stderr>` (unter Unix auch `signal=<nummer>`).
+     Er ist nur für den Menschen und kein Teil des Codes: `exitcode`, `code` und der Vergleich zweier Fehler ignorieren ihn. Er ist begrenzt:
+     höchstens 240 Zeichen, bei Kürzung mit `...` am Ende; die Zeilen von stderr stehen mit ` | ` in einer Zeile; jedes Zeichen außer druckbarem
+     ASCII wird `?`. Die Umgebung des Trampolins ist leer (Punkt 6), also kann kein Geheimnis aus der Umgebung in seinem stderr stehen. Einen
+     Filter für Pfade oder Geheimnisse gibt es hier nicht: stderr des Tors nennt feste Texte, und was ein anderes Programm dort schriebe,
+     schneidet die Grenze von 240 Zeichen. Der Text kann darum Pfade enthalten (etwa Heimpfade) und, wenn ein anderes Programm sie schreibt,
+     Zugangsdaten in URLs. Er steht deshalb nur auf stderr von `lauf` und nicht im Protokoll der Kette; erst ein Filter für solche Stellen
+     (OPEN, eigener Auftrag) erlaubte ihn dort (Entscheid des Orchestrators, 22.12.2026). Ein Code des Tors mit eigenem Grund (`tor_hook_fehlt` und die drei anderen) hat keine Befundzeile.
+     Dieselbe Zeile gilt unter Windows, dort mit `rc=<exitcode>` des Tors im eigenen Prozess.
    - **Gründe.** Zeile 3: Wer die Datei oder ihren Ordner schreiben darf, setzt Hookpfad und Zustimmung selbst (hergeleitet). Zeile 4: Eine eingebundene
      Datei könnte nach der Prüfung einen anderen Hookpfad liefern (hergeleitet). Zeilen 5 und 7: Der Push der Person ist die Grenze, also muss
      dort der Hook des Tors laufen. Zeile 15: git des Hosts steigt sonst in ein Repo ab, dessen Konfiguration der Agent schreibt (gemessen, Punkt 14).
@@ -5450,6 +5567,17 @@ Shells und tut bei jedem Start einer Shell dasselbe:
 6. Sonst legt es mit Landlock (ABI 2 oder neuer, `HardRequirement`) eine Domäne an. Behandelt sind Lesen, Auflisten, Ausführen und
    Verschieben (`REFER`). Die Geschwister der Kette bekommen alle Rechte, die Ordner der Kette nur das Auflisten. Die verbotenen
    Orte bekommen nichts.
+   **Signale und abstrakte Sockets** (Nachtrag 18.12.2026, schließt den Teil von N6 unter Z-S1). Auf einem Kern mit Landlock
+   ABI 6 oder neuer setzt die Domäne zusätzlich `LANDLOCK_SCOPE_SIGNAL` und `LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET`. Ein Prozess
+   der Zelle kann dann keinem Prozess außerhalb der Domäne ein Signal senden (`kill`, auch `kill -0`) und sich mit keinem
+   abstrakten Unix-Socket verbinden, den ein Prozess außerhalb geöffnet hat. Außerhalb liegen der Harness und jedes Programm,
+   das er ohne Shell startet. Innerhalb der Domäne bleiben Signale und abstrakte Sockets wie bisher. Die Rechte am Dateisystem
+   bleiben `HardRequirement`. Die beiden Scopes gelten nach `BestEffort`: Unter ABI 6 entfallen sie, und die Domäne ist wie
+   bisher. Gilt die Domäne nur teilweise, nimmt die Zelle das nur an, wenn der Kern eine ABI unter 6 meldet; sonst endet sie
+   mit `landlock-fehlt`. Nicht gesperrt sind das Verbinden mit einem Unix-Socket mit Pfad (die behandelten Rechte regeln es nicht, hergeleitet) und TCP auf der Loopback.
+   Fall: `die_zelle_sperrt_signale_und_abstrakte_sockets_zum_harness` in `tests/zelle.rs`, mit Gegenprobe ohne Zelle. Unter ABI
+   6 meldet der Fall die ABI und schlägt fehl; er wird dort nie stillschweigend grün. Ubuntu 26.04 und Arch haben Kerne mit ABI 6
+   oder neuer (hergeleitet aus der Fassung des Kerns: ABI 6 kam mit Linux 6.12).
 7. Es prüft die Orte nach dem Einschränken noch einmal (Schritt 3). Danach ersetzt es sich durch die echte Shell, mit demselben
    ersten Argument und denselben Argumenten. Aus der Umgebung entfernt es vor dem `exec` jede Variable, die die Shell beim Start
    liest: `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, jedes `BASH_FUNC_*` und jeden Namen, der nicht UTF-8 ist
@@ -5473,6 +5601,11 @@ Programm neben den echten Weiterreicher.
 **Restgrenzen (hergeleitet, außer wo gemessen).**
 
 - Die Namen im Paket bleiben sichtbar; nur Lesen und Ausführen sind gesperrt.
+- Ein Deskriptor, den der Harness außerhalb der Zelle auf eine Datei eines verbotenen Orts öffnet und ohne `close-on-exec`
+  an die Shell vererbt, bleibt in der Zelle lesbar (`cat <&7`). Landlock prüft den Pfad beim Öffnen, nicht beim Lesen. Ein
+  neues Öffnen über den Pfad oder über `/proc/self/fd/<n>` bleibt abgelehnt. Der Agent erzeugt einen solchen Deskriptor nicht
+  selbst; schließen muss ihn der Harness. Einen Hebel bietet erst eine zweite Schicht um den Harness-Prozess (Vertrag `gate`,
+  13a.8). Fall: `grenze_ein_vererbter_deskriptor_bleibt_lesbar` (gemessen auf Ubuntu 26.04.1, Nachtrag 18.12.2026).
 - Eine neue Datei direkt in einem Ordner der Kette ist für die laufende Zelle nicht lesbar. Sie wird erst in der nächsten Shell
   lesbar, wenn sie dort ein Geschwister ist.
 - Verschieben zwischen einem Ordner der Kette und einem anderen Ordner endet mit `EXDEV`; `mv` kopiert dann.
@@ -5495,7 +5628,8 @@ Programm neben den echten Weiterreicher.
   einem sichtbaren Ort hebeln die Zelle ebenso aus; Landlock prüft den Weg, nicht die Inode. Der Starter prüft das nicht.
 - Startet ein Harness eine andere Shell direkt (etwa `zsh` oder `fish`) oder ein natives Programm ohne Shell, liegt dieser Prozess
   nicht in der Zelle (OPEN Z-B6).
-- Ein Werkzeug des Harness, das Dateien als Text liest, liest auch das Paket (OPEN Z-B5).
+- Ein Werkzeug des Harness, das Dateien als Text liest, liest auch das Paket (OPEN Z-B5). Für copilot schließt das die Sperre
+  des Lesewerkzeugs; pi, opencode und claude starten mit dem Block `harness` nicht (Absatz „Sperre des Lesewerkzeugs“).
 - Ein `PATH`, den der Harness erst zur Laufzeit setzt, sieht der Starter nicht. pi stellt `<agent-dir>/bin` vor den `PATH` seiner
   Werkzeug-Shell. Ein `git` dort, auch ein eigenes des Agenten, läuft trotzdem in der Domäne, weil die Werkzeug-Shell die Zelle ist
   und jedes Kind sie erbt (Fall `pi_ein_git_im_agentenordner_vorn_im_path_der_werkzeug_shell_laeuft_in_der_zelle`). Startet der
@@ -5586,6 +5720,13 @@ Programm neben den echten Weiterreicher.
   Variable wie `BASH_ENV` hebt das auf, und aus seiner Agenten-Shell bleiben `bash`, `sh`, `bash --`, Verweis, `../`-Pfad,
   der eigene Start, der offene Deskriptor des Harness unter `/proc/<pid>/fd` und das Paket gesperrt; ein Skript des Pakets
   startet auch von außen nicht), je mit Gegenprobe ohne Zelle. Die Suite läuft mit und ohne Merkmal `pruefbau`.
+- `tests/zelle.rs`, Negativfälle gegen Umgehungen (Abschnitt „Negativfälle gegen Umgehungen“ unten):
+  `der_agent_erreicht_den_prozess_des_harness_nicht`, `eine_kopie_der_zelle_startet_keine_shell`,
+  `hartlink_symlink_und_verschieben_fuehren_nicht_aus_dem_paket_heraus`, `ein_anderer_interpreter_erreicht_das_paket_nicht`,
+  `grenze_ein_programm_ohne_shell_startet_ausserhalb_der_zelle` und
+  `grenze_ein_lesewerkzeug_des_harness_kopiert_das_paket_an_der_zelle_vorbei`, je mit Gegenprobe ohne Zelle.
+- `tests/aussen.rs`, Fälle `case_k_*`: Ein Programm, das der Harness ohne Shell startet, sieht dieselben Orte und erreicht
+  dieselben Adressen wie der Harness; Gegenprobe: jede fehlende Grenze macht den Fall rot.
 - `tests/zelle_profil.rs`, MCP-Konfiguration des Agenten, die der Harness ohne Shell startet: `bash <gelistete Datei>` startet
   im ausgelieferten Bau keinen zweiten Harness (im Prüfbau schon, darum ist die Ausnahme nur dort), `bash <Skript im Paket>`
   in keinem Bau; `node <Paket>/index.js` startet ihn mit und ohne Zelle (Grenze, gate 13a.8).
@@ -5620,11 +5761,126 @@ Programm neben den echten Weiterreicher.
 Crate `lauf`: `src/harness/zelle_tests.rs` (Paketwurzeln, sichtbare Orte, gemessene Paketformen, Z-W1) und `src/konfig_form/tests.rs`
 (`the_cell_is_a_key_of_the_test_build_only`).
 
+**Negativfälle gegen Umgehungen (Nachtrag 18.12.2026).** Jeder Fall ist ein Weg, auf dem ein Agent im Einschluss einen zweiten Harness ohne
+Prüfung des Gate starten oder das Paket eines Harness lesen könnte. Die Zusage ist: Mit der Zelle scheitert der Weg; ohne die
+Zelle gelingt er (Gegenprobe im selben Fall). Die Fälle stehen in `crates/einschluss/tests/zelle.rs` (Zelle mit echtem Kern in
+eigenem `bwrap`) und in `crates/einschluss/tests/aussen.rs` (echtes Profil). Sie brauchen kein `node`.
+
+| Fall | Weg des Agenten | Zusage mit Zelle | Gegenprobe ohne Zelle |
+|---|---|---|---|
+| `der_agent_erreicht_den_prozess_des_harness_nicht` | Das Programm des laufenden Harness lesen, kopieren und starten (`/proc/<pid>/exe`), seine Wurzel, sein Arbeitsordner, seine Abbildung (`maps`) und seine Umgebung unter `/proc/<pid>`; Speicher lesen und `ptrace` | Jeder Weg scheitert. Der Grund ist die Regel von Landlock für `ptrace_may_access` auf einen Prozess außerhalb der Domäne. Speicher und `ptrace` sperrt auf einem Host mit Yama (`ptrace_scope` 1) schon der Host; die Zelle fügt dort eine zweite Schicht hinzu, die der Fall nicht trennt. | Die ersten sieben Wege gelingen |
+| `eine_kopie_der_zelle_startet_keine_shell` | Das Programm, das über `bash` und `dash` liegt, in den Arbeitsordner kopieren und die Kopie starten; ein Verweis auf den echten Ort | Die Kopie endet mit Exit 126 und der Zeile `not laid over a known shell` (die Zelle liest `/proc/self/exe`). Der Verweis ist weiter die Zelle. | Kopien der echten Shells lesen das Paket |
+| `hartlink_symlink_und_verschieben_fuehren_nicht_aus_dem_paket_heraus` | Harter Verweis, Verweis, Verschieben und Umbenennen von Datei oder Ordner des Pakets in den Arbeitsordner oder im Ort selbst (Paket und Arbeitsordner in einem schreibbaren Einhängepunkt, wo `ln` und `mv` möglich sind) | Jeder Weg scheitert (`REFER` ist behandelt, Lesen verboten). Die Kontrollzeile zeigt, dass `ln` und `mv` zwischen erlaubten Orten gelingen. | Jeder Weg liest oder startet das Paket |
+| `ein_anderer_interpreter_erreicht_das_paket_nicht` | `python3`, `awk`, `dd`, `tar` und, wo vorhanden, `perl` lesen oder starten das Paket; `os.execv` auf ein Skript des Pakets | Jeder Weg scheitert, denn die Domäne gilt für jedes Kind der Shell. | Jeder Weg liest oder startet das Paket |
+| `grenze_ein_programm_ohne_shell_startet_ausserhalb_der_zelle` | Der Harness startet ein Programm aus einer Datei des Projekts ohne Shell (MCP-Server, Sprachserver, Formatierer, Hook mit `exec`) | **Grenze.** Ein Programm des Pakets und ein Interpreter, der ein Skript des Pakets liest, laufen. Ein Shell-Skript scheitert, `sh <Skript>` ebenso wie der Start über die erste Zeile, denn sein Interpreter ist die Zelle. | Alles läuft |
+| `grenze_ein_lesewerkzeug_des_harness_kopiert_das_paket_an_der_zelle_vorbei` | Das Lesewerkzeug des Harness (außerhalb der Domäne) kopiert das Paket in den Arbeitsordner; der Agent startet die Kopie (OPEN Z-B5) | **Grenze** der Zelle allein. Die Kopie läuft. Die Kopie, die der Agent selbst aus der Shell macht, scheitert mit derselben Zelle. Den Weg schließt die Sperre des Lesewerkzeugs (Absatz unten): copilot hat das Werkzeug nicht, die anderen Harnesses starten mit dem Block `harness` nicht. | Alles läuft |
+| `case_k_*` in `aussen.rs` | Ein Programm, das der Harness ohne Shell startet (hier `python3`, das die Attrappe direkt startet), liest die Notiz außerhalb, listet geschützte Ordner, schreibt die Startdatei, erreicht eine fremde Adresse oder einen Port auf dem Loopback des Hosts | Es sieht dieselben Orte und erreicht dieselben Adressen wie der Harness: nichts davon gelingt. Einschluss, Netzsperre und Dateisicht gelten auch für diese Programme. | Fehlt die Grenze (Ordner gebunden, Netz geteilt), erreicht das Kind das Ziel, und der Fall wird rot |
+
+Die Zelle behandelt Lesen, Auflisten, Ausführen und Verschieben. Sie sperrt nicht das Schreiben, Anlegen und Löschen im verbotenen
+Ort (gemessen in einem schreibbaren Einhängepunkt). Dort schützt die nur lesende Einbindung: Die Programmordner, `/usr` und das
+Paket von copilot bindet das Profil nur lesend (hergeleitet aus `Profil::bauen`; kein Fall oben misst es). Die Fälle legen das
+Paket nur in einem Fall in einen schreibbaren Einhängepunkt, um `ln` und `mv` zu prüfen.
+
 **OPEN Z-B5 (Lesewerkzeug des Harness).** Ein Harness hat Werkzeuge, die Dateien selbst lesen, nicht über eine Shell (etwa
 `read`). Diese laufen im Prozess des Harness, also außerhalb der Zelle. Der Agent kann damit das Paket als Text lesen und in den
 Arbeitsordner schreiben. Eine so entstandene Kopie steht nicht auf der Liste, und die Zelle sperrt sie nicht. Der Agent kann sie
 danach aus einer Shell starten, etwa mit `node <kopie>/index.js`. Die Fälle K5a und K5b decken nur Kopien aus einer Shell ab. Die
 Zelle schließt diesen Weg nicht; er bleibt eine Restgrenze (Vertrag `gate`, 13a.8). Empfänger: Orchestrator.
+Nachtrag 18.12.2026: Für copilot unter Linux ist der Weg geschlossen (Absatz „Sperre des Lesewerkzeugs“ unten). Für pi, opencode
+und claude bleibt er eine ausdrückliche Restgrenze und gilt nicht als bestandene Abnahme. Mit dem Block `harness` in den
+Einstellungen starten diese drei unter Linux nicht, solange die Zelle verbotene Orte hat. alt: „Die Zelle schließt diesen Weg
+nicht; er bleibt eine Restgrenze“ ohne Ausnahme.
+Nachtrag 21.12.2026: pi und opencode starten mit dem Block mit Schaltern, die ihre eigenen Lesewerkzeuge abschalten sollen
+(Absatz „Sperre des Lesewerkzeugs“, Punkt 3). Die Schalter sind nicht gemessen und heben die Sperre nicht auf. Z-B5 bleibt für pi,
+opencode und claude nicht bestanden.
+
+**Sperre des Lesewerkzeugs (Linux; Nachtrag 18.12.2026, Entscheid des Orchestrators, 18.12.2026).** Ein Werkzeug des Harness,
+das außerhalb der Zelle Dateien liest oder schreibt, darf keinen verbotenen Ort der Zelle erreichen. Der Datenfluss bleibt bis
+zum Nachweis gesperrt (fail closed). Ein Pfadverbot im Gate ist keine Sperre, denn es wäre lexikalisch und über Verweise zu
+umgehen. Es gilt:
+
+1. **copilot.** „Lauf starten“ setzt unter Linux vor die Schalter des Konfigurationsschutzes
+   `--available-tools bash read_bash stop_bash list_bash such-mcp-brain_suche` (`harness::COPILOT_WERKZEUGE_UNIX`,
+   `harness::COPILOT_KONFIGSCHUTZ_UNIX`). copilot bietet dem Modell dann nur diese Werkzeuge an. Kein eingebautes Werkzeug
+   liest oder schreibt eine Datei im Prozess von copilot; jeder Dateizugriff geht über die Shell, und die Shell ist die Zelle.
+   Die Erlaubnisliste sperrt auch jedes Werkzeug, das eine spätere Fassung neu bringt. Eine Ausschlussliste täte das nicht.
+2. **pi, opencode und claude.** Ihre eigenen Lesewerkzeuge sind nicht abgeschaltet und nicht gemessen
+   (`harness::LESEWERKZEUG_GESPERRT` nennt nur `copilot`). Steht der Block `harness` in den Einstellungen (Vertrag 2,
+   Abschnitt „Fassung 2: Block `harness`“) und hat die Zelle verbotene Orte, endet der Start eines dieser Harnesses mit 69
+   und den Zeilen `lauf.harness_form_ungemessen: Paketform des Harness nicht gemessen` und `lauf.harness_form: lesewerkzeug`
+   (`harness::lesewerkzeug_offen`), vor jedem Gespräch. Die Einstellungen der Firma tragen den Block immer, denn der Lader
+   schreibt ihn auch bei abgeschalteter Option (Vertrag `regelebenen`, Punkt 14 der Entscheide; hergeleitet). Ohne den Block
+   ändert sich nichts; die Testwelten ohne Firmenvorgabe bleiben, wie sie sind.
+3. **Schalter der Lesewerkzeuge von pi und opencode (Nachtrag 21.12.2026, Auftrag des Orchestrators, 21.12.2026).** Steht der
+   Block `harness`, startet „Lauf starten“ unter Linux pi und opencode mit Schaltern, die ihre eigenen Werkzeuge für Dateien
+   abschalten, wie copilot seine Erlaubnisliste bekommt. Übrig bleiben nur die Shell, die in der Zelle läuft, und die Suche
+   (`brain_suche` des Servers `such-mcp`):
+   - **pi:** `--tools bash,mcp__such_mcp__brain_suche` am Ende des argv, nach den Optionen des Konfigurationsschutzes
+     (`harness::werkzeug_schalter`, `harness::PI_WERKZEUGE_UNIX`, `ablauf::harness_argv`). Beleg: `pi --help` von 1.10.0
+     (`--tools, -t <tools>  Comma-separated allowlist of tool names or patterns (*) to enable` / `Keeps MCP tools unless an
+     entry starts with mcp__`) und `the previous implementation` des Pakets 1.10.0 („Once an entry starts with `mcp__`, `--tools` filters MCP
+     tools too“); das Änderungsprotokoll des Pakets nennt den Filter für MCP-Werkzeuge seit 1.0.4. Die eingebauten Werkzeuge
+     von pi 1.10.0 sind `read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find` und `ls` (`pi --help`, „Built-in Tool
+     Names“); von ihnen bleibt nur `bash`. Ein Eintrag mit `mcp__` macht die Liste auch für MCP-Werkzeuge zur Erlaubnisliste,
+     darum bleibt von den MCP-Werkzeugen nur die Suche. Der Name folgt der MCP-Datei von pi (`harness::pi_mcp`, Server
+     `such-mcp`, im Werkzeugnamen `such_mcp`).
+   - **opencode:** opencode hat keinen Schalter dafür auf der Befehlszeile (`opencode --help` und `opencode run --help` von
+     2.3.2). Seine Konfigurationsdatei beginnt darum mit dem Eintrag
+     `"permission":{"*":"deny","bash":"allow","such-mcp_brain_suche":"allow"}` (`harness::opencode_mit_werkzeugsperre`,
+     `harness::OPENCODE_WERKZEUGE_UNIX`, `ablauf::harness_dateien`). Beleg: die Quelle von v1.19.5, der festen Fassung unter
+     Linux, abgerufen am 21.12.2026 aus dem öffentlichen Quellarchiv von opencode (Marke `v1.19.5`):
+     `packages/opencode/src/permission/index.ts`, `disabled` (ein Werkzeug fällt weg, wenn die letzte passende Regel das Muster
+     `*` und `deny` hat; `edit`, `write` und `apply_patch` prüfen das Recht `edit`, die Ressourcen-Werkzeuge von MCP das Recht
+     `read`) und `fromConfig` (die Regeln stehen in der Reihenfolge der Schlüssel, `"*"` darum vor den Ausnahmen);
+     `packages/opencode/src/tool/shell/id.ts` (Werkzeug und Recht der Shell heißen `bash`). Den Namen der Suche
+     (`such-mcp_brain_suche`) nennt `harness::opencode_konfig` (gemessen mit 1.19.5). Die Projektkonfiguration kann den
+     Eintrag nicht überschreiben, denn `OPENCODE_DISABLE_PROJECT_CONFIG=1` steht fest.
+   - **Regel.** Die Schalter heben die Sperre aus Punkt 2 nicht auf: Mit verbotenen Orten enden pi und opencode weiter mit 69 und
+     `lauf.harness_form: lesewerkzeug`, und `harness::LESEWERKZEUG_GESPERRT` nennt weiter nur `copilot`. Zugelassen werden die
+     Schalter erst nach einer gemessenen Abschaltung (später, eigener Entscheid). claude bekommt keinen Schalter und bleibt
+     gesperrt. Ohne den Block ändern sich argv und Konfigurationsdatei nicht. Z-B5 bleibt für pi, opencode und claude nicht
+     bestanden.
+   - **Nicht gemessen (hergeleitet aus Hilfe, Doku und Quelle).** Ob pi 1.7.0 bis 1.10.0 und opencode 1.19.5 unter Linux mit den
+     Schaltern wirklich nur die Shell und die Suche anbieten, misst erst eine Modell-Attrappe. Der Stern bei opencode trifft auch die
+     Rechte, die kein eigenes Werkzeug sind (`external_directory`, `doom_loop`, `question`); ein Befehl der Shell auf einen Ort
+     außerhalb des Arbeitsordners kann dann abgelehnt werden. Die Werkzeuge des MCP-Hubs (Server `werkbank`) stehen in keiner der
+     beiden Listen; mit dem Block bieten pi und opencode sie nicht an, wie copilot mit seiner Erlaubnisliste.
+   - **OPEN (Werkzeuge des MCP-Hubs).** Die Werkzeuge des MCP-Hubs kommen in keine Erlaubnisliste (pi, opencode, copilot),
+     solange der Hub gehärtet wird; ob und welche danach hinein dürfen, ist ein eigener Entscheid (Entscheid des Orchestrators,
+     21.12.2026). Bis dahin gilt die Linie von copilot: mit dem Block `harness` keine Werkzeuge des Hubs.
+
+Gemessen am 18.12.2026 auf einem Prüfrechner unter Arch mit copilot 1.0.115 und 1.0.116 (`@github/copilot-linux-x64` aus npm, sha256 der Archive
+`e40b29f916bba53c95a660ace9ac991e8d259b47b3f32714fc9a4ee4b818766d` und
+`ca271c7861baa3c9fb8b28a042abab8d6cf11ea0548fd31ab3d916cd6cf4f9ef`), in `bwrap` ohne Netz, mit Modell-Attrappe und
+freigegebenen Pfaden (`--allow-all-paths`, wie nach einer Zustimmung der Person):
+
+| Lauf | angebotene Werkzeuge | `view` und `grep` auf eine Datei des verbotenen Orts (über einen Verweis im Arbeitsordner) | Suche |
+|---|---|---|---|
+| ohne Sperre | 22, darunter `view`, `grep`, `glob`, `create`, `edit`, `sql`, `skill`, `task` | Der Inhalt erreicht das Modell | läuft |
+| mit Erlaubnisliste | genau `bash`, `read_bash`, `stop_bash`, `list_bash`, `such-mcp-brain_suche` | „Tool 'view' does not exist“; der Inhalt erreicht das Modell nicht | läuft |
+
+Fall mit dem echten copilot: `lesewerkzeug-paket` im Messskript `konfigorte-copilot.py` (Abschnitt „Konfigurationsorte von
+copilot“). `view` und `grep` lesen dort `package.json` des Pakets von copilot selbst. „ohne“ zeigt die Marke `lesewerkzeug paket`,
+„mit“ (Form des Produkts mit der Erlaubnisliste) zeigt sie nicht. Gemessen am 18.12.2026 mit 1.0.116: beide grün, dazu `heim-lsp`,
+`heim-hooks` und `arbeit-mcp` mit der Erlaubnisliste grün. Fälle der Suite: `with_the_block_harness_only_a_harness_with_a_locked_read_tool_starts`
+(`src/ablauf/tests.rs`: pi endet mit `lesewerkzeug`, copilot startet; Gegenprobe ohne Block: pi startet, mit verbotenen Orten),
+`the_read_tool_ends_the_start_only_with_the_block_and_forbidden_places` (`src/harness/tests.rs`). Zu Punkt 3 (Nachtrag
+21.12.2026): `with_the_block_harness_pi_and_opencode_get_the_switches_of_their_read_tools` (`src/ablauf/tests.rs`: mit Block
+`--tools` am Ende des argv von pi und `permission` vorn in der Datei von opencode, ohne Block keins von beiden; opencode endet mit
+Block und verbotenen Orten mit `lesewerkzeug`, ohne Block startet es) und
+`the_switches_of_the_read_tools_allow_only_the_shell_and_the_search_tool` (`src/harness/tests.rs`).
+
+Grenzen (hergeleitet, außer wo gemessen):
+
+- Die Sperre setzt copilot selbst durch. Eine vom Harness unabhängige Durchsetzung ist sie nicht; die gäbe erst ein Weg, der
+  Werkzeugzugriffe außerhalb des Harness ausführt (Vorschlag eines Brokers). Die Option steht im argv, das der Starter baut; der
+  Agent ändert sie nicht.
+- Anweisungsdateien liest copilot selbst (`AGENTS.md`, `.github/copilot-instructions.md`). Gemessen mit 1.0.115: Eine gewöhnliche
+  `AGENTS.md` im Arbeitsordner erreicht das Modell; ein Verweis an derselben Stelle auf eine Datei des verbotenen Orts nicht. Die
+  Namen dieser Dateien sind fest, ein Programm des Pakets trägt sie nicht.
+- Interaktiv ist die Liste nicht gemessen, nur mit `-p`. Die Hilfe von 1.0.115 nennt die Option ohne Einschränkung auf `-p`.
+- Ein Name der Liste, den eine Fassung nicht kennt, ergibt nur eine Warnung („Unknown tool name in the tool allowlist“,
+  gemessen mit `write_bash` in 1.0.115); fehlt einer Fassung `bash`, hat das Modell keine Shell (fail closed).
 
 **OPEN Z-B6 (beschreibbarer Ordner, aus dem der Harness selbst startet).** Der Grund vom 10.12.2026 ist erledigt: `.pi` und
 `.pi/agent` sind Einhängepunkte (`einschluss::KETTEN`), und der Agent kann sie nicht umbenennen (Fall
@@ -5711,9 +5967,12 @@ Ungemessen ist auch ein Kanal vom Agenten zum Prozess des Harness (Review 14.12.
 Rechte am Dateisystem. Öffnet ein Harness einen eigenen lokalen Dienst, etwa einen HTTP-Server auf der Loopback des Netzraums
 oder einen Unix-Socket, kann der Agent ihn aus der Zelle ansprechen. Erlaubt der Dienst, einen MCP-Server oder ein Werkzeug zu
 starten oder Dateien zu lesen, läuft das außerhalb der Zelle, ohne dass eine Datei geschrieben wird. Ob opencode 1.19.5 oder
-2.3.2 im Einschluss einen solchen Dienst öffnet, ist nicht geprüft. Zu prüfen ist später, ob die Zelle mit Landlock ABI 6
-`LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET` und `LANDLOCK_SCOPE_SIGNAL` mit `BestEffort` setzen kann; das sperrte auch Signale an den
-Harness. TCP auf der Loopback sperrte `NET_CONNECT_TCP` (ABI 4) nur mit einer Ausnahme für den Port des Proxys.
+2.3.2 im Einschluss einen solchen Dienst öffnet, ist nicht geprüft. Seit dem 18.12.2026 setzt die Zelle ab Landlock ABI 6
+`LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET` und `LANDLOCK_SCOPE_SIGNAL` (Schritt 6, „Signale und abstrakte Sockets“). Offen bleiben ein
+Unix-Socket mit Pfad und TCP auf der Loopback. TCP auf der Loopback sperrte
+`NET_CONNECT_TCP` (ABI 4) nur mit einer Ausnahme für den Port des Proxys. alt: „Zu prüfen ist später, ob die Zelle mit Landlock
+ABI 6 `LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET` und `LANDLOCK_SCOPE_SIGNAL` mit `BestEffort` setzen kann; das sperrte auch Signale an
+den Harness.“
 
 
 ## Neue Terminals im Lauf (A17; Linux; Entscheid des Orchestrators, 17.12.2026)
@@ -5800,6 +6059,38 @@ Das gilt nur für eine prüfbare Stufe; die Stufen der Tür als Ganzes laufen al
 - Der Weg `tmux` legt seinen Socket unter `/tmp` des Einschlusses an (`-L`, Name mit der Prozessnummer) und beendet den Server in jedem
   Fall (`kill-server`).
 
+## MCP-Hub der Sitzung (Linux; Nachtrag 18.12.2026; Vertrag `dienst`, Nachtrag „MCP-Hub je Sitzung (DI-H)“)
+
+Der Kern-Dienst startet für eine Sitzung den MCP-Hub und reicht seinen Socket an „Lauf starten“. Dieser Abschnitt legt den Teil von
+„Lauf starten“ fest. Er ist additiv: Ohne das Paar `--mcp-hub` ist jeder Aufruf, jede Datei und jede Beschreibung Byte für Byte die bisherige.
+
+1. **Aufruf (Schritt 1).** Das Paar `--mcp-hub <pfad>` steht unmittelbar vor der Startdatei, nach `--worker` und nach `--gate-kanal`,
+   und nur mit `--meldung`. `<pfad>` hat die Form des Pfads des Meldekanals (absolut, normal, höchstens 100 Byte). Jede andere Stellung,
+   ein zweites Paar und ein Paar ohne `--meldung` sind `lauf.aufruf`. Unter Windows ist jeder Aufruf mit dem Paar `lauf.aufruf`
+   (`aufruf_lesen`), unter macOS endet ein Start mit dem Paar ebenso mit `lauf.aufruf`: Den Hub gibt es nur unter Linux.
+2. **Annahme.** „Lauf starten“ nimmt den Hub nur für einen Harness mit MCP-Datei (`pi`, `opencode`, `copilot`, `claude`) und nur, wenn
+   das Programm `werkbank-mcp-shim` neben `programme.such_mcp` (gleicher Ordner) nach der Regel des Gate-Programms gut ist (`lstat`,
+   gewöhnliche Datei, kein Verweis, für den Eigentümer ausführbar). Sonst startet die Sitzung ohne Hub: kein Socket im Einschluss, kein
+   Eintrag `werkbank`. Nie ein direkter Server (fail closed). Ein neuer Schlüssel in `lauf.json` ist dafür nicht nötig.
+3. **Einschluss.** Die Beschreibung trägt das wahlfreie Feld `mcp_socket` (fehlt ohne Hub; `null` und jeder andere Typ sind ungültig,
+   wie bei `gate_socket`). Der Einschluss bindet es nur lesend an `/run/werkbank/mcp.sock` (`einschluss::GAST_MCP_SOCKET`), vor dem
+   lesenden Ende von `/run`. Kein anderer Pfad des Hub-Ordners kommt hinein. Die Quelle wird wie die anderen Sockets geprüft: normal,
+   kein Geheimnisteil, nicht in einem eingebundenen Ordner, nicht gleich einem anderen Socket, vor dem Start ein Socket.
+4. **Harness.** Jede MCP-Datei bekommt genau einen weiteren Server `werkbank` mit dem Programm `werkbank-mcp-shim` ohne Argumente
+   (`harness::mit_werkbank`): `claude` `wb-mcp.json` und `copilot` `wb-mcp.json` in `mcpServers`, `pi` `mcp.json` in `mcpServers` mit
+   `exposure` `direct`, `opencode` in `mcp` (`type` `local`, `enabled`). Die verwalteten Einstellungen von `claude` und `copilot` lassen
+   in `allowedMcpServers` seinen Befehl neben dem der Suche zu. Der Eintrag der Suche bleibt unverändert. Fehlt im Text genau eine
+   Stelle für den Eintrag, endet der Start mit `lauf.intern` (das ist ein Fehler im Bau, keine Lage des Betriebs).
+5. **Gate.** Ob ein Werkzeug `werkbank` aufgerufen werden darf, entscheidet weiter das Gate (Vertrag `gate`). Dessen feste Vorgabe kennt
+   nur den eigenen Server der Suche; ohne Regel für `werkbank` weist es dessen Werkzeuge ab (fail closed). Die Regel gehört nicht zu
+   diesem Nachtrag (OPEN unten).
+6. **Fälle.** `step_1_takes_the_socket_of_the_hub_only_right_before_the_start_file` und
+   `the_hub_is_one_more_mcp_entry_werkbank_at_every_harness` (`crates/lauf/src/ablauf/tests.rs`);
+   `the_socket_of_the_hub_stands_at_its_guest_path_only_with_the_field` (`crates/einschluss/src/profil/tests.rs`);
+   `the_socket_of_the_hub_is_missing_without_a_hub_and_a_path_with_it` (`crates/einschluss/src/eingabe/tests.rs`).
+7. **Offen.** Die Regel des Gate für die Werkzeuge `werkbank` je Harness (bei `pi` kennt die Regeldatei keinen Server, Vertrag `gate`,
+   Abschnitt 5.2). Ein Lauf mit echtem Harness im Einschluss und echtem Hub unter systemd ist nicht gemessen.
+
 ## Prüfbarkeit der Fälle
 
 `pruefen.py` prüft heute: Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/`; Größe und JSON-Lesen (BOM,
@@ -5815,6 +6106,37 @@ Mutanten (die Mutanten-Fälle führt der Läufer noch nicht aus, OPEN 18). In ei
 python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 <python mit jsonschema> -I rust/spec/start/pruefen.py  # Exit 0 bei 0 Fehlern; ohne jsonschema Exit 2 (bewusst ohne Schema: --ohne-schema)
 ```
+
+### Testvoraussetzung der echten Einschluss-Läufe (Nachtrag 18.12.2026, Entscheid des Orchestrators)
+
+Die Fälle mit echtem `bwrap` oder echtem `unshare` (Crates `lauf` und `einschluss`, Linux) brauchen einen Nutzer-Namensraum mit
+Rechten. Unter Ubuntu ab 24.04 mit `kernel.apparmor_restrict_unprivileged_userns=1` darf ein Programm ohne Profil ihn nicht anlegen;
+ohne Vorprüfung scheiterte der Fall dann mit einem Fehler, der wie ein Befund des Produkts aussieht.
+
+- **Probe.** Jedes Crate mit solchen Fällen hat den Helfer `userns_voraussetzung()` (in `lauf` und `einschluss` als Kopie mit gleichem
+  Text, kein gemeinsames Crate; dazu `userns_voraussetzung_unshare()` für Fälle, die `unshare` selbst rufen). Er probt genau den Weg
+  des Falls, einmal je Testprozess (`std::sync::OnceLock`): `bwrap --unshare-user --ro-bind / / true` für die Fälle mit `bwrap`,
+  `unshare -Ur true` für die Fälle mit `unshare`. Der Helfer steht am Anfang jedes Falls, der den Weg wirklich geht, nicht in Fällen,
+  die vor dem Namensraum enden (Ablehnungen von Aufruf und Eingabe, Fälle mit der Attrappe von `bwrap`).
+- **Fehlt die Voraussetzung:** Der Fall endet mit `panic` (rot), nie grün und nie übersprungen. Erste Zeile genau
+  `userns prerequisite missing: <probe> failed: <stderr, eine Zeile, höchstens 200 Zeichen>`; zweite Zeile genau
+  `on Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load the test profile with rust/tools/userns-testprofil.sh laden (as root) or allow user namespaces for the test runner; this is not a finding of the product`.
+  Es gibt keine Umgebungsvariable zum Überspringen. Ein fehlendes Programm (`bwrap`, `unshare`) zeigt sich in der ersten Zeile als
+  Fehler des Starts, die Sperre als Fehlertext des Kernels.
+- **Dieselbe Regel wie zuvor.** Die Läufe von `lauf` und `git_ordner` waren schon rot statt übersprungen (`assert!` auf die Probe,
+  fehlendes Programm ist rot). Neu ist die feste Meldung, und sie gilt auch für die übrigen Läufe von `einschluss`. Zwei Unit-Fälle in `crates/einschluss/src/profil/tests.rs` gaben bei
+  fehlendem Namensraum nur eine Zeile aus und endeten grün; sie enden jetzt rot mit der Meldung. alt: „the test says so and stops“.
+- **Das Gate.** `./gates.sh test` probt unter Linux einmal vor allen Tests `unshare -Ur true`; scheitert es, endet es mit Exit 127,
+  derselben ersten und zweiten Zeile, einer dritten Zeile `kernel.apparmor_restrict_unprivileged_userns: <Wert>` (`unbekannt`, wenn
+  `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` nicht lesbar ist) und ohne einen Test zu starten. Unter macOS und Windows
+  keine Probe. Die Helfer der Crates bleiben der zweite Riegel für Einzelläufe.
+- **Node (Fall `tests/marke_kanal.rs`).** Der Fall löst `node` einmal aus dem `PATH` des Testprozesses auf (ausführbar, alle Links
+  aufgelöst) und schreibt diesen absoluten Pfad in die Attrappe von `pi` und in die Aufrufe von node; ein fester Pfad `/usr/bin/node`
+  gilt nicht mehr. Der Einschluss bindet vom Host nur `/usr` (und die Dateien des Systemteils); die echte Datei von node muss daher unter
+  `/usr` liegen, sonst ist sie im Einschluss nicht sichtbar. Eigene erste Zeile, getrennt von der Meldung des Namensraums:
+  `node prerequisite missing: no executable node in PATH`; liegt die echte Datei außerhalb von `/usr`, nennt die erste Zeile den
+  Pfad und die zweite sagt, dass ein node unter `/usr` nötig ist. Das Produkt bekommt keine Auflösung zur Laufzeit.
+  alt: Der Fall setzte `/usr/bin/node` voraus.
 
 ## OPEN
 49. **pi unter Windows: Ladebeleg der Hülle und Gespräch (10.12.2026).** (a) Unter Windows gibt es keinen Vorlauf: Ein zweiter

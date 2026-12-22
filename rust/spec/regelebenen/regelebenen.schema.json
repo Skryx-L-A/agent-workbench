@@ -94,6 +94,67 @@
     }
    }
   },
+  "modellfreigabe_wirksam": {
+   "description": "Wirksame Freigabe der Modelle je Anbieter und Modell (README Abschnitt 15.25, A196 a), wie regelebenen::modellfreigabe::wirksam sie als Liste von Modellfreigabe::als_wert gibt. Ein Eintrag des Anbieters trägt neue_modelle, ein Eintrag eines Paars modell und freigegeben. Nicht im Schema: Sortierung nach Anbieter und Modell byte-genau (der Eintrag des Anbieters zuerst), ein Paar nur einmal.",
+   "type": "array",
+   "items": {
+    "oneOf": [
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["anbieter", "neue_modelle", "herkunft"],
+      "properties": {
+       "anbieter": {"$ref": "#/$defs/kennung"},
+       "neue_modelle": {"enum": ["sofort", "nach_freigabe"]},
+       "herkunft": {"type": "string", "pattern": "^(firma|nutzer|gruppe [a-z0-9][a-z0-9._-]{0,63})$"}
+      }
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["anbieter", "modell", "freigegeben", "herkunft"],
+      "properties": {
+       "anbieter": {"$ref": "#/$defs/kennung"},
+       "modell": {"type": "string", "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"},
+       "freigegeben": {"type": "boolean"},
+       "herkunft": {"type": "string", "pattern": "^(firma|nutzer|gruppe [a-z0-9][a-z0-9._-]{0,63})$"}
+      }
+     }
+    ]
+   }
+  },
+  "grenzen_wirksam": {
+   "description": "Eingabe grenzen für den Vertrag wissensquellen (README Abschnitt 15.27; Vertrag wissensquellen 4.7), wie regelebenen::quellengrenzen::wirksam sie gibt: beide Teile stehen immer da. Nicht im Schema: Sortierung (arten nach dem Schlüssel, orte nach zugang und ort, byte-genau) und dass ein Ort (zugang, ort) nur einmal steht.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["arten", "orte"],
+   "properties": {
+    "arten": {
+     "type": "object",
+     "propertyNames": {"enum": ["dokumentablage", "fachportal", "git-repo", "markdown-vault", "planung", "tickets", "vektorindex", "wiki"]},
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datei_max"],
+      "properties": {"datei_max": {"type": "integer", "minimum": 1024, "maximum": 16777216}}
+     }
+    },
+    "orte": {
+     "type": "array",
+     "maxItems": 1024,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zugang", "ort", "datei_max"],
+      "properties": {
+       "zugang": {"enum": ["git", "index", "mcp", "versionsverwaltung"]},
+       "ort": {"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+       "datei_max": {"type": "integer", "minimum": 1024, "maximum": 16777216}
+      }
+     }
+    }
+   }
+  },
   "kosten_auswertung": {
    "description": "Ergebnis von regelebenen::auswertung::kosten (README Abschnitt 15.18, A86). Nicht im Schema: Sortierung, Doppel gleicher Art und Kennung.",
    "type": "object",

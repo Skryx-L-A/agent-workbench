@@ -1,0 +1,32 @@
+{
+ "beschreibung": "Erstinstallation mit laufendem Nutzer-Manager der Person: die Marke ist neu, die Einheiten waren durch die Bedingung übersprungen; der Halter startet nach der Erstinstallation, Kern und Brücke nach der Einrichtung",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "anna": 1001
+ },
+ "manager": [
+  "1001"
+ ],
+ "aktiv": {
+  "anna": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1001
+ ],
+ "person": "anna",
+ "marke_neu": true,
+ "halter_fuer": "anna"
+}

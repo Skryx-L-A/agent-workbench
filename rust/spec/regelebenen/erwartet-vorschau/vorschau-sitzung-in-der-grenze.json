@@ -1,0 +1,53 @@
+{
+ "name": "vorschau-sitzung-in-der-grenze",
+ "bericht": {
+  "aktiv": "742fe75321236c447fdacd97571d019013aeecac764cdd147eeae1484c22f8eb",
+  "kandidat": "8794b6b5fe370f17270eab2406ebd86b34f39244dd25ad675921eb4af08941ec",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "sitzung.harness",
+      "vorher": {
+       "wert": null,
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": "pi",
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     },
+     {
+      "schluessel": "harnesses",
+      "vorher": {
+       "wert": {},
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": {
+        "oeffentlich": [
+         "pi"
+        ],
+        "intern": [
+         "pi"
+        ],
+        "kundendaten": [
+         "pi"
+        ]
+       },
+       "herkunft": "firma"
+      },
+      "wirkung": "strenger",
+      "regel": "schnitt"
+     }
+    ]
+   }
+  ]
+ }
+}

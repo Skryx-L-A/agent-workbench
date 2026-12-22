@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-lockerung-der-person",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "nutzer",
+  "schluessel": "optionen.herabstufen",
+  "grund": "ebenen.lockerung"
+ }
+}

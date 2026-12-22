@@ -1,0 +1,7 @@
+{
+ "socket": {"ordner": "/private/var/db/werkbank/dienst/@UID@", "name": "dienst.sock"},
+ "betrachter": {"person": "@NAME@", "raum": "raum", "ansicht": "fenster"},
+ "kind": {"argv": ["/bin/sh"], "env": {"TERM": "xterm-256color"}, "cwd": "/"},
+ "groesse": [80, 24],
+ "anfang": {"personen": {"@NAME@": {}}, "sitzungen": []}
+}

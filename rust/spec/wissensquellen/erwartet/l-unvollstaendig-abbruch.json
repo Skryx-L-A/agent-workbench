@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "unvollstaendig": [
+  {
+   "gelesen": 40,
+   "grund": "abbruch",
+   "quelle": "wiki"
+  }
+ ]
+}

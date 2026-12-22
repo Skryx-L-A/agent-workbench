@@ -1,0 +1,5 @@
+{
+ "beschreibung": "Liste der Werkzeuge unveraendert aus tools/list",
+ "form": "antwort",
+ "text": "{\"art\":\"antwort\",\"fassung\":1,\"id\":8,\"ok\":true,\"werkzeuge\":[{\"inputSchema\":{\"type\":\"object\"},\"name\":\"get\"}]}"
+}

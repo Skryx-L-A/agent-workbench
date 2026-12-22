@@ -1,0 +1,12 @@
+{
+ "aufrufe": [
+  "wb daemon-reload",
+  "wb reset-failed werkbank-kern.service werkbank-bruecke.service",
+  "wb --no-block try-restart werkbank-kern.service werkbank-bruecke.service wb-halter.service"
+ ],
+ "ausgabe": [
+  "werkbank: Neustart der Dienste von wb: werkbank-kern.service werkbank-bruecke.service wb-halter.service; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen",
+  "werkbank: Einheit werkbank-kern.service von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status werkbank-kern.service"
+ ],
+ "rc": 0
+}

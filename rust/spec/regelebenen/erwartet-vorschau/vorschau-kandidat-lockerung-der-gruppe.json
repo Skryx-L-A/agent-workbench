@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-lockerung-der-gruppe",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "gruppe",
+  "schluessel": "optionen.herabstufen",
+  "grund": "ebenen.lockerung"
+ }
+}

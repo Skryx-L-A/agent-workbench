@@ -8,6 +8,13 @@
    "eigentuemer": "root",
    "gruppe": "65533",
    "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-hub",
+   "modus": "2755"
   }
  ],
  "nachher": [
@@ -16,6 +23,13 @@
    "art": "datei",
    "eigentuemer": "root",
    "gruppe": "65533",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-hub",
    "modus": "2755"
   }
  ],

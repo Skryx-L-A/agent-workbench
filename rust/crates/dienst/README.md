@@ -66,7 +66,8 @@ The frame `Kernfehler` of the test mode is not allowed with `lauf`.
 A session of `Starten` can rest (E10, E11): `Pausieren` makes it `pausiert`, `Abschalten` makes it `aus`; both end the child like
 `Beenden` and keep the conversation. `Wecken` (the click of the view) and a direct message wake `pausiert`, only `Fortsetzen` wakes
 `aus`. Waking continues the session under a new identifier; once `lauf` of the new session sent `laeuft`, the service folds the old
-entry into it (same place, same name, the workers follow) and writes `wb-dienst: gefaltet <alt> <neu>` to stderr. A resting session
+entry into it (same place, same name, the workers follow) and writes `wb-dienst: gefaltet <alt> <neu>` to stderr; with `lauf.protokoll`
+the line `sitzung.gefaltet` goes into the chain as well (source `sitzung`, contract 5, section 6.19). A resting session
 never counts as ended, P26 never drops it, and at most 64 rest at once.
 
 ## Threads

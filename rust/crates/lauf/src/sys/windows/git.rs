@@ -18,7 +18,7 @@ use winsys::Art;
 use crate::fehler::{BuendelGrund, Fehler, PersonGrund};
 use crate::git_holen::Ende;
 use crate::git_kurz::{Ausgabe, FEHLER_MAX, Lauf};
-use crate::git_ordner::{AGENTEN, tor_grund};
+use crate::git_ordner::{AGENTEN, Abweisung};
 use crate::konfig_form::{Ausfuhrtor, Konfig};
 use crate::ordnerschritte::ohne_vorsatz;
 
@@ -391,7 +391,7 @@ pub(crate) fn einrichtung_pruefen(
     repo: &Path,
     konto: &winsys::Sid,
     container: Option<&str>,
-) -> Result<(), PersonGrund> {
+) -> Result<(), Abweisung> {
     use exporttor::programm::Anschluss;
     let aus = exporttor::hook::Gebaut.einrichtung_pruefen(
         hookordner,
@@ -402,7 +402,10 @@ pub(crate) fn einrichtung_pruefen(
     if aus.rc == 0 {
         Ok(())
     } else {
-        Err(tor_grund(aus.stderr.as_bytes()))
+        Err(Abweisung::nach_ende(
+            &format!("rc={}", aus.rc),
+            aus.stderr.as_bytes(),
+        ))
     }
 }
 

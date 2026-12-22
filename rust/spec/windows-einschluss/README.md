@@ -1638,9 +1638,9 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | | Eigenschaft | Stand |
 |---|---|---|
 | W1 | Der Agent erreicht Halter und Such-Prozess nur über ihren Kanal. Er öffnet die Halter-Pipe nicht und öffnet weder Halter, Such-Prozess noch Starter als Prozess | Halter-Pipe gemessen; OpenProcess nicht gemessen |
-| W2 | Der Agent erreicht nur die Suche seiner eigenen Sitzung, auch neben einem zweiten Lauf derselben SID | nicht gemessen |
-| W3 | Der Agent liest keine Daten der Person außerhalb der Freigaben: weder Profil noch Ordner anderer Projekte; die Werkbank legt nichts in DPAPI-CurrentUser | gemessen (Fragen 2, 5, 6); DPAPI-CurrentUser selbst entschlüsselt im Container (gemessen), darum die Regel A116 |
-| W4 | Der Agent hat kein Netz außer den Sitzungsports seines Laufs auf `127.0.0.1` und `[::1]` (auch v4-gemappt): kein anderer Hörer auf dem Loopback des Rechners, ausdrücklich nicht die Browser-Brücke, kein LAN, kein Internet. Verweis auf OPEN 15: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden. Mit N1 ist die Sperre gebaut; die Form von OPEN 15 bleibt offen, weil die Prüfung beider Enden mit Filterbedingungen nicht ausdrückbar ist | Sperre und ein erlaubter Port gemessen (Fragen 7, IPv6); Browser-Brücke, LAN und Internet nicht gemessen |
+| W2 | Der Agent erreicht nur die Suche seiner eigenen Sitzung, auch neben einem zweiten Lauf derselben SID | Pipe mit Paket-SID gemessen (Nachtrag 21.12.2026, Punkt 3); zwei Läufe derselben SID gegeneinander nicht gemessen |
+| W3 | Der Agent liest keine Daten der Person außerhalb der Freigaben: weder Profil noch Ordner anderer Projekte; die Werkbank legt nichts in DPAPI-CurrentUser | gemessen (Fragen 2, 5, 6); DPAPI-CurrentUser selbst entschlüsselt im Container (gemessen), darum die Regel A116; PowerShell 5.1 mit `(RA,S)` auf der Elternkette gemessen (Nachtrag 21.12.2026, Punkt 1) |
+| W4 | Der Agent hat kein Netz außer den Sitzungsports seines Laufs auf `127.0.0.1` und `[::1]` (auch v4-gemappt): kein anderer Hörer auf dem Loopback des Rechners, ausdrücklich nicht die Browser-Brücke, kein LAN, kein Internet. Verweis auf OPEN 15: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden. Mit N1 ist die Sperre gebaut; die Form von OPEN 15 bleibt offen, weil die Prüfung beider Enden mit Filterbedingungen nicht ausdrückbar ist | Sperre und ein erlaubter Port gemessen (Fragen 7, IPv6); LAN und Internet gemessen (Nachtrag 21.12.2026, Punkt 2); Browser-Brücke und Namensauflösung nicht gemessen |
 | W5 | Stirbt der Plattformdienst, endet der Job, oder der Agent erreicht nichts; nie Ausnahme ohne Sperre | gemessen (Fragen 9, 10a) |
 | W6 | Kein Prozess des Laufs verlässt den Job; nach dem Jobende lebt keiner und keine Erlaubnis der SID | gemessen (Fragen 2, 5) |
 | W7 | Nach einem Windows-Neustart stehen Sperre und Ausnahme, die Erlaubnis nicht; ein Prozess der SID erreicht nichts bis zum nächsten Lauf | gemessen (Frage 10b2) |
@@ -1649,7 +1649,7 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W10 | Zwei Läufe derselben SID trennen Modellweg und Ausgang: Der Schein des einen Laufs wirkt nicht aus dem anderen, und ein Peer aus dem Job des anderen Laufs wird abgelehnt | Modellweg gemessen (Frage 11, je mindestens 42 von 42); Ausgang nicht gemessen. Seit dem Fund F1 (01.12.2026) offen bis zur Capability je Lauf; mit ihr gemessen 01.12.2026: Lauf 2 öffnet Faden und Kind von Lauf 1 nicht (Fehler 5), `peer` nennt für den zweiten Lauf dessen Sitzung |
 | W11 | Zwei Personen mit gleichem Pfad haben verschiedene SIDs und sehen ihre Ordner gegenseitig nicht | nicht gemessen (Herleitung des Namens) |
 | W12 | Ein Projekt mit lebendem Lauf wird nicht gelöscht; fällt der Helfer aus, bleibt die Sperre; Löschen ist wiederholbar | gemessen (Frage 11); Wiederholung nicht gemessen |
-| W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf aus dem Werkzeug nicht gemessen |
+| W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf mit vollem Pfad gemessen: Start scheitert mit `0xC0000142` (Nachtrag 21.12.2026, Punkt 6) |
 | W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt. Grenze (Nachtrag 01.12.2026, W3): Ein Prozess der Person außerhalb des Containers kann mit einem gefälschten Bürgen Sitzungsports freigeben lassen; den Datenfluss schützen dann Schein und `peer` | Gegenproben „anderes Konto“ und „kein Kind“ gemessen (30.11.2026); gefälschter Bürge gemessen (01.12.2026): Ports frei, `peer` nennt die eigene Sitzung, kein Byte zum Hörer |
 | W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`, `modellweg`; alt: nur `wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels unter einem Standardkonto gemessen (01.12.2026: ohne Schlüssel Exit 5, mit Schlüssel bestanden); alt: „Startprüfung des Schlüssels nicht gemessen“ |
 | W16 | Der Agent erreicht auf dem Loopback nur die Sitzungsports seines eigenen Laufs. Ein Hörer eines anderen AppContainers, ein Hörer der Person außerhalb jedes Containers und ein Hörer eines Dienstes unter `SYSTEM` bleiben gesperrt, auf `127.0.0.1` wie auf `[::1]` (Nachtrag 04.12.2026 „Netzgrenze je AppContainer-SID“) | nicht gemessen |
@@ -2498,7 +2498,7 @@ startet das Programm ohne Argumente`.
    | 69 | Nicht unter Windows, oder der Dienst ohne den Dienststeuerungs-Manager |
    | 70 | Ein Systemaufruf scheitert (der Win32-Code steht in Zeile und Ereignis), oder ein zurückgelesener Wert weicht ab |
    | 71 | Ein Dienst des Rahmens fehlt, oder ein Ort fehlt, ist umgelenkt, liegt auf einem anderen Volume, hat einen anderen Besitzer oder eine andere Liste als dieser Abschnitt; meldet das System dabei einen Win32-Code (2, 3, 1060, 1332), steht er in Zeile und Ereignis |
-   | 73 | Bei `--erst` besteht die Ebene oder einer ihrer Ordner schon (auch als Link oder Junction) |
+   | 73 | Bei `--erst` besteht einer der Ordner einer Ebene, die der Lauf selbst angelegt hat, schon (auch als Link oder Junction). Eine vorhandene Ebene ist nicht mehr 73: Sie wird übernommen, wenn sie eine behaltene eigene Ebene ist, sonst 71 (Punkt 3a, Entscheid des Orchestrators, 18.12.2026). alt: „Bei `--erst` besteht die Ebene oder einer ihrer Ordner schon (auch als Link oder Junction)“ |
    | 77 | Der Prozess läuft nicht als `SYSTEM` (`S-1-5-18`) |
    | 78 | Die Ladeprüfung der C-Laufzeit ist rot (dieselbe Prüfung wie beim Start des Dienstes) |
 
@@ -2522,7 +2522,8 @@ startet das Programm ohne Argumente`.
       `wb-plattform` und `wb-halter`; von `wb-stelle` zählt nur der Eintrag (Vertrag `stelle`, Abschnitt 16.2).“ Fehlt `wb-modellweg`, endet der Lauf mit 71 `dienst_wb-modellweg`. Seine SID ist der zweite Leser
       von `halter\` und `halter.json` (Punkt 4 und 5). alt: „Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit
       1060), und die SIDs ihrer virtuellen Konten lösen auf (`winsys::konto_sid`).“
-   6. Nur mit `--erst`: die Ebene und ihre vier Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9).
+   6. Nur mit `--erst`: die Ebene und ihre vier Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9). Besteht
+      die Ebene schon, gilt Punkt 3a statt dieses Schritts (alt: 73 `ebene_anlegen`).
    7. Die Ebene mit `winsys::eltern_oeffnen` öffnen, prüfen und bis zum Ende halten; Besitzer und DACL gleich Punkt 4. Dann `lauf\`,
       `protokoll\`, `halter\` und `admin\`, je ohne Reparse-Punkt geöffnet, als Ordner, nicht umgelenkt (`winsys::nicht_umgelenkt`),
       Besitzer und DACL gleich Punkt 4. Ein fehlender Ordner, eine Umlenkung oder eine andere Liste ist 71; gleich nach `--erst` ist
@@ -2541,10 +2542,56 @@ startet das Programm ohne Argumente`.
       `wb-stelle`) die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“ alt: „Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“
    10. Die sechs Einträge der Filter-Engine nach Punkt 7 (alt: „Die fünf Einträge“).
    11. Nur ohne `--erst`: die eigene, leere Marke `erst-offen` entfernen (Punkt 9); eine fremde, nicht leere oder umgelenkte Marke ist
-       71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4).
+       71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4). Ebenso die eigene, leere Marke `daten-behalten` (Punkt 3a), sonst 71 mit dem
+       Schritt `behalten`. alt: nur `erst-offen`.
+3a. **Neuinstallation über eine behaltene Ebene** (Entscheid des Orchestrators, 18.12.2026, Punkt 1; Paket-Vertrag, Abschnitt
+   „Behaltene eigene Ebene: Neuinstallation darüber“). Eine Deinstallation ohne `PURGE=1` lässt die Ebene mit den Daten des Halters und
+   der Stelle stehen. Damit eine spätere Erstinstallation sie übernehmen kann, gilt:
+   1. **Marke.** `--entfernen` und `--entfernen --alles` legen als letzten Schritt der Ordner die Marke
+      `%ProgramData%\agent-workbench\daten-behalten` an (`einrichten::BEHALTEN`), wenn die Ebene danach noch steht, eigen ist
+      (`winsys::eltern_oeffnen` wie in Punkt 3.7) und die Liste der Ebene trägt; Liste `O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)` (wie
+      `erst-offen`) beim Anlegen, zurückgelesen (sonst 70 `behalten_liste`). Eine vorhandene Marke dieser Liste bleibt, eine andere Liste
+      ist 71 `behalten_liste`, eine Junction an ihrer Stelle 71 `behalten`. Eine fremde oder fehlende Ebene bekommt keine Marke.
+      `--entfernen --alles` nimmt die Marke vor der Ebene mit (sonst 71 `behalten_entfernen` bei einer Junction). `--entfernen --rollback`
+      ändert nichts an ihr.
+   2. **Prüfung vor jedem Schritt.** Findet `--einrichten --erst` die Ebene vor (`CreateDirectoryW` meldet 183, auch für einen Link oder
+      eine Junction), prüft es sie nur lesend, bevor es irgendetwas anlegt oder schreibt: die Ebene mit `winsys::eltern_oeffnen` (ein
+      Ordner, nicht umgelenkt, auf dem Volume von `%ProgramData%`, von den Administratoren gehalten; sonst 71 `ebene`), Besitzer und DACL
+      genau die Liste der Ebene (71 `ebene_liste`); die Marke `daten-behalten` als Ordner ohne Reparse-Punkt mit genau ihrer Liste
+      (fehlt sie oder ist sie umgelenkt: 71 `behalten`, andere Liste oder anderer Besitzer: 71 `behalten_liste`); keine Marke
+      `erst-offen` (71 `marke`: ihr Rollback nähme die Daten des Halters); jeder Ort dieses Abschnitts, der steht, mit seiner Liste:
+      `lauf\`, `protokoll\`, `admin\` nach Punkt 4, `halter\` mit der Liste von Punkt 4 oder der früheren (ein Leser), `stelle\` nach dem
+      Vertrag `stelle` 16.5 (71 `<ort>_liste`, eine Umlenkung 71 `<ort>`); `halter.json` mit seiner oder der früheren Liste
+      (71 `halter_json_liste`), `stelle.json` und die Einstellungen so gelesen, wie die Stelle sie liest (71 `stelle_json` usw.). Ein
+      fehlender Ort ist keine Abweichung. Ein Systemaufruf, der dabei scheitert, ist 70 mit seinem Code. Die Datenordner unter `halter\`
+      und `stelle\` liest dieser Schritt nicht; Halter und Stelle prüfen sie bei ihrem Start, wie nach einem Update. Auch Einträge der
+      Ebene, die dieser Abschnitt nicht nennt, liest er nicht; schreiben dürfen dort nach der geprüften Liste nur Administratoren und
+      `SYSTEM`.
+   3. **Übernahme.** Danach läuft der Rest wie ohne `--erst` (Punkt 3, Schritte 7 bis 10), mit drei Unterschieden: Jeder fehlende Ordner
+      von Punkt 4 wird mit seiner Liste angelegt (die Deinstallation nahm `lauf\`, `protokoll\` und `admin\`); keine Marke `erst-offen`
+      entsteht; Schritt 11 entfällt, die Marke `daten-behalten` bleibt bis zur Commit-Aktion. Der Lauf endet mit 0, dem Schritt
+      `ebene_uebernommen` und der Zahl 183 (`wb-plattform --einrichten --erst: 0 plattform.einrichten_ebene_uebernommen (Fehler 183)`),
+      jeder Fehler geht vor.
+   4. **Was die Übernahme ändert.** Sie löscht nichts und überschreibt keine Datei. Sie legt `lauf\`, `protokoll\` und `admin\` an, wo sie
+      fehlen; hebt `halter\` und `halter.json` mit der früheren Liste auf die Liste mit beiden Lesern an, je mit seiner Marke wie bei
+      einem Update (Nachtrag zum Leser `wb-modellweg`); legt `halter.json`, `stelle\`, `stelle.json` und die Einstellungen in der
+      Startform an, nur wo sie fehlen; setzt die Rahmenwerte der Dienste, die Einträge der Filter-Engine und die Einträge der Fähigkeit
+      wie jeder Lauf. Die Commit-Aktion `--einrichten` entfernt danach die Marke `daten-behalten` und die Marken der Leser.
+   5. **Rollback.** Scheitert die Installation nach der Übernahme, findet `--entfernen --rollback` keine Marke `erst-offen`: Es senkt nur
+      angehobene Leser zurück und nimmt sonst nichts. Die Daten und die Marke `daten-behalten` bleiben, die nächste Erstinstallation
+      übernimmt die Ebene wieder. Die von diesem Lauf angelegten leeren Ordner `lauf\`, `protokoll\`, `admin\` bleiben stehen, ebenso die
+      Einträge der Filter-Engine und der Fähigkeit (hergeleitet; offen, ob sie gehen sollen).
+   Begründung der Prüfstelle: Die Bedingung der MSI sieht nur den Namen der Marke (AppSearch), nicht Besitzer, Liste oder Umlenkung.
+   `--erst` läuft als `SYSTEM`, hält die Ebene am Griff und bricht vor dem ersten Schritt ab; sein 71 lässt die MSI zurückrollen.
+   Fälle: `entfernen_setzt_die_marke_einer_behaltenen_ebene`, `entfernen_mit_fremder_marke_endet_mit_71`,
+   `erst_uebernimmt_eine_behaltene_eigene_ebene`, `erst_hebt_in_der_behaltenen_ebene_die_alte_leserliste_an`,
+   `rollback_einer_uebernahme_laesst_die_ebene_fuer_die_naechste`, `erst_ueber_fremder_ebene_ist_71_vor_jedem_schritt` (keine Marke,
+   falscher Besitzer, abweichende Liste, Junction, fremde Marke, `erst-offen`), `erst_ueber_ebene_mit_abweichendem_ort_ist_71_vor_jedem_schritt`,
+   `eine_fremde_ebene_bleibt_nach_dem_rollback_wie_sie_war`. alt: kein Punkt 3a; eine vorhandene Ebene war bei `--erst` immer 73.
 4. **Ebene und Ordner.** `--erst` legt `%ProgramData%\agent-workbench`, dann `lauf\`, `protokoll\`, `halter\` und `admin\` mit `CreateDirectoryW`
    an, die Sicherheitsbeschreibung schon beim Anlegen (aus der SDDL, nie nachträglich). Besteht ein Eintrag dieses Namens, auch ein
-   Link oder eine Junction, scheitert der Aufruf mit 183; der Lauf endet dann mit 73, und nichts danach geschieht. Ohne `--erst`
+   Link oder eine Junction, scheitert der Aufruf mit 183; der Lauf endet dann mit 73, und nichts danach geschieht; für die Ebene selbst
+   gilt Punkt 3a (alt: auch für die Ebene 73). Ohne `--erst`
    (Aktualisierung, Reparatur) legt der Lauf keinen Ordner an, außer `protokoll\` nach Punkt 3, Schritt 7. Die Listen (`<halter>` ist die SID von `NT SERVICE\wb-halter`):
 
    | Ordner | SDDL |
@@ -2645,7 +2692,7 @@ startet das Programm ohne Argumente`.
    und erst wenn alle drei weg sind, die Marke und die Ebene. Eine umgelenkte Marke ist 71 mit `rollback_marke`; ein umgelenkter Ordner
    des Halters ist 71 mit `halter_geheim_entfernen` oder `halter_protokoll_entfernen`. alt: ohne `halter\geheim\` und
    `halter\protokoll\`. Eine bestehende Installation hat keine Marke mehr; der Rollback nimmt
-   ihr nichts, auch nach einem gescheiterten Update, einer Reparatur, ohne `halter.json` und wenn `--erst` ihre Ebene mit 73 vorfand.
+   ihr nichts, auch nach einem gescheiterten Update, einer Reparatur, ohne `halter.json` und wenn `--erst` ihre Ebene vorfand und mit 71 abbrach (alt: mit 73).
    alt: „**Rollback nur zur Erstinstallation.** Der Installer plant `--entfernen --rollback` nur als Rückwärtsaktion zu
    `--einrichten --erst`, nie zu `--einrichten` ohne `--erst` (Aktualisierung, Reparatur). Grund (Gegenlesung des Plattformdienstes,
    02.12.2026, hergeleitet): Eine Aktualisierung ruft `--einrichten` ohne `--erst`; scheitert sie danach, etwa mit 70 an der
@@ -2668,7 +2715,11 @@ startet das Programm ohne Argumente`.
    `--entfernen` wirkt wie oben: `admin\`, `lauf\` und die Marke gehen, die Daten des Halters und `halter.json` bleiben, mit ihnen
    `halter\` und die Ebene. `--entfernen --alles` prüft die Ebene zuerst wie in Punkt 3.7 (eine Umlenkung ist 71 mit
    `ebene_entfernen`, bevor ein Ordner oder eine Datei geht; alt: „bevor etwas geht“, vor den Einträgen der Filter-Engine unten). Nur in einer eigenen Ebene gehen vor `halter\` zusätzlich `halter.json` mit der Liste aus
-   Punkt 5 und jedem Inhalt und die Ordner `halter\geheim\`, `halter\protokoll\` und `halter\modellwahl\` samt Inhalt. Steht die
+   Punkt 5 und jedem Inhalt und die Ordner `halter\geheim\`, `halter\protokoll\` und `halter\modellwahl\` samt Inhalt. Ebenso
+   gehen dort vor `protokoll\` und `lauf\` die Ordner der Personen `protokoll\<SID>\` und `lauf\<SID>\` samt Inhalt, je nur mit
+   dem Namen einer SID, genau der Liste, die das Paket für diese SID setzt, und nur paketeigenen Einträgen (Paket-Vertrag,
+   Nachtrag „Entfernen und `PURGE=1`“, Punkt 5, Absatz „Ordner der Personen“; Ereignis 299 mit den Nummern 7 und 8). alt: Die
+   Ordner der Personen blieben und hielten `lauf\` und die Ebene. Steht die
    Ebene am Ende noch, ist das 71 mit dem Schritt `ebene_bleibt`. Ein Upgrade entfernt nichts.
 
    **Das Löschen eines Baums** (`System::baum_pruefen` und `System::baum_loeschen`, Windows-Teil in `src/sys/einrichten_windows.rs`),
@@ -2786,7 +2837,7 @@ startet das Programm ohne Argumente`.
     gelten nie bei einem Upgrade (Paket-Vertrag, Nachtrag „Entfernen und `PURGE=1`“).
 11. **Fälle.** Rein, auf jedem System: `rust/crates/plattform/src/einrichten/tests.rs` (Aufruf, Codes je eine Bedeutung, SDDL-Vergleich
     mit Gegenproben, Einträge der Filter-Engine, Rahmenwerte mit den Rechten je Dienst, beide Modi über eine Attrappe: `--erst` legt alles an, ein zweiter Lauf
-    ohne `--erst` ändert nichts außer den Rahmenwerten, 73 für jeden vorhandenen Ordner und eine Junction, 71 ohne Ebene, für jeden
+    ohne `--erst` ändert nichts außer den Rahmenwerten, 73 für jeden vorhandenen Ordner unter einer neuen Ebene, 71 für eine vorhandene fremde Ebene und eine Junction (alt: 73 auch für die Ebene), 71 ohne Ebene, für jeden
     fehlenden, umgelenkten oder anders gelisteten Ordner und für jeden fehlenden Dienst, 77 vor allem anderen, 78 vor jedem Anlegen, 70
     mit Code für jeden scheiternden Aufruf und jede Abweichung beim Zurücklesen, 71 mit 2 und 3 für einen fehlenden Pfad, die Zahl
     der Endpfad-Abfrage nie 0, `--entfernen` nur für eigene leere Ordner und mit der Prüfung der Ebene nach Punkt 3.7,
@@ -3929,19 +3980,100 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
 
 “ (Ende alt)
 
+**Nachtrag 21.12.2026: Offene Grenzen des Einschlusses gemessen (OPEN 2, 3, 4, 8, 12).**
+Aufbau (gemessen): ein Wegwerf-Klon des Gast-Abbilds (Klonform B, Windows 10.0.26300.0). Die Defender-Vorprüfung war grün:
+Echtzeitschutz und Virenschutz an, kein Ausschluss unter den Ordnern der Messung, `.exe` und `.msi` nicht ausgenommen. Ein
+Standardkonto `wgperson`, zwei AppContainer-Profile mit der Capability `werkbankEinschluss`, die Elternkette mit `(RA,S)` ohne
+Vererbung nach Schritt 6d, die Programmordner mit `RX` je Container. Es lief weder der MSI noch der Plattformdienst; die
+Filter des Plattformdienstes (W4, Sitzungsports) waren darum nicht aktiv. Gemessen ist, was die Capability-Liste des
+Containers und die Rechte der Ordner allein bewirken. Eigene Proben: ein Starter im Container mit freier Capability-Liste,
+ein Connect je Ziel, Server und Client des Crates `peerkanal` (die Such-Pipe benutzt dessen Client) und die Windows-Tests der
+Crates `winsys` und `plattform`. Drei Blöcke am 21.12.2026, je unter 10 Minuten ab Klonstart (Grenze 55).
+
+1. **PowerShell mit `(RA,S)` auf der Elternkette (OPEN 4, W3).** Gemessen mit Windows PowerShell 5.1.26100.9444 im
+   Container mit der Capability: Es startet, bleibt im Sprachmodus `FullLanguage`, setzt das Arbeitsverzeichnis und schreibt,
+   legt an und löscht im Arbeitsordner. Auf jedem Elternordner (`C:\wg\proj`, `C:\wg`, `C:\`) gelingen Attribute, `Test-Path`,
+   `[IO.Directory]::Exists`, `Push-Location` und das Auflösen von `..`. Das Auflisten (`Get-ChildItem` und
+   `GetFileSystemEntries`) scheitert dort jedes Mal mit `UnauthorizedAccessException`; die Namen in den Elternordnern sieht der
+   Agent also auch mit PowerShell nicht. Ein fremdes Projekt (Liste und Lesen) und eine Datei im Profil der Person: Zugriff
+   verweigert. Die Kinder `cmd.exe` und `powershell.exe` laufen. Gegenproben: Ohne die Capability setzt PowerShell seinen Ort
+   nicht (er bleibt `C:\`, das Arbeitsverzeichnis des Prozesses ist ein anderes), Kinder scheitern mit
+   `DriveNotFoundException`, und Listen und Schreiben an seinem Ort `C:\` werden verweigert. Fehlt der Eintrag nur auf den
+   Ordnern zwischen `C:\` und dem Arbeitsordner, fällt PowerShell ebenfalls auf `C:\` zurück (Kinder laufen). Regel: Die
+   Elternkette braucht `(RA,S)` auf jedem Ordner bis zum Arbeitsordner; ein engeres Recht wurde nicht geprüft.
+2. **Netz (OPEN 8, W4).** Gemessen mit einem Connect aus dem Container; die Gegenstelle zählte jede Verbindung mit. Container
+   ohne Capability und Container mit der Capability der Werkbank: jedes Ziel scheitert in 0 bis 32 ms mit `WSAEACCES` (10013),
+   nämlich `10.0.2.100:443` und `:22` (Ziel im Netz der VM, Stand „LAN“), `10.0.2.2:22` und zwei öffentliche Adressen (je
+   ein Dienstport eines öffentlichen Anbieters; eine Wegwerf-Route im Gast führte sie zum Tor der VM, `restrict=on` beendete
+   sie dort, kein Byte verließ den Host). Der Zähler der Gegenstelle blieb unverändert. Die Person verbindet zum LAN-Ziel und bekommt für die
+   öffentlichen Adressen nach 2 s `WSAECONNREFUSED` (10061), also einen offenen Weg. Positivkontrollen: Mit `internetClient`
+   (`S-1-15-3-1`) erreichen die öffentlichen Adressen dasselbe 10061 wie die Person; mit `privateNetworkClientServer`
+   (`S-1-15-3-3`) kommt allein das LAN-Ziel an, die öffentlichen Adressen scheitern mit 10013. Welche der beiden Capabilities
+   das Teilnetz der VM erreicht, wechselte: im ersten Start (ohne Wegwerf-Route) kam `internetClient` zum LAN-Ziel und
+   `privateNetworkClientServer` nicht, in den zwei späteren Starts (mit Route) umgekehrt; die Positivkontrolle für die
+   öffentlichen Adressen war in beiden Starts mit Route gleich. Das hängt an der Einstufung des Netzes durch Windows und
+   ändert die Aussage nicht: Ohne beide Capabilities, wie die Werkbank den Container baut, erreicht der Agent weder
+   LAN noch Internet. Loopback aus dem Container (`127.0.0.1:22`, dort läuft OpenSSH der VM) endet nach 4 s ohne Verbindung,
+   die Person verbindet. Namensauflösung: nicht beurteilbar, denn die VM hat keinen Namensdienst (auch die Person bekommt
+   11001).
+3. **Such-Pipe mit der Paket-SID in der DACL (OPEN 2, W2).** Gemessen mit Server und Client des Crates `peerkanal` (DACL wie
+   im Abschnitt „Such-Pipe“, Liste mit dem Nutzer-SID und der Paket-SID). Der Client im Container mit der Paket-SID
+   öffnet die Pipe, der Server sieht dessen AppContainer-SID, und die Zeile kommt an. Ein Client in einem zweiten Container
+   derselben Person scheitert mit Fehler 5, ebenso einer an einer Liste ohne Paket-SID. Ein Prozess der Person außerhalb
+   des Containers kommt durch die DACL, der Server weist ihn ab (`pk.appcontainer_falsch`). Ein Client im Container
+   ohne die Capability der Werkbank verbindet ebenfalls: Die Pipe prüft die Paket-SID, nicht die Capability. Der Container
+   kann die Namen der Pipes auflisten (51 Einträge); der Zufallsname der Such-Pipe ist also kein Geheimnis vor dem Agenten,
+   und zwei Läufe derselben SID trennt allein die Peer-Prüfung je Verbindung (Abschnitt „Such-Pipe“, W2, W10).
+4. **Steuer-Pipe mit Lesefrist und gleichzeitigen Anfragen (OPEN 3, H2, H4).** Gemessen mit der Schleife des Dienstes
+   (`dienstrahmen::sys::Server::laufen` mit dem Bediener des Plattformdienstes) auf einer eigenen Pipe, als Person und als
+   Administrator, ohne Dienstkontrolle: Eine Verbindung, die nichts sendet, wird nach 3,0 s (3000 und 3013 ms) ohne Antwort
+   geschlossen; sechs gleichzeitige Anfragen auf anderen Verbindungen werden in höchstens 21 ms beantwortet; die danach
+   geöffnete Verbindung bekommt sofort ihre Antwort. Die neunte Verbindung einer Sitzung wird sofort ohne Antwort
+   geschlossen (0 ms). Die Tests der Frist des Clients (`winsys::steuer_anfrage`, Grenzen 2,9 bis 4 s) liefen als Person und als
+   Administrator grün. Nicht gemessen: gleichzeitige Anfragen mehrerer Läufe am echten Dienst unter `NT SERVICE`; das braucht
+   den MSI.
+5. **Scheine beendeter Läufe (OPEN 12).** Hergeleitet aus dem Code, nicht gemessen: Der Schein lebt nur im Speicher des
+   Starters und in der Umgebung von Prüfteil und Harness; er wird je Lauf neu gezogen. Der Prüfteil (Modellweg oder Ausgang)
+   ist ein Prozess in einem eigenen Job mit `KILL_ON_JOB_CLOSE`, dessen Griff nur der Starter hält; endet der Lauf, auch hart,
+   endet der Job und mit ihm der einzige Prüfer dieses Scheins. Der Prüfteil des nächsten Laufs kennt nur dessen neuen
+   Schein und lehnt den alten mit `mw.schein_falsch` ab. Eine Rücknahme im Code ist darum nicht nötig und nicht gebaut.
+
+6. **`bash.exe` aus dem Werkzeug (OPEN 8, W13).** Gemessen: Im Container sind `C:\Program Files\Git\bin\bash.exe` und
+   `usr\bin\bash.exe` sichtbar und der Ordner `C:\Program Files\Git` ist listbar; der Starter setzt den PATH ohne Git, darum
+   findet der Container `bash`, `git` und `ssh` nicht über den Namen (`CommandNotFoundException`). Ruft das Werkzeug sie mit
+   dem vollen Pfad auf, endet jeder Aufruf im Container sofort mit dem Exitcode `0xC0000142` (`STATUS_DLL_INIT_FAILED`),
+   ohne eine Zeile Ausgabe: `bash.exe --version`, `bash.exe -c "exit 7"`, `bash.exe -l -c ...`, `usr\bin\bash.exe -c ...` und
+   `git.exe --version` (je eine Messung im selben Block; die Person bekommt dort die Versionszeile, `rc=7` und
+   `rc=0`, und `bash.exe` liest als Person die Profildatei und das Netzziel). Der Start scheitert also in der
+   Initialisierung der Laufzeit von Git für Windows im Container; der Grund wurde nicht untersucht. Die Aussage von W13
+   „Git Bash ist nicht erreichbar“ trägt damit für den Aufruf, aber über einen Fehler beim Start, nicht über eine Sperre der
+   Datei. `C:\Windows\System32\bash.exe` (WSL) gibt es auf diesem Gast nicht. Nicht gemessen: ein Start von `bash.exe`
+   mit anderer Umgebung oder anderen Rechten.
+
+Grenzen der Messung: ein Klon mit einem Konto, keine Domäne, keine echten Netze, nur Windows 10.0.26300.0; nicht gemessen
+sind WinSta0 (OPEN 1) und der Weg über den echten Dienst.
+
 ## OPEN
 
 1. **Interaktive Sitzung (`WinSta0`).** Alle Messungen liefen in Session 0. Ob die Freigabe auf Fensterstation und Desktop
    dort nötig, wirkungslos oder schädlich ist, ist nicht gemessen.
-2. **Agent öffnet eine Pipe mit seiner Paket-SID in der DACL.** Gemessen ist nur, dass fremde Pipes scheitern. Dass der
-   Agent die Such-Pipe mit der DACL oben öffnen kann, ist hergeleitet. Scheitert es, braucht die Such-Pipe einen anderen
-   Weg (etwa eine Fähigkeits-SID je Lauf); W1 und W2 bleiben dann unverändert.
-3. **Steuer-Pipe mit Lesefrist und gleichzeitigen Anfragen** ist verlangt, aber nicht gemessen. Die Probe bediente eine
-   Anfrage nach der anderen; 5 Ablehnungen am Modellweg kamen daher.
+2. **Agent öffnet eine Pipe mit seiner Paket-SID in der DACL.** Erledigt (Nachtrag 21.12.2026, Punkt 3): Der Agent öffnet
+   die Such-Pipe mit der DACL oben, gemessen mit dem Crate `peerkanal`; ein zweiter Container und eine Liste ohne Paket-SID
+   scheitern mit Fehler 5. alt: „Gemessen ist nur, dass fremde Pipes scheitern. Dass der Agent die Such-Pipe mit der DACL
+   oben öffnen kann, ist hergeleitet. Scheitert es, braucht die Such-Pipe einen anderen Weg (etwa eine Fähigkeits-SID je
+   Lauf); W1 und W2 bleiben dann unverändert.“ Offen bleibt die Such-Pipe mit dem echten Such-Prozess und dem echten Dienst
+   (der MSI), und das Verhalten zweier Läufe derselben SID gegeneinander (W2, W10).
+3. **Steuer-Pipe mit Lesefrist und gleichzeitigen Anfragen.** Teilweise gemessen (Nachtrag 21.12.2026, Punkt 4): Die Schleife
+   des Dienstes schließt eine stumme Verbindung nach 3,0 s ohne Antwort und beantwortet sechs gleichzeitige Anfragen in
+   höchstens 21 ms. Offen: gleichzeitige Anfragen mehrerer Läufe am echten Dienst unter `NT SERVICE` (der MSI). alt: „Die
+   Steuer-Pipe mit Lesefrist und gleichzeitigen Anfragen ist verlangt, aber nicht gemessen. Die Probe bediente eine Anfrage
+   nach der anderen; 5 Ablehnungen am Modellweg kamen daher.“
 4. **Namen in den Elternordnern.** Erledigt (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2): Die Elternkette bekommt nur
    `(RA,S)` ohne Vererbung, gemessen für Node; die Namen dort sieht der Agent nicht. alt: „RX ohne Vererbung zeigt dem
-   Agenten die Namen dort. Ob ein engeres Recht (nur Durchqueren) für PowerShell reicht, ist nicht gemessen.“ PowerShell
-   mit `(RA,S)` ist nicht gemessen; das prüft `vm-w3-fall`.
+   Agenten die Namen dort. Ob ein engeres Recht (nur Durchqueren) für PowerShell reicht, ist nicht gemessen.“ Erledigt auch
+   für PowerShell 5.1 (Nachtrag 21.12.2026, Punkt 1): Es arbeitet mit `(RA,S)` auf der Kette, sieht die Namen in den
+   Elternordnern nicht und braucht den Eintrag auf jedem Ordner bis zum Arbeitsordner. alt: „PowerShell mit `(RA,S)` ist nicht
+   gemessen; das prüft `vm-w3-fall`.“ Ob ein engeres Recht als `(RA,S)` reicht, und PowerShell 7, bleiben ungeprüft.
 5. **PID-Wiederverwendung** im Peer-Weg ist nur durch das sofortige Öffnen und die Startzeit abgefangen, nicht erzwungen
    gemessen.
 6. **`NODE_PRESERVE_SYMLINKS`** statt der gemessenen Option `--preserve-symlinks`; und ob der native Harness sie überhaupt
@@ -3950,9 +4082,16 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
 7. **Ausgang unter Windows.** Ob der Ausgang als Proxy über `HTTPS_PROXY` angesprochen wird, legt sein Vertrag fest; dieser
    Vertrag nimmt das nur an. Die Prüfung der Port-Besitzer (Regel 4) ist hergeleitet und nicht gemessen, ebenso das Binden
    desselben Ports auf `127.0.0.1` und `[::1]`.
-8. **Internet und LAN** (W4) und der Aufruf von `bash.exe` aus dem Werkzeug (W13) sind nicht gemessen. Gemessen
-   30.11.2026 mit der Capability der Werkbank: LAN `EACCES`, eine öffentliche Adresse `EACCES`, dort aber auch für die
-   Person (Nachtrag „Vorprobe V1“, Punkt 5). alt: „Internet und LAN ohne Fähigkeit“.
+8. **Internet und LAN** (W4) und der Aufruf von `bash.exe` aus dem Werkzeug (W13). Internet und LAN erledigt (Nachtrag
+   21.12.2026, Punkt 2): Container ohne Capability und mit der Capability der Werkbank erreichen weder das LAN-Ziel noch eine
+   öffentliche Adresse (`WSAEACCES`, 10013, 0 bis 32 ms; die Gegenstelle zählte nichts mit), die Positivkontrollen
+   `internetClient` und `privateNetworkClientServer` kommen durch, und die Person kommt durch. alt: „Gemessen 30.11.2026 mit
+   der Capability der Werkbank: LAN `EACCES`, eine öffentliche Adresse `EACCES`, dort aber auch für die Person (Nachtrag
+   „Vorprobe V1“, Punkt 5).“ Und alt: „Internet und LAN ohne Fähigkeit“. Offen: Namensauflösung (die VM hat keinen
+   Namensdienst), die Browser-Brücke, und die Filter des Plattformdienstes (W4) im Zusammenspiel. `bash.exe` (W13) erledigt
+   für den Aufruf mit vollem Pfad (Nachtrag 21.12.2026, Punkt 6): `bash.exe` und `git.exe` enden im Container beim Start mit
+   `0xC0000142`; offen bleibt ein Start mit anderer Umgebung oder anderen Rechten. alt (Titel): „der Aufruf von `bash.exe`
+   aus dem Werkzeug (W13) [ist] nicht gemessen“.
 9. **Harness `pi`** im AppContainer ist nicht gemessen; gemessen ist nur Claude Code 2.1.327. PowerShell 7 ist nicht
    gemessen. CPython mit ctypes startete im Container nicht. Stand 30.11.2026: pi 1.7.0 startet im Einschluss und spricht
    das Modell an, aber Kinder mit Pipes kehren nicht zurück (Nachtrag „Vorprobe V1“, Punkt 6, gemessen). Fehler 5 von
@@ -3976,7 +4115,11 @@ frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; O
 10. **Waisen**, also Projekte, die gelöscht wurden, während Dienst oder Rechner aus waren: Erkennung über die Projektliste
     der Stelle ist entschieden, aber nicht gebaut.
 11. **Herleitung der SID nur aus dem Namen** (W11) ist aus der Dokumentation hergeleitet, nicht gemessen.
-12. **Scheine beendeter Läufe** entzieht der Modellweg; heute wirken sie nur nicht, weil der Job leer ist.
+12. **Scheine beendeter Läufe.** Hergeleitet aus dem Code, keine Rücknahme gebaut (Nachtrag 21.12.2026, Punkt 5): Der Schein
+    lebt nur im Speicher des Starters und im Prüfteil des Laufs, der mit seinem Job endet; der nächste Lauf zieht einen neuen
+    Schein. Nicht gemessen: ein VM-Fall mit echtem Start, Lauf-Ende und anschließendem Anfrageversuch mit dem alten Schein
+    (braucht den MSI). alt: „Scheine beendeter Läufe entzieht der Modellweg; heute wirken sie nur nicht, weil der Job leer
+    ist.“
 13. **Einträge der Capability im Profil der Person** (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2): Wer die Einträge auf
     Profil, `AppData`, `AppData\Local`, `Packages` und den Elternordnern der Arbeits- und Programmordner bei der
     Deinstallation entfernt, ist nicht entschieden. Sie zeigen nur Attribute.

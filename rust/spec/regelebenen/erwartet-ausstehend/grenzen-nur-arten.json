@@ -1,0 +1,14 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {
+   "git-repo": {
+    "datei_max": 4096
+   },
+   "wiki": {
+    "datei_max": 65536
+   }
+  },
+  "orte": []
+ }
+}

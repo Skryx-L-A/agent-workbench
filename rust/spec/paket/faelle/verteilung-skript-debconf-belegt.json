@@ -1,0 +1,23 @@
+{
+ "beschreibung": "ein Paketlauf hält die Datenbank von debconf (die Antwort ist nicht lesbar): das ist keine fehlende Zuordnung, die Anmeldung endet mit 75",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "belegt",
+ "sudo_user": null
+}

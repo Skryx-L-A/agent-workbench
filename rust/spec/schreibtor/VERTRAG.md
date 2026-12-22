@@ -107,10 +107,13 @@ schreibt erst danach.
 
 **Senken** heißt: Die Klasse ist ausdrücklich gewählt (ein Mensch mit einer Klasse außer `auto`, oder jedes `umklassieren`),
 der Bestand ist vorhanden, `klasse_alt` ist nicht `null`, und `klasse_neu` steht in `klassen` vor `klasse_alt` (Rang wie
-`Vorgabe::rang`). `klasse_alt` ist die wirksame Klasse nach D5: Ein Bestand mit Kunde zählt als höchste Klasse, ein Bestand
-ohne Klasse als Vorgabestufe. Kein Senken sind: Heben, dieselbe Klasse, Auto, `anlegen` (auch unter der Klasse des Orts, A37)
-und ein Bestand mit ungültiger Klasse (S11; die Reparatur nennt eine bekannte Klasse). Ein Wechsel des Kunden allein bei
-gleicher Klasse ist kein Senken.
+`Vorgabe::rang`) **oder** der Bestand hat einen Kunden und die Wahl keinen. `klasse_alt` ist die eigene Klasse des Bestands
+(D5); ein Bestand ohne Klasse bekommt beim Einlesen die Vorgabestufe. Der Kunde hebt sie nicht (Vertrag 3, Nachtrag 18.12.2026;
+Entscheid des Betreibers, 18.12.2026). Weil der Kunde nicht mehr hebt, wäre das Streichen des Kunden sonst eine Lockerung ohne Grund; es zählt darum als Senken.
+Kein Senken sind: Heben, dieselbe Klasse mit demselben oder einem anderen Kunden, Auto, `anlegen` (auch unter der Klasse des
+Orts, A37) und ein Bestand mit ungültiger Klasse (S11; die Reparatur nennt eine bekannte Klasse). Ein Wechsel des Kunden allein
+bei gleicher Klasse ist kein Senken. alt: „`klasse_alt` ist die wirksame Klasse nach D5: Ein Bestand mit Kunde zählt als höchste
+Klasse, ein Bestand ohne Klasse als Vorgabestufe.“ und ohne die Bedingung zum Kunden.
 
 1. **Erster Aufruf.** Ein Senken ohne `grund` lehnt das Tor ab (S17). Sonst antwortet es `freigabe-noetig` mit
    `werkzeug: "brain_senken"`, für Mensch und Modell.
@@ -254,11 +257,13 @@ mit `klasse: "auto"`). Die Klasse ist das Maximum nach Position in `klassen` üb
 2. jede Regel der Admins, deren `ordner` ein Ordner des Ziels ist (ganzes Segment: `kunden/o` trifft `kunden/o/x.md`, nicht
    `kunden/ox/x.md`) und deren `kennzeichen` fehlt oder in `kennzeichen` steht (A36). Eine Regel hebt nur (A);
 3. `erkannt.klasse` (A37);
-4. bei `aendern` die wirksame Klasse des Bestands nach D5 (A39: Ein Schreiben senkt nie);
+4. bei `aendern` die Klasse des Bestands nach Abschnitt 2a, ohne Hebung durch den Kunden (A39: Ein Schreiben senkt nie;
+   Nachtrag 18.12.2026, alt: „die wirksame Klasse des Bestands nach D5“);
 5. nur bei `modell`: `erbe.klasse`.
 
 Der Kunde: die Vereinigung von `erkannt.kunden`, dem Kunden des Bestands (bei `aendern`) und, nur bei `modell`, `erbe.kunden`.
-Mehr als einer: S13. Genau einer: Er ist der Kunde, und die Klasse ist die höchste (D5). Keiner: `kunde` ist `null`.
+Mehr als einer: S13. Genau einer: Er ist der Kunde, und die Klasse ist die höchste. Das bleibt eine Regel des automatischen
+Einstufens beim Schreiben, nicht des Tors (Nachtrag 18.12.2026; alt: „die höchste (D5)“). Keiner: `kunde` ist `null`.
 Ist die Klasse dann die höchste ohne Kunden, wird die Notiz geschrieben; `darf` sperrt sie auf jeder Route (D7). Das ist
 gewollt (fail closed); der Admin sieht sie in der Konsole.
 
@@ -267,7 +272,8 @@ Werte, auch unter Ort, Regeln, Erkennung und Bestand (A37: „mit gewählter Kla
 Mensch kann so einen Bestand senken, aber nur mit `grund` (S17), über die Stelle mit `brain_senken` und, wenn die Pflicht der
 Stelle es verlangt, mit einer zweiten Person (S18, Abschnitt 2a). Das Protokoll nennt `klasse_alt`, `klasse_neu` und den Grund als Hash (Abschnitt 9).
 
-`klasse_alt` ist die wirksame Klasse des Bestands nach D5, oder `null` bei `anlegen` und bei einem Bestand ohne gültige Klasse.
+`klasse_alt` ist die eigene Klasse des Bestands (ohne Klasse die Vorgabestufe, Abschnitt 2a), oder `null` bei `anlegen` und bei
+einem Bestand ohne gültige Klasse. alt: „die wirksame Klasse des Bestands nach D5“.
 
 ## 6. Antwort
 
@@ -426,7 +432,8 @@ In A ist der Vertrag nur Vorbereitung. Seine Fälle laufen gegen ein Programm, d
 ## 11. Annahmen
 
 1. Die Ortsklasse kommt fertig aus `datentor/klassen` (A). Das Tor baut A32 nicht nach.
-2. Die wirksame Klasse rechnet `datentor::wirksam(&Vorgabe, &Einheit, kunde) -> Result<&str, Grund>`, das Maximum
+2. Die wirksame Klasse rechnet `datentor::wirksam(&Vorgabe, &Einheit) -> Result<&str, Grund>` (Nachtrag 18.12.2026; alt:
+   „`wirksam(&Vorgabe, &Einheit, kunde)`“), das Maximum
    `Vorgabe::rang` (A). Das Tor hat keine eigene Klassenliste.
 3. Der Such-Prozess ist für die Stelle der Aufrufer `brain`, `brain-dienst` der Aufrufer `brain_mensch`; beide dürfen nur
    `mcp.anfragen`, `mcp.stand` und `mcp.einloesen` für den Server `brain`, und der Hub darf den Server `brain` nicht anfragen
@@ -463,6 +470,20 @@ Technisch offen:
    Person zuzuordnen ist: Jedes Senken hat eine `anfrage`, und deren Zeile `mcp.schreibaufruf` nennt `person` und
    `entscheidend`. Ob die Zeile es trotzdem tragen soll, ist offen.
 8. (E6) Zählt ein `anlegen` unter der Ortsklasse als Senken (Annahme 6)?
+
+## Nachtrag 18.12.2026: getrennte Achsen
+
+Herkunft: Vertrag 3, Nachtrag 18.12.2026 (Entscheid des Betreibers, 18.12.2026). Das Tor prüft Klasse und Kunde getrennt; eine fehlende Klasse sperrt im Tor.
+Für das Schreibtor heißt das:
+
+- Der Bestand wird eingelesen: Ohne Klasse bekommt er die Vorgabestufe, mit ungültiger Klasse bleibt er gesperrt (S11, fail
+  closed). Das gilt für `klasse_alt` und für die Prüfung des Ziels im Modellweg (S8).
+- Der Kunde des Bestands hebt `klasse_alt` nicht mehr. Fälle: `s2-mensch-auto-senkt-nie` (1) und `s11-modell-senkt-nie` (1)
+  nennen `klasse_alt` `oeffentlich` statt `kundendaten`; Ergebnis und Klasse bleiben.
+- Das Streichen des Kunden ist ein Senken (Abschnitt 2a). `s2-mensch-senkt-bestand` (1) nennt `klasse_alt` `intern` statt
+  `kundendaten` und bleibt `freigabe-noetig` mit `brain_senken`; neu sind (2) ohne Grund `grund-fehlt` und (3) mit demselben
+  Kunden `schreiben` ohne Senken. `s21-senken-mit-grund` (10) bleibt `grund-fehlt`, jetzt über das Streichen des Kunden.
+- Das automatische Einstufen bleibt: Ein Kunde ergibt die höchste Klasse (Abschnitt 5).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

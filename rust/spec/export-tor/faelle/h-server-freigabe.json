@@ -1,0 +1,613 @@
+{
+ "beschreibung": "Ein gesperrter Zweig am Server geht nur mit einer Freigabe als Push-Option durch, jede Freigabe einmal",
+ "anforderungen": [
+  "A160"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.zweig_gesperrt",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.zweig_gesperrt",
+  "et.freigabe_ungueltig"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Ein Repo ohne Arbeitsbaum {wurzel}/ziel.git (git init --bare -b main) steht fuer den Git-Server; es hat main des Arbeitsrepos, und receive.advertisePushOptions ist an",
+  "hooks/pre-receive von ziel.git setzt GL_REPOSITORY=project-42 wie GitLab (Feld repo_id: eine andere Zahl, null: ohne die Variable) und ruft wb-export-tor hook pre-receive mit --optionen und --pflichten, mit --verbraucht nur, wenn der Schritt verbraucht nennt, mit --freigaben {daten}/freigaben und mit --zuordnung: ohne Feld zuordnung hat die Datei einen Eintrag fuer repo_id 42 mit url, projekt und kunde der Eingabe, sonst ist sie das Feld zuordnung; mit zuordnung null fehlt die Option",
+  "Eine Freigabe ist eine Datei der Freigabestelle {daten}/freigaben/<kennung>.json mit repo_id 42, dem Ref ihres Felds zweig, dem alten Stand des Servers und dem Kopf des Pushs als neu (beim Loeschen der Null-Hash), gueltig bis 2100; freigabe_bindung ersetzt einzelne Felder. Die Push-Option wb-freigabe=<kennung> nennt sie; jira_freigabe legt fg-jira-1 fuer die Jira-Befehle des Ziel-Refs an (wb-jira-freigabe=fg-jira-1)",
+  "server_refs stehen vor dem Push auf main des Servers; mit ersetzt steht der Ziel-Ref auf einem Commit, den das Arbeitsrepo nicht hat, und der Push erzwingt (+)",
+  "Das Arbeitsrepo hat keinen Hook und pusht ueber den Pfad von ziel.git"
+ ],
+ "schritte": [
+  {
+   "name": "ohne-freigabe",
+   "weg": "server",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "mit-freigabe",
+   "weg": "server",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-verbraucht",
+   "weg": "server",
+   "verbraucht": [
+    "fg-beispiel-1"
+   ],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-anderer-zweig",
+   "weg": "server",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "release"
+    }
+   }
+  },
+  {
+   "name": "freigabe-ohne-liste",
+   "weg": "server",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   },
+   "aufbau_schritt": [
+    "Der Hook ruft das Programm ohne --verbraucht"
+   ]
+  },
+  {
+   "name": "freigabe-hebt-inhalt-nicht-auf",
+   "weg": "server",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-abgelaufen",
+   "weg": "server",
+   "verbraucht": [],
+   "freigabe_bindung": {
+    "gueltig_bis": 1
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-anderes-repo",
+   "weg": "server",
+   "verbraucht": [],
+   "freigabe_bindung": {
+    "repo_id": "7"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-anderer-alter-stand",
+   "weg": "server",
+   "verbraucht": [],
+   "freigabe_bindung": {
+    "alt": "3333333333333333333333333333333333333333"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-anderer-neuer-stand",
+   "weg": "server",
+   "verbraucht": [],
+   "freigabe_bindung": {
+    "neu": "3333333333333333333333333333333333333333"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-fremde-kennung",
+   "weg": "server",
+   "verbraucht": [],
+   "freigabe_bindung": {
+    "kennung": "fg-anders"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "freigabe-als-json-option",
+   "weg": "server",
+   "verbraucht": [],
+   "push_optionen": [
+    "wb-freigabe={\"kennung\": \"fg-beispiel-1\", \"hash\": \"1111111111111111111111111111111111111111\", \"ziel\": \"git.example.invalid/team/produkt\", \"zweig\": \"main\"}"
+   ],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Die Push-Option traegt die Freigabe selbst statt ihrer Kennung (Form vor dem Entscheid)"
+   ]
+  }
+ ]
+}

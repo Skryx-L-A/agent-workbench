@@ -1,0 +1,8 @@
+{
+ "exit": 2,
+ "regeln": [
+  "D13",
+  "D17"
+ ],
+ "beschreibung": "Eine strenge Klasse steht nicht in klassen."
+}

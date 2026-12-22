@@ -1,7 +1,8 @@
 {
  "aufrufe": [
   "wb daemon-reload",
-  "wb try-restart werkbank-kern.service werkbank-bruecke.service wb-halter.service"
+  "wb reset-failed werkbank-kern.service werkbank-bruecke.service",
+  "wb --no-block try-restart werkbank-kern.service werkbank-bruecke.service wb-halter.service"
  ],
  "ausgabe": [
   "werkbank: Nutzer mit uid 1002 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",

@@ -1,0 +1,15 @@
+{
+  "stand": "1111111111111111111111111111111111111111",
+  "aussentests": "kennung\tergebnis\tlauf\tbeleg\tcommit\nA01\tgruen\tfall-1\tE1\t1111111111111111111111111111111111111111\n",
+  "stapel": "altstapel",
+  "wurzel": {
+    "altstapel/wb-gruppenstandard": "#!/bin/sh\n",
+    "altstapel/wb-gruppenfall": "#!/bin/sh\n",
+    "altstapel/wb-gruppendritte": "#!/bin/sh\n",
+    "rust/paket/ubuntu-26.04-x64/postinst": "rollengruppe() {\n    ROLLENGRUPPE=${1:-wb-gruppenstandard}\n}\nrollengruppe\nrollengruppe wb-gruppenfall /usr/lib/werkbank/werkbank-fall fall-angelegt\n",
+    "rust/paket/ubuntu-26.04-x64/preinst": "SN_ROLLEN=\"wb-gruppendritte\"\n"
+  },
+  "unterlagen": {
+    "konzept.md": "# Konzept\n\nDie Rollengruppen wb-gruppenstandard, wb-gruppenfall und wb-gruppendritte sind Systemgruppen des Pakets.\n"
+  }
+}

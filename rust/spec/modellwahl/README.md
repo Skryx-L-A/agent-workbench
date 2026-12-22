@@ -24,6 +24,12 @@ nachgerechnet, bei `messung-copilot-*` die erwartete Liste gelesen (die Rechnung
 Dienstes (Rückfall, Hinweis, `--worker` setzen; Abschnitt 9, Zeilen `dienst`); nicht gebaut ist dort nur „zuletzt
 angefragt“ in der Sitzungsliste. alt: „Nicht gebaut ist der Teil des Dienstes (Rückfall, Hinweis, `--worker` setzen).“ `pruefen.py` prüft die Fälle weiter mit einer eigenen Umsetzung der Regeln. alt: „Alles
 andere ist nicht gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetzung der Regeln.“
+Nachtrag A196 (Abschnitt 13, 18.12.2026): Wählbar ist nur ein Modell, das der Admin für seinen Anbieter freigegeben hat
+(Schlüssel `modellfreigabe`, Vertrag `regelebenen`, Abschnitt 15.25). Gebaut sind dafür im Leser `freigabe::nur_freigegebene`,
+`erkennung::entfallen` mit dem Hinweis für den Admin-Bereich und `erkennung::faellig`, die Regel der Messung für den Halter. Die 36
+Fälle in `faelle-freigabe/` laufen durch den Leser
+(`tests_freigabe::the_36_cases_of_release_and_recognition_run_through_the_reader`; alt: 33 Fälle, `the_33_cases_…`). Nicht gebaut sind die Aufrufe im Dienst, im
+Halter und in der Konsole (OPEN M22 und M23).
 
 ## Dateien
 
@@ -37,6 +43,7 @@ andere ist nicht gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetz
 | `glieder.json` | die Namen der Regel „`auto` als eigenes Glied“ (Abschnitt 4, Nachtrag 2), `gesperrt` und `frei`; erzeugt von `bau-faelle.py` |
 | `faehigkeiten.json` | die feste Tabelle der Fähigkeiten je Harness mit Fassung und die Ränge der Modelle (Abschnitt 10.1); erzeugt von `bau-faelle.py` |
 | `faelle-paar/`, `erwartet-paar/` | die Fälle der Art `paar` (Abschnitt 10.7) |
+| `faelle-freigabe/`, `erwartet-freigabe/` | die Fälle der Arten `freigabe`, `wegfall`, `wiederkehr` und `erkennung` (Abschnitt 12.5) |
 
 ## 1. Die erkannte Liste
 
@@ -286,6 +293,17 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
     mit `schluessel` als Pfad der Datei; `rust/crates/modellwahl/src/schluessel.rs`. Die Fähigkeiten hinter einem Schlüssel
     (`/api/tags`) misst der Leser noch nicht; ohne sie ist `efforts` `null`. Entschieden ist, dass der Schlüssel auch dorthin darf
     (Abschnitt OPEN, M15).
+- **Gateway über den Halter (Entscheid des Orchestrators, 18.12.2026; Vertrag 8, Abschnitt 5.2, Nachtrag Gateway-Schlüssel).** Für
+  eine Route mit einem `https`-Ziel misst der Leser nicht selbst und liest keine Schlüsseldatei. Er liest die Liste, die der Halter
+  mit seiner eigenen Abfrage ablegt (Halter-Vertrag, Abschnitt 4, Punkt „Eigene Abfrage“): die Datei `pi-<ziel>.json` im Ordner der
+  Listen des Halters, mit `<ziel>` gleich dem Namen des Ziels in `halter.json` (das Paket nennt es nach dem Host des `ziel`), mit
+  derselben Regel der Leser und derselben Gültigkeit wie bei `copilot` (Abschnitt 1, „Ort“; höchstens 24 h alt). Die Liste hat die
+  Form einer lokalen Messung: `harness` `pi`, `anbieter` `wb-lokal`, `quelle` `lokal-v1-models`; sie gilt für `pi` und `opencode`
+  gleich, weil sie die Modelle des Gateways nennt. Eine Datei mit anderer Form, auch eine Liste von `copilot`, gilt nicht. Fehlt sie
+  oder ist sie ungültig, ist die Liste `nicht_geprueft` (fail closed). Grund: Der Schlüssel ist ein Geheimnis der Person beim Halter, „Lauf
+  starten“ hat die Rolle `bruecke` nicht, und kein Schlüssel soll im Leser liegen. Der Punkt „Schlüssel der Route“ oben gilt nur
+  noch für die Loopback-Route mit `http`. alt: Auch eine Route mit `https` maß der Leser selbst und las bei 401 oder 403 die
+  Schlüsseldatei der Route.
 - **Andere Anbieter.** Im Pilot hat `pi` nur den Anbieter `wb-lokal` (Vertrag 1). Mit leerem `HOME` nennt pi keine Modelle („No
   models available“). Jeder andere Anbieter ist `nicht_geprueft` und für einen Worker nie wählbar.
 
@@ -308,9 +326,12 @@ ausdrücklich“) prüft der Leser in dieser Reihenfolge:
 
 1. **nicht geprüft**: Es gibt keine Liste für `h` und den Anbieter, oder sie ist ungültig, hat `stand` `nicht_geprueft`, ist älter
    als die Höchstdauer oder stammt aus der Zukunft.
-2. **keine wählbar**: Kein Eintrag außer einem Eintrag `auto` hat `verfuegbar` `ja`. alt: „Kein Eintrag hat `verfuegbar` `ja`.“
-3. **Modell nicht wählbar**: Kein Eintrag heißt genau `m`, sein `verfuegbar` ist nicht `ja` (auch `nicht_geprueft`), oder `m`
-   ist `auto`. alt: ohne „oder `m` ist `auto`“.
+2. **keine wählbar**: Kein freigegebener Eintrag außer einem Eintrag `auto` hat `verfuegbar` `ja` (Freigabe: Abschnitt 13).
+   alt (bis zum Nachtrag A196): „Kein Eintrag außer einem Eintrag `auto` hat `verfuegbar` `ja`.“ Davor: „Kein Eintrag hat
+   `verfuegbar` `ja`.“
+3. **Modell nicht wählbar**: Kein Eintrag heißt genau `m`, sein `verfuegbar` ist nicht `ja` (auch `nicht_geprueft`), `m`
+   ist `auto`, oder `m` ist für den Anbieter der Liste nicht freigegeben (Abschnitt 13). alt (bis zum Nachtrag A196): ohne „oder
+   `m` ist … nicht freigegeben“; davor ohne „oder `m` ist `auto`“.
 4. **Effort nicht wählbar**: `e` ist gesetzt, nicht der neutrale Effort des Harness und steht nicht in `efforts` des Eintrags (auch
    bei `efforts: null`). Neutral ist bei `copilot` `none` (die CLI sendet dann kein Feld, Vertrag 1, gemessen am 27.11.2026) und bei
    `pi` `off`; `opencode` hat keinen neutralen Effort, denn er sendet jeden Wert als `reasoning_effort` (Vertrag 2).
@@ -341,6 +362,11 @@ Eintrag `auto` mit `ja` war wählbar wie jeder andere.
 
 Gebaut (`modellwahl::lage`): Lage 1 gilt auch für eine Liste eines anderen Anbieters als dem des Harness (`copilot` für `copilot`,
 `wb-lokal` für `pi` und `opencode`); ein Start ohne Modell trifft keinen Eintrag (Lage 3). Die Höchstdauer rechnet ohne Überlauf.
+
+**Freigabe (Nachtrag A196, Abschnitt 13).** Die Regel gilt auf der Liste ohne die Modelle, die nicht freigegeben sind
+(`freigabe::nur_freigegebene`). Daraus folgen Lage 2 und Lage 3 für ein Modell ohne Freigabe; ein neuer Code entsteht nicht. Die
+Freigabe ersetzt keine andere Bedingung: Ein freigegebenes Modell mit `verfuegbar` `nein` bleibt nicht wählbar, ebenso eine alte
+Liste und ein Effort außerhalb von `efforts`.
 
 ## 5. Verhalten beim Start
 
@@ -512,6 +538,10 @@ Dazu `glieder.json` mit den Namen der Regel „`auto` als eigenes Glied“ (Absc
 Eine fünfte Art, `paar` (18 Fälle), steht in eigenen Ordnern (Abschnitt 10.7, Nachtrag A199). `pruefen.py` prüft dazu
 `faehigkeiten.json` und meldet einen Fall der Art `paar` außerhalb von `faelle-paar/` und jeden anderen Fall darin als Fehler.
 
+Vier weitere Arten, `freigabe`, `wegfall`, `wiederkehr` und `erkennung` (36 Fälle; alt: 33), stehen in `faelle-freigabe/` und
+`erwartet-freigabe/` (Abschnitt 12.5, Nachtrag A196). `pruefen.py` meldet ebenso einen solchen Fall außerhalb dieser Ordner, jeden
+anderen Fall darin und jeden fehlenden Pflichtfall als Fehler. So bleiben die 100 Fälle der übrigen Arten, wie ihre Leser sie zählen.
+
 Die Zeitpunkte sind neutrale Zahlen (`1000000000`), keine Daten. Prüfweg wie bei den anderen Verträgen (`rust/gates.sh vertraege`):
 
 ```sh
@@ -560,6 +590,10 @@ Folgen der Messung:
 | `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). Gebaut: nach einer Anmeldung und ohne gültige Liste `GET /models` selbst abfragen, mit Begrenzung (Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“; Entscheid des Orchestrators, 29.11.2026). Gebaut: je Ziel eine Liste und „zuletzt angefragt“, jedes Ziel selbst abgefragt, je Ziel mit eigenem Plan; Namensregel für den Namen des Ziels (Abschnitt 1, „Ort“; Entscheid des Orchestrators, 29.11.2026). |
 | `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Gebaut (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkte 1 bis 3; `rust/crates/dienst/src/sitzung.rs`, `anfordern.rs`, `rueckfall.rs`): `--worker` setzen, der Rückfall vor dem Schreiben der Startdatei, der Hinweis im Feld `modellwahl` der Sitzungsliste, Frist und Antwort an den Orchestrator. Nicht gebaut: „zuletzt angefragt“ in der Sitzungsliste. alt: „Nicht gebaut.“ Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, schluessel, jetzt_ms)` (alt: ohne `schluessel`) (bei `copilot` die Liste des Ziels der Route, Abschnitt 1, „Ort“), `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
+| `regelebenen` (Abschnitt 13, Nachtrag A196) | der Schlüssel `modellfreigabe` und die Funktion `modellfreigabe::wirksam`. Gebaut (Vertrag `regelebenen`, Abschnitt 15.25). |
+| `dienst` und `start` (Abschnitt 13.1) | vor `lage`, dem Rückfall und Schritt 4b die Liste mit `freigabe::nur_freigegebene` und der Freigabe der Person aus `regelebenen::modellfreigabe::wirksam` bilden; ohne gültige Freigabe nichts freigeben. Nicht gebaut (OPEN M22). |
+| `halter` (Abschnitt 13.3) | messen beim Start, täglich nach `erkennung::faellig` und auf „Jetzt prüfen“; nach jeder Messung `erkennung::entfallen` gegen die Liste davor. Nicht gebaut (OPEN M23). |
+| Konsole der Admins (Abschnitt 13.4) | den Hinweis `modellwahl.modell_entfallen` im Block des Anbieters zeigen und den Knopf „Jetzt prüfen“. Nicht gebaut (OPEN M23). |
 | `regelebenen` (Abschnitt 10.2) | Katalogschlüssel `modellpaare`: Bereich `admin`, Ebenen `firma`, `gruppe`, `nutzer`, Kombination `schnitt` wie `modellklassen`, Liste von Einträgen genau `{"anbieter", "arbeitet", "beraet"}`, kein Eintrag doppelt, Vorgabe `[]`. Nicht gebaut. |
 | `start` (Vertrag 1, Abschnitt 10.4) | das optionale Feld `berater`, die Stufe der Regel 10.3 vor Stufe 16a, die Codes `modellwahl.paar_ungueltig` und `modellwahl.paar_nicht_erlaubt`, zwei Empfänger in Stufe 16a, die Übergabe an `claude`. Nicht gebaut. |
 | `datentor` (Abschnitt 10.5) | keiner über den Nachtrag A199 (Empfängerliste) hinaus. |
@@ -876,6 +910,132 @@ OPEN:
   im Faden wie ein direkter Start. Ein kostenfreies lokales Paar auf der Route des Orchestrators geht vor einem bepreisten Paar derselben
   Route und Stufe; Paare einer anderen Route (etwa Cloud) sind für diesen Worker nicht wählbar (OPEN 4 des decision 2026-12-17).
   Ob ein direkter Start dort geht, belegt die Prüfung von Abschnitt 4 mit der Messung; die Wahl nimmt dafür keinen eigenen Weg.
+## 13. Nachtrag A196: Freigabe neu erkannter Modelle und weggefallene Modelle (Auftrag des Orchestrators, 18.12.2026)
+
+A196: Die Werkbank fragt jeden eingebundenen Endpunkt beim Start des Dienstes, danach täglich und jederzeit über „Jetzt prüfen“ im
+Admin-Bereich nach Modellen. Je Anbieter stellt der Admin ein, ob neu erkannte Modelle sofort nutzbar sind oder erst nach seiner
+Freigabe; die Vorgabe ist „erst nach Freigabe“. Fällt ein Modell weg, verschwindet es sofort aus der Auswahl, und der Admin erfährt
+es im Admin-Bereich. Erkennt die Werkbank genau dieses Modell beim genau selben Anbieter wieder, gelten seine Einstellungen wieder.
+Dieser Nachtrag ist Teil 1 von A196: Vertrag und Leser. Teil 2 (die Anlässe der Messung im Halter) und Teil 3 (Knopf und Hinweis in
+der Konsole) baut er nicht; er legt ihre Schnittstelle fest (Abschnitte 13.3 und 13.4). Die Datenklassen neu erkannter Modelle
+(A196 b) regelt `modellklassen` (Vertrag `regelebenen`, Abschnitt 15.20).
+
+### 13.1 Freigabe
+
+- **Quelle.** Der Schlüssel `modellfreigabe` der Ebenen (Vertrag `regelebenen`, Abschnitt 15.25): je Anbieter `neue_modelle`
+  `sofort` oder `nach_freigabe`, je Paar aus Anbieter und Modell `freigegeben` `true` oder `false`. Die Firma gibt frei, Gruppe und
+  Nutzer ziehen nur zurück. Der Dienst faltet die Ebenen mit `regelebenen::modellfreigabe::wirksam` für die Person des Starts.
+- **Leser.** `freigabe::Freigaben::aus_wert` liest die Liste dieser Funktion (jeder Eintrag mit oder ohne `herkunft`);
+  `Freigaben::aus_eintraegen` nimmt dieselben Einträge ohne JSON. Eine andere Form, auch ein Paar doppelt, gibt `None`; der Aufrufer
+  gibt dann nichts frei (fail closed). Das Crate `modellwahl` hängt nicht an `regelebenen`.
+- **Regel.** Ein Modell ist freigegeben nach dem Eintrag seines Paars, sonst nach dem Eintrag seines Anbieters (`sofort`), sonst
+  nicht (`nach_freigabe`). Ohne Eintrag ist also kein Modell freigegeben. Anbieter ist `anbieter` der Liste (`copilot`, `wb-lokal`).
+  Namen zählen byte-genau; dasselbe Modell bei einem anderen Anbieter ist ein anderes Paar und folgt der Vorgabe seines Anbieters.
+- **Vorgabe des Pakets (Entscheid des Orchestrators, 18.12.2026; schließt den Teil „welcher Eintrag“ von OPEN M22).** Die Vorlage der
+  Firmenvorgabe im Paket gibt genau die festen Paare des Erststart-Profils frei; für jeden Anbieter gilt `nach_freigabe`, keiner steht
+  auf `sofort`. Ein festes Paar ist eine Route des Profils mit `modell`, mit dem Anbieter ihrer Art: heute nur `wb-lokal` mit
+  `qwen3:8b`. Eine frische Installation wählt so das Modell des Erststarts; jedes neu erkannte Modell braucht die Freigabe eines Admins.
+  Die Route `copilot` trägt seit dem Entscheid vom 29.11.2026 kein `modell`, hat also kein festes Paar: Sobald Dienst und Lauf die
+  Freigabe anwenden, ist bei `copilot` ohne Freigabe eines Admins kein Modell wählbar (Fall `freigabe-erststart-copilot-ohne-festes-paar`).
+  Ort und Test: Paketvertrag, Teil A3, „Ebene `firma`“; Fälle `freigabe-erststart-*`, Vertrag `regelebenen`
+  `vorgabe-werte-modellfreigabe-paket`.
+- **Wirkung.** `freigabe::nur_freigegebene(liste, freigaben)` gibt die Liste ohne die Modelle, die nicht freigegeben sind; jedes
+  andere Feld bleibt. Auf diese Liste wenden `lage`, `wahl_der_werkbank` und `tragfaehig` ihre Regeln unverändert an (Abschnitt 4,
+  Lage 2 und 3). Ein Modell ohne Freigabe ist so nicht wählbar und nie die Wahl der Werkbank. Einen neuen Code gibt es nicht.
+- **Ein weggefallenes Modell ist sofort nicht wählbar.** Das gilt schon ohne diesen Nachtrag: Die jüngste Messung nennt es nicht,
+  also gilt Lage 3 (Abschnitt 4). Belegt in den Fällen `wiederkehr-*`, Schritt 2.
+
+### 13.2 Weggefallene Modelle und Wiederkehr
+
+- **Wegfall.** `erkennung::entfallen(alt, neu)` gibt je Anbieter die Modelle, die eine gemessene Liste aus `alt` nennt und keine
+  Liste aus `neu`. Sortiert nach Anbieter, dann nach Name, byte-genau, jeder Name einmal. Ein Anbieter zählt nur, wenn `neu` für
+  jeden Harness seiner alten Listen eine Liste hat und jede neue Liste des Anbieters `gemessen` und nicht `abgeschnitten` ist. Grund:
+  Eine gescheiterte, fehlende oder abgeschnittene Messung belegt keinen Wegfall (hergeleitet). Ein Modell, das nur `verfuegbar`
+  `nein` wird, ist nicht weggefallen: Der Anbieter nennt es noch.
+- **Hinweis.** Je Anbieter mit Wegfall ein Hinweis in fester Form, die Felder in dieser Reihenfolge (`Wegfall::als_wert`):
+  `{"code": "modellwahl.modell_entfallen", "anbieter", "modelle", "gemessen_ms", "text"}`. `gemessen_ms` ist die jüngste Messung der
+  neuen Listen des Anbieters. `text` ist fest: „Diese Modelle bietet der Anbieter nicht mehr an. Sie sind nicht mehr wählbar. Ihre
+  Einstellungen bleiben gespeichert und gelten wieder, sobald der Anbieter das Modell wieder anbietet.“
+- **Wiederkehr.** Die Einträge von `modellfreigabe` und `modellklassen` hängen an keiner Messung (Vertrag `regelebenen`, Abschnitte
+  15.20 und 15.25). Sie bleiben stehen, solange ein Modell fehlt. Nennt eine spätere Messung genau dieses Modell beim genau selben
+  Anbieter wieder, gelten seine Freigabe und seine Datenklassen wieder, ohne Handgriff des Admins. Das folgt aus der Trennung und
+  braucht keinen eigenen Speicher. Belegt in `wiederkehr-freigabe-gilt-wieder` (die Freigabe gilt wieder), in
+  `wiederkehr-sperre-gilt-wieder` (eine Sperre gilt wieder, obwohl der Anbieter `sofort` hat) und im Fall
+  `mf-wiederkehr-mit-klassen` des Vertrags `regelebenen` (Freigabe und Klassen stehen ohne Messung im Stand).
+  `wiederkehr-anderer-anbieter-zaehlt-nicht` belegt, dass die Freigabe eines Modells beim anderen Anbieter nicht gilt.
+
+### 13.3 Wann gemessen wird (Teil 2 von A196, Schnittstelle)
+
+**Vertragssatz:** Der Halter misst die Liste jedes Ziels beim Start des Halters, danach täglich, sobald seine letzte Messung 23
+Stunden oder älter ist, und sofort, wenn ein Admin im Admin-Bereich „Jetzt prüfen“ wählt. „Jetzt prüfen“ gilt auch innerhalb der
+Grenze von 10 min (Abschnitt 3); je Ziel läuft höchstens eine Messung zur selben Zeit.
+
+- Die Regel ist `erkennung::faellig(anlass, letzte_ms, jetzt_ms)` mit `Anlass::Start`, `Anlass::Takt` und `Anlass::Anfrage`
+  (Wörter der Fälle: `start`, `takt`, `anfrage`). Start und Anfrage sind immer fällig. Der Takt ist fällig ohne Messung, ab
+  `TAKT_MS` (82 800 000 ms, 23 Stunden) nach der letzten und wenn die letzte Messung nach `jetzt_ms` liegt.
+- Der Takt von 23 Stunden ist ein Entscheid des Orchestrators vom 18.12.2026. Grund: Eine Liste gilt höchstens 24 Stunden (Abschnitt
+  3, „Höchstdauer“); mit einer Stunde Abstand altert eine täglich gemessene Liste nie zwischen zwei Messungen aus. alt: „Grund für 23
+  statt 24 Stunden: … altert eine täglich gemessene Liste nie zwischen zwei Messungen aus (hergeleitet).“
+- Die bestehenden Auslöser bleiben: nach einer Anmeldung und ohne gültige Liste (Abschnitt 3, copilot). Für lokale Server gilt
+  dieselbe Regel, sobald Teil 2 sie dem Halter gibt (OPEN M4).
+- Nach jeder Messung rechnet der Halter `erkennung::entfallen` gegen die Liste davor desselben Ziels (Abschnitt 13.2).
+- Fälle: `erkennung-start`, `erkennung-anfrage-sofort`, `erkennung-takt-ohne-messung`, `erkennung-takt-zu-frueh`,
+  `erkennung-takt-faellig`, `erkennung-takt-uhr-zurueck`.
+
+### 13.4 Hinweis im Admin-Bereich (Teil 3 von A196, Schnittstelle)
+
+**Vertragssatz:** Fällt ein Modell weg, zeigt der Admin-Bereich im Block des Anbieters über seiner Modellliste den Hinweis
+`modellwahl.modell_entfallen` mit dem festen Text, den Namen der Modelle und der Zeit der Messung. Nur Admins sehen ihn (Bereich
+`admin`). Er steht, bis ein Admin ihn bestätigt oder bis jedes genannte Modell wieder in einer gemessenen Liste des Anbieters steht.
+
+- Die Form ist die von `Wegfall::als_wert` (Abschnitt 13.2); die Konsole zeigt `text` wörtlich und nennt jedes Modell aus `modelle`.
+- Im selben Block steht der Knopf „Jetzt prüfen“; er löst `Anlass::Anfrage` aus (Abschnitt 13.3).
+- Fälle: `wegfall-modell-weg` (Form des Hinweises), `wegfall-zwei-anbieter` (zwei Blöcke, je Anbieter ein Hinweis) und
+  `wiederkehr-freigabe-gilt-wieder` (der Hinweis entsteht in Schritt 2; in Schritt 3 ist das Modell zurück, ein neuer Hinweis
+  entsteht nicht).
+
+### 12.5 Fälle
+
+Je Fall `faelle-freigabe/<name>.json` und `erwartet-freigabe/<name>.json`; `bau-faelle.py` erzeugt sie, `pruefen.py` rechnet sie mit
+einer eigenen Umsetzung nach.
+
+| Art | Eingabe | Erwartet | Fälle |
+|---|---|---|---|
+| `freigabe` | `liste`, `freigaben` (die Liste von `modellfreigabe::wirksam`, auch ungültig), `jetzt_ms`, `harness`, `modell`, `effort` | `lage` (Wort der Lage auf der Liste der freigegebenen Modelle: `nicht_geprueft`, `keine_waehlbar`, `modell_nicht_waehlbar`, `effort_nicht_waehlbar` oder `waehlbar`), `freigegeben` (das Modell beim Anbieter der Liste), `werkbank` (die Wahl der Werkbank mit demselben Effort oder `null`) | `freigabe-*` (17; alt: 14) |
+| `wegfall` | `alt`, `neu` (je eine Liste von Listen) | `hinweise` (Abschnitt 13.2) | `wegfall-*` (10) |
+| `wiederkehr` | `freigaben`, `harness`, `modell`, `effort`, `messungen` (Listen in zeitlicher Folge) | `schritte`: je Messung `lage` 1000 ms nach ihr und `hinweise` gegen die Messung davor | `wiederkehr-*` (3) |
+| `erkennung` | `anlass`, `letzte_ms` (oder `null`), `jetzt_ms` | `faellig` | `erkennung-*` (6) |
+
+Pflichtfälle (`pruefen.py` meldet jeden fehlenden):
+
+| Fall | Belegt |
+|---|---|
+| `freigabe-neu-nach-freigabe` | Ein neues Modell bei `nach_freigabe` ist nicht wählbar. |
+| `freigabe-neu-sofort` | Ein neues Modell bei `sofort` ist wählbar. |
+| `freigabe-ohne-eintrag` | Ohne Eintrag ist kein Modell wählbar. |
+| `freigabe-modell-sperrt-trotz-sofort`, `freigabe-modell-frei-trotz-nach-freigabe` | Die Freigabe je Modell schlägt die Vorgabe des Anbieters, in beide Richtungen. |
+| `freigabe-gleiches-modell-anderer-anbieter` | Dasselbe Modell bei einem anderen Anbieter folgt seinem Anbieter. |
+| `wegfall-modell-weg` | Ein weggefallenes Modell ergibt den Hinweis. |
+| `wiederkehr-freigabe-gilt-wieder`, `wiederkehr-sperre-gilt-wieder` | Ein weggefallenes Modell ist nicht wählbar; wiedererkannt bekommt es seine alte Freigabe zurück. |
+| `erkennung-start`, `erkennung-anfrage-sofort`, `erkennung-takt-faellig` | Die drei Anlässe von Teil 2. |
+| `freigabe-erststart-modell-waehlbar`, `freigabe-erststart-neues-modell-nicht` | Frische Installation: Mit den Freigaben der Vorlage des Pakets ist das Modell des Erststarts wählbar, ein neu erkanntes Modell desselben Anbieters nicht (Entscheid des Orchestrators, 18.12.2026). |
+
+Gegenproben: `freigabe-anderer-anbieter-eigene-vorgabe`, `freigabe-form-von-wirksam`, `freigabe-gegenprobe-*` (die Freigabe ersetzt
+weder `verfuegbar` noch die Höchstdauer noch den Effort; eine ungültige Freigabe, ein Paar doppelt und ein Name in anderer
+Schreibweise geben nichts frei), `wegfall-nichts-weg`, `wegfall-nicht-verfuegbar-ist-nicht-weg`, `wegfall-anderer-harness-bietet-es`,
+`wegfall-gegenprobe-*` (eine gescheiterte, fehlende, abgeschnittene oder alte ungeprüfte Messung belegt keinen Wegfall),
+`wiederkehr-anderer-anbieter-zaehlt-nicht`, `erkennung-takt-ohne-messung`, `erkennung-takt-zu-frueh`,
+`erkennung-takt-uhr-zurueck` und `freigabe-erststart-copilot-ohne-festes-paar` (ohne festes Paar gibt die Vorlage bei `copilot` nichts
+frei). Die Freigaben der Fälle `freigabe-erststart-*` liest `bau-faelle.py` aus `rust/paket/ubuntu-26.04-x64/firmenvorgabe.json`;
+`rust/paket/test_bau.py` vergleicht sie mit der Vorlage.
+
+### 12.6 Gebaut
+
+- Im Crate `rust/crates/modellwahl`: `src/freigabe.rs` (`Freigaben`, `nur_freigegebene`) und `src/erkennung.rs` (`faellig`,
+  `entfallen`, `Wegfall`). Test `src/tests_freigabe.rs`: die 36 Fälle (alt: 33) und Einheitstests zu Form, Regel, Liste, Anlässen und Hinweis.
+- Im Crate `rust/crates/regelebenen`: der Schlüssel `modellfreigabe` und `modellfreigabe::wirksam` (Vertrag `regelebenen`,
+  Abschnitt 15.25).
+- Nicht gebaut: die Aufrufe im Dienst und in „Lauf starten“ (OPEN M22), Teil 2 im Halter und Teil 3 in der Konsole (OPEN M23).
 
 ## Entscheid des Betreibers (28.11.2026) und Entscheide des Orchestrators (28. und 29.11.2026)
 
@@ -965,6 +1125,18 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   json` sie getrennt ausweist, ist nicht gemessen. Vermerk an A85; keine Änderung an Vertrag `modellweg`.
 - **M21 Advisor bei den übrigen Harnesses.** `codex`, `copilot`, `opencode` und `pi` haben `advisor` `nicht_belegt`: In den gelesenen
   Seiten nicht gefunden, nicht widerlegt. Ein Blick in die Änderungslisten kann eine neue Fassung der Tabelle bringen.
+- **M22 Freigabe im Dienst und in „Lauf starten“ (Nachtrag A196).** Der Leser bietet `freigabe::nur_freigegebene`; noch ruft ihn
+  kein Programm, und bis dahin gilt die Freigabe beim Start nicht. Sobald Dienst und Lauf sie anwenden, ist ohne Eintrag kein Modell
+  wählbar, denn die Vorgabe ist `nach_freigabe` (A196). Entschieden (Entscheid des Orchestrators, 18.12.2026): Die Vorlage der
+  Firmenvorgabe im Paket gibt genau die festen Paare des Erststart-Profils frei, kein Anbieter steht auf `sofort` (Abschnitt 13.1,
+  „Vorgabe des Pakets“). alt: „Vorher braucht die Firmenvorgabe des Pakets oder das Erststart-Profil einen Eintrag, etwa
+  `{"anbieter": "copilot", "neue_modelle": "sofort"}` oder die Freigabe des festen Modells des Erststarts. Welcher Eintrag das ist,
+  entscheidet der Betreiber (Vertrag `regelebenen`, OPEN 39).“ Offen bleiben die Aufrufe selbst und zwei Folgen: Die Route `copilot`
+  hat kein festes Paar, also gibt die Vorlage dort nichts frei; und unter Windows liefert das Paket keine Vorlage der Firmenvorgabe
+  (Paketvertrag, Teil B, Zeile `admin\`), dort trägt die IT die Freigabe ein.
+- **M23 Teil 2 und Teil 3 von A196.** Die Anlässe der Messung im Halter (Abschnitt 13.3) und der Hinweis mit dem Knopf „Jetzt
+  prüfen“ in der Konsole (Abschnitt 13.4) sind festgelegt, nicht gebaut. Offen ist auch, wo der Halter die Liste davor je Ziel für
+  `erkennung::entfallen` hält und wo der Hinweis bis zur Bestätigung liegt.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

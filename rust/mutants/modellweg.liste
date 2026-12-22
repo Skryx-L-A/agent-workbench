@@ -4,13 +4,13 @@
 # modellweg, `Ende::ablehnung`: mode 2 holds no key, so no way reaches `mw.leck_gesperrt` (unbound targets have none, bound ones lock at the holder).
 gleichwertig re crates/modellweg/src/tunnel.rs:[0-9]+:[0-9]+: delete match arm "mw.leck_gesperrt" in Ende::ablehnung
 # modellweg, `Tunnel::weiterreichen`: an unbound target never hands an upgrade through and never gets `umstellen`, so `umgestellt` is always false.
-gleichwertig re crates/modellweg/src/tunnel.rs:459:38: replace == with != in Tunnel::weiterreichen
-gleichwertig re crates/modellweg/src/tunnel.rs:459:45: replace && with [|][|] in Tunnel::weiterreichen
-gleichwertig re crates/modellweg/src/tunnel.rs:459:58: replace && with [|][|] in Tunnel::weiterreichen
-gleichwertig re crates/modellweg/src/tunnel.rs:467:33: replace == with != in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:463:38: replace == with != in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:463:45: replace && with [|][|] in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:463:58: replace && with [|][|] in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:471:33: replace == with != in Tunnel::weiterreichen
 # modellweg, `Tunnel::weiterreichen`: `komprimiert` only skips a lock over no keys, which holds nothing back, and the target here is never bound.
-gleichwertig re crates/modellweg/src/tunnel.rs:508:29: replace == with != in Tunnel::weiterreichen
-gleichwertig re crates/modellweg/src/tunnel.rs:508:51: replace && with [|][|] in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:512:29: replace == with != in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:512:51: replace && with [|][|] in Tunnel::weiterreichen
 gleichwertig re crates/modellweg/src/tunnel.rs:[0-9]+:[0-9]+: delete ! in Tunnel::weiterreichen
 # modellweg, b64: the operands of `|` share no bits, so `|` -> `^` gives the same value.
 gleichwertig re crates/modellweg/src/b64.rs:[0-9]+:[0-9]+: replace [|] with [|^] in dekodieren
@@ -26,12 +26,15 @@ gleichwertig re crates/modellweg/src/main.rs:29:5: replace main -> ExitCode with
 # modellweg, outside Linux: not compiled under Linux; on the Mac not viable (`OwnedFd`, `Ordner` and `Bindung` have no `Default`).
 gleichwertig re crates/modellweg/src/loeschen.rs:68:5: replace ordner_ohne_verweis -> io::Result<OwnedFd> with Ok[(]Default::default[(][)][)]
 gleichwertig re crates/modellweg/src/loeschen.rs:[0-9]+:[0-9]+: replace Ordner::hier -> io::Result<Self> with Ok[(]Default::default[(][)][)]
-gleichwertig re crates/modellweg/src/start.rs:524:5: replace bind_im_ordner -> Bindung with Default::default[(][)]
+gleichwertig re crates/modellweg/src/start.rs:556:5: replace bind_im_ordner -> Bindung with Default::default[(][)]
 # modellweg, outside Linux: not compiled under Linux. Caught on the Mac (`a_link_anywhere_in_the_path_is_not_followed`, `suche_cases_as_a_process`);
 # derived, no Mac mutant run.
 gleichwertig re crates/modellweg/src/loeschen.rs:[0-9]+:[0-9]+: replace match guard einfacher_name[(]n[)] with false in ordner_ohne_verweis
-gleichwertig re crates/modellweg/src/start.rs:561:5: replace todessignal_setzen -> bool with false
+gleichwertig re crates/modellweg/src/start.rs:593:5: replace todessignal_setzen -> bool with false
 
+# alt (18.12.2026): the entries of `tunnel.rs` (lines 459, 467, 508) and `start.rs` (lines 524, 561) moved to the lines
+# above (463, 471, 512; 556, 593): each line stands word for word in the file today, with the same column and in the same
+# function, and nothing is removed (derived from the text of the lines; counted by `./gates.sh mutants-muster`).
 # alt (10.12.2026): the entries of `tunnel.rs` (lines 101, 373, 381, 425) and `start.rs` (lines 748, 796) moved to the lines
 # above: each line stands word for word, once, in the file today, and each entry matches the one mutant it matched before
 # (measured with `cargo mutants --list -p modellweg`, today and at the commit of the entry).

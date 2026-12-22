@@ -1,4 +1,4 @@
-//! The call of the program (contract section 6.1): seven forms. Every option at most once, each with exactly one value, in any
+//! The call of the program (contract section 6.1): eight forms. Every option at most once, each with exactly one value, in any
 //! order; only the switches `--hookpfad-setzen` and `--ohne-anker` of `einrichtung-umstellen` have no value. Anything else is
 //! `et.aufruf`; the program then reads neither stdin nor a file.
 
@@ -34,6 +34,9 @@ pub enum Aufruf {
     },
     /// `hook pre-commit`: the check of A77 before a commit (contract 13.3); git hands the hook no argument.
     HookPreCommit,
+    /// `hook pre-receive --optionen <pfad> [--pflichten <pfad>] [--verbraucht <pfad>] [--zuordnung <pfad>] [--freigaben
+    /// <ordner>]`: the gate on the git server (contract 13.8).
+    HookPreReceive(PreReceiveAufruf),
     /// `push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` (contract 13.6).
     Push(PushAufruf),
     /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`; under Windows also `--container <sid>`
@@ -64,6 +67,21 @@ pub struct UmstellenAufruf {
     pub hookpfad_setzen: bool,
     /// The consent to `refs/agenten/<name>/` without the anchor; only together with `hookpfad_setzen`.
     pub ohne_anker: bool,
+}
+
+/// The call of the hook `pre-receive` on the git server (contract 13.8): the files the company keeps on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreReceiveAufruf {
+    /// The options file of the repository.
+    pub optionen: PathBuf,
+    /// The duty file, when named.
+    pub pflichten: Option<PathBuf>,
+    /// The file with the used identifiers of approvals, when named.
+    pub verbraucht: Option<PathBuf>,
+    /// The mapping of the repositories by their stable id to URL, project and customer, when named.
+    pub zuordnung: Option<PathBuf>,
+    /// The folder in which the separate approval service keeps one file per approval, when named.
+    pub freigaben: Option<PathBuf>,
 }
 
 /// The switches of `einrichtung-umstellen`, the options without a value: the consent, and its form without the anchor.
@@ -103,7 +121,7 @@ fn ziel_gueltig(s: &str) -> bool {
 
 /// `--url`: https or ssh in the long or the short form (contract 7, point 1), without control character, blank, `::` or a `-`
 /// at the start.
-fn url_gueltig(s: &str) -> bool {
+pub(crate) fn url_gueltig(s: &str) -> bool {
     let https = s
         .get(..8)
         .is_some_and(|v| v.eq_ignore_ascii_case("https://"));
@@ -158,6 +176,38 @@ pub fn mit_hookname(programm: Option<&OsStr>, args: Vec<OsString>) -> Vec<OsStri
         .collect()
 }
 
+/// The arguments after `hook`: `pre-commit`, `pre-push <remote> <url>` or `pre-receive` with its options.
+fn hook_lesen(rest: &[OsString]) -> Option<Aufruf> {
+    match rest {
+        [art] if art == "pre-commit" => Some(Aufruf::HookPreCommit),
+        [art, remote, url] if art == "pre-push" => Some(Aufruf::HookPrePush {
+            remote: remote.clone(),
+            url: url.clone(),
+        }),
+        [art, optionen_args @ ..] if art == "pre-receive" => {
+            let mut w = optionen(
+                optionen_args,
+                &[
+                    "--optionen",
+                    "--pflichten",
+                    "--verbraucht",
+                    "--zuordnung",
+                    "--freigaben",
+                ],
+            )?
+            .into_iter();
+            Some(Aufruf::HookPreReceive(PreReceiveAufruf {
+                optionen: PathBuf::from(w.next()??),
+                pflichten: w.next()?.map(PathBuf::from),
+                verbraucht: w.next()?.map(PathBuf::from),
+                zuordnung: w.next()?.map(PathBuf::from),
+                freigaben: w.next()?.map(PathBuf::from),
+            }))
+        }
+        _ => None,
+    }
+}
+
 /// Reads the arguments after the name of the program.
 #[must_use]
 pub fn lesen(args: &[OsString]) -> Option<Aufruf> {
@@ -183,14 +233,7 @@ pub fn lesen(args: &[OsString]) -> Option<Aufruf> {
                 verbraucht: w.next()?.map(PathBuf::from),
             })
         }
-        "hook" => match rest {
-            [art] if art == "pre-commit" => Some(Aufruf::HookPreCommit),
-            [art, remote, url] if art == "pre-push" => Some(Aufruf::HookPrePush {
-                remote: remote.clone(),
-                url: url.clone(),
-            }),
-            _ => None,
-        },
+        "hook" => hook_lesen(rest),
         "push" => {
             let mut w = optionen(
                 rest,
@@ -436,6 +479,52 @@ mod tests {
             assert_eq!(mit(name, &["origin", "u"]), a(&["origin", "u"]), "{name}");
         }
         assert_eq!(mit_hookname(None, a(&["--version"])), a(&["--version"]));
+    }
+
+    #[test]
+    fn pre_receive() {
+        let voll = |o: &str, p: Option<&str>, v: Option<&str>, z: Option<&str>, f: Option<&str>| {
+            Some(Aufruf::HookPreReceive(PreReceiveAufruf {
+                optionen: PathBuf::from(o),
+                pflichten: p.map(PathBuf::from),
+                verbraucht: v.map(PathBuf::from),
+                zuordnung: z.map(PathBuf::from),
+                freigaben: f.map(PathBuf::from),
+            }))
+        };
+        assert_eq!(
+            lesen(&a(&["hook", "pre-receive", "--optionen", "o"])),
+            voll("o", None, None, None, None)
+        );
+        assert_eq!(
+            lesen(&a(&[
+                "hook",
+                "pre-receive",
+                "--zuordnung",
+                "z",
+                "--freigaben",
+                "f",
+                "--verbraucht",
+                "v",
+                "--pflichten",
+                "p",
+                "--optionen",
+                "o"
+            ])),
+            voll("o", Some("p"), Some("v"), Some("z"), Some("f"))
+        );
+        for args in [
+            vec!["hook", "pre-receive"],
+            vec!["hook", "pre-receive", "--pflichten", "p"],
+            vec!["hook", "pre-receive", "--optionen"],
+            vec!["hook", "pre-receive", "--optionen", "o", "--optionen", "o"],
+            vec!["hook", "pre-receive", "--optionen", "o", "--seite", "push"],
+            vec!["hook", "pre-receive", "--optionen", "o", "x"],
+            vec!["hook", "Pre-Receive", "--optionen", "o"],
+            vec!["hook", "post-receive", "--optionen", "o"],
+        ] {
+            assert_eq!(lesen(&a(&args)), None, "{args:?}");
+        }
     }
 
     #[test]

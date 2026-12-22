@@ -336,6 +336,145 @@ def glieder_pruefen(fehler):
     return len(alle)
 
 
+# ---- Freigabe der Modelle und Erkennung (Abschnitt 13, Nachtrag A196) ------------------------------------------------------
+ART_FREIGABE = ("freigabe", "wegfall", "wiederkehr", "erkennung")
+TAKT_MS = 82_800_000
+CODE_ENTFALLEN = "modellwahl.modell_entfallen"
+TEXT_ENTFALLEN = ("Diese Modelle bietet der Anbieter nicht mehr an. Sie sind nicht mehr wählbar. Ihre Einstellungen bleiben "
+                  "gespeichert und gelten wieder, sobald der Anbieter das Modell wieder anbietet.")
+MODELL_FORM = re.compile(r"^[A-Za-z0-9._:/@+-]{1,128}$")
+
+
+def freigaben_lesen(wert):
+    """Die Freigabe als {(anbieter, modell oder None): frei}; None für jede andere Form (dann ist nichts frei)."""
+    if not isinstance(wert, list):
+        return None
+    aus = {}
+    for x in wert:
+        if not isinstance(x, dict) or not isinstance(x.get("anbieter"), str) or not ANBIETER.fullmatch(x["anbieter"]):
+            return None
+        felder = set(x) - {"herkunft"}
+        if "herkunft" in x and not isinstance(x["herkunft"], str):
+            return None
+        if felder == {"anbieter", "neue_modelle"} and x["neue_modelle"] in ("sofort", "nach_freigabe"):
+            paar, frei = (x["anbieter"], None), x["neue_modelle"] == "sofort"
+        elif (felder == {"anbieter", "modell", "freigegeben"} and isinstance(x["modell"], str)
+              and MODELL_FORM.fullmatch(x["modell"]) and isinstance(x["freigegeben"], bool)):
+            paar, frei = (x["anbieter"], x["modell"]), x["freigegeben"]
+        else:
+            return None
+        if paar in aus:
+            return None
+        aus[paar] = frei
+    return aus
+
+
+def frei(freigaben, anbieter, modell):
+    """Eintrag des Paars, sonst des Anbieters, sonst nach_freigabe; ohne gültige Freigabe nichts."""
+    f = freigaben or {}
+    if (anbieter, modell) in f:
+        return f[(anbieter, modell)]
+    return f.get((anbieter, None), False)
+
+
+def lage_wort(lst, h, modell, effort, jetzt):
+    """Die Regel „wählbar“ (Abschnitt 4) als Wort der Lage, ohne Rückfall."""
+    if (lst is None or lst["harness"] != h or lst["anbieter"] != ("copilot" if h == "copilot" else "wb-lokal")
+            or lst["stand"] != "gemessen" or lst["gemessen_ms"] > jetzt or jetzt - lst["gemessen_ms"] > HOECHSTDAUER_MS):
+        return "nicht_geprueft"
+    if not any(traegt(e) for e in lst["modelle"]):
+        return "keine_waehlbar"
+    e = next((e for e in lst["modelle"] if e["modell"] == modell), None)
+    if e is None or not traegt(e):
+        return "modell_nicht_waehlbar"
+    if effort is not None and effort != NEUTRAL.get(h) and (e["efforts"] is None or effort not in e["efforts"]):
+        return "effort_nicht_waehlbar"
+    return "waehlbar"
+
+
+def nur_freigegebene(lst, freigaben):
+    return dict(lst, modelle=[e for e in lst["modelle"] if frei(freigaben, lst["anbieter"], e["modell"])])
+
+
+def freigabe_urteil(fall):
+    f = freigaben_lesen(fall["freigaben"])
+    lst = nur_freigegebene(fall["liste"], f)
+    h, effort, jetzt = fall["harness"], fall["effort"], fall["jetzt_ms"]
+    werkbank = next((e["modell"] for e in lst["modelle"] if lage_wort(lst, h, e["modell"], effort, jetzt) == "waehlbar"), None)
+    return {"lage": lage_wort(lst, h, fall["modell"], effort, jetzt),
+            "freigegeben": frei(f, fall["liste"]["anbieter"], fall["modell"]), "werkbank": werkbank}
+
+
+def entfallen(alt, neu):
+    """Je Anbieter die Namen der gemessenen alten Listen, die keine neue Liste nennt; nur, wenn neu je Harness der alten Listen
+    eine Liste hat und jede neue Liste gemessen und nicht abgeschnitten ist."""
+    aus = []
+    for a in sorted({l["anbieter"] for l in alt if l["stand"] == "gemessen"}, key=str.encode):
+        alte = [l for l in alt if l["anbieter"] == a and l["stand"] == "gemessen"]
+        neue = [l for l in neu if l["anbieter"] == a]
+        if not neue or any(l["stand"] != "gemessen" or l["abgeschnitten"] for l in neue):
+            continue
+        if any(not any(n["harness"] == l["harness"] for n in neue) for l in alte):
+            continue
+        da = {e["modell"] for l in neue for e in l["modelle"]}
+        weg = sorted({e["modell"] for l in alte for e in l["modelle"]} - da, key=str.encode)
+        if weg:
+            aus.append({"code": CODE_ENTFALLEN, "anbieter": a, "modelle": weg,
+                        "gemessen_ms": max(l["gemessen_ms"] for l in neue), "text": TEXT_ENTFALLEN})
+    return aus
+
+
+def wiederkehr_urteil(fall):
+    f = freigaben_lesen(fall["freigaben"])
+    schritte, vorher = [], []
+    for lst in fall["messungen"]:
+        schritte.append({"lage": lage_wort(nur_freigegebene(lst, f), fall["harness"], fall["modell"], fall["effort"],
+                                           lst["gemessen_ms"] + 1000),
+                         "hinweise": entfallen(vorher, [lst])})
+        vorher = [lst]
+    return {"schritte": schritte}
+
+
+def erkennung_urteil(fall):
+    letzte, jetzt = fall["letzte_ms"], fall["jetzt_ms"]
+    if fall["anlass"] in ("start", "anfrage"):
+        return {"faellig": True}
+    return {"faellig": letzte is None or letzte > jetzt or jetzt - letzte >= TAKT_MS}
+
+
+def freigabe_listen(fall):
+    """Alle Listen eines Falls zur Freigabe, jede muss gelten."""
+    art = fall["art"]
+    if art == "freigabe":
+        return [fall["liste"]]
+    if art == "wegfall":
+        return fall["alt"] + fall["neu"]
+    if art == "wiederkehr":
+        return fall["messungen"]
+    return []
+
+
+def freigabe_pruefen(fall, erw, name, fehler, pruefer):
+    """Ein Fall zur Freigabe und Erkennung: gültige Listen, Pflichtfälle über die Namen, die Rechnung."""
+    for lst in freigabe_listen(fall):
+        f = liste_fehler(lst, pruefer)
+        if f is not None:
+            fehler.append(f"{name}: Liste ungültig: {f}")
+    art = fall["art"]
+    ist = {"freigabe": freigabe_urteil, "wegfall": lambda x: {"hinweise": entfallen(x["alt"], x["neu"])},
+           "wiederkehr": wiederkehr_urteil, "erkennung": erkennung_urteil}[art](fall)
+    if ist != erw:
+        fehler.append(f"{name}: nachgerechnet {json.dumps(ist, ensure_ascii=False)[:300]}")
+
+
+# Die Pflichtfälle des Nachtrags A196 (Abschnitt 13): jeder Name muss als Fall stehen.
+PFLICHT_FREIGABE = ("freigabe-neu-nach-freigabe", "freigabe-neu-sofort", "freigabe-ohne-eintrag",
+                    "freigabe-modell-sperrt-trotz-sofort", "freigabe-modell-frei-trotz-nach-freigabe",
+                    "freigabe-gleiches-modell-anderer-anbieter", "wegfall-modell-weg", "wiederkehr-freigabe-gilt-wieder",
+                    "wiederkehr-sperre-gilt-wieder", "erkennung-start", "erkennung-anfrage-sofort", "erkennung-takt-faellig",
+                    "freigabe-erststart-modell-waehlbar", "freigabe-erststart-neues-modell-nicht")
+
+
 def main():
     try:
         import jsonschema
@@ -354,7 +493,8 @@ def main():
     # (Abschnitt 7).
     paare = 0
     alle = []
-    for zusatz in ("", "-paar"):
+    frei_zahl = 0
+    for zusatz in ("", "-paar", "-freigabe"):
         faelle = {p.name for p in (HIER / f"faelle{zusatz}").glob("*.json")}
         erwartet = {p.name for p in (HIER / f"erwartet{zusatz}").glob("*.json")}
         for name in sorted(faelle ^ erwartet):
@@ -364,11 +504,15 @@ def main():
         fall = json.loads((HIER / f"faelle{zusatz}" / name).read_text(encoding="utf-8"))
         erw = json.loads((HIER / f"erwartet{zusatz}" / name).read_text(encoding="utf-8"))
         art = fall.get("art")
-        if (art == "paar") != (zusatz == "-paar"):
+        if (art == "paar") != (zusatz == "-paar") or (art in ART_FREIGABE) != (zusatz == "-freigabe"):
             fehler.append(f"{name}: Art {art!r} im falschen Ordner")
             continue
         if art == "paar":
             paare += 1
+        elif art in ART_FREIGABE:
+            frei_zahl += 1
+            freigabe_pruefen(fall, erw, name, fehler, pruefer)
+            continue
         else:
             zahl += 1
         if art == "messung":
@@ -400,7 +544,12 @@ def main():
         else:
             fehler.append(f"{name}: Art unbekannt")
     namen = glieder_pruefen(fehler)
-    print(f"{zahl} Fälle, {paare} Fälle der Art paar, glieder.json mit {namen} Namen, {len(fehler)} Fehler, "
+    vorhanden = {n.removesuffix(".json") for z, n in alle if z == "-freigabe"}
+    for pflicht in PFLICHT_FREIGABE:
+        if pflicht not in vorhanden:
+            fehler.append(f"{pflicht}: Pflichtfall zur Freigabe fehlt (Abschnitt 13)")
+    print(f"{zahl} Fälle, {paare} Fälle der Art paar, {frei_zahl} Fälle zur Freigabe, glieder.json mit {namen} Namen, "
+          f"{len(fehler)} Fehler, "
           f"Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
     for zeile in fehler:
         print(f"  FEHLER {zeile}")

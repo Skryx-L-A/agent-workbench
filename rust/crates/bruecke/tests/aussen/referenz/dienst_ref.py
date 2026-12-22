@@ -197,17 +197,18 @@ START_EREIGNIS = {"art", "start"}
 # The two keys `gate.mcp` (nur_admin) and `gate.sperrliste` (nur_strenger) come from `regelebenen` 15.15 (the rule file of the gate).
 # The two keys `kosten.mitschreiben` (true, nur_admin) and `kosten.preise` ({}, nur_admin) come from `regelebenen` 15.16 (price per route).
 # The key `modellklassen` ([], nur_strenger) comes from `regelebenen` 15.20 (data classes per provider and model, A194).
+# The key `modellfreigabe` ([], nur_strenger) comes from `regelebenen` 15.25 (release of models per provider and model, A196).
 # The three keys `kosten.auswertung`, `kosten.budgets` and `kosten.kunden` (nur_admin) come from `regelebenen` 15.18 (A86).
 KATALOG_F2 = [
     ("aufsicht.einloesefrist_ms", 300000, False, "nur_admin"), ("aufsicht.freigabefrist_ms", 60000, False, "nur_admin"),
     ("aussehen.farbsatz", "grau", True, None), ("aussehen.terminal", "dunkel", True, None), ("aussehen.thema", "system", True, None),
-    ("effort.grenzen", [], False, "nur_admin"), ("export_tor.entwurf_sperrt", True, False, "nur_admin"),
+    ("effort.grenzen", [], False, "nur_admin"), ("einsicht.antrag_frist_ms", 600000, False, "nur_admin"), ("einsicht.regel", "rolle-vier-augen", False, "nur_admin"), ("einsicht.zwecke", ["pruefung", "vorfall", "auskunft"], False, "nur_admin"), ("export_tor.entwurf_sperrt", True, False, "nur_admin"),
     ("gate.mcp", [], False, "nur_admin"), ("gate.sperrliste", [], True, "nur_strenger"),
     ("harnesses", {}, True, "nur_strenger"), ("inventar.pflege", [], False, "nur_admin"),
     ("kosten.auswertung", False, False, "nur_admin"), ("kosten.budgets", [], False, "nur_admin"), ("kosten.kunden", {}, False, "nur_admin"),
     ("kosten.mitschreiben", True, False, "nur_admin"), ("kosten.preise", {}, False, "nur_admin"),
     ("leseklassen", [], False, "nur_admin"),
-    ("modelle", {}, True, "nur_strenger"), ("modellklassen", [], True, "nur_strenger"),
+    ("modelle", {}, True, "nur_strenger"), ("modellfreigabe", [], True, "nur_strenger"), ("modellklassen", [], True, "nur_strenger"),
     ("modellwahl.nach_preis", False, False, "nur_admin"), ("modellwahl.stufen", [], False, "nur_admin"),
     ("optionen.copilot_eingeschraenktes_token", False, False, "nur_admin"),
     ("optionen.copilot_ohne_rueckfrage", False, False, "nur_admin"), ("optionen.copilot_telemetrie", False, False, "nur_admin"),

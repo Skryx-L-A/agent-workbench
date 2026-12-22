@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-ebene-gesperrt",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "gruppe",
+  "schluessel": "optionen.lokale_ca",
+  "grund": "ebenen.ebene_gesperrt"
+ }
+}

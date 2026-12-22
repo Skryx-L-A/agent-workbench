@@ -1,0 +1,32 @@
+{
+ "name": "identitaet-freigabe-niemand",
+ "code": null,
+ "identitaet": null,
+ "admins": [
+  "ps_00000000000000000000000000000d01"
+ ],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [
+   "ps_00000000000000000000000000000d02"
+  ],
+  "g-team-b": []
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.rolle",
+   "wer": "ps_00000000000000000000000000000d01",
+   "alt": [],
+   "neu": [
+    "admin"
+   ]
+  }
+ ],
+ "schritte": [],
+ "freigaben": [
+  "dienst.freigaberolle_fehlt",
+  "dienst.freigaberolle_fehlt"
+ ]
+}

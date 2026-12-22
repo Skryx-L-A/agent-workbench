@@ -1,0 +1,31 @@
+{
+ "antwort": {
+  "ok": true,
+  "ergebnis": "stand",
+  "kern_fassung": 41,
+  "paket_sha256": "9d07d7cb739be69ebc0120cf5939d3d8192a63789d9fd832f4b7c871c1dd402c"
+ },
+ "zeilen": [],
+ "zustand": {
+  "scheine": [
+   {
+    "kennung": "as-1799999000000-3",
+    "aktion": "ausrollen",
+    "paket_sha256": "d2779fe216a143b9033c91da2c14d37542f26c0c14b28ae8db80c84bbe6660b7",
+    "kern_fassung": 42,
+    "ab_ms": 1799998200000,
+    "bis_ms": 1799999100000
+   },
+   {
+    "kennung": "as-1799999000000-4",
+    "aktion": "ausrollen",
+    "paket_sha256": "d2779fe216a143b9033c91da2c14d37542f26c0c14b28ae8db80c84bbe6660b7",
+    "kern_fassung": 42,
+    "ab_ms": 1799999550000,
+    "bis_ms": 1800000450000,
+    "uebernommen": true
+   }
+  ],
+  "abbrueche": []
+ }
+}

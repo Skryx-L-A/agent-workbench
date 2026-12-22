@@ -5,8 +5,10 @@ Ordner an; die Dienste selbst regelt `../../dienst/macos/README.md`), A144 (Halt
 A149 (Pfade). Dieser Teil vertieft Teil C des Paket-Vertrags (`../README.md`, „Teil C: macOS-Paket (pkg)“) auf die Tiefe der Teile A2
 und B. Wo er einem Satz von Teil C widerspricht, steht dort der alte Satz mit „alt:“ und ein Verweis hierher.
 
-Der Vertrag steht vor dem Code. Alle Fälle sind heute rot, weil es kein macOS-Paket gibt. „Gemessen“ nennt eine Messung mit Befehl
-(Abschnitt „Messungen“). Alles andere ist festgelegt oder hergeleitet; was nur eine Messung klärt, steht unter OPEN.
+Der Vertrag steht vor dem Code. alt: „Alle Fälle sind heute rot, weil es kein macOS-Paket gibt.“ neu (21.12.2026): Der Bauweg steht
+(`rust/paket/macos/bau_macos.py`, Abschnitt „Bauweg“). Seine Tests lassen die Skripte und das gebaute Paket durch die Referenz dieser Fälle
+laufen (`rust/paket/macos/test_bau_macos.py`); die Außentests in der Gast-VM sind weiter nicht gelaufen. „Gemessen“ nennt eine Messung mit
+Befehl (Abschnitt „Messungen“). Alles andere ist festgelegt oder hergeleitet; was nur eine Messung klärt, steht unter OPEN.
 
 ## Dateien
 
@@ -33,14 +35,19 @@ Die Fälle liegen nicht in `../faelle/`, damit `../pruefen.py` und `../referenz.
    Keine Team-Kennung.
 8. **cdhash-Liste je Rolle (Nachtrag 16.12.2026; Entscheid des Orchestrators, 16.12.2026, E2).** Die Rolle eines Programms folgt
    aus Option A der Fassung 2 des Einschluss-Vertrags (`../../macos-einschluss/fassung-2/README.md`, Abschnitt 5.3). Der Bau liest
-   nach dem Signieren aus Entscheidung 3 den cdhash jedes Rollenprogramms (`codesign -d -v`, Zeile `CDHash=`) und schreibt die Datei
+   nach dem Signieren aus Entscheidung 3 den cdhash jedes Rollenprogramms (`codesign -d -vvv`, Zeile `CDHash=`; alt: `codesign -d -v`, das
+   druckt die Zeile nicht, gemessen am 21.12.2026 an einem ad hoc signierten Programm) und schreibt die Datei
    `./Library/Werkbank/share/rollen-cdhash.json` in die Nutzlast: `{"fassung": 1, "rollen": {"halter": [<cdhash>], "hub": [...],
    "bruecke": [...], "oberflaeche": [...]}}`, je cdhash 40 kleine Hex-Zeichen, geschlossene Form, kein cdhash in zwei Rollen. Sie
    gehört wie jede Datei der Nutzlast `root:wheel` mit 0644 (Annahme 3 der Fassung 2, Abschnitt 8). Grund für die Nutzlast statt
    `postinstall`: Der cdhash steht nach dem Bau fest; eine Liste aus der Nutzlast trägt die Prüfsumme des Pakets mit, und
    `postinstall` muss nichts messen. Jede Aktualisierung bringt eine neue Liste mit (Preis von Option A). Ein Bau ohne
    `-o runtime` fällt in der Rollenprüfung durch (Punkt 3 dort). Die Datei ist ab Option A Pflicht; die Positivliste unten führt
-   sie, die Referenz in `pruefen.py` und die Fälle `macos-nutzlast-*` ziehen erst mit dem nächsten Lauf des Generators nach (OPEN P7).
+   sie. alt: „die Referenz in `pruefen.py` und die Fälle `macos-nutzlast-*` ziehen erst mit dem nächsten Lauf des Generators nach (OPEN P7).“
+   neu (21.12.2026): Referenz und Fälle führen sie als Pflichtdatei (OPEN P7 geschlossen). **Welches Programm welche Rolle trägt** (hergeleitet,
+   OPEN P11): `halter` ist `werkbank-halter`, `bruecke` ist `werkbank-modellweg`, `hub` ist `werkbank-mcp-hub` (wie die Rollenprogramme unter Linux),
+   `oberflaeche` ist `werkbank-anmelden` (der Vertrag der Anmeldung nennt dessen Rolle `oberflaeche`). Wird ein Programm einer Rolle nicht geliefert,
+   steht die Rolle mit leerer Liste in der Datei.
 4. **Installation ohne Netz und ohne Eingabe.** Der Weg ist `installer -pkg <datei> -target /` als root: über ein Verwaltungswerkzeug
    (MDM), über `sudo` im Terminal oder über eine Fernsitzung. Das Paket selbst fragt nichts: kein Skript liest von der Standardeingabe,
    ruft `osascript` oder ein anderes Programm mit Fenster auf oder wartet auf eine Antwort. Das Kennwort für `sudo` gehört zum Weg der
@@ -81,6 +88,46 @@ hatte 6 solche Einträge bei 13 Einträgen. Regel: Die Nutzlast hat keinen Eintr
 (`paket.nutzlast_appledouble`). Ob ein Bauhost ohne `com.apple.provenance` (etwa ein Läufer, der nicht aus einer App gestartet ist) eine
 saubere Nutzlast baut, ist offen (OPEN P1). Bis dahin ist der Bau am Mac rot, und das ist gewollt: Ein solcher Eintrag würde beim Entpacken
 wieder zum Attribut (Wissensnotiz vom 29.10.2026, `pkgutil --expand-full` und `cpio -id`) und wäre ein ungeprüfter Teil des Lieferumfangs.
+alt (Absatz davor, letzte Sätze): „Bis dahin ist der Bau am Mac rot, und das ist gewollt“. neu (21.12.2026): Der Bauweg räumt die Einträge aus
+dem Ergebnis von `pkgbuild` selbst auf (Abschnitt „Bauweg“, Punkt 4); rot bleibt jede Nutzlast, die nach dem Aufräumen noch einen Eintrag
+`._` trägt. Gemessen am 21.12.2026 auf dem Messrechner (macOS 27.2.1): Eine Datei, die ein über `launchctl submit` gestarteter Prozess anlegt,
+trägt `com.apple.provenance` ebenfalls (`xattr -l`); der Weg über einen anderen Bauhost bleibt offen (OPEN P1).
+
+## Bauweg (gebaut 21.12.2026)
+
+`rust/paket/macos/bau_macos.py` baut aus fertigen Programmen das pkg; er braucht kein Netz und kein Rust:
+
+```
+python3 -I rust/paket/macos/bau_macos.py bauen --programme <ordner> --sbom <datei> [--version a.b.c] [--ausgabe <ordner>] [--test]
+python3 -I rust/paket/macos/bau_macos.py pruefen <pkg>
+```
+
+1. Eingabe ist ein Ordner mit den Programmen `werkbank-halter`, `werkbank-lauf`, `wb-dienst` (alle drei nach `lib`), `werkbank-einrichten`,
+   `werkbank-pruefen`, `werkbank-anmelden` (nach `bin`) und beliebig vielen weiteren (nach `lib`; Name `^[a-z0-9][a-z0-9._-]*$`). Jedes muss
+   ein Mach-O für arm64 sein. `werkbank-entfernen`, die Plist des Halters, die Vorlagen, `paths.d` und die Skripte liegen im Repo
+   (`rust/paket/macos/`). `--sbom` ist die CycloneDX-Datei der gelieferten Bibliotheken (Pflicht, außer mit `--test`).
+2. Jedes Programm wird mit `codesign -s - -o runtime --force` neu signiert (Entscheidung 3) und mit `codesign --verify --strict` geprüft.
+3. `pkgbuild --root … --identifier werkbank.paket --version … --install-location / --ownership recommended --scripts …`, danach
+   `productbuild --distribution Distribution.xml --package-path … --version …`. Weder `pkgbuild` noch `productbuild` bekommt `--sign`.
+4. Trägt die Komponente `._`-Einträge (Abschnitt „AppleDouble“), schreibt der Bauweg `Payload` (cpio, Format odc) und `Bom` (`mkbom -i`) ohne
+   diese Einträge neu, passt `numberOfFiles` in `PackageInfo` an und packt die Komponente mit `pkgutil --flatten` wieder. Alles andere
+   an der Komponente (PackageInfo, Skripte) bleibt, wie `pkgbuild` es schrieb. Ohne solche Einträge läuft dieser Schritt nicht. Gemessen am
+   21.12.2026 auf dem Messrechner: 24 bis 25 Einträge `._`, nach dem Schritt 0.
+5. Gegenprobe am fertigen pkg (`pkgutil --expand` und `--expand-full`, `lsbom`): die Referenz der Form `nutzlast` an der Stückliste, die Referenz
+   der Form `paketinfo` an `PackageInfo` und `Distribution`, `pkgutil --check-signature` meldet `no signature`, die Skripte sind genau
+   `preinstall` und `postinstall` und fragen nichts, das Manifest besteht die Referenz des Manifests und seine Dateien stimmen mit der Nutzlast
+   überein (Größe und sha256; Zähler abweichender Dateien 0, AM-5). Rot ist Exit 65 mit dem Code `paket.<code>`, und es bleibt kein Paket.
+6. Ergebnis: `werkbank-<a.b.c>-macos-arm64.pkg`, `.pkg.sha256`, `.manifest.json` (Teststand `--test`: Namensteil `-test`, Manifest `bau` `test`,
+   Merkmal `attrappe`, Stückliste aus den Programmen).
+
+Der Einstieg `rust/paket.sh macos` und der Aufruf von `./gates.sh advisories-streng` vor dem Stufen (Teil C, „Gemeinsam“) gehören in `paket.sh`,
+das dieser Zug nicht anfasst (OPEN P9).
+
+Prüfung des Bauwegs: `python3 -I -m unittest discover -s rust/paket/macos -p 'test_bau_macos.py'` (nur macOS). Die Tests bauen mit Attrappen, lassen
+die Nutzlast, die Plists (Referenz des Dienst-Teils) und die Skripte `preinstall`, `postinstall` und `werkbank-entfernen` durch die Referenz dieser
+Fälle laufen und prüfen die Liste des Entfernens gegen die Stückliste des gebauten Pakets. Die Skripte laufen dort mit Attrappen für `dscl`,
+`dseditgroup`, `chown`, `launchctl`, `stat`, `pgrep` und `pkgutil` und einem Ordner als Wurzel; diesen Prüfbetrieb nehmen die Skripte nur an,
+wenn sie nicht als root laufen.
 
 ## Positivliste der Nutzlast (Form `nutzlast`)
 
@@ -95,8 +142,8 @@ Prüfsumme, getrennt durch Tabulatoren. Pfade beginnen mit `./`.
 | `./Library/Werkbank/bin/werkbank-einrichten`, `./Library/Werkbank/bin/werkbank-pruefen`, `./Library/Werkbank/bin/werkbank-entfernen`, `./Library/Werkbank/bin/werkbank-anmelden` | `100755` | ja |
 | weitere Dateien in `./Library/Werkbank/bin/` und `./Library/Werkbank/lib/` (Name `^[a-z0-9][a-z0-9._-]*$`) | `100755` | nein |
 | `./Library/Werkbank/share/werkbank.dienst.plist.vorlage` | `100644` | ja |
-| `./Library/Werkbank/share/rollen-cdhash.json` (Nachtrag 16.12.2026, Entscheidung 8) | `100644` | ja (OPEN P7) |
-| weitere Dateien und Ordner unter `./Library/Werkbank/share/` | `100644`, Ordner `40755` | nein |
+| `./Library/Werkbank/share/rollen-cdhash.json` (Nachtrag 16.12.2026, Entscheidung 8) | `100644` | ja (seit 21.12.2026 in Referenz und Fällen, OPEN P7 geschlossen) |
+| weitere Dateien und Ordner unter `./Library/Werkbank/share/` (der Bauweg liefert dort `werkbank.dienst.start.vorlage`, die Vorlage der Startdatei je Person) | `100644`, Ordner `40755` | nein |
 | `./Library/Werkbank/manifest.json`, `./Library/Werkbank/sbom.cdx.json` | `100644` | ja |
 | `./private/etc/paths.d/werkbank` | `100644` | ja |
 
@@ -182,7 +229,10 @@ Bedeutung gleich ist:
    `/private/var/db/werkbank/halter` (`_wbhalter:_wbhalter` 0700), `/private/var/db/werkbank/halter-socket` (`_wbhalter:_wbnutzer` 0750).
    Bestehende Ordner bekommen Eigentümer und Modus neu gesetzt, weil der Installer bei vorhandenen Ordnern den Eigentümer behält
    (Wissensnotiz vom 29.10.2026, gemessen).
-4. Je Person die Ordner und die Plist des Dienstes nach dem Dienst-Teil (`../../dienst/macos/README.md`, „Ordner“ und „Plists“).
+4. Je Person die Ordner und die Plist des Dienstes nach dem Dienst-Teil (`../../dienst/macos/README.md`, „Ordner“ und „Plists“). Die Plist
+   entsteht aus `share/werkbank.dienst.plist.vorlage` (`@UID@`, `@NAME@`), die Startdatei `etc/dienst-<uid>.json` aus
+   `share/werkbank.dienst.start.vorlage` (OPEN P10). Eine Person, deren Kurzname außer `A-Za-z0-9._-` etwas enthält, bekommt keinen Dienst
+   (Zeile Code 21).
 5. `_wbnutzer` mit den Personen füllen (Schritt 4 von „Konto und Gruppen“).
 6. `launchctl bootstrap system /Library/LaunchDaemons/werkbank.halter.plist` und je Person die Plist des Dienstes; bei einer Aktualisierung
    vorher `launchctl bootout system/<label>`. Scheitert ein Schritt, schreibt `postinstall` eine Zeile `werkbank: <schritt> gescheitert, Code
@@ -347,6 +397,22 @@ wird zuerst nur unter 26 (Einschluss-Vertrag, Fassung 2, F2-17).
 - `spctl --assess --type install -vv`: `rejected`, `source=no usable signature`, Rückgabe 3, mit und ohne `com.apple.quarantine`.
 - `syspolicy_check distribution <pkg>`: „does not work directly on installer packages“.
 
+## Messungen am 21.12.2026 (Mac, macOS 27.2.1; eigene Ordner, nichts installiert, Verzeichnisdienst nur gelesen)
+
+- `pkgbuild --root` über einen gestuften Baum aus 4 Dateien und 3 Ordnern: Stückliste mit 4 zusätzlichen Einträgen `._*` (9 Einträge, davon 4 AppleDouble);
+  `Payload` ist ein gzip-cpio im Format odc; `pkgutil --expand` lässt `Payload` ein Archiv und entpackt `Scripts` zu einem Ordner.
+- `mkbom -i <liste> <bom>` baut eine Stückliste aus Zeilen in der Form von `lsbom` (Pfad, Modus, `uid/gid`, Größe, Prüfsumme); mit dem Ordner des
+  Baums als Arbeitsordner stimmen Größe und Prüfsumme. `pkgutil --flatten <ordner> <pkg>` packt `Bom`, `Payload`, `PackageInfo` und `Scripts` wieder
+  zu einer Komponente.
+- Das fertige Produkt aus dem Bauweg: `Distribution` mit `customize="never"` und `hostArchitectures="arm64"` (die eigene Datei bleibt, `productbuild`
+  ergänzt `installKBytes`, ein zweites `pkg-ref` ohne Inhalt und `product`); `pkgutil --check-signature`: `Status: no signature`.
+- `codesign -d -v` druckt keine Zeile `CDHash=`, `codesign -d -vvv` druckt `CDHash=<40 Hexzeichen>`; ein mit `-s - -o runtime` signiertes Programm zeigt
+  `flags=0x10002(adhoc,runtime)` und `TeamIdentifier=not set`.
+- `dscl . -read /Users/<name> <schluessel>` für einen fehlenden Schlüssel: Zeile `No such key: <schluessel>`, Rückgabe 0; für einen fehlenden
+  Eintrag: `DS Error: -14136 (eDSRecordNotFound)`, Rückgabe 56. Das Konto `nobody` zeigt `Password: *`, `UniqueID: -2`, kein `IsHidden`.
+- `plutil -p` liest eine JSON-Datei und `plutil -insert konten.<uid> -json '{"person":null}' <datei>` ergänzt einen Eintrag (die Datei danach in einer
+  Zeile).
+
 ## OPEN
 
 - **P1. Saubere Nutzlast.** Messvorschlag: denselben Baum auf einem Bauhost ohne `com.apple.provenance` bauen (Läufer über `ssh` oder
@@ -365,10 +431,23 @@ wird zuerst nur unter 26 (Einschluss-Vertrag, Fassung 2, F2-17).
 - **P6. Eigene feste Signatur.** Wie A146, „Offen“; ohne Entscheidung bleibt jede Freigabe des Systems (TCC) an den `cdhash` gebunden und
   fragt nach jeder Aktualisierung neu. Nachtrag 16.12.2026: E2 legt Option A fest; Option C (eigenes Zertifikat) bleibt der Weg,
   wenn A146 sich ändert. Entschieden (Entscheid des Orchestrators, 16.12.2026): keine eigene Signatur.
-- **P7. Fälle zur cdhash-Liste (Nachtrag 16.12.2026).** Die Positivliste führt `rollen-cdhash.json` als Pflicht (Entscheidung 8). Die
-  Referenz in `pruefen.py` und die Fälle `macos-nutzlast-*` kennen sie noch nicht, weil der Generator in diesem Zug nicht lief. Mit dem
-  nächsten Lauf: Pflichteintrag in der Referenz, ein Fall ohne die Datei (`paket.nutzlast_fehlt`) und ein Fall mit Modus 0664
-  (`paket.nutzlast_modus`). Die Form der Datei prüft ein eigener Fall erst mit dem Bau; ob dafür ein neuer Code nötig ist, ist offen.
+- **P7. Fälle zur cdhash-Liste (Nachtrag 16.12.2026).** Geschlossen am 21.12.2026 für die Nutzlast: Die Referenz in `pruefen.py` führt
+  `rollen-cdhash.json` als Pflichtdatei, die Fälle `macos-nutzlast-rollen-cdhash-fehlt` (`paket.nutzlast_fehlt`; vor der Änderung der Referenz rot,
+  gemessen) und `macos-nutzlast-rollen-cdhash-0664` (`paket.nutzlast_modus`) und `macos-nutzlast-gut-start-vorlage` stehen im Generator. Offen
+  bleibt die Form des Inhalts der Datei: Der Bauweg schreibt sie geschlossen (`fassung` 1, die vier Rollen, je Liste 40 kleine Hexzeichen, kein
+  cdhash in zwei Rollen) und sein Test prüft das; ein Fall der Form dafür und ein Code brauchen eine Entscheidung.
+- **P9. Einstieg in `paket.sh`.** Der Befehl `rust/paket.sh macos [--version] [--ausgabe]` (oben) ist nicht gebaut. Vorschlag für die Zeile in
+  `paket.sh`: Rust bauen (`aarch64-apple-darwin`), `./gates.sh advisories-streng`, die Programme in einen Ordner stellen, dann
+  `python3 -I paket/macos/bau_macos.py bauen --programme <ordner> --sbom <sbom-datei> --version <v> --ausgabe <ausgabe>`. `bau.py` bleibt unberührt.
+- **P10. Inhalt der Startdatei `dienst-<uid>.json`.** Die Vorlage `werkbank.dienst.start.vorlage` nutzt die Form aus dem Dienst-Vertrag (DI1) und
+  die Mindestform von `anfang` aus den Tests des Crates `dienst`; sie ist nicht gegen den gebauten `wb-dienst` gelaufen. Der Dienst-Teil legt den
+  Inhalt nicht fest (nur Ort, Eigentümer und Modus).
+- **P11. Rolle je Programm.** Die Zuordnung steht unter Entscheidung 8 (hergeleitet). Der Vertrag nennt nur die vier Rollen, nicht die Programme.
+- **P12. Zusammengesetzte Komponente.** Die Komponente, aus der der Bauweg die `._`-Einträge entfernt hat (Punkt 4 des Bauwegs), ist am Mac
+  nur entpackt und durch die Gegenprobe geprüft, nie mit `installer` installiert (keine VM, AP-1 bis AP-7 nicht gelaufen). Ein Bauhost ohne
+  `com.apple.provenance` würde den Schritt ersparen (P1).
+- **P13. `werkbank-einrichten --person`.** Der Vertrag (P3) und die Anleitung nennen den Befehl; das Programm gehört nicht zu diesem Bauweg
+  und wurde nicht geprüft.
 - **P8. `halter.json` und der Befehl für Konten unter Windows (Nachtrag 16.12.2026).** Unter Windows entsteht seit 15.12.2026 ein eigener
   Befehl, der `konten` mit Vorlage und Grenze schreibt; er steht noch nicht in diesem Stand des Paketvertrags. Unter macOS schreibt `postinstall` die Datei, und
   `werkbank-einrichten --person` ergänzt (P3). Entschieden (Entscheid des Orchestrators, 16.12.2026): getrennt lassen, bis der Windows-Befehl unter macOS gemessen

@@ -1,0 +1,23 @@
+{
+ "ausgelassen": {
+  "ausserhalb-auswahl": 1
+ },
+ "dokumente": [
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "vertraulich",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "abababababababababababababababababababababababababababababababab",
+    "pfad": "arbeit/a.md",
+    "quelle": "tagebuch",
+    "repo": "/home/person-a/tagebuch"
+   }
+  }
+ ],
+ "ok": true
+}

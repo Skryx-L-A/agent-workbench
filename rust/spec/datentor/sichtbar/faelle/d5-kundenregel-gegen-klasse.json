@@ -5,10 +5,12 @@
   "D6",
   "D7",
   "D9",
+  "D10",
+  "D11",
   "D12",
   "D16"
  ],
- "beschreibung": "Erlaubt der Kunde eine Route unter der höchsten Klasse, sperrt die Klasse; verbietet er sie, gilt das nur mit Kunde.",
+ "beschreibung": "Der Kunde verschärft nur: Seine Liste erlaubt öffnet keine Route über der Klasse, sein Verbot sperrt auch eine passende Klasse.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -125,6 +127,13 @@
    },
    "route": "c-kd",
    "kunde": "k-b"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-intern",
+   "kunde": "k-a"
   }
  ]
 }

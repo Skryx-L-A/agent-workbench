@@ -1,0 +1,7 @@
+{
+ "name": "vorschau-kontext-fremdes-feld",
+ "fehler": {
+  "code": "vorschau.kontext_ungueltig",
+  "index": 0
+ }
+}

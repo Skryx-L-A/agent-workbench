@@ -1,0 +1,22 @@
+{
+ "name": "vorschau-projekt-entfernt-sperre-firma-bleibt",
+ "bericht": {
+  "aktiv": "165f39fd8229be25f763e582a2add6d598de4d9e3e2a60fcaea5f68c6d536085",
+  "kandidat": "37a5430b1a0042119caa1e428fb0d7406a4a513967687c31ce137266e21b4ad6",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": []
+   },
+   {
+    "kontext": {
+     "team": "g-eins"
+    },
+    "aenderungen": []
+   }
+  ]
+ }
+}

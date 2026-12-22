@@ -1,0 +1,201 @@
+{
+ "name": "betrieb-stand-unvollstaendig",
+ "anforderungen": [
+  "A86",
+  "A218"
+ ],
+ "beschreibung": "Budget 10. Erst 6 mit Verbrauch und Preis, dann ein Aufruf ohne Verbrauch: stand_unvollstaendig, untergrenze 6. Dann ein Aufruf mit Verbrauch ohne Preis: preis_fehlt 1. Dann 5 zur Summe 11: ueberschritten trotz der Luecken, mit Warnung.",
+ "einstellung": {
+  "an": true,
+  "budgets": [
+   {
+    "projekt": "p-eins",
+    "grenze": 10
+   }
+  ],
+  "kunden": {},
+  "waehrung": "EUR",
+  "einheit": 9
+ },
+ "fenster": {
+  "von": "2026-12",
+  "bis": "2026-12"
+ },
+ "schritte": [
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 1,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:01.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 6,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 2,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:02.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": null,
+      "waehrung": null,
+      "einheit": null
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 3,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:03.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "token_ein": 40,
+      "token_aus": 10,
+      "kosten": null,
+      "waehrung": null,
+      "einheit": null
+     }
+    }
+   ]
+  },
+  {
+   "zeilen": [
+    {
+     "datei": "gateway-2026-12.jsonl",
+     "zeile": 4,
+     "wert": {
+      "aktionsname": "modellweg.aufruf",
+      "fassung": 2,
+      "ergebnis": "weitergereicht",
+      "startlast": false,
+      "zeit": "2026-12-01T00:00:04.000Z",
+      "sitzung": "s-1",
+      "projekt": "p-eins",
+      "route": "lokal-beispiel",
+      "kosten": 5,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ]
+  }
+ ],
+ "erwartet_je_schritt": [
+  {
+   "bis": "2026-12",
+   "budgets": [],
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "preis_fehlt": 0,
+     "projekt": "p-eins",
+     "status": "stand_unvollstaendig",
+     "summe": "6",
+     "ueberschritten": false,
+     "untergrenze": "6",
+     "verbrauch_fehlt": 1,
+     "waehrung": "EUR"
+    }
+   ],
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "preis_fehlt": 1,
+     "projekt": "p-eins",
+     "status": "stand_unvollstaendig",
+     "summe": "6",
+     "ueberschritten": false,
+     "untergrenze": "6",
+     "verbrauch_fehlt": 1,
+     "waehrung": "EUR"
+    }
+   ],
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": []
+  },
+  {
+   "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "preis_fehlt": 1,
+     "projekt": "p-eins",
+     "status": "ueberschritten",
+     "summe": "11",
+     "ueberschritten": true,
+     "untergrenze": "11",
+     "verbrauch_fehlt": 1,
+     "waehrung": "EUR"
+    }
+   ],
+   "stoerung": null,
+   "von": "2026-12",
+   "warnungen": [
+    {
+     "code": "ka.budget_ueberschritten",
+     "datei": "gateway-2026-12.jsonl",
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "projekt": "p-eins",
+     "summe": "11",
+     "waehrung": "EUR",
+     "zeile": 4,
+     "zeit": "2026-12-01T00:00:04.000Z"
+    }
+   ]
+  }
+ ]
+}

@@ -3,8 +3,8 @@
  "ausgabe": {
   "antworten": [
    {
-    "klasse": "kundendaten",
-    "herkunft": "kunde",
+    "klasse": "intern",
+    "herkunft": "geerbt",
     "senkung": {
      "grund": "kundendaten",
      "vorschlag": null
@@ -13,13 +13,13 @@
     "darf": {
      "darf": true,
      "grund": "frei",
-     "klasse": "kundendaten",
+     "klasse": "intern",
      "meldung": "frei"
     }
    },
    {
-    "klasse": "kundendaten",
-    "herkunft": "kunde",
+    "klasse": "intern",
+    "herkunft": "geerbt",
     "senkung": {
      "grund": "kundendaten",
      "vorschlag": null
@@ -27,9 +27,9 @@
     "protokoll": null,
     "darf": {
      "darf": false,
-     "grund": "klasse-ueber-route",
-     "klasse": "kundendaten",
-     "meldung": "Klasse der Einheit liegt über Route r-intern"
+     "grund": "route-fuer-kunde-nicht-erlaubt",
+     "klasse": "intern",
+     "meldung": "Route r-intern ist für diesen Kunden nicht erlaubt"
     }
    },
    {
@@ -48,8 +48,8 @@
     }
    },
    {
-    "klasse": "kundendaten",
-    "herkunft": "kunde",
+    "klasse": "intern",
+    "herkunft": "geerbt",
     "senkung": {
      "grund": "kundendaten",
      "vorschlag": null
@@ -58,13 +58,13 @@
     "darf": {
      "darf": false,
      "grund": "kunde-ohne-eintrag",
-     "klasse": "kundendaten",
+     "klasse": "intern",
      "meldung": "Kunde ohne Eintrag in der Kundenvorgabe"
     }
    },
    {
-    "klasse": "kundendaten",
-    "herkunft": "kunde",
+    "klasse": "oeffentlich",
+    "herkunft": "geerbt",
     "senkung": {
      "grund": "kundendaten",
      "vorschlag": null
@@ -73,7 +73,7 @@
     "darf": {
      "darf": true,
      "grund": "frei",
-     "klasse": "kundendaten",
+     "klasse": "oeffentlich",
      "meldung": "frei"
     }
    }

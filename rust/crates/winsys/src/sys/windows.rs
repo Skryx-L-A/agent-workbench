@@ -4587,17 +4587,33 @@ mod tests {
         assert!(st.success(), "icacls {args:?}");
     }
 
-    /// Whether the backup right (`SeBackupPrivilege`) is enabled in the token of this process, as `whoami /priv` reports it (the
-    /// state in English, as in the VM; any other answer counts as not enabled).
+    /// Whether the backup right (`SeBackupPrivilege`) is enabled in the token of this process, as `whoami /priv` reports it. The
+    /// state is a word in the language of the system (`Enabled`, `Aktiviert`), so it is compared with the state of
+    /// `SeChangeNotifyPrivilege`, which every token holds enabled (Microsoft Learn, "Privilege Constants", `SE_CHANGE_NOTIFY_NAME`:
+    /// "It is enabled by default for all users"): the same word is enabled. A token without either row counts as not enabled.
+    /// alt: the state compared with the English `Enabled`, so a German system always counted as not enabled.
     fn sicherungsrecht_aktiv() -> bool {
         let aus = Command::new("whoami")
             .args(["/priv", "/fo", "csv", "/nh"])
             .output()
             .expect("whoami");
-        String::from_utf8_lossy(&aus.stdout).lines().any(|z| {
-            let felder: Vec<&str> = z.split(',').map(|f| f.trim().trim_matches('"')).collect();
-            felder.first() == Some(&"SeBackupPrivilege") && felder.last() == Some(&"Enabled")
-        })
+        let text = String::from_utf8_lossy(&aus.stdout);
+        let zustand = |name: &str| {
+            text.lines().find_map(|z| {
+                let felder: Vec<&str> = z.split(',').map(|f| f.trim().trim_matches('"')).collect();
+                match felder.as_slice() {
+                    [erstes, .., letztes] if *erstes == name => Some((*letztes).to_owned()),
+                    _ => None,
+                }
+            })
+        };
+        match (
+            zustand("SeBackupPrivilege"),
+            zustand("SeChangeNotifyPrivilege"),
+        ) {
+            (Some(sicherung), Some(immer_an)) => sicherung == immer_an,
+            _ => false,
+        }
     }
 
     fn junction(link: &Path, ziel: &Path) {

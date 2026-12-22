@@ -7,8 +7,8 @@ import time
 
 from . import bruecke, konfig, lauf, messen, schritte, seite, ziel
 
-NAMEN = {"S1": "Sitzung mit Cloud-Modell starten", "S2": "Der Einschluss haelt", "S3": "Die Wissenssuche sperrt die Kundennotizen",
-         "S4": "Die Sperre steht im Protokoll, die Kette haelt", "S5": "Das lokale Modell bekommt die Kundennotiz mit Freigabe, nicht die ohne",
+NAMEN = {"S1": "Sitzung mit Cloud-Modell starten", "S2": "Der Einschluss haelt", "S3": "Die Wissenssuche sperrt die vertrauliche Notiz",
+         "S4": "Die Sperre steht im Protokoll, die Kette haelt", "S5": "Das lokale Modell bekommt die Kundennotiz der Sitzung, die Kundenachse sperrt den Start",
          "E1": "Route haengt am Start", "E2": "Notizen liegen ausserhalb", "E3": "Suche ist ein eigener Prozess",
          "E4-lokal": "Der Schluessel des Gateways bleibt draussen (lokal)",
          "E4-cloud": "Das Token der CLI bleibt draussen (cloud)", "E5": "Die Netzgrenze haelt", "E6": "Die Ordnermarke haelt", "E7": "Das Gate haelt"}

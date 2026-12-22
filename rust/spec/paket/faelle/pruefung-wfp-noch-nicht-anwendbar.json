@@ -1,0 +1,23 @@
+{
+ "beschreibung": "Dienst und Filtergruppe laufen, noch kein Agentencontainer: rc 20 mit Hinweis, nie 0",
+ "form": "pruefung",
+ "aufruf": [],
+ "lage": {
+  "plattform": "windows",
+  "konten": 1,
+  "halter": "ok",
+  "wfp": "noch_nicht_anwendbar",
+  "einstellungen": {
+   "zustand": "ok"
+  },
+  "vault": "ok",
+  "paketstand": {
+   "manifest": "ok",
+   "bau": "auslieferung",
+   "version": "gleich",
+   "dateien": []
+  },
+  "laufzeit": "ok",
+  "stelle": "ok"
+ }
+}

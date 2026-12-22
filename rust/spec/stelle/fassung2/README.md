@@ -98,6 +98,7 @@ Die Stelle liest weiter nur die eine Einstellungsdatei. Bis der Vertrag Regelebe
   Neu ist ein Code danach: `einst.stelle_wert` (`Wert ausserhalb der Vorgabe`) für eine unbekannte Rolle in `hersteller.rollen`, einen unbekannten Wert von `einsicht.regel`, einen unbekannten Fall und eine Zahl der Flutbegrenzung außerhalb ihres Bereichs.
 - **Rollen kommen aus der Firmendatei (Befund B09, abgestimmt am 21.11.2026).** Der Block `stelle` hat kein Feld `rollen` mehr; ein solches Feld ist `einst.schluessel_unbekannt`. Die Rollen stehen nur in `rollen` der Firmendatei (Vertrag Regelebenen, Abschnitt 3.1): Pseudonym → Liste aus `admin` und `einsicht` (1 bis 2, ohne Doppel), höchstens 1024 Einträge, dort mindestens ein `admin`.
   Die Hülle liest sie aus der gespeicherten Firmendatei und übergibt sie `laden` neben der Einstellung (in den Fällen das Feld `einstellungen.rollen`). Ohne Rollen gilt `{}`: keine Rolle, also keine Einsicht und keine Pflichtänderung (fail closed).
+- **Die Regeln der Einsicht kommen aus der Firmenvorgabe (Nachtrag 18.12.2026, Abschnitt 15; Entscheid des Vertragsinhabers, 18.12.2026).** `einsicht.regel`, `einsicht.zwecke` und `antrag_frist_ms` der Einsicht liest die Stelle aus den Katalogschlüsseln `einsicht.regel`, `einsicht.zwecke` und `einsicht.antrag_frist_ms` der Ebene `firma` (Vertrag Regelebenen 15.1.4), wie `protokoll.aufbewahrung_tage`. Die Rollen liest sie aus `rollen` der Einstellungsdatei (Vertrag 2 Fassung 3). alt: beides aus dem Block `stelle` der Einstellungsdatei; die Formen und Vorgaben der Tabelle oben gelten unverändert.
   Die Stelle prüft die Form noch einmal selbst. Jede Abweichung ist `stelle.rollen_ungueltig` (`Rollen der Firmendatei ungueltig`), nach allen Stufen `einst.*` und vor `stelle.regel_kette_weicht_ab`; die Stelle startet dann nicht. Eine geänderte Rolle gilt ab dem nächsten Start. `wer` und `handelnd` sind das Pseudonym der geprüften Anmeldung (Vertrag 9), nie eine Kontokennung.
 - **Frist 0 ist kein Weg zu „kein Zugang“ (V).** `hoechstfrist_ms` 0 ist ein Ladefehler. Kein Zugang heißt `fall: "kein"`.
 
@@ -131,7 +132,7 @@ Die Rollen sind kein Feld dieser Tabelle: Sie stehen nur in der Firmendatei (B09
 
 ## 3. Aufrufer
 
-Die Tabelle von Fassung 1 wächst um drei Arten. Es gilt weiter: Die Art misst die Transportschicht, nie ein Feld der Anfrage. **Mensch gegen Modell folgt aus dem Kanal, nie aus einem Feld (V, Nachtrag 7).**
+Die Tabelle von Fassung 1 wächst um vier Arten (alt: „um drei Arten“; die vierte ist `konsole`, Nachtrag 18.12.2026, Abschnitt 15). Es gilt weiter: Die Art misst die Transportschicht, nie ein Feld der Anfrage. **Mensch gegen Modell folgt aus dem Kanal, nie aus einem Feld (V, Nachtrag 7).**
 
 | Art | Wer das ist | darf |
 |---|---|---|
@@ -141,6 +142,7 @@ Die Tabelle von Fassung 1 wächst um drei Arten. Es gilt weiter: Die Art misst d
 | `brain_mensch` (neu) | das Programm `brain-dienst` (eigener Crate `brain-dienst`, noch nicht gebaut), der Weg des Menschen außerhalb jeder Sitzung | `mcp.anfragen` (nur mit Nachweis), `mcp.einloesen`, `mcp.stand`, nur für den Server `brain` |
 | `mensch` | die Brücke der Oberfläche | `mcp.entscheiden`, `mcp.offene`, `einsicht.anfragen`, `pflicht.aendern`, `antrag.bestaetigen`, `antrag.offene`, `antrag.ergebnis`, `hersteller.gewaehren`, `hersteller.beenden` |
 | `hersteller` (neu) | das Rollenprogramm der Fernwartung (Abschnitt 3.1) | `hersteller.zugriff` |
+| `konsole` (neu, Nachtrag 18.12.2026) | `wb protokoll` einer Person, gemessen am Konto des Prozesses (Abschnitt 15) | `einsicht.anfragen`, `antrag.ergebnis` (die Abholung), je ohne Nachweis |
 | `takt` | Taktgeber der Stelle | `ablauf.pruefen` |
 | `agent`, `unbekannt` | jeder Prozess im Einschluss; Messung gescheitert | nichts |
 
@@ -167,11 +169,11 @@ Fassung 2 hat fünfzehn Vorgänge, acht davon neu. Jede Ablehnung hat die Form v
 | `mcp.einloesen` | Art der Anfrage | wie Fassung 1 | wie Fassung 1 und `entscheidend`, `mitentscheidend`, `werkzeug`, `zweite_person` |
 | `mcp.stand` | Art der Anfrage | wie Fassung 1 | wie Fassung 1 und dieselben vier Felder; neuer Zustand `erste_freigabe` |
 | `mcp.offene` | `mensch` | `{}` | wie Fassung 1; je Eintrag dazu `antragsteller`, `art` (`mcp.schreibaufruf`), `erste_freigabe` (`{"person":…,"zeit_ms":…}` oder `null`), `inhalt` (`digest`, `server`, `vorschau_sha256`, `werkzeug`), `inhalt_sha256` |
-| `einsicht.anfragen` | `mensch` | `quelle`, `monat`, `zweck`, `nonce`, `nachweis` | bei `einsicht.regel` `rolle` `{"ok":true,"ergebnis":"einsicht_erlaubt","antrag":null,"monat":…,"quelle":…}`; bei `rolle-vier-augen` `{"ok":true,"ergebnis":"antrag_offen","antrag":…,"frist_bis_ms":…}` |
+| `einsicht.anfragen` | `mensch`, `konsole` (alt: nur `mensch`) | `quelle`, `monat`, `zweck`, `nonce`, `nachweis`; bei `konsole` ohne `nachweis` | bei `einsicht.regel` `rolle` `{"ok":true,"ergebnis":"einsicht_erlaubt","antrag":null,"monat":…,"quelle":…}`; bei `rolle-vier-augen` `{"ok":true,"ergebnis":"antrag_offen","antrag":…,"frist_bis_ms":…}` |
 | `pflicht.aendern` | `mensch` | `pflicht`, `wert`, `nonce`, `nachweis` | verschärfen `{"ok":true,"ergebnis":"geaendert","antrag":null,"pflicht":…,"wert":true}`; lockern `{"ok":true,"ergebnis":"antrag_offen","antrag":…,"frist_bis_ms":…}` |
 | `antrag.bestaetigen` | `mensch` | `antrag`, `nachweis` | Einsicht: `{"ok":true,"ergebnis":"bestaetigt","antrag":…,"abholen_bis_ms":…}`; Pflicht: `{"ok":true,"ergebnis":"geaendert","antrag":…,"pflicht":…,"wert":false}` |
 | `antrag.offene` | `mensch` | `{}` | `{"ok":true,"ergebnis":"antraege","antraege":[{"antrag":…,"antragsteller":…,"art":"einsicht"\|"pflicht","erste_freigabe":null,"frist_bis_ms":…,"inhalt":{…},"inhalt_sha256":…}]}`, nach Kennung sortiert; lesend, keine Zeile |
-| `antrag.ergebnis` (neu, Nachtrag 3) | `mensch` | `antrag`, `nachweis` | `{"ok":true,"ergebnis":"einsicht_erlaubt","antrag":…,"monat":…,"quelle":…}`; die Hülle hängt die Zeilen an (Abschnitt 13) |
+| `antrag.ergebnis` (neu, Nachtrag 3) | `mensch`, `konsole` (alt: nur `mensch`) | `antrag`, `nachweis`; bei `konsole` nur `antrag` | `{"ok":true,"ergebnis":"einsicht_erlaubt","antrag":…,"monat":…,"quelle":…}`; die Hülle hängt die Zeilen an (Abschnitt 13) |
 | `hersteller.gewaehren` | `mensch` | `frist_ms` (Ganzzahl 0 bis 2 592 000 000 oder `null`), `nonce`, `nachweis` | `{"ok":true,"ergebnis":"gewaehrt","zugang":…,"bis_ms":<Zahl oder null>}` |
 | `hersteller.beenden` | `mensch` | `zugang`, `nachweis` | `{"ok":true,"ergebnis":"beendet","zugang":…}` |
 | `hersteller.zugriff` | `hersteller` | `zugang` | `{"ok":true,"ergebnis":"erlaubt","zugang":…,"bis_ms":…}` |
@@ -524,7 +526,7 @@ Das Referenzmodell baut auf dem Modell von Fassung 1 auf: Laden, Start, Form, Fr
 | `einsicht-vorgabe-rolle-vier-augen` | B6, B7: `vier_augen` an, kein Feld `einsicht.regel`: die Einsicht braucht Zweck und zweite Person |
 | `brain-nur-server-brain`, `brain-sonst-nichts` | Art `brain` |
 | `flut-offene-je-sitzung`, `flut-ablehnungen-zusammengefasst` | Abschnitt 6 |
-| `laden-stelle-*` (12, davon vier zu B08 und B09), `laden-mcp-zweite-person-lesend`, `laden-regel-absturz-nach-zeile` | Ladefehler des Blocks `stelle`, von `zweite_person` und Abweichung von der Kette |
+| `laden-stelle-*` (12, davon vier zu B08 und B09), `laden-mcp-zweite-person-lesend`, `laden-mcp-zweite-person-kein-array`, `laden-mcp-zweite-person-eintrag-typ`, `laden-regel-absturz-nach-zeile` | Ladefehler des Blocks `stelle`, von `zweite_person` und Abweichung von der Kette |
 
 Gemessen am 22.11.2026 (Mac, node 26.13.0, nach B08, B09 und B13): `ok: Gleichlauf 40 Faelle von Fassung 1; 47 Faelle von Fassung 2, 261 Schritte, 197 Zeilen`; `--pruefen` danach rc 0. Gegenprobe am 22.11.2026: sechs Mutanten der neuen Regeln (Einsicht folgt `vier_augen`, `niemand` ohne Wirkung, Rollen ungeprüft, `regel.geaendert` ohne `code` und `ziel`, `rollen` im Block `stelle` erlaubt, `einsicht.regel` ungeprüft) machen `--pruefen` alle rot. Am 20.11.2026 (41 Fälle) machten 55 absichtliche Fehler im Modell machen den Lauf alle rot, die letzte Runde 35 von 35 (Ergebnisdatei des Auftrags). Der gezielte Fehler „`brain_senken` folgt doch der Einstellung `zweite_person`“ wird im Fall `modell-senkt-feste-regel` Schritt 2 rot.
 Gemessen am 23.11.2026 (Mac, node 26.13.0, nach Befund B6 und B7): `gleich: 48 Faelle Byte fuer Byte wie in faelle/`; `ok: Gleichlauf 40 Faelle von Fassung 1; 48 Faelle von Fassung 2, 266 Schritte, 201 Zeilen`, `--pruefen` rc 0. Gegenprobe am 23.11.2026: Die Vorgabe `rolle` statt `rolle-vier-augen` in der Vorgabetabelle und dieselbe Vorgabe in der Zuweisung des Modells machen beide den Fall `einsicht-vorgabe-rolle-vier-augen` in Schritt 2 rot (`rc 1`).
@@ -581,6 +583,7 @@ Gemessen am 23.11.2026 (Mac, node 26.13.0, nach Befund B6 und B7): `gleich: 48 F
 Es gelten die Regeln von Fassung 1, Abschnitt 13. Neu:
 
 - **Sockets.** Die Hülle bietet drei weitere Sockets: `brain` (Client ist der Such-Prozess der Sitzung), `brain_mensch` (Client ist das Programm `brain-dienst`) und `hersteller` (Client ist das Rollenprogramm der Fernwartung, Abschnitt 3.1). Alle liegen im selben Ordner mit Modus 0700. Die Art folgt aus Socket, Programm und Signatur (`peerkanal`).
+  Dazu kommt der Socket `stelle-konsole` der Art `konsole` (Nachtrag 18.12.2026, Abschnitt 15): nur mit `erlaubt.konsole`, wahlweise in einem eigenen Ordner mit Gruppe (`konsole_ort`). alt: kein Socket für `konsole`.
 - **Einsicht.** Ist die Antwort `einsicht_erlaubt` (bei `einsicht.anfragen` mit `einsicht.regel` `rolle` oder bei `antrag.ergebnis`), hängt die Hülle die Zeilen der Datei `<quelle>-<monat>.jsonl` als Feld `zeilen` an die Antwort (Rohbytes je Zeile als Text). Sie tut das erst, nachdem die Zeile `protokoll.einsicht` geschrieben ist (E2). Bei `bestaetigt` hängt sie nichts an.
 - **Regeldatei (Nachtrag 5).** Trägt das Ergebnis das Feld `datei`, schreibt die Hülle zuerst die Zeilen (E2) und dann die Datei: Wegwerfdatei im selben Ordner, `fsync`, `rename`, `fsync` des Ordners. Unter Unix hat die Datei Modus 0600 im Ordner 0700 der Installation, Eigentümer ist die Kennung der Stelle. Unter Windows darf nur das Dienstkonto der Stelle schreiben (DACL), die Personen dürfen lesen. Scheitert das Schreiben, behält die Hülle den alten Zustand, antwortet mit `stelle.protokoll_fehler` und meldet es im Betriebsprotokoll (Lücke L2).
 - **Laden.** Beim Start liest die Hülle die letzte Zeile `regel.geaendert` der Ebene aus der Kette und übergibt deren `neu` an `laden`. Ohne solche Zeile übergibt sie nichts.
@@ -597,6 +600,51 @@ Es gelten die Regeln von Fassung 1, Abschnitt 13. Neu:
 Der Vorgang `person.pseudonym` (Fassung 1, Abschnitt 14.4) gilt auch für die Art `brain_mensch`: nur das Pseudonym in
 der Antwort, eine Grenze von 64 Antworten je Fenster, eigene Ablage `bm-<kennung>` im Speicher von Vertrag 9. Text,
 Fälle und Prüfer stehen in `pseudonym/README.md`. Die Fälle dieses Ordners und von Fassung 1 ändern sich nicht.
+
+## 15. Nachtrag 18.12.2026: Art `konsole` und Regeln der Einsicht aus der Firmenvorgabe
+
+Herkunft: Entscheid des Vertragsinhabers, 18.12.2026 (A102 „Einsicht nur mit Rolle“, A103). Die Fälle dieses Ordners und von
+Fassung 1 ändern sich nicht.
+
+**Art `konsole` (V).** Eine Person mit der Rolle `einsicht` sieht das Protokoll mit `wb protokoll` ein (Vertrag Paket, Teil
+„wb protokoll“). `wb` ist Client der Art `konsole`.
+- Die Installationskonfiguration nennt die berechtigten Konten in `erlaubt.konsole`, 1 bis 64 Einträge `{"uid": n}` wie bei
+  `kern` und `hub`. Ohne den Schlüssel gibt es den Socket nicht. Der Schlüssel `konsole_ort` (`ordner`, `gruppe`, Form wie
+  `brain_mensch_ort`) legt den Socket in einen eigenen Ordner 2710 mit der Gruppe der Personen, Socket 0660; er gilt nur mit
+  `erlaubt.konsole` und nie im Ordner von `brain_mensch`. Eine uid von `brain_mensch` darf nicht in `erlaubt.konsole` stehen.
+- `peerkanal` misst die uid. Die Hülle bestimmt daraus den Kontonamen (`getpwuid_r`, also auch Konten aus NSS und LDAP) und
+  gibt ihn dem Kern. Der Kern holt das Pseudonym aus dem Speicher von Vertrag 9 unter `bm-<Kontoname>`, wie `braind` es tut.
+  Ohne Kontonamen, mit einem Kontonamen außerhalb der Form eines Schlüssels (`^[a-z0-9][a-z0-9._-]{0,60}$`) oder ohne
+  Pseudonym gilt `stelle.person_fehler`. Ein Pseudonym aus einem Feld der Eingabe gibt es nie.
+- **Der Kontoname steht nie in einer Zeile oder einer Antwort (V).** Er dient nur dem Abgleich mit `erlaubt.konsole` und als
+  Schlüssel zum Speicher. Kette, Protokoll und Antworten tragen nur das Pseudonym (`ps_…`).
+- `konsole` darf nur `einsicht.anfragen` und `antrag.ergebnis` (die Abholung). Jeder andere Vorgang ist
+  `stelle.aufrufer_nicht_erlaubt`, auch `antrag.offene` und `antrag.bestaetigen`: Die zweite Person bestätigt über die
+  Brücke der Art `mensch` mit Nachweis.
+- Die Eingabe ist die von `mensch` ohne `nachweis`: `einsicht.anfragen` hat `monat`, `nonce`, `quelle`, `zweck`;
+  `antrag.ergebnis` hat `antrag`. Ein Feld `nachweis` ist `stelle.eingabe_ungueltig`. Die `nonce` ist Pflicht und gilt einmal,
+  in derselben Menge wie die Nonces der Nachweise.
+- Stufe 4 bleibt die von Abschnitt 4.6. An die Stelle des Nachweises tritt die Person des Kontos; Rolle, Zweck, Antrag, Frist
+  und Zeilen sind gleich. Die Rolle `admin` allein genügt nicht.
+
+**Regeln der Einsicht (V).** Die Stelle liest `einsicht.regel`, `einsicht.zwecke` und `einsicht.antrag_frist_ms` aus der
+Firmenvorgabe, auf demselben Weg wie `protokoll.aufbewahrung_tage` (`vorgabe_leser`, Vertrag Regelebenen 15.1.4).
+- Ohne den Schlüssel `firmenvorgabe` in der Konfiguration, aus einer ungeschützten Konfiguration oder bei einer unlesbaren
+  oder unsicheren Firmenvorgabe gilt die Vorgabe des Vertrags: `rolle-vier-augen`, `pruefung`/`vorfall`/`auskunft`, 600 000.
+  Ein einzelner Wert außerhalb seiner Form behält seine Vorgabe.
+- Die Rollen stammen aus `rollen` der Einstellungsdatei (Vertrag 2 Fassung 3). Die Hülle liest diese Datei nur, wenn sie dem
+  Konto der Stelle gehört und weder Gruppe noch andere sie lesen oder schreiben dürfen (geprüft am Deskriptor). Sonst
+  startet die Stelle nicht.
+
+**Hülle (V).** Die Antwort `einsicht_erlaubt` trägt das Feld `zeilen` erst, nachdem die Zeile `protokoll.einsicht` geschrieben
+ist (Abschnitt 13). Fehlt die Datei des Monats, ist `zeilen` leer. Ist sie unlesbar oder wäre die Antwort größer als 2 MiB,
+antwortet die Hülle `stelle.protokoll_fehler`; die Zeile der Einsicht bleibt, die Erlaubnis ist verbraucht.
+
+**Windows (offen).** Unter Windows gibt es den Socket `stelle-konsole` noch nicht; `wb protokoll` endet dort mit 2.
+
+**Prüfung.** Die Tests des Kerns spielen alle sieben Fälle `einsicht-*` dieses Ordners nach; dazu kommen Tests der Art
+`konsole` ohne Rolle, mit Rolle, mit Vier Augen (Antrag und Abholung), für einen anderen Vorgang und ohne Kontonamen in
+Zeile und Antwort. Die Hülle prüft den ganzen Weg über einen echten Socket.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

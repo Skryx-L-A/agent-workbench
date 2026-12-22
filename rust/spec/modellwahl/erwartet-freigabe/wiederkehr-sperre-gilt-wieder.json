@@ -1,0 +1,26 @@
+{
+ "schritte": [
+  {
+   "lage": "modell_nicht_waehlbar",
+   "hinweise": []
+  },
+  {
+   "lage": "modell_nicht_waehlbar",
+   "hinweise": [
+    {
+     "code": "modellwahl.modell_entfallen",
+     "anbieter": "copilot",
+     "modelle": [
+      "modell-a"
+     ],
+     "gemessen_ms": 1000100000,
+     "text": "Diese Modelle bietet der Anbieter nicht mehr an. Sie sind nicht mehr w\u00e4hlbar. Ihre Einstellungen bleiben gespeichert und gelten wieder, sobald der Anbieter das Modell wieder anbietet."
+    }
+   ]
+  },
+  {
+   "lage": "modell_nicht_waehlbar",
+   "hinweise": []
+  }
+ ]
+}

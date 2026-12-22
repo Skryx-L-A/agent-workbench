@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": null,
+ "einheit": {
+  "datenklasse": "kundendaten",
+  "kunde": null
+ },
+ "herkunft": "vorgabestufe",
+ "ok": true,
+ "schreiben": false
+}

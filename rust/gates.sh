@@ -3,7 +3,8 @@
 #
 #   ./gates.sh fmt        cargo fmt --check
 #   ./gates.sh clippy     cargo clippy, every warning is an error
-#   ./gates.sh test       cargo test --no-fail-fast, its test programs side by side (WB_TEST_JOBS, default 4); then the
+#   ./gates.sh test       under Linux first the probe `unshare -Ur true` (red with exit 127 and the diagnosis, no test runs, when it
+#                         fails); then cargo test --no-fail-fast, its test programs side by side (WB_TEST_JOBS, default 4); then the
 #                         seam tests (`--test naht`) of the delivered programs without any feature, as the package
 #                         builds them (rust/paket.sh)
 #   ./gates.sh licenses   cargo-deny (licences, bans, sources) and a CycloneDX SBOM per crate
@@ -85,6 +86,31 @@ GATES="$GATES advisories"
 # Test seam: WB_GATES_LISTE replaces the list of `all` only while WB_TESTUMGEBUNG=1 (tools/advisories-gegenprobe.sh runs `all` with the
 # one gate `advisories` to see that a yellow result does not turn `all` red).
 if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_GATES_LISTE:-}" ]; then GATES="$WB_GATES_LISTE"; fi
+
+# ---- fixed places of three helpers --------------------------------------------
+# Three helpers live in fixed folders below ~/.local/share, outside every scratch folder that is cleaned:
+#   wb-uv-cache/         the uv cache that holds jsonschema (gate `vertraege`, which runs `uv --offline`); the gate chooses it
+#                        itself (vertraege_uv_cache_waehlen) and only when it holds jsonschema in the pinned version
+#   wb-pwsh-<version>/   PowerShell 7 (paket/test_rueckweg.py, RW-W*, reads WB_PWSH)
+#   wb-ms-playwright/    the Playwright browsers of the pinned Playwright (gate `vertraege`, laeufer test_sitzung_klick;
+#                        PLAYWRIGHT_BROWSERS_PATH)
+# A folder is used only when it exists and the variable is not set; a variable set by the caller always wins.
+# A missing folder changes nothing: the check that needs it stays red (exit 127 or a failed test), it is never skipped.
+# Without HOME (env -i with a PATH only) none of the folders is set and the script goes on: the usage text and every check
+# that needs no helper work as before, and a check that needs a helper stays red.
+# WB_PWSH: no gate runs paket/test_rueckweg.py yet (OPEN 61 i of rust/spec/paket/README.md); the variable is set for the day
+# a gate does, and for a run of that file by hand.
+WB_PWSH_VERSION="7.7.1"
+if [ -n "${HOME:-}" ]; then
+  if [ -z "${WB_PWSH:-}" ] && [ -x "$HOME/.local/share/wb-pwsh-$WB_PWSH_VERSION/pwsh" ]; then
+    WB_PWSH="$HOME/.local/share/wb-pwsh-$WB_PWSH_VERSION/pwsh"
+    export WB_PWSH
+  fi
+  if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d "$HOME/.local/share/wb-ms-playwright" ]; then
+    PLAYWRIGHT_BROWSERS_PATH="$HOME/.local/share/wb-ms-playwright"
+    export PLAYWRIGHT_BROWSERS_PATH
+  fi
+fi
 
 # ---- tool place -----------------------------------------------------------
 # The gates run only with the tools of one fixed folder, never with a cargo found in PATH (Homebrew, mise,
@@ -352,8 +378,113 @@ test_parallel() {
   return "$rc"
 }
 
+# The prerequisite of the test programs that make a user namespace (the outside cases of lauf, einschluss, dienst,
+# modellweg and rangkern), probed once before every test of `./gates.sh test`, under Linux only (decision of the
+# orchestrator, 18.12.2026). Ubuntu 24.04 and later with `kernel.apparmor_restrict_unprivileged_userns=1` refuse a user
+# namespace with rights to a program without a profile; such a case then fails with an error that reads like a finding of
+# the product. Without the prerequisite the gate ends here with the diagnosis (exit 127, as for a missing tool) and runs no
+# test; it is never green and never skipped. The same diagnosis stands in the helpers of the crates (`userns_voraussetzung`).
+# First line: the probe and its standard error (one line, at most 200 characters); then the value of the lock, then the hint.
+userns_vorpruefung() {
+  [ "$(uname -s)" = Linux ] || return 0
+  local aus rc=0 zeile sperre
+  aus="$(unshare -Ur true 2>&1 < /dev/null)" || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  # With the test profile of tools/userns-testprofil.sh this probe stays red (the shell runs outside the profile); the
+  # profile file of the target folder hands the probe to the helpers of the crates, which run inside the profile and stay
+  # red without it.
+  local profil=""
+  if [ -f tools/userns-testprofil.sh ]; then
+    if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+      profil="$(bash tools/userns-testprofil.sh zeigen "$CARGO_TARGET_DIR" 2>/dev/null | sed -n 's/^file: //p')" || profil=""
+    else
+      profil="$(bash tools/userns-testprofil.sh zeigen 2>/dev/null | sed -n 's/^file: //p')" || profil=""
+    fi
+  fi
+  if [ -n "$profil" ] && [ -f "$profil" ]; then
+    printf 'gates.sh: userns test profile %s is present; the helpers of the crates probe the prerequisite\n' "$profil" >&2
+    return 0
+  fi
+  zeile="$(printf '%s\n' "$aus" | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;p;q;}')"
+  [ -n "$zeile" ] || zeile="exit status $rc"
+  sperre="$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" || sperre=""
+  [ -n "$sperre" ] || sperre=unbekannt
+  {
+    printf 'userns prerequisite missing: unshare -Ur true failed: %s\n' "${zeile:0:200}"
+    printf '%s\n' 'on Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load the test profile with rust/tools/userns-testprofil.sh laden (as root) or allow user namespaces for the test runner; this is not a finding of the product'
+    printf 'kernel.apparmor_restrict_unprivileged_userns: %s\n' "$sperre"
+  } >&2
+  return 127
+}
+
+# The test programs of lauf start the `node` of their PATH as a real file: they resolve every link of it and run the result
+# (rust/crates/lauf/tests/marke_kanal.rs). A version manager (mise, asdf) puts a shim `node` first in PATH that is a link to its
+# own program; resolved, that is the manager, which does not know the arguments of node and fails. The enclosure of the tests binds
+# /usr and nothing else of the host, so the real file must lie below /usr as well. So, only when the first `node` of PATH is not
+# a real one (its resolved file is not named node, or lies outside /usr), this makes a folder of its own (the argument) that
+# holds nothing but a link `node` to the first real node below /usr (/usr/local/bin/node, then /usr/bin/node; a candidate whose
+# resolved file is named otherwise or lies outside /usr is passed over), and puts only that folder in front of PATH. Every other
+# tool of PATH stays as it was. A node that is already real, or no real node there, leaves PATH as it is; a missing node stays
+# red in the test, the gate never hides it. A swap writes one line: the path of the chosen node and its `--version`.
+# The caller removes the folder and restores PATH (node_ordner_lauf does both for the gates test and mutants).
+# Test seam: WB_NODE_WURZEL replaces /usr and WB_NODE_KANDIDATEN the two candidates, only while WB_TESTUMGEBUNG=1
+# (the previous implementation, a folder of its own in place of /usr).
+node_echt_ist() {
+  local echt wurzel=/usr
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_NODE_WURZEL:-}" ]; then wurzel="$WB_NODE_WURZEL"; fi
+  echt="$(realpath "$1" 2>/dev/null)" || return 1
+  case "$echt" in "$wurzel"/*) ;; *) return 1 ;; esac
+  case "${echt##*/}" in node | node[0-9]* | nodejs) return 0 ;; esac
+  return 1
+}
+
+node_echt_voranstellen() {
+  local ziel="$1" erster echt kandidat version kandidaten="/usr/local/bin/node /usr/bin/node"
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_NODE_KANDIDATEN:-}" ]; then kandidaten="$WB_NODE_KANDIDATEN"; fi
+  erster="$(command -v node 2>/dev/null)" || erster=""
+  if [ -n "$erster" ] && node_echt_ist "$erster"; then return 0; fi
+  for kandidat in $kandidaten; do
+    [ -x "$kandidat" ] && [ -f "$kandidat" ] || continue
+    node_echt_ist "$kandidat" || continue
+    echt="$(realpath "$kandidat" 2>/dev/null)" || continue
+    mkdir -p "$ziel" && ln -s "$echt" "$ziel/node" || return 0
+    version="$("$echt" --version 2>&1 < /dev/null | head -n 1)" || version=""
+    printf 'gates.sh: node: %s (%s) in front of PATH instead of the first node of PATH (%s)\n' "$echt" "${version:-version unknown}" "${erster:-none}"
+    PATH="$ziel:$PATH"
+    export PATH
+    return 0
+  done
+  return 0
+}
+
+# Runs the command of its arguments with the real node in front of PATH (node_echt_voranstellen), then restores PATH and removes
+# the folder; the exit code of the command is the result. Used by the gates test and mutants.
+node_ordner_lauf() {
+  local rc=0 node_ordner alter_pfad
+  # PATH is saved after the tool folder is in it: the restore must not take it out again for the gates that follow in `all`
+  # (tools_prepare runs once). A missing tool folder is reported by the gate itself, so its message here stays unsaid.
+  tools_prepare 2> /dev/null || true
+  alter_pfad="$PATH"
+  # Without a scratch folder the command runs with PATH as it is; the gate reports a scratch folder that cannot be made itself.
+  if node_ordner="$(mktemp -d "${TMPDIR:-/tmp}/gates-node.XXXXXX" 2>/dev/null)"; then
+    node_echt_voranstellen "$node_ordner/bin"
+  else
+    node_ordner=""
+  fi
+  "$@" || rc=$?
+  PATH="$alter_pfad"
+  export PATH
+  case "$node_ordner" in */gates-node.??????) rm -rf -- "$node_ordner" ;; esac
+  return "$rc"
+}
+
 gate_test() {
   need cargo || return
+  userns_vorpruefung || return
+  node_ordner_lauf gate_test_lauf
+}
+
+gate_test_lauf() {
   local rc=0 crate tmp
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-test.XXXXXX")" || return 64
   test_parallel "$tmp" --workspace --all-targets --all-features --locked --no-fail-fast || rc=$?
@@ -3644,6 +3775,29 @@ vertraege_schritt() {
   return "$rc"
 }
 
+# The uv cache of the gate `vertraege`. A UV_CACHE_DIR of the caller always wins. Else the fixed folder ~/.local/share/wb-uv-cache
+# is used, but only when it holds jsonschema in the pinned version: an archive folder jsonschema-<pin>.dist-info below
+# archive-v*/ (the unpacked wheel; found with `find`, no uv call and no network). A folder that exists but lacks it (empty, or from
+# an older pin) is passed over, so the default cache of uv, which may hold the package, is not hidden by it. Sets UV_CACHE_DIR when
+# it chooses the fixed folder, and VT_UV_CACHE (the folder in use, empty for the default cache of uv) and VT_UV_UEBERSPRUNGEN (a
+# fixed folder that was passed over) for the message of vertraege_lauf. Without HOME no fixed folder is looked at.
+vertraege_uv_cache_waehlen() {
+  local fest
+  VT_UV_CACHE="${UV_CACHE_DIR:-}"
+  VT_UV_UEBERSPRUNGEN=""
+  [ -z "$VT_UV_CACHE" ] || return 0
+  [ -n "${HOME:-}" ] || return 0
+  fest="$HOME/.local/share/wb-uv-cache"
+  [ -d "$fest" ] || return 0
+  if [ -n "$(find "$fest" -maxdepth 3 -type d -name "jsonschema-$VERTRAEGE_JSONSCHEMA.dist-info" -path '*/archive-v*/*' 2>/dev/null | head -n 1)" ]; then
+    UV_CACHE_DIR="$fest"
+    export UV_CACHE_DIR
+    VT_UV_CACHE="$fest"
+  else
+    VT_UV_UEBERSPRUNGEN="$fest"
+  fi
+}
+
 vertraege_lauf() {
   local root spec v d probe_out probe_ver t0=$SECONDS nmal=0 nbau=0 naus=0 grund
   root="$(vertraege_wurzel)" || return 64
@@ -3660,12 +3814,20 @@ vertraege_lauf() {
     echo "gates.sh: vertraege: python3 not found in PATH. Red, not skipped." >&2
     return 127
   fi
+  vertraege_uv_cache_waehlen
   VT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/gates-vertraege.XXXXXX")" || return 64
   case "$VT_TMP" in */gates-vertraege.??????) ;; *) echo "gates.sh: vertraege: unexpected scratch folder $VT_TMP" >&2; return 64 ;; esac
   VT_ROT=""
   # The package must be in the uv cache in exactly the pinned version; one probe, before any checker.
   probe_out="$( { uv run --offline --no-project --with "jsonschema==$VERTRAEGE_JSONSCHEMA" python -I -B -c 'import importlib.metadata as m; print(m.version("jsonschema"))' 2> "$VT_TMP/probe.err"; } )" || {
-    echo "gates.sh: vertraege: jsonschema==$VERTRAEGE_JSONSCHEMA is not available offline (uv cache). Fill the cache once with network: uv run --no-project --with jsonschema==$VERTRAEGE_JSONSCHEMA python -c pass. Red, not skipped." >&2
+    if [ -n "$VT_UV_CACHE" ]; then
+      echo "gates.sh: vertraege: jsonschema==$VERTRAEGE_JSONSCHEMA is not available offline (uv cache in use: UV_CACHE_DIR=$VT_UV_CACHE). Fill that cache once with network: UV_CACHE_DIR=$(printf '%q' "$VT_UV_CACHE") uv run --no-project --with jsonschema==$VERTRAEGE_JSONSCHEMA python -c pass. Red, not skipped." >&2
+    else
+      echo "gates.sh: vertraege: jsonschema==$VERTRAEGE_JSONSCHEMA is not available offline (uv cache in use: the default cache of uv, UV_CACHE_DIR is not set). Fill it once with network: uv run --no-project --with jsonschema==$VERTRAEGE_JSONSCHEMA python -c pass. Red, not skipped." >&2
+    fi
+    if [ -n "$VT_UV_UEBERSPRUNGEN" ]; then
+      echo "gates.sh: vertraege: the fixed folder $VT_UV_UEBERSPRUNGEN holds no jsonschema-$VERTRAEGE_JSONSCHEMA.dist-info and was not used; to fill it instead: UV_CACHE_DIR=$(printf '%q' "$VT_UV_UEBERSPRUNGEN") uv run --no-project --with jsonschema==$VERTRAEGE_JSONSCHEMA python -c pass" >&2
+    fi
     sed 's/^/    | /' "$VT_TMP/probe.err" >&2
     rm -rf -- "$VT_TMP"
     return 127
@@ -3687,8 +3849,10 @@ vertraege_lauf() {
   # product file (contract paket, "Mindestfassung von Node"; Zug 44 on 12.12.2026 was red without it in the copy).
   # crates/modellweg/src: bau-faelle.mjs of modellweg reads every .rs file in it and holds the code lists against the codes
   # the sources write, so a copy without the folder cannot be checked.
+  # paket/ubuntu-26.04-x64/firmenvorgabe.json: bau-faelle.py of regelebenen and of modellwahl hold the release of models of the
+  # package template against their cases (contract regelebenen 15.25, modellwahl 13.1).
   local vt_ein
-  for vt_ein in paket/ubuntu-26.04-x64/node-mindest.txt crates/modellweg/src; do
+  for vt_ein in paket/ubuntu-26.04-x64/node-mindest.txt paket/ubuntu-26.04-x64/firmenvorgabe.json crates/modellweg/src; do
     mkdir -p "$VT_TMP/kopie/rust/${vt_ein%/*}" && cp -R "$root/rust/$vt_ein" "$VT_TMP/kopie/rust/$vt_ein" || {
       echo "gates.sh: vertraege: input of a builder missing: rust/$vt_ein. Red, not skipped." >&2
       rm -rf -- "$VT_TMP"
@@ -3840,6 +4004,21 @@ vertraege_laeufer() {
   fest="$LT_TMP/bin:/usr/bin:/bin"
   for werkzeug in python3 node; do
     pfad="$(command -v "$werkzeug" 2> /dev/null)" || pfad=""
+    # The link goes to the interpreter itself, not to a version-manager shim (mise, asdf) in front of it: under env -i
+    # with a fresh HOME a shim reads its configuration again and, below the caller's home, can take a config file there
+    # for an untrusted project file and refuse every start (peer, 22.12.2026). The interpreter names its own path.
+    case "$pfad" in
+      /*)
+        case "$werkzeug" in
+          python3) echt="$("$pfad" -I -B -c 'import sys; print(sys.executable)' 2> /dev/null < /dev/null)" || echt="" ;;
+          node) echt="$("$pfad" -p 'process.execPath' 2> /dev/null < /dev/null)" || echt="" ;;
+        esac
+        case "$echt" in
+          /*) if [ -x "$echt" ] && [ "$echt" != "$pfad" ]; then
+                echo "vertraege: laeufer: $werkzeug $echt (named by $pfad)"; pfad="$echt"
+              fi ;;
+        esac ;;
+    esac
     case "$pfad" in
       /*) ln -s "$pfad" "$LT_TMP/bin/$werkzeug" ;;
       *) echo "vertraege: laeufer RED: $werkzeug not found in PATH (as a file path). Red, not skipped."
@@ -4169,7 +4348,7 @@ run_gate() {
     advisories-streng) gate_advisories_streng ;;
     advisories-pin) gate_advisories_pin ;;
     notices) gate_notices ;;
-    mutants) gate_mutants run ;;
+    mutants) node_ordner_lauf gate_mutants run ;;
     vertraege) gate_vertraege ;;
     paket) gate_paket ;;
     mutants-plan) gate_mutants plan ;;

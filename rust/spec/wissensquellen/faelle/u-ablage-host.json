@@ -1,0 +1,53 @@
+{
+ "anfrage": {
+  "pfad": "a.pdf"
+ },
+ "beschreibung": "Derselbe Pfad auf einem anderen Host ist ein anderer Ort.",
+ "form": "einstufen",
+ "quelle": "x",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "x": {
+    "art": "dokumentablage",
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://andere.example.org/ablage",
+     "wurzel": "personal"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q14"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "untergrenzen": {
+  "orte": [
+   {
+    "datenklasse": "vertraulich",
+    "ort": "https://dokumente.example.org/ablage/personal",
+    "zugang": "versionsverwaltung"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -1,0 +1,163 @@
+#!/bin/sh
+# postinstall of the macOS package (contract rust/spec/paket/macos, "Was postinstall anlegt"). Runs as root after the payload is unpacked.
+# Order: person, halter.json, folders of the holder, folders and plist of the service per person, members of _wbnutzer, launchd.
+# It never asks and never reads standard input. A failed step writes `werkbank: <step> gescheitert, Code 21` to the unified log
+# and the script still ends with 0 (an error after unpacking does not abort; werkbank-pruefen reports it).
+# Nothing here writes into a home folder, a keychain or the system settings.
+#
+# Test mode: only when not root and WB_PRUEFPFAD (stand-ins for dscl, dseditgroup, chown, launchctl, stat) and WB_PRUEFWURZEL (a
+# folder that plays the root of the volume) are set; root never honours them.
+
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+WURZEL=""
+if [ "$(id -u)" != 0 ]; then
+    if [ -z "${WB_PRUEFPFAD:-}" ] || [ -z "${WB_PRUEFWURZEL:-}" ]; then
+        echo "werkbank: postinstall braucht root" >&2
+        exit 1
+    fi
+    PATH="$WB_PRUEFPFAD:$PATH"
+    WURZEL=$WB_PRUEFWURZEL
+fi
+export PATH
+
+# The installer passes the target volume as the third argument; a volume other than / is not the running system.
+if [ "${3:-/}" != "/" ]; then
+    logger -t werkbank "werkbank: Zielvolume ist nicht /, postinstall tut nichts" 2>/dev/null
+    exit 0
+fi
+
+LIB=$WURZEL/Library/Werkbank
+ETC=$LIB/etc
+DB=$WURZEL/private/var/db/werkbank
+LD=$WURZEL/Library/LaunchDaemons
+HALTER_PLIST=$LD/werkbank.halter.plist
+FEHLER=0
+
+schritt_fehler() {
+    echo "werkbank: $1 gescheitert, Code 21" >&2
+    logger -t werkbank "werkbank: $1 gescheitert, Code 21" 2>/dev/null
+    FEHLER=1
+}
+
+# attr <record path> <key>: the value, or nothing.
+attr() {
+    dscl . -read "$1" "$2" 2>/dev/null | sed -n "s/^$2: //p" | head -n 1
+}
+
+# name_gut <name>: a short name that is safe in a plist and in a path.
+name_gut() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*) return 1 ;;
+        [A-Za-z0-9]*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Step 1: the person at the console, when its uid is 501 or more. Else no person (login window, MDM): werkbank-einrichten --person adds one.
+PERSON_UID=""
+PERSON_NAME=""
+schritt_person() {
+    uid=$(stat -f %u /dev/console 2>/dev/null)
+    case "$uid" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    [ "$uid" -ge 501 ] || return 0
+    name=$(dscl . -list /Users UniqueID 2>/dev/null | awk -v u="$uid" '$2 == u { print $1; exit }')
+    name_gut "$name" || return 0
+    PERSON_UID=$uid
+    PERSON_NAME=$name
+    return 0
+}
+
+# konten_uids: the uids in `konten` of halter.json, one per line.
+konten_uids() {
+    plutil -p "$ETC/halter.json" 2>/dev/null | sed -n 's/^    "\([0-9][0-9]*\)" => {$/\1/p'
+}
+
+# Step 2: /Library/Werkbank/etc and halter.json. An existing file stays; only `konten` gets the new person.
+schritt_halter_json() {
+    mkdir -p "$ETC" || return 1
+    chown root:wheel "$ETC" && chmod 755 "$ETC" || return 1
+    if [ ! -f "$ETC/halter.json" ]; then
+        {
+            printf '{\n "fassung": 1,\n'
+            if [ -n "$PERSON_UID" ]; then
+                printf ' "konten": {\n  "%s": {"person": null}\n },\n' "$PERSON_UID"
+            else
+                printf ' "konten": {},\n'
+            fi
+            printf ' "rollen": {},\n "ziele": {},\n "server": {},\n "kids": {}\n}\n'
+        } >"$ETC/halter.json" || return 1
+    elif [ -n "$PERSON_UID" ] && ! konten_uids | grep -qx "$PERSON_UID"; then
+        plutil -insert "konten.$PERSON_UID" -json '{"person":null}' "$ETC/halter.json" || return 1
+    fi
+    chown root:wheel "$ETC/halter.json" && chmod 644 "$ETC/halter.json" || return 1
+}
+
+# Step 3: the folders of the holder. The installer keeps the owner of an existing folder, so owner and mode are set anew.
+schritt_ordner_halter() {
+    mkdir -p "$DB/halter" "$DB/halter-socket" "$DB/dienst" || return 1
+    chown root:wheel "$DB" && chmod 755 "$DB" || return 1
+    chown _wbhalter:_wbhalter "$DB/halter" && chmod 700 "$DB/halter" || return 1
+    chown _wbhalter:_wbnutzer "$DB/halter-socket" && chmod 750 "$DB/halter-socket" || return 1
+    chown root:wheel "$DB/dienst" && chmod 755 "$DB/dienst" || return 1
+}
+
+# Step 4: the folder, the start file and the plist of the service for one person.
+dienst_fuer() {
+    uid=$1
+    name=$2
+    gid=$(attr "/Users/$name" PrimaryGroupID)
+    case "$gid" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    mkdir -p "$DB/dienst/$uid" || return 1
+    chown "$name:$gid" "$DB/dienst/$uid" && chmod 700 "$DB/dienst/$uid" || return 1
+    sed -e "s/@UID@/$uid/g" -e "s/@NAME@/$name/g" "$LIB/share/werkbank.dienst.start.vorlage" >"$ETC/dienst-$uid.json" || return 1
+    chown root:wheel "$ETC/dienst-$uid.json" && chmod 644 "$ETC/dienst-$uid.json" || return 1
+    sed -e "s/@UID@/$uid/g" -e "s/@NAME@/$name/g" "$LIB/share/werkbank.dienst.plist.vorlage" >"$LD/werkbank.dienst.$uid.plist" || return 1
+    chown root:wheel "$LD/werkbank.dienst.$uid.plist" && chmod 644 "$LD/werkbank.dienst.$uid.plist" || return 1
+}
+
+schritt_dienste() {
+    rc=0
+    for uid in $(konten_uids); do
+        name=$(dscl . -list /Users UniqueID 2>/dev/null | awk -v u="$uid" '$2 == u { print $1; exit }')
+        if ! name_gut "$name" || ! dienst_fuer "$uid" "$name"; then
+            echo "werkbank: kein Dienst fuer uid $uid" >&2
+            rc=1
+        fi
+    done
+    return $rc
+}
+
+# Step 5: the members of _wbnutzer are exactly the persons of `konten` that exist.
+schritt_gruppe() {
+    rc=0
+    for uid in $(konten_uids); do
+        name=$(dscl . -list /Users UniqueID 2>/dev/null | awk -v u="$uid" '$2 == u { print $1; exit }')
+        name_gut "$name" || continue
+        dseditgroup -o edit -a "$name" -t user _wbnutzer || rc=1
+    done
+    return $rc
+}
+
+# Step 6: launchd. An update first takes the old job out.
+schritt_launchd() {
+    rc=0
+    for plist in "$HALTER_PLIST" "$LD"/werkbank.dienst.[0-9]*.plist; do
+        [ -f "$plist" ] || continue
+        label=$(basename "$plist" .plist)
+        launchctl bootout "system/$label" >/dev/null 2>&1
+        launchctl bootstrap system "$plist" || rc=1
+    done
+    return $rc
+}
+
+schritt_person
+schritt_halter_json || schritt_fehler "halter.json"
+schritt_ordner_halter || schritt_fehler "Ordner des Halters"
+schritt_dienste || schritt_fehler "Dienst je Person"
+schritt_gruppe || schritt_fehler "Gruppe _wbnutzer"
+schritt_launchd || schritt_fehler "launchd"
+exit 0

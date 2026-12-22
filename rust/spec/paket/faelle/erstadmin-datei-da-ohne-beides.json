@@ -1,0 +1,15 @@
+{
+ "beschreibung": "die Firmenvorgabe ist schon da, keine Antwort, kein `sudo`: keine Zeile, Code 28 gilt nur ohne Datei",
+ "form": "erstadmin",
+ "antwort": "",
+ "sudo_user": null,
+ "eintrag": "datei",
+ "konten": {
+  "anna": 1001,
+  "bert": 1002,
+  "root": 0,
+  "toor": 0,
+  "max.muster": 1003,
+  "max.muster@firma.example": 1004
+ }
+}

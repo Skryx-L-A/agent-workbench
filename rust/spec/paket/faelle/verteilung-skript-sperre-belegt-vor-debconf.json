@@ -1,0 +1,23 @@
+{
+ "beschreibung": "die Sperre ist belegt und debconf auch: die Sperre kommt zuerst, die Antwort wird nicht gelesen (Entscheid des Orchestrators, 21.12.2026; alt: debconf zuerst)",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "belegt",
+ "dpkg": "frei",
+ "debconf": "belegt",
+ "sudo_user": null
+}

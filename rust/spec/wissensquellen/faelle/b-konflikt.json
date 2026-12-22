@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Gültige Qualitaetsklasse konflikt.",
+ "dateien": {
+  "seite.bewertung.json": "{\"dokument\": {\"datei\": \"seite.md\", \"id\": \"wiki:seite-4711\", \"roh_sha256\": \"8f961e6a48a5930893f67f48380e429f48a101a7858135f1419d9524cb02f085\"}, \"dokumentbewertung\": {\"aktion\": \"keine\", \"befunde\": [\"konflikt\"], \"klasse\": \"konflikt\"}, \"einheiten\": [], \"schema\": \"wb-bewertung/1\"}",
+  "seite.md": "---\nsource_key: wiki\nsource_system: wiki\nsource_id: \"seite-4711\"\nsource_revision: \"12\"\nsource_author: Person A\nsource_changed_at: \"2026-11-06T15:00:00Z\"\nconverter: wandler\nconverter_version: \"2.1\"\nconverted_at: \"2026-11-06T15:05:00Z\"\nsource_area: TEAM\n---\n\n# Frist\n\nDie Frist beträgt 10 Tage.\n"
+ },
+ "dokument_name": "seite.md",
+ "form": "bewertung",
+ "regel": [
+  "Q10"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

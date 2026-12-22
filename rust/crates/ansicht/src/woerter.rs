@@ -44,6 +44,23 @@ pub const EFFORT: &str = "Effort";
 /// The thinking level `off` (pi) or `none` (copilot, opencode): the program does not think; never shown raw.
 pub const DENKSTUFE_AUS: &str = AUS;
 
+// ---- routes and zones (gap L14; A46, A129; `crate::routen`) ----
+
+/// The status `frei` of a route.
+pub const ROUTE_FREI: &str = "frei";
+/// The status `gesperrt` of a route; also the word of a route that is `frei` but not waehlbar.
+pub const ROUTE_GESPERRT: &str = "gesperrt";
+/// The status `evaluierung` of a route.
+pub const ROUTE_EVALUIERUNG: &str = "in Evaluierung";
+/// A status the view does not know; the route is blocked.
+pub const ROUTE_UNBEKANNT: &str = "Status unbekannt";
+/// The word before name and prefix of a zone: „Zone Z4 [PUBLIC]“.
+pub const ZONE: &str = "Zone";
+/// The text of the error field when submitting while no route is waehlbar; no start goes out.
+pub const KEINE_ROUTE_WAEHLBAR: &str = "Keine Route wählbar";
+/// The code of the error field beside [`KEINE_ROUTE_WAEHLBAR`]: the code of the service for a blocked route.
+pub const KEINE_ROUTE_CODE: &str = "route_gesperrt";
+
 // ---- window "Sitzungen" ----
 
 /// The hint above the list.
@@ -394,6 +411,11 @@ pub const LAUF_GRUENDE: &[(&str, &str)] = &[
     ("lauf.suche_nicht_bereit", "Suche nicht bereit"),
     ("lauf.zielliste", "Zielliste nicht schreibbar"),
     ("lauf.modellweg_fehlt", "Modellweg nicht startbar"),
+    ("lauf.ca_nicht_zugelassen", "Lokale CA nicht zugelassen"),
+    (
+        "lauf.firmenweg_vorgabe",
+        "Vorgabe des Firmenwegs nicht zulässig",
+    ),
     ("lauf.modellweg_nicht_bereit", "Modellweg nicht bereit"),
     ("lauf.halter_fehlt", "Halter nicht erreichbar"),
     (

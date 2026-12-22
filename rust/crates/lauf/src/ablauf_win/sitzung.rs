@@ -1287,6 +1287,7 @@ where
             einstellungen: &k.einstellungen,
             protokoll: &k.protokoll,
             paket_sid: &e.projekt.sid,
+            kunde: start.kunde(),
         },
         zufall,
     )?;

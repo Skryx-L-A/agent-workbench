@@ -360,10 +360,10 @@ fn reihenfolge_route_nutzer_zone_einheit() {
     x.einheit = Some(Some("a"));
     assert_eq!(grund(&z, &x), G::Tor(Grund::Frei));
     assert_eq!(frage(&z, &x).klasse.as_deref(), Some("a"));
-    // A unit without class gets the vorgabestufe (here the highest class).
+    // A unit without class is blocked (D4), whatever the vorgabestufe (addendum of 18.12.2026).
     x.einheit = Some(None);
-    assert_eq!(grund(&z, &x), G::Tor(Grund::KundeFehlt));
-    assert_eq!(frage(&z, &x).klasse.as_deref(), Some("c"));
+    assert_eq!(grund(&z, &x), G::Tor(Grund::EinheitOhneKlasse));
+    assert_eq!(frage(&z, &x).klasse, None);
 }
 
 #[test]
@@ -543,11 +543,12 @@ fn grenze_der_zone_und_der_regeln() {
     x.einheit = None;
     assert_eq!(grund(&z, &x), G::Tor(Grund::Frei));
     assert_eq!(frage(&z, &x).klasse, None);
-    // A customer raises the class to the highest (D5).
+    // The customer does not raise the class (decision of the operator, 18.12.2026; before: the highest class and
+    // `klasse-ueber-zone`): the own class counts, and without the release of the pair the cloud route blocks with D11.
     let mut k = a("a", "c3");
     k.kunde = Some("k");
-    assert_eq!(grund(&z, &k), G::KlasseUeberZone);
-    assert_eq!(frage(&z, &k).klasse.as_deref(), Some("c"));
+    assert_eq!(grund(&z, &k), G::Tor(Grund::KundendatenAnCloud));
+    assert_eq!(frage(&z, &k).klasse.as_deref(), Some("a"));
     // Group rules lower the limit; the lowest value counts.
     let mut y = a("b", "l1");
     y.gruppen = &["g2"];
@@ -1018,4 +1019,25 @@ fn gleiche_eingabe_gleiche_antwort() {
     let z = zonen(true);
     let x = a("a", "c3");
     assert_eq!(frage(&z, &x), frage(&z, &x));
+}
+
+// D17 (addendum of 18.12.2026, separate highest class) holds with the option on as well: a class of `strenge_klassen` goes only
+// to a route of exactly this class. l1 has class c, l2 class a; both stand in zone z1 for every class.
+#[test]
+fn d17_strenge_klasse_in_zonen() {
+    let v = vorgabe()
+        .mit_strengen_klassen(&[s("a")])
+        .expect("valid list");
+    let z = zonen_mit(&v, true);
+    assert_eq!(
+        frage_mit(&v, &z, &a("a", "l1")).grund,
+        G::Tor(Grund::KlasseNurEigeneRoute)
+    );
+    assert_eq!(frage_mit(&v, &z, &a("a", "l2")).grund, G::Tor(Grund::Frei));
+    assert_eq!(frage_mit(&v, &z, &a("b", "l1")).grund, G::Tor(Grund::Frei));
+    let ohne = vorgabe();
+    assert_eq!(
+        frage_mit(&ohne, &zonen_mit(&ohne, true), &a("a", "l1")).grund,
+        G::Tor(Grund::Frei)
+    );
 }

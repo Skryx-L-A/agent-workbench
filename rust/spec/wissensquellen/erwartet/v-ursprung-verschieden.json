@@ -1,0 +1,16 @@
+{
+ "bereit": [
+  "code",
+  "spiegel"
+ ],
+ "quellen": {
+  "code": {
+   "schreiben": false,
+   "status": "bereit"
+  },
+  "spiegel": {
+   "schreiben": false,
+   "status": "bereit"
+  }
+ }
+}

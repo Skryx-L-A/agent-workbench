@@ -1,4 +1,13 @@
 {
  "admins": [],
- "leseklassen": []
+ "leseklassen": [],
+ "werte": {
+  "modellfreigabe": [
+   {
+    "anbieter": "wb-lokal",
+    "freigegeben": true,
+    "modell": "qwen3:8b"
+   }
+  ]
+ }
 }

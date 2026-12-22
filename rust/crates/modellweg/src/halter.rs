@@ -156,6 +156,52 @@ pub fn modell_strom(
     }))
 }
 
+/// One request of the git smart HTTP protocol for [`git_aufruf`].
+#[derive(Debug, Clone, Copy)]
+pub struct GitAnfrage<'a> {
+    /// The host the session named, small, without port.
+    pub host: &'a str,
+    /// `GET` or `POST`.
+    pub methode: &'a str,
+    /// The path, as for `modell.aufruf`.
+    pub pfad: &'a str,
+    /// The query, as for `modell.aufruf`.
+    pub abfrage: Option<&'a str>,
+    /// The headers without the names the holder forbids.
+    pub kopf: &'a [Kopf],
+    /// The body in one piece.
+    pub koerper: &'a [u8],
+    /// The value of `authorization` of the session (the placeholder), `None` without the header.
+    pub anmeldung: Option<&'a str>,
+}
+
+/// The line `git.aufruf` (contract `git-adapter`, section 2a): like `modell.aufruf`, with the host the session named in
+/// place of `ziel` and the value of `authorization` of the session as `anmeldung`. The holder swaps the placeholder for
+/// the token only after its stages; the model path never holds the token.
+///
+/// # Errors
+/// `mw.halter_fehler` if a value does not keep its form.
+pub fn git_aufruf(id: u64, a: &GitAnfrage<'_>) -> Result<String, &'static str> {
+    if !(kopf_ok(a.kopf) && a.abfrage.is_none_or(abfrage_ok)) {
+        return Err("mw.halter_fehler");
+    }
+    if u64::try_from(a.koerper.len()).unwrap_or(u64::MAX) > KOERPER_MAX {
+        return Err("mw.halter_fehler");
+    }
+    zeile(&json!({
+        "abfrage": a.abfrage,
+        "anmeldung": a.anmeldung,
+        "fassung": 1,
+        "host": a.host,
+        "id": id,
+        "koerper_b64": b64::kodieren(a.koerper),
+        "kopf": kopf_wert(a.kopf),
+        "methode": a.methode,
+        "op": "git.aufruf",
+        "pfad": a.pfad,
+    }))
+}
+
 /// The line `strom.teil`: the bytes of the harness in an open stream, at most `TEIL_MAX` per line.
 ///
 /// # Errors
@@ -475,6 +521,18 @@ impl Klient {
         Ok(Self::auf(strom))
     }
 
+    /// A way to shut this connection down from another thread (the end of the process in mode 1): reads and writes on
+    /// it then fail.
+    ///
+    /// # Errors
+    /// The error of the system when the socket cannot be duplicated.
+    pub fn abreisser(&self) -> io::Result<Box<dyn Fn() + Send + Sync>> {
+        let s = self.strom.try_clone()?;
+        Ok(Box::new(move || {
+            let _ = s.shutdown(std::net::Shutdown::Both);
+        }))
+    }
+
     /// The `id` of the next request; it comes back unchanged in every line of its answer.
     pub fn naechste_id(&mut self) -> u64 {
         let id = self.naechste_id;
@@ -710,6 +768,41 @@ mod tests {
         assert!(z.contains(r#""abfrage":"x=1&y=2""#), "{z}");
         assert!(z.contains(r#""koerper_b64":"aGk=""#), "{z}");
         assert!(!z.contains('?'), "{z}");
+    }
+
+    #[test]
+    fn the_line_of_a_git_call_carries_host_and_placeholder_and_no_target() {
+        let k = kopf(&[("git-protocol", "version=2")]);
+        let a = super::GitAnfrage {
+            host: "git.example.invalid",
+            methode: "GET",
+            pfad: "/gruppe/projekt.git/info/refs",
+            abfrage: Some("service=git-upload-pack"),
+            kopf: &k,
+            koerper: b"",
+            anmeldung: Some("Basic d2I6d2JnaXRfMDA="),
+        };
+        let z = super::git_aufruf(3, &a).expect("line");
+        assert_eq!(
+            z,
+            r#"{"abfrage":"service=git-upload-pack","anmeldung":"Basic d2I6d2JnaXRfMDA=","fassung":1,"host":"git.example.invalid","id":3,"koerper_b64":"","kopf":{"git-protocol":"version=2"},"methode":"GET","op":"git.aufruf","pfad":"/gruppe/projekt.git/info/refs"}"#
+        );
+        let ohne = super::GitAnfrage {
+            anmeldung: None,
+            ..a
+        };
+        let z = super::git_aufruf(4, &ohne).expect("line");
+        assert!(z.contains(r#""anmeldung":null"#), "{z}");
+        assert!(!z.contains(r#""ziel""#), "{z}");
+        let schlecht = super::GitAnfrage {
+            kopf: &kopf(&[("Git-Protocol", "version=2")]),
+            ..a
+        };
+        assert_eq!(
+            super::git_aufruf(5, &schlecht),
+            Err("mw.halter_fehler"),
+            "a header outside the form of the holder never goes into the line"
+        );
     }
 
     #[test]

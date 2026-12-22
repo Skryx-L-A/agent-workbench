@@ -184,12 +184,27 @@ Gegenproben: fünf Mutanten des Läufertextes, je für `dienst` und `bruecke`. J
 Die Fälle des Starters sind Einheitstests des Prüfbaus in `rust/crates/dienst/src/sys/windows.rs` (Modul `dienst_tests`), keine
 Außenfälle. So laufen sie auf der Windows-Prüfmaschine:
 
-1. Auf dem Bauhost: `cargo build --release --target x86_64-pc-windows-gnu -p dienst --features dienst/pruefbau` und
-   `cargo test --release --no-run --target x86_64-pc-windows-gnu -p dienst --lib --features dienst/pruefbau`.
-2. Das Testprogramm (`target/x86_64-pc-windows-gnu/release/deps/dienst-<hash>.exe`) und `wb-dienst.exe` in denselben Ordner kopieren.
+1. Auf dem Bauhost mit `cargo-xwin` für msvc und statischer C-Laufzeit:
+   `RUSTFLAGS="-C target-feature=+crt-static" cargo xwin build --release --target x86_64-pc-windows-msvc -p dienst --features dienst/pruefbau` und
+   `RUSTFLAGS="-C target-feature=+crt-static" cargo xwin test --release --no-run --target x86_64-pc-windows-msvc -p dienst --lib --features dienst/pruefbau`.
+2. Das Testprogramm (`target/x86_64-pc-windows-msvc/release/deps/dienst-<hash>.exe`) und `wb-dienst.exe` in denselben Ordner kopieren.
    Die Fälle starten jedes Kind über diesen `wb-dienst.exe` als Starter.
 3. `dienst-<hash>.exe sys::windows`. Die Tests mit Kindern laufen über eine gemeinsame Sperre nacheinander. Die Fälle legen ein
    AppContainer-Profil an und löschen es am Ende wieder.
+
+**Nachtrag 18.12.2026 (Entscheid des Orchestrators): Testbau unter Windows.** Testprogramme für Windows werden mit `cargo-xwin` für
+`x86_64-pc-windows-msvc` und `RUSTFLAGS="-C target-feature=+crt-static"` gebaut. Die statische C-Laufzeit braucht kein MSI: Ohne sie
+endet ein Testprogramm in einem Klon ohne MSI mit 0xC0000135, weil `VCRUNTIME140.dll` fehlt. Mit `x86_64-pc-windows-gnu` wird nur
+`modellweg` gebaut, samt seinen Tests (Vertrag `paket`, Absatz „Ziel je Programm“). Ein Testlauf anderer Crates mit gnu ist kein
+unterstützter Weg: Er kann Programme mit kaputtem Load Config Directory erzeugen (RVA `0xC0000000`, Größe 0), die der Lader mit Fehler 193
+ablehnt. Gemessen am 18.12.2026 (GNU ld 2.47, Debug-Bau): 17 von 41 Testprogrammen von `plattform` und `lauf` hatten diese Form, vor
+und nach dem Merkmal `ladeconfig`; Grund ist die Merkmalsvereinigung von Cargo, weil `modellweg` über `lauf` und `modellwahl` in ihrem
+Graphen liegt. Das Symbol `_load_config_used` steht seit diesem Tag nur mit dem Merkmal `ladeconfig` von `winsys` im Programm, und
+`modellweg` hält es für gnu mit `-Wl,--undefined=_load_config_used` fest: Seine Programme und Tests tragen keinen Eintrag mit
+`0xC0000000` (Vertrag `modellweg`, Abschnitt 17a.10, „Ladekonfiguration unter gnu“). Ein Testprogramm, das nicht startet, ist rot und wird nie still übersprungen.
+alt: „1. Auf dem Bauhost: `cargo build --release --target x86_64-pc-windows-gnu -p dienst --features dienst/pruefbau` und
+`cargo test --release --no-run --target x86_64-pc-windows-gnu -p dienst --lib --features dienst/pruefbau`. 2. Das Testprogramm
+(`target/x86_64-pc-windows-gnu/release/deps/dienst-<hash>.exe`) …“
 
 Schalter über die Umgebung des Testprogramms:
 

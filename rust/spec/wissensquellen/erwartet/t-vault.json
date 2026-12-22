@@ -1,0 +1,22 @@
+{
+ "einheit": {
+  "datenklasse": "vertraulich",
+  "kunde": null
+ },
+ "herkunft": {
+  "art": "markdown-vault",
+  "bereich": "projekte/garten",
+  "fundstelle": {
+   "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+   "pfad": "projekte/garten/beet.md",
+   "repo": "https://git.example.org/person-a/notizen",
+   "zeilen": [
+    3,
+    5
+   ]
+  },
+  "quelle": "notizen"
+ },
+ "ok": true,
+ "qualitaet": null
+}

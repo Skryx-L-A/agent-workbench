@@ -67,6 +67,10 @@ fn form_ohne_einstellungsdatei() {
             "modellklassen",
             json!([{"anbieter": "a", "klassen": ["intern"]}]),
         ),
+        (
+            "modellfreigabe",
+            json!([{"anbieter": "a", "neue_modelle": "sofort"}, {"anbieter": "a", "modell": "m", "freigegeben": false}]),
+        ),
         ("kosten.budgets", json!([{"projekt": "p", "grenze": 5}])),
     ] {
         assert!(wert_der_form(e(k), &gut), "{k}: {gut}");
@@ -85,6 +89,10 @@ fn form_ohne_einstellungsdatei() {
         (
             "modellklassen",
             json!([{"anbieter": "a", "klassen": ["intern", "intern"]}]),
+        ),
+        (
+            "modellfreigabe",
+            json!([{"anbieter": "a", "neue_modelle": "sofort", "modell": "m"}]),
         ),
         (
             "kosten.budgets",
@@ -270,6 +278,48 @@ fn modellklassen_je_paar() {
         &alt,
         &json!([{"anbieter": "a", "klassen": ["oeffentlich", "intern"]}, {"anbieter": "a", "modell": "m1", "klassen": ["intern"]}])
     ));
+}
+
+#[test]
+fn modellfreigabe_je_paar() {
+    let alt = json!([
+        {"anbieter": "a", "neue_modelle": "nach_freigabe"},
+        {"anbieter": "a", "modell": "m1", "freigegeben": true}
+    ]);
+    assert!(
+        klassen_im_wert(e("modellfreigabe"), &alt).is_empty(),
+        "the release names no class"
+    );
+    assert!(
+        lockert(
+            "modellfreigabe",
+            &alt,
+            &json!([{"anbieter": "a", "neue_modelle": "sofort"}, {"anbieter": "a", "modell": "m1", "freigegeben": true}])
+        ),
+        "the provider releases every new model"
+    );
+    assert!(
+        lockert(
+            "modellfreigabe",
+            &alt,
+            &json!([{"anbieter": "a", "neue_modelle": "nach_freigabe"}, {"anbieter": "a", "modell": "m1", "freigegeben": true},
+                    {"anbieter": "b", "modell": "m1", "freigegeben": true}])
+        ),
+        "the same model at another provider is a release of its own"
+    );
+    assert!(
+        !lockert(
+            "modellfreigabe",
+            &alt,
+            &json!([{"anbieter": "a", "modell": "m1", "freigegeben": false}])
+        ),
+        "a withdrawal narrows"
+    );
+    assert!(
+        !lockert("modellfreigabe", &alt, &json!([])),
+        "without entries nothing is released"
+    );
+    assert!(lockert("modellfreigabe", &alt, &json!({})));
 }
 
 #[test]

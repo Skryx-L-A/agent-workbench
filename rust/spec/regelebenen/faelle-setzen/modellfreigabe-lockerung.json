@@ -1,0 +1,124 @@
+{
+ "name": "modellfreigabe-lockerung",
+ "anforderungen": [
+  "A196",
+  "A27"
+ ],
+ "beschreibung": "Gruppe und Nutzer dürfen nicht freigeben, was oben nicht frei ist: „sofort“ für einen Anbieter ohne „sofort“ oben, ein Modell, das die Firma sperrt, ein Modell eines Anbieters ohne Eintrag oben (Vorgabe nach_freigabe; anders als bei modellklassen kennen die Ebenen diese Vorgabe), auch ein Admin auf Gruppe und Nutzer: jeweils ebenen.lockerung",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-a",
+      "neue_modelle": "sofort"
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "freigegeben": false
+     },
+     {
+      "anbieter": "anb-b",
+      "modell": "modell-b",
+      "freigegeben": true
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "modellfreigabe",
+    "wert": [
+     {
+      "anbieter": "anb-b",
+      "neue_modelle": "sofort"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "modellfreigabe",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "freigegeben": true
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellfreigabe",
+    "wert": [
+     {
+      "anbieter": "anb-c",
+      "modell": "modell-c",
+      "freigegeben": true
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellfreigabe",
+    "wert": [
+     {
+      "anbieter": "anb-b",
+      "modell": "modell-x",
+      "freigegeben": true
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellfreigabe",
+    "wert": [
+     {
+      "anbieter": "anb-c",
+      "neue_modelle": "sofort"
+     }
+    ]
+   }
+  }
+ ]
+}

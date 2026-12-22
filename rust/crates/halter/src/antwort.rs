@@ -111,11 +111,15 @@ pub fn wert_gueltig(wert: &Value) -> bool {
                             "vorhanden",
                             "ergebnis",
                             "suche",
+                            "werkzeuge",
                         ],
                         &["ok"],
                     )
                     && o.get("vorhanden").is_none_or(Value::is_boolean)
                     && o.get("ergebnis").is_none_or(Value::is_object)
+                    && o.get("werkzeuge").is_none_or(|w| {
+                        w.as_array().is_some_and(|l| l.iter().all(Value::is_object))
+                    })
                     && (o.get("suche").is_none() || suche_ok(o.get("suche")))
             }
             Some(Value::Bool(true)) => {

@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-gruppe-unbekannt",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "gruppe",
+  "schluessel": "terminal.schriftgroesse",
+  "grund": "ebenen.gruppe_unbekannt"
+ }
+}

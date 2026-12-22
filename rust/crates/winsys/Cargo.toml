@@ -9,6 +9,12 @@ publish.workspace = true
 [lib]
 path = "src/lib.rs"
 
+# ladeconfig: the symbol `_load_config_used` of the load configuration under x86_64-pc-windows-gnu (`src/sys/ladeconfig.rs`). Off by
+# default; only `modellweg`, the one program delivered for gnu, turns it on, so no other program and no test program gets the symbol
+# (decision of the orchestrator, 18.12.2026; a test program for gnu with the symbol had a broken entry 10 and did not start, error 193).
+[features]
+ladeconfig = []
+
 # formate (path, workspace crate): `kette::sha256_hex` for the folder key and the AppContainer name (contract windows-einschluss,
 # section Begriffe). No new package for SHA-256; formate holds a small own implementation tested with the vectors of FIPS 180-4.
 # winpfad (path, workspace crate without a dependency): the rule for a Windows path, in its one place (contract

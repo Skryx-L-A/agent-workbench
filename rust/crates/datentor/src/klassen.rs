@@ -278,8 +278,6 @@ pub enum Herkunft {
     Vorgabestufe,
     /// Lowered by one level below the inherited class.
     Gesenkt,
-    /// Raised to the highest class by a customer (K2).
-    Kunde,
     /// The highest class of the parts of a whole unit (K4).
     Teile,
     /// No valid class.
@@ -295,7 +293,6 @@ impl Herkunft {
             Self::Geerbt => "geerbt",
             Self::Vorgabestufe => "vorgabestufe",
             Self::Gesenkt => "gesenkt",
-            Self::Kunde => "kunde",
             Self::Teile => "teile",
             Self::Ungueltig => "ungueltig",
         }
@@ -498,7 +495,8 @@ fn senkgrund(
 
 /// K1 to K3 and K5 for one unit without parts, or for one part with the place of the whole unit.
 ///
-/// The class after K3 and the customer go through [`wirksam`] (K2); an error there gives the origin `Ungueltig`. The
+/// The class after K3 goes through [`wirksam`] (K2); the customer does not raise it (addendum of 18.12.2026) and goes to
+/// `darf` unchanged. An error of [`wirksam`] gives the origin `Ungueltig`. The
 /// caller then calls `darf(v, &ergebnis.einheit(), route, ergebnis.kunde.as_deref())`. The function knows no earlier run:
 /// the same call always gives the same class, never lower than one level below the inherited class.
 #[must_use]
@@ -541,12 +539,9 @@ pub fn wirksame_klasse(
         _ => {}
     }
     let name = v.klassen.get(stufe).map_or("", String::as_str);
-    let Ok(klasse) = wirksam(v, &Einheit { klasse: Some(name) }, inhalt.kunde) else {
+    let Ok(klasse) = wirksam(v, &Einheit { klasse: Some(name) }) else {
         return Klassenergebnis::ungueltig(inhalt.kunde);
     };
-    if inhalt.kunde.is_some() {
-        herkunft = Herkunft::Kunde;
-    }
     Klassenergebnis {
         klasse: Some(klasse.to_owned()),
         kunde: inhalt.kunde.map(str::to_owned),
@@ -557,7 +552,8 @@ pub fn wirksame_klasse(
     }
 }
 
-/// K4 with splitting off: the unit stays whole in the highest class of its parts after K1 and K2; nothing is lowered.
+/// K4 with splitting off: the unit stays whole in the highest class of its parts after K1; nothing is lowered, and a
+/// customer does not raise the class.
 ///
 /// If one part is invalid, or there is no part, the whole unit is invalid. The customer is that of the parts if all
 /// parts with a customer name the same one; if they name different ones it is the empty text, which `darf` blocks.
@@ -579,8 +575,7 @@ pub fn ganze_klasse(v: &Vorgabe, lage: &Lage<'_>, teile: &[Inhalt<'_>]) -> Klass
         let Ok((i, _)) = grundklasse(v, lage, x) else {
             return Klassenergebnis::ungueltig(kunde);
         };
-        let stufe = if x.kunde.is_some() { v.hoechste() } else { i };
-        hoechste = hoechste.max(Some(stufe));
+        hoechste = hoechste.max(Some(i));
     }
     let Some(klasse) = hoechste.and_then(|h| v.klassen.get(h)) else {
         return Klassenergebnis::ungueltig(kunde);

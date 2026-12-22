@@ -1,0 +1,26 @@
+{
+ "schritte": [
+  {
+   "lage": "keine_waehlbar",
+   "hinweise": []
+  },
+  {
+   "lage": "keine_waehlbar",
+   "hinweise": [
+    {
+     "code": "modellwahl.modell_entfallen",
+     "anbieter": "wb-lokal",
+     "modelle": [
+      "modell-a"
+     ],
+     "gemessen_ms": 1000100000,
+     "text": "Diese Modelle bietet der Anbieter nicht mehr an. Sie sind nicht mehr w\u00e4hlbar. Ihre Einstellungen bleiben gespeichert und gelten wieder, sobald der Anbieter das Modell wieder anbietet."
+    }
+   ]
+  },
+  {
+   "lage": "keine_waehlbar",
+   "hinweise": []
+  }
+ ]
+}

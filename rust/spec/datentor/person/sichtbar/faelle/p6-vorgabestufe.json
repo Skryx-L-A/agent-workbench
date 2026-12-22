@@ -1,11 +1,12 @@
 {
  "name": "p6-vorgabestufe",
  "regeln": [
-  "P3",
+  "P2",
+  "D4",
   "D5",
   "A35"
  ],
- "beschreibung": "Eine Einheit ohne Klasse bekommt die Vorgabestufe intern; eine Person mit Leseklasse oeffentlich bekommt sie nicht.",
+ "beschreibung": "Eine Einheit ohne Klasse sperrt auch mit Vorgabestufe intern (D4); die Vorgabestufe gibt erst das Einlesen. Die Person prüft das Tor davor.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -132,6 +133,26 @@
    "kunde": null,
    "kontext": {
     "nutzer": "p-in"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "route": "r-in",
+   "kunde": null,
+   "kontext": {
+    "nutzer": "p-x"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r-in",
+   "kunde": null,
+   "kontext": {
+    "nutzer": "p-oe"
    }
   }
  ]

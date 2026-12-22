@@ -1,0 +1,150 @@
+#!/bin/sh
+# werkbank-entfernen: removes what the macOS package installs (contract rust/spec/paket/macos, "Entfernen"). Run it as root (sudo).
+#
+#   werkbank-entfernen            like `apt remove`: stops the jobs, deletes the plists and every file of the package receipt,
+#                                 the empty folders of the delivery and /Library/Werkbank/etc, forgets the receipt.
+#                                 The store /private/var/db/werkbank and the account stay, because the store belongs to the account.
+#   werkbank-entfernen --purge    in addition: overwrites and deletes every file under .../halter/geheim, deletes the store, and then the
+#                                 account _wbhalter and the groups, but only when no process of _wbhalter runs and no file of the
+#                                 account or the groups lies on a local volume. With a rest the account and the groups stay and the line
+#                                 `werkbank: Konto _wbhalter und Gruppen bleiben, Code 23` goes to the unified log.
+#
+# The plists per person are written by postinstall, so the receipt does not list them; they are removed here by name.
+# Exit codes: 0 done; 1 not root; 64 usage error.
+#
+# Test mode: only when not root and WB_PRUEFPFAD (stand-ins for pkgutil, launchctl, dscl, pgrep) and WB_PRUEFWURZEL (a folder that plays
+# the root of the volume) are set; root never honours them.
+
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+WURZEL=""
+if [ "$(id -u)" != 0 ]; then
+    if [ -z "${WB_PRUEFPFAD:-}" ] || [ -z "${WB_PRUEFWURZEL:-}" ]; then
+        echo "werkbank-entfernen: braucht root (sudo)" >&2
+        exit 1
+    fi
+    PATH="$WB_PRUEFPFAD:$PATH"
+    WURZEL=$WB_PRUEFWURZEL
+fi
+export PATH
+
+PURGE=0
+case "$#:${1:-}" in
+    0:) ;;
+    1:--purge) PURGE=1 ;;
+    *)
+        echo "usage: werkbank-entfernen [--purge]" >&2
+        exit 64
+        ;;
+esac
+
+LIB=$WURZEL/Library/Werkbank
+LD=$WURZEL/Library/LaunchDaemons
+DB=$WURZEL/private/var/db/werkbank
+PKG=werkbank.paket
+
+attr() {
+    dscl . -read "$1" "$2" 2>/dev/null | sed -n "s/^$2: //p" | head -n 1
+}
+
+# 1. Stop every job of the package and delete its plist.
+for plist in "$LD/werkbank.halter.plist" "$LD"/werkbank.dienst.[0-9]*.plist; do
+    [ -e "$plist" ] || [ -L "$plist" ] || continue
+    label=$(basename "$plist" .plist)
+    launchctl bootout "system/$label" >/dev/null 2>&1
+    rm -f "$plist"
+done
+
+# 2. Every file of the receipt, then the empty folders below /Library/Werkbank (deepest first). Only paths of the delivery count.
+liste=$(pkgutil --files "$PKG" 2>/dev/null)
+dirs=""
+OLDIFS=$IFS
+IFS='
+'
+for rel in $liste; do
+    case "$rel" in
+        */../*|../*|*/..|..|/*) continue ;;
+        Library/Werkbank/*|Library/LaunchDaemons/werkbank.*|private/etc/paths.d/werkbank) ;;
+        Library/Werkbank) ;;
+        *) continue ;;
+    esac
+    pfad=$WURZEL/$rel
+    if [ -d "$pfad" ] && [ ! -L "$pfad" ]; then
+        dirs="$dirs
+$pfad"
+    else
+        rm -f "$pfad"
+    fi
+done
+for d in $(printf '%s\n' "$dirs" | sort -r); do
+    [ -n "$d" ] && rmdir "$d" 2>/dev/null
+done
+IFS=$OLDIFS
+
+# 3. /Library/Werkbank/etc is written by postinstall, not by the package.
+if [ -d "$LIB/etc" ] && [ ! -L "$LIB/etc" ]; then
+    rm -R "$LIB/etc"
+fi
+rmdir "$LIB" 2>/dev/null
+if [ -e "$LIB" ]; then
+    echo "werkbank-entfernen: $LIB enthaelt noch Dateien, die nicht vom Paket sind; sie bleiben" >&2
+fi
+
+# 4. The receipt.
+pkgutil --forget "$PKG" >/dev/null 2>&1
+
+[ "$PURGE" = 1 ] || exit 0
+
+# 5. purge: the secrets are overwritten and deleted, then the store.
+if [ -d "$DB/halter/geheim" ]; then
+    find "$DB/halter/geheim" -type f -print | while IFS= read -r f; do
+        groesse=$(stat -f %z "$f" 2>/dev/null || echo 0)
+        blocks=$(((groesse + 4095) / 4096))
+        [ "$blocks" -gt 0 ] && dd if=/dev/zero of="$f" bs=4096 count="$blocks" conv=notrunc 2>/dev/null
+        rm -f "$f"
+    done
+fi
+if [ -d "$DB" ] && [ ! -L "$DB" ]; then
+    rm -R "$DB"
+fi
+
+# 6. purge: the account and the groups, only without a rest (like part A2, way a).
+huid=$(attr /Users/_wbhalter UniqueID)
+hgid=$(attr /Groups/_wbhalter PrimaryGroupID)
+ngid=$(attr /Groups/_wbnutzer PrimaryGroupID)
+
+volumes() {
+    if [ -n "$WURZEL" ]; then
+        echo "$WURZEL"
+    else
+        df -l -P 2>/dev/null | sed '1d; s/^[^ ]* *[^ ]* *[^ ]* *[^ ]* *[^ ]* *//'
+    fi
+}
+
+rest=0
+if pgrep -u _wbhalter >/dev/null 2>&1; then
+    rest=1
+fi
+if [ "$rest" = 0 ]; then
+    suche=""
+    for z in $huid $hgid; do
+        suche="$suche -o -user $z -o -group $z"
+    done
+    [ -n "$ngid" ] && suche="$suche -o -group $ngid"
+    if [ -n "$suche" ]; then
+        volumes | while IFS= read -r v; do
+            treffer=$(find -x "$v" \( -false $suche \) -print -quit 2>/dev/null)
+            [ -n "$treffer" ] && echo "$treffer"
+        done >"${TMPDIR:-/tmp}/werkbank-rest.$$"
+        [ -s "${TMPDIR:-/tmp}/werkbank-rest.$$" ] && rest=1
+        rm -f "${TMPDIR:-/tmp}/werkbank-rest.$$"
+    fi
+fi
+if [ "$rest" = 1 ]; then
+    echo "werkbank: Konto _wbhalter und Gruppen bleiben, Code 23" >&2
+    logger -t werkbank "werkbank: Konto _wbhalter und Gruppen bleiben, Code 23" 2>/dev/null
+    exit 0
+fi
+dscl . -delete /Users/_wbhalter >/dev/null 2>&1
+dscl . -delete /Groups/_wbhalter >/dev/null 2>&1
+dscl . -delete /Groups/_wbnutzer >/dev/null 2>&1
+exit 0

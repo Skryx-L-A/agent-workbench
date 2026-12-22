@@ -1,0 +1,40 @@
+{
+ "beschreibung": "Regeldatei und Datenklasse der Quelle zugleich.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "notizen": {
+    "art": "markdown-vault",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/person-a/notizen.git",
+     "zweig": "main"
+    },
+    "regeldatei": "/srv/regeln/notizen.json"
+   }
+  }
+ },
+ "regel": [
+  "Q7"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

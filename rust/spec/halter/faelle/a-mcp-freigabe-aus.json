@@ -1,7 +1,7 @@
 {
- "beschreibung": "Server mit Option Freigabe aus: Schreibaufruf ohne Schein",
+ "beschreibung": "Server mit Option Freigabe aus: Schreibaufruf mit Schein",
  "form": "anfrage",
- "text": "{\"argumente\":{\"titel\":\"x\"},\"fassung\":1,\"id\":7,\"lauf\":\"l-beispiel\",\"op\":\"mcp.aufruf\",\"person\":\"ps_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"server\":\"notizen\",\"vorschau_sha256\":\"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\",\"werkzeug\":\"anlegen\"}",
+ "text": "{\"argumente\":{\"titel\":\"x\"},\"fassung\":1,\"id\":7,\"lauf\":\"l-beispiel\",\"op\":\"mcp.aufruf\",\"person\":\"ps_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"schein\":{\"daten\":{\"ablauf\":1795000030000,\"anfrage\":\"mf-1794999000000-7\",\"art\":\"mcp-schein\",\"ausgestellt\":1794999990000,\"digest\":\"773e68061ebf84ce2658c4fa5ae477d120b73118c7eb3733100278bcbdefeccf\",\"einmal\":\"5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\",\"fassung\":1,\"kid\":\"stelle-mcp-1\",\"lauf\":\"l-beispiel\"},\"signatur\":\"b/ttyS69HT+/TBPoDXzQT6SXZIGqgwMlzmZQD5kHbyCamlTOODiKwBFWrppmz3VRwCHOw2bb/Ieh58gVNLX4Cw==\"},\"server\":\"notizen\",\"vorschau_sha256\":\"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3\",\"werkzeug\":\"anlegen\"}",
  "lage": {
   "aufrufer": {
    "rolle": "hub",

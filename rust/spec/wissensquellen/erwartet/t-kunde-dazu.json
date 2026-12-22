@@ -1,0 +1,22 @@
+{
+ "einheit": {
+  "datenklasse": "intern",
+  "kunde": "k-rad"
+ },
+ "herkunft": {
+  "art": "wiki",
+  "bereich": "TEAM",
+  "fundstelle": {
+   "revision": "12",
+   "seite": "seite-4711"
+  },
+  "quelle": "wiki"
+ },
+ "ok": true,
+ "qualitaet": {
+  "befunde": [
+   "ok"
+  ],
+  "klasse": "ok"
+ }
+}

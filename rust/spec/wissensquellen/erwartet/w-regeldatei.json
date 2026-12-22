@@ -1,0 +1,88 @@
+{
+ "ausgelassen": {
+  "gesperrt": 2,
+  "kein-markdown": 1,
+  "link": 1,
+  "nicht-committet": 1
+ },
+ "dokumente": [
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "kopf",
+   "einheit": {
+    "datenklasse": "kundendaten",
+    "kunde": "k-brot"
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "frei/hoch.md",
+    "quelle": "notizen",
+    "repo": "https://git.example.org/person-a/notizen"
+   }
+  },
+  {
+   "befunde": [
+    "kopf-unlesbar"
+   ],
+   "bereich": null,
+   "datenklasse_herkunft": "kopf",
+   "einheit": {
+    "datenklasse": "kundendaten",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "frei/kaputt.md",
+    "quelle": "notizen",
+    "repo": "https://git.example.org/person-a/notizen"
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "regeldatei",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "frei/x.md",
+    "quelle": "notizen",
+    "repo": "https://git.example.org/person-a/notizen"
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": "kunden/brot",
+   "datenklasse_herkunft": "regeldatei",
+   "einheit": {
+    "datenklasse": "kundendaten",
+    "kunde": "k-brot"
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "kunden/brot/angebot.md",
+    "quelle": "notizen",
+    "repo": "https://git.example.org/person-a/notizen"
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": "projekte/garten",
+   "datenklasse_herkunft": "regeldatei",
+   "einheit": {
+    "datenklasse": "vertraulich",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "projekte/garten/beet.md",
+    "quelle": "notizen",
+    "repo": "https://git.example.org/person-a/notizen"
+   }
+  }
+ ],
+ "ok": true
+}

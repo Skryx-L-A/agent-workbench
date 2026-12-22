@@ -1,0 +1,21 @@
+{
+ "ausgelassen": {},
+ "dokumente": [
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "kopf",
+   "einheit": {
+    "datenklasse": "kundendaten",
+    "kunde": "k-brot"
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "a.md",
+    "quelle": "offen",
+    "repo": "/home/person-a/tagebuch"
+   }
+  }
+ ],
+ "ok": true
+}

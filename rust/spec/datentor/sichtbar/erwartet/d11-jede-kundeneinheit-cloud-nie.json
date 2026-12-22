@@ -1,0 +1,43 @@
+{
+ "exit": 0,
+ "ausgabe": {
+  "antworten": [
+   {
+    "darf": false,
+    "grund": "kundendaten-an-cloud",
+    "klasse": "intern",
+    "meldung": "Kundendaten an Cloud-Route c-intern ohne Freigabe"
+   },
+   {
+    "darf": false,
+    "grund": "kundendaten-an-cloud",
+    "klasse": "oeffentlich",
+    "meldung": "Kundendaten an Cloud-Route c1 ohne Freigabe"
+   },
+   {
+    "darf": false,
+    "grund": "kundendaten-an-cloud",
+    "klasse": "oeffentlich",
+    "meldung": "Kundendaten an Cloud-Route c-intern ohne Freigabe"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "intern",
+    "meldung": "frei"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "oeffentlich",
+    "meldung": "frei"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "intern",
+    "meldung": "frei"
+   }
+  ]
+ }
+}

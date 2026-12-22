@@ -216,7 +216,7 @@ Nur der Kern setzt die Größe (`A:222`, `E:129`). Es gilt die gemeldete Größe
 - Eine Änderung schreibt `groessen`, kürzt oder füllt die Zeilen, schickt jedem Abonnenten einen neuen `Abzug` und eine `Sitzungsliste` (V).
 - `GroessenFolge` aus dem Ausgabestrom wird nie ausgeführt: Ablehnung `groesse_nur_kern` (`A:222`).
 - **Kleinste Größe (Nachtrag 20.11.2026, Projektentscheid, 20.11.2026).** Spalten sind ganze Zahlen von **2** bis 1000, Zeilen ganze Zahlen von 1 bis 1000, sonst `groesse_ungueltig` (V); eine Spalte wird wie 0 abgelehnt, in `Abo` und in `Groesse`, und die Größe der Sitzung bleibt.
-  Dasselbe gilt für die `groesse` einer Sitzung in `anfang` (ungültiger Fall, Exitcode 2; Projektentscheid, 20.11.2026). Die Größenfolge des Trägers (`GroessenFolge`) wird nie ausgeführt (`groesse_nur_kern`), gleich welche Zahl sie trägt; sie prüft die Zahl nicht. Grund der Grenze: `alacritty_terminal` 0.26.0 stürzt bei einer Spalte ab oder hängt (`traeger` Abschnitt 7 Punkt 14, Issue 9112).
+  Dasselbe gilt für die `groesse` einer Sitzung in `anfang` (ungültiger Fall, Exitcode 2; Projektentscheid, 20.11.2026). Die Größenfolge des Trägers (`GroessenFolge`) wird nie ausgeführt (`groesse_nur_kern`), gleich welche Zahl sie trägt; sie prüft die Zahl nicht. Grund der Grenze: `alacritty_terminal` 0.26.0 stürzt bei einer Spalte ab oder hängt (`traeger` Abschnitt 7 Punkt 14, Anwenderwunsch W9112).
 
 ### R4 Abo und Abzug
 

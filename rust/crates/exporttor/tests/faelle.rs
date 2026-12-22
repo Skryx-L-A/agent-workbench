@@ -857,6 +857,8 @@ fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
             aussen::schritt_mensch(&mut s, f, schritt, erw);
         } else if seite == "umstellung" {
             aussen::schritt_umstellung(&mut s, schritt, erw);
+        } else if schritt["weg"] == "server" {
+            aussen::schritt_server(&mut s, f, schritt, erw);
         } else if schritt.get("weg").is_some() {
             aussen::schritt_hook(&mut s, f, schritt, erw);
         } else if schritt.get("befehl").is_some() || erw.get("gate_code").is_some() {
@@ -1989,6 +1991,368 @@ mod aussen {
         }
     }
 
+    /// The stable id of the repository of the server steps (`GL_REPOSITORY` is `project-42`).
+    const REPO_ID: &str = "42";
+
+    /// The hook `pre-receive` of the bare repository `ziel` that stands for the git server (contract 13.8): it sets
+    /// `GL_REPOSITORY` as GitLab does (`project-<repo_id>`, without it for `repo_id` `null`), calls the built program with the
+    /// files of `daten` that exist and the folder of the approval service `{daten}/freigaben`, and keeps rc, stdout and
+    /// stderr, as the hook `pre-push` of the cases does.
+    fn server_hook(ort: &Ort, ziel: &Path, schritt: &Value) {
+        fs::create_dir_all(ort.daten.join("freigaben")).expect("folder");
+        let w = ort.wurzel.display();
+        let mut args = vec![format!(
+            "--optionen \"{}\"",
+            ort.daten.join("optionen.json").display()
+        )];
+        for (option, datei) in [
+            ("--pflichten", "pflichten.json"),
+            ("--verbraucht", "verbraucht.json"),
+            ("--zuordnung", "zuordnung.json"),
+            ("--freigaben", "freigaben"),
+        ] {
+            let pfad = ort.daten.join(datei);
+            if pfad.exists() {
+                args.push(format!("{option} \"{}\"", pfad.display()));
+            }
+        }
+        let repo = match schritt.get("repo_id") {
+            None => format!("GL_REPOSITORY=project-{REPO_ID}\nexport GL_REPOSITORY\n"),
+            Some(Value::String(id)) => {
+                format!("GL_REPOSITORY=project-{id}\nexport GL_REPOSITORY\n")
+            }
+            Some(_) => "unset GL_REPOSITORY\n".to_owned(),
+        };
+        let skript = format!(
+            "#!/bin/sh\n{repo}\"{}\" hook pre-receive {} >\"{w}/hook-aus\" 2>\"{w}/hook-fehler\"\nrc=$?\necho \"$rc\" >\"{w}/hook-rc\"\nexit \"$rc\"\n",
+            programm().display(),
+            args.join(" ")
+        );
+        let hook = ziel.join("hooks").join("pre-receive");
+        fs::write(&hook, skript).expect("pre-receive");
+        modus(&hook, 0o755);
+    }
+
+    /// One approval of the separate approval service as the file `{daten}/freigaben/<kennung>.json` (contract 13.8): bound
+    /// to the repository, the ref `r`, its old state on the server (the zero hash when it has none) and `neu`, valid until
+    /// 2100; the fields of `mehr` replace these. The push option that names it.
+    fn freigabe_datei(
+        ort: &Ort,
+        ziel: &Path,
+        (art, kennung, r): (&str, &str, &str),
+        neu: &str,
+        mehr: &Value,
+    ) -> String {
+        let alt = ort.ref_von(ziel, r);
+        let alt = if alt.is_empty() { "0".repeat(40) } else { alt };
+        let mut b = json!({"kennung": kennung, "art": art, "repo_id": REPO_ID, "ref": r, "alt": alt, "neu": neu,
+                           "gueltig_bis": 4_102_444_800_u64});
+        for (k, v) in mehr.as_object().into_iter().flatten() {
+            b[k] = v.clone();
+        }
+        let ordner = ort.daten.join("freigaben");
+        fs::create_dir_all(&ordner).expect("folder");
+        fs::write(ordner.join(format!("{kennung}.json")), kanon(&b)).expect("approval");
+        let option = if art == "jira" {
+            "wb-jira-freigabe"
+        } else {
+            "wb-freigabe"
+        };
+        format!("{option}={kennung}")
+    }
+
+    /// The push options of a server step: the approval of the input (field `freigabe`, for the ref of its field `zweig`, with
+    /// the fields of `freigabe_bindung`), with `jira_freigabe` the approval `fg-jira-1` of the Jira smart commands of `zielref`,
+    /// and the raw options of `push_optionen`. `neu` is the head, the zero hash for a delete.
+    fn server_optionen(
+        ort: &Ort,
+        ziel: &Path,
+        schritt: &Value,
+        zielref: &str,
+        neu: &str,
+    ) -> Vec<String> {
+        let mut optionen = Vec::new();
+        if let Some(fg) = schritt["eingabe"].get("freigabe").filter(|v| v.is_object()) {
+            let zweig = fg["zweig"].as_str().expect("branch");
+            let r = if zweig.starts_with("refs/") {
+                zweig.to_owned()
+            } else {
+                format!("refs/heads/{zweig}")
+            };
+            let kennung = fg["kennung"].as_str().expect("identifier");
+            let mehr = &schritt["freigabe_bindung"];
+            optionen.push(freigabe_datei(ort, ziel, ("push", kennung, &r), neu, mehr));
+        }
+        if let Some(mehr) = schritt.get("jira_freigabe") {
+            optionen.push(freigabe_datei(
+                ort,
+                ziel,
+                ("jira", "fg-jira-1", zielref),
+                neu,
+                mehr,
+            ));
+        }
+        let roh = schritt["push_optionen"].as_array().into_iter().flatten();
+        optionen.extend(roh.filter_map(Value::as_str).map(str::to_owned));
+        optionen
+    }
+
+    /// The refs of the server before the push of a step: each ref of `server_refs` on `main`; with `ersetzt` the target ref on
+    /// a commit the work repository does not have, so the push is no fast-forward (then the refspec starts with `+`).
+    fn server_vorbereiten(ort: &Ort, ziel: &Path, schritt: &Value, zielref: &str) {
+        for r in schritt["server_refs"].as_array().into_iter().flatten() {
+            ort.git_in(ziel, &["update-ref", r.as_str().expect("ref"), "main"]);
+        }
+        if schritt["ersetzt"] == true {
+            let wer: Vec<(String, String)> = ["AUTHOR", "COMMITTER"]
+                .iter()
+                .flat_map(|w| {
+                    [
+                        (format!("GIT_{w}_NAME"), "Server".to_owned()),
+                        (
+                            format!("GIT_{w}_EMAIL"),
+                            "server@example.invalid".to_owned(),
+                        ),
+                    ]
+                })
+                .collect();
+            let fremd = ort.git_mit(
+                ziel,
+                &[
+                    "commit-tree",
+                    "main^{tree}",
+                    "-p",
+                    "main",
+                    "-m",
+                    "PRJ-1 Arbeit nur am Server",
+                ],
+                &wer,
+            );
+            ort.git_in(ziel, &["update-ref", zielref, &fremd]);
+        }
+    }
+
+    /// The arguments of the push of a server step: the push options, `quelle` to `zielref` (forced with `+`), and `main` to
+    /// each ref of `auch`; with `auch_zuerst` the refs of `auch` come first.
+    fn server_push_args(
+        optionen: &[String],
+        quelle: &str,
+        (zielref, erzwingen): (&str, bool),
+        auch: &[String],
+        auch_zuerst: bool,
+    ) -> Vec<String> {
+        let mut args: Vec<String> = vec!["push".into(), "-q".into()];
+        for o in optionen {
+            args.extend(["-o".to_owned(), o.clone()]);
+        }
+        args.push("origin".into());
+        let plus = if erzwingen { "+" } else { "" };
+        args.push(format!("{plus}{quelle}:{zielref}"));
+        args.extend(auch.iter().map(|r| format!("main:{r}")));
+        if auch_zuerst {
+            let n = args.len() - auch.len() - 1;
+            args[n..].rotate_left(1);
+        }
+        args
+    }
+
+    /// What the hook `pre-receive` of [`server_hook`] kept: rc, stdout without the field `refs`, stderr, and the value of
+    /// `refs` (`Null` without it); `None` when it did not run.
+    fn server_antwort(ort: &Ort) -> Option<((i32, String, String), Value)> {
+        let rc = fs::read_to_string(ort.wurzel.join("hook-rc"))
+            .ok()?
+            .trim()
+            .parse::<i32>()
+            .ok()?;
+        let aus = fs::read_to_string(ort.wurzel.join("hook-aus")).unwrap_or_default();
+        let (aus, refs) = match aus.rsplit_once(",\"refs\":") {
+            Some((vorne, hinten)) => (
+                format!("{vorne}}}\n"),
+                serde_json::from_str(hinten.trim_end().strip_suffix('}').unwrap_or(""))
+                    .unwrap_or(json!("unlesbar")),
+            ),
+            None => (aus, Value::Null),
+        };
+        let fehler = fs::read_to_string(ort.wurzel.join("hook-fehler")).unwrap_or_default();
+        Some(((rc, aus, fehler), refs))
+    }
+
+    /// The field `refs` of the answer (contract 13.8): one entry per ref, sorted by name; name, decision and code as the
+    /// expectation names them (field `refs` of the step), each entry with a list of commit hashes and of findings.
+    fn server_refs_pruefen(s: &mut Sammler, name: &str, erw: &Value, refs: &Value) {
+        let Some(liste) = refs.as_array() else {
+            s.rot(name, "the answer has no field refs");
+            return;
+        };
+        let ist: Vec<Value> = liste
+            .iter()
+            .map(|r| {
+                let form = r["commits"].is_array() && r["funde"].is_array();
+                json!({"ref": r["ref"], "entscheidung": r["entscheidung"], "code": r["code"], "form": form})
+            })
+            .collect();
+        if let Some(soll) = erw.get("refs").and_then(Value::as_array) {
+            let soll: Vec<Value> = soll
+                .iter()
+                .map(|r| json!({"ref": r["ref"], "entscheidung": r["entscheidung"], "code": r["code"], "form": true}))
+                .collect();
+            s.gleich(name, "refs", &ist, &soll);
+        } else if ist.iter().any(|r| r["form"] != true) {
+            s.rot(name, "an entry of refs has another form");
+        }
+    }
+
+    /// The refs of the server after the push of a step: unchanged after a refusal (`neu` is `None`); after a push that passed
+    /// the first ref is the head (none after a delete) and each other ref is `main`.
+    fn refs_des_servers(
+        s: &mut Sammler,
+        ort: &Ort,
+        name: &str,
+        refs: &[&String],
+        vorher: &[String],
+        neu: Option<(&String, &String)>,
+    ) {
+        let ziel = ort.wurzel.join("ziel.git");
+        for (i, r) in refs.iter().enumerate() {
+            let soll = match (neu, i) {
+                (Some((kopf, _)), 0) => kopf.clone(),
+                (Some((_, basis)), _) => basis.clone(),
+                (None, _) => vorher[i].clone(),
+            };
+            s.gleich(
+                name,
+                &format!("ref {r} of the server"),
+                &ort.ref_von(&ziel, r),
+                &soll,
+            );
+        }
+    }
+
+    /// The mapping file, the work repository, the server `{wurzel}/ziel.git` with `main` and push options on, the remote
+    /// `origin` and the hook of a server step; the path of the server.
+    fn server_anlegen(ort: &Ort, schritt: &Value) -> PathBuf {
+        let eingabe = &schritt["eingabe"];
+        let zuordnung = match schritt.get("zuordnung") {
+            Some(z) => z.clone(),
+            None => {
+                json!({"fassung": 1, "repos": [{"repo_id": REPO_ID, "url": eingabe["ziel"]["url"],
+                           "projekt": eingabe["projekt"], "kunde": eingabe["kunde"]}]})
+            }
+        };
+        if !zuordnung.is_null() {
+            fs::write(ort.daten.join("zuordnung.json"), kanon(&zuordnung)).expect("mapping");
+        }
+        ort.repo_anlegen(None);
+        let ziel = ort.wurzel.join("ziel.git");
+        ort.git_in(
+            &ort.wurzel,
+            &["init", "-q", "--bare", "-b", "main", "ziel.git"],
+        );
+        ort.holen_in_ziel(&ziel, "main");
+        ort.git_in(&ziel, &["config", "receive.advertisePushOptions", "true"]);
+        ort.git(&["remote", "add", "origin", &ziel.to_string_lossy()]);
+        ort.git(&["fetch", "-q", "origin"]);
+        server_hook(ort, &ziel, schritt);
+        ziel
+    }
+
+    /// One step over the hook `pre-receive` (field `weg` `server`, contract 13.8): a bare repository `{wurzel}/ziel.git` with
+    /// `main` of the work repository and push options on stands for the git server. The mapping file is `zuordnung` of the
+    /// step (`null`: none), else one entry for the repository [`REPO_ID`] with URL, project and customer of the input. A delete
+    /// (the zero hash in `commits`) deletes the branch, which the step puts on `main` of the server first; every other step
+    /// builds the history of the hook steps. With `auch` the push also sends `main` to each of these refs. Approvals are files
+    /// of the approval service, the push names them ([`server_optionen`]). After the push: the answer of the hook, the refs of
+    /// the server (unchanged after a refusal), and the used approvals in the list.
+    pub(super) fn schritt_server(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value) {
+        let name = schritt["name"].as_str().expect("name").to_owned();
+        let ort = Ort::neu(&name);
+        let wurzel = ort.wurzel.to_string_lossy().into_owned();
+        let (mut f, mut schritt, mut erw) = (f.clone(), schritt.clone(), erw.clone());
+        ersetze(&mut f, &wurzel);
+        ersetze(&mut schritt, &wurzel);
+        ersetze(&mut erw, &wurzel);
+        let eingabe = schritt["eingabe"].clone();
+        let zweig = eingabe["ziel"]["zweig"].as_str().expect("branch");
+        let commits = eingabe["commits"].as_array().expect("commits");
+        let dateien = eingabe["aenderungen"].as_array().expect("changes");
+        let optionen = daten_schreiben(&ort, &f, &schritt);
+        let ziel = server_anlegen(&ort, &schritt);
+        let zielref = if zweig.starts_with("refs/") {
+            zweig.to_owned()
+        } else {
+            format!("refs/heads/{zweig}")
+        };
+        let loeschen = commits
+            .first()
+            .and_then(|c| c["hash"].as_str())
+            .is_some_and(|h| h.bytes().all(|b| b == b'0'));
+        let (kopf, quelle) = if loeschen {
+            ort.git_in(&ziel, &["branch", zweig, "main"]);
+            (String::new(), String::new())
+        } else {
+            ort.verlauf(&name, &ziel, zweig, commits, dateien, &schritt);
+            (ort.git(&["rev-parse", "HEAD"]), "HEAD".to_owned())
+        };
+        let basis = ort.git(&["rev-parse", "main"]);
+        server_vorbereiten(&ort, &ziel, &schritt, &zielref);
+        let neu = if loeschen {
+            "0".repeat(40)
+        } else {
+            kopf.clone()
+        };
+        let optionen_push = server_optionen(&ort, &ziel, &schritt, &zielref, &neu);
+        let auch: Vec<String> = serde_json::from_value(schritt["auch"].clone()).unwrap_or_default();
+        let args = server_push_args(
+            &optionen_push,
+            &quelle,
+            (&zielref, schritt["ersetzt"] == true),
+            &auch,
+            schritt["auch_zuerst"] == true,
+        );
+        let refs: Vec<&String> = std::iter::once(&zielref).chain(&auch).collect();
+        let vorher: Vec<String> = refs.iter().map(|r| ort.ref_von(&ziel, r)).collect();
+        let push_args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let push = warte(
+            ort.git_befehl(&ort.repo, &push_args)
+                .spawn()
+                .expect("git starts"),
+        );
+        let Some((antwort, ref_liste)) = server_antwort(&ort) else {
+            s.rot(&name, "the hook pre-receive did not run");
+            return;
+        };
+        let soll_rc = erw["rc"].as_i64().expect("rc");
+        if soll_rc <= 1 {
+            server_refs_pruefen(s, &name, &erw, &ref_liste);
+        }
+        let gelungen = push.status.success();
+        s.gleich(&name, "push passed", &gelungen, &(soll_rc == 0));
+        let (erw_git, eingabe_git) = in_git_ordnung(&erw, &eingabe);
+        let funde = pruefe_antwort(s, &name, &erw_git, &antwort);
+        let verboten = verbotene_texte(&optionen, &eingabe_git, &funde);
+        let texte = [&antwort.1, &antwort.2, &ref_liste.to_string()];
+        if texte
+            .iter()
+            .any(|t| verboten.iter().any(|w| t.contains(w.as_str())))
+        {
+            s.rot(&name, "an output holds a value that must stay out");
+        }
+        refs_des_servers(
+            s,
+            &ort,
+            &name,
+            &refs,
+            &vorher,
+            (soll_rc == 0).then_some((&kopf, &basis)),
+        );
+        if soll_rc == 0 {
+            verbrauch_pruefen(s, &ort, &name, &erw);
+            if schritt.get("jira_freigabe").is_some() {
+                verbrauch_pruefen(s, &ort, &name, &json!({"freigabe": "fg-jira-1"}));
+            }
+        }
+    }
+
     /// Prepares the attack of a step (field `angriff`) and a failing query of the main branch (`abfrage_scheitert`).
     fn angriff_und_abfrage<'a>(
         s: &mut Sammler,
@@ -3019,6 +3383,13 @@ mod aussen {
         s.rot(
             schritt["name"].as_str().unwrap_or("-"),
             "the hook runs only under POSIX here",
+        );
+    }
+
+    pub(super) fn schritt_server(s: &mut Sammler, _f: &Value, schritt: &Value, _erw: &Value) {
+        s.rot(
+            schritt["name"].as_str().unwrap_or("-"),
+            "the hook pre-receive runs only under POSIX here",
         );
     }
 

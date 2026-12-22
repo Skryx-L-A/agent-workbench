@@ -1,0 +1,51 @@
+{
+ "beschreibung": "Jede Bedingung gilt für alle Quellen: Zugangsdaten in einer späteren Quelle gehen einem Ortfehler einer früheren vor.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "a": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "git@git.example.org:p/t.git",
+     "zweig": "main"
+    }
+   },
+   "b": {
+    "art": "vektorindex",
+    "bereiche": {
+     "handbuecher": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "vertraulich",
+    "ort": {
+     "server": "https://leser@index.example.org"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q2"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

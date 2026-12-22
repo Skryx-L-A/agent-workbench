@@ -179,7 +179,20 @@ impl Read for Huelle {
             }),
         };
         self.pruefen()?;
-        gelesen
+        gelesen.map_err(frist_als_wouldblock)
+    }
+}
+
+/// A limit that ran out is `WouldBlock`, the one kind of error that a TLS stream on top tries again: `frist::Strom` ends
+/// with `TimedOut` when a signal broke the read and its limit was over by then (and a socket under Windows ends its own
+/// limit with `TimedOut`). Passed on as it is, OpenSSL takes it for a failed read, and every later read of that TLS
+/// stream fails. Only the kind changes, not the time: the read still ends at its limit, and every caller takes both kinds
+/// as a passed limit (`ziel::frist_abgelaufen`); a TLS handshake ends with `HandshakeError::WouldBlock` as before.
+fn frist_als_wouldblock(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::TimedOut {
+        io::ErrorKind::WouldBlock.into()
+    } else {
+        e
     }
 }
 
@@ -482,6 +495,175 @@ mod tests {
         let frist = huelle.strom.read_timeout().expect("limit").expect("set");
         assert!(frist <= Duration::from_millis(50), "{frist:?}");
         drop((huelle, griff, anm, nah));
+    }
+
+    /// A key and a self-signed certificate for the test name `huelle.test` (as subject and as DNS name), valid for a day.
+    #[cfg(target_os = "linux")]
+    fn tls_zertifikat() -> (
+        openssl::pkey::PKey<openssl::pkey::Private>,
+        openssl::x509::X509,
+    ) {
+        use openssl::asn1::Asn1Time;
+        use openssl::ec::{EcGroup, EcKey};
+        use openssl::hash::MessageDigest;
+        use openssl::nid::Nid;
+        use openssl::pkey::PKey;
+        use openssl::x509::extension::SubjectAlternativeName;
+        use openssl::x509::{X509, X509NameBuilder};
+        let gruppe = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("curve");
+        let k = PKey::from_ec_key(EcKey::generate(&gruppe).expect("key")).expect("pkey");
+        let mut n = X509NameBuilder::new().expect("name");
+        n.append_entry_by_text("CN", "huelle.test").expect("cn");
+        let n = n.build();
+        let mut z = X509::builder().expect("builder");
+        z.set_version(2).expect("version");
+        z.set_subject_name(&n).expect("subject");
+        z.set_issuer_name(&n).expect("issuer");
+        z.set_pubkey(&k).expect("pubkey");
+        z.set_not_before(&Asn1Time::days_from_now(0).expect("time"))
+            .expect("before");
+        z.set_not_after(&Asn1Time::days_from_now(1).expect("time"))
+            .expect("after");
+        let san = SubjectAlternativeName::new()
+            .dns("huelle.test")
+            .build(&z.x509v3_context(None, None))
+            .expect("san");
+        z.append_extension(san).expect("extension");
+        z.sign(&k, MessageDigest::sha256()).expect("sign");
+        (k, z.build())
+    }
+
+    /// A TLS server over the sheath with key `k` and certificate `z`.
+    #[cfg(target_os = "linux")]
+    fn tls_annehmer_mit(
+        k: &openssl::pkey::PKey<openssl::pkey::Private>,
+        z: &openssl::x509::X509,
+    ) -> openssl::ssl::SslAcceptor {
+        use openssl::ssl::{SslAcceptor, SslMethod};
+        let mut b =
+            SslAcceptor::mozilla_intermediate_v5(SslMethod::tls_server()).expect("acceptor");
+        b.set_private_key(k).expect("key");
+        b.set_certificate(z).expect("certificate");
+        b.build()
+    }
+
+    /// A TLS server over the sheath with a fresh key and certificate (for tests without a client).
+    #[cfg(target_os = "linux")]
+    fn tls_annehmer() -> openssl::ssl::SslAcceptor {
+        let (k, z) = tls_zertifikat();
+        tls_annehmer_mit(&k, &z)
+    }
+
+    /// A TLS client on `s` that checks the certificate of the other side (PEER) against `ca` as its only trusted
+    /// certificate, and the host name against the test name `huelle.test`.
+    #[cfg(target_os = "linux")]
+    fn tls_klient(s: UnixStream, ca: &openssl::x509::X509) -> openssl::ssl::SslStream<UnixStream> {
+        use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode};
+        use openssl::x509::store::X509StoreBuilder;
+        let mut nur_ca = X509StoreBuilder::new().expect("store");
+        nur_ca.add_cert(ca.clone()).expect("ca");
+        let mut c = SslConnector::builder(SslMethod::tls_client()).expect("connector");
+        c.set_cert_store(nur_ca.build());
+        c.set_verify(SslVerifyMode::PEER);
+        c.build()
+            .connect("huelle.test", s)
+            .expect("handshake of the client")
+    }
+
+    /// A read of the TLS stream over the sheath whose limit ran out ends with `WouldBlock` at that limit, and the TLS
+    /// stream stays usable: the next read gets the bytes the other side sends later. A limit that is over before the read
+    /// starts makes `frist::Strom` end with `TimedOut` without asking the socket, as after a signal that came when the
+    /// limit was nearly over; passed on as `TimedOut`, OpenSSL took it for a failed read and every later read failed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_passed_limit_leaves_the_tls_stream_over_the_sheath_usable() {
+        use std::time::Instant;
+        let betrieb = Betrieb::neu(Box::new(|| 0));
+        let (nah, fern) = UnixStream::pair().expect("pair");
+        fern.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("timeout");
+        let anm = betrieb.anmelden(&nah).expect("registered");
+        let huelle = anm.abbruch.huelle(nah.try_clone().expect("clone"));
+        huelle
+            .lesefrist(Some(Duration::from_secs(5)))
+            .expect("limit");
+        let (los, warten) = std::sync::mpsc::channel::<()>();
+        let (k, z) = tls_zertifikat();
+        let ca = z.clone();
+        let klient = std::thread::spawn(move || {
+            let mut t = tls_klient(fern, &ca);
+            warten.recv().expect("go");
+            t.write_all(b"nach-der-frist").expect("write");
+            t.flush().expect("flush");
+            // keeps the connection open until the server has read
+            let _ = warten.recv();
+        });
+        let Ok(mut tls) = tls_annehmer_mit(&k, &z).accept(huelle) else {
+            panic!("handshake");
+        };
+        let mut b = [0_u8; 32];
+        // a limit that is over before each read starts
+        tls.get_ref()
+            .lesefrist(Some(Duration::from_nanos(1)))
+            .expect("limit");
+        for _ in 0..5 {
+            assert_eq!(
+                tls.read(&mut b).map_err(|e| e.kind()),
+                Err(std::io::ErrorKind::WouldBlock)
+            );
+        }
+        // a silent other side: the read ends at its limit, not before and not much later
+        tls.get_ref()
+            .lesefrist(Some(Duration::from_millis(200)))
+            .expect("limit");
+        let start = Instant::now();
+        assert_eq!(
+            tls.read(&mut b).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::WouldBlock)
+        );
+        let dauer = start.elapsed();
+        assert!(
+            dauer >= Duration::from_millis(150) && dauer < Duration::from_secs(5),
+            "{dauer:?}"
+        );
+        tls.get_ref()
+            .lesefrist(Some(Duration::from_secs(5)))
+            .expect("limit");
+        los.send(()).expect("go");
+        let mut gelesen = [0_u8; 14];
+        tls.read_exact(&mut gelesen)
+            .expect("the TLS stream works after the passed limits");
+        assert_eq!(&gelesen, b"nach-der-frist");
+        drop(los);
+        klient.join().expect("client");
+        drop((tls, anm, nah));
+    }
+
+    /// A limit in the TLS handshake over the sheath ends the handshake with an error at that limit; it never goes round
+    /// and round in `WouldBlock`: the other side sends nothing, and `accept` comes back once with an error.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_limit_in_the_tls_handshake_over_the_sheath_ends_it_with_an_error() {
+        use std::time::Instant;
+        let betrieb = Betrieb::neu(Box::new(|| 0));
+        for frist in [Duration::from_nanos(1), Duration::from_millis(200)] {
+            let (nah, fern) = UnixStream::pair().expect("pair");
+            let anm = betrieb.anmelden(&nah).expect("registered");
+            let huelle = anm.abbruch.huelle(nah.try_clone().expect("clone"));
+            huelle.lesefrist(Some(frist)).expect("limit");
+            let start = Instant::now();
+            let ergebnis = tls_annehmer().accept(huelle);
+            let dauer = start.elapsed();
+            assert!(
+                matches!(ergebnis, Err(openssl::ssl::HandshakeError::WouldBlock(_))),
+                "the handshake of a silent client must end with its limit: {frist:?}"
+            );
+            assert!(
+                dauer >= frist.min(Duration::from_millis(150)) && dauer < Duration::from_secs(5),
+                "{frist:?}: {dauer:?}"
+            );
+            drop((ergebnis, anm, nah, fern));
+        }
     }
 
     #[test]

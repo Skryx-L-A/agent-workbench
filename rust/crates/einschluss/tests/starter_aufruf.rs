@@ -13,6 +13,9 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+#[path = "gemeinsam/userns.rs"]
+mod userns;
+
 use einschluss::{Beschreibung, System, Umgebung, Zustand, beschreibung_schreiben};
 
 const STARTER: &str = env!("CARGO_BIN_EXE_werkbank-einschluss");
@@ -51,6 +54,7 @@ fn ohne_arbeitsordner() -> String {
         modell_socket: None,
         anfordern_socket: None,
         gate_socket: None,
+        mcp_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -204,6 +208,7 @@ fn the_input_is_read_from_a_pipe_only() {
 
 #[test]
 fn selbsttest_fails_where_the_enclosure_cannot_be_built() {
+    userns::userns_voraussetzung();
     // inside an enclosure that forbids further user namespaces the inner `bwrap` cannot start: the self test must say
     // so, with the fixed line, its second line and the exit code of the namespace (7) or of the test run (8)
     let aus = Command::new("/usr/bin/bwrap")

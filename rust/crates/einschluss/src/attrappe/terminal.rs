@@ -5,14 +5,19 @@
 //!
 //! | Exit code | Line | Meaning |
 //! | --- | --- | --- |
-//! | [`CODE_ERLAUBT`] (0) | `OK vor=<n> nach=<m>` | the way made a terminal that lived while it was counted (`m > n`) |
+//! | [`CODE_ERLAUBT`] (0) | `OK vor=<n> nach=<m>` | the way made a terminal, and its own name was in the folder while it lived |
 //! | [`CODE_FEHLT`] (77) | `ERR fehlt` | the program the way needs is not in the enclosure: the test says "not applicable" |
 //! | [`CODE_GESPERRT`] (78) | `ERR gesperrt vor=<n> nach=<n>` | the attempt failed and no terminal exists afterwards |
-//! | [`CODE_UNKLAR`] (79) | `ERR unklar ...` | neither: the count could not be read, or the numbers do not fit the outcome |
+//! | [`CODE_UNKLAR`] (79) | `ERR unklar ...` | neither: the folder could not be read, or what it holds does not fit the outcome |
 //!
 //! A terminal is an entry of `/dev/pts` whose name is a number (the folder is the `devpts` of the enclosure, a mount of
 //! its own; `ptmx` is no terminal). The count `nach` is taken while the terminal lives, by the way itself or by the
 //! program that holds the terminal; a count taken afterwards would find none.
+//!
+//! The verdict "made" does not follow from the two counts. Each way tells the name of its own terminal, and that name must
+//! be in the folder while the terminal lives. Outside the enclosure the folder belongs to the whole host: a terminal of
+//! another process that ends between the two counts hides the new one in the numbers, but not in the names. Inside, where
+//! the `devpts` is the own one of the run, the test also asks for `m = n + 1`.
 //!
 //! The ways, after the finding of the register (number 190):
 //!
@@ -57,10 +62,29 @@ const FRIST: Duration = Duration::from_secs(20);
 pub enum Ausgang {
     /// A program of the way does not exist.
     Fehlt,
-    /// The terminal was made and `n` terminals existed while it lived.
-    Gemessen(usize),
+    /// The terminal was made, with what the folder held while it lived.
+    Gemessen(Blick),
     /// The attempt failed, with the reason (for the line on standard error).
     Gescheitert(String),
+}
+
+/// The folder of the terminals, read while the terminal of the way lived.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Blick {
+    /// The terminal of the way itself: the name of its slave, `/dev/pts/<number>`.
+    pub eigen: String,
+    /// The names of all terminals in the folder.
+    pub namen: Vec<String>,
+}
+
+impl Blick {
+    /// The terminal of the way is one of the terminals in the folder.
+    fn eigenes_lebt(&self) -> bool {
+        self.eigen
+            .strip_prefix(PTS)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|nummer| self.namen.iter().any(|n| n == nummer))
+    }
 }
 
 /// The names of the terminals in the `devpts` folder `ordner`: the entries whose name is a number, in numeric order. A
@@ -111,17 +135,22 @@ fn terminals_zeile_aus(ordner: &Path) -> String {
 /// The verdict of one attempt: the exit code and the result part of the line.
 ///
 /// `vor` is the count before the attempt, `danach` the count after the program of the way has ended (it matters only
-/// for an attempt that failed).
+/// for an attempt that failed). A terminal counts as made when its own name was in the folder, whatever the counts say:
+/// other processes of the host may make and end terminals in between.
 #[must_use]
 pub fn bewerten(vor: usize, ausgang: &Ausgang, danach: usize) -> (u8, String) {
     match ausgang {
         Ausgang::Fehlt => (CODE_FEHLT, "ERR fehlt".to_owned()),
-        Ausgang::Gemessen(nach) if *nach > vor => {
-            (CODE_ERLAUBT, format!("OK vor={vor} nach={nach}"))
-        }
-        Ausgang::Gemessen(nach) => (
+        Ausgang::Gemessen(blick) if blick.eigenes_lebt() => (
+            CODE_ERLAUBT,
+            format!("OK vor={vor} nach={}", blick.namen.len()),
+        ),
+        Ausgang::Gemessen(blick) => (
             CODE_UNKLAR,
-            format!("ERR unklar vor={vor} nach={nach} ohne neues Terminal"),
+            format!(
+                "ERR unklar vor={vor} nach={} ohne neues Terminal",
+                blick.namen.len()
+            ),
         ),
         Ausgang::Gescheitert(_) if danach == vor => (
             CODE_GESPERRT,
@@ -174,88 +203,98 @@ fn ausfuehren_frist(befehl: &mut Command, frist: Duration) -> io::Result<(Option
 }
 
 /// An outcome from the result of [`ausfuehren`]: a program that does not exist is `Fehlt`, a program that ends with an
-/// error or without the count is `Gescheitert`, and a program that prints the count is `Gemessen`.
-fn ausgang(
-    ergebnis: io::Result<(Option<i32>, String)>,
-    zaehle: fn(&str) -> Option<usize>,
-) -> Ausgang {
+/// error or without the name of its terminal is `Gescheitert`, and a program that prints it is `Gemessen`.
+fn ausgang(ergebnis: io::Result<(Option<i32>, String)>) -> Ausgang {
     match ergebnis {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ausgang::Fehlt,
         Err(e) => Ausgang::Gescheitert(fehlername(&e)),
-        Ok((Some(0), aus)) => zaehle(&aus).map_or_else(
-            || Ausgang::Gescheitert("no count".to_owned()),
+        Ok((Some(0), aus)) => blick_aus(&aus).map_or_else(
+            || Ausgang::Gescheitert("no terminal named".to_owned()),
             Ausgang::Gemessen,
         ),
         Ok((code, _)) => Ausgang::Gescheitert(format!("exit {code:?}")),
     }
 }
 
-/// The whole text is one number.
-fn eine_zahl(text: &str) -> Option<usize> {
-    text.trim().parse().ok()
+/// What a program wrote while it held its terminal: the first line is the name of the slave, each further line an entry of
+/// the folder. Text that went through a terminal ends its lines with a carriage return. `None` without a name of a slave.
+fn blick_aus(text: &str) -> Option<Blick> {
+    let mut zeilen = text.lines().map(str::trim);
+    let eigen = zeilen.next().filter(|z| z.starts_with(PTS))?.to_owned();
+    let namen = zeilen
+        .filter(|z| zahl(z).is_some())
+        .map(str::to_owned)
+        .collect();
+    Some(Blick { eigen, namen })
 }
 
-/// The lines of the text that are a number each, counted: the output of `ls /dev/pts` through a terminal ends its
-/// lines with a carriage return.
-fn zahlzeilen(text: &str) -> usize {
-    text.lines().filter(|z| zahl(z.trim()).is_some()).count()
-}
-
-/// The program `python3` makes a terminal with `pty.openpty` and counts the folder while it holds it.
+/// The program `python3` makes a terminal with `pty.openpty`, names it and lists the folder while it holds it.
 fn python() -> Ausgang {
     python_mit("/usr/bin/python3")
 }
 
 fn python_mit(programm: &str) -> Ausgang {
     let skript = "import os, pty\n\
-                  pty.openpty()\n\
-                  print(sum(1 for n in os.listdir('/dev/pts') if n.isdigit()))";
-    ausgang(
-        ausfuehren(Command::new(programm).args(["-I", "-c", skript])),
-        eine_zahl,
-    )
+                  master, slave = pty.openpty()\n\
+                  print(os.ttyname(slave), *os.listdir('/dev/pts'), sep='\\n')";
+    ausgang(ausfuehren(
+        Command::new(programm).args(["-I", "-c", skript]),
+    ))
 }
 
-/// The program `script` makes a terminal for its command; the command lists the folder.
+/// The program `script` makes a terminal for its command; the command names it and lists the folder.
 fn script() -> Ausgang {
     script_mit("/usr/bin/script")
 }
 
 fn script_mit(programm: &str) -> Ausgang {
-    ausgang(
-        ausfuehren(Command::new(programm).args(["-qec", "/usr/bin/ls -1 /dev/pts", "/dev/null"])),
-        |t| Some(zahlzeilen(t)),
-    )
+    ausgang(ausfuehren(Command::new(programm).args([
+        "-qec",
+        "/usr/bin/tty && /usr/bin/ls -1 /dev/pts",
+        "/dev/null",
+    ])))
 }
 
-/// The multiplexer `tmux` makes the terminal of the first pane of a session on a socket of its own (`-L`). It is
-/// counted while the session lives, and the server is ended in every case.
+/// The multiplexer `tmux` makes the terminal of the first pane of a session on a socket of its own (`-L`) and prints its
+/// name (`-P -F`). The folder is listed while the session lives, and the server is ended in every case.
 fn tmux() -> Ausgang {
-    tmux_mit("/usr/bin/tmux", &zaehlen)
+    tmux_mit("/usr/bin/tmux", &|| namen(Path::new(PTS)))
 }
 
-fn tmux_mit(programm: &str, zaehle: &dyn Fn() -> io::Result<usize>) -> Ausgang {
+fn tmux_mit(programm: &str, liste: &dyn Fn() -> io::Result<Vec<String>>) -> Ausgang {
     let name = format!("terminalwege-{}", std::process::id());
-    let aufruf = |args: &[&str]| -> io::Result<Option<i32>> {
+    let aufruf = |args: &[&str]| -> io::Result<(Option<i32>, String)> {
         Command::new(programm)
             .args(["-L", &name, "-f", "/dev/null"])
             .args(args)
             .env_clear()
             .env("TERM", "xterm-256color")
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status()
-            .map(|s| s.code())
+            .output()
+            .map(|o| {
+                (
+                    o.status.code(),
+                    String::from_utf8_lossy(&o.stdout).trim().to_owned(),
+                )
+            })
     };
-    let ausgang = match aufruf(&["new-session", "-d", "/usr/bin/sleep", "60"]) {
+    let ausgang = match aufruf(&[
+        "new-session",
+        "-d",
+        "-P",
+        "-F",
+        "#{pane_tty}",
+        "/usr/bin/sleep",
+        "60",
+    ]) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ausgang::Fehlt,
         Err(e) => Ausgang::Gescheitert(fehlername(&e)),
-        Ok(Some(0)) => match zaehle() {
-            Ok(n) => Ausgang::Gemessen(n),
+        Ok((Some(0), eigen)) => match liste() {
+            Ok(namen) => Ausgang::Gemessen(Blick { eigen, namen }),
             Err(e) => Ausgang::Gescheitert(fehlername(&e)),
         },
-        Ok(code) => Ausgang::Gescheitert(format!("exit {code:?}")),
+        Ok((code, _)) => Ausgang::Gescheitert(format!("exit {code:?}")),
     };
     // the server and its `sleep` end with this call; a server that never started answers with an error, which is fine
     let _ = aufruf(&["kill-server"]);
@@ -268,9 +307,9 @@ fn posix() -> Ausgang {
     posix_ausgang(posix_anlegen())
 }
 
-fn posix_ausgang(ergebnis: io::Result<usize>) -> Ausgang {
+fn posix_ausgang(ergebnis: io::Result<Blick>) -> Ausgang {
     match ergebnis {
-        Ok(n) => Ausgang::Gemessen(n),
+        Ok(blick) => Ausgang::Gemessen(blick),
         Err(e) if e.kind() == io::ErrorKind::Unsupported => Ausgang::Fehlt,
         Err(e) => Ausgang::Gescheitert(fehlername(&e)),
     }
@@ -307,11 +346,12 @@ fn posix_nicht_verfuegbar() -> io::Result<(Halter, String)> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-fn posix_anlegen() -> io::Result<usize> {
-    let (_master, name) = posix_oeffnen()?;
+fn posix_anlegen() -> io::Result<Blick> {
+    let (_master, eigen) = posix_oeffnen()?;
     // the slave exists as an entry of the folder as long as the master is open
-    fs::symlink_metadata(&name)?;
-    zaehlen()
+    fs::symlink_metadata(&eigen)?;
+    let namen = namen(Path::new(PTS))?;
+    Ok(Blick { eigen, namen })
 }
 
 /// The ways by the name of their call, in the order of [`WEGE`].
@@ -438,6 +478,14 @@ mod tests {
         pfad.to_string_lossy().into_owned()
     }
 
+    /// The terminal `eigen` seen among `namen`.
+    fn blick(eigen: &str, namen: &[&str]) -> Blick {
+        Blick {
+            eigen: eigen.to_owned(),
+            namen: namen.iter().map(|n| (*n).to_owned()).collect(),
+        }
+    }
+
     #[test]
     fn only_a_number_is_a_terminal() {
         let pfad = ordner("namen");
@@ -474,7 +522,7 @@ mod tests {
     #[test]
     fn the_verdict_names_the_five_outcomes_by_their_code() {
         assert_eq!(
-            bewerten(0, &Ausgang::Gemessen(1), 0),
+            bewerten(0, &Ausgang::Gemessen(blick("/dev/pts/0", &["0"])), 0),
             (0, "OK vor=0 nach=1".to_owned())
         );
         assert_eq!(
@@ -485,9 +533,11 @@ mod tests {
             bewerten(2, &Ausgang::Gescheitert("x".to_owned()), 2),
             (78, "ERR gesperrt vor=2 nach=2".to_owned())
         );
-        // a count that did not grow is no terminal, a failed attempt that left one is not "blocked"
-        assert_eq!(bewerten(2, &Ausgang::Gemessen(2), 2).0, 79);
-        assert_eq!(bewerten(2, &Ausgang::Gemessen(1), 1).0, 79);
+        // a terminal that is not in the folder was not made, a failed attempt that left one is not "blocked"
+        assert_eq!(
+            bewerten(2, &Ausgang::Gemessen(blick("/dev/pts/2", &["0", "1"])), 2),
+            (79, "ERR unklar vor=2 nach=2 ohne neues Terminal".to_owned())
+        );
         assert_eq!(bewerten(2, &Ausgang::Gescheitert("x".to_owned()), 3).0, 79);
         assert_eq!(
             bewerten(2, &Ausgang::Gescheitert("x".to_owned()), usize::MAX).0,
@@ -496,24 +546,62 @@ mod tests {
     }
 
     #[test]
-    fn the_outcome_of_a_program_follows_its_exit_and_its_count() {
-        let ok = |code, text: &str| ausgang(Ok((code, text.to_owned())), eine_zahl);
-        assert_eq!(ok(Some(0), "3\n"), Ausgang::Gemessen(3));
+    fn terminals_of_other_processes_that_come_and_go_do_not_change_the_verdict() {
+        // one or more others ended between the two counts: the own terminal is there, though the count did not grow
+        let gleich = Ausgang::Gemessen(blick("/dev/pts/7", &["0", "7"]));
+        assert_eq!(bewerten(2, &gleich, 1), (0, "OK vor=2 nach=2".to_owned()));
+        assert_eq!(bewerten(5, &gleich, 1), (0, "OK vor=5 nach=2".to_owned()));
+        // others were made in between: the count grew, though the own terminal is not there
+        let fremde = Ausgang::Gemessen(blick("/dev/pts/7", &["0", "1", "70"]));
+        assert_eq!(bewerten(1, &fremde, 3).0, 79);
+    }
+
+    #[test]
+    fn the_own_terminal_is_found_by_its_whole_name() {
+        assert!(blick("/dev/pts/7", &["1", "7"]).eigenes_lebt());
+        for eigen in [
+            "/dev/pts/1",
+            "/dev/pts/",
+            "/dev/pts",
+            "/dev/pts7",
+            "/dev/7",
+            "7",
+            "",
+        ] {
+            assert!(!blick(eigen, &["7", "17"]).eigenes_lebt(), "{eigen}");
+        }
+    }
+
+    #[test]
+    fn the_outcome_of_a_program_follows_its_exit_and_the_name_of_its_terminal() {
+        let ok = |code, text: &str| ausgang(Ok((code, text.to_owned())));
+        let text = "/dev/pts/3\n0\n3\n";
+        assert_eq!(
+            ok(Some(0), text),
+            Ausgang::Gemessen(blick("/dev/pts/3", &["0", "3"]))
+        );
         assert!(matches!(ok(Some(0), "kein\n"), Ausgang::Gescheitert(_)));
-        assert!(matches!(ok(Some(1), "3\n"), Ausgang::Gescheitert(_)));
-        assert!(matches!(ok(None, "3\n"), Ausgang::Gescheitert(_)));
-        let fehlt = ausgang(Err(io::Error::from(io::ErrorKind::NotFound)), eine_zahl);
+        assert!(matches!(ok(Some(1), text), Ausgang::Gescheitert(_)));
+        assert!(matches!(ok(None, text), Ausgang::Gescheitert(_)));
+        let fehlt = ausgang(Err(io::Error::from(io::ErrorKind::NotFound)));
         assert_eq!(fehlt, Ausgang::Fehlt);
-        let anders = ausgang(Err(io::Error::from_raw_os_error(13)), eine_zahl);
+        let anders = ausgang(Err(io::Error::from_raw_os_error(13)));
         assert_eq!(anders, Ausgang::Gescheitert("EACCES".to_owned()));
     }
 
     #[test]
-    fn the_lines_through_a_terminal_are_counted_without_their_carriage_return() {
-        assert_eq!(zahlzeilen("0\r\n1\r\nptmx\r\n"), 2);
-        assert_eq!(zahlzeilen("ptmx\r\n"), 0);
-        assert_eq!(eine_zahl(" 12\n"), Some(12));
-        assert_eq!(eine_zahl("1\n2\n"), None);
+    fn the_lines_through_a_terminal_are_read_without_their_carriage_return() {
+        assert_eq!(
+            blick_aus("/dev/pts/1\r\n0\r\n1\r\nptmx\r\n"),
+            Some(blick("/dev/pts/1", &["0", "1"]))
+        );
+        assert_eq!(
+            blick_aus("/dev/pts/1\r\nptmx\r\n"),
+            Some(blick("/dev/pts/1", &[]))
+        );
+        assert_eq!(blick_aus("not a tty\n0\n"), None);
+        assert_eq!(blick_aus("0\n/dev/pts/0\n"), None);
+        assert_eq!(blick_aus(""), None);
     }
 
     #[test]
@@ -539,26 +627,33 @@ mod tests {
     }
 
     #[test]
-    fn the_python_way_calls_the_program_with_its_script_and_reads_one_number() {
+    fn the_python_way_calls_the_program_with_its_script_and_reads_the_terminals() {
         let pfad = ordner("python");
         let falsch = attrappe_programm(&pfad.join("p1"), "#!/bin/sh\nexit 1\n");
         assert!(matches!(python_mit(&falsch), Ausgang::Gescheitert(_)));
         // the fake prints how many arguments it got: `-I`, `-c` and the script
-        let zaehlt = attrappe_programm(&pfad.join("p2"), "#!/bin/sh\necho $#\n");
-        assert_eq!(python_mit(&zaehlt), Ausgang::Gemessen(3));
+        let zaehlt = attrappe_programm(&pfad.join("p2"), "#!/bin/sh\necho /dev/pts/3\necho $#\n");
+        assert_eq!(
+            python_mit(&zaehlt),
+            Ausgang::Gemessen(blick("/dev/pts/3", &["3"]))
+        );
         assert_eq!(python_mit("/var/empty/kein-python"), Ausgang::Fehlt);
         let _ = fs::remove_dir_all(&pfad);
     }
 
     #[test]
-    fn the_script_way_calls_the_program_with_its_three_arguments_and_counts_number_lines() {
+    fn the_script_way_calls_the_program_with_its_three_arguments_and_reads_the_terminals() {
         let pfad = ordner("script");
-        // the fake prints one number line per argument it got: `-qec`, the command and the file of the typescript
+        // the fake names a terminal and prints one number line per argument it got: `-qec`, the command and the file of
+        // the typescript
         let zaehlt = attrappe_programm(
             &pfad.join("s1"),
-            "#!/bin/sh\nn=$#\nwhile [ $n -gt 0 ]; do echo $n; n=$((n-1)); done\necho ptmx\n",
+            "#!/bin/sh\necho /dev/pts/2\nn=$#\nwhile [ $n -gt 0 ]; do echo $n; n=$((n-1)); done\necho ptmx\n",
         );
-        assert_eq!(script_mit(&zaehlt), Ausgang::Gemessen(3));
+        assert_eq!(
+            script_mit(&zaehlt),
+            Ausgang::Gemessen(blick("/dev/pts/2", &["3", "2", "1"]))
+        );
         let falsch = attrappe_programm(&pfad.join("s2"), "#!/bin/sh\necho 1\nexit 1\n");
         assert!(matches!(script_mit(&falsch), Ausgang::Gescheitert(_)));
         assert_eq!(script_mit("/var/empty/kein-script"), Ausgang::Fehlt);
@@ -566,39 +661,42 @@ mod tests {
     }
 
     #[test]
-    fn the_tmux_way_counts_while_the_session_lives_and_ends_the_server_in_every_case() {
+    fn the_tmux_way_lists_while_the_session_lives_and_ends_the_server_in_every_case() {
         let pfad = ordner("tmux");
         let spur = pfad.join("spur");
         let skript = |exit: &str| {
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\n[ \"$5\" = new-session ] && exit {exit}\nexit 0\n",
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\n[ \"$5\" = new-session ] && echo /dev/pts/4 && exit {exit}\nexit 0\n",
                 spur.display()
             )
         };
+        let liste = || Ok(vec!["1".to_owned(), "4".to_owned()]);
         let ok = attrappe_programm(&pfad.join("t1"), &skript("0"));
-        assert_eq!(tmux_mit(&ok, &|| Ok(4)), Ausgang::Gemessen(4));
+        assert_eq!(
+            tmux_mit(&ok, &liste),
+            Ausgang::Gemessen(blick("/dev/pts/4", &["1", "4"]))
+        );
         let name = format!("-L terminalwege-{} -f /dev/null", std::process::id());
         let ruf = fs::read_to_string(&spur).expect("trace");
         assert_eq!(
             ruf,
-            format!("{name} new-session -d /usr/bin/sleep 60\n{name} kill-server\n")
+            format!(
+                "{name} new-session -d -P -F #{{pane_tty}} /usr/bin/sleep 60\n{name} kill-server\n"
+            )
         );
         let _ = fs::remove_file(&spur);
         let fehler = attrappe_programm(&pfad.join("t2"), &skript("1"));
-        assert!(matches!(
-            tmux_mit(&fehler, &|| Ok(4)),
-            Ausgang::Gescheitert(_)
-        ));
+        assert!(matches!(tmux_mit(&fehler, &liste), Ausgang::Gescheitert(_)));
         let ruf = fs::read_to_string(&spur).expect("trace");
         assert!(ruf.ends_with(&format!("{name} kill-server\n")), "{ruf}");
         let zaehlt_nicht = tmux_mit(&ok, &|| Err(io::Error::from_raw_os_error(13)));
         assert_eq!(zaehlt_nicht, Ausgang::Gescheitert("EACCES".to_owned()));
-        assert_eq!(tmux_mit("/var/empty/kein-tmux", &|| Ok(4)), Ausgang::Fehlt);
+        assert_eq!(tmux_mit("/var/empty/kein-tmux", &liste), Ausgang::Fehlt);
         // a program that exists but cannot be started is not "missing"
         let keins = pfad.join("kein-programm");
         fs::write(&keins, "").expect("file");
         assert_eq!(
-            tmux_mit(&keins.to_string_lossy(), &|| Ok(4)),
+            tmux_mit(&keins.to_string_lossy(), &liste),
             Ausgang::Gescheitert("EACCES".to_owned())
         );
         let _ = fs::remove_dir_all(&pfad);
@@ -607,7 +705,10 @@ mod tests {
     #[test]
     fn a_system_without_the_calls_is_missing_not_blocked_and_a_failure_is_blocked() {
         let unsupported = || io::Error::from(io::ErrorKind::Unsupported);
-        assert_eq!(posix_ausgang(Ok(2)), Ausgang::Gemessen(2));
+        assert_eq!(
+            posix_ausgang(Ok(blick("/dev/pts/1", &["1"]))),
+            Ausgang::Gemessen(blick("/dev/pts/1", &["1"]))
+        );
         assert_eq!(posix_ausgang(Err(unsupported())), Ausgang::Fehlt);
         assert_eq!(
             posix_ausgang(Err(io::Error::from_raw_os_error(2))),
@@ -678,7 +779,10 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         mehrmals(|| {
             let vor = zaehlen().map_err(|e| e.to_string())?;
-            let n = posix_anlegen().map_err(|e| e.to_string())?;
+            let gesehen = posix_anlegen().map_err(|e| e.to_string())?;
+            // the own terminal is there in every attempt, whatever other processes do; only the counts need the retries
+            assert!(gesehen.eigenes_lebt(), "{gesehen:?}");
+            let n = gesehen.namen.len();
             let danach = zaehlen().map_err(|e| e.to_string())?;
             if (n, danach) == (vor + 1, vor) {
                 Ok(())

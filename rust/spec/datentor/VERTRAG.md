@@ -14,8 +14,9 @@ Es bekommt eine geladene Vorgabe und je Aufruf eine Einheit, eine Route und eine
 - Die **Einheit** ist ein Stück Wissen, etwa eine Notiz oder ein Abschnitt. Das Tor sieht von ihr nur die Klasse.
 - Die **Route** ist der Schlüssel der Route der Sitzung. Sie kommt aus dem Start (Vertrag 1), nie aus der Anfrage des Agenten.
 - Der **Kunde** ist der Kunde, dem die Einheit gehört, oder keiner. Beim Start einer Sitzung mit Kunde fragt Vertrag 1 (Stufe 16a) das Tor mit
-  diesem Kunden für eine Einheit ohne Klasse; sie gilt nach D5 als höchste Klasse (Entscheid des Orchestrators, 04.12.2026). Der Kundenraum
-  (A53) folgt nach dem Durchstich. alt: „Die Sitzung trägt in `darf` keinen Kunden; der Kundenraum (A53) folgt nach dem Durchstich.“
+  diesem Kunden für eine Einheit der höchsten Klasse der Vorgabe (Nachtrag 18.12.2026, Punkt 6; Entscheid des Betreibers, 18.12.2026). Der Kundenraum (A53) folgt nach
+  dem Durchstich. alt: „für eine Einheit ohne Klasse; sie gilt nach D5 als höchste Klasse (Entscheid des Orchestrators, 04.12.2026)“; davor:
+  „Die Sitzung trägt in `darf` keinen Kunden; der Kundenraum (A53) folgt nach dem Durchstich.“
 
 Nicht im Durchstich und nicht in diesem Vertrag: Leseklasse der Person (A05), Aufteilen (A33), Vererbung, Herabstufen, Modellzonen (A127, A128), Werkzeuge je Kunde (A51, zweiter Teil), Status je Route (A45, A46).
 Kommen sie dazu, wird dieser Vertrag erweitert. Kein bestehender Fall wird dabei abgeschwächt.
@@ -34,10 +35,12 @@ Die Vorgabe ist die Sicht des Tors auf die Einstellungsdatei (Vertrag 2). Der La
 ```
 
 - `klassen`: die Klassen, **die niedrigste zuerst**, mindestens eine, ohne Doppel. Das Tor vergleicht nur Positionen und kennt keinen Klassennamen (V, wie A29). Die letzte Klasse ist die **höchste Klasse**; sie gilt als Kundendaten (V).
-- `vorgabestufe`: die Klasse für eine Einheit ohne Klasse (A35, Option „Vorgabestufe“). Sie muss in `klassen` stehen. Fehlt das Feld, gilt die höchste Klasse (A35: Vorgabe ist die empfindlichste Stufe). `null` ist kein gültiger Wert (Nachtrag 20.11.2026).
+- `vorgabestufe`: die Klasse, die das **Einlesen** einer Einheit ohne Klasse gibt (A35, Option „Vorgabestufe“); das Tor wendet sie nicht an (Nachtrag 18.12.2026, Punkt 2; Entscheid des Betreibers, 18.12.2026). Sie muss in `klassen` stehen. Fehlt das Feld, gilt die höchste Klasse (A35: Vorgabe ist die empfindlichste Stufe). `null` ist kein gültiger Wert (Nachtrag 20.11.2026). alt: „die Klasse für eine Einheit ohne Klasse“.
 - `routen`: je Route `schluessel`, `art` (`cloud` oder `lokal`) und `klasse`. Die Klasse ist die höchste Klasse, die die Route sehen darf (H, A34). Fehlt `klasse` oder ist sie `null`, hat die Route keine Klasse (A42). Die Art entscheidet nur über Abschnitt 4, D11.
 - `kunden`: je Kunde `schluessel`, `erlaubt` und `verboten`, je eine Liste von Routenschlüsseln (A51). Fehlt eine Liste, gilt sie als leer. Eine Route darf in einer Liste mehrfach stehen; das ändert nichts (Nachtrag 20.11.2026).
 - `kundendaten_an_cloud`: `vorgabe` hat nur den Wert `"nie"` (A50). `freigaben` ist eine Liste von Paaren `{"route", "kunde"}`; jedes Paar ist ein Schalter der Admins (A50, A52). Ein Paar darf mehrfach stehen (Nachtrag 20.11.2026). `route` und `kunde` eines Paars sind Texte; ein anderer Wert, etwa eine Liste, macht die Vorgabe ungültig (Nachtrag 20.11.2026, 3). Fehlt das ganze Objekt, gilt `"nie"` ohne Freigaben.
+
+- `strenge_klassen` (Nachtrag „getrennte höchste Klasse“, 18.12.2026): eine Liste von Klassen aus `klassen`, ohne Doppel. Eine Einheit einer solchen Klasse geht nur auf eine Route genau dieser Klasse (D17). Fehlt das Feld, ist die Liste leer. Der Lader von Vertrag 2 füllt es aus dem Feld gleichen Namens (Fassung 3).
 
 **Schlüssel** haben die Form `^[a-z0-9][a-z0-9._-]{0,63}$`, wie in Vertrag 1 und Vertrag 5. Das gilt für Klassen, Routen und Kunden in der Vorgabe.
 
@@ -51,6 +54,7 @@ Alle anderen Felder dürfen fehlen, mit der oben genannten Bedeutung; `freigaben
 - `art` ist weder `cloud` noch `lokal`, oder die Klasse einer Route steht nicht in `klassen`.
 - `erlaubt` oder `verboten` nennt eine Route, die es nicht gibt.
 - Eine Freigabe nennt eine unbekannte Route, eine Route der Art `lokal` oder einen unbekannten Kunden.
+- `strenge_klassen` ist keine Liste, nennt eine Klasse außerhalb von `klassen` oder eine Klasse zweimal (D17).
 - `vorgabe` ist nicht `"nie"`, oder `vorgabestufe` steht nicht in `klassen`.
 
 Mit einer ungültigen Vorgabe entsteht kein Tor. Der Aufrufer liefert dann nichts aus (V).
@@ -63,7 +67,7 @@ Mit einer ungültigen Vorgabe entsteht kein Tor. Der Aufrufer liefert dann nicht
 
 - `darf`: `true` genau dann, wenn `grund` gleich `frei` ist.
 - `grund`: ein Code aus der Tabelle in Abschnitt 4. Die Codes haben die Schlüsselform; Vertrag 5 kann sie in die Protokollzeile übernehmen.
-- `klasse`: die **wirksame Klasse** der Einheit (D5) als Schlüssel, oder `null`, wenn die Einheit keine gültige Klasse hat. Sie steht auch bei jedem anderen Grund, damit die Protokollzeile sie nennen kann.
+- `klasse`: die **wirksame Klasse** der Einheit (D5), also ihre eigene Klasse, als Schlüssel, oder `null`, wenn die Einheit keine gültige Klasse hat (Nachtrag 18.12.2026). Sie steht auch bei jedem anderen Grund, damit die Protokollzeile sie nennen kann.
 - `meldung`: fester Text je Grund nach der Tabelle; `{route}` steht für die Route so, wie sie übergeben wurde. Die Meldung nennt nie Inhalt, Titel, Pfad oder Kunden der Einheit.
 
 Der Aufrufer gibt bei `darf: false` dem Modell nur die Zahl der gesperrten Einheiten weiter, nie `grund`, `klasse` oder `meldung` (A49; Vertrag 4).
@@ -76,24 +80,33 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 |---|---|---|---|---|
 | D2 | `route-fehlt` | Die Route fehlt oder ist leer. | `Anfrage ohne Route` | A43 |
 | D3 | `route-ohne-klasse` | Die Route steht nicht in der Vorgabe, oder sie hat keine Klasse. | `Route {route} hat keine Klasse` | A42 |
-| D4 | `einheit-ohne-klasse` | Die Klasse der Einheit ist angegeben, aber kein Text oder nicht in `klassen`. Eine fehlende Klasse (`null`) ist kein Fall von D4, sie bekommt die Vorgabestufe (D5). | `Einheit ohne gültige Klasse` | (V), fail closed wie A42 |
+| D4 | `einheit-ohne-klasse` | Die Klasse der Einheit fehlt, ist `null`, ist kein Text oder steht nicht in `klassen` (Nachtrag 18.12.2026, Punkt 1; Entscheid des Betreibers, 18.12.2026). alt: „Die Klasse der Einheit ist angegeben, aber kein Text oder nicht in `klassen`. Eine fehlende Klasse (`null`) ist kein Fall von D4, sie bekommt die Vorgabestufe (D5).“ | `Einheit ohne gültige Klasse` | (V), fail closed wie A42 |
 | D6 | `klasse-ueber-route` | Die wirksame Klasse der Einheit liegt über der Klasse der Route. | `Klasse der Einheit liegt über Route {route}` | A34 |
-| D7 | `kunde-fehlt` | Die wirksame Klasse ist die höchste, und die Einheit hat keinen Kunden. | `Kundendaten ohne Kunde` | (V) |
+| D17 | `klasse-nur-eigene-route` | Die wirksame Klasse steht in `strenge_klassen`, und die Klasse der Route ist eine andere (Nachtrag „getrennte höchste Klasse“, 18.12.2026). Prüft nach D6 und vor D16. | `Klasse der Einheit darf nur auf eine Route ihrer Klasse, nicht auf Route {route}` | (V), getrennte höchste Klasse |
+| D7 | `kunde-fehlt` | Die Einheit hat die höchste Klasse und keinen Kunden. | `Kundendaten ohne Kunde` | (V) |
 | D8 | `kunde-ohne-eintrag` | Der Kunde steht nicht in `kunden`. | `Kunde ohne Eintrag in der Kundenvorgabe` | A51 |
 | D9 | `route-fuer-kunde-verboten` | Die Route steht in `verboten` des Kunden. `verboten` geht vor `erlaubt`. | `Route {route} ist für diesen Kunden verboten` | A51 |
 | D10 | `route-fuer-kunde-nicht-erlaubt` | Die Route steht nicht in `erlaubt` des Kunden. | `Route {route} ist für diesen Kunden nicht erlaubt` | A51 |
-| D11 | `kundendaten-an-cloud` | Die Route hat die Art `cloud`, und es gibt keine Freigabe für genau dieses Paar aus Route und Kunde. | `Kundendaten an Cloud-Route {route} ohne Freigabe` | A50, A52 |
+| D11 | `kundendaten-an-cloud` | Die Einheit hat einen Kunden, die Route hat die Art `cloud`, und es gibt keine Freigabe für genau dieses Paar aus Route und Kunde. | `Kundendaten an Cloud-Route {route} ohne Freigabe` | A50, A52 |
 | D1 | `frei` | sonst | `frei` | |
 
-D7 bis D11 gelten nur für Kundendaten, also für Einheiten mit Kunde oder mit der höchsten Klasse.
+D7 gilt für eine Einheit der höchsten Klasse ohne Kunden. D8 bis D11 gelten für jede Einheit mit Kunde, gleich welche Klasse sie hat
+(Nachtrag 18.12.2026, Punkt 3; Entscheid des Betreibers, 18.12.2026). alt: „D7 bis D11 gelten nur für Kundendaten, also für Einheiten mit Kunde oder mit der höchsten Klasse.“
 
-- **D5, wirksame Klasse:** Hat die Einheit einen Kunden, ist ihre wirksame Klasse die höchste Klasse (V; wie `kundeHebtAufCustomer` mit Vorgabe an im alten Stack). Sonst ist es ihre eigene Klasse; fehlt sie, die Vorgabestufe (A35). Beispiel: `intern` mit Kunde `k-a` ergibt `kundendaten`, ohne Kunde `intern`.
-  Die Fälle `d5-fehlende-klasse-mit-kunde`, `d5-ein-kunde-drei-klassen` und `d5-kundenregel-gegen-klasse` zeigen D5 bei fehlender
-  Klasse, bei mehreren Klassen desselben Kunden und bei einer Kundenregel gegen die Klassenregel; mit Kunde gewinnt stets die
-  strengere Seite (Nachtrag 18.12.2026). Klasse und Kunde werden künftig getrennt geprüft, und eine fehlende oder unbekannte
-  Klasse sperrt immer (Entscheid des Betreibers, 18.12.2026); das regelt ein eigener Nachtrag, bis dahin gilt D5 wie oben.
-- **D11, die Freigabe hebt die Klasse nicht:** Eine Cloud-Route bekommt Kundendaten nur, wenn alle drei Bedingungen gelten: Sie hat die höchste Klasse, sie steht beim Kunden in `erlaubt`, und es gibt die Freigabe. Es gilt der strengere Wert (H, A34). Der Schalter verlangt keinen Beleg zu einem Vertrag (A50).
-- **D14, Schlüssel byte-genau:** Route, Kunde und Klasse werden byte-genau verglichen, ohne Umwandlung von Groß- und Kleinschreibung, ohne Normalisierung und ohne Kürzen von Leerraum. `K-A` ist nicht `k-a`. Ein leerer Text als Kunde ist ein Kunde und kein Sonderfall (Nachtrag 20.11.2026): Die wirksame Klasse ist die höchste (D5), und weil kein Schlüssel in `kunden` leer ist, folgt höchstens D8 `kunde-ohne-eintrag`. Vertrag 4 reicht für ein Feld `kunde`, das kein Text ist, einen leeren Text weiter; so bleibt die Einheit sicher gesperrt.
+- **D5, wirksame Klasse:** Die wirksame Klasse ist die eigene Klasse der Einheit. Der Kunde hebt sie nicht, und die Vorgabestufe gilt im
+  Tor nicht (Nachtrag 18.12.2026, Punkt 2; Entscheid des Betreibers, 18.12.2026). Beispiel: `intern` mit Kunde `k-a` bleibt `intern`; die Kundenregeln D8 bis D11
+  prüfen den Kunden getrennt. Die Fälle `d5-kunde-hebt-nicht`, `d5-fehlende-klasse-mit-kunde`, `d5-ein-kunde-drei-klassen` und
+  `d5-kundenregel-gegen-klasse` zeigen D5 mit Kunde, bei fehlender Klasse, bei mehreren Klassen desselben Kunden und bei einer
+  Kundenregel gegen die Klassenregel. alt: „Hat die Einheit einen Kunden, ist ihre wirksame Klasse die höchste Klasse (V; wie
+  `kundeHebtAufCustomer` mit Vorgabe an im alten Stack). Sonst ist es ihre eigene Klasse; fehlt sie, die Vorgabestufe (A35). Beispiel:
+  `intern` mit Kunde `k-a` ergibt `kundendaten`, ohne Kunde `intern`.“ und „mit Kunde gewinnt stets die strengere Seite (Nachtrag
+  18.12.2026) … bis dahin gilt D5 wie oben“; der Fall `d5-kunde-hebt` heißt jetzt `d5-kunde-hebt-nicht`.
+- **D11, die Freigabe hebt die Klasse nicht:** Eine Cloud-Route bekommt eine Einheit mit Kunde nur, wenn alle drei Bedingungen gelten:
+  Die Klasse der Einheit liegt nicht über der Klasse der Route, die Route steht beim Kunden in `erlaubt`, und es gibt die Freigabe für das
+  Paar. Die höchste Klasse braucht dazu D16 (Nachtrag A194, Punkt 4). Es gilt der strengere Wert (H, A34). Der Schalter verlangt keinen
+  Beleg zu einem Vertrag (A50). alt: „Eine Cloud-Route bekommt Kundendaten nur, wenn alle drei Bedingungen gelten: Sie hat die höchste
+  Klasse, sie steht beim Kunden in `erlaubt`, und es gibt die Freigabe.“
+- **D14, Schlüssel byte-genau:** Route, Kunde und Klasse werden byte-genau verglichen, ohne Umwandlung von Groß- und Kleinschreibung, ohne Normalisierung und ohne Kürzen von Leerraum. `K-A` ist nicht `k-a`. Ein leerer Text als Kunde ist ein Kunde und kein Sonderfall (Nachtrag 20.11.2026): Die wirksame Klasse bleibt die eigene (D5), und weil kein Schlüssel in `kunden` leer ist, folgt höchstens D8 `kunde-ohne-eintrag`. alt: „Die wirksame Klasse ist die höchste (D5)“. Vertrag 4 reicht für ein Feld `kunde`, das kein Text ist, einen leeren Text weiter; so bleibt die Einheit sicher gesperrt.
 - **D15, Bibliothek:** `darf` ist eine reine Funktion. Bei gleicher Vorgabe und gleicher Eingabe gibt sie immer dieselbe Antwort. Sie löst bei keiner Eingabe eine Panik aus.
 
 ## 5. Aufruf des Außentestprogramms `datentor`
@@ -107,7 +120,7 @@ Die Außentests sehen nur das Programm `datentor`. Der Bau liefert es im Crate `
   Ungültig ist ein Fall auch, wenn ein JSON-Objekt auf irgendeiner Ebene einen Schlüssel doppelt enthält, auch im nicht ausgewerteten Feld `beschreibung` (fail closed; Nachtrag 20.11.2026). Grund: Ein Leser, der den letzten Wert nimmt, kann eine strengere Angabe verdecken. Das gilt für jeden Lader einer Regel- oder Startdatei im Neubau (Projektentscheid, 20.11.2026).
   Ungültig ist auch eine Anfrage mit einem anderen Feld als `einheit`, `route` und `kunde`, oder wenn `einheit` fehlt oder kein Objekt ist. Ebenso, wenn `einheit` ein anderes Feld als `klasse` hat, `route` weder Text noch `null` ist oder `kunde` weder Text noch `null` ist.
 - Eine Klasse der Einheit, die kein Text ist (etwa eine Zahl), macht den Fall nicht ungültig. Sie ergibt den Grund `einheit-ohne-klasse` (D4).
-- Fehlt `klasse` in der Einheit, gilt sie als `null` (Vorgabestufe, D5). Fehlt `route` in der Anfrage, gilt sie als `null` (D2). Fehlt `kunde`, gilt er als `null`.
+- Fehlt `klasse` in der Einheit, gilt sie als `null` (D4, gesperrt; Nachtrag 18.12.2026). alt: „(Vorgabestufe, D5)“. Fehlt `route` in der Anfrage, gilt sie als `null` (D2). Fehlt `kunde`, gilt er als `null`.
 - Keine Eingabe löst eine Panik aus.
 
 Fall:
@@ -264,7 +277,7 @@ Seit dem Bau tragen diese Anfragen den Anbieter `anb-a`, und ihre Vorgabe hat de
 
 Die Modellzonen (Abschnitt `zonen/`) und die Leseklassen der Person (Abschnitt `person/`) fragen das Tor ohne Anbieter und Modell
 (`darf`). Für sie gilt Schritt 5: Keine Cloud-Route bekommt dort die höchste Klasse. Ihre sichtbaren Fälle zeigen das:
-`z0-aus-` mit den sechs Fällen oben, `z7-gegenprobe-aus` (Anfrage 6), `p3-kunde-hebt` (2), `p5-reihenfolge` (10) und
+`z0-aus-` mit den sechs Fällen oben, `z7-gegenprobe-aus` (Anfrage 6), `p3-kunde-hebt` (2; seit dem Nachtrag 18.12.2026 `p3-kunde-hebt-nicht`), `p5-reihenfolge` (10) und
 `p6-gleich-darf` (3) haben jetzt `klasse-nicht-fuer-modell`. D9 zeigen `p5-reihenfolge` und `p6-gleich-darf` mit dem neuen Kunden
 `k-3` über eine lokale Route. Bei eingeschalteter Option der Modellzonen gilt D16 ebenso, direkt nach D6 (`zonen/VERTRAG.md`; `z1-jede-route`, `z3-freigabe-vorher`, `z3-freigabe-nachher`, `z8-reihenfolge`; Z7 auf lokaler Route in `z3-freigabe-lokal`).
 
@@ -320,11 +333,14 @@ alt: „`pub fn darf(…, modell: Modellbezug<'_>)` … `Vorgabe::neu` einen Par
 
 ### 9. Offen
 
-- A196 (a), ob ein neu erkanntes Modell sofort nutzbar ist, gehört nicht ins Tor, sondern in `modellwahl` und Vertrag 2.
+- A196 (a), ob ein neu erkanntes Modell sofort nutzbar ist, gehört nicht ins Tor. Geregelt ist es im Nachtrag A196: Schlüssel
+  `modellfreigabe` (Vertrag `regelebenen`, Abschnitt 15.25) und Regel „wählbar“ (Vertrag `modellwahl`, Abschnitte 4 und 12). alt:
+  „… gehört nicht ins Tor, sondern in `modellwahl` und Vertrag 2.“
 - Geschlossen: ein Feld `modellklassen` in Vertrag 2 entfällt; die Quelle ist der Katalogschlüssel von `regelebenen` (Punkt 7).
 - Die Kundenachse im Laufweg: Heute fragt nur die Wissenssuche `darf`, und nur mit dem Kunden der Notiz. Der Start einer Sitzung mit
   Kunde fragt `darf` nicht (Vertrag 1, „Entscheidung zu `kunde: null`“; Abschnitt 1 oben). Schnitt: eine neue Stufe in
-  `start::pruefen` nach Stufe 16 fragt `darf` mit Einheit ohne Klasse, Route, Kunde, Anbieter und Modell des Starts.
+  `start::pruefen` nach Stufe 16 fragt `darf` mit der höchsten Klasse der Vorgabe, Route, Kunde, Anbieter und Modell des Starts
+  (Nachtrag 18.12.2026, Punkt 6; Entscheid des Betreibers, 18.12.2026). alt: „mit Einheit ohne Klasse“.
 
 ### 10. Empfängerliste (A199)
 
@@ -356,7 +372,7 @@ Tors so, dass sie ohne Umbau dazukommen.
 
 ## Nachtrag A158: Umbau-Modus (Vormerkung nach dem Pilot)
 
-Herkunft: A158 der Anforderungsliste (der Nutzer, 16.11.2026; Wunsch der Firma RF:84 und Issue #16; Entscheid des Betreibers,
+Herkunft: A158 der Anforderungsliste (der Nutzer, 16.11.2026; Anwenderwunsch; Entscheid des Betreibers,
 26.11.2026: nach dem Pilot). Wortlaut: „Daten über der Klasse des Modells werden vor der Ausgabe umgebaut statt gesperrt. Option
 mit Vorgabe aus; nie als Freigabe gewertet; umgebaut wird nie durch das Zielmodell; die Grenzen werden angezeigt.“
 Der Nachtrag ändert keinen Text der Abschnitte 1 bis 7 und keinen Nachtrag davor. `darf` und `darf_modell` bleiben unverändert.
@@ -510,3 +526,80 @@ pub mod umbau {
   nimmt der Katalog keinen Modell-Umbauer an.
 - Zusammenspiel mit Modellzonen (`zonen/`) und Leseklassen der Person (`person/`): `darf_umbau` baut heute nur auf `darf_modell` auf.
 - Außentests `datentor umbau` mit Fällen in `umbau/sichtbar/`.
+
+## Nachtrag 18.12.2026: getrennte Achsen für Klasse und Kunde
+
+Herkunft: Entscheid des Betreibers, 18.12.2026 (über den Orchestrator, 18.12.2026), Anforderungen A34, A35, A50, A51 und A156. Der Nachtrag ersetzt die Hebung
+durch den Kunden (D5 alt) und den Rückfall auf die Vorgabestufe im Tor. Die Änderungen stehen mit „alt:“ an ihrer Stelle in den Abschnitten
+1 bis 5 und in den Teilverträgen `person/`, `zonen/` und `klassen/`; dieser Abschnitt fasst sie zusammen.
+
+1. **Fehlende Klasse sperrt.** Eine Klasse, die fehlt, `null` ist, kein Text ist oder nicht in `klassen` steht, ergibt immer D4
+   `einheit-ohne-klasse`. Es gibt keinen neuen Grund-Code. Das Feld `klasse` der Antwort ist dann `null`.
+2. **D5, eigene Klasse.** Die wirksame Klasse ist die eigene Klasse der Einheit. Der Kunde hebt sie nicht. Die Vorgabestufe (A35) gilt im
+   Tor nicht: Sie wird beim Einlesen vergeben (Indexieren, Schreiben, Klassenrechnung `klassen/` K1), nie im Tor. Ein Aufrufer, der eine
+   Einheit ohne Klasse liest, setzt die Vorgabestufe ausdrücklich als ihre Klasse, bevor er das Tor fragt. Erreicht ein echtes `null`
+   das Tor doch, sperrt es nach Punkt 1. A35 und A156 bleiben damit gültig: Die Klassenabfrage nennt die gesetzte Klasse.
+3. **Zwei Achsen.** Die Klassenachse prüft D4, D6 und D16 mit der eigenen Klasse, unverändert. Die Kundenachse prüft D8 bis D11 für jede
+   Einheit mit Kunde, gleich welche Klasse sie hat. Ein leerer Text ist ein Kunde (D14). D7 sperrt eine Einheit der höchsten Klasse ohne
+   Kunden. Ein Kunde kann eine Regel nur verschärfen: Seine Liste `erlaubt` öffnet keine Route, die die Klasse sperrt.
+4. **Cloud nur mit Freigabe.** Jede Einheit mit Kunde braucht auf einer Route der Art `cloud` die Freigabe für das Paar aus Route und
+   Kunde (D11). Die höchste Klasse braucht dort zusätzlich D16 (Nachtrag A194). Damit geht keine Einheit eines Kunden ohne Freigabe in
+   die Cloud, auch nicht eine der Klasse `oeffentlich`.
+5. **Reihenfolge (D12):** `route-fehlt`, `route-ohne-klasse`, `einheit-ohne-klasse`, `klasse-ueber-route`, `klasse-nicht-fuer-modell`,
+   `kunde-fehlt`, `kunde-ohne-eintrag`, `route-fuer-kunde-verboten`, `route-fuer-kunde-nicht-erlaubt`, `kundendaten-an-cloud`, sonst
+   `frei`. Die Codes und ihre Reihenfolge bleiben wie im Nachtrag A194; neu ist nur, wann sie zutreffen.
+6. **Stufe 16a von Vertrag 1.** Der Start einer Sitzung mit Kunde fragt das Tor mit der höchsten Klasse der Vorgabe und dem Kunden.
+   Eine Sitzung mit Kunde kann jede Einheit dieses Kunden lesen; die Route muss darum die höchste Klasse tragen. Das Ergebnis ist
+   dasselbe wie vor dem Nachtrag. alt: „für eine Einheit ohne Klasse; sie gilt nach D5 als höchste Klasse“.
+7. **Teilverträge.** `person/` (P3), `zonen/` (Z6, D6 und die Kundenregeln), `klassen/` (K2, K4) und der Umbau (Nachtrag A158) rechnen
+   mit derselben wirksamen Klasse. Der Umbauer senkt nur unter die eigene Klasse: Die Zielklasse liegt unter der eigenen Klasse.
+8. **Was sich für die Cloud ändert.** Vorher galt jede Einheit mit Kunde als höchste Klasse und kam ohne Eintrag in `modellklassen` nie
+   über eine Cloud-Route. Jetzt kommt eine Einheit mit Kunde unter der höchsten Klasse über eine Cloud-Route, wenn ihre Klasse unter der
+   Route liegt, der Kunde die Route erlaubt **und** die Freigabe für das Paar besteht; einen Eintrag in `modellklassen` braucht sie nicht,
+   denn die sichere Vorgabe gibt einer Cloud-Route jede Klasse außer der höchsten. Das ist die einzige Stelle, an der der Nachtrag mehr
+   erlaubt als vorher, und sie verlangt die Freigabe der Admins für genau dieses Paar. Ohne Freigabe bleibt die Einheit gesperrt. Lokal
+   entfallen falsche Sperren: `intern` eines Kunden kommt über eine erlaubte lokale Route der Klasse `intern`.
+
+**Geänderte Erwartungen** (je Anfrage begründet in der Abgabe des Baus; erzeugt von den `faelle_bauen.py` der vier Ordner):
+
+- Vertrag 3: `d2-route-fehlt` (4), `d5-vorgabestufe-fehlt`, `d5-vorgabestufe-intern`, `d5-kunde-hebt` (jetzt `d5-kunde-hebt-nicht`),
+  `d5-fehlende-klasse-mit-kunde`, `d5-ein-kunde-drei-klassen`, `d5-kundenregel-gegen-klasse`, `d6-vier-klassen` (3),
+  `d11-cloud-freigabe` (4).
+- Neu in Vertrag 3: `d8-d11-jede-klasse-mit-kunde`, `d11-jede-kundeneinheit-cloud-nie`, `d11-jede-kundeneinheit-freigabe`,
+  `d12-fehlende-klasse`.
+- `person/`: `p3-kunde-hebt` (jetzt `p3-kunde-hebt-nicht`), `p5-reihenfolge`, `p6-vorgabestufe`, `p6-gleich-darf`, `p7-vier-klassen`,
+  `pl-lesen`, `pl-reihenfolge`, `pl-vorgabestufe`.
+- `zonen/`: `z3-freigabe-vorher` (1), `z8-reihenfolge`, `z8-vier-klassen` und die Fälle `z0-aus-` aus Vertrag 3.
+- `klassen/`: `k2-kunde-hebt` (jetzt `k2-kunde-hebt-nicht`), `k3-kundendaten`, `k3-reihenfolge`, `k3-modell-pflicht`, `k4-aufteilen`,
+  `k4-aufteilen-ausdruecklich-an`, `k4-aufteilen-aus`, `k4-teile-senkung`.
+
+**Bau (Rust):** `wirksam(&Vorgabe, &Einheit) -> Result<&str, Grund>` ohne Kunden; einziger Fehler `Grund::EinheitOhneKlasse`, jetzt auch
+für `klasse: None`. alt: „`wirksam(&Vorgabe, &Einheit, kunde: Option<&str>)`“. `Vorgabe::vorgabestufe()` bleibt für das Einlesen.
+
+**Nicht in diesem Nachtrag:** weitere Kundenzustände (Internetverbot, ungeprüfter Vertrag, Pflichtwerkzeuge; A51 zweiter Teil und A52).
+Sie folgen in einem eigenen Nachtrag.
+
+## Nachtrag 18.12.2026: getrennte höchste Klasse (`strenge_klassen`, D17)
+
+Herkunft: Entscheid des Orchestrators, 18.12.2026, zur Anwenderrückmeldung (die höchste Klasse getrennt
+modellieren). Die Klassen bilden eine lineare Ordnung, und eine Route nimmt jede Klasse bis zu ihrer eigenen (D6). Ein Anwender hat
+aber eine Klasse, die nur auf Server unter Firmenkontrolle darf, und eine Kundenachse, deren Route höher steht. Ohne Eintrag in
+`modellklassen` sah eine lokale Route der höheren Klasse auch die strenge Klasse, darunter der Arbeitsplatz. Dieser Nachtrag schließt das
+in der Vorgabe selbst, ohne Eintrag einer Ebene.
+
+1. **Feld.** `strenge_klassen` in der Vorgabe (Abschnitt 2) und in Vertrag 2 Fassung 3. Ohne das Feld ändert sich nichts.
+2. **D17 `klasse-nur-eigene-route`.** Steht die wirksame Klasse in `strenge_klassen`, darf die Einheit nur auf eine Route, deren Klasse
+   genau diese Klasse ist. Jede andere Route sperrt, auch eine Route einer höheren Klasse. Eine niedrigere Route sperrt schon D6.
+3. **Reihenfolge (D12):** `route-fehlt`, `route-ohne-klasse`, `einheit-ohne-klasse`, `klasse-ueber-route`, `klasse-nur-eigene-route`,
+   `klasse-nicht-fuer-modell`, `kunde-fehlt`, `kunde-ohne-eintrag`, `route-fuer-kunde-verboten`, `route-fuer-kunde-nicht-erlaubt`,
+   `kundendaten-an-cloud`, sonst `frei`.
+4. **Kein Eintrag lockert D17.** `modellklassen` (D16), die Modellzonen (`zonen/`, nach Z6 wie D6) und der Kunde wirken nur zusätzlich.
+5. **Vertrag 2.** Eine Route einer strengen Klasse ist lokal, und ihr Ziel ist nicht der Arbeitsplatz selbst (Stufe 49,
+   `einst.strenge_route`). Die strenge Klasse liegt so nur auf Servern unter Firmenkontrolle.
+6. **Bau (Rust):** `Vorgabe::mit_strengen_klassen(&[String])` mit `VorgabeFehler::StrengeKlasseUnbekannt` und
+   `VorgabeFehler::SchluesselDoppelt`, `Vorgabe::strenge_klassen()`, `Grund::KlasseNurEigeneRoute`. `einst::vorgabe_aus` übernimmt das
+   Feld; `rangkern` ebenso. Die Programmform liest `strenge_klassen` als optionales Feld der Vorgabe.
+7. **Fälle:** Vertrag 3 `d17-strenge-klasse-nur-eigene-route`, `d17-ohne-strenge-klassen` und die ungültigen `d17-u-klasse-unbekannt`,
+   `d17-u-klasse-doppelt`, `d17-u-keine-liste`, `d17-u-null`; Tests `tests/strenge.rs`, `d17_strenge_klasse_in_zonen` in
+   `tests/zonen.rs`.
+   Keine Erwartung eines bestehenden Falls ändert sich.

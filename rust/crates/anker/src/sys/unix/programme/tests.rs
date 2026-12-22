@@ -22,14 +22,15 @@ use super::super::{Orte, Unix, name_von_uid};
 use super::{
     AusrollerUnix, ClientUnix, Dienstlage, KettenOeffner, anker_unter, ausrollen_unter,
     ausroller_zustand_lesen, dienen, dienst_zustand_lesen, einrichtung_orte, freigabe_unter,
-    hook_befehl, kette, nach_dem_lauf, pruefen_ergebnis, rueckmeldung_lesen, schluessel_laden,
-    verbindung,
+    hook_befehl, kette, kette_ausrollen_lesen, nach_dem_lauf, pruefen_ergebnis, rueckmeldung_lesen,
+    schluessel_laden, verbindung,
 };
 use crate::ausroller::{self, Aufruf, Plattform as _, Schritt};
 use crate::client::Plattform as _;
 use crate::codes::Code;
 use crate::dienst::Peer;
 use crate::json::{kanon, lies_streng};
+use crate::nachfuehren::Kettenlage;
 use crate::orte::{self, System};
 use crate::rechte::{Konten, KontoArt};
 use crate::signatur::{Ed25519, Ed25519Signierer, Signierer, signiert, unterschreiben};
@@ -97,6 +98,7 @@ fn dienst_zustand() -> Dienst {
         nonce_zaehler: 0,
         offene_nonces: Vec::new(),
         bestaetigt_teile: None,
+        ausrollen_letzte: None,
     }
 }
 
@@ -214,6 +216,46 @@ impl Welt {
         }
         alles
     }
+}
+
+/// The time of the lines the rollout writes in these tests (one month, so the chain never goes back in time).
+const AUSROLL_MS: u64 = 1_799_999_100_000;
+
+/// The rollout reports `neu` after `alt` with the slip `kennung`, as [`nach_dem_lauf`] writes it after A12: its state,
+/// the line `kern.ausgerollt` in the chain `rueckmeldung/protokoll`, then the report.
+fn ausgerollt(
+    w: &Welt,
+    kennung: &str,
+    aktion: &str,
+    alt: (u64, &str),
+    neu: (u64, &str),
+    vorgaenger: Option<(u64, &str)>,
+) {
+    let k = |(f, i): (u64, &str)| Kurzstand {
+        paket_sha256: sha(i),
+        kern_fassung: f,
+    };
+    let z = Ausroller {
+        hoechste_fassung: alt.0.max(neu.0),
+        laufend: k(neu),
+        vorgaenger: vorgaenger.map(k),
+        archiv: Vec::new(),
+        verbraucht: vec![kennung.to_owned()],
+    };
+    let e = ausroller::Ergebnis {
+        exit: 0,
+        code: None,
+        schritt: Schritt::Fertig,
+        zeilen: vec![Zeile::Ausgerollt {
+            aktion: aktion.to_owned(),
+            alt_paket_sha256: sha(alt.1),
+            kennung: kennung.to_owned(),
+            kern_fassung: neu.0,
+            paket_sha256: sha(neu.1),
+        }],
+        zustand: Some(z),
+    };
+    assert_eq!(nach_dem_lauf(&w.orte, None, &e, AUSROLL_MS), 0);
 }
 
 fn ich() -> String {
@@ -368,14 +410,18 @@ fn copies_the_service_no_longer_needs_go() {
     let a = wert(&l.bearbeite(&peer(&ich()), &bestaetigen("kern-42.deb", 42, "kern 42")));
     assert_eq!(a["ergebnis"], "bestaetigt", "{a}");
     assert!(pakete.join(sha("kern 42")).exists());
-    // the rollout reports 40 as running without a predecessor: 41 goes to the archive and its copy goes
-    let rueck = json!({"hoechste_fassung": 42,
-        "laufend": {"paket_sha256": sha("kern 40"), "kern_fassung": 40}, "vorgaenger": null});
-    std::fs::write(
-        w.p(orte::rueckmeldung(s)).join(orte::STAND),
-        rueck.to_string(),
-    )
-    .expect("report");
+    // the way back to 40 rolled out: 40 runs without a predecessor, 41 goes to the archive and its copy goes
+    let r = json!({"op": "kern.zurueck", "ziel_paket_sha256": sha("kern 40"), "begruendung": "zurueck"});
+    let a = wert(&l.bearbeite(&peer(&ich()), &zeile(&r)));
+    assert_eq!(a["kennung"], "as-1799999000000-2", "{a}");
+    ausgerollt(
+        &w,
+        "as-1799999000000-2",
+        "zurueck",
+        (41, "kern 41"),
+        (40, "kern 40"),
+        None,
+    );
     let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
     assert_eq!(a["kern_fassung"], 40, "{a}");
     assert!(!pakete.join(sha("kern 41")).exists());
@@ -423,21 +469,29 @@ fn the_orchestrator_confirms_and_the_rollout_reports_back() {
     assert_eq!(z.bestaetigt_teile.as_deref(), Some(T));
     let k = Welt::kette_text(&w.p(orte::protokoll(s)), "anker");
     assert!(k.contains("\"aktionsname\":\"kern.bestaetigt\""), "{k}");
-    // the rollout reports 42 as running: the next request takes it over and keeps it
-    let rueck = json!({"hoechste_fassung": 42,
-        "laufend": {"paket_sha256": sha("kern 42"), "kern_fassung": 42},
-        "vorgaenger": {"paket_sha256": sha("kern 41"), "kern_fassung": 41}});
-    std::fs::write(
-        w.p(orte::rueckmeldung(s)).join(orte::STAND),
-        rueck.to_string(),
-    )
-    .expect("report");
+    // the rollout reports 42 as running in its chain: the next request takes it over and keeps it
+    ausgerollt(
+        &w,
+        &kennung,
+        "ausrollen",
+        (41, "kern 41"),
+        (42, "kern 42"),
+        Some((41, "kern 41")),
+    );
     let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
     assert_eq!(a["kern_fassung"], 42);
     let z = dienst_zustand_lesen(&w.orte).expect("state");
     assert_eq!(z.laufend, stand(42, "kern 42"));
     assert_eq!(z.vorgaenger, Some(stand(41, "kern 41")));
     assert_eq!(z.archiv, [stand(40, "kern 40")]);
+    let k = Welt::kette_text(
+        &w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE),
+        "ausrollen",
+    );
+    assert_eq!(
+        z.ausrollen_letzte,
+        Some(formate::kette::sha256_hex(k.trim_end().as_bytes()))
+    );
     // a second confirmation replaces the slip
     std::fs::write(w.p(orte::eingang(s)).join("kern-43.deb"), "kern 43").expect("package");
     let a = wert(&l.bearbeite(&peer(&ich()), &bestaetigen("kern-43.deb", 43, "kern 43")));
@@ -509,6 +563,141 @@ fn reports_only_from_root() {
     symlink(w.t.0.join("x"), ordner.join(orte::STAND)).expect("link");
     std::fs::write(w.t.0.join("x"), rueck.to_string()).expect("target");
     assert!(rueckmeldung_lesen(&w.orte).is_none());
+}
+
+/// The service reads the chain of the rollout only from a folder of root without a link that no other account may
+/// write, only when the check of contract 5 is green, and only from month files of root (section 8.6).
+#[test]
+fn the_chain_of_the_rollout_as_the_service_reads_it() {
+    let w = Welt::neu("kette-lesen");
+    let s = w.s();
+    let ordner = w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE);
+    // no folder: no rollout wrote a line yet
+    assert_eq!(kette_ausrollen_lesen(&w.orte), Kettenlage::Fehlt);
+    // an empty folder: no line
+    std::fs::create_dir(&ordner).expect("folder");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    assert_eq!(
+        kette_ausrollen_lesen(&w.orte),
+        Kettenlage::Zeilen(Vec::new())
+    );
+    let z = Zeile::Abgelehnt {
+        code: Code::ScheinForm,
+        kennung: None,
+        stelle: Stelle::Ausroller,
+        vorgang: "ausrollen".into(),
+    };
+    assert!(kette(
+        &ordner,
+        "ausrollen",
+        0o644,
+        AUSROLL_MS,
+        &[z.clone(), z]
+    ));
+    let Kettenlage::Zeilen(zeilen) = kette_ausrollen_lesen(&w.orte) else {
+        panic!("lines");
+    };
+    assert_eq!(zeilen.len(), 2);
+    let datei = std::fs::read_dir(&ordner)
+        .expect("folder")
+        .map(|e| e.expect("entry").path())
+        .find(|p| !p.to_string_lossy().ends_with(".anker.jsonl"))
+        .expect("month file");
+    assert_eq!(
+        std::fs::read_to_string(&datei).expect("chain"),
+        format!("{}\n{}\n", zeilen[0], zeilen[1])
+    );
+    let gebrochen = |grund: &str| Kettenlage::Gebrochen(grund.to_owned());
+    // other accounts may write the folder; another owner than root
+    for modus in [0o775, 0o757] {
+        std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(modus)).expect("mode");
+        assert_eq!(
+            kette_ausrollen_lesen(&w.orte),
+            gebrochen("ordner_rechte"),
+            "{modus:o}"
+        );
+    }
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    let fremd = Orte::unter(&w.t.0, eigene_uid() + 1);
+    assert_eq!(kette_ausrollen_lesen(&fremd), gebrochen("ordner_rechte"));
+    // a line changed: the check of contract 5 is red
+    let alt = std::fs::read_to_string(&datei).expect("chain");
+    std::fs::write(
+        &datei,
+        alt.replacen("anker.schein_form", "anker.schein_xorm", 1),
+    )
+    .expect("write");
+    assert_eq!(kette_ausrollen_lesen(&w.orte), gebrochen("kette_gebrochen"));
+    // the last line without its line feed
+    std::fs::write(&datei, alt.trim_end()).expect("write");
+    assert!(matches!(
+        kette_ausrollen_lesen(&w.orte),
+        Kettenlage::Gebrochen(_)
+    ));
+    std::fs::write(&datei, &alt).expect("write");
+    // a link in place of the folder
+    let ziel = w.t.0.join("anderswo");
+    std::fs::rename(&ordner, &ziel).expect("move");
+    symlink(&ziel, &ordner).expect("link");
+    assert_eq!(kette_ausrollen_lesen(&w.orte), gebrochen("ordner_rechte"));
+    std::fs::remove_file(&ordner).expect("remove");
+    std::fs::rename(&ziel, &ordner).expect("move back");
+    assert!(matches!(kette_ausrollen_lesen(&w.orte), Kettenlage::Zeilen(z) if z.len() == 2));
+    // a month file that is a link
+    let name = datei.file_name().expect("name").to_owned();
+    std::fs::rename(&datei, w.t.0.join("monat")).expect("move");
+    symlink(w.t.0.join("monat"), ordner.join(&name)).expect("link");
+    assert!(matches!(
+        kette_ausrollen_lesen(&w.orte),
+        Kettenlage::Gebrochen(_)
+    ));
+}
+
+/// A chain of the rollout that does not prove the running version: the state stays, `kern.stand` still answers, and
+/// the orchestrator alone confirms nothing (`anker.mensch_noetig`, section 8.6). With the chain right again it does.
+#[test]
+fn an_unproven_version_needs_a_human() {
+    let w = Welt::neu("unbelegt");
+    let l = w.lage(&ich());
+    let s = w.s();
+    std::fs::write(w.p(orte::eingang(s)).join("kern-42.deb"), "kern 42").expect("package");
+    // a report of a version no chain names
+    let rueck = json!({"hoechste_fassung": 42,
+        "laufend": {"paket_sha256": sha("kern 42"), "kern_fassung": 42}, "vorgaenger": null});
+    let stand_datei = w.p(orte::rueckmeldung(s)).join(orte::STAND);
+    std::fs::write(&stand_datei, rueck.to_string()).expect("report");
+    let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
+    assert_eq!(a["kern_fassung"], 41, "{a}");
+    let a = wert(&l.bearbeite(&peer(&ich()), &bestaetigen("kern-42.deb", 42, "kern 42")));
+    assert_eq!(a["code"], "anker.mensch_noetig", "{a}");
+    assert_eq!(dienst_zustand_lesen(&w.orte), Some(dienst_zustand()));
+    assert!(!w.p(orte::ausrollen(s)).join(orte::SCHEIN).exists());
+    let r = json!({"op": "kern.zurueck", "ziel_paket_sha256": sha("kern 40"), "begruendung": "zurueck"});
+    let a = wert(&l.bearbeite(&peer(&ich()), &zeile(&r)));
+    assert_eq!(a["code"], "anker.mensch_noetig", "{a}");
+    // the report gone: the version is proven again, the orchestrator confirms
+    std::fs::remove_file(&stand_datei).expect("remove");
+    let a = wert(&l.bearbeite(&peer(&ich()), &bestaetigen("kern-42.deb", 42, "kern 42")));
+    assert_eq!(a["ergebnis"], "bestaetigt", "{a}");
+    let kennung = a["kennung"].as_str().expect("id").to_owned();
+    ausgerollt(
+        &w,
+        &kennung,
+        "ausrollen",
+        (41, "kern 41"),
+        (42, "kern 42"),
+        Some((41, "kern 41")),
+    );
+    let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
+    assert_eq!(a["kern_fassung"], 42, "{a}");
+    // the chain taken over is cut: the running version stays 42, the orchestrator needs a human
+    let ordner = w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE);
+    std::fs::remove_dir_all(&ordner).expect("remove");
+    std::fs::write(w.p(orte::eingang(s)).join("kern-43.deb"), "kern 43").expect("package");
+    let a = wert(&l.bearbeite(&peer(&ich()), &bestaetigen("kern-43.deb", 43, "kern 43")));
+    assert_eq!(a["code"], "anker.mensch_noetig", "{a}");
+    let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
+    assert_eq!(a["kern_fassung"], 42, "{a}");
 }
 
 #[test]
@@ -981,20 +1170,25 @@ fn a_report_that_cannot_be_written() {
     let w = Welt::neu("rueckmeldung");
     let l = w.lage(&ich());
     let s = w.s();
-    let rueck = json!({"hoechste_fassung": 41,
-        "laufend": {"paket_sha256": sha("kern 40"), "kern_fassung": 40}, "vorgaenger": null});
-    std::fs::write(
-        w.p(orte::rueckmeldung(s)).join(orte::STAND),
-        rueck.to_string(),
-    )
-    .expect("report");
+    let r = json!({"op": "kern.zurueck", "ziel_paket_sha256": sha("kern 40"), "begruendung": "zurueck"});
+    let a = wert(&l.bearbeite(&peer(&ich()), &zeile(&r)));
+    assert_eq!(a["kennung"], "as-1799999000000-1", "{a}");
+    ausgerollt(
+        &w,
+        "as-1799999000000-1",
+        "zurueck",
+        (41, "kern 41"),
+        (40, "kern 40"),
+        None,
+    );
+    let vorher = l.zustand.lock().expect("lock").clone();
     let ordner = w.p(orte::zustand(s));
     let sperre = ModusBis::setzen(&ordner, 0o500);
     let gesperrt = std::fs::write(ordner.join("probe"), b"").is_err();
     if gesperrt {
         let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
         assert_eq!(a["code"], "anker.intern", "{a}");
-        assert_eq!(*l.zustand.lock().expect("lock"), dienst_zustand());
+        assert_eq!(*l.zustand.lock().expect("lock"), vorher);
     }
     drop(sperre);
     let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
@@ -1393,12 +1587,15 @@ fn the_rollout_at_the_places_of_the_test() {
     assert_eq!(ausroller_zustand_lesen(&w.orte), Some(ausroller_zustand()));
     // no slip: A3, a line in the own chain
     assert_eq!(ausrollen_unter(&w.orte, &[]), 1);
-    let k = Welt::kette_text(&ordner.join("protokoll"), "ausrollen");
+    let kette_ordner = w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE);
+    let k = Welt::kette_text(&kette_ordner, "ausrollen");
     assert!(k.contains("anker.schein_form"), "{k}");
     // a slip of the own account: not the account of the service
     std::fs::write(w.p(orte::ausrollen(s)).join(orte::SCHEIN), b"{}").expect("slip");
     assert_eq!(ausrollen_unter(&w.orte, &[]), 1);
-    assert!(Welt::kette_text(&ordner.join("protokoll"), "ausrollen").contains("anker.besitzer"));
+    assert!(Welt::kette_text(&kette_ordner, "ausrollen").contains("anker.besitzer"));
+    // the own folder of the rollout holds no chain any more
+    assert!(!ordner.join("protokoll").exists());
     // the state folder open for others: no state
     std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o750)).expect("mode");
     assert_eq!(ausroller_zustand_lesen(&w.orte), None);
@@ -1444,7 +1641,8 @@ fn after_the_run() {
     let m = std::fs::metadata(&rueck).expect("report");
     assert_eq!(m.permissions().mode() & 0o777, 0o644);
     assert_eq!(rueckmeldung_lesen(&w.orte), Some(z.rueckmeldung()));
-    let k = Welt::kette_text(&ordner.join("protokoll"), "ausrollen");
+    let kette_ordner = w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE);
+    let k = Welt::kette_text(&kette_ordner, "ausrollen");
     assert!(k.contains("\"aktionsname\":\"kern.ausgerollt\""), "{k}");
     // a refusal before A10: its code, the state as it was (not written)
     let mut rot = gut.clone();
@@ -1481,7 +1679,7 @@ fn after_the_run() {
         nach_dem_lauf(&w.orte, None, &rot, 1_797_000_000_000),
         Code::ScheinForm.programm_exit()
     );
-    let k = Welt::kette_text(&ordner.join("protokoll"), "ausrollen");
+    let k = Welt::kette_text(&kette_ordner, "ausrollen");
     assert!(k.contains("anker.schein_form"), "{k}");
     assert_eq!(ausroller_zustand_lesen(&w.orte), Some(z.clone()));
     // the report never lands in the folder the unit watches (section 8.4, OPEN 26)
@@ -1515,11 +1713,75 @@ fn after_the_run() {
     assert_eq!(std::fs::read_dir(&ziel).expect("target").count(), 0);
 }
 
-/// The platform of the rollout with a red installer, and the account of the service as the owner of the slip: at the
-/// places of the test the own account is root, so the slip of the service could not have another owner.
-struct RoterInstaller(AusrollerUnix);
+/// The chain of the rollout lies beside the report, where the service reads it: folder root 0755, files 0644; without
+/// the line there is no report (section 8.6).
+#[test]
+fn the_chain_of_the_rollout_lies_beside_the_report() {
+    let w = Welt::neu("kette-ort");
+    let s = w.s();
+    let vorher = ausroller_zustand();
+    let mut z = vorher.clone();
+    z.vorgaenger = Some(z.laufend.clone());
+    z.laufend = Kurzstand {
+        paket_sha256: sha("kern 42"),
+        kern_fassung: 42,
+    };
+    let gut = ausroller::Ergebnis {
+        exit: 0,
+        code: None,
+        schritt: Schritt::Fertig,
+        zeilen: vec![Zeile::Ausgerollt {
+            aktion: "ausrollen".into(),
+            alt_paket_sha256: sha("kern 41"),
+            kennung: "as-1-1".into(),
+            kern_fassung: 42,
+            paket_sha256: sha("kern 42"),
+        }],
+        zustand: Some(z.clone()),
+    };
+    assert_eq!(
+        nach_dem_lauf(&w.orte, Some(&vorher), &gut, 1_797_000_000_000),
+        0
+    );
+    // the chain beside the report, where the service reads it: folder root 0755, files 0644 (section 8.6)
+    let kette_ordner = w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE);
+    let m = std::fs::symlink_metadata(&kette_ordner).expect("chain folder");
+    assert!(m.is_dir());
+    assert_eq!(m.permissions().mode() & 0o777, 0o755);
+    for e in std::fs::read_dir(&kette_ordner).expect("chain folder") {
+        let m = e.expect("entry").metadata().expect("meta");
+        assert_eq!(m.permissions().mode() & 0o777, 0o644);
+    }
+    assert!(matches!(kette_ausrollen_lesen(&w.orte), Kettenlage::Zeilen(z) if z.len() == 1));
+    // the report only after its line: without the chain no report, internal (section 8.6)
+    let stand_datei = w.p(orte::rueckmeldung(s)).join(orte::STAND);
+    std::fs::remove_file(&stand_datei).expect("remove");
+    std::fs::remove_dir_all(&kette_ordner).expect("remove");
+    std::fs::write(&kette_ordner, b"").expect("file in place of the folder");
+    assert_eq!(
+        nach_dem_lauf(&w.orte, Some(&vorher), &gut, 1_797_000_000_000),
+        70
+    );
+    assert!(!stand_datei.exists());
+    assert_eq!(ausroller_zustand_lesen(&w.orte), Some(z));
+    std::fs::remove_file(&kette_ordner).expect("remove");
+}
 
-impl Konten for RoterInstaller {
+/// The platform of the rollout with a stand-in for the started programs that always ends with the given exit, and the
+/// account of the service as the owner of the slip: at the places of the test the own account is root, so the slip of
+/// the service could not have another owner.
+struct ProbeInstaller(AusrollerUnix, i32);
+
+impl ProbeInstaller {
+    fn neu(w: &Welt, exit: i32) -> ProbeInstaller {
+        let u = Unix {
+            orte: w.orte.clone(),
+        };
+        ProbeInstaller(AusrollerUnix { u }, exit)
+    }
+}
+
+impl Konten for ProbeInstaller {
     fn art(&self, name: &str) -> KontoArt {
         if name == "anker" || name == "orch" {
             KontoArt::Andere
@@ -1529,7 +1791,7 @@ impl Konten for RoterInstaller {
     }
 }
 
-impl stamm::Ablage for RoterInstaller {
+impl stamm::Ablage for ProbeInstaller {
     fn system(&self) -> System {
         self.0.system()
     }
@@ -1541,7 +1803,7 @@ impl stamm::Ablage for RoterInstaller {
     }
 }
 
-impl ausroller::Plattform for RoterInstaller {
+impl ausroller::Plattform for ProbeInstaller {
     fn jetzt_ms(&self) -> u64 {
         self.0.jetzt_ms()
     }
@@ -1561,7 +1823,7 @@ impl ausroller::Plattform for RoterInstaller {
         self.0.kopie_pfad(paket_sha256)
     }
     fn starte(&mut self, _a: &Aufruf) -> i32 {
-        1
+        self.1
     }
 }
 
@@ -1583,11 +1845,7 @@ fn the_same_slip_after_a_red_installer_is_used() {
         serde_json::to_vec(&ausroller_zustand()).expect("json"),
     )
     .expect("state");
-    let mut p = RoterInstaller(AusrollerUnix {
-        u: Unix {
-            orte: w.orte.clone(),
-        },
-    });
+    let mut p = ProbeInstaller::neu(&w, 1);
     let vorher = ausroller_zustand_lesen(&w.orte).expect("state");
     let e = ausroller::ausrollen(&mut p, &Ed25519, &[], Some(&vorher));
     assert_eq!(e.code, Some(Code::Installation), "{e:?}");
@@ -1604,9 +1862,186 @@ fn the_same_slip_after_a_red_installer_is_used() {
         nach_dem_lauf(&w.orte, Some(&gelesen), &e2, 1_797_000_000_000),
         1
     );
-    let k = Welt::kette_text(&ordner.join("protokoll"), "ausrollen");
+    let k = Welt::kette_text(
+        &w.p(orte::rueckmeldung(s)).join(orte::AUSROLLEN_KETTE),
+        "ausrollen",
+    );
     assert!(k.contains("anker.installation"), "{k}");
     assert!(k.contains("anker.schein_verbraucht"), "{k}");
+}
+
+/// Five minutes ago: a slip issued then with a waiting time of a minute runs out of it four minutes ago and stays valid
+/// for ten more.
+fn vorhin() -> u64 {
+    super::super::jetzt_ms() - 300_000
+}
+
+/// The clock after a jump past every `bis_ms` of these tests.
+fn nach_dem_sprung() -> u64 {
+    super::super::jetzt_ms() + 86_400_000
+}
+
+/// A service with a waiting time of a minute and the root file and the state of the rollout in their places.
+fn mit_wartefrist(w: &Welt) -> Dienstlage {
+    let mut l = w.lage("orch");
+    l.stamm.wartefrist_ms = 60_000;
+    w.stamm_ablegen(&stamm_wert("anker", "orch"));
+    ausroller_ablegen(w);
+    l
+}
+
+fn ausroller_ablegen(w: &Welt) {
+    std::fs::write(
+        w.p(orte::ausroller(w.s())).join(orte::AUSROLLER_ZUSTAND),
+        serde_json::to_vec(&ausroller_zustand()).expect("json"),
+    )
+    .expect("state");
+}
+
+/// One request at the time of `uhr`.
+fn um(l: &Dienstlage, wer: &str, anfrage: &[u8], uhr: fn() -> u64) -> Value {
+    let mut z = l.zustand.lock().expect("lock");
+    wert(&l.anfrage_um(&mut z, &peer(wer), anfrage, uhr))
+}
+
+/// Issues the slip of version `fassung` five minutes ago; its id.
+fn schein_vorhin(w: &Welt, l: &Dienstlage, fassung: u64) -> String {
+    let inhalt = format!("kern {fassung}");
+    std::fs::write(w.p(orte::eingang(w.s())).join("paket"), &inhalt).expect("package");
+    let a = um(l, "orch", &bestaetigen("paket", fassung, &inhalt), vorhin);
+    a["kennung"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no slip: {a}"))
+        .to_owned()
+}
+
+fn abbrechen(l: &Dienstlage, kennung: &str) -> Value {
+    let r = json!({"op": "kern.abbrechen", "kennung": kennung});
+    um(l, "orch", &zeile(&r), vorhin)
+}
+
+/// The code of a rollout now: `anker.installation` says that it started the (red) installer.
+fn ausrollen_jetzt(w: &Welt) -> Option<Code> {
+    let vorher = ausroller_zustand_lesen(&w.orte).expect("state");
+    let mut p = ProbeInstaller::neu(w, 1);
+    ausroller::ausrollen(&mut p, &Ed25519, &[], Some(&vorher)).code
+}
+
+const STAND: &[u8] = br#"{"op":"kern.stand"}"#;
+
+/// Decision of the orchestrator, 22.12.2026 (section 8.4): an abort takes its slip out of `ausrollen/`. The clock jumps
+/// past `bis_ms`, a request cleans up, the clock goes back: the rollout finds no slip and installs nothing.
+#[test]
+fn an_abort_takes_its_slip_away() {
+    let w = Welt::neu("abbruch-weg");
+    let l = mit_wartefrist(&w);
+    // the other side: without an abort the same slip reaches the installer
+    schein_vorhin(&w, &l, 42);
+    assert_eq!(ausrollen_jetzt(&w), Some(Code::Installation));
+    let kennung = schein_vorhin(&w, &l, 43);
+    assert_eq!(abbrechen(&l, &kennung)["ergebnis"], "abgebrochen");
+    let a = um(&l, "jemand", STAND, nach_dem_sprung);
+    assert_eq!(a["kern_fassung"], 41, "{a}");
+    assert_eq!(ausrollen_jetzt(&w), Some(Code::ScheinForm));
+    assert!(!w.p(orte::ausrollen(w.s())).join(orte::SCHEIN).exists());
+}
+
+/// The slip of an abort cannot be removed: the answer is the same, and the abort stays in the state as long as the slip
+/// lies there, also past its `bis_ms`. The next request that can remove the slip does, and then the abort goes.
+#[test]
+fn an_abort_stays_while_its_slip_lies() {
+    let w = Welt::neu("abbruch-bleibt");
+    let l = mit_wartefrist(&w);
+    let ordner = w.p(orte::ausrollen(w.s()));
+    let kennung = schein_vorhin(&w, &l, 42);
+    let gesperrt = ModusBis::setzen(&ordner, 0o500);
+    assert_eq!(abbrechen(&l, &kennung)["ergebnis"], "abgebrochen");
+    for _ in 0..2 {
+        um(&l, "jemand", STAND, nach_dem_sprung);
+    }
+    assert!(ordner.join(orte::SCHEIN).exists());
+    assert_eq!(ausrollen_jetzt(&w), Some(Code::Abgebrochen));
+    let z = dienst_zustand_lesen(&w.orte).expect("state");
+    assert_eq!(z.abbrueche, [kennung]);
+    drop(gesperrt);
+    um(&l, "jemand", STAND, nach_dem_sprung);
+    assert!(!ordner.join(orte::SCHEIN).exists());
+    um(&l, "jemand", STAND, nach_dem_sprung);
+    let z = dienst_zustand_lesen(&w.orte).expect("state");
+    assert_eq!(z.abbrueche, Vec::<String>::new());
+    assert_eq!(ausrollen_jetzt(&w), Some(Code::ScheinForm));
+}
+
+/// An abort leaves the slip of another id where it is, and a slip nobody can read as well; while such a file lies there,
+/// every abort stays (fail closed).
+#[test]
+fn an_abort_leaves_another_slip() {
+    let w = Welt::neu("abbruch-fremd");
+    let l = mit_wartefrist(&w);
+    let pfad = w.p(orte::ausrollen(w.s())).join(orte::SCHEIN);
+    let erster = schein_vorhin(&w, &l, 42);
+    let zweiter = schein_vorhin(&w, &l, 43);
+    let liegt = std::fs::read(&pfad).expect("slip");
+    assert_eq!(abbrechen(&l, &erster)["ergebnis"], "abgebrochen");
+    assert_eq!(std::fs::read(&pfad).expect("slip"), liegt);
+    assert_eq!(ausrollen_jetzt(&w), Some(Code::Installation));
+    std::fs::write(&pfad, b"{}").expect("slip");
+    assert_eq!(abbrechen(&l, &zweiter)["ergebnis"], "abgebrochen");
+    um(&l, "jemand", STAND, nach_dem_sprung);
+    assert_eq!(std::fs::read(&pfad).expect("slip"), b"{}");
+    let z = dienst_zustand_lesen(&w.orte).expect("state");
+    assert_eq!(z.abbrueche, [erster, zweiter]);
+}
+
+/// Decision of the orchestrator, 22.12.2026 (section 8.4): a rollout whose own state cannot be written writes no line and
+/// no report, so the service stays at the version the state of the rollout names. Afterwards the same slip may run once
+/// more, or a new slip follows: each line starts at the version the service has, never `reihenfolge`.
+#[test]
+fn a_rollout_without_its_state_reports_nothing() {
+    for noch_einmal in [true, false] {
+        let w = Welt::neu(if noch_einmal {
+            "ohne-zustand"
+        } else {
+            "ohne-zustand-neu"
+        });
+        let s = w.s();
+        let l = w.lage("orch");
+        w.stamm_ablegen(&stamm_wert("anker", "orch"));
+        ausroller_ablegen(&w);
+        let ordner = w.p(orte::ausroller(s));
+        let freigeben = |fassung: u64| {
+            let inhalt = format!("kern {fassung}");
+            std::fs::write(w.p(orte::eingang(s)).join("paket"), &inhalt).expect("package");
+            let a = wert(&l.bearbeite(&peer("orch"), &bestaetigen("paket", fassung, &inhalt)));
+            assert_eq!(a["ergebnis"], "bestaetigt", "{fassung}: {a}");
+        };
+        let laufen = |schreibbar: bool| {
+            let vorher = ausroller_zustand_lesen(&w.orte).expect("state");
+            let mut p = ProbeInstaller::neu(&w, 0);
+            let e = ausroller::ausrollen(&mut p, &Ed25519, &[], Some(&vorher));
+            assert_eq!(e.exit, 0, "{e:?}");
+            let gesperrt = (!schreibbar).then(|| ModusBis::setzen(&ordner, 0o500));
+            let exit = nach_dem_lauf(&w.orte, Some(&vorher), &e, AUSROLL_MS);
+            drop(gesperrt);
+            exit
+        };
+        let stand = || wert(&l.bearbeite(&peer("jemand"), STAND))["kern_fassung"].clone();
+        freigeben(42);
+        assert_eq!(laufen(false), 70);
+        assert_eq!(ausroller_zustand_lesen(&w.orte), Some(ausroller_zustand()));
+        assert_eq!(stand(), json!(41));
+        assert_eq!(rueckmeldung_lesen(&w.orte), None);
+        assert_eq!(kette_ausrollen_lesen(&w.orte), Kettenlage::Fehlt);
+        if noch_einmal {
+            assert_eq!(laufen(true), 0);
+            assert_eq!(stand(), json!(42));
+        }
+        // the orchestrator alone confirms the next version: the running one is proven
+        freigeben(43);
+        assert_eq!(laufen(true), 0);
+        assert_eq!(stand(), json!(43));
+        freigeben(44);
+    }
 }
 
 /// A red run after A10 started the installer: the used id is on the disk (section 7.4, A10), whatever the code. A
@@ -1661,9 +2096,9 @@ fn a_red_run_after_a10_writes_the_used_id() {
 #[test]
 fn a_rollout_without_its_chain_line_is_internal() {
     let w = Welt::neu("ohnekette");
-    let ordner = w.p(orte::ausroller(w.s()));
     // the chain folder cannot be created: a file sits at its path
-    std::fs::write(ordner.join("protokoll"), b"x").expect("file");
+    let kette_ordner = w.p(orte::rueckmeldung(w.s())).join(orte::AUSROLLEN_KETTE);
+    std::fs::write(&kette_ordner, b"x").expect("file");
     let vorher = ausroller_zustand();
     let mut z = vorher.clone();
     z.verbraucht.push("as-1-1".into());
@@ -1685,6 +2120,8 @@ fn a_rollout_without_its_chain_line_is_internal() {
         70
     );
     assert_eq!(ausroller_zustand_lesen(&w.orte), Some(z));
+    // the report comes only after the line: the service keeps the version it can prove (section 8.6)
+    assert!(rueckmeldung_lesen(&w.orte).is_none());
 }
 
 #[test]

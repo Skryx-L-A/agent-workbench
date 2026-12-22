@@ -98,6 +98,8 @@ struct Attrappe {
     folge: Vec<String>,
     /// At the first [`System::setzen`], the data of the file at this path change (a write between two checks).
     beim_setzen: Option<(String, Vec<u8>)>,
+    /// At the first [`System::setzen`], this entry appears at this path (a new entry between two checks).
+    beim_setzen_neu: Option<(String, Knoten)>,
 }
 
 type G = (u8, Vec<Vec<u16>>);
@@ -274,6 +276,9 @@ impl System for Attrappe {
         if let Some((p, d)) = self.beim_setzen.take() {
             self.bei(&p).daten = d;
         }
+        if let Some((p, k)) = self.beim_setzen_neu.take() {
+            self.setzen(&p, k);
+        }
         let neu = match &self.setzen_verfaelschen {
             Some((p, s)) if *p == pfad => s.clone(),
             _ => sddl.to_owned(),
@@ -349,6 +354,14 @@ fn leer() -> Attrappe {
     a.setzen(PF, ordner_knoten(PROGRAMME));
     a
 }
+
+/// [`DATEIEN`] with a script below `lib\` in a folder of its own, for the check of `bin\` and `lib\` at `--angleichen`.
+const DATEIEN_MIT_LIB: [(&str, &[u8]); 4] = [
+    ("bin/wb.exe", b"programm wb"),
+    ("bin/wb-plattform.exe", b"programm plattform"),
+    ("lib/gate/wb-gate.js", b"skript"),
+    ("lizenzen/sbom.cdx.json", b"{}"),
+];
 
 const DATEIEN: [(&str, &[u8]); 3] = [
     ("bin/wb.exe", b"programm wb"),
@@ -1739,11 +1752,12 @@ const KOPIE_DATEI: &str =
 
 /// The product folder after `InstallFiles` of an upgrade from such a version: the folder with its list, the folders below as
 /// protected copies, every file with the change of the authenticated users, and a file of the older version that the manifest
-/// does not name.
+/// does not name, outside `bin\` and `lib\` (alt: `bin\alt.exe`; below `bin\` and `lib\` such a file stops the upgrade since
+/// the decision of the orchestrator, 18.12.2026, point 3).
 fn nach_upgrade() -> Attrappe {
     let mut a = installiert();
     a.setzen(
-        &format!("{AW}\\bin\\alt.exe"),
+        &format!("{AW}\\lizenzen\\alt.txt"),
         datei_knoten(b"alte fassung"),
     );
     for p in ["bin", "lizenzen"] {
@@ -1752,7 +1766,7 @@ fn nach_upgrade() -> Attrappe {
     for p in [
         "bin\\wb.exe",
         "bin\\wb-plattform.exe",
-        "bin\\alt.exe",
+        "lizenzen\\alt.txt",
         "lizenzen\\sbom.cdx.json",
         "manifest.json",
     ] {
@@ -1908,10 +1922,10 @@ fn angleichen_macht_den_baum_nach_dem_upgrade_gleich() {
         vec![
             n(""),
             n("\\bin"),
-            n("\\bin\\alt.exe"),
             n("\\bin\\wb-plattform.exe"),
             n("\\bin\\wb.exe"),
             n("\\lizenzen"),
+            n("\\lizenzen\\alt.txt"),
             n("\\lizenzen\\sbom.cdx.json"),
             n("\\manifest.json"),
         ]
@@ -1939,7 +1953,7 @@ fn angleichen_macht_den_baum_nach_dem_upgrade_gleich() {
     // the content: the manifest and each file of it over the open that shares only reading; the old file is not hashed
     assert!(a.als_datei.contains(&format!("{AW}\\bin\\wb.exe")));
     assert!(a.als_datei.contains(&format!("{AW}\\manifest.json")));
-    assert!(!a.als_datei.contains(&format!("{AW}\\bin\\alt.exe")));
+    assert!(!a.als_datei.contains(&format!("{AW}\\lizenzen\\alt.txt")));
 }
 
 #[test]
@@ -2016,27 +2030,27 @@ fn angleichen_aendert_nichts_bei_einem_fremden_eintrag() {
     // a reparse point seen only at the open handle
     fall(
         &|a| {
-            let k = a.bei(&format!("{AW}\\bin\\alt.exe"));
+            let k = a.bei(&format!("{AW}\\lizenzen\\alt.txt"));
             k.liste_attribute = Some(0x20);
             k.attribute = 0x20 | ATTR_UMLENKUNG;
         },
         "umgelenkt",
-        "bin/alt.exe",
+        "lizenzen/alt.txt",
     );
     // a hard link: a file with a second name
     fall(
-        &|a| a.bei(&format!("{AW}\\bin\\alt.exe")).verweise = 2,
+        &|a| a.bei(&format!("{AW}\\lizenzen\\alt.txt")).verweise = 2,
         "verweis",
-        "bin/alt.exe",
+        "lizenzen/alt.txt",
     );
     // a file of a person
     fall(
         &|a| {
-            a.bei(&format!("{AW}\\bin\\alt.exe")).sddl =
+            a.bei(&format!("{AW}\\lizenzen\\alt.txt")).sddl =
                 KOPIE_DATEI.replace("O:SY", &format!("O:{PERSON}"));
         },
         "besitzer",
-        "bin/alt.exe",
+        "lizenzen/alt.txt",
     );
     // a folder of a person, deeper
     fall(
@@ -2051,12 +2065,12 @@ fn angleichen_aendert_nichts_bei_einem_fremden_eintrag() {
     // listing and handle disagree on the kind
     fall(
         &|a| {
-            let k = a.bei(&format!("{AW}\\bin\\alt.exe"));
+            let k = a.bei(&format!("{AW}\\lizenzen\\alt.txt"));
             k.attribute = ATTR_ORDNER;
             k.liste_attribute = Some(0x20);
         },
         "art",
-        "bin/alt.exe",
+        "lizenzen/alt.txt",
     );
     // a name the program never opens
     fall(
@@ -2486,4 +2500,127 @@ fn angleichen_gleicht_den_gemischten_stand_an() {
         assert_eq!(kind_pruefen(sddl, ordner), Ok(()), "{pfad}");
     }
     assert_eq!(a.gesetzt.len(), listen.len());
+}
+
+#[test]
+fn angleichen_haelt_bei_einer_fremden_datei_in_bin_und_lib() {
+    // decision of the orchestrator, 18.12.2026, point 3: an entry below `bin\` or `lib\` that the manifest does not name stops the
+    // upgrade with 71 before anything is set, whoever owns it (SYSTEM, the administrators); the lists stay as they were
+    let fall = |vorbereiten: &dyn Fn(&mut Attrappe), pfad: &str| {
+        let mut a = installiert_mit(&DATEIEN_MIT_LIB);
+        vorbereiten(&mut a);
+        let vorher = alle_listen(&a);
+        assert_eq!(
+            gleiche(&mut a),
+            Err(fehler(ORT, "zusatz", 0, Some(pfad))),
+            "{pfad}"
+        );
+        assert_eq!(a.gesetzt, Vec::new(), "{pfad}");
+        assert_eq!(alle_listen(&a), vorher, "{pfad}");
+    };
+    // a library the package does not know, beside the programs, owner SYSTEM
+    fall(
+        &|a| a.setzen(&format!("{AW}\\bin\\version.dll"), datei_knoten(b"fremd")),
+        "bin/version.dll",
+    );
+    // the same, owner the administrators
+    fall(
+        &|a| {
+            let mut k = datei_knoten(b"fremd");
+            k.sddl = KIND_DATEI.replace("O:SY", "O:BA");
+            a.setzen(&format!("{AW}\\bin\\version.dll"), k);
+        },
+        "bin/version.dll",
+    );
+    // deeper below `lib\`, beside a script of the manifest
+    fall(
+        &|a| {
+            a.setzen(
+                &format!("{AW}\\lib\\gate\\fremd.js"),
+                datei_knoten(b"fremd"),
+            );
+        },
+        "lib/gate/fremd.js",
+    );
+    // a folder the manifest does not need, empty or not
+    fall(
+        &|a| a.setzen(&format!("{AW}\\bin\\neu"), ordner_knoten(KIND_ORDNER)),
+        "bin/neu",
+    );
+    fall(
+        &|a| {
+            let mut k = ordner_knoten(KIND_ORDNER);
+            k.kinder.insert(w("x.dll"), datei_knoten(b"x"));
+            a.setzen(&format!("{AW}\\lib\\neu"), k);
+        },
+        "lib/neu",
+    );
+    // `lib\` itself, when the manifest names no file below it
+    let mut a = installiert();
+    a.setzen(&format!("{AW}\\lib"), ordner_knoten(KIND_ORDNER));
+    assert_eq!(gleiche(&mut a), Err(fehler(ORT, "zusatz", 0, Some("lib"))));
+    assert_eq!(a.gesetzt, Vec::new());
+}
+
+#[test]
+fn angleichen_haelt_bei_einer_fremden_datei_nach_dem_setzen() {
+    // a library put into `bin\` between the first check and the setting: the check after the setting finds it
+    let mut a = installiert_mit(&DATEIEN_MIT_LIB);
+    a.beim_setzen_neu = Some((format!("{AW}\\bin\\version.dll"), datei_knoten(b"fremd")));
+    assert_eq!(
+        gleiche(&mut a),
+        Err(fehler(ORT, "zusatz", 0, Some("bin/version.dll")))
+    );
+    assert_ne!(a.gesetzt.len(), 0);
+}
+
+#[test]
+fn angleichen_laesst_fremdes_ausserhalb_von_bin_und_lib() {
+    // a file of the older version outside `bin\` and `lib\` stays allowed: the installer removes that version after the action
+    let mut a = installiert_mit(&DATEIEN_MIT_LIB);
+    a.setzen(&format!("{AW}\\lizenzen\\alt.txt"), datei_knoten(b"alt"));
+    assert_eq!(gleiche(&mut a), Ok(()));
+    // the tree of the manifest alone passes, with `lib\` and its folder
+    let mut b = installiert_mit(&DATEIEN_MIT_LIB);
+    assert_eq!(gleiche(&mut b), Ok(()));
+    // `--pruefen` of a first installation refuses the same entry, as before
+    let mut c = installiert_mit(&DATEIEN_MIT_LIB);
+    c.setzen(&format!("{AW}\\bin\\version.dll"), datei_knoten(b"fremd"));
+    assert_eq!(
+        pruefe(&mut c),
+        Err(fehler(ORT, "zusatz", 0, Some("bin/version.dll")))
+    );
+}
+
+/// The check of `bin\` and `lib\` ([`zusatz_pruefen`]) called directly on the product folder of `a`, with the files `pfade` as the
+/// manifest: the walks of `--angleichen` meet the same limits first, so only a direct call reaches its own.
+fn zusatz_direkt(a: &mut Attrappe, pfade: &[String]) -> Result<(), (u8, &'static str)> {
+    let griff: G = (b'C', vec![w("Program Files"), w("agent-workbench")]);
+    let dateien: Dateien = pfade.iter().map(|p| (p.clone(), (1, [0; 32]))).collect();
+    zusatz_pruefen(a, &griff, &dateien).map_err(|f| (f.code, f.schritt))
+}
+
+#[test]
+fn zusatz_pruefen_hat_die_grenze_der_tiefe() {
+    // `bin\` and 14 folders below it are 15 folders on the way to the file, as at --pruefen; one more is too deep
+    let pfade = [format!("bin/{}", kette("d", 14))];
+    let mut a = installiert_mit(&[(pfade[0].as_str(), b"1")]);
+    assert_eq!(zusatz_direkt(&mut a, &pfade), Ok(()));
+    let pfade = [format!("bin/{}", kette("d", 15))];
+    let mut b = installiert_mit(&[(pfade[0].as_str(), b"1")]);
+    assert_eq!(zusatz_direkt(&mut b, &pfade), Err((ORT, "zu_viele")));
+}
+
+#[test]
+fn zusatz_pruefen_hat_die_grenze_der_eintraege() {
+    // 4096 entries below `bin\` and `lib\` together pass, one more is too many
+    let mut pfade: Vec<String> = (0..2048).map(|i| format!("bin/f{i}")).collect();
+    pfade.extend((0..2048).map(|i| format!("lib/f{i}")));
+    let dateien: Vec<(&str, &[u8])> = pfade.iter().map(|p| (p.as_str(), &b"1"[..])).collect();
+    let mut a = installiert_mit(&dateien);
+    assert_eq!(zusatz_direkt(&mut a, &pfade), Ok(()));
+    pfade.push("lib/z".to_owned());
+    let dateien: Vec<(&str, &[u8])> = pfade.iter().map(|p| (p.as_str(), &b"1"[..])).collect();
+    let mut b = installiert_mit(&dateien);
+    assert_eq!(zusatz_direkt(&mut b, &pfade), Err((ORT, "zu_viele")));
 }

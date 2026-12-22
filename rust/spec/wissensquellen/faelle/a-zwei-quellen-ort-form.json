@@ -1,0 +1,63 @@
+{
+ "beschreibung": "Zwei Quellen haben einen falschen Ort; der Befund nennt beide, sortiert.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "ok": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   },
+   "ssh": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "git@git.example.org:p/t.git",
+     "zweig": "main"
+    }
+   },
+   "zweig": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "a/../b"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q2"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

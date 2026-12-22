@@ -602,8 +602,6 @@ def pruefen_pflichten_inventar(fehler, p_pflichten, p_inventar, p_v2):
                     fehler.append(f"{wo}: Datei gleicht nicht einstellungen/faelle/gueltig-inventar-a94.json")
         for c in sorted((codes_teil | {None}) - codes, key=str):
             fehler.append(f"{teil}: kein Fall für den Code {c}")
-    if (HIER / "faelle-ausstehend").exists() or (HIER / "erwartet-ausstehend").exists():
-        fehler.append("ausstehend: seit dem Bau von 15.19 gibt es keine ausstehenden Fälle; die Ordner sollen fehlen")
     return zahl
 
 
@@ -726,6 +724,83 @@ def pruefen_modellklassen(fehler, p_mk):
     return zahl
 
 
+# Freigabe der Modelle je Anbieter und Modell (README Abschnitt 15.25, A196 a): faelle-modellfreigabe/ und erwartet-modellfreigabe/.
+CODES_MF = {"ebenen.wert_ungueltig"}
+
+
+def pruefen_modellfreigabe(fehler, p_mf, p_mk):
+    """Paarung, Felder, Codes (je Code mindestens ein Fall, dazu ein Fall mit leerer und einer mit voller Liste), wer als Pseudonym
+    oder null, und für jede Liste: Schema, Sortierung nach Anbieter und Modell (der Eintrag des Anbieters zuerst), kein Paar doppelt,
+    Herkunft eine Ebene, die für wer zählt; die Klassen desselben Stands (modellklassen) nach ihrem Schema. Dazu eine eigene
+    Umsetzung der Regel: kein Paar ist frei, das die Firma nicht freigibt (Eintrag des Paars, sonst des Anbieters, sonst
+    nach_freigabe), und keines, das eine Ebene darunter zurückzieht."""
+    faelle = {p.name for p in (HIER / "faelle-modellfreigabe").glob("*.json")}
+    erwartet = {p.name for p in (HIER / "erwartet-modellfreigabe").glob("*.json")}
+    if not faelle:
+        fehler.append("modellfreigabe: keine Fälle in faelle-modellfreigabe/")
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"modellfreigabe {name}: ohne Gegenstück")
+    zahl, arten = 0, set()
+
+    def aussage(wert, an, m):
+        d = {(x["anbieter"], x.get("modell")): (x["freigegeben"] if "modell" in x else x["neue_modelle"] == "sofort")
+             for x in wert} if isinstance(wert, list) else {}
+        return d.get((an, m), d.get((an, None)) if m is not None else None)
+
+    for name in sorted(faelle & erwartet):
+        zahl += 1
+        try:
+            fall = streng((HIER / "faelle-modellfreigabe" / name).read_text(encoding="utf-8"))
+            text = (HIER / "erwartet-modellfreigabe" / name).read_text(encoding="utf-8")
+            erw = streng(text)
+        except ValueError as e:
+            fehler.append(f"modellfreigabe {name}: {e}")
+            continue
+        if set(fall) != FALL_FELDER_M or fall["name"] + ".json" != name \
+                or set(erw) != {"code", "modellfreigabe", "modellklassen"} \
+                or set(fall["stand"]) - STAND_LAUF_OPTIONAL != STAND_LAUF:
+            fehler.append(f"modellfreigabe {name}: Felder des Falls, des Stands oder der Erwartung, oder Name falsch")
+            continue
+        wer = fall["wer"]
+        if wer is not None and not (isinstance(wer, str) and re.match(r"^ps_[0-9a-f]{32}$", wer)):
+            fehler.append(f"modellfreigabe {name}: wer ist weder null noch ein Pseudonym")
+        if "konto-" in text:
+            fehler.append(f"modellfreigabe {name}: ein Ergebnis nennt ein Konto (S10)")
+        if p_mk is not None and not p_mk.is_valid(erw["modellklassen"]):
+            fehler.append(f"modellfreigabe {name}: modellklassen verletzt das Schema")
+        if erw["code"] is not None:
+            arten.add(erw["code"])
+            if erw["code"] not in CODES_MF or erw["modellfreigabe"] is not None:
+                fehler.append(f"modellfreigabe {name}: mit Code nur {sorted(CODES_MF)} und modellfreigabe null")
+            continue
+        liste = erw["modellfreigabe"]
+        arten.add("leer" if liste == [] else "Freigabe")
+        if p_mf is not None and not p_mf.is_valid(liste):
+            fehler.append(f"modellfreigabe {name}: verletzt das Schema: {next(p_mf.iter_errors(liste)).message}")
+            continue
+        paare = [(x["anbieter"].encode(), "modell" in x, x.get("modell", "").encode()) for x in liste]
+        if paare != sorted(paare) or len(set(paare)) != len(paare):
+            fehler.append(f"modellfreigabe {name}: nicht nach Anbieter und Modell sortiert oder ein Paar doppelt")
+        gruppen = [g for g, m in fall["stand"]["gruppen"].items() if wer in m]
+        ebenen = {"firma"} | ({"nutzer"} | {f"gruppe {g}" for g in gruppen} if wer is not None else set())
+        w = fall["stand"]["werte"]
+        werte = [w["firma"].get("modellfreigabe")]
+        if wer is not None:
+            werte += [w["gruppen"].get(g, {}).get("modellfreigabe") for g in gruppen]
+            werte.append(w["nutzer"].get(wer, {}).get("modellfreigabe"))
+        for x in liste:
+            if x["herkunft"] not in ebenen:
+                fehler.append(f"modellfreigabe {name}: Herkunft {x['herkunft']} zählt für wer nicht")
+            frei = x["freigegeben"] if "modell" in x else x["neue_modelle"] == "sofort"
+            an, m = x["anbieter"], x.get("modell")
+            soll = aussage(werte[0], an, m) is True and all(aussage(v, an, m) is not False for v in werte[1:])
+            if frei != soll:
+                fehler.append(f"modellfreigabe {name}: {an} {m} frei {frei}, nachgerechnet {soll}")
+    for c in sorted((CODES_MF | {"leer", "Freigabe"}) - arten) if zahl else []:
+        fehler.append(f"modellfreigabe: kein Fall für {c}")
+    return zahl
+
+
 # Kostenauswertung und Budgets (README Abschnitt 15.18, A86): faelle-auswertung/ und erwartet-auswertung/.
 FALL_FELDER_A = {"name", "anforderungen", "beschreibung", "stand"}
 CODES_AUSWERTUNG = {"ebenen.wert_ungueltig"}
@@ -785,6 +860,181 @@ def pruefen_auswertung(fehler, p_auswertung):
 
 
 
+# Grenze je Datei je Art und Ort (README Abschnitt 15.27; Vertrag wissensquellen 4.7): faelle-ausstehend/ und erwartet-ausstehend/. Die Fälle
+# sind ausstehend, bis der Schlüssel wissensquellen.grenzen im Katalog steht; kein Rust-Test liest diese Ordner. Sonst gehört kein Fall dorthin.
+FALL_FELDER_GR = {"name", "anforderungen", "beschreibung", "stand"}
+CODES_GR = {"ebenen.wert_ungueltig"}
+GR_ARTEN_P = {"dokumentablage", "fachportal", "git-repo", "markdown-vault", "planung", "tickets", "vektorindex", "wiki"}
+GR_ZUGAENGE_P = {"git", "index", "mcp", "versionsverwaltung"}
+GR_STEUER_P = {chr(c) for c in range(0x20)} | {chr(0x7F)}
+
+
+def gr_wert_ok(wert):
+    """Eigene Umsetzung der Form von wissensquellen.grenzen (README 15.27), ohne den Code des Generators."""
+    def datei_max(x):
+        return type(x) is int and 1024 <= x <= 16777216
+    if type(wert) is not dict or set(wert) - {"arten", "orte"}:
+        return False
+    arten, orte = wert.get("arten", {}), wert.get("orte", [])
+    if type(arten) is not dict or type(orte) is not list or len(orte) > 1024:
+        return False
+    if not all(a in GR_ARTEN_P and type(g) is dict and list(g) == ["datei_max"] and datei_max(g["datei_max"]) for a, g in arten.items()):
+        return False
+    paare = []
+    for e in orte:
+        if type(e) is not dict or set(e) != {"zugang", "ort", "datei_max"} or e["zugang"] not in GR_ZUGAENGE_P:
+            return False
+        o = e["ort"]
+        if type(o) is not str or not o or len(o.encode("utf-8")) > 2048 or set(o) & GR_STEUER_P or not datei_max(e["datei_max"]):
+            return False
+        paare.append((e["zugang"], o))
+    return len(set(paare)) == len(paare)
+
+
+def pruefen_grenzen(fehler, p_gr):
+    """Paarung, Felder, Codes (ein Fall je Code, dazu ein leeres und ein volles Ergebnis, ein Fall, in dem eine Gruppe oder der Nutzer einen
+    Wert trägt), Anforderung Q23, Schema der Eingabe, Sortierung, kein Ort doppelt, und je Fall eine eigene Umsetzung: nur die Ebene firma zählt,
+    ihr Wert muss die Form haben, und die Ausgabe trägt genau seine Einträge."""
+    ordner = [HIER / "faelle-ausstehend", HIER / "erwartet-ausstehend"]
+    if not ordner[0].exists() and not ordner[1].exists():
+        return 0
+    faelle = {p.name for p in ordner[0].glob("*")}
+    erwartet = {p.name for p in ordner[1].glob("*")}
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"ausstehend {name}: ohne Gegenstück")
+    zahl, arten = 0, set()
+    for name in sorted(faelle & erwartet):
+        if not name.startswith("grenzen-") or not name.endswith(".json"):
+            fehler.append(f"ausstehend {name}: nur Fälle der Grenze je Datei (grenzen-*.json) sind ausstehend")
+            continue
+        zahl += 1
+        try:
+            fall = streng((ordner[0] / name).read_text(encoding="utf-8"))
+            text = (ordner[1] / name).read_text(encoding="utf-8")
+            erw = streng(text)
+        except ValueError as e:
+            fehler.append(f"ausstehend {name}: {e}")
+            continue
+        if set(fall) != FALL_FELDER_GR or fall["name"] + ".json" != name or set(erw) != {"code", "grenzen"} \
+                or set(fall["stand"]) - STAND_LAUF_OPTIONAL != STAND_LAUF or "Q23" not in fall["anforderungen"]:
+            fehler.append(f"ausstehend {name}: Felder des Falls, des Stands oder der Erwartung, Anforderung Q23 oder Name falsch")
+            continue
+        if "konto-" in text:
+            fehler.append(f"ausstehend {name}: ein Ergebnis nennt ein Konto (S10)")
+        w = fall["stand"]["werte"]
+        firma = w["firma"].get("wissensquellen.grenzen", {})
+        # Eine Gruppe und ein Nutzer zählen nie: der erste Fall, in dem eine Ebene darunter einen Wert trägt, ist der Beleg dafür.
+        if any("wissensquellen.grenzen" in x for x in list(w["gruppen"].values()) + list(w["nutzer"].values())):
+            arten.add("unten")
+        soll_gueltig = gr_wert_ok(firma)
+        if erw["code"] is not None:
+            arten.add(erw["code"])
+            if erw["code"] not in CODES_GR or erw["grenzen"] is not None:
+                fehler.append(f"ausstehend {name}: mit Code nur {sorted(CODES_GR)} und grenzen null")
+            if soll_gueltig:
+                fehler.append(f"ausstehend {name}: der Wert der Firma hat die Form, der Fall erwartet {erw['code']}")
+            continue
+        if not soll_gueltig:
+            fehler.append(f"ausstehend {name}: der Wert der Firma verletzt die Form, der Fall erwartet kein Code")
+            continue
+        g = erw["grenzen"]
+        if p_gr is not None and not p_gr.is_valid(g):
+            fehler.append(f"ausstehend {name}: verletzt das Schema: {next(p_gr.iter_errors(g)).message}")
+            continue
+        arten.add("leer" if g == {"arten": {}, "orte": []} else "Wert")
+        if list(g["arten"]) != sorted(g["arten"], key=lambda a: a.encode("utf-8")):
+            fehler.append(f"ausstehend {name}: arten nicht nach dem Schlüssel sortiert")
+        schluessel = [(e["zugang"].encode("utf-8"), e["ort"].encode("utf-8")) for e in g["orte"]]
+        if schluessel != sorted(schluessel) or len(set(schluessel)) != len(schluessel):
+            fehler.append(f"ausstehend {name}: orte nicht nach zugang und ort sortiert, oder ein Ort doppelt")
+        if g["arten"] != (firma.get("arten", {}) if type(firma) is dict else {}):
+            fehler.append(f"ausstehend {name}: arten weichen vom Wert der Firma ab")
+        ist = sorted(((e["zugang"], e["ort"], e["datei_max"]) for e in g["orte"]), key=repr)
+        soll = sorted(((e["zugang"], e["ort"], e["datei_max"]) for e in firma.get("orte", [])), key=repr)
+        if ist != soll:
+            fehler.append(f"ausstehend {name}: orte weichen vom Wert der Firma ab")
+    for c in sorted((CODES_GR | {"leer", "Wert", "unten"}) - arten) if zahl else []:
+        fehler.append(f"ausstehend: kein Fall für {c}")
+    return zahl
+
+
+# Vorschau einer Kandidatenfassung (README Abschnitt 15.28, A216): faelle-vorschau/ und erwartet-vorschau/.
+CODES_VS = {"vorschau.nicht_befugt", "vorschau.anzahl", "vorschau.kontext_ungueltig", "vorschau.kandidat_ungueltig",
+            "vorschau.veraltet", "vorschau.kandidat_anders"}
+FALL_FELDER_VS = {"name", "anforderungen", "beschreibung", "aktiv", "kandidat", "wer", "bereich", "kontexte", "jetzt"}
+WIRKUNGEN_VS = {"strenger", "lockerer", "geaendert"}
+REGELN_VS = {"frei", "schnitt", "aus_strenger", "nur_firma", "fest", "vereinigung"}
+
+
+def pruefen_vorschau(fehler):
+    """Paarung, Felder, Codes (je Code mindestens ein Fall), ein Bericht ohne Konto, mit Prüfsummen aus 64 Hexzeichen, Kontexten aus
+    der Frage (in der Reihenfolge, ohne die nicht einsehbaren), je Änderung ein anderer Wert nachher, eine Wirkung und eine Regel aus
+    den festen Listen und eine Herkunft aus den drei Ebenen; ein Bericht, in dem die Fassungen gleich sind, hat keine Änderung."""
+    faelle = {p.name for p in (HIER / "faelle-vorschau").glob("*.json")}
+    erwartet = {p.name for p in (HIER / "erwartet-vorschau").glob("*.json")}
+    if not faelle:
+        fehler.append("vorschau: keine Fälle in faelle-vorschau/")
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"vorschau {name}: ohne Gegenstück")
+    zahl, codes = 0, set()
+    for name in sorted(faelle & erwartet):
+        zahl += 1
+        try:
+            fall = streng((HIER / "faelle-vorschau" / name).read_text(encoding="utf-8"))
+            text = (HIER / "erwartet-vorschau" / name).read_text(encoding="utf-8")
+            erw = streng(text)
+        except ValueError as e:
+            fehler.append(f"vorschau {name}: {e}")
+            continue
+        if not set(fall) <= FALL_FELDER_VS or not (FALL_FELDER_VS - {"jetzt"}) <= set(fall) or fall["name"] + ".json" != name \
+                or erw.get("name") != fall["name"]:
+            fehler.append(f"vorschau {name}: Felder des Falls oder Name falsch")
+            continue
+        if "konto-" in text or "konto-" in (HIER / "faelle-vorschau" / name).read_text(encoding="utf-8"):
+            fehler.append(f"vorschau {name}: ein Konto steht im Fall oder im Ergebnis (S10)")
+        if not (isinstance(fall["wer"], str) and re.match(r"^ps_[0-9a-f]{32}$", fall["wer"])):
+            fehler.append(f"vorschau {name}: wer ist kein Pseudonym")
+        if set(erw) - {"name"} not in ({"fehler"}, {"bericht"}, {"bericht", "anwenden"}):
+            fehler.append(f"vorschau {name}: die Erwartung hat weder fehler noch bericht")
+            continue
+        if ("anwenden" in erw) != ("jetzt" in fall):
+            fehler.append(f"vorschau {name}: anwenden und jetzt gehören zusammen")
+        if "fehler" in erw:
+            code = erw["fehler"].get("code")
+            codes.add(code)
+            if code not in CODES_VS:
+                fehler.append(f"vorschau {name}: unbekannter Code {code}")
+            continue
+        codes.add(erw.get("anwenden"))
+        b = erw["bericht"]
+        if set(b) != {"aktiv", "kandidat", "nicht_einsehbar", "kontexte"} or not HEX64.match(b["aktiv"]) or not HEX64.match(b["kandidat"]):
+            fehler.append(f"vorschau {name}: Felder oder Prüfsummen des Berichts falsch")
+            continue
+        if len(b["kontexte"]) + b["nicht_einsehbar"] != len(fall["kontexte"]):
+            fehler.append(f"vorschau {name}: gezeigte und ausgelassene Kontexte ergeben nicht die gefragten")
+        gefragt = iter(fall["kontexte"])
+        for k in b["kontexte"]:
+            if k["kontext"] not in gefragt:
+                fehler.append(f"vorschau {name}: ein Kontext des Berichts steht nicht in der Frage oder nicht in ihrer Reihenfolge")
+            if set(k) != {"kontext", "aenderungen"}:
+                fehler.append(f"vorschau {name}: Felder eines Kontexts falsch")
+                continue
+            if b["aktiv"] == b["kandidat"] and k["aenderungen"]:
+                fehler.append(f"vorschau {name}: gleiche Fassungen und doch eine Änderung")
+            for a in k["aenderungen"]:
+                if set(a) != {"schluessel", "vorher", "nachher", "wirkung", "regel"} or a["wirkung"] not in WIRKUNGEN_VS \
+                        or a["regel"] not in REGELN_VS or a["vorher"]["wert"] == a["nachher"]["wert"]:
+                    fehler.append(f"vorschau {name}: Änderung {a.get('schluessel')} falsch")
+                    continue
+                for seite in ("vorher", "nachher"):
+                    h = a[seite]["herkunft"]
+                    if not (h in ("firma", "nutzer") or re.match(r"^gruppe [a-z0-9][a-z0-9._-]{0,63}$", h)):
+                        fehler.append(f"vorschau {name}: Herkunft {h} falsch")
+    for c in sorted(CODES_VS - codes):
+        fehler.append(f"vorschau: kein Fall für {c}")
+    return zahl
+
+
 def main():
     try:
         import jsonschema
@@ -796,13 +1046,15 @@ def main():
         p_inventar = jsonschema.Draft202012Validator({"$ref": "#/$defs/inventar", "$defs": p_ebenen.schema["$defs"]})
         p_preis = jsonschema.Draft202012Validator({"$ref": "#/$defs/kosten_preis", "$defs": p_ebenen.schema["$defs"]})
         p_mk = jsonschema.Draft202012Validator({"$ref": "#/$defs/modellklassen_wirksam", "$defs": p_ebenen.schema["$defs"]})
+        p_mf = jsonschema.Draft202012Validator({"$ref": "#/$defs/modellfreigabe_wirksam", "$defs": p_ebenen.schema["$defs"]})
         p_auswertung = jsonschema.Draft202012Validator({"$ref": "#/$defs/kosten_auswertung", "$defs": p_ebenen.schema["$defs"]})
+        p_gr = jsonschema.Draft202012Validator({"$ref": "#/$defs/grenzen_wirksam", "$defs": p_ebenen.schema["$defs"]})
     except ImportError:
         if "--ohne-schema" not in sys.argv[1:]:
             print("pruefen.py: das Modul jsonschema fehlt, das Schema wäre ungeprüft; Exit 2 "
                   "(mit --ohne-schema bewusst ohne Schema prüfen)", file=sys.stderr)
             return 2
-        p_ebenen = p_v2 = p_gate = p_pflichten = p_inventar = p_preis = p_mk = p_auswertung = None
+        p_ebenen = p_v2 = p_gate = p_pflichten = p_inventar = p_preis = p_mk = p_mf = p_auswertung = p_gr = None
     fehler, zahl, schritte_zahl, nur_bau = [], 0, 0, 0
     faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
     erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
@@ -894,10 +1146,13 @@ def main():
     zahl_pi = pruefen_pflichten_inventar(fehler, p_pflichten, p_inventar, p_v2)
     zahl_kosten = pruefen_kosten(fehler, p_preis)
     zahl_mk = pruefen_modellklassen(fehler, p_mk)
+    zahl_mf = pruefen_modellfreigabe(fehler, p_mf, p_mk)
     zahl_auswertung = pruefen_auswertung(fehler, p_auswertung)
+    zahl_gr = pruefen_grenzen(fehler, p_gr)
+    zahl_vorschau = pruefen_vorschau(fehler)
     print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg und {zahl_vorgabe} Fälle zur Firmenvorgabe "
-          f"und {zahl_gate} Fälle zur Regeldatei des Gate und {zahl_kosten} Fälle zum Preis je Route und {zahl_mk} Fälle zu den Datenklassen je Modell und {zahl_auswertung} Fälle zur Kostenauswertung und "
-          f"{zahl_pi} Fälle zu Pflichtendatei und Inventar, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
+          f"und {zahl_gate} Fälle zur Regeldatei des Gate und {zahl_kosten} Fälle zum Preis je Route und {zahl_mk} Fälle zu den Datenklassen je Modell und {zahl_mf} Fälle zur Freigabe je Modell und {zahl_auswertung} Fälle zur Kostenauswertung und {zahl_vorschau} Fälle zur Vorschau und "
+          f"{zahl_pi} Fälle zu Pflichtendatei und Inventar und {zahl_gr} ausstehende Fälle zur Grenze je Datei, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if p_ebenen else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}; "
           f"{nur_bau} Ablehnungen erst mit dem Bau prüfbar (Bezug, Befugnis, Lockerung, Ladefehler)")
     for zeile in fehler:

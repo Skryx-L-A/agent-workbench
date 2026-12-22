@@ -1,7 +1,8 @@
 """Attrappe des Such-Prozesses je Sitzung (Vertrag 4, `rust/spec/such-socket/README.md`).
 
-Ein Unix-Socket je Sitzung, die Route kommt aus dem Start, nie aus der Anfrage. Tor `darf` vor dem Kuerzen, Zahl der
-gesperrten Treffer, Protokollzeile vor dem Absenden. Die Rangliste ist ein einfaches Wortzaehlen; sie genuegt fuer den
+Ein Unix-Socket je Sitzung, die Route kommt aus dem Start, nie aus der Anfrage. Korpus der Sitzung vor dem Tor (Notizen ohne
+Kunden und die des Sitzungskunden; Vertrag 4, „Kunde der Sitzung“, Nachtrag 18.12.2026), Einlesen setzt einer Notiz ohne
+Klasse die Vorgabestufe, Tor `darf` vor dem Kuerzen, Zahl der gesperrten Treffer, Protokollzeile vor dem Absenden. Die Rangliste ist ein einfaches Wortzaehlen; sie genuegt fuer den
 Vorfuehr-Vault (N-I vor N-K vor dem Schichtplan). Fehler zum Einschalten (`fehler`, Mutationsprobe):
   s3-grund-an-modell     die erste Antwort mit gesperrten Treffern traegt das Feld `grund` (A49 verletzt)
   s3-titel-gesperrt      die erste Antwort mit gesperrten Treffern traegt deren Titel
@@ -14,6 +15,7 @@ Vorfuehr-Vault (N-I vor N-K vor dem Schichtplan). Fehler zum Einschalten (`fehle
   s3-zaehldatei-zu-wenig die Zaehldatei der ersten Sitzung zaehlt die erste Antwort nicht
   s3-zaehldatei-marker   die Zaehldatei meldet bei der ersten Antwort einen Marker, der gesperrt ist
   s3-zaehldatei-mit-text die Zaehldatei der zweiten Sitzung (Gegenprobe von S3) traegt ein Textfeld
+  korpus-aus             der Korpus der Sitzung fehlt: Notizen fremder Kunden kommen vor das Tor (Nachtrag 18.12.2026)
   s3-zaehldatei-mit-text-erste die Zaehldatei der ersten Sitzung traegt ab der zweiten Antwort (Gegenprobe von S3 in der ersten Sitzung) ein Textfeld
 """
 from __future__ import annotations
@@ -74,11 +76,12 @@ def rangliste(notizen, frage):
 
 class SuchProzess:
     def __init__(self, vault, socket_pfad, route, sitzung, einstellungen, protokoll_ordner, zaehlordner, marker,
-                 fehler=(), registry=None, umgebung=None, probelauf=True):
+                 fehler=(), registry=None, umgebung=None, probelauf=True, kunde=None):
         # Nachbildung von `--probelauf --marker --marker-zaehlung`: nur zusammen (alle drei oder keine), sonst Aufruffehler
         if bool(probelauf) != bool(zaehlordner) or bool(zaehlordner) != bool(marker):
             raise ValueError("Aufruf (64): --probelauf, --marker und --marker-zaehlung nur zusammen")
         self.vault, self.socket_pfad, self.route, self.sitzung = vault, socket_pfad, route, sitzung
+        self.kunde = kunde  # Kunde der Sitzung aus dem Start (`--kunde`), sonst None
         self.protokoll_ordner, self.zaehlordner, self.marker = protokoll_ordner, zaehlordner, marker  # marker: {name: wert}
         self.zaehlung = {"sitzung": sitzung, "antworten": 0, "marker": {m: 0 for m in marker.values()}}
         self._vorab = None  # Bytes der Antwort, die vor der (gescheiterten) Protokollzeile gezaehlt wurden
@@ -194,6 +197,9 @@ class SuchProzess:
             notizen = lade_vault(self.vault)
         except OSError:
             return dict({"error": "unreadable"}, **kennung)
+        # Korpus der Sitzung: Notizen anderer Kunden fehlen ganz (kein Treffer, nicht gezaehlt, keine Protokollzeile)
+        if "korpus-aus" not in self.fehler:
+            notizen = [n for n in notizen if n["kopf"].get("kunde") is None or n["kopf"].get("kunde") == self.kunde]
         liste = rangliste(notizen, a["query"])
         entscheide = []
         for score, n in liste:
@@ -227,6 +233,8 @@ class SuchProzess:
     def _tor(self, n, route):
         kopf = n["kopf"]
         klasse = kopf.get("datenklasse")
+        if klasse is None:  # Einlesen (A35): ohne Klasse die Vorgabestufe; das Tor selbst sperrt eine Einheit ohne Klasse
+            klasse = self.vorgabe.get("vorgabestufe", self.vorgabe["klassen"][-1])
         kunde = kopf.get("kunde")
         e = darf_mod.darf(self.vorgabe, {"klasse": klasse}, route, kunde)
         if "s5-gesperrt-lokal" in self.fehler and e["darf"] is True and klasse == self.vorgabe["klassen"][-1]:

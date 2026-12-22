@@ -198,6 +198,7 @@ fn the_proof_of_an_acceptance_needs_a_person_and_a_key() {
     let ort = crate::stelle::Nachweisort {
         schluessel: datei.clone(),
         konten,
+        eigenes: false,
     };
     assert_eq!(
         nachweis_bilden(None, "uid-1", &hex('a')),

@@ -14,11 +14,11 @@ use peerkanal::{Annahme, Erlaubnis, Kennung, Server, ServerVorgabe, SocketModus,
 use serde_json::{Map, Value, json};
 
 use super::{
-    KANAELE, KANAL_BRAIN_MENSCH, Nachricht, RAHMEN_FRIST, Stelle, jetzt_ms, personen,
-    pflegen_beim_start, schleife, verbindung_bedienen, vorgabe,
+    KANAELE, KANAL_BRAIN_MENSCH, KANAL_KONSOLE, Nachricht, RAHMEN_FRIST, Stelle, jetzt_ms,
+    personen, pflegen_beim_start, schleife, verbindung_bedienen_als, vorgabe,
 };
 use crate::modellklassen::Unlesbar;
-use crate::{Aufrufer, Code, PrueferH1, form, laden};
+use crate::{Aufrufer, Code, EinsichtRegeln, PrueferH1, Rollen, form, laden};
 
 /// The installation configuration (section 14.1, point 2).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +37,12 @@ pub struct Konfig {
     /// refuses it at the start. `None` without the key: the channel lies in `ordner` like the three others (0700,
     /// reachable only by the account of the point).
     pub brain_mensch_ort: Option<(PathBuf, u32)>,
+    /// The permissions of `konsole` (the accounts of the persons who look through `wb protokoll`; version 2, section 4.6,
+    /// addendum 18.12.2026), or `None` without the key: then there is no channel of this kind ([`KANAL_KONSOLE`]).
+    pub konsole: Option<Vec<Erlaubnis>>,
+    /// The own folder of the channel of `konsole` and the group of the persons (form and modes as `brain_mensch_ort`). `None`
+    /// without the key: the channel lies in `ordner` and only the account of the point reaches it.
+    pub konsole_ort: Option<(PathBuf, u32)>,
     /// The settings file of contract 2.
     pub einstellungen: PathBuf,
     /// The key file of the checker `h1` (32 bytes, 0600) for every operation of `mensch`.
@@ -45,6 +51,9 @@ pub struct Konfig {
     /// point 3b). `braind` holds a copy of this key, never of `schluessel_h1`. `None` without the key: every `mcp.anfragen` of
     /// `brain_mensch` is refused.
     pub schluessel_h1_bm: Option<PathBuf>,
+    /// The own key file of the slips for the holder (section 20: 32 bytes of Ed25519 seed, 0600). `None` without the key:
+    /// `mcp.einloesen` carries no slip.
+    pub schluessel_schein: Option<PathBuf>,
     /// The folder of the chain.
     pub protokoll: PathBuf,
     /// The folder of the store of contract 9.
@@ -94,10 +103,12 @@ fn brain_mensch_ort(wert: &Value, ordner: &Path) -> Option<(PathBuf, u32)> {
     Some((pfad, gruppe))
 }
 
-/// Reads the configuration strictly: exactly these keys, and `firmenvorgabe`, `brain_mensch_ort` and `schluessel_h1_bm` as the
-/// optional keys, absolute paths, 1 to 64 permissions `{"uid": n}` per kind. In `erlaubt` the key `brain_mensch` is optional;
-/// its uid must differ from every uid of `kern`, `hub` and `mensch`, else one account would reach both ways and pass by the
-/// separation through `bm-`. `brain_mensch_ort` and `schluessel_h1_bm` are allowed only together with `erlaubt.brain_mensch`;
+/// Reads the configuration strictly: exactly these keys, and `firmenvorgabe`, `brain_mensch_ort`, `schluessel_h1_bm` and
+/// `konsole_ort` as the optional keys, absolute paths, 1 to 64 permissions `{"uid": n}` per kind. In `erlaubt` the keys
+/// `brain_mensch` and `konsole` are optional; the uid of `brain_mensch` must differ from every uid of `kern`, `hub`, `mensch`
+/// and `konsole`, else one account would reach both ways and pass by the separation through `bm-` (the person of `konsole` is
+/// also kept under `bm-<account>`). `brain_mensch_ort` and `schluessel_h1_bm` are allowed only together with
+/// `erlaubt.brain_mensch`, `konsole_ort` only with `erlaubt.konsole` and in another folder than `brain_mensch_ort`;
 /// `schluessel_h1_bm` is another path than `schluessel_h1`.
 ///
 /// # Errors
@@ -121,11 +132,15 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
     ];
     let ort = o.get("brain_mensch_ort");
     let bm = o.get("schluessel_h1_bm");
+    let konsole_ort = o.get("konsole_ort");
+    let schein = o.get("schluessel_schein");
     if o.len()
         != schluessel.len()
             + usize::from(firmenvorgabe.is_some())
             + usize::from(ort.is_some())
             + usize::from(bm.is_some())
+            + usize::from(konsole_ort.is_some())
+            + usize::from(schein.is_some())
         || !schluessel.iter().all(|k| o.contains_key(*k))
         || o["fassung"] != json!(1)
     {
@@ -133,16 +148,27 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
     }
     let e = o["erlaubt"]
         .as_object()
-        .filter(|e| (3..=4).contains(&e.len()))
+        .filter(|e| {
+            e.keys()
+                .all(|k| ["kern", "hub", "mensch", "brain_mensch", "konsole"].contains(&k.as_str()))
+        })
         .ok_or(FEHLER)?;
     let je = |k: &str| e.get(k).and_then(erlaubnisse).ok_or(FEHLER);
     let erlaubt = [je("kern")?, je("hub")?, je("mensch")?];
-    let brain_mensch = if e.len() == 4 {
-        Some(je("brain_mensch")?)
-    } else {
-        None
+    let brain_mensch = match e.get("brain_mensch") {
+        None => None,
+        Some(_) => Some(je("brain_mensch")?),
     };
-    let andere: Vec<Option<u32>> = erlaubt.iter().flatten().map(uid_von).collect();
+    let konsole = match e.get("konsole") {
+        None => None,
+        Some(_) => Some(je("konsole")?),
+    };
+    let andere: Vec<Option<u32>> = erlaubt
+        .iter()
+        .chain(konsole.iter())
+        .flatten()
+        .map(uid_von)
+        .collect();
     if brain_mensch
         .iter()
         .flatten()
@@ -151,34 +177,62 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
         return Err(FEHLER);
     }
     let ordner = pfad(&o, "ordner").ok_or(FEHLER)?;
-    let brain_mensch_ort = match ort {
+    let bm_ort = match ort {
         None => None,
         Some(_) if brain_mensch.is_none() => return Err(FEHLER),
         Some(w) => Some(brain_mensch_ort(w, &ordner).ok_or(FEHLER)?),
     };
-    let schluessel_h1 = pfad(&o, "schluessel_h1").ok_or(FEHLER)?;
-    let schluessel_h1_bm = match bm {
+    let konsole_ort = match konsole_ort {
         None => None,
-        Some(_) if brain_mensch.is_none() => return Err(FEHLER),
-        Some(_) => Some(
-            pfad(&o, "schluessel_h1_bm")
-                .filter(|p| *p != schluessel_h1)
+        Some(_) if konsole.is_none() => return Err(FEHLER),
+        Some(w) => Some(
+            brain_mensch_ort(w, &ordner)
+                .filter(|(p, _)| bm_ort.as_ref().is_none_or(|(b, _)| b != p))
                 .ok_or(FEHLER)?,
         ),
     };
+    if bm.is_some() && brain_mensch.is_none() {
+        return Err(FEHLER);
+    }
+    let (schluessel_h1, schluessel_h1_bm, schluessel_schein) =
+        schluesselpfade(&o, bm.is_some(), schein.is_some()).ok_or(FEHLER)?;
     Ok(Konfig {
         ordner,
         erlaubt,
         brain_mensch,
-        brain_mensch_ort,
+        brain_mensch_ort: bm_ort,
+        konsole,
+        konsole_ort,
         einstellungen: pfad(&o, "einstellungen").ok_or(FEHLER)?,
         schluessel_h1,
         schluessel_h1_bm,
+        schluessel_schein,
         protokoll: pfad(&o, "protokoll").ok_or(FEHLER)?,
         personenbezug: pfad(&o, "personenbezug").ok_or(FEHLER)?,
         vorgabe: pfad(&o, "vorgabe").ok_or(FEHLER)?,
         firmenvorgabe,
     })
+}
+
+/// The paths of the key files: `schluessel_h1`, the optional `schluessel_h1_bm` (another path than `schluessel_h1`) and the
+/// optional `schluessel_schein` (section 20: an own file, never one of the keys `h1`). `None` for any path out of form.
+fn schluesselpfade(
+    o: &Map<String, Value>,
+    mit_bm: bool,
+    mit_schein: bool,
+) -> Option<(PathBuf, Option<PathBuf>, Option<PathBuf>)> {
+    let h1 = pfad(o, "schluessel_h1")?;
+    let bm = if mit_bm {
+        Some(pfad(o, "schluessel_h1_bm").filter(|p| *p != h1)?)
+    } else {
+        None
+    };
+    let schein = if mit_schein {
+        Some(pfad(o, "schluessel_schein").filter(|p| *p != h1 && bm.as_ref() != Some(p))?)
+    } else {
+        None
+    };
+    Some((h1, bm, schein))
 }
 
 /// A file of the own user: read only, no link followed, closed on `exec`.
@@ -276,6 +330,51 @@ pub fn modellklassen_laden(
     crate::modellklassen::der_firma(&geladen, klassen)
 }
 
+/// The route releases per account for stage 16b (section 4, "Stufe 16b an der Stelle"), read like [`modellklassen_laden`]:
+/// without the key `firmenvorgabe` there is no field (`Ok(None)`, every route free); an unprotected configuration or a company
+/// default that fails the reader is `Err` (every start blocked); a company default without `routenfreigaben` is `Ok(None)`;
+/// with the field the decision reads the file of the identity service next to it again at each start, with the same owner
+/// (`vorgabe_leser::identitaet_lesen`; missing or failing the check: no group counts), and only when the company default maps
+/// groups (`identitaet.datei` true).
+pub fn routenfreigaben_laden(
+    k: &Konfig,
+    konfig_geschuetzt: bool,
+    zweiter: Option<u32>,
+) -> crate::routenfreigaben::Stand {
+    let Some(pfad) = &k.firmenvorgabe else {
+        return Ok(None);
+    };
+    if !konfig_geschuetzt {
+        return Err(Unlesbar);
+    }
+    let text = pfad.to_str().ok_or(Unlesbar)?;
+    let eigner = || {
+        zweiter.map_or_else(
+            vorgabe_leser::Eigner::helfer,
+            vorgabe_leser::Eigner::pruefmodus,
+        )
+    };
+    let vorgabe = vorgabe_leser::pruefen(text, eigner()).map_err(|_| Unlesbar)?;
+    if vorgabe.routenfreigaben.is_none() {
+        return Ok(None);
+    }
+    let identitaet: Option<crate::routenfreigaben::Leser> = vorgabe.identitaet.as_ref().map(|_| {
+        let pfad = text.to_owned();
+        let leser: crate::routenfreigaben::Leser = Arc::new(move || {
+            let eigner = zweiter.map_or_else(
+                vorgabe_leser::Eigner::helfer,
+                vorgabe_leser::Eigner::pruefmodus,
+            );
+            vorgabe_leser::identitaet_lesen(&pfad, eigner)
+        });
+        leser
+    });
+    Ok(Some(Box::new(crate::routenfreigaben::Regeln {
+        vorgabe,
+        identitaet,
+    })))
+}
+
 /// Loads everything the point needs before a channel opens: settings, key, store, rules, entries of `modellklassen`, chain.
 /// Any failure stops the start (fail closed); the missing or unsafe default of the admins does not, then every
 /// `worker.anfordern` is refused; nor does a missing or unsafe company default, then every start with a customer is blocked
@@ -305,6 +404,20 @@ pub fn laden_aus(
                 .ok_or("schluessel_ungueltig")?,
         ),
     };
+    // section 20: the seed of the slips, read like the key `h1` and never the same bytes; the salt of `einmal` comes from the
+    // randomness of the system, anew at each start
+    let schein = match &k.schluessel_schein {
+        None => None,
+        Some(p) => {
+            let samen: [u8; 32] = eigene_datei(p, 32)?
+                .try_into()
+                .ok()
+                .filter(|b| *b != schluessel && Some(*b) != schluessel_bm)
+                .ok_or("schluessel_ungueltig")?;
+            let salz = personen::zufall_des_systems()().ok_or("schluessel_ungueltig")?;
+            Some(crate::Scheinschluessel::neu(samen, salz))
+        }
+    };
     let speicher = personen::Speicher::oeffnen(&k.personenbezug, zufall, jetzt)?;
     let regeln = vorgabe::lesen(&k.vorgabe, zweiter).and_then(|b| crate::worker_regeln_lesen(&b));
     let mut z =
@@ -312,7 +425,17 @@ pub fn laden_aus(
     if let Some(b) = schluessel_bm {
         z = z.mit_pruefer_bm(Box::new(PrueferH1::neu(b)));
     }
-    let z = z.mit_personen(Arc::new(speicher)).mit_worker_regeln(regeln);
+    if let Some(s) = schein {
+        z = z.mit_schein(s);
+    }
+    // the roles of the company file (version 2, section 2, B09): from the settings file just read, which `eigene_datei` has
+    // checked on its descriptor (owner the account of the point, closed to the group and others); no other source gives a role
+    let rollen = Rollen::aus_einstellungen(&z.einstellungen().datei);
+    let z = z
+        .mit_personen(Arc::new(speicher))
+        .mit_worker_regeln(regeln)
+        .mit_rollen(rollen)
+        .mit_einsicht(einsicht_laden(k, konfig_geschuetzt, zweiter));
     let eintraege = modellklassen_laden(
         k,
         konfig_geschuetzt,
@@ -321,6 +444,7 @@ pub fn laden_aus(
     );
     // the retention of the chain (contract 5, section 5.8): pruned before the check, then once a day by the clock
     let tage = aufbewahrung_laden(k, konfig_geschuetzt, zweiter);
+    let z = z.mit_routenfreigaben(routenfreigaben_laden(k, konfig_geschuetzt, zweiter));
     let heute = pflegen_beim_start(&k.protokoll, tage, jetzt);
     Ok(Stelle::neu(z.mit_modellklassen(eintraege), &k.protokoll)?.mit_aufbewahrung(tage, heute))
 }
@@ -353,7 +477,38 @@ pub fn aufbewahrung_laden(k: &Konfig, konfig_geschuetzt: bool, zweiter: Option<u
     super::aufbewahrung_wert(geladen.werte.get(PROTOKOLL_AUFBEWAHRUNG))
 }
 
-/// Sets up the three channels and, with the key `brain_mensch`, the fourth (section 14.1, points 1a and 3). Any failure
+/// The settings of a look (`einsicht.regel`, `einsicht.zwecke`, `einsicht.antrag_frist_ms`; contract `regelebenen` 15.1.4) from
+/// the company default that the configuration names, read like [`aufbewahrung_laden`]. Without the key `firmenvorgabe`, with the
+/// key from a weaker configuration, or with a company default that cannot be read: the defaults of the contract
+/// (`rolle-vier-augen`, `pruefung`/`vorfall`/`auskunft`, 600000). A value the catalogue refuses keeps its default.
+#[must_use]
+pub fn einsicht_laden(k: &Konfig, konfig_geschuetzt: bool, zweiter: Option<u32>) -> EinsichtRegeln {
+    let Some(pfad) = k.firmenvorgabe.as_ref().filter(|_| konfig_geschuetzt) else {
+        return EinsichtRegeln::default();
+    };
+    let Some(text) = pfad.to_str() else {
+        return EinsichtRegeln::default();
+    };
+    let eigner = zweiter.map_or_else(
+        vorgabe_leser::Eigner::helfer,
+        vorgabe_leser::Eigner::pruefmodus,
+    );
+    match vorgabe_leser::pruefen(text, eigner) {
+        Ok(geladen) => EinsichtRegeln::aus_werten(&geladen.werte),
+        Err(_) => EinsichtRegeln::default(),
+    }
+}
+
+/// The account name of a uid through `getpwuid_r` (NSS, so accounts of LDAP count too), or `None`. It only keys the store of
+/// contract 9 for the kind `konsole` and never goes into a line or an answer.
+#[must_use]
+pub fn konto_name(uid: u32) -> Option<String> {
+    let benutzer = nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(uid)).ok()??;
+    (!benutzer.name.is_empty()).then_some(benutzer.name)
+}
+
+/// Sets up the three channels, with the key `brain_mensch` the channel of that kind (section 14.1, points 1a and 3) and with the
+/// key `konsole` the channel of the console (version 2, section 4.6). Any failure
 /// stops the start.
 ///
 /// # Errors
@@ -375,6 +530,14 @@ pub fn kanaele_anlegen(k: &Konfig) -> Result<Vec<(Aufrufer, Server)>, &'static s
             None => gemeinsam,
         };
         kanaele.push((KANAL_BRAIN_MENSCH.0, KANAL_BRAIN_MENSCH.1, erlaubt, ort));
+    }
+    if let Some(erlaubt) = &k.konsole {
+        // version 2, section 4.6: the persons reach the channel through their group (folder 2710, socket 0660)
+        let ort = match &k.konsole_ort {
+            Some((ordner, gruppe)) => (ordner.as_path(), Some(*gruppe), SocketModus::M0660),
+            None => gemeinsam,
+        };
+        kanaele.push((KANAL_KONSOLE.0, KANAL_KONSOLE.1, erlaubt, ort));
     }
     for (art, name, erlaubt, (ordner, gruppe, modus)) in kanaele {
         let kanal = Kennung::neu(name).map_err(|f| f.code.als_str())?;
@@ -420,8 +583,16 @@ pub fn annehmen_schleife(server: &Server, aufrufer: Aufrufer, schleife: &mpsc::S
             continue;
         };
         verbindung.lesefrist(Some(RAHMEN_FRIST));
+        // the person of `konsole` is the account of the measured uid (version 2, section 4.6); every other kind has none
+        let konto = if aufrufer == Aufrufer::Konsole {
+            verbindung.peer().uid.and_then(konto_name)
+        } else {
+            None
+        };
         let schleife = schleife.clone();
-        std::thread::spawn(move || verbindung_bedienen(verbindung, aufrufer, &schleife));
+        std::thread::spawn(move || {
+            verbindung_bedienen_als(verbindung, aufrufer, konto.as_deref(), &schleife);
+        });
     }
 }
 

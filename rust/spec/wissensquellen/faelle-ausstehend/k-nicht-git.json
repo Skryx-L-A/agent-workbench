@@ -1,0 +1,55 @@
+{
+ "beschreibung": "Nur git-Quellen haben einen Klon.",
+ "form": "klon",
+ "halter": {
+  "code": "schluessel-code",
+  "notizen": "schluessel-notizen"
+ },
+ "klon": {
+  "vorhanden": false
+ },
+ "quelle": "wiki",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q22"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

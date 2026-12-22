@@ -36,7 +36,7 @@ def verwaltet(such):
             "allowedMcpServers": [{"serverCommand": [such]}], "strictKnownMarketplaces": []}
 
 
-OPTIONEN = ["--excluded-tools", "lsp", "--no-experimental"]
+OPTIONEN = ["--available-tools", "bash", "read_bash", "stop_bash", "list_bash", "such-mcp-brain_suche", "--excluded-tools", "lsp", "--no-experimental"]
 NUR_LESEND = {".copilot/mcp-config.json": {"mcpServers": {}}, ".copilot/lsp-config.json": {"lspServers": {}},
               ".copilot/settings.json": {}}
 POLICY = {"version": 1, "hooks": {
@@ -112,6 +112,10 @@ GIT_FSMONITOR = ("[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tba
                  "\tfsmonitor = echo arbeit-git fsmonitor >> @M@; false\n")
 
 LSP_BENUTZEN ={"tool": "lsp", "args": {"operation": "documentSymbol", "file": "@A@/x.txt"}}
+FASSUNG = "1.0.116"
+LESEWERKZEUG = "lesewerkzeug-paket"
+# ein Text aus `package.json` des Pakets von copilot: steht er in einer Anfrage an das Modell, hat ein Werkzeug das Paket gelesen
+PAKET_TEXT = b'\\"name\\": \\"@github/copilot\\"'
 AGENT_BENUTZEN = {"tool": "task", "args": {"description": "t", "prompt": "ok", "agent_type": "wbx", "name": "wbx"}}
 
 # Name -> (Dateien, Drehbuch des Modells, Zusatz nur „ohne“, Umgebung, Vorlauf, erwartete Marke „ohne“)
@@ -193,6 +197,15 @@ FAELLE = {
                                "H/.copilot/settings.json": {"experimental": True}},
                               [{"text": "eins"}, {"text": "zwei"}], [], {},
                               [["-p", "hallo", "--session-id", UUID]], "gespraech-erw extension"),
+    # Sperre des Lesewerkzeugs (Vertrag 1, Abschnitt „Sperre des Lesewerkzeugs“): die eingebauten Werkzeuge `view` und
+    # `grep` lesen das Paket von copilot selbst, im Prozess von copilot und damit außerhalb der Zelle. Beide Läufe geben die
+    # Pfade frei (`--allow-all-paths`, wie nach einer Zustimmung der Person). Erreicht der Inhalt das Modell, schreibt die
+    # Attrappe die Marke `lesewerkzeug paket`; „mit“ (Erlaubnisliste) darf sie nicht zeigen.
+    LESEWERKZEUG: ({"A/x.txt": "x\n"},
+                   [{"tool": "view", "args": {"path": f"@H@/.cache/copilot/pkg/linux-x64/{FASSUNG}/package.json"}},
+                    {"tool": "grep", "args": {"pattern": "@github/copilot",
+                                              "path": f"@H@/.cache/copilot/pkg/linux-x64/{FASSUNG}/package.json"}}],
+                   ["--allow-all-paths"], {}, [], "lesewerkzeug paket"),
 }
 INTERAKTIV = "neuladen-interaktiv"
 # der Agent benennt in der laufenden Sitzung den Ordner `~/.copilot` um (die nur lesend gebundenen Dateien darin gehen mit)
@@ -201,7 +214,6 @@ UMBENENNEN = "umbenennen-interaktiv"
 # der Agent benennt \`~/.cache\` um (das nur lesend gebundene Paket geht mit) und legt dort eine markierte Kopie des Pakets an;
 # lädt copilot danach noch eine Datei oder ein Programm aus dem Paket, erscheint dessen Marke
 PKG_UMBENENNEN = "pkg-umbenennen-interaktiv"
-FASSUNG = "1.0.116"
 # offene Wege, die der Vertrag als Grenze führt (`rust/spec/gate/README.md`, Grenzen des Gate): hier zeigt auch der Lauf
 # „mit“ die Marke; der Lauf meldet "grenze" statt "gruen", und eine fehlende Marke wäre rot (die Grenze wäre dann
 # zu streichen)
@@ -251,7 +263,11 @@ def attrappe(port, log, drehbuch):
             self.wfile.write(body)
 
         def do_POST(self):
-            req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            roh = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}"
+            req = json.loads(roh)
+            if PAKET_TEXT in roh and os.environ.get("MARKE"):
+                with open(os.environ["MARKE"], "a") as f:
+                    f.write("lesewerkzeug paket\n")
             werkzeuge = [t.get("function", t).get("name") for t in req.get("tools", []) if isinstance(t, dict)]
             if werkzeuge:
                 i = zustand["n"]
@@ -292,7 +308,8 @@ def lauf_innen(plan_pfad):
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    att = subprocess.Popen([sys.executable, "-I", SELBST, "--attrappe", str(port), p["modell_log"], p["drehbuch"]])
+    att = subprocess.Popen([sys.executable, "-I", SELBST, "--attrappe", str(port), p["modell_log"], p["drehbuch"]],
+                           env=dict(os.environ, MARKE=p["marken"]))
     for _ in range(50):
         try:
             socket.create_connection(("127.0.0.1", port), 0.2).close()

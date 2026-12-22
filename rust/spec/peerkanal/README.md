@@ -729,6 +729,8 @@ Grundlage: Nachträge 04.12.2026 und 16.12.2026 oben; Rollenprüfung nach Option
    scheitert eine Prüfung, ist `signatur` `null`. `rolle::ordner_weg_root` prüft dazu die Programmdatei selbst: reguläre Datei,
    kein Link, Besitzer uid 0, `mode & 022 == 0`. alt: Die Signatur kam ohne `SecCodeCheckValidity` aus
    `SecCodeCopySigningInformation`, und `ordner_weg_root` prüfte nur die Ordner.
+   Nachtrag 21.12.2026: Die Programmdatei darf unter den Bedingungen des Abschnitts „Nachtrag 21.12.2026: Programmdatei als
+   Link“ ein Link sein. alt: „reguläre Datei, kein Link“.
    Quellen der Deklarationen: SDK `MacOSX27.2.sdk` der Command Line Tools, Fassung 27.2 (`<sys/un.h>`, `<sys/proc_info.h>`,
    `<libproc.h>`, `<bsm/libbsm.h>`, `<mach/message.h>`, `CoreFoundation` und `Security/SecCode.h`); die Flavor 17 und
    `sandbox_check_by_audit_token` stehen in keinem Header des SDK. alt: „Nicht gebaut, weil kein sicherer Aufruf da ist. […] Die
@@ -816,6 +818,8 @@ Grundlage: Nachträge 04.12.2026 und 16.12.2026 oben; Rollenprüfung nach Option
    `beenden.rs`, `beobachtung.rs`, `entwurf.rs`, `anfordern.rs`, `frist.rs`, `stelle.rs`) und `rust/crates/stelle/src/huelle/tests.rs`,
    dazu `macos_die_zweite_stufe_misst_jede_verbindung` in `src/unix.rs`.
 
+Die Tests `die_form_mit_gruppe_legt_den_socket_0660_mit_der_gruppe_an`, `die_form_mit_gruppe_weist_jede_andere_form_ab` und `messung_setgid_gibt_dem_socket_die_gruppe_des_ordners` brauchen eine zweite Gruppe des Prozesses; ohne sie scheitern sie, weil der Fall ungeprüft bleibt. Als root etwa mit `setpriv --reuid 0 --regid 0 --groups 0,1 cargo test -p peerkanal`.
+
 ```sh
 cargo fmt --all --check
 cargo clippy -p peerkanal --all-targets -- -D warnings
@@ -828,3 +832,38 @@ python3 -I -B rust/spec/peerkanal/bau-faelle.py && python3 -I -B rust/spec/peerk
 git status --short rust/spec/peerkanal   # erwartet: keine Änderung
 <python mit jsonschema> -I rust/spec/peerkanal/pruefen.py
 ```
+
+## Nachtrag 21.12.2026: Programmdatei als Link
+
+Anlass: Unter Ubuntu 26.04 ist `/usr/bin/env` ein Link auf `../lib/cargo/bin/coreutils/env`. Der Einheitstest
+`der_weg_zum_programm_gehoert_root` scheiterte dort, weil `rolle::ordner_weg_root` keinen Link zuließ. Die Prüfung wird nicht
+gelockert (Entscheid des Orchestrators, 21.12.2026). Ein Link als Programmdatei gilt nur, wenn alle drei Bedingungen gelten:
+
+1. Der Link selbst gehört root. Sein Ordner und jeder Ordner darüber ist per `lstat` ein Ordner, gehört root und ist weder für
+   Gruppe noch für andere schreibbar.
+2. Jedes Glied des aufgelösten Wegs gehört root, und kein Glied ist für Gruppe oder andere schreibbar.
+3. Das Ziel ist eine reguläre Datei, gehört root und ist weder für Gruppe noch für andere schreibbar.
+
+Jede Unsicherheit ist eine Ablehnung: ein Fehler beim Lesen, ein verschwundenes Glied, ein Rennen, ein Ziel, das ein Ordner ist,
+ein Ziel mit `/` am Ende oder mehr als 16 Link-Stufen.
+
+Gebaut in `src/rolle.rs`: `link_ziel_root` löst den Weg Glied für Glied selbst auf. Jeder betretene Ordner und die Datei am Ende
+gehören root und sind nicht schreibbar für Gruppe und andere. Jeder weitere Link einer Kette gehört root und liegt in einem schon
+gemessenen Ordner; das ist strenger als Bedingung 1, die nur den ersten Link nennt. Danach muss `canonicalize` dieselbe Datei
+nennen, und `ordner_weg_root` misst diese Datei und ihre Ordner noch einmal per `lstat`. Weicht das ab, lehnt die Prüfung ab.
+
+Stabilität zwischen Prüfen und Benutzen (hergeleitet, nicht gemessen): Jeder Ordner und jeder Link auf dem Weg gehört root und
+ist für Gruppe und andere nicht schreibbar. Kein anderes Konto kann darum nach der Messung ein Glied austauschen; das kann nur
+root. Eine Messung über das geöffnete Ziel per Deskriptor ist dafür nicht nötig. Die Grenze bleibt die der bisherigen Prüfung:
+Die Modusbits zeigen keine ACL. Eine ACL, die einem fremden Konto Schreibrecht auf einen Ordner von root gibt, sieht die Prüfung
+nicht (OPEN, gilt schon vor diesem Nachtrag).
+
+Prüffälle (Einheitstests in `src/rolle.rs`):
+- Ohne root: ein Link auf eine geschlossene Datei, eine Kette bis 16 Stufen, eine Stufe mehr wird abgelehnt. Abgelehnt werden
+  Ziel, Ordner, Link oder weiterer Link einer Kette ohne den erlaubten Besitzer, Ziel oder Ordner schreibbar für Gruppe oder
+  andere, ein Link auf einen Ordner, durch eine Datei, ins Leere, in eine Schleife und mit `/` am Ende. Diese Fälle vertrauen der
+  eigenen uid anstelle von root und schließen das geprüfte Glied über seinen Inode aus. Dazu: ein eigener Link besteht die volle
+  Prüfung nie, und mindestens ein Link von root in `/usr/bin` oder `/usr/sbin` besteht sie.
+- Mit root (`#[ignore]`, `der_besitzer_root_mit_root_gemessen`): Ziel, Ordner und Link gehören nacheinander uid 65534; jeder Fall
+  wird mit der echten Regel `uid == 0` abgelehnt.
+- `der_weg_zum_programm_gehoert_root` bleibt unverändert und soll unter Ubuntu 26.04 und macOS bestehen.

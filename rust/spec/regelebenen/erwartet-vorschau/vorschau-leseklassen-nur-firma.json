@@ -1,0 +1,36 @@
+{
+ "name": "vorschau-leseklassen-nur-firma",
+ "bericht": {
+  "aktiv": "742fe75321236c447fdacd97571d019013aeecac764cdd147eeae1484c22f8eb",
+  "kandidat": "c9111da4b1dd6fdf4e871a0fd18cc764ac24d6ebb75cbf7154a7076a160e721d",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "leseklassen",
+      "vorher": {
+       "wert": [],
+       "herkunft": "firma"
+      },
+      "nachher": {
+       "wert": [
+        {
+         "ebene": "nutzer",
+         "wer": "ps_00000000000000000000000000000c01",
+         "klasse": "intern"
+        }
+       ],
+       "herkunft": "firma"
+      },
+      "wirkung": "lockerer",
+      "regel": "nur_firma"
+     }
+    ]
+   }
+  ]
+ }
+}

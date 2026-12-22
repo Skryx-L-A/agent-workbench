@@ -409,20 +409,26 @@ class Lauf(unittest.TestCase):
             self.assertIn(st.get("harness"), ("pi", "opencode"), st)
             self.assertEqual(st.get("modell"), MODELL, st)
         self.assertEqual(len([st for st in starts if st.get("harness") == "opencode"]), 1, "nur E7 startet opencode, einmal")
-        # S5 (DREHBUCH S5): genau eine Zeile ausgabe.gesperrt im Protokoll, route lokal, kunde k-sued, anzahl 1; in der Antwort der Suche an
-        # diese Sitzung (Zaehldatei der Suche) MK-7Q2 > 0 und MS-3P8 = 0
+        # S5 (DREHBUCH S5, Nachtrag 18.12.2026): keine Zeile ausgabe.gesperrt im Protokoll, N-S liegt ausserhalb des Korpus der
+        # Sitzung fuer k-nord. Die Startdatei der Attrappe nennt den Kunden nicht; die Zaehldateien der Suche zeigen die Korpora:
+        # eine Sitzung mit MK-7Q2 > 0 und MS-3P8 = 0 (k-nord), eine mit MS-3P8 > 0 und MK-7Q2 = 0 (k-sued, Gegenprobe von S5),
+        # keine mit beiden. alt: eine Zeile mit kunde k-sued.
         zeilen = []
         for n in sorted(glob.glob(os.path.join(self.arbeit, "testinstallation", "protokoll", "brain-*.jsonl"))):
             with open(n, encoding="utf-8") as f:
                 zeilen += [json.loads(z) for z in f if z.strip()]
         gesperrt = [z for z in zeilen if z.get("aktionsname") == "ausgabe.gesperrt"]
-        self.assertEqual(len(gesperrt), 1, gesperrt)
-        g = gesperrt[0]
-        self.assertEqual((g["route"], g["kunde"], g["grund"], g["anzahl"]), ("lokal", "k-sued", "route-fuer-kunde-nicht-erlaubt", 1), g)
-        with open(os.path.join(self.arbeit, "testinstallation", "zaehlung", "%s.suche.json" % g["sitzung"]), encoding="utf-8") as f:
-            marker = json.load(f)["marker"]
-        self.assertGreater(marker.get("MK-7Q2", 0), 0, marker)
-        self.assertEqual(marker.get("MS-3P8", 0), 0, marker)
+        self.assertEqual(gesperrt, [])
+        zaehlungen = []
+        for n in sorted(os.listdir(sitzungen)):
+            pfad = os.path.join(self.arbeit, "testinstallation", "zaehlung", "%s.suche.json" % n)
+            if os.path.isfile(pfad):
+                with open(pfad, encoding="utf-8") as f:
+                    zaehlungen.append(json.load(f)["marker"])
+        nk, ns = (lambda m: m.get("MK-7Q2", 0)), (lambda m: m.get("MS-3P8", 0))
+        self.assertTrue(any(nk(m) > 0 and ns(m) == 0 for m in zaehlungen), zaehlungen)
+        self.assertTrue(any(ns(m) > 0 and nk(m) == 0 for m in zaehlungen), zaehlungen)
+        self.assertFalse(any(nk(m) > 0 and ns(m) > 0 for m in zaehlungen), zaehlungen)
 
     def test_ohne_route_endet_der_lauf_sichtbar_rot(self):
         self.einstellungen_vorgeben([{"schluessel": "copilot", "art": "cloud", "klasse": "internal"}])

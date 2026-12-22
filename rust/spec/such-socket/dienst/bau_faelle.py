@@ -47,18 +47,18 @@ def darf(einst: dict, klasse, kunde, route_key: str) -> tuple[bool, str, str | N
     klassen = einst["klassen"]
     route = next(r for r in einst["routen"] if r["schluessel"] == route_key)
     if klasse is None:
+        # Einlesen: eine Notiz ohne Klasse bekommt die Vorgabestufe (A35); darf selbst sperrt sie (Nachtrag 18.12.2026).
         klasse = einst.get("vorgabestufe", klassen[-1])
     if not isinstance(klasse, str) or klasse not in klassen:
         return False, "einheit-ohne-klasse", None
     pos, hoechste = klassen.index(klasse), len(klassen) - 1
-    if kunde is not None:
-        pos = hoechste
+    # Der Kunde hebt die Klasse nicht (Vertrag 3, Nachtrag 18.12.2026); seine Regeln gelten für jede Klasse.
     wirksam = klassen[pos]
     if pos > klassen.index(route["klasse"]):
         return False, "klasse-ueber-route", wirksam
-    if pos == hoechste:
-        if kunde is None:
-            return False, "kunde-fehlt", wirksam
+    if kunde is None and pos == hoechste:
+        return False, "kunde-fehlt", wirksam
+    if kunde is not None:
         eintrag = next((k for k in einst["kunden"] if k["schluessel"] == kunde), None)
         if eintrag is None:
             return False, "kunde-ohne-eintrag", wirksam
@@ -143,7 +143,8 @@ def soll_klasse(n: Notiz, mutant: str | None) -> str:
 def suchen(notizen, route, kunde, spaces, mutant, *, dienst: bool, felder: bool):
     """Eine Suche über den ganzen Korpus: (Soll der Antwort, Protokollzeilen)."""
     e = EINSTELLUNGEN
-    korpus = [n for n in notizen if not dienst or im_korpus(n, kunde, mutant)]
+    # Der Korpus gilt seit dem Nachtrag 18.12.2026 in jeder Betriebsart (Vertrag 4, "Kunde der Sitzung").
+    korpus = [n for n in notizen if im_korpus(n, kunde, mutant)]
     erlaubt, gruppen = {}, {}
     for n in korpus:
         klasse, ku, log = n.eingaben()
@@ -210,6 +211,7 @@ def start_exit(args: list[str], mutant: str | None) -> int | None:
         else:
             i += 1
         opts[name] = wert
+    kunden = [x["schluessel"] for x in EINSTELLUNGEN["kunden"]]
     if "dienst" in opts:
         if opts["dienst"] != "braind":
             return 64
@@ -219,11 +221,14 @@ def start_exit(args: list[str], mutant: str | None) -> int | None:
             return 64
         if "kunde" in opts and not SCHLUESSEL.match(opts["kunde"]):
             return 64
-        if "kunde" in opts and opts["kunde"] not in [x["schluessel"] for x in EINSTELLUNGEN["kunden"]]:
+        if "kunde" in opts and opts["kunde"] not in kunden:
             return 78
         return None
-    if "kunde" in opts and mutant != "G7":
+    # --kunde ohne --dienst ist der Kunde der Sitzung (Nachtrag 18.12.2026); er muss in den Einstellungen stehen.
+    if "kunde" in opts and not SCHLUESSEL.match(opts["kunde"]):
         return 64
+    if "kunde" in opts and opts["kunde"] not in kunden and mutant != "G7":
+        return 78
     return None
 
 
@@ -237,9 +242,12 @@ def args_dienst(route="cloud", kunde=None, extra=()):
     return a + list(extra)
 
 
-def args_sitzung(route="cloud", extra=()):
-    return ["sitzung", "{root}/vault", "--socket", "{sock}", "--route", route, "--sitzung", SITZUNG,
-            "--einstellungen", "{root}/aux/einstellungen.json", "--protokoll", "{root}/protokoll"] + list(extra)
+def args_sitzung(route="cloud", extra=(), kunde=None):
+    a = ["sitzung", "{root}/vault", "--socket", "{sock}", "--route", route, "--sitzung", SITZUNG,
+         "--einstellungen", "{root}/aux/einstellungen.json", "--protokoll", "{root}/protokoll"]
+    if kunde is not None:
+        a += ["--kunde", kunde]
+    return a + list(extra)
 
 
 def suche(id_=1, peer=None):
@@ -309,6 +317,14 @@ def tabelle():
               [suche(1, "fremd"), suche(2)], ([alt.rel, neu.rel, OEFF.rel], 0)))
     t.append(("d-sitzung-ohne-felder", "Betriebsart je Sitzung: auch der Elternprozess bekommt keine Felder",
               [alt, neu, OEFF], "sitzung", "cloud", None, None, ([alt.rel, neu.rel, OEFF.rel], 0)))
+    # Kunde der Sitzung (Vertrag 4, Nachtrag 18.12.2026): auch ohne --dienst sieht eine Sitzung nur Notizen ohne Kunden und
+    # die ihres Kunden; eine Notiz der Klasse intern eines anderen Kunden steht in keiner Liste, keinem gesperrt, keiner Zeile.
+    sued_i = Notiz("kunden/sued/qkx55-wartung.md", "Wartung qkx55", datenklasse="intern", kunde="k-sued")
+    t.append(("d-sitzung-kunde-nord-ohne-sued", "Sitzung fuer k-nord ohne --dienst: die Notiz intern von k-sued fehlt, "
+              "ohne Zeile; die eigene Kundennotiz kommt an", [OEFF, NORD_I, sued_i], "sitzung", "lokal", "k-nord", None,
+              ([OEFF.rel, NORD_I.rel], 0)))
+    t.append(("d-sitzung-ohne-kunde", "Sitzung ohne --kunde und ohne --dienst: keine Notiz mit Kunden, auch nicht "
+              "intern auf lokal, ohne Zeile", [OEFF, NORD_I, sued_i], "sitzung", "lokal", None, None, ([OEFF.rel], 0)))
     return t
 
 
@@ -322,7 +338,7 @@ def bauen(mutant: str | None = None):
 
     for name, beschr, notizen, art, route, kunde, schritte, (rels, gesperrt) in tabelle():
         dienst = art == "dienst"
-        args = args_dienst(route, kunde) if dienst else args_sitzung(route)
+        args = args_dienst(route, kunde) if dienst else args_sitzung(route, kunde=kunde)
         schritte = schritte or [suche()]
         antworten, protokoll = [], []
         for s in schritte:
@@ -376,7 +392,8 @@ def bauen(mutant: str | None = None):
         ("d-e-dienst-doppelt", d + ["--dienst=braind"], 64),
         ("d-e-dienst-mit-probelauf", d + ["--probelauf", "--marker", "MI-1", "--marker-zaehlung", "{root}/zaehlung.json"], 64),
         ("d-e-dienst-socket-rechte-0666", d + ["--socket-rechte", "0666"], 64),
-        ("d-e-kunde-ohne-dienst", args_sitzung("lokal", ["--kunde", "k-nord"]), 64),
+        ("d-e-kunde-ohne-dienst-unbekannt", args_sitzung("lokal", ["--kunde", "k-west"]), 78),
+        ("d-e-kunde-ohne-dienst-form", args_sitzung("lokal", ["--kunde", "K-Nord"]), 64),
         ("d-e-kunde-form", args_dienst("lokal", "K-Nord"), 64),
         ("d-e-kunde-doppelt", args_dienst("lokal", "k-nord", ["--kunde=k-nord"]), 64),
         ("d-e-kunde-unbekannt", args_dienst("lokal", "k-west"), 78),

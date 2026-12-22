@@ -62,11 +62,21 @@ def main():
     bau = bau_laden()
     fehler = []
     faelle = {}
-    for datei in sorted((HIER / "faelle").glob("*.json")):
-        try:
-            faelle[datei.name] = streng(datei.read_text(encoding="utf-8"))
-        except ValueError as e:
-            fehler.append(f"{datei.name}: {e}")
+    # faelle/ und faelle-ausstehend/ (Abschnitt 18.9) werden gleich geprüft; welche Fälle ausstehen, bestimmt bau-faelle.py.
+    ausstehend = set()
+    for teil in ("faelle", "faelle-ausstehend"):
+        for datei in sorted((HIER / teil).glob("*.json")):
+            if datei.name in faelle:
+                fehler.append(f"{teil}/{datei.name}: doppelt in den Ordnern faelle und faelle-ausstehend")
+                continue
+            if (teil == "faelle-ausstehend") != (datei.stem in bau.AUSSTEHEND):
+                fehler.append(f"{teil}/{datei.name}: liegt im falschen Ordner (ausstehend {datei.stem in bau.AUSSTEHEND})")
+            if teil == "faelle-ausstehend":
+                ausstehend.add(datei.name)
+            try:
+                faelle[datei.name] = streng(datei.read_text(encoding="utf-8"))
+            except ValueError as e:
+                fehler.append(f"{teil}/{datei.name}: {e}")
 
     # Neubau: dieselben Fälle, Byte für Byte (das Tor vertraege prüft es zusätzlich mit diff -r).
     neu_fehler, neu = bau.bauen()
@@ -106,6 +116,25 @@ def main():
                 if not ungueltig_erwartet and not gueltig:
                     fehler.append(f"{name} Schritt {i}: Schema lehnt eine Anfrage ab, die der Fall als gültig führt")
 
+    # Abschnitt 18.2: Die Kurzansicht nennt kein Mitglied. Keine Kennung und kein Pseudonym der Lage steht in einer Antwort von
+    # teilen.ansicht, auch nicht als Teil eines Werts; das gilt unabhängig vom Schema.
+    ansichten = 0
+    for name, fall in faelle.items():
+        namen = {p["kennung"] for p in fall["lage"]["personen"]} | {p["pseudonym"] for p in fall["lage"]["personen"]}
+        for i, s in enumerate(fall["schritte"]):
+            e = s["erwartung"]
+            if (e["zeile"] or {}).get("weg") != "teilen.ansicht" or e["status"] != 200:
+                continue
+            ansichten += 1
+            text = json.dumps(e["koerper"], ensure_ascii=False)
+            for n in sorted(namen):
+                if n in text:
+                    fehler.append(f"{name} Schritt {i}: die Kurzansicht nennt {n}")
+            if "mitglieder" in text:
+                fehler.append(f"{name} Schritt {i}: die Kurzansicht trägt eine Mitgliederliste")
+    if ansichten == 0:
+        fehler.append("kein Fall zeigt eine Kurzansicht (Abschnitt 18.2)")
+
     # Referenz: jede Erwartung nachrechnen.
     for name, fall in faelle.items():
         try:
@@ -130,7 +159,8 @@ def main():
                   "socket_ordner": "/run/braind",
                   "modellweg": {"programm": "/usr/lib/werkbank/modellweg", "ziele": []},
                   "firmenvorgabe": "/etc/werkbank/firmenvorgabe.json",
-                  "hinweis_gesperrt": "zahl", "geschuetzt": ["00-quellen/*"]}
+                  "hinweis_gesperrt": "zahl", "geschuetzt": ["00-quellen/*"],
+                  "teilen": {"zielraeume": [{"raum": "r-projekt", "art": "projekt"}]}}
         zeile = {"aktionsname": "braind.zugriff", "anzahl": 3, "ergebnis": "geliefert", "fassung": 2, "gesperrt": 1,
                  "handelnd": "ps_0123456789abcdef0123456789abcdef", "status": 200, "vorher": "0" * 64, "weg": "suche",
                  "zeit": "2026-12-16T00:00:00.000Z"}
@@ -141,6 +171,9 @@ def main():
         gegen_konfig = [("forgejo", "basis", "https://forgejo.beispiel.test"), ("betrieb", None, "wartung"),
                         ("ursprung", None, "http://brain.beispiel.test"), ("stelle", "uid", 4294967295),
                         ("stelle", "uid", "990"), ("stelle", "schluessel_h1_bm", "h1.key")]
+        # Abschnitt 18.1: die Option steht in der Einstellungsdatei, ein Schlüssel an hier ist ungültig; nur die Arten projekt und firma
+        gegen_konfig += [("teilen", "an", True), ("teilen", "zielraeume", [{"raum": "r-projekt", "art": "alle"}]),
+                         ("teilen", "zielraeume", [{"raum": "r-projekt", "art": "projekt", "mitglieder": ["p-eins"]}])]
         for feld, unter, wert in gegen_konfig:
             k = json.loads(json.dumps(konfig))
             if unter:
@@ -177,7 +210,7 @@ def main():
     for g in stumm:
         fehler.append(f"Gegenprobe {g} macht keinen Fall rot")
 
-    print(f"{len(faelle)} Fälle, {schritte} Schritte, {len(bau.GEGENPROBEN)} Gegenproben, {len(fehler)} Fehler, "
+    print(f"{len(faelle)} Fälle ({len(ausstehend)} ausstehend), {schritte} Schritte, {len(bau.GEGENPROBEN)} Gegenproben, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
     for zeile_f in fehler:
         print(f"  FEHLER {zeile_f}")

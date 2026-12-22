@@ -1,0 +1,40 @@
+{
+ "name": "grenzen-art-feld-fremd",
+ "anforderungen": [
+  "Q23"
+ ],
+ "beschreibung": "eine Art mit einem fremden Feld neben datei_max: ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "wissensquellen.grenzen": {
+     "arten": {
+      "git-repo": {
+       "datei_max": 4096,
+       "zeilen_max": 10
+      }
+     }
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

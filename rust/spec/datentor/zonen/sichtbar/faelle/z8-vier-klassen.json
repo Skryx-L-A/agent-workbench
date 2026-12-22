@@ -4,7 +4,7 @@
   "Z6",
   "D5"
  ],
- "beschreibung": "Das Tor kennt keinen Klassennamen: niedrigste ist die erste Klasse, alle die letzte.",
+ "beschreibung": "Das Tor kennt keinen Klassennamen: niedrigste ist die erste Klasse, alle die letzte. Der Kunde hebt die Klasse nicht.",
  "vorgabe": {
   "klassen": [
    "s0",
@@ -104,6 +104,21 @@
   {
    "einheit": {
     "klasse": "s0"
+   },
+   "route": "b",
+   "kunde": "k",
+   "projekt": null,
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "s3"
    },
    "route": "b",
    "kunde": "k",

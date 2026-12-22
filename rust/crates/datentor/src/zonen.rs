@@ -509,7 +509,7 @@ pub fn darf_zonen(
         .filter(|x| x.bedingung == Bedingung::Nachrangig)
         .and(k.grund)
         .filter(|g| hat_zeichen(g));
-    let wirksam = einheit.and_then(|e| wirksamer_rang(v, e, kunde));
+    let wirksam = einheit.and_then(|e| wirksamer_rang(v, e));
     let pruefung = Pruefung {
         v,
         z,
@@ -607,6 +607,10 @@ impl Pruefung<'_> {
         if self.v.rang(route_klasse).is_none_or(|r| w > r) {
             return ZonenGrund::Tor(Grund::KlasseUeberRoute);
         }
+        // D17 (addendum of 18.12.2026, separate highest class), as in `darf`
+        if self.v.strenge.contains(&w) && self.v.rang(route_klasse) != Some(w) {
+            return ZonenGrund::Tor(Grund::KlasseNurEigeneRoute);
+        }
         // D16 (addendum A194) with the option on as well: a question here names no model, so the safe default and every
         // entry of `modellklassen` hold, as in `darf`; a cloud route never gets the highest class from it
         if !crate::modell_sieht(self.v, eintrag.art, crate::Modellbezug::default(), w) {
@@ -631,7 +635,6 @@ impl Pruefung<'_> {
             if !frei {
                 return ZonenGrund::ZoneOhneFreigabe;
             }
-        // mutants: zone_cloud_a50
         } else if eintrag.art == Art::Cloud && !a50_freigabe(self.v, route, kunde) {
             return ZonenGrund::Tor(Grund::KundendatenAnCloud);
         }

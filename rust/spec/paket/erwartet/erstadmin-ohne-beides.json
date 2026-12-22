@@ -1,0 +1,7 @@
+{
+ "admin": null,
+ "datei": "keine",
+ "journal": [
+  "werkbank: Firmenvorgabe nicht angelegt, kein Konto aus sudo, Code 28, Ausweg: sudo dpkg-reconfigure werkbank oder Preseed-Zeile werkbank/admin"
+ ]
+}

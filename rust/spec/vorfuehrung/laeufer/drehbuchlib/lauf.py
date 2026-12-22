@@ -306,6 +306,7 @@ class Lauf:
         self.cloud, self.lokal = k["routen"]["cloud"], k["routen"]["lokal"]
         self.nk, self.ni, self.ns = k["marker"]["nk"], k["marker"]["ni"], k["marker"]["ns"]
         self.np = k["marker"].get("np")  # erlaubter Marker ohne Kundenbezug: steht im Prompt an den Cloud-Agenten (Nachtrag 20.11., 9)
+        self.nv = k["marker"].get("nv")  # N-V: Klasse confidential, ohne Kunden; auf der Cloud-Route gesperrt (Nachtrag 18.12.2026)
         self.frage = k["frage"]
         self.turn_s = float(k["grenzen"].get("turn_s", 10))
         self._lauf_t0 = time.monotonic()  # Bezug der Zeiten in der Zaehlzeile der Diagnose (Sekunden seit Beginn des Laufs)
@@ -394,19 +395,21 @@ class Lauf:
             self.starts += 1
         return code, antw, t0
 
-    def start_dict(self, art, harness=None):
+    def start_dict(self, art, harness=None, **ueber):
+        """Start der Konfiguration fuer die Route `art`; `ueber` ersetzt Felder (etwa `kunde`, `arbeitsordner`)."""
         v = dict(self.k["start"][art])
         v["route"] = self.k["routen"][art]
         if harness:
             v["harness"] = harness
+        v.update(ueber)
         return dict({"fassung": 1}, **v)
 
     def harness_der(self, sid):
         """Der Harness der Sitzung: der gewechselte (`harness_von`), sonst der der Konfiguration fuer ihre Route."""
         return self.harness_von.get(sid) or self.start_dict(self.art_von.get(sid, "cloud"))["harness"]
 
-    def sitzung_starten(self, art, frist_s=None, harness=None):
-        start = self.start_dict(art, harness)
+    def sitzung_starten(self, art, frist_s=None, harness=None, **ueber):
+        start = self.start_dict(art, harness, **ueber)
         h = self.k["harness"][start["harness"]]
         m = messen.start_bis_eingabefeld(self, start, h["eingabefeld_muster"], frist_s or float(self.k["bruecke"].get("frist_s", 10)),
                                          vertrauen=h.get("vertrauensfrage_muster"), ohne_anmeldung=h.get("ohne_anmeldung_muster"))

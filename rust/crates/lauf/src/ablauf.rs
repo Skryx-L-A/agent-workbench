@@ -63,6 +63,11 @@ struct Lage {
     /// Step 1: the socket of the report channel of the gate (`--gate-kanal`, contract 1, "Meldekanal des Gate"); `None`
     /// without the option.
     gate_kanal: Option<PathBuf>,
+    /// Step 1: the socket of the MCP hub of the session (`--mcp-hub`, contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung");
+    /// `None` without the option or without a usable shim ([`hub_annehmen`]).
+    mcp_hub: Option<PathBuf>,
+    /// The shim of the hub beside `programme.such_mcp`, set together with `mcp_hub`: the program of the MCP entry `werkbank`.
+    mcp_shim: Option<PathBuf>,
     /// The state of the company default when it was read and is valid (`Firmenstand::Da`): the source of the price of step 7a
     /// (contract 8, section 8a). `None` without one; the run then hands no price to the model path.
     firma: Option<regelebenen::Stand>,
@@ -175,6 +180,12 @@ fn pruefen_und_starten(
         Err(f) => return f,
     };
     lage.gate_kanal = aufruf.gate_kanal.map(Path::to_path_buf);
+    if let Some(hub) = aufruf.mcp_hub {
+        if !cfg!(target_os = "linux") {
+            return Fehler::Aufruf;
+        }
+        hub_annehmen(&mut lage, hub);
+    }
     let mut kinder = Kinder::default();
     let fehler = starten(&lage, umgebung, platz, meldung, &mut kinder);
     if let Some(alt) = kinder.umbenannt.take() {
@@ -333,6 +344,8 @@ fn pruefen_mit_wahl(
         fortsetzung,
         denkt,
         gate_kanal: None,
+        mcp_hub: None,
+        mcp_shim: None,
         firma,
     })
 }
@@ -632,6 +645,15 @@ fn einschluss_pruefen(
     platz: &Platz,
     eigene: &[i32],
 ) -> Result<Option<einschluss::Verteilung>, Fehler> {
+    // macOS: steps 6c and 6d of the Seatbelt way; they end with 69 until step 7a under macOS is built
+    if cfg!(target_os = "macos") {
+        #[cfg(target_os = "macos")]
+        return Err(crate::mac_schritte::schritt_6(
+            Path::new(crate::mac_schritte::DIENST_WURZEL),
+            rustix::process::getuid().as_raw(),
+            lage.start.sitzung(),
+        ));
+    }
     if !cfg!(target_os = "linux") {
         return Err(Fehler::EinschlussFehlt);
     }
@@ -865,7 +887,9 @@ fn text(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-/// The arguments of the search process (contract 4, "Aufruf").
+/// The arguments of the search process (contract 4, "Aufruf"). The customer of the start goes as `--kunde`: the session
+/// then sees only notes without a customer and notes of that customer (contract 4, "Kunde der Sitzung", addendum of
+/// 18.12.2026); without a customer the option is left out and the session sees only notes without a customer.
 #[must_use]
 fn such_argumente(lage: &Lage, socket: &Path) -> Vec<String> {
     let k = &lage.konfig;
@@ -885,6 +909,9 @@ fn such_argumente(lage: &Lage, socket: &Path) -> Vec<String> {
         "--socket-rechte".to_owned(),
         "0600".to_owned(),
     ];
+    if let Some(kunde) = lage.start.kunde() {
+        a.extend(["--kunde".to_owned(), kunde.to_owned()]);
+    }
     a.extend(marker_optionen(&lage.start, "suche"));
     a
 }
@@ -945,6 +972,23 @@ fn modellweg_basis(lage: &Lage, betriebsart: &str, socket: &Path) -> Vec<String>
     ]
 }
 
+/// Whether the store of the holder below `heim` holds the key of the gateway (start contract, step 7a, addendum of
+/// 18.12.2026): a regular file `anmeldung.gateway` in `.local/state/agent-workbench/halter/geheim`, looked at without
+/// following a link. Only the kind of the file counts, never its content; the holder checks the rest when he uses it.
+fn gateway_angemeldet(heim: &Path) -> bool {
+    let pfad = [
+        ".local",
+        "state",
+        "agent-workbench",
+        "halter",
+        "geheim",
+        "anmeldung.gateway",
+    ]
+    .iter()
+    .fold(heim.to_path_buf(), |p, e| p.join(e));
+    std::fs::symlink_metadata(pfad).is_ok_and(|m| m.file_type().is_file())
+}
+
 /// Step 7a: mode `openai-lokal` for the local route, mode `kopf-einsetzen` with the target list and the throw-away CA
 /// for the cloud route.
 fn modellweg_starten(
@@ -953,25 +997,41 @@ fn modellweg_starten(
     socket: &Path,
     spuren: &mut Spuren,
 ) -> Result<(Kind, Option<CloudTeile>), Fehler> {
+    // contract 8, part E, section E7 (E-2): a company path that cannot be taken ends here, before the model path, with its
+    // diagnosis `fw.*`; never a fallback to another route. A route that is no company path starts as before.
+    crate::firmenweg::pruefe_route(
+        route,
+        crate::firmenweg::Lage {
+            gateway_angemeldet: gateway_angemeldet(&lage.konfig.heim),
+            ca_zulassung: &lage.konfig.ca_zulassung,
+        },
+    )
+    .map_err(Fehler::Firmenweg)?;
     let (mut args, cloud) = match route.art() {
         Routenart::Lokal => {
             // the model of the route, and at a route without one the model of the start (contract 1, "Lokale Route
             // ohne Modell"); the same check as step 4a, so no model path without target and model (fail closed)
             let (ziel, modell) = lokal_teile(route, lage.start.modell())?;
-            let schluessel = lage
-                .konfig
-                .schluessel
-                .get(route.schluessel())
-                .ok_or(Fehler::ModellwegFehlt)?;
             let mut a = modellweg_basis(lage, "openai-lokal", socket);
             a.extend([
                 "--ziel".to_owned(),
                 ziel_text(ziel),
                 "--modell".to_owned(),
                 modell.to_owned(),
-                "--schluessel-datei".to_owned(),
-                text(schluessel),
             ]);
+            // the key of an `https` target is the person's own one with the holder (contract 8, section 5.2, addendum of
+            // 18.12.2026): the model path names the target of the holder, the entry in `schluessel` is not read; the loopback
+            // route keeps its key file
+            if ziel.schema() == Schema::Https {
+                a.extend(["--halter-ziel".to_owned(), ziel.host().to_owned()]);
+            } else {
+                let schluessel = lage
+                    .konfig
+                    .schluessel
+                    .get(route.schluessel())
+                    .ok_or(Fehler::ModellwegFehlt)?;
+                a.extend(["--schluessel-datei".to_owned(), text(schluessel)]);
+            }
             // the cost options (contract 8, section 8a): only this mode takes them; the price of the route and the model from the
             // level `firma` (`regelebenen::kosten::preis`), none without a company default or on an error of the level
             a.extend(crate::kostenoptionen::optionen_der_firma(
@@ -1190,6 +1250,19 @@ fn harness_dateien(lage: &Lage, konfig_ordner: &Path) -> Result<Vec<einschluss::
             .ok_or(Fehler::Intern)?
             .to_owned();
         let quelle = konfig_ordner.join(name);
+        // the first file of pi names its provider, not a server: the entry of the hub goes into its MCP file below
+        let inhalt = if harness_name == einschluss::HARNESS_PI {
+            inhalt
+        } else {
+            harness::mit_werkbank(harness_name, &inhalt, lage.mcp_shim.as_deref())
+                .ok_or(Fehler::Intern)?
+        };
+        // with the block `harness` opencode offers only its shell and the search tool (contract 1, "Sperre des Lesewerkzeugs")
+        let inhalt = if harness_name == einschluss::HARNESS_OPENCODE && lage.einst.harness_block() {
+            harness::opencode_mit_werkzeugsperre(&inhalt).ok_or(Fehler::Intern)?
+        } else {
+            inhalt
+        };
         dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(intern)?;
         dateien_liste.push(einschluss::Datei {
             quelle,
@@ -1199,8 +1272,13 @@ fn harness_dateien(lage: &Lage, konfig_ordner: &Path) -> Result<Vec<einschluss::
     if harness_name == einschluss::HARNESS_PI {
         // the second file of pi: its MCP file with the search tool of the session, read-only like the first
         let quelle = konfig_ordner.join(PI_MCP_NAME);
-        dateien::datei_neu(&quelle, harness::pi_mcp(&k.programme.such_mcp).as_bytes())
-            .map_err(intern)?;
+        let inhalt = harness::mit_werkbank(
+            harness_name,
+            &harness::pi_mcp(&k.programme.such_mcp),
+            lage.mcp_shim.as_deref(),
+        )
+        .ok_or(Fehler::Intern)?;
+        dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(intern)?;
         dateien_liste.push(einschluss::Datei {
             quelle,
             ziel: k.heim.join(harness::PI_MCP_ZIEL),
@@ -1225,17 +1303,9 @@ fn harness_dateien(lage: &Lage, konfig_ordner: &Path) -> Result<Vec<einschluss::
     Ok(dateien_liste)
 }
 
-fn beschreibung_bauen(
-    lage: &Lage,
-    umgebung: &Umgebung,
-    sockel: &Path,
-    cloud: Option<&CloudTeile>,
-    verteilung: Option<einschluss::Verteilung>,
-    paket: Option<einschluss::Paket>,
-    kinder: &mut Kinder,
-) -> Result<einschluss::Beschreibung, Fehler> {
-    let k = &lage.konfig;
-    let harness_name = lage.start.harness();
+/// The program of the harness of the start, once it is ready: executable, its gate and its search server in place, and for
+/// opencode a measured version; otherwise the start ends here (`HarnessFehlt`, for opencode in the step of its version).
+fn harness_programm<'a>(k: &'a Konfig, harness_name: &str) -> Result<&'a Path, Fehler> {
     let programm = k.harness.get(harness_name).ok_or(Fehler::HarnessFehlt)?;
     if !ausfuehrbar(programm)
         || !gate_bereit(&k.gate, harness_name)
@@ -1248,6 +1318,21 @@ fn beschreibung_bauen(
     {
         return Err(Fehler::HarnessFehlt.im_schritt(crate::fehler::Schritt::OpencodeFassung));
     }
+    Ok(programm.as_path())
+}
+
+fn beschreibung_bauen(
+    lage: &Lage,
+    umgebung: &Umgebung,
+    sockel: &Path,
+    cloud: Option<&CloudTeile>,
+    verteilung: Option<einschluss::Verteilung>,
+    paket: Option<einschluss::Paket>,
+    kinder: &mut Kinder,
+) -> Result<einschluss::Beschreibung, Fehler> {
+    let k = &lage.konfig;
+    let harness_name = lage.start.harness();
+    let programm = harness_programm(k, harness_name)?;
     let sitzung = k.sitzungen.join(lage.start.sitzung());
     let konfig_ordner = sitzung.join("konfig");
     // the folder of a session is made once: a session that ran before (or was refused after this step) has it already
@@ -1261,8 +1346,13 @@ fn beschreibung_bauen(
     let daten = gate_einrichten(lage, &konfig_ordner, &mut dateien_liste)?;
     let modell_socket = sockel.join("modell.sock");
     // the second data file of copilot after the policy of the gate (contract 1, "Konfigurationsorte von copilot")
-    let daten =
-        copilot_verwaltung_anfuegen(daten, harness_name, &konfig_ordner, &k.programme.such_mcp)?;
+    let daten = copilot_verwaltung_anfuegen(
+        daten,
+        harness_name,
+        &konfig_ordner,
+        &k.programme.such_mcp,
+        lage.mcp_shim.as_deref(),
+    )?;
     let lokal = lage.route()?.art() == Routenart::Lokal;
     let cloud_teil = match (cloud, verteilung) {
         (Some(c), Some(v)) => Some(einschluss::Cloud {
@@ -1281,6 +1371,25 @@ fn beschreibung_bauen(
     );
     let system = einschluss::System::vom_host()
         .unwrap_or_else(|_| einschluss::System::usr_merge(rustix::process::geteuid().as_raw()));
+    // the tool cell (contract 1, "Werkzeug-Zelle"): the package root of every harness of the configuration
+    // a package form whose root is not measured ends the start (OPEN Z-W1, fail closed)
+    let zelle_verboten = harness::zelle_verboten_echt(
+        k.harness.iter().map(|(n, p)| (n.as_str(), p.as_path())),
+        &[Path::new("/usr"), lage.ordner.as_path()]
+            .into_iter()
+            .chain(k.programmordner.iter().map(PathBuf::as_path))
+            .collect::<Vec<_>>(),
+    )
+    .map_err(Fehler::HarnessFormUngemessen)?;
+    // a harness whose own read tools are not switched off reaches the forbidden places outside the cell; with the block
+    // `harness` in the settings only such a harness starts (contract 1, "Sperre des Lesewerkzeugs"; fail closed)
+    if let Some(wort) = harness::lesewerkzeug_offen(
+        harness_name,
+        lage.einst.harness_block(),
+        !zelle_verboten.is_empty(),
+    ) {
+        return Err(Fehler::HarnessFormUngemessen(wort));
+    }
     // the last thing before the description: a conversation is never made for a start that fails before this point
     let (zustand, gespraech_ordner, sitzungsoption) =
         gespraech_bereitstellen(lage, &sitzung, &mut kinder.umbenannt)?;
@@ -1305,6 +1414,7 @@ fn beschreibung_bauen(
         modell_socket: cloud_teil.is_none().then(|| modell_socket.clone()),
         anfordern_socket: None,
         gate_socket: lage.gate_kanal.clone(),
+        mcp_socket: lage.mcp_hub.clone(),
         lokal_weiter: lokal.then(|| k.programme.weiter.clone()),
         cloud: cloud_teil,
         paket,
@@ -1323,16 +1433,7 @@ fn beschreibung_bauen(
         // step 6g sets it after this step
         git: None,
         system,
-        // the tool cell (contract 1, "Werkzeug-Zelle"): the package root of every harness of the configuration
-        // a package form whose root is not measured ends the start (OPEN Z-W1, fail closed)
-        zelle_verboten: harness::zelle_verboten_echt(
-            k.harness.iter().map(|(n, p)| (n.as_str(), p.as_path())),
-            &[Path::new("/usr"), lage.ordner.as_path()]
-                .into_iter()
-                .chain(k.programmordner.iter().map(PathBuf::as_path))
-                .collect::<Vec<_>>(),
-        )
-        .map_err(Fehler::HarnessFormUngemessen)?,
+        zelle_verboten,
     })
 }
 
@@ -1359,6 +1460,11 @@ fn harness_argv(lage: &Lage, programm: &Path, sitzungsoption: &[String]) -> Vec<
     if let Some(s) = harness::konfigschutz_unix(harness_name) {
         argv.extend(s.optionen.iter().map(|o| (*o).to_owned()));
     }
+    // with the block `harness` the switches of the own read tools follow; they do not lift the lock of the read tool
+    // (contract 1, "Sperre des Lesewerkzeugs")
+    if lage.einst.harness_block() {
+        argv.extend(harness::werkzeug_schalter(harness_name));
+    }
     argv
 }
 
@@ -1371,11 +1477,14 @@ fn copilot_verwaltung_anfuegen(
     harness_name: &str,
     konfig_ordner: &Path,
     such_mcp: &Path,
+    shim: Option<&Path>,
 ) -> Result<Vec<einschluss::Daten>, Fehler> {
     if harness_name == einschluss::HARNESS_COPILOT {
         let quelle = konfig_ordner.join(COPILOT_VERWALTET_NAME);
-        dateien::datei_neu(&quelle, harness::copilot_verwaltet(such_mcp).as_bytes())
-            .map_err(|_| Fehler::Intern)?;
+        let inhalt =
+            harness::mit_werkbank(harness_name, &harness::copilot_verwaltet(such_mcp), shim)
+                .ok_or(Fehler::Intern)?;
+        dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(|_| Fehler::Intern)?;
         daten.push(einschluss::Daten {
             quelle,
             ziel: PathBuf::from(einschluss::COPILOT_VERWALTET_ZIEL),
@@ -1423,6 +1532,29 @@ fn datei_ohne_verweis_gut(pfad: &Path, programm: bool) -> bool {
     std::fs::symlink_metadata(pfad).is_ok_and(|m| {
         crate::gate::datei_gut(m.file_type().is_file(), m.mode(), m.uid(), eigen, programm)
     })
+}
+
+/// Contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 6: the session takes the hub only for a harness with an MCP
+/// file (`pi`, `opencode`, `copilot`, `claude`) and only when the shim beside `programme.such_mcp` is a program after the rule of the
+/// gate program ([`datei_ohne_verweis_gut`]). Otherwise it starts without the hub: no socket in the enclosure, no entry `werkbank`
+/// (fail closed, never a direct server).
+fn hub_annehmen(lage: &mut Lage, hub: &Path) {
+    let shim = lage
+        .konfig
+        .programme
+        .such_mcp
+        .with_file_name(harness::WERKBANK_SHIM);
+    let mit_mcp = [
+        einschluss::HARNESS_PI,
+        einschluss::HARNESS_OPENCODE,
+        einschluss::HARNESS_COPILOT,
+        einschluss::HARNESS_CLAUDE,
+    ]
+    .contains(&lage.start.harness());
+    if mit_mcp && datei_ohne_verweis_gut(&shim, true) {
+        lage.mcp_hub = Some(hub.to_path_buf());
+        lage.mcp_shim = Some(shim);
+    }
 }
 
 /// Step 8, the program of the search tool (contract 1, "Programm der Wissenssuche in Schritt 8"): for `pi`, `opencode`,
@@ -1675,7 +1807,12 @@ fn gate_einrichten(
         einschluss::HARNESS_CLAUDE => {
             let quelle = konfig_ordner.join(CLAUDE_VERWALTET_NAME);
             let such_mcp = &lage.konfig.programme.such_mcp;
-            let inhalt = harness::claude_verwaltet(such_mcp, &gate.programm);
+            let inhalt = harness::mit_werkbank(
+                einschluss::HARNESS_CLAUDE,
+                &harness::claude_verwaltet(such_mcp, &gate.programm),
+                lage.mcp_shim.as_deref(),
+            )
+            .ok_or(Fehler::Intern)?;
             dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(|_| Fehler::Intern)?;
             Ok(vec![einschluss::Daten {
                 quelle,

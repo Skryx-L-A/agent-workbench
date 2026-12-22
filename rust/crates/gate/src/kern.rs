@@ -48,6 +48,16 @@ impl Harness {
             Harness::Pi => Some("mcp__such_mcp__"),
         }
     }
+
+    /// The prefix of the tools of the hub server [`regeln::HUB_SERVER`] in the fixed default (section 5.2, addendum of
+    /// 18.12.2026), in the same forms as [`Harness::eigener_praefix`].
+    fn hub_praefix(self) -> Option<&'static str> {
+        match self {
+            Harness::Copilot => None,
+            Harness::Opencode => Some("werkbank_"),
+            Harness::Pi => Some("mcp__werkbank__"),
+        }
+    }
 }
 
 /// One tool call before it runs. Built only with a valid working folder (section 5.3, point 3).
@@ -212,6 +222,9 @@ fn mcp(regeln: &Regeln, ereignis: &Ereignis) -> bool {
     harness
         .eigener_praefix()
         .is_some_and(|p| regeln::werkzeug_mit_praefix(name, p))
+        || harness
+            .hub_praefix()
+            .is_some_and(|p| regeln::werkzeug_mit_praefix(name, p))
         || harness
             .mcp_trenner()
             .is_some_and(|t| regeln.mcp_erlaubt(name, t))
@@ -419,6 +432,29 @@ mod tests {
         assert_eq!(e(Harness::Pi, "sa"), UNBEKANNT);
     }
 
+    /// The fixed default lets the tools of the hub server `werkbank` through for pi and opencode, not for copilot, and no
+    /// near name (section 5.2, addendum of 18.12.2026).
+    #[test]
+    fn hub_server_in_der_vorgabe() {
+        let e = |h, w: &str| ent(h, w, &json!({}));
+        assert_eq!(e(Harness::Pi, "mcp__werkbank__gateway__jira_get"), ERLAUBT);
+        assert_eq!(e(Harness::Opencode, "werkbank_gateway__jira_get"), ERLAUBT);
+        for (h, w) in [
+            (Harness::Copilot, "werkbank-gateway__jira_get"),
+            (Harness::Copilot, "mcp__werkbank__gateway__jira_get"),
+            (Harness::Pi, "mcp__werkbank__"),
+            (Harness::Pi, "mcp__werkbank___a"),
+            (Harness::Pi, "mcp__werkbank_x__a"),
+            (Harness::Pi, "mcp__Werkbank__a"),
+            (Harness::Pi, "werkbank_gateway__jira_get"),
+            (Harness::Opencode, "werkbank-x_a"),
+            (Harness::Opencode, "werkbank_"),
+            (Harness::Opencode, "mcp__werkbank__a"),
+        ] {
+            assert_eq!(e(h, w), UNBEKANNT, "{w}");
+        }
+    }
+
     /// The fixed default lets the tools of the own server through for pi and opencode, not for copilot, and nothing of
     /// any other server (sections 5.2 and 5.4).
     #[test]
@@ -456,6 +492,15 @@ mod tests {
             assert_eq!(e(h, w), UNBEKANNT, "{w}");
         }
         assert_eq!(Harness::Copilot.eigener_praefix(), None);
+        assert_eq!(Harness::Copilot.hub_praefix(), None);
+        assert_eq!(
+            Harness::Opencode.hub_praefix(),
+            Some(format!("{}_", regeln::HUB_SERVER).as_str())
+        );
+        assert_eq!(
+            Harness::Pi.hub_praefix(),
+            Some(format!("mcp__{}__", regeln::HUB_SERVER).as_str())
+        );
         assert_eq!(
             Harness::Opencode.eigener_praefix(),
             Some(format!("{}_", regeln::EIGENER_SERVER).as_str())

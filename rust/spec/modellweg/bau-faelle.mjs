@@ -61,6 +61,7 @@ const ABLEHNUNG = {
   'mw.json_ungueltig': [400, 'kein gueltiges JSON'],
   'mw.modell_nicht_erlaubt': [403, 'Modell nicht erlaubt'],
   'mw.ziel_nicht_erreichbar': [502, 'Ziel nicht erreichbar'],
+  'mw.ziel_tls': [502, 'TLS zum Ziel: Kette unbekannt'],
   'mw.ziel_frist': [504, 'Ziel antwortet nicht'],
   'mw.leck_gesperrt': [502, 'Antwort des Ziels gesperrt'],
   'mw.zaehlung_fehler': [503, 'Zaehlung nicht schreibbar'],
@@ -70,7 +71,7 @@ const GRUENDE = {
   weitergereicht: [null],
   abgelehnt: ['mw.anfrage_unlesbar', 'mw.ausgelastet', 'mw.pfad_unbekannt', 'mw.methode_falsch', 'mw.chunked_nicht_unterstuetzt', 'mw.laenge_fehlt', 'mw.koerper_zu_gross', 'mw.json_ungueltig', 'mw.modell_nicht_erlaubt', 'mw.zaehlung_fehler',
     'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler', 'mw.schein_falsch', 'mw.harness_abriss'],
-  ziel_fehler: ['mw.ziel_nicht_erreichbar', 'mw.ziel_frist'],
+  ziel_fehler: ['mw.ziel_nicht_erreichbar', 'mw.ziel_tls', 'mw.ziel_frist', 'mw.halter_kein_schluessel', 'mw.halter_fehler', 'mw.halter_frist'],
   leck_gesperrt: ['mw.leck_gesperrt'],
 };
 const fehlerKoerper = (code) => jcs({ error: { code, message: ABLEHNUNG[code][1] } });
@@ -461,6 +462,7 @@ const START_CODES = { 'mw.halter_fehlt': [75, 'Halter nicht erreichbar'], 'mw.ha
 
 const SCHL = 'mw-testschluessel-7f3a9c0e5b2d4618';
 const ZIEL_FIRMA = 'https://modelle.firma.beispiel.invalid/v1';
+const ZIEL_LOOPBACK = 'https://localhost/v1';
 const MOD = 'lokal-beispiel/modell-a';
 const LAGE = { betriebsart: 'openai-lokal', ziel: ZIEL_FIRMA, modell: MOD, schluessel: SCHL, laufend: 0, protokoll_ok: true };
 const KOERPER = JSON.stringify({ model: MOD, messages: [{ role: 'user', content: 'Hallo' }] });
@@ -1978,14 +1980,17 @@ function baueMarker() {
     startzeile.push(e);
   }
   const zeile1 = startzeile[0].erwartet.zeile;
+  // The start sequence goes through step 3. Under Linux a key file reaches an https target only on the loopback (Vertrag 8,
+  // Abschnitt 5.2, Nachtrag 18.12.2026), so these calls name https://localhost; the call cases above keep the name of the firm.
+  const gutStart = gut.map((x, i) => (gut[i - 1] === '--ziel' ? ZIEL_LOOPBACK : x));
   const startfolge = [
-    { name: 'start_gut', beschreibung: 'Probelauf mit zwei Markern, Protokoll und Zaehldatei schreibbar', argv: [...gut, ...PL], protokoll_schreibbar: true, zaehldatei_schreibbar: true, zeit_ms: T0,
+    { name: 'start_gut', beschreibung: 'Probelauf mit zwei Markern, Protokoll und Zaehldatei schreibbar', argv: [...gutStart, ...PL], protokoll_schreibbar: true, zaehldatei_schreibbar: true, zeit_ms: T0,
       erwartet: { exit: null, stdout: '{"bereit":true}\n', stderr: 'mw.probelauf: Marker werden gezählt\n', protokoll_neu: zeile1 + '\n', zaehldatei: anfang } },
-    { name: 'protokoll_nicht_schreibbar', beschreibung: 'Startzeile nicht schreibbar: kein Start', argv: [...gut, ...PL], protokoll_schreibbar: false, zaehldatei_schreibbar: true, zeit_ms: T0,
+    { name: 'protokoll_nicht_schreibbar', beschreibung: 'Startzeile nicht schreibbar: kein Start', argv: [...gutStart, ...PL], protokoll_schreibbar: false, zaehldatei_schreibbar: true, zeit_ms: T0,
       erwartet: { exit: 74, stdout: '', stderr: 'mw.protokoll_fehlt: Protokoll nicht schreibbar\n', protokoll_neu: '', socket: 'nicht angelegt' } },
-    { name: 'zaehldatei_nicht_schreibbar', beschreibung: 'Zaehldatei nicht schreibbar: kein Start, keine Startzeile', argv: [...gut, ...PL], protokoll_schreibbar: true, zaehldatei_schreibbar: false, zeit_ms: T0,
+    { name: 'zaehldatei_nicht_schreibbar', beschreibung: 'Zaehldatei nicht schreibbar: kein Start, keine Startzeile', argv: [...gutStart, ...PL], protokoll_schreibbar: true, zaehldatei_schreibbar: false, zeit_ms: T0,
       erwartet: { exit: 74, stdout: '', stderr: 'mw.zaehlung_fehler: Zaehldatei nicht schreibbar\n', protokoll_neu: '', socket: 'nicht angelegt' } },
-    { name: 'ohne_probelauf', beschreibung: 'ohne Probelauf: keine Startzeile, keine Zaehldatei, keine Zeile auf stderr', argv: gut, protokoll_schreibbar: true, zaehldatei_schreibbar: true, zeit_ms: T0,
+    { name: 'ohne_probelauf', beschreibung: 'ohne Probelauf: keine Startzeile, keine Zaehldatei, keine Zeile auf stderr', argv: gutStart, protokoll_schreibbar: true, zaehldatei_schreibbar: true, zeit_ms: T0,
       erwartet: { exit: null, stdout: '{"bereit":true}\n', stderr: '', protokoll_neu: '', zaehldatei: null } },
   ];
   return { fassung: 1, hinweis: 'Vertrag 8, Abschnitt 9 (fuer jede Betriebsart, nur mit --probelauf). startfolge: Ausgabe des Starts (protokoll_neu = an die Kette angehaengte Bytes, leere Kette am Anfang). folge: Anfragen einer Sitzung in der Lage aus anfragen.json mit --marker MK-KUNDE,MK-INTERN; datei ist der Inhalt der Zaehldatei nach der Anfrage (RFC 8785). anfang ist der Inhalt vor der ersten Anfrage.', marker: MARKER, anfang, aufruf, folge, startzeile, startfolge };

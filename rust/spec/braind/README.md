@@ -169,6 +169,35 @@ Vertrag 3, `kunde-fehlt`); im Browser liest sie, wer die höchste Leseklasse hat
 ist eine Liste in Flow-JSON-Form von Objekten `{"raum", "pfad"}`, also `abgeloest_durch: [{"raum": "r-eins", "pfad": "a/neu.md"}]`;
 fehlt sie, ist die Liste leer. Ein Wert in anderer Form zählt als nicht vorhanden.
 
+#### 4.1.1 Kopf einer Notiz (Nachtrag 22.12.2026)
+
+- **Byte Order Marks (V).** Byte Order Marks und Leerzeilen vor dem Kopf zählen nicht, auch mehrere. Lesen und Schreiben teilen
+  den Kopf mit derselben Funktion.
+- **Unlesbarer Kopf sperrt (V).** Beginnt der Text nach Byte Order Marks und Leerraum mit `---` und lässt sich dieser Kopf nicht
+  lesen (kein Ende, oder die erste Zeile ist kein `schluessel: wert`), sind Klasse und Kunde unbekannt. Es gilt nie die
+  Vorgabestufe; die Einheit ist auf jedem Weg gesperrt (`einheit-ohne-klasse`). Ein geschlossener Kopf nur aus Kommentaren und
+  Leerzeilen hat kein Feld und sperrt nicht; was hinter ihm steht, prüft dieselbe Regel.
+- **Text nach dem Kopf (V).** Der Text direkt nach dem Kopf darf nicht mit `---` beginnen, auch nicht nach Leerzeilen und auch
+  nicht als Trennlinie; sonst ist die Notiz gesperrt. Abhilfe: eine Textzeile davor.
+- **Antwort (V).** `GET /notiz` antwortet wie bei jeder gesperrten Notiz mit 404 `braind.nicht_gefunden`; die Zeile
+  `braind.zugriff` trägt `gesperrt: 1`. Das Werkzeug `lesen` im Chat antwortet wie bei der Notiz eines anderen Kunden: „nicht
+  gefunden“, ohne das Ereignis `gesperrt`, denn die Notiz kann einem anderen Kunden gehören. Der Admin sieht im Protokoll die
+  Zeile `ausgabe.gesperrt` mit dem Grund `einheit-ohne-klasse`, der Route und der Kennung der Unterhaltung, ohne Pfad und ohne
+  Inhalt (Abschnitt 5.2).
+- **Suche.** Der Such-Prozess liest den Kopf selbst, und `braind` prüft R mit den Feldern des Treffers. Darum gilt die Regel auch
+  dort: Eine Notiz mit unlesbarem Kopf gehört in keinen Korpus, ist kein Treffer und kein Nachfolger und zählt nicht in `gesperrt`.
+- **Doppelte Felder.** Unverändert gilt die letzte Zeile eines Feldes.
+- **Reparatur.** `braind` ändert eine Notiz mit unlesbarem Kopf nicht (404). Wer im Raum schreiben darf, berichtigt sie in Forgejo.
+- **Bestand nach dem Einspielen.** Ein Neustart von `braind` genügt; neu eingelesen oder neu gebaut wird nichts. `braind` liest
+  Notizen bei jedem Zugriff aus Forgejo und hält keine Klasse. Die Such-Prozesse starten mit `braind`, lesen die Notizen dann neu
+  und halten Klasse und Kunde nur im Speicher; die Datenbanken der Vektoren tragen keines der beiden Felder. Befehl auf dem
+  Server, mit dem Namen der eingerichteten Dienstdatei: `systemctl restart <dienst-von-braind>`. Eine Notiz, die ein anderes
+  Werkzeug nach der falsch gelesenen Klasse in den Ordner einer Stufe gelegt hat, bleibt dort liegen; ihre Ausgabe sperrt R
+  nach dem Neustart trotzdem.
+- **Fälle.** `kopf-bom-behaelt-kunde`, `kopf-offen-sperrt`, `kopf-ohne-feldzeile-sperrt` und `kopf-weiterer-block-sperrt`. Eine Notiz mit dem Feld `roh` steht dort
+  mit ihren ganzen Bytes; Felder und Text liest jeder Prüfer aus `roh`. `kopf-formen.json` nennt je Form, ob der Kopf sperrt;
+  die Tests von `braind` und `rangkern` und die Referenz lesen dieselbe Datei, damit alle drei gleich entscheiden.
+
 ### 4.2 Jede Ausgabe einzeln (A05, A34)
 
 `braind` prüft R für **jede** Ausgabe einer Einheit gesondert, mit derselben Person und im Chat mit derselben Route:
@@ -557,7 +586,7 @@ der Loopback, `oeffentlich`: die Adresse, zu der der Browser für die Anmeldung 
 Such-Prozesse und des Modellwegs), `modellweg` (`programm`: Pfad des Programms, `ziele`: Liste von `{"route", "ziel",
 "schluessel_datei"}`, das Ziel jeder Route mit Modellweg nach Vertrag 8), `firmenvorgabe` (Pfad der Datei der Firmenvorgabe,
 Abschnitt 10.3), `hinweis_gesperrt`, `geschuetzt` (Liste von
-Pfadmustern). Geheimnisse stehen nie in der Datei, nur Pfade zu Dateien mit Modus 0600 des Dienstkontos. Die Pfade der
+Pfadmustern), `teilen` (`zielraeume`, Abschnitt 18.1). Geheimnisse stehen nie in der Datei, nur Pfade zu Dateien mit Modus 0600 des Dienstkontos. Die Pfade der
 Einstellungen und des Protokolls kommen aus dem Aufruf (`--einstellungen`, `--protokoll`), nicht aus der Datei.
 
 **Nachtrag 17.12.2026 (Entscheid des Orchestrators, 17.12.2026, ergänzt nach dem Sicherheitsreview am selben Tag): Konto der Stelle und Nachweis `h1`.** `stelle` hat
@@ -704,6 +733,7 @@ nie eine Erlaubnis. `todo!()` steht nirgends, weil die Lints des Workspace `clip
 3. **Vertrag 2:** das Feld `vault.betrieb` (F2) und optional `hinweis_gesperrt`, wenn es eine Firmenvorgabe sein soll.
 4. **Vertrag 6:** ein Vorgang, mit dem der Dienst das Pseudonym zu einer Kennung fragt, für die Art `brain_mensch`.
 5. **Schreibtor:** ein Crate. Bis dahin ruft Teil b den Trait `Schreibtor` gegen eine Attrappe in den Tests.
+6. **Vertrag 5 und `seite`:** die Wege `teilen.ansicht` und `teilen` (Abschnitt 18.9).
 
 ## 15. Fälle und Prüfer
 
@@ -713,6 +743,7 @@ nie eine Erlaubnis. `todo!()` steht nirgends, weil die Lints des Workspace `clip
 | `bau-faelle.py` | schreibt `faelle/` aus Tabellen; jede Erwartung rechnet eine kleine Referenz der Abschnitte 3 bis 8 nach; weicht sie von der ausgeschriebenen Erwartung ab, schreibt es nichts und endet mit 1 |
 | `pruefen.py` | prüft Schema und jeden Fall gegen das Schema, rechnet jeden Fall mit der Referenz nach und lässt jede Gegenprobe gegen die Fälle laufen; jede Gegenprobe muss mindestens einen Fall rot machen |
 | `faelle/` | die sichtbaren Fälle |
+| `faelle-ausstehend/` | Fälle, deren Bau aussteht, in derselben Form wie `faelle/`; heute die zwölf Fälle des Abschnitts 18 (Abschnitt 18.8). `pruefen.py` prüft sie mit, das Crate liest sie nicht |
 
 ```
 python3 -I -B rust/spec/braind/bau-faelle.py
@@ -755,7 +786,202 @@ Bau rot.
 - **F7** Gruppen in `braind`, aus genau einer Quelle, nach dem Pilot. Als Option bleiben die Teams in Forgejo. Sie sind nicht
   gewählt: Sie wären eine zweite Quelle neben `gruppen` der Ebenen. Beide könnten auseinanderlaufen, und die Leseklassen hingen
   dann an den Rechten in Forgejo. Bis dahin gilt Abschnitt 10.3 (Gruppen).
+- **F8 entschieden** (Entscheid des Orchestrators, 21.12.2026): Die Option steht als Feld `geteilte_raeume` der Firmenebene in
+  Vertrag 2 (Fassung 3, Vorgabe aus), damit die Admins sie schalten. Abschnitt 18.1. Die Liste der Zielräume bleibt in der
+  Konfiguration von `braind`.
 - **Gemeinsamer HTTP-Kern.** Zwei Kopien desselben HTTP/1.1-Kerns, in `bruecke` und in `braind`, werden später ein gemeinsames Modul.
+
+## 17. Nachtrag 18.12.2026: getrennte Achsen
+
+Herkunft: Vertrag 3, Nachtrag 18.12.2026 (Entscheid des Betreibers, 18.12.2026). Klasse und Kunde prüft das Tor getrennt; der Kunde hebt die Klasse nicht
+mehr, und eine Einheit ohne Klasse sperrt das Tor. Für `braind` heißt das:
+
+1. **Einlesen.** Fehlt `datenklasse` oder ist es `null`, setzt `braind` beim Einlesen die Vorgabestufe ein (Abschnitt 4.1, wie
+   bisher). Das gilt jetzt auch für die Frage an R2 (`sperre_person`); vorher gab `braind` dort `null` weiter, und das Tor setzte
+   die Vorgabestufe ein.
+2. **R2 mit eigener Klasse.** Inhalt eines Kunden zählt mit seiner eigenen Klasse. Eine Person mit Leseklasse `intern` liest im
+   Browser Inhalt der Klasse `intern` eines Kunden, wenn sie im Raum eine Rolle hat (R1). alt (4.1, durch Vertrag 3): Inhalt mit
+   Kunde galt als höchste Klasse. Die Kundenbindung hängt an Raum, Chat (8.2) und Korpus, nicht an der Leseklasse (Vertrag
+   `datentor/person`, Abschnitt 11).
+3. **R3 bleibt.** Im Chat über eine Cloud-Route geht weiter keine Einheit mit Kunde an das Modell, auch mit Freigabe (F4).
+   Der Grund im Protokoll ist bei einer erlaubten Kundenroute mit oder ohne Freigabe jetzt `kundendaten-an-cloud`; vorher
+   `klasse-nicht-fuer-modell` oder `klasse-ueber-route`, weil der Kunde die Klasse hob.
+4. **`klasse.setzen` (Abschnitt 7).** Senken heißt: eine niedrigere Klasse als die eigene Klasse der Notiz, oder der Kunde der
+   Notiz fällt weg (Vertrag `schreibtor`, Abschnitt 2a, Nachtrag 18.12.2026). alt: Die alte Klasse einer Notiz mit Kunde war
+   die höchste, und eine neue Klasse mit Kunde ebenso.
+5. **Suche je Stufe (Abschnitt 9), offen.** Die Stufe eines Kunden heißt weiter `<höchste Klasse>:<Kunde>`, und nur eine
+   Person mit der höchsten Leseklasse fragt sie. Eine Person mit niedrigerer Leseklasse findet Inhalt eines Kunden darum über
+   die Suche nicht, obwohl R2 ihn jetzt zuließe. Das ist strenger als R und lockert nichts. Die Referenz in `bau-faelle.py`
+   rechnet R je Notiz ohne Stufen; ihr Satz zeigt Inhalt eines Kunden der Klasse `oeffentlich` auch der Person mit
+   Leseklasse `intern`. Ob die Stufen dem folgen, entscheidet der Betreiber.
+6. **Geänderte Fälle.** Die Notiz `a/kunde-eins.md` trägt jetzt `vertraulich` statt `intern`, damit `hinweis-nie-kundendaten`
+   weiter eine gesperrte Einheit mit Kunde hat. `suche-leseklasse-und-raum`, `suche-eigener-eintrag-vor-gruppe`,
+   `hinweis-nie-kundendaten` und `hinweis-aus` zeigen jetzt `a/kunde-zwei.md` (`oeffentlich`, `k-zwei`) der Person mit
+   Leseklasse `intern` beziehungsweise `oeffentlich`. Die übrigen 33 Fälle ändern nur die mitgeführte Fixture.
+
+## 18. Nachtrag 21.12.2026: Empfängerkreis beim Teilen
+
+Herkunft: Anregung aus dem Team, vom Vertragsinhaber als Entwurf aufgenommen. Der Name eines Raums sagt der prüfenden Person
+nicht, wer eine Notiz nach dem Teilen finden kann. Darum zeigt `braind` vor dem Teilen eine Kurzansicht des Empfängerkreises,
+und die Bestätigung gilt nur für genau diese Ansicht. Der Nachtrag baut auf zwei bestehenden Regeln auf: Die Abnahme eines
+Entwurfs bindet den geprüften Inhalt über seinen sha256 (Vertrag 6, Abschnitt 17.2). Das Senken einer Klasse prüft die
+Schreibanfrage beim Einlösen erneut am Tor (Abschnitt 7). Teilen übernimmt beides: Die Bestätigung bindet eine Fassung, und
+`braind` rechnet sie beim Bestätigen neu.
+
+„Teilen“ heißt hier: Die Person legt eine Kopie einer Notiz, die sie lesen darf, in einem geteilten Raum an (Projektraum oder
+Firmenraum). Die Quelle bleibt, wie sie ist. Eine Datei mit Begleitnotiz teilt Fassung 1 nicht.
+
+### 18.1 Firmenoption, Vorgabe aus (V)
+
+- Die Option steht in der Einstellungsdatei als Feld `geteilte_raeume` der Firmenebene (Vertrag 2, Fassung 3, Vorgabe aus),
+  also als `{"an": true}` oder `{"an": false}`. Fehlt das Feld oder ist `an` nicht genau `true`, antworten beide Wege 403
+  `braind.teilen_aus`. Eine frische Installation teilt also nicht. `braind` liest die Option von dort und hat keine eigene mehr.
+- Die Konfiguration trägt nur die Zielräume: `teilen` mit `zielraeume` (Liste von `{"raum", "art"}`, `art` ist `projekt` oder
+  `firma`, höchstens 256 Einträge; `$defs.teilen_option`). Ein Schlüssel `an` in `teilen` ist ungültig (Start 78), damit die
+  Option nicht doppelt steht.
+- Nur ein Raum aus `zielraeume` ist ein geteilter Raum. Ein anderer Raum, in dem die Person schreiben darf, ist kein Ziel:
+  403 `braind.teilen_aus`. Hat die Person im Raum keine Rolle, gilt zuerst 404 (18.3).
+- Die Option wird aus der Einstellungsdatei gelesen wie die übrigen Werte der Firmenebene (Abschnitt 10.3). Ein Block der
+  Konfiguration, der die Form bricht, ist ungültig (Start 78).
+
+### 18.2 Die Kurzansicht (V)
+
+`GET /teilen/<raum>/<pfad>?ziel=<zielraum>`, Auth S, Weg `teilen.ansicht`. Antwort 200 (`$defs.teilen.ansicht.antwort`):
+
+```
+{"quelle": {"raum": "r-eins", "pfad": "a/notiz.md"}, "ziel": "r-projekt", "art": "projekt",
+ "kreis": [{"art": "team", "name": "projektteam", "rolle": "schreiben"}, {"art": "einzeln", "rolle": "lesen", "anzahl": 1}],
+ "klasse": "oeffentlich", "kunde": null, "fassung": "<64 hex>"}
+```
+
+- **Kreis.** `braind` fragt den Git-Server mit dem Token der Person nach dem Repository des Zielraums und dessen Teams und
+  Mitarbeitern (Quellen unten). Daraus wird `kreis`, in dieser Reihenfolge: je Team
+  `{"art": "team", "name", "rolle"}` nach `name` sortiert; eine Zeile `{"art": "einzeln", "anzahl"}`, wenn mindestens eine Person
+  einzeln eingetragen ist; und `{"art": "alle_angemeldeten"}`, wenn der Raum für jede angemeldete Person sichtbar ist (unten).
+- **Quellen (V, Entscheid des Vertragsinhabers, 21.12.2026).** Die Teams kommen nur aus `GET /repos/{o}/{r}/teams`, mit Name und
+  Recht je Team; nie aus der Teamliste der Organisation. Teams ohne Zugriff (Recht `leer`) erscheinen nicht. Ein Team mit dem Recht
+  `owner` oder `admin` ist die Rolle `admin`, `write` ist `schreiben`, `read` ist `lesen` (`owner` und `write` und `read` gemessen,
+  `admin` hergeleitet). Die einzeln Eingetragenen kommen nur aus `GET /repos/{o}/{r}/collaborators`; `braind` übernimmt daraus
+  die Zahl und verwirft alle anderen Felder der Antwort.
+- **Keine Rolle je Person (V).** Die Zeile `einzeln` führt keine Rolle. Das Recht je Person liefert der Git-Server nur Admins
+  (`/collaborators/{u}/permission`); ein Dienstkonto mit Admin-Recht auf jedes Zielrepository wird nicht eingeführt.
+- **Sichtbar für alle Angemeldeten (V).** Die Zeile `alle_angemeldeten` gilt genau dann, wenn das Repository-Objekt `private`
+  false hat und `owner.visibility` gleich `public` ist. Weder `private` allein noch `internal` genügt; eine begrenzte
+  Organisation zählt nicht.
+- **Vollständigkeit (V).** Alle Seiten der Teams- und Mitarbeiterlisten werden gelesen. Ist eine Liste nicht vollständig
+  lesbar, oder hat ein Recht einen Wert außer `owner`, `admin`, `write`, `read` und `leer`, ist der Kreis nicht feststellbar (503).
+- **Keine Mitgliederliste (V).** Die Antwort nennt kein Mitglied eines Teams, keine Kennung, keinen Anmeldenamen und kein
+  Pseudonym. Einzelne Personen erscheinen nur als Zahl. Grund: Die Ansicht soll den Kreis zeigen, nicht ein
+  Verzeichnis der Firma liefern (A12). Der Prüfer sucht jede Kennung und jedes Pseudonym der Lage in jeder Kurzansicht.
+- **Klasse.** `klasse` ist die Klasse, die die Kopie im Zielraum trägt: die eigene Klasse der Notiz (Abschnitt 4.1), oder die
+  Ortsklasse des Zielraums (Abschnitt 7), wenn diese höher ist. `kunde` ist der Kunde der Notiz. Die Oberfläche zeigt die
+  Klasse neben dem Kreis, denn im Kreis liest die Notiz nur, wem R (Abschnitt 4) sie freigibt.
+- **Nicht feststellbar (V, fail closed).** Antwortet der Git-Server auf eine der Fragen nicht, mit einem Fehler, mit 403 oder in
+  einer Form, die nicht eindeutig ist, ist der Kreis nicht feststellbar. Die Antwort ist 503 `braind.kreis_unbekannt`. Ein
+  leerer oder teilweiser Kreis wird nie angezeigt, und die Notiz bleibt privat.
+- **Wortlaut der Aktion.** Die Oberfläche (Vertrag `seite`) nennt die Aktion nach `art`: „Für das Projektteam sichtbar machen“
+  bei `projekt`, „Für die Firma sichtbar machen“ bei `firma`. Der Wortlaut ist kein Teil der Fassung.
+
+### 18.3 Prüfreihenfolge (V)
+
+Nach den Schritten 1 bis 8 aus Abschnitt 6 prüfen beide Wege in dieser Reihenfolge; der erste Fehler bestimmt die Antwort:
+
+1. Option an (18.1), sonst 403 `braind.teilen_aus`.
+2. Form: bei der Ansicht genau ein Parameter `ziel` und kein anderer, `ziel` in Schlüsselform. Sonst 400
+   `braind.anfrage_ungueltig`. Den Körper beim Teilen (`$defs.teilen.anfrage`) prüft schon Schritt 7 aus Abschnitt 6, also
+   vor der Option.
+3. Die Quelle ist für die Person lesbar: R1 und R2 ohne Modell (Abschnitt 4). Sonst 404 `braind.nicht_gefunden`.
+4. `ziel` ist nicht der Raum der Quelle, sonst 400 `braind.anfrage_ungueltig`.
+5. Die Person hat im Zielraum eine Rolle (Abschnitt 3.3), sonst 404 `braind.nicht_gefunden`.
+6. Der Zielraum steht in `zielraeume`, sonst 403 `braind.teilen_aus`.
+7. Die Rolle im Zielraum ist `schreiben` oder `admin`, sonst 403 `braind.schreibrecht_fehlt`.
+8. Der Kreis ist feststellbar (18.2), sonst 503 `braind.kreis_unbekannt`.
+
+### 18.4 Teilen nach Bestätigung (V)
+
+`POST /teilen/<raum>/<pfad>`, Auth C, Weg `teilen`. Körper genau `{"ziel", "fassung", "vorher_sha256"}`. Nach 18.3 gilt:
+
+1. `vorher_sha256` ist der sha256 der Rohbytes der Quelle (wie `notiz.aendern`), sonst 409 `braind.stand_veraltet`.
+2. `braind` baut die Kurzansicht neu und rechnet ihre Fassung (18.5). Weicht sie von `fassung` ab, ist die Antwort 409
+   `braind.kreis_geaendert` ohne weiteres Feld. Die Oberfläche holt dann eine neue Ansicht und verlangt eine neue
+   Bestätigung. Es wird nichts geschrieben.
+3. Gibt es im Zielraum schon eine Notiz unter demselben Pfad, ist die Antwort 409 `braind.ziel_vorhanden`.
+4. Sonst legt `braind` die Kopie unter demselben Pfad im Zielraum an, über das Schreibtor mit Herkunft `mensch` wie
+   `notiz.anlegen` (Abschnitt 7), mit `datenklasse` gleich `klasse` und `kunde` aus der Ansicht. Antwort 201 nach
+   `$defs.geschrieben`, `braind.zugriff` mit `anzahl` 1.
+
+- **Teilen senkt nie (V).** Die Kopie trägt nie eine niedrigere Klasse als die Quelle oder als die Ortsklasse des Zielraums,
+  und der Kunde fällt nie weg. Wer niedriger teilen will, senkt vorher die Quelle mit `klasse.setzen` (Abschnitt 7, E6). Ein
+  Feld `klasse`, `kunde` oder `grund` im Körper ist darum 400.
+- **Abnahme bleibt getrennt (V).** Teilen nimmt keinen Entwurf ab, und eine Abnahme teilt nicht. Eine Notiz mit der Zeile
+  `Entwurf, KI-unterstützt` behält sie in der Kopie. Ein Feld zur Abnahme im Körper (etwa `abnehmen`) ist 400. Die Abnahme
+  läuft weiter nur über `entwurf.abnehmen` der Stelle (Vertrag 6, Abschnitt 17).
+- Die Ansicht hat bei 200 `anzahl` 0 in `braind.zugriff`: Sie gibt keinen Inhalt aus.
+
+### 18.5 Fassung (V)
+
+`fassung` ist der sha256 (64 kleine Hexziffern) über RFC 8785 dieses Objekts:
+
+```
+{"art": "teilen.ansicht", "quelle": {"raum", "pfad", "sha256"}, "ziel", "klasse", "kunde", "kreis", "vorgabe"}
+```
+
+`quelle.sha256` ist der sha256 der Rohbytes der Quelle, `kreis` die Liste aus 18.2, `vorgabe` der sha256 der Rohbytes der
+Einstellungsdatei, aus der `braind` Klassen und Leseklassen gerade hält (Abschnitt 10.3). Die Fassung bindet die Bestätigung
+damit an die Quelle, den Zielraum, den Kreis, die Klasse und den Stand der Zugriffsregeln. Ändert sich eines davon, gilt eine
+alte Bestätigung nicht mehr. `braind` speichert keine Ansicht: Es rechnet die Fassung beim Teilen neu, wie das Tor beim
+Einlösen erneut prüft. So gilt sie auch nach einem Neustart nur, wenn der Stand derselbe ist. Eine Frist braucht sie darum nicht.
+
+### 18.6 Wechsel des Zielraums und geänderter Kreis (V)
+
+- Wechselt die Person den Zielraum, holt die Oberfläche die Kurzansicht des neuen Zielraums, bevor sie die Bestätigung
+  anbietet. Die Fassung enthält `ziel`: Eine Fassung des einen Raums gilt in keinem anderen, auch wenn Kreis und Klasse gleich
+  sind (409 `braind.kreis_geaendert`).
+- Ändert Forgejo den Kreis zwischen Ansicht und Bestätigung (neues Team, neue Person, Raum für alle sichtbar), ist die Antwort
+  409 `braind.kreis_geaendert`. Ist der Kreis beim Bestätigen nicht mehr feststellbar, ist sie 503 `braind.kreis_unbekannt`.
+  In beiden Fällen bleibt die Notiz privat.
+- **Läufer.** Im Körper eines Falls steht `{fassung:n}` für die Fassung der n-ten Antwort 200 von `teilen.ansicht` im Fall.
+  `lage.aenderungen` ändert den Kreis eines Raums in der Attrappe von Forgejo nach dem Schritt `nach_schritt`; `kreis: null`
+  heißt nicht feststellbar. Ein Raum ohne `kreis` in der Lage hat einen nicht feststellbaren Kreis.
+
+### 18.7 Was der Nachtrag nicht ändert
+
+R (Abschnitt 4) gilt für die Kopie wie für jede Einheit; der Kreis gibt kein Recht. Die Rechte im Zielraum kommen weiter nur
+aus Forgejo (Abschnitt 3.3). Teams erscheinen nur in der Ansicht; sie werden damit keine Quelle der Leseklassen (F7).
+
+### 18.8 Fälle und Gegenproben
+
+| Fall | Zeigt |
+|---|---|
+| `teilen-ansicht-ohne-mitglieder` | Gut: Ansicht für Projekt- und Firmenraum, Einzelne nur als Zahl, kein Name |
+| `teilen-bestaetigt` | Gut: erst nach der Bestätigung liest das Team; die Ortsklasse hebt die Klasse; zweites Teilen 409 |
+| `teilen-kreis-geaendert` | Schlecht: Kreis wächst nach der Ansicht, 409, Notiz bleibt privat; neue Ansicht, dann 201 |
+| `teilen-kreis-unbekannt` | Schlecht: Kreis nicht feststellbar vor und nach der Ansicht, 503, Notiz bleibt privat |
+| `teilen-option-aus`, `teilen-option-fehlt`, `teilen-nur-gelistete-raeume` | Schlecht: Option aus oder fehlend, Raum nicht gelistet: 403 |
+| `teilen-zielwechsel` | Schlecht und gut: Fassung gilt in keinem anderen Raum, auch bei gleichem Kreis; neue Ansicht, dann 201 |
+| `teilen-rechte-und-form` | Schlecht: Quelle nicht lesbar, Ziel ohne Rolle, nur Lesen, gleicher Raum, veralteter Stand, Abnahme- oder Klassenfeld |
+| `teilen-einzeln-nur-zahl` | Gut: die Zeile für Einzelne ist nur eine Zahl, ohne Rolle, Anmeldenamen und E-Mail; ein Team ohne Zugriff erscheint nicht |
+| `teilen-sichtbar-fuer-alle` | Gut und schlecht: „für alle Angemeldeten“ nur bei `private` false und öffentlichem Besitzer; eine begrenzte Organisation oder ein privates Repository zählt nicht |
+| `teilen-kreis-nicht-feststellbar` | Schlecht: ein unbekanntes Recht oder eine nicht ganz lesbare Liste, 503, Notiz bleibt privat; ein vollständiger Kreis bleibt gültig |
+
+Diese zwölf Fälle stehen in `faelle-ausstehend/`, bis der Bau des Teilen-Wegs folgt (Abschnitt 18.9); `faelle/` enthält sie erst danach.
+
+Gegenproben in `bau-faelle.py`: `teilen_ohne_fassung`, `kreis_unbekannt_offen`, `teilen_option_ignoriert`,
+`kreis_mit_mitgliedern`, `fassung_ohne_ziel` und `teilen_senkt`; dazu `angemeldet_nur_private`, `kreis_unvollstaendig_ok`,
+`unbekanntes_recht_ok` und `leer_team_zeigen`. `pruefen.py` sucht zusätzlich jede Kennung und jedes
+Pseudonym der Lage in jeder Kurzansicht und prüft Gegenformen der Option.
+
+### 18.9 Bedarf und Bau
+
+- **Vertrag 5:** die Werte `teilen.ansicht` und `teilen` in der Liste `weg` von `braind.zugriff` (Abschnitt 6.15). Bis dahin
+  antwortet `braind` auf beiden Wegen 503 `braind.protokoll` (fail closed, Abschnitt 5.2).
+- **Vertrag `seite`:** die Kurzansicht in der Maske, der Wortlaut nach `art`, das Neuholen beim Wechsel des Zielraums und
+  bei 409 `braind.kreis_geaendert`.
+- **Vertrag 2:** die Option ist das Feld `geteilte_raeume` (Fassung 3, Nachtrag 21.12.2026, Abschnitt „Fassung 3: Feld
+  `geteilte_raeume`“). Vertrag 2 führt das Feld seit diesem Nachtrag. Das Crate `einstellungen` liest es seit dem Nachtrag
+  (`Einstellungen::geteilte_raeume_an()`); `braind` wertet es noch nicht aus, das steht aus.
+- **Crate `braind`:** Es hat noch keinen Weg zum Teilen und keinen Client für Teams, einzeln eingetragene Personen und
+  Sichtbarkeit eines Raums in Forgejo (Teil b, `rechte/forgejo.rs`). Der Bau folgt in einem eigenen Schritt.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

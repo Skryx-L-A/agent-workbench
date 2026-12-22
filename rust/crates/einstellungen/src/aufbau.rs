@@ -45,7 +45,7 @@ const OBEN_2: [&str; 9] = [
     "harness",
     "effort",
 ];
-const OBEN_3: [&str; 16] = [
+const OBEN_3: [&str; 18] = [
     "fassung",
     "klassen",
     "vorgabestufe",
@@ -62,13 +62,18 @@ const OBEN_3: [&str; 16] = [
     "llm_sortierung",
     "schreiben",
     "orte",
+    "strenge_klassen",
+    "geteilte_raeume",
 ];
-const MCP_SERVER: [&str; 5] = [
+const MCP_SERVER: [&str; 8] = [
     "lesen",
     "schreiben",
+    "umkehrbar",
     "freigabe",
     "frist_ms",
     "einloesefrist_ms",
+    "review_by",
+    "inventar_freigegeben",
 ];
 const HARNESS: [&str; 1] = ["copilot"];
 const HARNESS_COPILOT: [&str; 1] = ["werkzeuge_ohne_rueckfrage"];
@@ -149,12 +154,15 @@ struct Roh {
     effort: Vec<EffortGrenze>,
     leseklassen: Vec<Leseklasse>,
     herabstufen: bool,
+    geteilte_raeume: bool,
+    strenge_klassen: Vec<String>,
     rollen: Vec<Rollenzeile>,
     gruppen: Vec<Gruppe>,
     llm_sortierung: Option<LlmSortierung>,
     vorbelegung_mensch: Vorbelegung,
     schreibregeln: Vec<Schreibregel>,
     orte: Vec<Ort>,
+    harness_block: bool,
 }
 
 impl Roh {
@@ -179,6 +187,8 @@ impl Roh {
         let mut effort = Vec::new();
         let mut leseklassen = Vec::new();
         let mut herabstufen = false;
+        let mut geteilte_raeume = false;
+        let mut strenge_klassen = Vec::new();
         let mut rollen_zeilen = Vec::new();
         let mut gruppen_liste = Vec::new();
         let mut llm_sortierung = None;
@@ -193,6 +203,8 @@ impl Roh {
         if drei {
             leseklassen = fassung3::leseklassen(felder, befund);
             herabstufen = fassung3::herabstufen(felder, befund);
+            geteilte_raeume = fassung3::geteilte_raeume(felder, befund);
+            strenge_klassen = fassung3::strenge_klassen(felder, befund);
             rollen_zeilen = rollen::rollen(felder, befund);
             gruppen_liste = rollen::gruppen(felder, befund);
             llm_sortierung = sortierung::feld_lesen(felder, befund);
@@ -211,12 +223,17 @@ impl Roh {
             effort,
             leseklassen,
             herabstufen,
+            geteilte_raeume,
+            strenge_klassen,
             rollen: rollen_zeilen,
             gruppen: gruppen_liste,
             llm_sortierung,
             vorbelegung_mensch,
             schreibregeln,
             orte,
+            // the block `harness` stands in the file (version 2 or newer): "Lauf starten" then starts under Linux only the
+            // harnesses it names (contract 2, section "Fassung 2: Block `harness`", lock of the read tool)
+            harness_block: zwei && felder.iter().any(|(name, _)| name == "harness"),
         }
     }
 
@@ -261,6 +278,7 @@ impl Roh {
         }
         effort::querverweise(&self.effort, &self.klassen, befund);
         fassung3::querverweise(&self.leseklassen, &self.klassen, befund);
+        fassung3::strenge_querverweise(&self.strenge_klassen, &self.klassen, &self.routen, befund);
         sortierung::querverweise(self.llm_sortierung.as_ref(), &self.routen, befund);
         schreiben::querverweise(&self.schreibregeln, &mut self.orte, &self.klassen, befund);
     }
@@ -296,12 +314,15 @@ impl Roh {
             effort: self.effort,
             leseklassen: self.leseklassen,
             herabstufen: self.herabstufen,
+            geteilte_raeume: self.geteilte_raeume,
+            strenge_klassen: self.strenge_klassen,
             rollen: self.rollen,
             gruppen: self.gruppen,
             llm_sortierung: self.llm_sortierung,
             vorbelegung_mensch: self.vorbelegung_mensch,
             schreibregeln: self.schreibregeln,
             orte: self.orte,
+            harness_block: self.harness_block,
         }
     }
 }
@@ -373,7 +394,7 @@ pub(crate) fn ohne_doppel<T: Eq + Hash>(werte: impl Iterator<Item = T>, befund: 
 }
 
 /// The elements of a list of keys. A non-text element records stage 6, a text of the wrong form stage 9.
-fn kennungen(elemente: &[Wert], befund: &mut Befund) -> Vec<String> {
+pub(crate) fn kennungen(elemente: &[Wert], befund: &mut Befund) -> Vec<String> {
     let mut namen = Vec::new();
     for element in elemente {
         match element {
@@ -744,6 +765,32 @@ fn mcp_server(name: &str, felder: &[(String, Wert)], befund: &mut Befund) -> Mcp
     unbekannte(felder, &MCP_SERVER, befund);
     let lesen = werkzeuge(felder, "lesen", befund);
     let schreiben = werkzeuge(felder, "schreiben", befund);
+    let umkehrbar = if feld(felder, "umkehrbar").is_some() {
+        werkzeuge(felder, "umkehrbar", befund)
+    } else {
+        Vec::new()
+    };
+    let review_by = match feld(felder, "review_by") {
+        None => None,
+        Some(Wert::Text(text)) => {
+            let ende = folgetag_ms(text);
+            if ende.is_none() {
+                befund.melde(Fehler::DatumForm);
+            }
+            ende.map(|ms| (text.clone(), ms))
+        }
+        Some(_) => {
+            befund.melde(Fehler::TypFalsch);
+            None
+        }
+    };
+    let mut inventar_freigegeben = false;
+    if let Some(wert) = feld(felder, "inventar_freigegeben") {
+        match wert {
+            Wert::Bool(b) => inventar_freigegeben = *b,
+            _ => befund.melde(Fehler::TypFalsch),
+        }
+    }
     let mut freigabe = true;
     if let Some(wert) = feld(felder, "freigabe") {
         match wert {
@@ -754,17 +801,59 @@ fn mcp_server(name: &str, felder: &[(String, Wert)], befund: &mut Befund) -> Mcp
     let frist_ms = frist(felder, "frist_ms", befund).unwrap_or(MCP_FRIST_VORGABE_MS);
     let einloesefrist_ms =
         frist(felder, "einloesefrist_ms", befund).unwrap_or(MCP_EINLOESEFRIST_VORGABE_MS);
-    if lesen.iter().any(|name| schreiben.contains(name)) {
+    // A name stands in at most one of the three lists.
+    if lesen
+        .iter()
+        .any(|name| schreiben.contains(name) || umkehrbar.contains(name))
+        || schreiben.iter().any(|name| umkehrbar.contains(name))
+    {
         befund.melde(Fehler::McpDoppelt);
     }
     McpServer {
         name: name.to_owned(),
         lesen,
         schreiben,
+        umkehrbar,
         freigabe,
         frist_ms,
         einloesefrist_ms,
+        review_by,
+        inventar_freigegeben,
     }
+}
+
+/// `review_by` of a server: a calendar day `JJJJ-MM-TT` from the year 1970 on. The value is the start of the following
+/// day in milliseconds since 1970-01-01 00:00:00 UTC (from then on the server is locked); `None` for any other text.
+pub(crate) fn folgetag_ms(text: &str) -> Option<u64> {
+    let b = text.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let zahl = |von: usize, bis: usize| -> Option<u64> {
+        b[von..bis].iter().try_fold(0_u64, |summe, z| {
+            z.is_ascii_digit().then(|| summe * 10 + u64::from(z - b'0'))
+        })
+    };
+    let (jahr, monat, tag) = (zahl(0, 4)?, zahl(5, 7)?, zahl(8, 10)?);
+    let schalt = (jahr % 4 == 0 && jahr % 100 != 0) || jahr % 400 == 0;
+    let laenge = match monat {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if schalt => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if jahr < 1970 || tag == 0 || tag > laenge {
+        return None;
+    }
+    // Days from 1970-01-01 to the given day (civil calendar, March-based year).
+    let (j, m) = if monat <= 2 {
+        (jahr - 1, monat + 9)
+    } else {
+        (jahr, monat - 3)
+    };
+    let tage = 365 * j + j / 4 - j / 100 + j / 400 + (153 * m + 2) / 5 + tag - 1 - 719_468;
+    Some((tage + 1) * 86_400_000)
 }
 
 /// An optional deadline: an integer from 1 to 86400000. `None` when absent or violating the form.

@@ -338,6 +338,8 @@ pub struct Dienst {
     pub(crate) entfernt: BTreeSet<String>,
     /// The content of the last `Startwahl` that went out (without `t`).
     startwahl_letzt: Option<Value>,
+    /// The routes of `lauf.routenlage` that the settings do not have, as reported last on stderr.
+    routen_fremd: Vec<String>,
     /// When the loop last read the lists of `Startwahl` again (with `lauf.modellwahl` only, [`STARTWAHL_TAKT`]).
     startwahl_geprueft: Option<Instant>,
     /// The list of the workers that went to everyone last (DI-L1 point 4).
@@ -373,14 +375,15 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
     let Some(lauf) = cfg.lauf.as_ref() else {
         return crate::ebenen::Ebenen::default();
     };
-    let geprueft = lauf.firmenvorgabe.as_deref().map(|pfad| {
-        let eigner = if cfg.pruefmodus {
-            crate::firmenvorgabe::Eigner::pruefmodus(crate::sys::euid())
-        } else {
-            crate::firmenvorgabe::Eigner::helfer()
-        };
-        crate::firmenvorgabe::pruefen(pfad, eigner)
-    });
+    let eigner = if cfg.pruefmodus {
+        crate::firmenvorgabe::Eigner::pruefmodus(crate::sys::euid())
+    } else {
+        crate::firmenvorgabe::Eigner::helfer()
+    };
+    let geprueft = lauf
+        .firmenvorgabe
+        .as_deref()
+        .map(|pfad| crate::firmenvorgabe::pruefen(pfad, eigner));
     // read once: the classes and the notices of the duty file come from the same bytes
     let roh = crate::starten::einstellungen_roh(&lauf.einstellungen);
     let klassen = roh
@@ -401,6 +404,23 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
         ort.is_some(),
         |konto| pseudonym_von(ort, konto),
     );
+    // `regelebenen` 15.23: the file of the identity service next to the Firmenvorgabe, read only when its field `identitaet` asks for it
+    let ident_code = match lauf.firmenvorgabe.as_deref() {
+        Some(pfad)
+            if eb
+                .vorgabe
+                .as_ref()
+                .is_some_and(|v| v.geladen.identitaet.is_some()) =>
+        {
+            let bytes = vorgabe_leser::identitaet_lesen(pfad, eigner);
+            eb.identitaet_laden(
+                bytes.as_deref(),
+                crate::stelle::wanduhr_ms(),
+                |konto, id| pseudonym_mit_id(ort, konto, id),
+            )
+        }
+        _ => None,
+    };
     // Nachtrag 04.12.2026, DI-P3: the line of the chain stands before the effect; without it the Firmenvorgabe does not count
     if lauf.firmenvorgabe.is_some() {
         let laden = match (eb.startcode(), &inhalt) {
@@ -425,12 +445,19 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
     }
     // the notices of the duty file go to the admins with `Einstellungen` (contract, Nachtrag 04.12.2026: Hinweise der Pflichtendatei)
     eb.einstellungsdatei = roh;
+    // `regelebenen` 15.23.4 rule 7: the lines `admin.notfall` go into the chain of `lauf.protokoll` (contract 5, section 6.16)
+    eb.notfall_ordner.clone_from(&lauf.protokoll);
     if let Some(code) = eb.startcode() {
         use std::io::Write;
         let _ = writeln!(
             std::io::stderr(),
             "wb-dienst: firmenvorgabe nicht geladen: {code}"
         );
+    }
+    // `regelebenen` 15.23.5: the code of the file of the identity service, never its content
+    if let Some(code) = ident_code {
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), "wb-dienst: identitaet: {code}");
     }
     // OPEN 11 of `regelebenen`: a notice of a loaded file, the fixed code unchanged, without account, path and content
     for code in eb.hinweise() {
@@ -443,12 +470,84 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
     eb
 }
 
+/// Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 3.8: the pair `--mcp-hub` for a session with a hub (Unix only).
+fn hub_anhaengen(ks: KindStart, hub: Option<&Path>) -> KindStart {
+    #[cfg(unix)]
+    if let Some(socket) = hub {
+        return ks.mit_hub(socket);
+    }
+    #[cfg(not(unix))]
+    let _ = hub;
+    ks
+}
+
 /// The way of the service from an account to the pseudonym of its person (contract, Nachtrag 26.11.2026, DI-L11 point 4): the
 /// identifier from the system (`kennung_von`), then the decision point. `None` without a decision point, for an account the system
 /// does not know, and when the decision point gives none.
 fn pseudonym_von(ort: Option<&crate::stelle::Ort>, konto: &str) -> Option<String> {
     let kennung = crate::firmenvorgabe::kennung_von(konto)?;
     crate::stelle::pseudonym(ort?, &kennung)
+}
+
+/// As [`pseudonym_von`] for an account of the file of the identity service (`regelebenen` 15.23.2): only when the system knows the
+/// account under the platform id `konto_id` of the file (`uid-<uid>`, `sid-<SID>`). Another id is a colliding account: no pseudonym, no
+/// right.
+fn pseudonym_mit_id(
+    ort: Option<&crate::stelle::Ort>,
+    konto: &str,
+    konto_id: &str,
+) -> Option<String> {
+    let kennung = crate::firmenvorgabe::kennung_von(konto)?;
+    if kennung != konto_id {
+        return None;
+    }
+    crate::stelle::pseudonym(ort?, &kennung)
+}
+
+/// The parts of a start that the check of the route state reads.
+fn lauf_von(anfrage: &start::Startanfrage) -> crate::routenlage::Lauf<'_> {
+    crate::routenlage::Lauf {
+        route: anfrage.route(),
+        projekt: anfrage.projekt(),
+        kunde: anfrage.kunde(),
+        arbeitsordner: arbeitsordner_von(anfrage),
+    }
+}
+
+impl Dienst {
+    /// `regelebenen` 15.23.4, rule 1: before a check of a right the service reads the file of the identity service again when it is
+    /// due ([`crate::ebenen::Ebenen::identitaet_faellig`]). A changed code and each changed role give one line on stderr, with the
+    /// pseudonym and the roles only, never an account, an identifier or a group name.
+    pub(crate) fn identitaet_auffrischen(&mut self) {
+        let jetzt = crate::stelle::wanduhr_ms();
+        if !self.ebenen.identitaet_faellig(jetzt) {
+            return;
+        }
+        let Some(lauf) = self.cfg.lauf.as_ref() else {
+            return;
+        };
+        let Some(pfad) = lauf.firmenvorgabe.as_deref() else {
+            return;
+        };
+        let eigner = if self.cfg.pruefmodus {
+            crate::firmenvorgabe::Eigner::pruefmodus(crate::sys::euid())
+        } else {
+            crate::firmenvorgabe::Eigner::helfer()
+        };
+        let bytes = vorgabe_leser::identitaet_lesen(pfad, eigner);
+        let ort = lauf.stelle.as_ref();
+        let (code, zeilen) =
+            self.ebenen
+                .identitaet_auffrischen(bytes.as_deref(), jetzt, |konto, id| {
+                    pseudonym_mit_id(ort, konto, id)
+                });
+        if let Some(code) = code {
+            let _ = writeln!(std::io::stderr(), "wb-dienst: identitaet: {code}");
+        }
+        for z in zeilen {
+            let _ = writeln!(std::io::stderr(), "wb-dienst: identitaet: {z}");
+        }
+    }
 }
 
 /// Nachtrag "Arbeitskopie nach E4" points 1 to 3 and 5: the loader of `regelebenen` on the file `lauf.einstellungen`, once, right after
@@ -514,6 +613,9 @@ impl Dienst {
             return Err(StartFehler::neu(1, crate::waisen::KINDER_FEHLT));
         }
         let wurzel = Arc::new(ordner_oeffnen(Path::new(&cfg.ordner), crate::sys::euid())?);
+        // macOS (contract `macos-einschluss`, M16): the runs a service that died hard left behind end before any session
+        #[cfg(target_os = "macos")]
+        crate::waechter::beim_start(wurzel.as_fd())?;
         let marker = marker_lesen(&cfg)?;
         // OPEN 33 (Nachtrag "Gespräche unter Windows"): the folder of the conversations is the one of `lauf.json` and of F1
         #[cfg(windows)]
@@ -642,6 +744,7 @@ impl Dienst {
             vergeben: [false; 256],
             enden,
             startwahl_letzt: None,
+            routen_fremd: Vec::new(),
             startwahl_geprueft: None,
             agenten_letzt: Vec::new(),
             frei_geloescht: Vec::new(),
@@ -1151,6 +1254,11 @@ impl Dienst {
                 s.beendet_als = Some(self.enden);
                 // section 22 point 10: the counters are read last and stay; the socket goes with the folder below
                 s.gate_ende(t_ende);
+                // Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 5: the hub ends with the session
+                #[cfg(unix)]
+                {
+                    s.hub = None;
+                }
                 self.entwurf
                     .ende(s.sid.as_deref(), s.arbeitsordner.as_deref());
                 // SECURITY: every end of a session cleans up, before the list shows `beendet`
@@ -1984,12 +2092,28 @@ impl Dienst {
             self.stelle_stand.wartend.contains_key(&f.anfrage),
         )
         .map_err(grund)?;
+        // the file of the identity service as it is now, for the role `freigabe` below (`regelebenen` 15.23.4 rules 1 and 8)
+        self.identitaet_auffrischen();
         let (Some(offen), Some(faden)) = (offen, &self.stelle) else {
             return Err(ablehnung(&Fehlschlag::Dienst(NICHT_ERREICHBAR)));
         };
         let konto = self.konto_von(nr).ok_or_else(|| grund(KONTO_OHNE_PERSON))?;
+        // `regelebenen` 15.23.4 rule 8 (Nachtrag 18.12.2026): with the option `freigaberolle` only the role `freigabe` releases
+        self.ebenen
+            .freigabe_pruefen(&konto, crate::stelle::wanduhr_ms())
+            .map_err(grund)?;
+        // `"konten": "eigenes"` (Nachtrag 19.12.2026): the own account, and its pseudonym from the decision point
+        let eigenes_konto = crate::arbeitskopie::eigenes_konto()
+            .and_then(|k| crate::firmenvorgabe::kennung_von(&k));
+        let ort = self.cfg.lauf.as_ref().and_then(|l| l.stelle.as_ref());
+        let ort_nachweis = crate::stelle::nachweis_fuer(
+            faden.nachweis.as_ref(),
+            &konto,
+            eigenes_konto.as_deref(),
+            || crate::stelle::pseudonym(ort?, &konto),
+        );
         let nachweis =
-            crate::stelle::nachweis_bilden(faden.nachweis.as_ref(), &konto, &offen, f.entscheidung)
+            crate::stelle::nachweis_bilden(ort_nachweis.as_ref(), &konto, &offen, f.entscheidung)
                 .map_err(grund)?;
         let auftrag = Auftrag::Entscheiden {
             nr,
@@ -2233,7 +2357,8 @@ impl Dienst {
             .as_ref()
             .and_then(|l| l.modellwahl_heim.as_deref())
             .map(Path::new);
-        let inhalt = startwahl_von(einst, heim, &self.namen);
+        let (inhalt, fremd) = self.startwahl_mit_lage(einst, heim);
+        self.routen_fremd_melden(fremd);
         let gleich = self.startwahl_letzt.as_ref() == Some(&inhalt);
         if nur_geaendert && gleich {
             return;
@@ -2358,10 +2483,10 @@ impl Dienst {
         if let Some(code) = self.einstellungsdatei {
             return self.ziel_ablehnen(&ziel, &crate::arbeitskopie::ablehnung(code));
         }
-        let Some(einst) = einstellungen_laden(&lauf.einstellungen) else {
-            return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("einst_unlesbar"));
+        let einst = match self.einstellungen_und_routenlage(&lauf.einstellungen, &anfrage) {
+            Ok(e) => e,
+            Err(a) => return self.ziel_ablehnen(&ziel, &a),
         };
-        self.startwahl_aus(&einst, None, true);
         let m = crate::messung::Messstart {
             ziel,
             start: start.clone(),
@@ -2428,6 +2553,7 @@ impl Dienst {
         // DI12 point 4 (P25): with every raster number held the start is refused before the identifier loop, so point 15a removes an
         // old target list only for a start that is handed out (whether a raster number is free does not depend on the identifier)
         if self
+            // mutants: rueckfall_rahmen
             .rahmen_waehlen(self.naechste + 1, lauf.rahmen_max)
             .is_none()
         {
@@ -2498,8 +2624,78 @@ impl Dienst {
         self.start_abschliessen(w, nummer);
     }
 
+    /// The route state of `lauf.routenlage` (Nachtrag "Routenlage (A46, A129)"), read anew at every call; without the key
+    /// [`crate::routenlage::Quelle::Ohne`], and `Startwahl` stays as before. With it `Startwahl` is version 3 with status, reason,
+    /// zone and choice per route.
+    fn routenlage(&self) -> crate::routenlage::Quelle {
+        crate::routenlage::Quelle::laden(
+            self.cfg.lauf.as_ref().and_then(|l| l.routenlage.as_deref()),
+        )
+    }
+
+    /// `Startwahl` of the settings, version 3 when `lauf.routenlage` is set (see [`Self::routenlage`]), and the routes of that file
+    /// that the settings do not have.
+    fn startwahl_mit_lage(
+        &self,
+        einst: &Einstellungen,
+        heim: Option<&Path>,
+    ) -> (Value, Vec<String>) {
+        let lage = self.routenlage();
+        let inhalt = lage.startwahl(startwahl_von(einst, heim, &self.namen));
+        (inhalt, lage.fremde(einst))
+    }
+
+    /// Reports the routes of `lauf.routenlage` that the settings do not have, one line each, once per change of the list: such an
+    /// entry has no effect, and the route it was meant for is blocked. The names have the key form, so a line carries no other text.
+    fn routen_fremd_melden(&mut self, fremd: Vec<String>) {
+        use std::io::Write;
+        if self.routen_fremd == fremd {
+            return;
+        }
+        for route in &fremd {
+            let _ = writeln!(
+                std::io::stderr(),
+                "wb-dienst: routenlage_route_unbekannt: {route}"
+            );
+        }
+        self.routen_fremd = fremd;
+    }
+
+    /// DI12 point 3.2 of `Starten`: the settings file (`einst_unlesbar` without one), `Startwahl` when it changed, then the check of
+    /// the route state (Nachtrag "Routenlage (A46, A129)"): a blocked route, with zones a route without a zone, and a zone that may
+    /// not see the class of the session are refused here, before the fallback, the folder and the child, so nothing goes to a model.
+    fn einstellungen_und_routenlage(
+        &mut self,
+        pfad: &str,
+        anfrage: &start::Startanfrage,
+    ) -> Result<Einstellungen, Abgelehnt> {
+        let einst = einstellungen_laden(pfad).ok_or_else(|| Abgelehnt::fest("einst_unlesbar"))?;
+        self.startwahl_aus(&einst, None, true);
+        self.routenlage().pruefen(&lauf_von(anfrage), &einst)?;
+        Ok(einst)
+    }
+
+    /// The check of the route state again, right before a start that waited (for the authority or a measurement) goes on: the file and
+    /// the settings are read anew, and a route blocked meanwhile answers with the same code as before the wait. Without
+    /// `lauf.routenlage` nothing is read.
+    pub(crate) fn routenlage_erneut(&self, anfrage: &start::Startanfrage) -> Result<(), Abgelehnt> {
+        let lage = self.routenlage();
+        let Some(lauf) = &self.cfg.lauf else {
+            return Ok(());
+        };
+        if lage == crate::routenlage::Quelle::Ohne {
+            return Ok(());
+        }
+        let einst = einstellungen_laden(&lauf.einstellungen)
+            .ok_or_else(|| Abgelehnt::fest("einst_unlesbar"))?;
+        lage.pruefen(&lauf_von(anfrage), &einst).map(|_| ())
+    }
+
     /// The second half of `Starten` (DI12 point 3): the socket of the report and `lauf`, the core, the entry in the list and
     /// `Gestartet` to the sender (or `frei <kennung>` to the run of the orchestrator).
+    // The second half of the start in the order of DI12 point 3, with hub, zone and (macOS) the mark of a refused start
+    // (`waechter.rs`).
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn start_abschliessen(&mut self, w: Wartestart, nummer: u8) {
         let Some(lauf) = self.cfg.lauf.clone() else {
             return;
@@ -2526,11 +2722,27 @@ impl Dienst {
         // point 1 of the Nachtrag "Modellwahl beim Start": a start with `orchestrator` (DI-L1, also after a request on the report
         // path) is a worker, and only it gets `--worker`
         let meta = meta_von(&anfrage);
-        let (kind, meldung, gate) =
-            match self.lauf_starten(&kennung, &ordner, &datei, worker.is_some(), &meta[0]) {
-                Ok(x) => x,
-                Err(a) => return self.ziel_ablehnen(&ziel, &a),
-            };
+        // Nachtrag "Routenlage (A46, A129)": the zone of the route for the list, read again at the end of the start
+        let zone = self.routenlage().zone_anzeige(&meta[2]);
+        // Nachtrag 18.12.2026 "MCP-Hub je Sitzung": the hub before the child; a failure starts the session without MCP tools. On every
+        // return below before the session joins the list, the hub is dropped, which stops its units and removes its folder.
+        #[cfg(unix)]
+        let hub = self.hub_starten(&kennung);
+        #[cfg(unix)]
+        let hub_socket = hub.as_ref().map(crate::mcp_hub::Hub::socket);
+        #[cfg(not(unix))]
+        let hub_socket: Option<PathBuf> = None;
+        let (kind, meldung, gate) = match self.lauf_starten(
+            &kennung,
+            &ordner,
+            &datei,
+            worker.is_some(),
+            &meta[0],
+            hub_socket.as_deref(),
+        ) {
+            Ok(x) => x,
+            Err(a) => return self.ziel_ablehnen(&ziel, &a),
+        };
         let eintrag = eintrag_fuer(
             &kennung,
             &meta[2],
@@ -2547,6 +2759,8 @@ impl Dienst {
             for sid in kinder_verwerfen(vec![kind]) {
                 self.waisen.jagen(sid, Instant::now());
             }
+            #[cfg(target_os = "macos")]
+            crate::waechter::verwerfen(self.wurzel.as_fd(), &kennung);
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), &kennung);
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("programm_nicht_startbar"));
         };
@@ -2560,8 +2774,13 @@ impl Dienst {
             (ordner, Arc::clone(&self.wurzel), meldung),
         );
         sitzung.gate = gate;
+        #[cfg(unix)]
+        {
+            sitzung.hub = hub;
+        }
         sitzung.arbeitsordner = Some(PathBuf::from(arbeitsordner_von(&anfrage)));
         angaben_setzen(&mut sitzung, &anfrage, &start, worker);
+        sitzung.angaben.zone = zone;
         sitzung.angaben.modellwahl = rueckfall;
         // DI-L3 point 2: the new session names the old one and takes its name; the old one names the new one once it is in the list
         let vorher = alt.and_then(|a| self.finde(a));
@@ -2663,6 +2882,42 @@ impl Dienst {
         true
     }
 
+    /// Nachtrag 18.12.2026 "MCP-Hub je Sitzung", points 2 to 4: the hub of the session `kennung`, or `None` (no hub wanted, or a step
+    /// failed: then one line `wb-dienst: mcp-hub <kennung> <code>` in the operating log, fail closed). The servers of `mcp` come from
+    /// the settings file read anew; an unreadable file has none. The person is the pseudonym of the service's own account.
+    #[cfg(unix)]
+    fn hub_starten(&self, kennung: &str) -> Option<crate::mcp_hub::Hub> {
+        let lauf = self.cfg.lauf.as_ref()?;
+        let ort = lauf.mcp_hub.as_ref()?;
+        let mcp: Vec<String> = einstellungen_laden(&lauf.einstellungen)
+            .map(|e| e.mcp().iter().map(|s| s.name().to_owned()).collect())
+            .unwrap_or_default();
+        let stelle = lauf
+            .stelle
+            .as_ref()
+            .and_then(|o| match (&o.ordner, &o.erwartet) {
+                (Some(d), peerkanal::Erwartet::Unix { uid }) => Some((d.clone(), *uid)),
+                _ => None,
+            });
+        let anlass = crate::mcp_hub::Anlass {
+            sitzung: kennung,
+            mcp,
+            stelle,
+        };
+        let person = || {
+            let konto = crate::arbeitskopie::eigenes_konto()?;
+            pseudonym_von(lauf.stelle.as_ref(), &konto)
+        };
+        let einheit: Arc<dyn crate::mcp_hub::Einheit> = Arc::new(crate::mcp_hub::Systemctl);
+        match crate::mcp_hub::starten(Some(ort), &anlass, &person, &einheit) {
+            Ok(hub) => hub,
+            Err(code) => {
+                crate::mcp_hub::protokoll(kennung, code);
+                None
+            }
+        }
+    }
+
     /// The socket of the report (section 18) and the child `lauf` of a session of `Starten`: the socket exists, listening, before the child starts. A path too
     /// long for `sun_path` or a child that cannot start refuses the start; the folder of the session is removed again, with the socket in it.
     /// With `lauf.gate_kanal` the report channel of the gate follows (section 22 point 2, `harness` of the start structure): after
@@ -2674,9 +2929,19 @@ impl Dienst {
         datei: &Path,
         worker: bool,
         harness: &str,
+        hub: Option<&Path>,
     ) -> Result<(traeger::Kind, Meldeweg, Option<crate::gatekanal::Gatekanal>), Abgelehnt> {
+        // macOS (contract `dienst/macos`, "Merkmal-Ordner"): the mark of the run exists before "Lauf starten" starts; without it no start
+        #[cfg(target_os = "macos")]
+        if crate::waechter::anlegen(self.wurzel.as_fd(), kennung).is_err() {
+            crate::waechter::verwerfen(self.wurzel.as_fd(), kennung);
+            crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), kennung);
+            return Err(Abgelehnt::fest("start_ordner"));
+        }
         let meldung_pfad = ordner.join(SOCKET_NAME);
         let Ok(mut meldung) = Meldeweg::binden(&meldung_pfad) else {
+            #[cfg(target_os = "macos")]
+            crate::waechter::verwerfen(self.wurzel.as_fd(), kennung);
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), kennung);
             return Err(Abgelehnt::fest("meldung_kanal"));
         };
@@ -2706,9 +2971,12 @@ impl Dienst {
             worker,
             gate.as_ref().map(|_| gate_pfad.as_path()),
         )
+        .map(|ks| hub_anhaengen(ks, hub))
         .ok_or(())
         .and_then(|ks| kind_starten(&ks, self.huelle.as_deref()).map_err(|_| ()));
         let Ok(kind) = kind else {
+            #[cfg(target_os = "macos")]
+            crate::waechter::verwerfen(self.wurzel.as_fd(), kennung);
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), kennung);
             return Err(Abgelehnt::fest("programm_nicht_startbar"));
         };
@@ -2969,6 +3237,9 @@ impl Dienst {
                 .ende(s.sid.as_deref(), s.arbeitsordner.as_deref());
             s.ende_aufraeumen(&[]);
         }
+        // macOS: the service ends only after the watch ended the runs (contract `macos-einschluss`, M15)
+        #[cfg(target_os = "macos")]
+        crate::waechter::abwarten(self.wurzel.as_fd());
     }
 }
 

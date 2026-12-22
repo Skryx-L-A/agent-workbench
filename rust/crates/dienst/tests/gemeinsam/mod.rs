@@ -199,10 +199,22 @@ impl Prozess {
             .stderr(std::fs::File::create(&stderr).expect("stderr file"))
             .spawn()
             .expect("wb-dienst starts");
-        let p = Self { kind, stderr };
+        let mut p = Self { kind, stderr };
         let frist = Instant::now() + Duration::from_secs(10);
+        // An early end of the service and a late start are two findings: the first names the exit status, both show the
+        // standard error of the service so far.
         while !w.socket().exists() {
-            assert!(Instant::now() < frist, "the socket did not appear");
+            if let Some(status) = p.kind.try_wait().expect("state of wb-dienst") {
+                panic!(
+                    "wb-dienst ended before its socket appeared: {status}; stderr: {:?}",
+                    p.stderr_zeilen()
+                );
+            }
+            assert!(
+                Instant::now() < frist,
+                "the socket did not appear within 10 s, wb-dienst still runs; stderr: {:?}",
+                p.stderr_zeilen()
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
         p

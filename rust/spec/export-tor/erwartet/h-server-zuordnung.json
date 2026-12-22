@@ -1,0 +1,72 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "zuordnung-gueltig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "ohne-zuordnung-ein-zielrepo",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "ohne-zuordnung-zwei-zielrepos",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "zuordnung-ohne-kunde",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "zuordnung-ohne-projekt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.projekt_unbekannt",
+   "funde": []
+  },
+  {
+   "name": "repo-nicht-in-zuordnung",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "ohne-repo-id",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "zuordnung-nach-url",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "zwei-repos",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "ohne-zuordnung-ein-zielrepo: das Projekt kommt aus push_tor.repo_projekte",
+  "zwei-repos: der Hook nimmt den Eintrag der Repo-ID aus GL_REPOSITORY, nie den ersten"
+ ]
+}

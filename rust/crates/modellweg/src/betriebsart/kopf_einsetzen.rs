@@ -467,6 +467,29 @@ pub fn an_halter(k: &InnenKopf) -> Option<(String, Option<String>, Vec<halter::K
     halter::kopf_ok(&kopf).then_some((pfad, abfrage, kopf))
 }
 
+/// Whether a request to a **bound** target is one of the git smart HTTP protocol (contract `git-adapter`, section 2a):
+/// the list of references (`…/info/refs` with `service=git-upload-pack` or `service=git-receive-pack`) or a call of
+/// `…/git-upload-pack` or `…/git-receive-pack`. Such a request goes to the holder as `git.aufruf`; the holder refuses it
+/// when the host is no target of its block `git`, so a model target never gets a token over this way.
+#[must_use]
+pub fn ist_git(pfad: &str, abfrage: Option<&str>) -> bool {
+    if pfad.ends_with("/git-upload-pack") || pfad.ends_with("/git-receive-pack") {
+        return true;
+    }
+    pfad.ends_with("/info/refs")
+        && matches!(
+            abfrage,
+            Some("service=git-upload-pack" | "service=git-receive-pack")
+        )
+}
+
+/// The value of `authorization` of the session for `git.aufruf`: the placeholder of the holder, never a token. `None`
+/// without the header; of a doubled header the first value goes (the holder checks its form).
+#[must_use]
+pub fn anmeldung(k: &InnenKopf) -> Option<String> {
+    k.werte("authorization").next().map(str::to_owned)
+}
+
 /// Whether a header of the answer goes to the harness: not the headers of one connection (a switch 101 keeps
 /// `upgrade` and `connection`), not the framing, not `set-cookie`, not `proxy-authenticate`.
 #[must_use]
@@ -731,6 +754,45 @@ mod tests {
         let k = zerlege(format!("GET /a HTTP/1.1\r\nHost: a.b\r\nX-A: {grenze}").as_bytes())
             .expect("head");
         assert!(an_halter(&k).is_some());
+    }
+
+    #[test]
+    fn only_the_smart_http_requests_of_git_go_as_git_call() {
+        let p = "/gruppe/projekt.git";
+        for (pfad, abfrage) in [
+            (format!("{p}/info/refs"), Some("service=git-upload-pack")),
+            (format!("{p}/info/refs"), Some("service=git-receive-pack")),
+            (format!("{p}/git-upload-pack"), None),
+            (format!("{p}/git-receive-pack"), None),
+        ] {
+            assert!(super::ist_git(&pfad, abfrage), "{pfad} {abfrage:?}");
+        }
+        for (pfad, abfrage) in [
+            (format!("{p}/info/refs"), None),
+            (format!("{p}/info/refs"), Some("service=git-upload-archive")),
+            (
+                format!("{p}/info/refs"),
+                Some("service=git-upload-pack&x=1"),
+            ),
+            ("/api/v4/projects".to_owned(), None),
+            ("/chat/completions".to_owned(), None),
+            (format!("{p}/git-upload-pack/x"), None),
+        ] {
+            assert!(!super::ist_git(&pfad, abfrage), "{pfad} {abfrage:?}");
+        }
+    }
+
+    #[test]
+    fn the_placeholder_of_the_session_is_read_from_its_header() {
+        let mit = kopf("\r\nAuthorization: Basic d2I6d2JnaXRfMDA=");
+        assert_eq!(
+            super::anmeldung(&mit).as_deref(),
+            Some("Basic d2I6d2JnaXRfMDA=")
+        );
+        assert_eq!(super::anmeldung(&kopf("")), None);
+        // the placeholder never goes into the headers for the holder
+        let (_, _, felder) = an_halter(&mit).expect("head");
+        assert!(felder.iter().all(|(n, _)| n != "authorization"));
     }
 
     #[test]

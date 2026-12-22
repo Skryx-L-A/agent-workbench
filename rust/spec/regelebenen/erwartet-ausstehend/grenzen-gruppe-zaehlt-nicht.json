@@ -1,0 +1,11 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {
+   "git-repo": {
+    "datei_max": 4096
+   }
+  },
+  "orte": []
+ }
+}

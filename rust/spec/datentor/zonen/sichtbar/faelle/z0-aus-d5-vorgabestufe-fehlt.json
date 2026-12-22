@@ -3,11 +3,12 @@
  "regeln": [
   "A127",
   "Z0",
+  "D4",
   "D5",
   "A35",
-  "D7"
+  "D12"
  ],
- "beschreibung": "Option aus: der Fall d5-vorgabestufe-fehlt aus Vertrag 3 mit derselben Erwartung. Ohne Feld vorgabestufe bekommt eine Einheit ohne Klasse die höchste Klasse und kommt auf keiner Route an.",
+ "beschreibung": "Option aus: der Fall d5-vorgabestufe-fehlt aus Vertrag 3 mit derselben Erwartung. Eine Einheit ohne Klasse sperrt mit einheit-ohne-klasse, auch ohne Feld vorgabestufe; die Vorgabestufe gibt erst das Einlesen.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

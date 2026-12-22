@@ -1,7 +1,7 @@
 # Vertrag `uebergang`: Übergang des Altbestands aus Schema 4
 
-Stand 16.12.2026, **Entwurf vor dem Code**. Es gibt ein Gerüst im Crate `uebergang` (Typen und Signaturen, Rümpfe offen),
-kein lauffähiges Programm. Grundlage sind die Anforderungen A54 (Übergang), A55 (Prüfbefehl), A56 (Rückweg), A57 (Klasse je
+Stand 21.12.2026. Das Crate `uebergang` ist gebaut: das Programm `uebergang` mit den Befehlen `plan`, `apply`, `check` und
+`rollback` (Abschnitt 5) läuft, und alle 68 sichtbaren Fälle sind grün. Grundlage sind die Anforderungen A54 (Übergang), A55 (Prüfbefehl), A56 (Rückweg), A57 (Klasse je
 Ordner), A35 (Vorgabestufe), A36 und A37 (automatische Zuordnung von Neuem) und A68 (Pilot ohne Altbestand; der Übergang
 folgt nach dem Pilot). „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen oder einem anderen
 Vertrag hergeleitet.
@@ -9,6 +9,18 @@ Vertrag hergeleitet.
 Dieser Stand enthält den Vertrag, das Schema `uebergang.schema.json`, die Referenz `referenz.py`, den Fallbauer
 `bau-faelle.py`, die sichtbaren Fälle unter `faelle/` und `erwartet/` und die Prüfung `pruefen.py`. Verdeckte Fälle und
 Mutanten folgen mit dem Bau.
+
+## Vorab: Grenze beim Lesen des Kopfs
+
+`kopf_lesen` in `rust/crates/uebergang/src/vault.rs` hält U8 heute nicht in jedem Fall ein:
+
+- Ein BOM am Anfang der Notiz wird nicht entfernt. Der Kopf gilt dann als fehlend statt als gelesen.
+- Ein Kopf, der nicht geschlossen ist oder dessen erste Zeile keine Schlüsselzeile ist, gilt als fehlend statt als `kopf-unlesbar`.
+- Steht `datenklasse` oder `kunde` mehr als einmal im Kopf, gilt der letzte Wert, auch wenn er niedriger ist, statt `kopf-unlesbar`.
+
+Gilt der Kopf als fehlend, behält die Notiz nur die Klasse und die Kunden ihres Ordners, ohne Befund. Der Vertrag `wissensquellen` (8.1)
+verlangt für offene Köpfe und doppelte Felder die höchste Klasse und liest einen Kopf hinter einem BOM. Die Behebung ist eine gemeinsame Funktion für
+`uebergang` und `wissensquellen`. **Bis dahin läuft der Übergang nicht mit echten Kundendaten.**
 
 ## 1. Was „neues Format“ heißt (V)
 
@@ -308,14 +320,26 @@ In den Formen `rechnen` und `pruefen` gilt als Bytes der Klassendatei ihre kanon
 - `datentor klassen`, Abschnitt 7: Der Einbettungslauf nimmt `geerbt` aus Regeldatei oder Stempel und `klasse` aus dem
   Stempel; das Kopffeld eines Altbestands geht nie roh an `darf` (ein alter Name wie `INTERNAL` ist dort keine Klasse).
 - `schreibtor`: Die Ortsklasse `ort` einer neuen Notiz kommt aus der Regeldatei nach U2 (A36, A37, A57).
-- Vertrag 5: Die Zeilenart `uebergang` muss ins Register; bis dahin schreibt der Bau die Zeile nur ins Journal.
-- Befehlseinstieg: `wb uebergang …` im Crate `start` ist eine spätere Zeile; bis dahin ist `uebergang` ein eigenes Programm.
+- Vertrag 5: Die Zeilenart `uebergang` steht im Register (Abschnitt 6.17 des Vertrags `protokollzeile`, Stand 21.12.2026) mit
+  einer geschlossenen Form. Ins Protokoll schreibt der Bau sie noch nicht; das Journal bleibt der einzige Ort (Abschnitt 10, Punkt 6).
+- Befehlseinstieg `wb uebergang …`: Offen. Das Programm `wb` steht nicht im Crate `start`, sondern im Crate `werkbank-pruefen`
+  (Windows-Paket, Eingang `src/bin/wb.rs`). Dort hängen die Startdiagnosen; die Verdrahtung wartet auf die decision of the maintainers (Abschnitt 10, Punkt 7). Bis dahin ist `uebergang` ein eigenes Programm.
 
 ## 10. Offen
 
 1. Ort von Regeldatei und Klassenstand im Betrieb (Stufe des Brain-Kerns); der Vertrag nimmt die Pfade als Eingabe.
-2. Eintrag der Zeilenart `uebergang` in Vertrag 5.
+2. Eintrag der Zeilenart `uebergang` in Vertrag 5: erledigt am 21.12.2026 (Abschnitt 6.17 des Vertrags `protokollzeile`).
+   Die Zeile trägt zusätzlich das Feld `ergebnis` (`fertig` bei `apply`, `zurueckgerollt` bei `rollback`); der Vertrag
+   `uebergang` nennt es in Abschnitt 7 noch nicht und muss es bei einem Schreiber ins Protokoll nachtragen.
 3. Verdeckte Fälle und Mutanten mit dem Bau; Abbruch mit SIGKILL zwischen zwei Schreibschritten erst in der Abnahme.
 4. Der Vergleich der Treffer auf dem Blindsatz (A54) ist Teil der Abnahme an einer Kopie, kein Befehl.
 5. Zwei Leser der Vorgabe: Das Programm `datentor` und der Befehl dieses Vertrags lesen die Vorgabe je mit eigenem Code. Der
    Nachbau kennt die Grenzen des Tors für Größe und Tiefe noch nicht. Ein einziger Leser in `datentor` folgt in einem eigenen Zweig.
+6. Schreiber ins Protokoll: Die Quelle und der Ordner der Zeile `uebergang` fehlen. Vertrag `protokollzeile` (Abschnitt 6.17)
+   legt die Form fest, nicht die Quelle. Optionen: eine eigene Quelle `uebergang` im Protokollordner (wie `admin` und
+   `vorgabe`) oder der Journalordner des Laufs. Empfehlung: eigene Quelle, weil der Journalordner außerhalb des Vaults liegt
+   und ein Protokollordner des Dienstes gebraucht wird. Bis zur Entscheidung schreibt das Programm nur ins Journal.
+7. Befehlseinstieg `wb uebergang …`: Der Ort ist `werkbank-pruefen` (`src/bin/wb.rs`, Windows-Paket), nicht `start`.
+   Die Eingangsdatei trägt die Startdiagnosen des Windows-Pakets. Empfehlung: die Verdrahtung nach dem Muster von
+   `wb vorgabe` und `wb protokoll` (ein Zweig vor der Windows-Weiche), nur nach Freigabe des the maintainers, weil die Datei
+   dem Windows-Paket gehört.

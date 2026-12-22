@@ -70,6 +70,9 @@ mod unix {
         }
         let args: Vec<String> = std::env::args().skip(1).collect();
         let teile: Vec<&str> = args.iter().map(String::as_str).collect();
+        if let Some(neu) = anmelden::gateway::aufruf_lesen(&teile) {
+            return gateway(neu);
+        }
         let (uebernahme, neu) = match anmelden::halterweg::aufruf_lesen(&teile) {
             Ok(form) => form,
             Err(fehler) => return fehler_ausgeben(fehler),
@@ -134,6 +137,46 @@ mod unix {
         }
     }
 
+    /// `gateway [--neu]` (contract 9, note on the gateway): no CLI, no child process and no signal handler of its own; nothing is
+    /// made before the value is read, so the default action of a signal leaves no file behind. A temp file of a dead run is
+    /// cleared with the left-overs of the key.
+    fn gateway(neu: bool) -> ExitCode {
+        let Some(umg) = umgebung() else {
+            return fehler_ausgeben(Fehler::ZielNichtSchreibbar);
+        };
+        match reste(&umg, false) {
+            Ok(0) => {}
+            Ok(n) => {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "Hinweis: Reste frueherer Anmeldungen wurden geloescht: {n}"
+                );
+            }
+            Err(fehler) => return fehler_ausgeben(fehler),
+        }
+        let ergebnis = anmelden::gateway::vorab(&umg, neu)
+            .and_then(|()| anmelden::gateway::wert_von_stdin())
+            .and_then(|mut wert| anmelden::gateway::anlegen(&umg, &mut wert, neu));
+        match ergebnis {
+            Ok(erfolg) => {
+                let _ = writeln!(std::io::stdout(), "Anmeldung gespeichert.");
+                if !erfolg.bund_geprueft {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "Hinweis: Der Schluesselbund wurde nicht geprueft, weil secret-tool und security fehlen."
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(fehler) => {
+                if fehler == Fehler::ZielNichtSchreibbar {
+                    abhilfe_ausgeben(&umg);
+                }
+                fehler_ausgeben(fehler)
+            }
+        }
+    }
+
     /// Decision of the orchestrator, 28.11.2026: the levels of the store that are writable for a group that is not the private
     /// group, with the remedy `chmod g-w` and their paths; nothing when there is none. Only paths, never a content.
     fn abhilfe_ausgeben(umg: &Umgebung) {
@@ -155,6 +198,7 @@ mod unix {
         // The search never makes a level of the store: a missing store has no left-overs.
         if let Some(ablage) = ablage_suchen(&umg.heim) {
             n += temp_reste_in(&ablage, TempArt::Schluessel, umg.uid, pid)?;
+            n += temp_reste_in(&ablage, TempArt::Gateway, umg.uid, pid)?;
         }
         if uebernahme {
             n += temp_reste_raeumen(&umg.echtes_copilot_heim, TempArt::Config, umg.uid, pid)?;

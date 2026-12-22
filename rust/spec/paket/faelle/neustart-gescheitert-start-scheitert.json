@@ -33,5 +33,9 @@
   "wb": [
    "werkbank-kern.service"
   ]
- }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
 }

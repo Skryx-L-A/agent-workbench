@@ -196,7 +196,16 @@
     "stdin": {"$ref": "#/$defs/stdin"},
     "aufruf": {"type": "array", "items": {"type": "string"}},
     "verbraucht": {"type": "array", "items": {"type": "string"}},
-    "weg": {"enum": ["hook", "no-verify", "hookpfad", "verlaufsvariable", "home", "menschen-werkzeug", "mensch-terminal"]},
+    "weg": {"enum": ["hook", "no-verify", "hookpfad", "verlaufsvariable", "home", "menschen-werkzeug", "mensch-terminal", "server"]},
+    "zuordnung": {"description": "Weg server: Inhalt der Zuordnungsdatei des Servers (13.8); null: der Hook ruft ohne --zuordnung.", "type": ["object", "null"]},
+    "repo_id": {"description": "Weg server: die Repo-ID in GL_REPOSITORY (project-<id>); null: ohne die Variable. Ohne Feld 42.", "type": ["string", "null"]},
+    "freigabe_bindung": {"description": "Weg server: Felder, die in der Datei der Freigabe der Eingabe die Bindung ersetzen.", "type": "object"},
+    "jira_freigabe": {"description": "Weg server: legt die Freigabe fg-jira-1 fuer die Jira-Befehle des Ziel-Refs an; die Felder ersetzen ihre Bindung.", "type": "object"},
+    "ersetzt": {"const": true, "description": "Weg server: der Ziel-Ref steht vor dem Push auf einem Commit, den das Arbeitsrepo nicht hat; der Push erzwingt."},
+    "server_refs": {"description": "Weg server: Refs, die vor dem Push auf main des Servers stehen.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^refs/heads/"}},
+    "push_optionen": {"description": "Weg server: weitere Push-Optionen, wie geschrieben.", "type": "array", "minItems": 1, "items": {"type": "string"}},
+    "auch_zuerst": {"const": true, "description": "Weg server: die Refs von auch stehen im Befehl vor dem Ref der Eingabe."},
+    "auch": {"description": "Weg server: Refs, nach denen derselbe Push auch main des Arbeitsrepos sendet.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^refs/heads/"}},
     "befehl": {"type": "string", "minLength": 1},
     "funktion": {"type": "object"},
     "optionen": {"$ref": "#/$defs/optionen"},
@@ -304,7 +313,8 @@
     "zaehlung": {"type": "object"},
     "stdout": {"type": "string"},
     "stderr": {"type": "string"},
-    "stdout_muster": {"type": "string"}
+    "stdout_muster": {"type": "string"},
+    "refs": {"description": "Hook pre-receive (13.8): je Ref der Antwort, nach Name sortiert, Ref, Entscheidung und Code.", "type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["ref", "entscheidung", "code"], "properties": {"ref": {"type": "string", "pattern": "^refs/"}, "entscheidung": {"enum": ["erlaubt", "abgelehnt", "nicht_eingetragen"]}, "code": {"type": ["string", "null"], "pattern": "^et\\."}}}}
    }
   },
   "erwartet": {

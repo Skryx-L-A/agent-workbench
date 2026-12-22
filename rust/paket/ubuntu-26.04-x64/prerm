@@ -8,6 +8,12 @@ case "$1" in
     remove | upgrade | deconfigure) ;;
     *) exit 0 ;;
 esac
+# The marks of the setup go with `remove` (contract "Verteilung ohne Handarbeit", V3 and V5), so a new installation sets the person up again.
+# An upgrade and a deconfigure keep them. The lock file of the setup stays (decision of the orchestrator, 22.12.2026; alt: deleted): a run that holds it, such as
+# werkbank-ca-zulassung, takes no lock of dpkg, and a new postinst would make and lock a second file under the same name. It lies on a tmpfs.
+if [ "$1" = remove ]; then
+    rm -rf /var/lib/werkbank/eingerichtet 2>/dev/null || true
+fi
 if [ "$1" = remove ] && [ -x /usr/bin/werkbank-pruefen ]; then
     meldung=$(/usr/bin/werkbank-pruefen --vor-entfernen 2>/dev/null) || meldung=""
     if [ -n "$meldung" ]; then
@@ -28,7 +34,7 @@ fi
 # --- nutzerliste begin
 # nutzer_liste: the users with a running user manager (decision of the orchestrator, 28.11.2026; contract "Skripte des Pakets"). The list comes from
 # `loginctl list-users` (columns uid and name); a user counts only when `user@<uid>.service` is active, the uid 0 never. Each name gets the check that SUDO_USER
-# gets (not root, only a-z, 0-9, `_` and `-`, starts with a-z or `_`, at most 32 bytes) and must be in passwd with that uid. NL_GUT holds the
+# gets (not root, the form `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` of the person, decision of the orchestrator, 18.12.2026) and must be in passwd with that uid. NL_GUT holds the
 # names that pass (each once, in the order of loginctl); NL_AUS holds one word per user that fails: the uid (only with a running manager),
 # or `-` when the uid is not a number. No name is guessed and no name of NL_AUS is printed. The variables carry the prefix nl_ (sh has no `local`).
 nutzer_liste() {
@@ -56,9 +62,22 @@ nutzer_liste() {
         nl_gut=""
         case "$nl_name" in
             "" | root) ;;
-            *[!a-z0-9_-]*) ;;
-            [a-z_]*) [ "${#nl_name}" -le 32 ] && nl_gut=1 ;;
+            *[!a-z0-9._@-]*) ;;
+            [a-z_]*) nl_gut=1 ;;
         esac
+        if [ -n "$nl_gut" ]; then
+            nl_lokal=${nl_name%%@*}
+            [ "${#nl_lokal}" -le 64 ] || nl_gut=""
+        fi
+        if [ -n "$nl_gut" ]; then
+            case "$nl_name" in
+                *@*)
+                    nl_dom=${nl_name#*@}
+                    case "$nl_dom" in "" | *@* | *[!a-z0-9.-]*) nl_gut="" ;; esac
+                    [ "${#nl_dom}" -le 190 ] || nl_gut=""
+                    ;;
+            esac
+        fi
         if [ -n "$nl_gut" ]; then
             nl_pw=$(getent passwd "$nl_name" 2>/dev/null) || nl_pw=""
             nl_rest=${nl_pw#*:*:}
@@ -84,12 +103,57 @@ EINHEITEN_ORDNER=/usr/lib/systemd/user
 if [ "$1" != upgrade ] && command -v systemctl >/dev/null 2>&1; then
     nutzer_liste
     for nutzer in $NL_GUT; do
-        for e in wb-halter.service werkbank-bruecke.service werkbank-kern.service; do
+        for e in wb-halter.service werkbank-bruecke.service werkbank-kern.service werkbank-stelle.service; do
             [ -f "$EINHEITEN_ORDNER/$e" ] || continue
             systemctl --user --machine="$nutzer@" stop "$e" >/dev/null 2>&1 || true
         done
+        # The hub of a session (instances of the template units `werkbank-mcp-hub@<session>`, started by the core) is no child of the core: its socket unit would stay
+        # `active (listening)` after the removal with no unit file behind it (measured in the VM, 21.12.2026; decision of the orchestrator; alt: not stopped).
+        systemctl --user --machine="$nutzer@" stop 'werkbank-mcp-hub@*.socket' 'werkbank-mcp-hub@*.service' >/dev/null 2>&1 || true
     done
 fi
+# --- ruecksprung begin
+# The return to an older version (decision of the orchestrator, 21.12.2026; contract "Rückkehr zu einer älteren Fassung"): `prerm upgrade <target>` with a
+# target that is older than the installed version, e.g. `apt install --allow-downgrades ./werkbank_<older>.deb` without a network. The scripts of the
+# target cannot be changed, so this script of the installed version prepares what the target does not know. Measured in the VM: dpkg keeps the control
+# files of the target in /var/lib/dpkg/tmp.ci while this script runs, and the unit files are still in place. One fixed journal line with a fixed code says
+# that the return happens; it is never silent:
+#   Code 40: the return is noted (always, one line).
+#   Code 41: a user unit of the installed version is not part of the target (its `postinst` lists no such unit in `EINHEITEN`): it is stopped for every
+#            user with a running user manager and switched off for all users (`systemctl --global disable`), so no dangling link stays in
+#            /etc/systemd/user/default.target.wants and no orphan process runs on.
+#   Code 42: the list of units of the target is not readable: nothing is changed, a unit that the target lacks keeps its link.
+# The target's own `postinst` then makes its files (kern.json, halter.json, the marks) in its own form; what the installed version wrote and the target
+# does not know stays untouched and unused (the folder /etc/werkbank/stelle, the keys, the third level of the home folder).
+rk_log() {
+    if command -v logger >/dev/null 2>&1; then logger -t werkbank-installation "$1" 2>/dev/null || true; fi
+    return 0
+}
+if [ "$1" = upgrade ] && [ -n "${2:-}" ] && command -v dpkg-query >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then
+    rk_eigene=$(dpkg-query -W -f='${Version}' werkbank 2>/dev/null) || rk_eigene=""
+    if [ -n "$rk_eigene" ] && dpkg --compare-versions "$2" lt "$rk_eigene" >/dev/null 2>&1; then
+        rk_log "werkbank: Rueckkehr von Version $rk_eigene auf $2, Code 40"
+        rk_ziel=/var/lib/dpkg/tmp.ci/postinst
+        rk_liste=""
+        [ -r "$rk_ziel" ] && rk_liste=$(sed -n 's/^EINHEITEN="\([^"]*\)"$/\1/p' "$rk_ziel" 2>/dev/null | head -n 1)
+        if [ -z "$rk_liste" ]; then
+            rk_log "werkbank: Rueckkehr auf Version $2, Einheiten der Zielfassung nicht lesbar, keine Einheit geaendert, Code 42"
+        elif command -v systemctl >/dev/null 2>&1; then
+            nutzer_liste
+            for e in werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service; do
+                [ -f "$EINHEITEN_ORDNER/$e" ] || continue
+                case " $rk_liste " in *" $e "*) continue ;; esac
+                for nutzer in $NL_GUT; do
+                    systemctl --user --machine="$nutzer@" stop "$e" >/dev/null 2>&1 || true
+                    systemctl --user --machine="$nutzer@" reset-failed "$e" >/dev/null 2>&1 || true
+                done
+                systemctl --global disable "$e" >/dev/null 2>&1 || true
+                rk_log "werkbank: Einheit $e gehoert nicht zur Version $2, gestoppt und abgeschaltet, Code 41"
+            done
+        fi
+    fi
+fi
+# --- ruecksprung end
 case "$1" in
     remove | deconfigure)
         profil=/etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss

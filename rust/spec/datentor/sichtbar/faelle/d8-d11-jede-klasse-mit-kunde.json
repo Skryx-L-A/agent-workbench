@@ -1,0 +1,102 @@
+{
+ "name": "d8-d11-jede-klasse-mit-kunde",
+ "regeln": [
+  "D8",
+  "D9",
+  "D10",
+  "D11",
+  "A50",
+  "A51"
+ ],
+ "beschreibung": "Die Kundenregeln gelten für jede Einheit mit Kunde, auch unter der höchsten Klasse; ohne Kunde gelten sie nicht.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "r1",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r2",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "r1"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "r1"
+    ],
+    "verboten": [
+     "r1"
+    ]
+   },
+   {
+    "schluessel": "k-ohne-liste"
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r1",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r1",
+   "kunde": "k-b"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "r1",
+   "kunde": "k-c"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r2",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "r1",
+   "kunde": "k-ohne-liste"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r2",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "r1",
+   "kunde": null
+  }
+ ]
+}

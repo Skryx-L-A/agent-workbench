@@ -919,7 +919,8 @@ fn leiste(a: A) -> Element {
 #[allow(clippy::too_many_lines)]
 fn sitzungszeile(a: A, s: &Sitzung, aktiv: Option<&str>, agenten: Option<&[Agent]>) -> Element {
     let gewaehlt = aktiv == Some(s.id.as_str());
-    let zustand = s.zustand_text();
+    // the state and the zone of the route (A129, gap L14): the same words as the second line
+    let zustand = s.zustand_mit_zone();
     let teile = s.teile();
     let label = format!(
         "{}, {zustand}",
@@ -949,16 +950,17 @@ fn sitzungszeile(a: A, s: &Sitzung, aktiv: Option<&str>, agenten: Option<&[Agent
         .as_ref()
         .map(crate::modellwahl::Modellwahl::grund);
     let hinweis_testid = format!("sitzung-hinweis-{}", s.id);
-    // second line: "N Worker · läuft" with L1, else the state alone
+    // second line: "N Worker · läuft" with L1, else the state alone; the zone of the route after it (L14)
     let zusatz = if let Some(ag) = agenten {
         let n = ag
             .iter()
             .filter(|x| x.sitzung == s.id && x.laeuft())
             .count();
-        format!("{n} Worker{}{}", woerter::TRENNER, s.zustand_text())
+        format!("{n} Worker{}{}", woerter::TRENNER, s.zustand_mit_zone())
     } else {
-        // without L1 the number of workers is unknown: only the state; harness and model stand in the title bar (B02, G8)
-        s.zustand_text()
+        // without L1 the number of workers is unknown: only the state; harness and model stand in the title bar (B02, G8);
+        // with gap L14 the zone of the route follows the state (A129)
+        s.zustand_mit_zone()
     };
     let testid = format!("sitzung-{}", s.id);
     let id_klick = s.id.clone();

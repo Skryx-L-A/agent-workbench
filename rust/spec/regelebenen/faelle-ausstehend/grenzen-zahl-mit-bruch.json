@@ -1,0 +1,39 @@
+{
+ "name": "grenzen-zahl-mit-bruch",
+ "anforderungen": [
+  "Q23"
+ ],
+ "beschreibung": "datei_max als Zahl mit Nachkommastelle (4096.0): ebenen.wert_ungueltig, nur ganze Zahlen",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "wissensquellen.grenzen": {
+     "arten": {
+      "wiki": {
+       "datei_max": 4096.0
+      }
+     }
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

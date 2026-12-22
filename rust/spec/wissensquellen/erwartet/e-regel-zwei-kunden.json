@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": "kunden/beide",
+ "einheit": {
+  "datenklasse": "kundendaten",
+  "kunde": ""
+ },
+ "herkunft": "regeldatei",
+ "ok": true,
+ "schreiben": false
+}

@@ -1,0 +1,91 @@
+{
+ "beschreibung": "Alle Proben gut; schreiben nur, wo angemeldet und möglich.",
+ "form": "verbindung",
+ "hub_server": [
+  "wiki",
+  "tickets"
+ ],
+ "proben": {
+  "code": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false
+  },
+  "tickets": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": true
+  },
+  "wiki": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": true
+  }
+ },
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "tickets": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "tickets"
+    },
+    "schreiben": true
+   },
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q13",
+  "Q5"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

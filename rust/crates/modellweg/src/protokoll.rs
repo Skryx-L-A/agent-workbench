@@ -115,7 +115,15 @@ fn gruende(ergebnis: &str) -> Option<&'static [Option<&'static str>]> {
             // A write error towards the harness (section 11): the line is no longer `weitergereicht`.
             Some("mw.harness_abriss"),
         ]),
-        "ziel_fehler" => Some(&[Some("mw.ziel_nicht_erreichbar"), Some("mw.ziel_frist")]),
+        "ziel_fehler" => Some(&[
+            Some("mw.ziel_nicht_erreichbar"),
+            Some("mw.ziel_tls"),
+            Some("mw.ziel_frist"),
+            // Mode 1 over the holder (section 5.2, addendum of 18.12.2026).
+            Some("mw.halter_kein_schluessel"),
+            Some("mw.halter_fehler"),
+            Some("mw.halter_frist"),
+        ]),
         "leck_gesperrt" => Some(&[Some("mw.leck_gesperrt")]),
         _ => None,
     }

@@ -35,6 +35,7 @@ const ZELLE: &str = env!("CARGO_BIN_EXE_werkbank-zelle");
 
 /// Both programs must be there: a missing one is a red case, never a skipped one.
 fn werkzeuge_da() {
+    gemeinsam::userns_voraussetzung();
     for programm in ["/usr/bin/bwrap", "/usr/bin/git"] {
         assert!(
             Path::new(programm).is_file(),

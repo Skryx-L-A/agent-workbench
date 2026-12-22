@@ -33,14 +33,14 @@
    {
     "darf": false,
     "grund": "route-fuer-kunde-verboten",
-    "klasse": "kundendaten",
+    "klasse": "oeffentlich",
     "meldung": "Route r-kd ist für diesen Kunden verboten",
     "leseklasse": "kundendaten"
    },
    {
     "darf": true,
     "grund": "frei",
-    "klasse": "kundendaten",
+    "klasse": "oeffentlich",
     "meldung": "frei",
     "leseklasse": "kundendaten"
    },

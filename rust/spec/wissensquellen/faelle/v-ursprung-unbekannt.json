@@ -1,0 +1,61 @@
+{
+ "beschreibung": "Ohne Wurzel-Commits in der Probe wird nicht verglichen.",
+ "form": "verbindung",
+ "hub_server": [],
+ "proben": {
+  "code": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false
+  },
+  "spiegel": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false,
+   "ursprung": []
+  }
+ },
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "spiegel": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "/home/person-a/werkzeug",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q20"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

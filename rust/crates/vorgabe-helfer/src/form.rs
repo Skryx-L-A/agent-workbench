@@ -222,7 +222,17 @@ mod tests {
 
     #[test]
     fn konto_und_hex() {
-        for gut in ["a", "_", "konto-admin", "k0_9-x", "_a"] {
+        for gut in [
+            "a",
+            "_",
+            "konto-admin",
+            "k0_9-x",
+            "_a",
+            "max.muster",
+            "max.muster@firma.example",
+            "a.",
+            "a..b",
+        ] {
             assert!(ist_konto(gut), "{gut}");
         }
         for schlecht in [
@@ -230,14 +240,26 @@ mod tests {
             "-a",
             "0a",
             "A",
+            "Max.Muster",
             "konto admin",
             "konto\n",
             "kö",
             "a/b",
-            "a.",
+            ".a",
+            ".",
+            "..",
+            "a@",
+            "@a",
+            "a@b@c",
+            "a@b_c",
+            "a@B.example",
         ] {
             assert!(!ist_konto(schlecht), "{schlecht:?}");
         }
+        assert!(ist_konto(&format!("a{}", "b".repeat(63))));
+        assert!(!ist_konto(&format!("a{}", "b".repeat(64))));
+        assert!(ist_konto(&format!("a@{}", "d".repeat(190))));
+        assert!(!ist_konto(&format!("a@{}", "d".repeat(191))));
         assert!(ist_hex64(&"0123456789abcdef".repeat(4)));
         assert!(!ist_hex64(&"0123456789abcdef".repeat(4).to_uppercase()));
         assert!(!ist_hex64(&"0".repeat(63)));

@@ -184,6 +184,17 @@ impl KindStart {
             einschluss: None,
         })
     }
+
+    /// Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 3.8: the pair `--mcp-hub <mcp.sock>` right before the start file, after
+    /// `--gate-kanal` when both are there. Without a hub the call is not changed.
+    #[cfg(unix)]
+    pub(crate) fn mit_hub(mut self, socket: &Path) -> Self {
+        let datei = self.argv.pop();
+        self.argv.push(crate::mcp_hub::OPTION.to_owned());
+        self.argv.push(crate::sys::lauf_pfad(socket));
+        self.argv.extend(datei);
+        self
+    }
 }
 
 /// The preconditions of the start of the child, checked here because the carrier cannot be relied on for them: `portable-pty`
@@ -279,6 +290,10 @@ pub(crate) struct Sitzung {
     /// The report channel of the gate (section 22), only with `lauf.gate_kanal` and a socket that could be made; after the end of the
     /// session it holds the counters alone (point 10).
     pub(crate) gate: Option<crate::gatekanal::Gatekanal>,
+    /// The MCP hub of the session (Nachtrag 18.12.2026 "MCP-Hub je Sitzung"); dropping it stops its units and removes its folder.
+    /// `None` without a hub and after the end of the child.
+    #[cfg(unix)]
+    pub(crate) hub: Option<crate::mcp_hub::Hub>,
     /// The reason the report gave (or [`GRUND_UNGUELTIG`]), once the child has ended; the list shows it.
     pub(crate) grund: Option<String>,
     /// The open socket folder through which the folder above is removed (`loeschen.rs`).
@@ -380,6 +395,8 @@ impl Sitzung {
             arbeitsordner: None,
             meldung: None,
             gate: None,
+            #[cfg(unix)]
+            hub: None,
             grund: None,
             wurzel: None,
             kind_zeit: KindZeit::default(),
@@ -463,6 +480,11 @@ impl Sitzung {
         #[cfg(windows)]
         {
             crate::sys::job_schliessen(&mut self.job);
+        }
+        // macOS: the watch ends every process with the mark of this run (contract `macos-einschluss`, "Prozessende")
+        #[cfg(target_os = "macos")]
+        if let (Some(ordner), Some(wurzel)) = (self.ordner.as_ref(), self.wurzel.as_ref()) {
+            crate::waechter::ende_anstossen(wurzel, ordner);
         }
         if let (Some(ordner), Some(wurzel)) = (self.ordner.take(), self.wurzel.take()) {
             sitzung_ende_raeumt_auf(&ordner, wurzel.as_fd(), self.kind_zeit, eigene);

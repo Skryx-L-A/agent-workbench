@@ -1,0 +1,145 @@
+{
+  "seite-bricht-ab": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Teig",
+      "ab_aufruf": 2,
+      "fehler": "aufruf"
+    }
+  ],
+  "liste-bricht-ab": [
+    {
+      "werkzeug": "liste_seiten",
+      "bereich": "BROT",
+      "ab_aufruf": 2,
+      "fehler": "aufruf"
+    }
+  ],
+  "liste-gesperrt": [
+    {
+      "werkzeug": "liste_seiten",
+      "ab_aufruf": 1,
+      "fehler": "gesperrt"
+    }
+  ],
+  "bereiche-gesperrt": [
+    {
+      "werkzeug": "liste_bereiche",
+      "ab_aufruf": 1,
+      "fehler": "gesperrt"
+    }
+  ],
+  "seite-gesperrt": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Gare",
+      "ab_aufruf": 1,
+      "fehler": "gesperrt"
+    }
+  ],
+  "frist-im-aufruf": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Ofen",
+      "ab_aufruf": 1,
+      "fehler": "frist"
+    }
+  ],
+  "seite-weg": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Gare",
+      "ab_aufruf": 1,
+      "fehler": "nicht-gefunden"
+    }
+  ],
+  "bereich-weg": [
+    {
+      "werkzeug": "liste_seiten",
+      "bereich": "OFFEN",
+      "ab_aufruf": 1,
+      "fehler": "nicht-gefunden"
+    }
+  ],
+  "revision-wechsel": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Teig",
+      "ab_aufruf": 3,
+      "verhalten": "revision-wechsel",
+      "revision": "8"
+    }
+  ],
+  "seite-leer": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Teig",
+      "ab_aufruf": 2,
+      "verhalten": "leer"
+    }
+  ],
+  "liste-leer-weiter": [
+    {
+      "werkzeug": "liste_seiten",
+      "bereich": "BROT",
+      "ab_aufruf": 1,
+      "verhalten": "leer"
+    }
+  ],
+  "seite-zu-lang": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Start",
+      "ab_aufruf": 1,
+      "verhalten": "zu-lang"
+    }
+  ],
+  "liste-zu-lang": [
+    {
+      "werkzeug": "liste_bereiche",
+      "ab_aufruf": 1,
+      "verhalten": "zu-lang"
+    }
+  ],
+  "seitenliste-doppelt": [
+    {
+      "werkzeug": "liste_seiten",
+      "bereich": "BROT",
+      "ab_aufruf": 2,
+      "verhalten": "doppelt"
+    }
+  ],
+  "bereichsliste-doppelt": [
+    {
+      "werkzeug": "liste_bereiche",
+      "ab_aufruf": 2,
+      "verhalten": "doppelt"
+    }
+  ],
+  "revision-leer": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Teig",
+      "ab_aufruf": 1,
+      "verhalten": "revision-wechsel",
+      "revision": ""
+    }
+  ],
+  "revision-steuer": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Teig",
+      "ab_aufruf": 1,
+      "verhalten": "revision-wechsel",
+      "revision": "4\u0007"
+    }
+  ],
+  "seite-ratenbegrenzt": [
+    {
+      "werkzeug": "seite",
+      "kennung": "BROT.Gare",
+      "ab_aufruf": 1,
+      "fehler": "ratenbegrenzung"
+    }
+  ]
+}

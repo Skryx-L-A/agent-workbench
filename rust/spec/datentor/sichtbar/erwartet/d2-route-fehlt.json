@@ -29,7 +29,7 @@
    {
     "darf": false,
     "grund": "route-fehlt",
-    "klasse": "kundendaten",
+    "klasse": "intern",
     "meldung": "Anfrage ohne Route"
    }
   ]

@@ -375,5 +375,13 @@ fn ohne_pruefbau_liest_der_dienst_den_schalter_nicht() {
         "{:?}",
         start_zeit.elapsed()
     );
+    // section 15.5 of the contract `kosten-auswertung`: every message carries the list `budgets` (section 7a)
+    assert!(
+        c.arten("Budgetwarnungen")
+            .iter()
+            .all(|m| m["budgets"].is_array()),
+        "a Budgetwarnungen without the list budgets: {:?}",
+        c.arten("Budgetwarnungen")
+    );
     let _ = c.zustand();
 }

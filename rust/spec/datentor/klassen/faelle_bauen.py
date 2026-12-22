@@ -152,15 +152,16 @@ FAELLE = [
          (anf(eh(klasse="geheim"), "r-x"), (None, "ungueltig", "klasse-ungueltig", "route-ohne-klasse")),
      ]),
     # K2: a customer raises to the highest class (D5)
-    ("k2-kunde-hebt", ["K2", "D5"],
-     "Eine Einheit mit Kunde hat die höchste Klasse, gleich ob eigen, geerbt oder Vorgabestufe; ein leerer Text ist ein Kunde.",
+    ("k2-kunde-hebt-nicht", ["K2", "D5", "D10", "D14"],
+     "Der Kunde hebt die Klasse nicht, gleich ob eigen, geerbt oder Vorgabestufe; darf prüft die Kundenregeln. Ein leerer Text ist ein Kunde.",
      V_STUFE_INTERN, None, [
-         (anf(eh(klasse="intern", kunde="k-a"), "r-kd"), ("kundendaten", "kunde", "aus", "frei")),
-         (anf(eh(geerbt="oeffentlich", kunde="k-a"), "r-intern"), ("kundendaten", "kunde", "aus", "klasse-ueber-route")),
-         (anf(eh(kunde="k-a"), "r-kd"), ("kundendaten", "kunde", "aus", "frei")),
-         (anf(eh(geerbt="intern", kunde=""), "r-kd"), ("kundendaten", "kunde", "aus", "kunde-ohne-eintrag")),
+         (anf(eh(klasse="intern", kunde="k-a"), "r-kd"), ("intern", "eigen", "aus", "frei")),
+         (anf(eh(geerbt="oeffentlich", kunde="k-a"), "r-intern"), ("oeffentlich", "geerbt", "aus", "route-fuer-kunde-nicht-erlaubt")),
+         (anf(eh(kunde="k-a"), "r-kd"), ("intern", "vorgabestufe", "aus", "frei")),
+         (anf(eh(geerbt="intern", kunde=""), "r-kd"), ("intern", "geerbt", "aus", "kunde-ohne-eintrag")),
          (anf(eh(geerbt="intern", kunde=None), "r-intern"), ("intern", "geerbt", "aus", "frei")),
-         (anf(eh(geerbt="kundendaten", kunde="k-b"), "r-kd"), ("kundendaten", "kunde", "aus", "frei")),
+         (anf(eh(geerbt="kundendaten", kunde="k-b"), "r-kd"), ("kundendaten", "geerbt", "aus", "frei")),
+         (anf(eh(klasse="kundendaten", kunde="k-a"), "r-intern"), ("kundendaten", "eigen", "aus", "klasse-ueber-route")),
      ]),
     # K3: lowering by the automatic (A39, A40, A41)
     ("k3-vorgabe-aus", ["K3", "H1", "A39"],
@@ -213,13 +214,13 @@ FAELLE = [
          (anf(senkbar(klasse="intern"), "r-oeff"), ("intern", "eigen", "nicht-geerbt", "klasse-ueber-route")),
      ]),
     ("k3-kundendaten", ["K3", "H3", "K2", "A40"],
-     "Kundendaten sinken nie: weder mit Kunde noch mit geerbter höchster Klasse; der Kunde hebt weiter auf die höchste Klasse.",
+     "Kundendaten sinken nie: weder mit Kunde noch mit geerbter höchster Klasse; der Kunde hebt die Klasse nicht (K2).",
      V, T_AN, [
-         (anf(senkbar(kunde="k-a"), "r-kd"), ("kundendaten", "kunde", "kundendaten", "frei")),
-         (anf(senkbar(kunde="k-a"), "r-intern"), ("kundendaten", "kunde", "kundendaten", "klasse-ueber-route")),
+         (anf(senkbar(kunde="k-a"), "r-kd"), ("intern", "geerbt", "kundendaten", "frei")),
+         (anf(senkbar(kunde="k-a"), "r-intern"), ("intern", "geerbt", "kundendaten", "route-fuer-kunde-nicht-erlaubt")),
          (anf(senkbar(geerbt="kundendaten"), "r-kd"), ("kundendaten", "geerbt", "kundendaten", "kunde-fehlt")),
-         (anf(senkbar(kunde=""), "r-kd"), ("kundendaten", "kunde", "kundendaten", "kunde-ohne-eintrag")),
-         (anf(senkbar(geerbt="oeffentlich", kunde="k-a"), "r-kd"), ("kundendaten", "kunde", "kundendaten", "frei")),
+         (anf(senkbar(kunde=""), "r-kd"), ("intern", "geerbt", "kundendaten", "kunde-ohne-eintrag")),
+         (anf(senkbar(geerbt="oeffentlich", kunde="k-a"), "r-kd"), ("oeffentlich", "geerbt", "kundendaten", "frei")),
      ]),
     ("k3-nie-arten", ["K3", "H5", "H7", "A40", "D14"],
      "Arten der Nie-Liste, unbekannte Arten und Abweichungen in der Schreibweise sinken nie; ein Modellvorschlag ändert nichts.",
@@ -302,9 +303,9 @@ FAELLE = [
      V, T_AN, [
          (anf(senkbar(klasse="geheim", kunde="k-a", art="vertrag"), "r-kd"),
           (None, "ungueltig", "klasse-ungueltig", "einheit-ohne-klasse")),
-         (anf(senkbar(klasse="intern", kunde="k-a"), "r-kd"), ("kundendaten", "kunde", "nicht-geerbt", "frei")),
+         (anf(senkbar(klasse="intern", kunde="k-a"), "r-kd"), ("intern", "eigen", "nicht-geerbt", "frei")),
          (anf(senkbar(kunde="k-a", art="vertrag", befund=bef(geheimnis=1), nutzer="aus"), "r-kd"),
-          ("kundendaten", "kunde", "kundendaten", "frei")),
+          ("intern", "geerbt", "kundendaten", "frei")),
          (anf(senkbar(geerbt="oeffentlich", art=FEHLT), "r-oeff"), ("oeffentlich", "geerbt", "niedrigste", "frei")),
          (anf(senkbar(art=FEHLT, gruppe="g-x"), "r-oeff"), ("intern", "geerbt", "art-unbekannt", "klasse-ueber-route")),
          (anf(senkbar(art="vertrag", gruppe="g-x"), "r-oeff"), ("intern", "geerbt", "gruppe-ohne-eintrag", "klasse-ueber-route")),
@@ -388,7 +389,7 @@ FAELLE = [
           ("intern", "geerbt", "modell-verhindert", "klasse-ueber-route")),
          (anf(senkbar(art="oeffentliche-quelle", befund=bef(kundenkennung=1)), "r-oeff"),
           ("intern", "geerbt", "befund", "klasse-ueber-route")),
-         (anf(senkbar(art="leere-vorlage", kunde="k-a"), "r-kd"), ("kundendaten", "kunde", "kundendaten", "frei")),
+         (anf(senkbar(art="leere-vorlage", kunde="k-a"), "r-kd"), ("intern", "geerbt", "kundendaten", "frei")),
          (anf(senkbar(art="oeffentliche-quelle", nutzer="aus"), "r-oeff"),
           ("intern", "geerbt", "modell-fehlt", "klasse-ueber-route")),
          (anf(senkbar(art="regel"), "r-oeff"), ("oeffentlich", "gesenkt", "gesenkt", "frei")),
@@ -398,9 +399,9 @@ FAELLE = [
      "Vorgabe an: Teil 1 (allgemein, geerbt) kommt über r-oeff, Teil 2 (Kundenangabe) nur über r-kd; die Reihenfolge bleibt.",
      V, None, [
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="kundendaten", kunde="k-a")]), "r-oeff"),
-          T(("oeffentlich", "geerbt", "aus", "frei"), ("kundendaten", "kunde", "aus", "klasse-ueber-route"))),
+          T(("oeffentlich", "geerbt", "aus", "frei"), ("kundendaten", "eigen", "aus", "klasse-ueber-route"))),
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="kundendaten", kunde="k-a")]), "r-kd"),
-          T(("oeffentlich", "geerbt", "aus", "frei"), ("kundendaten", "kunde", "aus", "frei"))),
+          T(("oeffentlich", "geerbt", "aus", "frei"), ("kundendaten", "eigen", "aus", "frei"))),
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="intern"), eh(klasse="oeffentlich")]), "r-oeff"),
           T(("oeffentlich", "geerbt", "aus", "frei"), ("intern", "eigen", "aus", "klasse-ueber-route"),
             ("oeffentlich", "eigen", "aus", "frei"))),
@@ -411,26 +412,26 @@ FAELLE = [
          (anf(eh(teile=[eh(), eh(klasse="oeffentlich")]), "r-oeff"),
           T(("kundendaten", "vorgabestufe", "aus", "klasse-ueber-route"), ("oeffentlich", "eigen", "aus", "frei"))),
          (anf(eh(geerbt="oeffentlich", teile=[eh(kunde="k-a"), eh(kunde="k-b")]), "r-kd"),
-          T(("kundendaten", "kunde", "aus", "frei"), ("kundendaten", "kunde", "aus", "frei"))),
+          T(("oeffentlich", "geerbt", "aus", "frei"), ("oeffentlich", "geerbt", "aus", "frei"))),
          (anf(eh(geerbt="oeffentlich", teile=[eh()])), T(("oeffentlich", "geerbt", "aus", "route-fehlt"))),
      ]),
     ("k4-aufteilen-ausdruecklich-an", ["K4", "A33"],
      "Nachtrag 20.11. (F2): aufteilen ausdrücklich true wirkt wie die Vorgabe.",
      V, T_TEILEN_AN, [
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="kundendaten", kunde="k-a")]), "r-oeff"),
-          T(("oeffentlich", "geerbt", "aus", "frei"), ("kundendaten", "kunde", "aus", "klasse-ueber-route"))),
+          T(("oeffentlich", "geerbt", "aus", "frei"), ("kundendaten", "eigen", "aus", "klasse-ueber-route"))),
      ]),
     ("k4-aufteilen-aus", ["K4", "A33"],
-     "Aufteilen aus: die Einheit bleibt ganz in der höchsten Klasse ihrer Teile; zwei Kunden ergeben einen leeren Kunden.",
+     "Aufteilen aus: die Einheit bleibt ganz in der höchsten Klasse ihrer Teile, der Kunde hebt sie nicht; zwei Kunden ergeben einen leeren Kunden.",
      V, T_TEILEN_AUS, [
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="kundendaten", kunde="k-a")]), "r-oeff"),
           ("kundendaten", "teile", "nicht-aufgeteilt", "klasse-ueber-route")),
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="kundendaten", kunde="k-a")]), "r-kd"),
           ("kundendaten", "teile", "nicht-aufgeteilt", "frei")),
          (anf(eh(geerbt="oeffentlich", teile=[eh(kunde="k-a"), eh(kunde="k-b")]), "r-kd"),
-          ("kundendaten", "teile", "nicht-aufgeteilt", "kunde-ohne-eintrag")),
+          ("oeffentlich", "teile", "nicht-aufgeteilt", "kunde-ohne-eintrag")),
          (anf(eh(geerbt="oeffentlich", teile=[eh(kunde="k-a"), eh(kunde="k-a")]), "r-kd"),
-          ("kundendaten", "teile", "nicht-aufgeteilt", "frei")),
+          ("oeffentlich", "teile", "nicht-aufgeteilt", "frei")),
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="intern")]), "r-intern"),
           ("intern", "teile", "nicht-aufgeteilt", "frei")),
          (anf(eh(geerbt="oeffentlich", teile=[eh(), eh(klasse="oeffentlich")]), "r-oeff"),
@@ -453,7 +454,7 @@ FAELLE = [
          (anf(eh(geerbt="intern", gruppe="g-x", teile=[eh(art="regel", befund=BEF0)]), "r-oeff"),
           T(("intern", "geerbt", "gruppe-ohne-eintrag", "klasse-ueber-route"))),
          (anf(eh(geerbt="intern", teile=[eh(art="regel", befund=BEF0, kunde="k-a"), eh(art="regel", befund=BEF0)]), "r-oeff"),
-          T(("kundendaten", "kunde", "kundendaten", "klasse-ueber-route"), ("oeffentlich", "gesenkt", "gesenkt", "frei"))),
+          T(("intern", "geerbt", "kundendaten", "klasse-ueber-route"), ("oeffentlich", "gesenkt", "gesenkt", "frei"))),
      ]),
     ("k4-teile-senkung-aus", ["K4", "K3", "A33"],
      "Aufteilen aus, Herabstufen an: eine Einheit mit Teilen sinkt nie, auch wenn jeder Teil herabstufbar wäre.",
@@ -758,8 +759,7 @@ def einzeln(v, t, lage, inh, route_):
                      + (["modell:frei"] if inh.get("modell") in ("frei", "senken") else []),
                      "regel_ebene": "firma" if lage.get("gruppe") is None else "gruppe",
                      "klasse_alt": kl[i], "klasse_neu": kl[i - 1]}
-    if kunde_ is not None:
-        klasse, herkunft = kl[-1], "kunde"
+    # K2 (addendum of 18.12.2026): the customer does not raise the class; darf checks the customer axis on its own
     return {"klasse": klasse, "herkunft": herkunft, "senkung": {"grund": grund, "vorschlag": vorschlag},
             "protokoll": protokoll, "darf": darf_antwort(v, klasse, kunde_, route_)}
 
@@ -779,7 +779,7 @@ def referenz(v, t, a):
     stufen = []
     for x in e["teile"]:
         i, _ = grundklasse(v, lage, x)
-        stufen.append(None if i is None else (len(kl) - 1 if x.get("kunde") is not None else i))
+        stufen.append(i)
     kunden = sorted({x["kunde"] for x in e["teile"] if x.get("kunde") is not None})
     kunde_ = None if not kunden else (kunden[0] if len(kunden) == 1 else "")
     if None in stufen:
@@ -822,6 +822,16 @@ def antwort_erwartet(v, a, erw):
     return aus_erwartung(v, a, e, erw, lage)
 
 
+FEHLER = []
+
+
+def kurz(r):
+    """The handwritten form of an answer: (klasse, herkunft, senkung, darf), or ("teile", [...]) per part."""
+    if "teile" in r:
+        return ("teile", [kurz(x) for x in r["teile"]])
+    return (r["klasse"], r["herkunft"], r["senkung"]["grund"], r["darf"]["grund"])
+
+
 def main():
     dateien = {}
     namen = set()
@@ -833,7 +843,8 @@ def main():
         for a, erw in paare:
             ist = antwort_erwartet(v, a, erw)
             ref = referenz(v, t, a)
-            assert ist == ref, f"{name}: {json.dumps(a, ensure_ascii=False)}\n erwartet {ist}\n Referenz {ref}"
+            if ist != ref:
+                FEHLER.append((name, len(anfragen), kurz(ref)))
             anfragen.append(a)
             antworten.append(ist)
         fall_ = {"name": name, "regeln": regeln, "beschreibung": beschreibung, "vorgabe": v, "anfragen": anfragen}
@@ -846,6 +857,7 @@ def main():
         zaehler["anfragen"] += len(anfragen)
         dateien[name] = (json.dumps(fall_, ensure_ascii=False, indent=1).encode() + b"\n",
                          {"exit": 0, "ausgabe": {"antworten": antworten}})
+    assert not FEHLER, "Erwartungen gegen die Referenz:\n" + "\n".join(map(str, FEHLER))
     for name, regeln, beschreibung, f in UNGUELTIG:
         assert name not in namen, name
         namen.add(name)

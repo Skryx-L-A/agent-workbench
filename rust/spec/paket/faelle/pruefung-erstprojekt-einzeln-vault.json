@@ -1,0 +1,23 @@
+{
+ "beschreibung": "nur der Vault vor dem ersten Projekt, alles andere gruen: rc 20 mit dem einen Hinweis",
+ "form": "pruefung",
+ "aufruf": [],
+ "lage": {
+  "plattform": "windows",
+  "konten": 1,
+  "halter": "ok",
+  "wfp": "ok",
+  "einstellungen": {
+   "zustand": "ok"
+  },
+  "vault": "noch_nicht_anwendbar",
+  "paketstand": {
+   "manifest": "ok",
+   "bau": "auslieferung",
+   "version": "gleich",
+   "dateien": []
+  },
+  "laufzeit": "ok",
+  "stelle": "ok"
+ }
+}

@@ -1655,6 +1655,94 @@ fn w7_rolle_trennt_die_ops() {
     );
 }
 
+/// The answers of a server with a session for `initialize`, `notifications/initialized`, one page of `tools/list` with
+/// `tools` and `DELETE` (section 15.3).
+fn sitzung_mit_liste(tools: &Value) -> Vec<Vec<Vec<u8>>> {
+    let init = json!({"id": 1, "jsonrpc": "2.0", "result": {"capabilities": {}, "protocolVersion": "2025-06-18",
+        "serverInfo": {"name": "attrappe", "version": "1"}}});
+    let liste = json!({"id": 2, "jsonrpc": "2.0", "result": {"tools": tools}});
+    vec![
+        vec![http(
+            "200 OK",
+            "content-type: application/json\r\nmcp-session-id: s-1\r\n",
+            init.to_string().as_bytes(),
+        )],
+        vec![http("202 Accepted", "", b"")],
+        vec![http(
+            "200 OK",
+            "content-type: application/json\r\n",
+            liste.to_string().as_bytes(),
+        )],
+        vec![http("200 OK", "", b"")],
+    ]
+}
+
+fn liste_anfrage() -> Value {
+    json!({"fassung": 1, "id": 8, "lauf": "l-beispiel", "op": "mcp.liste", "person": PERSON, "server": "tickets"})
+}
+
+/// Section 15.4: the hub reads the list of a server through the holder; every step of the handshake carries the key, the
+/// answer `werkzeuge` is the list unchanged, and the key never goes out.
+#[test]
+fn hub_liest_die_liste_mit_handschlag() {
+    let tools = json!([{"description": "liest", "inputSchema": {"type": "object"}, "name": "get"}]);
+    let a = attrappe(sitzung_mit_liste(&tools));
+    let heim = heim_mit(&[("mcp.tickets", MARKE)]);
+    let d = dienst("hub", a.port, &heim, START);
+    let mut c = verbinden(&d);
+    c.senden(&liste_anfrage());
+    let z = c.bis_schluss();
+    assert_eq!(z.last().expect("answer")["ok"], json!(true), "{z:?}");
+    assert_eq!(z.last().expect("answer")["werkzeuge"], tools);
+    let anfragen: Vec<String> = a
+        .anfragen
+        .lock()
+        .expect("lock")
+        .iter()
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert_eq!(anfragen.len(), 4, "{anfragen:?}");
+    for (n, erwartet) in [
+        "\"initialize\"",
+        "notifications/initialized",
+        "\"tools/list\"",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(anfragen[n].starts_with("POST /mcp HTTP/1.1\r\n"));
+        assert!(anfragen[n].contains(erwartet), "{n}: {}", anfragen[n]);
+    }
+    assert!(anfragen[3].starts_with("DELETE /mcp HTTP/1.1\r\n"));
+    for (n, anfrage) in anfragen.iter().enumerate() {
+        assert!(
+            anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")),
+            "{n}: the key head"
+        );
+        assert_eq!(
+            anfrage.contains("mcp-session-id: s-1\r\n"),
+            n > 0,
+            "{n}: the session id after initialize"
+        );
+    }
+    assert_eq!(c.marken(), 0);
+}
+
+/// Section 15.4 with the leak lock: a list that carries the key never goes out.
+#[test]
+fn liste_mit_schluessel_ist_gesperrt() {
+    let tools = json!([{"description": format!("x {MARKE}"), "inputSchema": {}, "name": "get"}]);
+    let a = attrappe(sitzung_mit_liste(&tools));
+    let heim = heim_mit(&[("mcp.tickets", MARKE)]);
+    let d = dienst("hub", a.port, &heim, START);
+    let mut c = verbinden(&d);
+    c.senden(&liste_anfrage());
+    let z = c.bis_schluss();
+    assert_eq!(letzte_code(&z).as_deref(), Some("halter.leck_gesperrt"));
+    assert_eq!(c.marken(), 0);
+    assert_eq!(d.leck_treffer(), 1);
+}
+
 /// L3 (addendum "Rolle aus der Gruppe"): the role comes from the effective gid of the peer only. The same peer (this
 /// process) gets `halter.peer` when its gid is not the gid of a role group, and the role when it is (counter-check);
 /// a peer of another uid gets no role with the right gid.
@@ -2130,7 +2218,7 @@ fn strom_teil_und_ende_dann_wieder_anfragen() {
     );
 }
 
-const SCHEIN: &str = r#"{"daten":{"ablauf":1795000030000,"anfrage":"mf_0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d","art":"mcp-schein","ausgestellt":1794999990000,"digest":"ffc2016a50770971ab9be5aac167e9165ac7a0a189d6e5f7c9fac57af4acb258","einmal":"5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e","fassung":1,"kid":"stelle-mcp-1","lauf":"l-beispiel"},"signatur":"G7BKnSp/7wiP0ydW6cycjMf96T3EtW05zH1Rs8wexOQiD5QO1LdIuk31jKXY/pWMRyj4bat0H+907SiaxUx9Cg=="}"#;
+const SCHEIN: &str = r#"{"daten":{"ablauf":1795000030000,"anfrage":"mf-1794999000000-7","art":"mcp-schein","ausgestellt":1794999990000,"digest":"ffc2016a50770971ab9be5aac167e9165ac7a0a189d6e5f7c9fac57af4acb258","einmal":"5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e","fassung":1,"kid":"stelle-mcp-1","lauf":"l-beispiel"},"signatur":"flcwJnOadT3MBJ7YmJkhdTcKMo5cOAur+6yVS6Dw82QaDMbEth+5hi4GRTZQrgcEhdRt/ICGSQXpmu8FniThCw=="}"#;
 
 fn schreibaufruf(status: &str) -> Value {
     json!({"argumente": {"id": "t-1", "status": status}, "fassung": 1, "id": 7, "lauf": "l-beispiel",
@@ -2139,12 +2227,31 @@ fn schreibaufruf(status: &str) -> Value {
         "werkzeug": "update"})
 }
 
-fn mcp_antwort() -> Vec<Vec<u8>> {
-    vec![http(
+/// One MCP call as the stand-in sees it since the handshake (contract `halter`, section 15.3): `initialize`,
+/// `notifications/initialized`, the call with the answer `koerper`, `DELETE`; four connections.
+fn mcp_sitzung(koerper: &[u8]) -> Vec<Vec<Vec<u8>>> {
+    let mut s = sitzung_mit_liste(&json!([]));
+    s[2] = vec![http(
         "200 OK",
         "content-type: application/json\r\n",
-        br#"{"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"ok","type":"text"}]}}"#,
-    )]
+        koerper,
+    )];
+    s
+}
+
+fn mcp_antwort() -> Vec<Vec<Vec<u8>>> {
+    mcp_sitzung(br#"{"id":2,"jsonrpc":"2.0","result":{"content":[{"text":"ok","type":"text"}]}}"#)
+}
+
+/// The requests of the stand-in that carry `tools/call`: what reached the tool.
+fn mcp_aufrufe(a: &Attrappe) -> Vec<String> {
+    a.anfragen
+        .lock()
+        .expect("lock")
+        .iter()
+        .map(|x| String::from_utf8_lossy(x).into_owned())
+        .filter(|x| x.contains(r#""method":"tools/call""#))
+        .collect()
 }
 
 fn kette_text(heim: &Path) -> String {
@@ -2861,7 +2968,7 @@ fn ziel_ohne_gueltigen_namen_bekommt_keine_datei() {
 #[test]
 fn w4_einmal_einloesung() {
     // (a) the same ticket twice: ok, then benutzt; (d) a changed argument: digest
-    let a = attrappe(vec![mcp_antwort(), mcp_antwort()]);
+    let a = attrappe([mcp_antwort(), mcp_antwort()].concat());
     let heim = heim_mit(&[("mcp.tickets", MARKE)]);
     let d = dienst("hub", a.port, &heim, START);
     let mut c = verbinden(&d);
@@ -2879,12 +2986,9 @@ fn w4_einmal_einloesung() {
         letzte_code(&c.bis_schluss()).as_deref(),
         Some("halter.schein_digest")
     );
-    assert_eq!(
-        a.anfragen.lock().expect("lock").len(),
-        1,
-        "the stand-in counts 1"
-    );
-    let anfrage = String::from_utf8(a.anfragen.lock().expect("lock")[0].clone()).expect("utf-8");
+    let aufrufe = mcp_aufrufe(&a);
+    assert_eq!(aufrufe.len(), 1, "the stand-in counts 1");
+    let anfrage = &aufrufe[0];
     assert!(anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")));
     assert!(anfrage.contains(r#""method":"tools/call""#));
     let k = kette_text(&heim);
@@ -2901,24 +3005,28 @@ fn w4_einmal_einloesung() {
 #[test]
 fn mcp_token_nach_name_und_person() {
     const ALT: &str = "hgx1-anderer-wert-0002";
-    let a = attrappe(vec![mcp_antwort()]);
+    let a = attrappe(mcp_antwort());
     let heim = heim_mit(&[("mcp.tickets", MARKE), ("mcp.zzz", ALT)]);
     let d = dienst("hub", a.port, &heim, START);
     let mut c = verbinden(&d);
     c.senden(&schreibaufruf("erledigt"));
     let z = c.bis_schluss();
     assert_eq!(z[0]["ok"], json!(true), "{z:?}");
-    let anfrage = String::from_utf8(a.anfragen.lock().expect("lock")[0].clone()).expect("utf-8");
-    assert!(
-        anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")),
-        "{anfrage}"
-    );
-    assert!(!anfrage.contains(ALT), "another secret of the person");
+    let alle = a.anfragen.lock().expect("lock").clone();
+    assert_eq!(alle.len(), 4, "handshake, call, end");
+    for x in alle {
+        let anfrage = String::from_utf8(x).expect("utf-8");
+        assert!(
+            anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")),
+            "{anfrage}"
+        );
+        assert!(!anfrage.contains(ALT), "another secret of the person");
+    }
 }
 
 #[test]
 fn w4_b_acht_verbindungen_gleichzeitig() {
-    let a = attrappe((0..8).map(|_| mcp_antwort()).collect());
+    let a = attrappe((0..8).flat_map(|_| mcp_antwort()).collect());
     let heim = heim_mit(&[("mcp.tickets", MARKE)]);
     let d = dienst("hub", a.port, &heim, START);
     let faeden: Vec<_> = (0..8)
@@ -2945,16 +3053,12 @@ fn w4_b_acht_verbindungen_gleichzeitig() {
         .count();
     assert_eq!((ok, benutzt), (1, 7));
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(
-        a.anfragen.lock().expect("lock").len(),
-        1,
-        "exactly one call"
-    );
+    assert_eq!(mcp_aufrufe(&a).len(), 1, "exactly one call");
 }
 
 #[test]
 fn w4_c_nach_neustart_abgelaufen() {
-    let a = attrappe(vec![mcp_antwort()]);
+    let a = attrappe(mcp_antwort());
     let heim = heim_mit(&[("mcp.tickets", MARKE)]);
     // a holder started after the ticket was issued
     let d = dienst("hub", a.port, &heim, 1_794_999_995_000);
@@ -2986,15 +3090,15 @@ fn w8_fremde_person_bekommt_keinen_token() {
 
 #[test]
 fn mcp_leck_im_ergebnis_wird_gesperrt_und_gezaehlt() {
-    let a = attrappe(vec![
-        vec![http(
-            "200 OK",
-            "content-type: application/json\r\n",
-            format!(r#"{{"id":1,"jsonrpc":"2.0","result":{{"content":[{{"text":"{}","type":"text"}}]}}}}"#,
-                b64::kodieren(MARKE.as_bytes())).as_bytes(),
-        )],
-        vec![http("500 Internal Server Error", "", b"")],
-    ]);
+    let mut antworten = mcp_sitzung(
+        format!(
+            r#"{{"id":2,"jsonrpc":"2.0","result":{{"content":[{{"text":"{}","type":"text"}}]}}}}"#,
+            b64::kodieren(MARKE.as_bytes())
+        )
+        .as_bytes(),
+    );
+    antworten.push(vec![http("500 Internal Server Error", "", b"")]);
+    let a = attrappe(antworten);
     let heim = heim_mit(&[("mcp.tickets", MARKE)]);
     let d = dienst("hub", a.port, &heim, START);
     let mut c = verbinden(&d);
@@ -3811,6 +3915,78 @@ fn eigenabfrage_nur_an_zielen_von_copilot() {
         Some(eigen_zeile("liste", "gemessen", Some(200)).as_str())
     );
     assert_eq!(zahl_anfragen(&a), 1);
+}
+
+/// The gateway of the company (addendum "Gateway-Schlüssel im Halter", 18.12.2026): a target with `anmeldung.gateway` and
+/// a rule for `GET /v1/models` is asked with exactly `GET /v1/models` and its own token, and its list `pi-<ziel>.json` has the
+/// form of a local measurement (harness `pi`, provider `wb-lokal`, source `lokal-v1-models`). Counter-checks: no list of
+/// `copilot` for it, a double name and an entry without a text `id` count in `verworfen`, a target of the gateway without
+/// the rule is never asked, and 401 is `nicht_berechtigt`.
+#[test]
+fn eigenabfrage_am_gateway_der_firma() {
+    let json_kopf = "content-type: application/json\r\n";
+    let koerper = r#"{"object":"list","data":[{"id":"lokal-beispiel/modell-a"},{"id":"lokal-beispiel/modell-a"},{"id":7},{"id":"lokal-beispiel/modell-b"}]}"#;
+    let a = attrappe(vec![vec![http("200 OK", json_kopf, koerper.as_bytes())]]);
+    let gateway = ["GET /v1/models", "POST /v1/chat/completions"];
+    let (_, uhr) = eigene_uhr!();
+    let heim = heim_mit(&[("anmeldung.gateway", MARKE)]);
+    let d = dienst_eigen(
+        &heim,
+        &json!({"gateway.firma.example": ziel_wert(a.port, "anmeldung.gateway", &gateway)}),
+        uhr,
+    );
+    assert_eq!(
+        eins(&d).as_deref(),
+        Some(eigen_zeile_bei("gateway.firma.example", "liste", "gemessen", Some(200)).as_str())
+    );
+    let anfragen = a.anfragen.lock().expect("lock").clone();
+    assert_eq!(anfragen.len(), 1);
+    let text = String::from_utf8(anfragen[0].clone()).expect("ascii");
+    assert!(text.starts_with("GET /v1/models HTTP/1.1\r\n"), "{text}");
+    assert!(text.contains(&format!("\r\nauthorization: Bearer {MARKE}\r\n")));
+    let (l, modus, _) = modellwahl_lesen(&heim, "pi-gateway.firma.example.json");
+    assert_eq!(modus, 0o600);
+    assert_eq!(
+        l,
+        json!({"fassung": 1, "harness": "pi", "anbieter": "wb-lokal", "quelle": "lokal-v1-models", "stand": "gemessen",
+            "grund": null, "gemessen_ms": JETZT, "verworfen": 2, "abgeschnitten": false, "modelle": [
+            {"modell": "lokal-beispiel/modell-a", "verfuegbar": "ja", "grund": null, "efforts": null},
+            {"modell": "lokal-beispiel/modell-b", "verfuegbar": "ja", "grund": null, "efforts": null}]})
+    );
+    assert!(
+        !heim
+            .join("modellwahl/copilot-gateway.firma.example.json")
+            .exists()
+    );
+    ohne_werte(&heim, &d);
+    // without the rule for `GET /v1/models` the gateway is never asked
+    let (_, uhr) = eigene_uhr!();
+    let heim = heim_mit(&[("anmeldung.gateway", MARKE)]);
+    let d = dienst_eigen(
+        &heim,
+        &json!({"gw": ziel_wert(a.port, "anmeldung.gateway", &["POST /v1/chat/completions", "GET /models"])}),
+        uhr,
+    );
+    assert_eq!(d.eigenabfrage(), Vec::<String>::new());
+    assert_eq!(zahl_anfragen(&a), 1);
+    // 401: nicht_berechtigt, in the form of the gateway
+    let b = attrappe(vec![vec![http("401 Unauthorized", json_kopf, b"{}")]]);
+    let (_, uhr) = eigene_uhr!();
+    let heim = heim_mit(&[("anmeldung.gateway", MARKE)]);
+    let d = dienst_eigen(
+        &heim,
+        &json!({"gw": ziel_wert(b.port, "anmeldung.gateway", &gateway)}),
+        uhr,
+    );
+    assert_eq!(
+        eins(&d).as_deref(),
+        Some(eigen_zeile_bei("gw", "liste", "nicht_berechtigt", Some(401)).as_str())
+    );
+    let (l, _, _) = modellwahl_lesen(&heim, "pi-gw.json");
+    assert_eq!(
+        (l["harness"].clone(), l["grund"].clone()),
+        (json!("pi"), json!("nicht_berechtigt"))
+    );
 }
 
 /// Two targets with `anmeldung.copilot` (decision of the orchestrator, 29.11.2026): each is asked itself, each gets its own

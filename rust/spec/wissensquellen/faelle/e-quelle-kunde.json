@@ -1,0 +1,49 @@
+{
+ "anfrage": {
+  "bereich": "OFFEN"
+ },
+ "beschreibung": "Der Kunde der Quelle gilt auch für einen Bereich ohne Kunde.",
+ "form": "einstufen",
+ "quelle": "wiki",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "kunde": "k-brot",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q4"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

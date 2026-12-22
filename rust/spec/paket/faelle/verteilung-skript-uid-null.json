@@ -1,0 +1,19 @@
+{
+ "beschreibung": "ein Konto mit der uid 0 unter anderem Namen ist keine Person",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "toor",
+ "konten": {
+  "toor": {
+   "uid": 0,
+   "heim": true
+  }
+ },
+ "anmeldung": 0,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

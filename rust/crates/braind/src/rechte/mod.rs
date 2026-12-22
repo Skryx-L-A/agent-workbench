@@ -239,12 +239,13 @@ fn sieht_aus_wie_yaml(block: &str) -> bool {
         .is_some_and(|z| schluessel_zeile(z).is_some())
 }
 
-/// The leading blocks without delimiters, and the text behind them.
+/// The leading blocks without delimiters, and the text behind them. Byte order marks and empty lines before a block are
+/// skipped; reading and writing a note both split it here, so they see the same front matter.
 fn bloecke_teilen(text: &str) -> (Vec<&str>, &str) {
     let mut rest = text;
     let mut bloecke = Vec::new();
     loop {
-        let kandidat = rest.trim_start_matches('\n');
+        let kandidat = rest.trim_start_matches(['\u{feff}', '\n']);
         match erster_block(kandidat) {
             Some((block, ende)) if sieht_aus_wie_yaml(block) => {
                 bloecke.push(block);
@@ -407,11 +408,55 @@ fn nachfolger_aus(letzte: Option<&Letzte>) -> Vec<Verweis> {
         .collect()
 }
 
-/// Reads a note. `None` for bytes that are no UTF-8 text.
+/// Whether the text behind the good blocks opens a front matter that cannot be read. A closed block that holds only comments and
+/// empty lines is no such front matter: it has no field, and the text behind it is looked at in the same way.
+fn kopf_unlesbar(mut text: &str) -> bool {
+    let leer_oder_kommentar = |zeile: &str| {
+        zeilen(zeile)
+            .iter()
+            .all(|z| strip(z).is_empty() || strip(z).starts_with('#'))
+    };
+    loop {
+        text = text.trim_start_matches(|c| c == '\u{feff}' || ist_leer(c));
+        let Some(kopf) = text.strip_prefix("---") else {
+            return false;
+        };
+        let Some((erste, mut rest)) = kopf.split_once('\n') else {
+            return true;
+        };
+        if !strip(erste).is_empty() || rest.starts_with("---") {
+            return true;
+        }
+        loop {
+            if rest.is_empty() {
+                return true;
+            }
+            let (zeile, danach) = rest.split_once('\n').unwrap_or((rest, ""));
+            rest = danach;
+            if zeile
+                .strip_prefix("---")
+                .is_some_and(|z| strip(z).is_empty())
+            {
+                break;
+            }
+            if !leer_oder_kommentar(zeile) {
+                return true;
+            }
+        }
+        text = rest;
+    }
+}
+
+/// Reads a note. `None` for bytes that are no UTF-8 text and for a text that opens a front matter which cannot be read: one
+/// without an end, or one whose first line is no `key: value`. Its class and its customer are unknown, so the default level
+/// must not stand in for them (contract, section 4.1.1).
 #[must_use]
 pub fn lesen_notiz(roh: &[u8]) -> Option<Gelesen> {
     let text = normal(std::str::from_utf8(roh).ok()?);
     let (bloecke, inhalt) = bloecke_teilen(&text);
+    if kopf_unlesbar(inhalt) {
+        return None;
+    }
     let klasse = feldwert(roh_aus(letzte_zeile(&bloecke, "datenklasse").as_ref()));
     let kunde = feldwert(roh_aus(letzte_zeile(&bloecke, "kunde").as_ref()));
     let status = match roh_aus(letzte_zeile(&bloecke, "status").as_ref()) {
@@ -428,11 +473,10 @@ pub fn lesen_notiz(roh: &[u8]) -> Option<Gelesen> {
     })
 }
 
-/// Whether a text would open a front matter block of its own at its start.
+/// Whether a text opens a front matter block at its start, behind byte order marks and whitespace.
 #[must_use]
 pub fn beginnt_mit_block(text: &str) -> bool {
-    normal(text)
-        .trim_start_matches(['\u{feff}', '\n'])
+    text.trim_start_matches(|c| c == '\u{feff}' || ist_leer(c))
         .starts_with("---")
 }
 
@@ -536,8 +580,10 @@ pub fn sperre_person(
     if kunde.is_some_and(|k| !schluessel_form(k)) {
         return Some(Grund::KundeOhneEintrag.code());
     }
+    // reading in: a unit without a class gets the `vorgabestufe` here (A35), never in the gate, which blocks a unit without a
+    // class (contract 3, addendum of 18.12.2026)
     let klasse: Option<&str> = match &einheit.klasse {
-        Feldwert::Fehlt => None,
+        Feldwert::Fehlt => Some(lage.vorgabe.vorgabestufe()),
         Feldwert::Text(t) => Some(t.as_str()),
         Feldwert::KeinText => Some(""),
     };
@@ -978,7 +1024,25 @@ impl Rechte for ForgejoRaeume {
         let roh = self
             .mit_token(sitzung, |t| self.forgejo.datei(t, &eintrag.voll_name, pfad))?
             .ok_or(Fehlercode::NichtGefunden)?;
-        let gelesen = lesen_notiz(&roh).ok_or(Fehlercode::NichtGefunden)?;
+        let Some(gelesen) = lesen_notiz(&roh) else {
+            if std::str::from_utf8(&roh).is_err() {
+                return Err(Fehlercode::NichtGefunden);
+            }
+            // A front matter that cannot be read: neither field is a text, so R blocks the note on every way
+            // (`einheit-ohne-klasse`) and the log counts it. Its text stays out.
+            return Ok(Notiz {
+                einheit: Einheit {
+                    raum: raum.to_owned(),
+                    pfad: pfad.to_owned(),
+                    klasse: Feldwert::KeinText,
+                    kunde: Feldwert::KeinText,
+                },
+                roh,
+                inhalt: String::new(),
+                status: "aktiv".to_owned(),
+                abgeloest_durch: Vec::new(),
+            });
+        };
         Ok(Notiz {
             einheit: Einheit {
                 raum: raum.to_owned(),

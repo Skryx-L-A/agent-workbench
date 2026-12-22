@@ -1,0 +1,96 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "vorspulen",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "kein-vorspulen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kein_vorspulen",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "abgelehnt",
+     "code": "et.kein_vorspulen"
+    }
+   ]
+  },
+  {
+   "name": "kein-vorspulen-mit-sauberem-ref",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kein_vorspulen",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "abgelehnt",
+     "code": "et.kein_vorspulen"
+    },
+    {
+     "ref": "refs/heads/sauber",
+     "entscheidung": "erlaubt",
+     "code": null
+    }
+   ]
+  },
+  {
+   "name": "release-erster",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "release-zweiter",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.release_offen",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/release/1.1.0",
+     "entscheidung": "abgelehnt",
+     "code": "et.release_offen"
+    }
+   ]
+  },
+  {
+   "name": "release-zwei-in-einem-push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.release_offen",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/release/1.1.0",
+     "entscheidung": "abgelehnt",
+     "code": "et.release_offen"
+    },
+    {
+     "ref": "refs/heads/release/1.2.0",
+     "entscheidung": "abgelehnt",
+     "code": "et.release_offen"
+    }
+   ]
+  },
+  {
+   "name": "release-ohne-version",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "kein-vorspulen: feature/x steht danach auf dem Commit des Servers, sauber fehlt",
+  "release-zweiter: release/1.1.0 fehlt danach am Server"
+ ]
+}

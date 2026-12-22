@@ -12,6 +12,8 @@
 //!   ([`laufdateien`]; OPEN 40).
 //! - `wb vorgabe pruefen [<konto>]` and `wb vorgabe zeigen [<konto>]`: the files an administrator sets, read only, also outside
 //!   Windows ([`vorgabe`]).
+//! - `wb protokoll einsicht|abholen|export …`: a person with the role `einsicht` looks into one month of the audit chain through the
+//!   channel `stelle-konsole` of the decision point; Unix only ([`protokoll`]).
 //! - `wb halter einrichten <konto>`: enters one person into `halter.json` and starts the holder and the service part of mode 2
 //!   again ([`halter`]).
 //!
@@ -24,6 +26,7 @@ pub mod laufdateien;
 pub mod laufordner;
 pub mod lizenzen;
 pub mod person_form;
+pub mod protokoll;
 pub mod pruefen;
 pub mod sicherung;
 pub mod vorgabe;

@@ -1,0 +1,87 @@
+{
+ "name": "vorschau-kunde-projekt-gebunden",
+ "anforderungen": [
+  "A216",
+  "A86"
+ ],
+ "beschreibung": "Werte, die an einem Projekt oder Kunden hängen: der Kunde des Projekts wechselt (geaendert), das Budget des Projekts und das des Kunden kommen neu (strenger); die Schlüssel tragen Art und Kennung",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.kunden": {
+     "p-eins": "k-eins"
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.kunden": {
+     "p-eins": "k-zwei"
+    },
+    "kosten.preise": {
+     "waehrung": "EUR",
+     "einheit": 2,
+     "routen": {}
+    },
+    "kosten.budgets": [
+     {
+      "projekt": "p-eins",
+      "grenze": 500
+     },
+     {
+      "kunde": "k-zwei",
+      "grenze": 900
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "projekt": "p-eins",
+   "kunde": "k-zwei"
+  }
+ ]
+}

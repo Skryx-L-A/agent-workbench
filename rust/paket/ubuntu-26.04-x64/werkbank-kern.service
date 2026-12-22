@@ -10,13 +10,32 @@
 # the bind and answer 502 at once. NotifyAccess=main: only wb-dienst itself may report, never a session below it. TimeoutStartSec=10: the start
 # before the bind reads only files (start file, rights, Bestand); 10 s is the time the bridge waits for the service, and it stays below the
 # 20 s that the runner gives each call of systemctl, so the runner sees the failed start itself.
+# Restart=on-failure (decision of the orchestrator, 18.12.2026): a single crash (also a kill by the OOM killer) restarts the service after 2 s,
+# so one abort does not stop the work until the next login. At most 3 starts in 60 s: a repeated crash stays failed and visible.
+# Upholds=werkbank-bruecke.service (decision of the orchestrator, 18.12.2026; measured in a throwaway VM as VL9): the bridge is BindsTo this unit,
+# so systemd stops it with exit 0 when the core is killed, and neither Restart=on-failure of the bridge (exit 0) nor the automatic restart of the core
+# brings it back (PartOf acts only on jobs). Upholds starts the bridge again as long as the core is active; it does not act once the core stays
+# failed (start limit), so the bridge stays inactive then. alt: PartOf alone.
+# ConditionPathExists (decision of the orchestrator, 18.12.2026): the unit starts only for the account that is set up (the mark of the setup, %U is the uid
+# of the user manager). For another account it is skipped without a failure, so no failed unit and no restart line. The bridge and the holder have the same line.
+# Wants and After the decision point (decision of the orchestrator, 19.12.2026): the point starts first and the core finds its sockets
+# (`lauf.stelle` of kern.json). Wants only: a point that is skipped (another account, no install configuration) or fails does not stop the core;
+# without the point no session gets a hub and every approval ends with `stelle_nicht_erreichbar` (fail closed).
 [Unit]
 Description=Werkbank core service
+Wants=werkbank-stelle.service
+After=werkbank-stelle.service
+Upholds=werkbank-bruecke.service
+ConditionPathExists=/var/lib/werkbank/eingerichtet/%U
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 Type=notify
 NotifyAccess=main
 TimeoutStartSec=10
+Restart=on-failure
+RestartSec=2
 ExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json
 RuntimeDirectory=werkbank
 RuntimeDirectoryMode=0700

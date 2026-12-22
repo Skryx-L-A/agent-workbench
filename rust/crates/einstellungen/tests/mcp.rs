@@ -11,7 +11,7 @@
 use std::fs;
 use std::path::Path;
 
-use einstellungen::{Einstellungen, lesen};
+use einstellungen::{Einstellungen, McpServer, lesen};
 use serde_json::{Value, json};
 
 /// A valid file of version 2 with one cloud route and no block `mcp`.
@@ -163,7 +163,7 @@ fn the_servers_keep_the_order_of_the_file() {
         r#","mcp":{"zz":{"lesen":["b","a"],"schreiben":["d","c"]},"aa":{"lesen":[],"schreiben":[]}}}"#,
     );
     let e = lesen(datei.as_bytes()).expect("the file is valid");
-    let reihe: Vec<&str> = e.mcp().iter().map(einstellungen::McpServer::name).collect();
+    let reihe: Vec<&str> = e.mcp().iter().map(McpServer::name).collect();
     assert_eq!(reihe, ["zz", "aa"]);
     let zz = e.mcp_server("zz").expect("server is there");
     assert_eq!(namen(zz.lesen()), ["b", "a"]);
@@ -223,4 +223,87 @@ fn version_one_has_no_block_and_rejects_one() {
     assert_eq!(gelesen(&datei).mcp().len(), 0);
     datei["mcp"] = json!({"s": {"lesen": [], "schreiben": []}});
     assert_eq!(code(&datei), "einst.schluessel_unbekannt");
+}
+
+/// Addendum 18.12.2026: `umkehrbar` (a third list of tools) and `review_by` (the last day on which the server holds).
+#[test]
+fn umkehrbar_und_pruefdatum() {
+    let e = gelesen(&mit_mcp(json!({
+        "t": {"lesen": ["get"], "schreiben": ["loeschen"], "umkehrbar": ["anlegen", "verschieben"], "review_by": "2027-02-28"}
+    })));
+    let s = e.mcp_server("t").expect("server t");
+    assert_eq!(namen(s.umkehrbar()), ["anlegen", "verschieben"]);
+    assert_eq!(s.review_by(), Some("2027-02-28"));
+    // 2027-03-01 00:00:00 UTC
+    assert_eq!(s.gesperrt_ab_ms(), Some(1_803_859_200_000));
+    let ohne = gelesen(&mit_mcp(json!({"t": {"lesen": [], "schreiben": []}})));
+    let s = ohne.mcp_server("t").expect("server t");
+    assert_eq!(namen(s.umkehrbar()), Vec::<&str>::new());
+    assert_eq!(s.review_by(), None);
+    assert_eq!(s.gesperrt_ab_ms(), None);
+    assert!(!s.inventar_freigegeben(), "absent means not released");
+    let frei = gelesen(&mit_mcp(
+        json!({"t": {"lesen": [], "schreiben": [], "inventar_freigegeben": true}}),
+    ));
+    assert!(
+        frei.mcp_server("t")
+            .is_some_and(McpServer::inventar_freigegeben)
+    );
+    let text =
+        mit_mcp(json!({"t": {"lesen": [], "schreiben": [], "inventar_freigegeben": "true"}}));
+    assert_eq!(code(&text), "einst.typ_falsch");
+    let erster = gelesen(&mit_mcp(
+        json!({"t": {"lesen": [], "schreiben": [], "review_by": "1970-01-01"}}),
+    ));
+    assert_eq!(
+        erster.mcp_server("t").and_then(McpServer::gesperrt_ab_ms),
+        Some(86_400_000)
+    );
+    let schalttag = gelesen(&mit_mcp(
+        json!({"t": {"lesen": [], "schreiben": [], "review_by": "2028-02-29"}}),
+    ));
+    assert_eq!(
+        schalttag
+            .mcp_server("t")
+            .and_then(McpServer::gesperrt_ab_ms),
+        Some(1_835_481_600_000)
+    );
+}
+
+#[test]
+fn ein_ungueltiges_pruefdatum_oder_ein_name_in_zwei_listen_ist_rot() {
+    for datum in [
+        "2027-2-28",
+        "2027-02-29",
+        "2100-02-29",
+        "1969-12-31",
+        "2027-13-01",
+        "2027-04-31",
+        "2027-00-10",
+        "2027-01-00",
+        "27-01-01xx",
+        "2027/01/01",
+        "",
+        "２０２７-01-01",
+    ] {
+        let datei = mit_mcp(json!({"t": {"lesen": [], "schreiben": [], "review_by": datum}}));
+        assert_eq!(code(&datei), "einst.datum_form", "{datum:?}");
+    }
+    let zahl = mit_mcp(json!({"t": {"lesen": [], "schreiben": [], "review_by": 20_270_101}}));
+    assert_eq!(code(&zahl), "einst.typ_falsch");
+    for (lesen_, schreiben, umkehrbar) in [
+        (vec!["a"], vec![], vec!["a"]),
+        (vec![], vec!["a"], vec!["a"]),
+    ] {
+        let datei = mit_mcp(
+            json!({"t": {"lesen": lesen_, "schreiben": schreiben, "umkehrbar": umkehrbar}}),
+        );
+        assert_eq!(code(&datei), "einst.mcp_doppelt");
+    }
+    let doppel = mit_mcp(json!({"t": {"lesen": [], "schreiben": [], "umkehrbar": ["a", "a"]}}));
+    assert_eq!(code(&doppel), "einst.kennung_doppelt");
+    let gegenprobe = mit_mcp(
+        json!({"t": {"lesen": ["a"], "schreiben": ["b"], "umkehrbar": ["c"], "review_by": "2027-12-31"}}),
+    );
+    assert_eq!(code(&gegenprobe), "ok");
 }

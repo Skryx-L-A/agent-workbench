@@ -1,0 +1,6 @@
+{
+ "beschreibung": "ohne die Bedingung auf die Einstellungsdatei endete die Stelle ohne Erststartprofil mit 78",
+ "form": "kerneinheit",
+ "einheit": "stelle",
+ "text": "[Unit]\nDescription=Werkbank decision point\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\nConditionPathExists=/etc/werkbank/stelle/%U.json\nBefore=werkbank-kern.service\n\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-stelle --konfig /etc/werkbank/stelle/%U.json\nRestart=on-failure\nRestartSec=2\nRestartPreventExitStatus=64 78\nRuntimeDirectory=werkbank-stelle\nRuntimeDirectoryMode=0700\nRuntimeDirectoryPreserve=no\nUMask=0077\nLimitCORE=0\nNoNewPrivileges=yes\nRestrictAddressFamilies=AF_UNIX\nSystemCallArchitectures=native\nLockPersonality=yes\nMemoryDenyWriteExecute=yes\nRestrictRealtime=yes\nRestrictNamespaces=yes\nSystemCallFilter=@system-service\n\n[Install]\nWantedBy=default.target\n"
+}

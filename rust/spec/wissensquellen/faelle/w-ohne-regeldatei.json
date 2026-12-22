@@ -1,0 +1,55 @@
+{
+ "beschreibung": "Vault ohne Regeldatei: Datenklasse der Quelle, Auswahl nur.",
+ "form": "vault",
+ "quelle": "tagebuch",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "tagebuch": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "nur": [
+     "arbeit"
+    ],
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q12"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "stand": {
+  "commit": "abababababababababababababababababababababababababababababababab",
+  "dateien": [
+   {
+    "rel": "arbeit/a.md"
+   },
+   {
+    "rel": "privat/b.md"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

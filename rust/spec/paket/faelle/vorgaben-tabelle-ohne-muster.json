@@ -1,0 +1,16 @@
+{
+ "beschreibung": "die Tabelle hat nur Kommentare, Abschnitte und Muster bis drei Zeichen: kein Suchmuster, rot",
+ "form": "vorgaben",
+ "tabelle": "# nur Kommentar\n[rules]\nabc\tx\n[keep]\nZqxhersteller Beta/oeffentlich\n",
+ "sperrliste": "zqxsperrwert-delta\n",
+ "baum": [
+  {
+   "pfad": "usr/share/werkbank/hinweis.txt",
+   "text": "Eine Zeile.\nNoch eine Zeile ohne Muster.\n"
+  },
+  {
+   "pfad": "usr/bin/werkbank-prog",
+   "b64": "f0VMRgAAIG5ldXRyYWxlIFplaWNoZW5rZXR0ZW4gAA=="
+  }
+ ]
+}

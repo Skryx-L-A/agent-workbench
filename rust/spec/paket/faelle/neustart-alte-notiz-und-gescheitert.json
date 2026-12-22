@@ -32,5 +32,9 @@
    "werkbank-kern.service",
    "wb-halter.service"
   ]
- }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
 }

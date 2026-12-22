@@ -1,0 +1,1321 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "wissensquellen.schema.json",
+ "title": "Vertrag wissensquellen: Quellendatei, Treffer, Bewertung und Ausgaben",
+ "description": "Formen des Vertrags wissensquellen (README.md). Die Referenz (referenz.py) ist maßgeblich für alles, was ein Schema nicht prüfen kann: Pfadform, Überlappung, Klassen und Kunden der Vorgabe.",
+ "$defs": {
+  "schluessel": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+  },
+  "ort_git": {
+   "type": "object",
+   "properties": {
+    "repo": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[^\\s?#]*)?$"
+      },
+      {
+       "type": "string",
+       "pattern": "^/"
+      }
+     ]
+    },
+    "zweig": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "required": [
+    "repo",
+    "zweig"
+   ],
+   "additionalProperties": false
+  },
+  "ort_mcp": {
+   "type": "object",
+   "properties": {
+    "server": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    }
+   },
+   "required": [
+    "server"
+   ],
+   "additionalProperties": false
+  },
+  "ort_vv": {
+   "type": "object",
+   "properties": {
+    "server": {
+     "type": "string",
+     "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[^\\s?#]*)?$"
+    },
+    "wurzel": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "server",
+    "wurzel"
+   ],
+   "additionalProperties": false
+  },
+  "ort_index": {
+   "type": "object",
+   "properties": {
+    "server": {
+     "type": "string",
+     "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[^\\s?#]*)?$"
+    }
+   },
+   "required": [
+    "server"
+   ],
+   "additionalProperties": false
+  },
+  "bereich": {
+   "type": "object",
+   "properties": {
+    "kunde": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "datenklasse": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    }
+   },
+   "required": [
+    "datenklasse"
+   ],
+   "additionalProperties": false
+  },
+  "quelle": {
+   "type": "object",
+   "properties": {
+    "art": {
+     "enum": [
+      "markdown-vault",
+      "git-repo",
+      "dokumentablage",
+      "wiki",
+      "tickets",
+      "planung",
+      "vektorindex",
+      "fachportal"
+     ]
+    },
+    "ort": {
+     "type": "object"
+    },
+    "kunde": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "bereiche": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/bereich"
+     }
+    },
+    "nur": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "uniqueItems": true
+    },
+    "regeldatei": {
+     "type": "string",
+     "pattern": "^/"
+    },
+    "schreiben": {
+     "type": "boolean"
+    },
+    "an": {
+     "type": "boolean"
+    },
+    "datenklasse": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    }
+   },
+   "required": [
+    "art",
+    "ort"
+   ],
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "markdown-vault"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_git"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "git-repo"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_git"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "dokumentablage"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_vv"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "wiki"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_mcp"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "tickets"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_mcp"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "planung"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_mcp"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "vektorindex"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_index"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "fachportal"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "ort": {
+        "$ref": "#/$defs/ort_mcp"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "enum": [
+         "vektorindex",
+         "fachportal"
+        ]
+       }
+      }
+     },
+     "then": {
+      "not": {
+       "properties": {
+        "schreiben": {
+         "const": true
+        }
+       },
+       "required": [
+        "schreiben"
+       ]
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "art": {
+        "const": "fachportal"
+       }
+      }
+     },
+     "then": {
+      "not": {
+       "anyOf": [
+        {
+         "required": [
+          "bereiche"
+         ]
+        },
+        {
+         "required": [
+          "nur"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "regeldatei"
+      ]
+     },
+     "then": {
+      "properties": {
+       "art": {
+        "const": "markdown-vault"
+       }
+      },
+      "not": {
+       "anyOf": [
+        {
+         "required": [
+          "datenklasse"
+         ]
+        },
+        {
+         "required": [
+          "bereiche"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "quellendatei": {
+   "type": "object",
+   "properties": {
+    "fassung": {
+     "const": 1
+    },
+    "quellen": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     },
+     "additionalProperties": {
+      "$ref": "#/$defs/quelle"
+     }
+    }
+   },
+   "required": [
+    "fassung",
+    "quellen"
+   ],
+   "additionalProperties": false
+  },
+  "einheit": {
+   "type": "object",
+   "properties": {
+    "kunde": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "datenklasse": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    }
+   },
+   "required": [
+    "datenklasse",
+    "kunde"
+   ],
+   "additionalProperties": false
+  },
+  "treffer": {
+   "type": "object",
+   "properties": {
+    "quelle": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "art": {
+     "enum": [
+      "markdown-vault",
+      "git-repo",
+      "dokumentablage",
+      "wiki",
+      "tickets",
+      "planung",
+      "vektorindex",
+      "fachportal"
+     ]
+    },
+    "bereich": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "kunde": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "fundstelle": {
+     "type": "object",
+     "minProperties": 1,
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "minItems": 2,
+        "maxItems": 2
+       }
+      ]
+     }
+    },
+    "text": {
+     "type": "string"
+    },
+    "datenklasse": {
+     "type": "string"
+    },
+    "qualitaet": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/qualitaet"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "quelle",
+    "art",
+    "bereich",
+    "datenklasse",
+    "kunde",
+    "fundstelle",
+    "text",
+    "qualitaet"
+   ],
+   "additionalProperties": false
+  },
+  "herkunft": {
+   "type": "object",
+   "properties": {
+    "quelle": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "art": {
+     "enum": [
+      "markdown-vault",
+      "git-repo",
+      "dokumentablage",
+      "wiki",
+      "tickets",
+      "planung",
+      "vektorindex",
+      "fachportal"
+     ]
+    },
+    "bereich": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "fundstelle": {
+     "type": "object",
+     "minProperties": 1,
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "minItems": 2,
+        "maxItems": 2
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "quelle",
+    "art",
+    "bereich",
+    "fundstelle"
+   ],
+   "additionalProperties": false
+  },
+  "treffer_ergebnis": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": true
+      },
+      "einheit": {
+       "$ref": "#/$defs/einheit"
+      },
+      "herkunft": {
+       "$ref": "#/$defs/herkunft"
+      },
+      "qualitaet": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/qualitaet"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "ok",
+      "einheit",
+      "herkunft",
+      "qualitaet"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": false
+      },
+      "grund": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      }
+     },
+     "required": [
+      "ok",
+      "grund"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "bewertung": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "wb-bewertung/1"
+    },
+    "dokument": {
+     "type": "object",
+     "properties": {
+      "roh_sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      }
+     },
+     "required": [
+      "roh_sha256"
+     ],
+     "additionalProperties": true
+    },
+    "dokumentbewertung": {
+     "type": "object",
+     "properties": {
+      "klasse": {
+       "$ref": "#/$defs/qualitaetsklasse"
+      },
+      "befunde": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/qualitaetsklasse"
+       },
+       "minItems": 1,
+       "uniqueItems": true
+      },
+      "aktion": {
+       "$ref": "#/$defs/qualitaetsaktion"
+      }
+     },
+     "required": [
+      "klasse",
+      "befunde",
+      "aktion"
+     ],
+     "additionalProperties": false
+    },
+    "einheiten": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "bereich": {
+        "type": "string",
+        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\s](?:[^\\u0000-\\u001f\\u007f-\\u009f]{0,198}[^\\u0000-\\u001f\\u007f-\\u009f\\s])?$"
+       },
+       "klasse": {
+        "$ref": "#/$defs/qualitaetsklasse"
+       },
+       "befunde": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/qualitaetsklasse"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+       },
+       "aktion": {
+        "$ref": "#/$defs/qualitaetsaktion"
+       }
+      },
+      "required": [
+       "bereich",
+       "klasse",
+       "befunde",
+       "aktion"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "schema",
+    "dokument",
+    "dokumentbewertung"
+   ],
+   "additionalProperties": true
+  },
+  "vault_dokument": {
+   "type": "object",
+   "properties": {
+    "herkunft": {
+     "type": "object",
+     "properties": {
+      "quelle": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      },
+      "repo": {
+       "type": "string"
+      },
+      "pfad": {
+       "type": "string",
+       "minLength": 1
+      },
+      "commit": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$"
+      }
+     },
+     "required": [
+      "quelle",
+      "repo",
+      "pfad",
+      "commit"
+     ],
+     "additionalProperties": false
+    },
+    "einheit": {
+     "$ref": "#/$defs/einheit"
+    },
+    "bereich": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "befunde": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "kopf-unlesbar",
+       "kopf-unbekannt",
+       "kopf-niedriger"
+      ]
+     }
+    },
+    "datenklasse_herkunft": {
+     "enum": [
+      "quelle",
+      "bereich",
+      "vorgabestufe",
+      "regeldatei",
+      "kopf",
+      "untergrenze"
+     ]
+    }
+   },
+   "required": [
+    "herkunft",
+    "einheit",
+    "datenklasse_herkunft",
+    "bereich",
+    "befunde"
+   ],
+   "additionalProperties": false
+  },
+  "verbindung_ausgabe": {
+   "type": "object",
+   "properties": {
+    "quellen": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "status": {
+        "enum": [
+         "bereit",
+         "aus",
+         "server-unbekannt",
+         "werkzeug-gesperrt",
+         "nicht-erreichbar",
+         "keine-leserechte",
+         "doppelter-ursprung"
+        ]
+       },
+       "schreiben": {
+        "type": "boolean"
+       },
+       "doppelt_von": {
+        "$ref": "#/$defs/schluessel"
+       }
+      },
+      "required": [
+       "status",
+       "schreiben"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "bereit": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     }
+    }
+   },
+   "required": [
+    "quellen",
+    "bereit"
+   ],
+   "additionalProperties": false
+  },
+  "zeitpunkt": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:[0-9]{2})$"
+  },
+  "fall": {
+   "type": "object",
+   "required": [
+    "form",
+    "regel",
+    "richtung",
+    "beschreibung",
+    "vorgabe"
+   ],
+   "properties": {
+    "form": {
+     "enum": [
+      "anmeldung",
+      "verbindung",
+      "einstufen",
+      "dokument",
+      "bewertung",
+      "treffer",
+      "vault",
+      "lesen",
+      "abgleich",
+      "grenze",
+      "gitrepo",
+      "klon",
+      "ueberschrift"
+     ]
+    },
+    "regel": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string",
+      "pattern": "^Q(?:[1-9]|1[0-9]|2[0-4])$"
+     }
+    },
+    "richtung": {
+     "enum": [
+      "gut",
+      "schlecht"
+     ]
+    },
+    "beschreibung": {
+     "type": "string",
+     "minLength": 1
+    },
+    "vorgabe": {
+     "type": "object"
+    }
+   }
+  },
+  "qualitaetsklasse": {
+   "enum": [
+    "duplikat",
+    "veraltet",
+    "konflikt",
+    "konvertierung_schlecht",
+    "unklar",
+    "generiert",
+    "ok"
+   ]
+  },
+  "qualitaetsaktion": {
+   "enum": [
+    "keine",
+    "loeschen",
+    "zusammenfuehren",
+    "abwerten",
+    "neu_konvertieren",
+    "mensch"
+   ]
+  },
+  "qualitaet": {
+   "type": "object",
+   "properties": {
+    "klasse": {
+     "$ref": "#/$defs/qualitaetsklasse"
+    },
+    "befunde": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/qualitaetsklasse"
+     },
+     "minItems": 1,
+     "uniqueItems": true
+    }
+   },
+   "required": [
+    "klasse",
+    "befunde"
+   ],
+   "additionalProperties": false
+  },
+  "lesen_ergebnis": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": true
+      },
+      "unvollstaendig": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "quelle": {
+          "$ref": "#/$defs/schluessel"
+         },
+         "gelesen": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "grund": {
+          "enum": [
+           "abbruch",
+           "frist",
+           "ratenbegrenzung",
+           "grenze",
+           "werkzeug-gesperrt",
+           "liste-veraendert"
+          ]
+         }
+        },
+        "required": [
+         "quelle",
+         "gelesen",
+         "grund"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "ok",
+      "unvollstaendig"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": false
+      },
+      "grund": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      }
+     },
+     "required": [
+      "ok",
+      "grund"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "abgleich_ergebnis": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": true
+      },
+      "stuecke": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "stueck": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "quelle": {
+          "$ref": "#/$defs/schluessel"
+         },
+         "einheit": {
+          "$ref": "#/$defs/einheit"
+         },
+         "qualitaet": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/qualitaet"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "aktion": {
+          "enum": [
+           "abwerten",
+           null
+          ]
+         }
+        },
+        "required": [
+         "stueck",
+         "quelle",
+         "einheit",
+         "qualitaet",
+         "aktion"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "hinweise": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "hinweis": {
+          "const": "duplikat"
+         },
+         "inhalt_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+         },
+         "stuecke": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+           "type": "object",
+           "properties": {
+            "stueck": {
+             "type": "integer",
+             "minimum": 0
+            },
+            "quelle": {
+             "$ref": "#/$defs/schluessel"
+            },
+            "datenklasse": {
+             "$ref": "#/$defs/schluessel"
+            }
+           },
+           "required": [
+            "stueck",
+            "quelle",
+            "datenklasse"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "hinweis",
+         "inhalt_sha256",
+         "stuecke"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "ok",
+      "stuecke",
+      "hinweise"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": false
+      },
+      "grund": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      }
+     },
+     "required": [
+      "ok",
+      "grund"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "grenze_ergebnis": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": true
+      },
+      "datei_max": {
+       "type": "integer",
+       "minimum": 1024,
+       "maximum": 16777216
+      }
+     },
+     "required": [
+      "ok",
+      "datei_max"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": false
+      },
+      "grund": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      }
+     },
+     "required": [
+      "ok",
+      "grund"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "klon_ergebnis": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": true
+      },
+      "aktion": {
+       "enum": [
+        "klonen",
+        "aktualisieren",
+        "keine"
+       ]
+      },
+      "grund": {
+       "enum": [
+        "lokal",
+        null
+       ]
+      },
+      "modus": {
+       "const": "lesend"
+      },
+      "zweig": {
+       "type": "string",
+       "minLength": 1
+      },
+      "schluessel_bei": {
+       "const": "halter"
+      }
+     },
+     "required": [
+      "ok",
+      "aktion",
+      "grund"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "const": false
+      },
+      "grund": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      }
+     },
+     "required": [
+      "ok",
+      "grund"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "grenzen": {
+   "type": "object",
+   "properties": {
+    "arten": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "datei_max": {
+        "type": "integer",
+        "minimum": 1024,
+        "maximum": 16777216
+       }
+      },
+      "required": [
+       "datei_max"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "orte": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "zugang": {
+        "enum": [
+         "git",
+         "mcp",
+         "versionsverwaltung",
+         "index"
+        ]
+       },
+       "ort": {
+        "type": "string"
+       },
+       "datei_max": {
+        "type": "integer",
+        "minimum": 1024,
+        "maximum": 16777216
+       }
+      },
+      "required": [
+       "zugang",
+       "ort",
+       "datei_max"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "gitrepo_dokument": {
+   "type": "object",
+   "properties": {
+    "herkunft": {
+     "type": "object",
+     "properties": {
+      "quelle": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      },
+      "repo": {
+       "type": "string"
+      },
+      "pfad": {
+       "type": "string",
+       "minLength": 1
+      },
+      "commit": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$"
+      },
+      "zeilen": {
+       "type": "array",
+       "items": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "minItems": 2,
+       "maxItems": 2
+      }
+     },
+     "required": [
+      "quelle",
+      "repo",
+      "pfad",
+      "commit"
+     ],
+     "additionalProperties": false
+    },
+    "einheit": {
+     "$ref": "#/$defs/einheit"
+    },
+    "bereich": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "befunde": {
+     "type": "array",
+     "maxItems": 0
+    },
+    "datenklasse_herkunft": {
+     "enum": [
+      "quelle",
+      "bereich",
+      "vorgabestufe",
+      "regeldatei",
+      "kopf",
+      "untergrenze"
+     ]
+    }
+   },
+   "required": [
+    "herkunft",
+    "einheit",
+    "datenklasse_herkunft",
+    "bereich",
+    "befunde"
+   ],
+   "additionalProperties": false
+  },
+  "ueberschrift_ergebnis": {
+   "type": "object",
+   "properties": {
+    "bereich": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "bereich"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

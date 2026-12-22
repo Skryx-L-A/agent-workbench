@@ -1,0 +1,27 @@
+{
+ "ausgelassen": {
+  "zu-gross": 1
+ },
+ "dokumente": [
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "a/genau.txt",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     10
+    ]
+   }
+  }
+ ],
+ "ok": true
+}

@@ -1,0 +1,12 @@
+{
+  "stand": "1111111111111111111111111111111111111111",
+  "aussentests": "kennung\tergebnis\tlauf\tbeleg\tcommit\nA01\tgruen\tfall-1\tE1\t1111111111111111111111111111111111111111\n",
+  "stapel": "altstapel",
+  "wurzel": {
+    "altstapel/wb-altfall": "#!/bin/sh\n",
+    "rust/paket/ubuntu-26.04-x64/postinst": "rollengruppe wb-gruppenfall /usr/lib/werkbank/werkbank-fall fall-angelegt\n"
+  },
+  "unterlagen": {
+    "konzept.md": "# Konzept\n\nDer Befehl wb-altfall läuft nicht mehr.\n"
+  }
+}

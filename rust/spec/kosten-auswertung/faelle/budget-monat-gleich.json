@@ -15,8 +15,8 @@
   "felder": ["budgets", "warnungen"],
   "stdout": {
    "budgets": [
-    {"grenze": "10", "kunde": null, "monat": "2026-11", "projekt": "p-eins", "summe": "0", "ueberschritten": false},
-    {"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "12", "ueberschritten": true}
+    {"grenze": "10", "kunde": null, "monat": "2026-11", "projekt": "p-eins", "summe": "0", "ueberschritten": false, "status": "nicht_ueberschritten", "untergrenze": "0", "verbrauch_fehlt": 0, "preis_fehlt": 0},
+    {"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "12", "ueberschritten": true, "status": "ueberschritten", "untergrenze": "12", "verbrauch_fehlt": 0, "preis_fehlt": 0}
    ],
    "warnungen": [{"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "12", "zeile": 2, "zeit": "2026-12-31T23:59:59.999Z"}]
   },

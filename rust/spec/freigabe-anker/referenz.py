@@ -336,20 +336,42 @@ def dienst(lage, handlung):
         antwort = VORGAENGE[op](lage, zustand, rolle, e, zeilen)
     except Ablehnung as a:
         if op is not None:
-            aufraeumen(zustand, lage["jetzt_ms"])
+            aufraeumen(zustand, lage["jetzt_ms"], liegender_schein(lage))
         if op is not None and op.startswith("kern.") and op != "kern.stand":
             zeilen.append(zeile_kern("kern.abgelehnt", code=a.code, stelle="dienst", vorgang=op))
         return {"antwort": {"ok": False, "code": a.code}, "zeilen": zeilen, "zustand": zustand}
-    aufraeumen(zustand, lage["jetzt_ms"])
+    aufraeumen(zustand, lage["jetzt_ms"], liegender_schein(lage))
     return {"antwort": antwort, "zeilen": zeilen, "zustand": zustand}
 
 
-def aufraeumen(zustand, jetzt):
-    """Vor dem Schreiben des Zustands (README 8.4): abgelaufene Herausforderungen, Freigaben, Scheine und Abbrüche."""
+def liegender_schein(lage):
+    """Die Kennung des Scheins, der im Ordner `ausrollen` liegt, oder None."""
+    schein = lage.get("schein")
+    return schein["inhalt"]["daten"]["kennung"] if schein else None
+
+
+def aufraeumen(zustand, jetzt, liegt):
+    """Vor dem Schreiben des Zustands (README 8.4): abgelaufene Herausforderungen, Freigaben, Scheine und Abbrüche.
+    Ein abgelaufener Schein fällt nur, wenn der Dienst seine Zeile übernommen (`uebernommen`) oder ihn abgebrochen hat
+    (Entscheid des Orchestrators, 21.12.2026). Ein Abbruch bleibt auch ohne gehaltenen Schein, solange `schein.json` seine
+    Kennung `liegt` trägt (Entscheid des Orchestrators, 22.12.2026)."""
     zustand["offene_nonces"] = [o for o in zustand["offene_nonces"] if jetzt - o["ausgestellt_ms"] <= MAX_ALTER_MS]
     zustand["freigaben"] = [f for f in zustand["freigaben"] if jetzt < f["bis_ms"]]
-    zustand["scheine"] = [s for s in zustand["scheine"] if jetzt < s["bis_ms"]]
+    abbrueche = set(zustand["abbrueche"])
+
+    def bleibt(s):
+        if jetzt < s["bis_ms"] or MUTANT == "M-A66":
+            return True
+        if MUTANT == "M-A65":
+            return False
+        return not (s.get("uebernommen", False) or s["kennung"] in abbrueche)
+
+    zustand["scheine"] = [s for s in zustand["scheine"] if bleibt(s)]
     kennungen = {s["kennung"] for s in zustand["scheine"]}
+    if MUTANT == "M-A88" and liegt is not None:
+        return
+    if MUTANT != "M-A87":
+        kennungen.add(liegt)
     zustand["abbrueche"] = [a for a in zustand["abbrueche"] if a in kennungen]
 
 

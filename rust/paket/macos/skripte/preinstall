@@ -1,0 +1,137 @@
+#!/bin/sh
+# preinstall of the macOS package (contract rust/spec/paket/macos, "Konto und Gruppen"). Runs as root before the payload is unpacked.
+# Creates the account _wbhalter (own group _wbhalter) and the group _wbnutzer, or checks the form of the ones that exist.
+# A foreign form ends it with the fixed code 24 and changes nothing, so the installer aborts and nothing is unpacked.
+# It never asks, never reads standard input and never sets a password (`dscl . -passwd` is not called).
+#
+# Test mode: only when not root and WB_PRUEFPFAD is set (a folder with stand-ins for dscl); root never honours it.
+
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+if [ "$(id -u)" != 0 ]; then
+    [ -n "${WB_PRUEFPFAD:-}" ] || { echo "werkbank: preinstall braucht root" >&2; exit 1; }
+    PATH="$WB_PRUEFPFAD:$PATH"
+fi
+export PATH
+
+fremd24() {
+    echo "werkbank: Konto oder Gruppe _wb* besteht in fremder Form, Code 24" >&2
+    logger -t werkbank "werkbank: Konto oder Gruppe _wb* besteht in fremder Form, Code 24" 2>/dev/null
+    exit 24
+}
+
+# attr <record path> <key>: the value of the key, or nothing (dscl prints "No such key" with code 0 for a missing key).
+attr() {
+    dscl . -read "$1" "$2" 2>/dev/null | sed -n "s/^$2: //p" | head -n 1
+}
+
+# da <record path>: succeeds when the record exists (dscl ends with 56 for a missing record).
+da() {
+    dscl . -read "$1" RecordName >/dev/null 2>&1
+}
+
+# zahl499 <value>: succeeds for a whole number from 400 to 499.
+zahl499() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 400 ] && [ "$1" -le 499 ]
+}
+
+U=/Users/_wbhalter
+GH=/Groups/_wbhalter
+GN=/Groups/_wbnutzer
+
+huid=""
+hgid=""
+ngid=""
+fremd=0
+user_da=0
+hgruppe_da=0
+ngruppe_da=0
+
+if da "$U"; then
+    user_da=1
+    huid=$(attr "$U" UniqueID)
+    hgid=$(attr "$U" PrimaryGroupID)
+    if ! zahl499 "$huid" || [ "$hgid" != "$huid" ] \
+        || [ "$(attr "$U" NFSHomeDirectory)" != "/var/empty" ] || [ "$(attr "$U" UserShell)" != "/usr/bin/false" ] \
+        || [ "$(attr "$U" IsHidden)" != "1" ] || [ "$(attr "$U" Password)" != "*" ]; then
+        fremd=1
+    fi
+fi
+if da "$GH"; then
+    hgruppe_da=1
+    gid=$(attr "$GH" PrimaryGroupID)
+    if ! zahl499 "$gid" || [ -n "$(attr "$GH" GroupMembership)" ] || { [ "$user_da" = 1 ] && [ "$gid" != "$huid" ]; }; then
+        fremd=1
+    fi
+    [ "$user_da" = 0 ] && hgid=$gid
+fi
+if da "$GN"; then
+    ngruppe_da=1
+    ngid=$(attr "$GN" PrimaryGroupID)
+    if ! zahl499 "$ngid" || { [ "$user_da" = 1 ] && [ "$ngid" = "$hgid" ]; }; then
+        fremd=1
+    fi
+fi
+[ "$fremd" = 0 ] || fremd24
+
+# Everything that is missing is decided first, so a lack of free numbers ends with 24 before anything changes.
+belegt=$({
+    dscl . -list /Users UniqueID
+    dscl . -list /Users PrimaryGroupID
+    dscl . -list /Groups PrimaryGroupID
+} 2>/dev/null | awk '{ print $NF }')
+
+# frei <excluded number>: the highest number from 499 downwards that no uid or gid holds.
+frei() {
+    z=499
+    while [ "$z" -ge 400 ]; do
+        if [ "$z" != "$1" ] && ! printf '%s\n' "$belegt" | grep -qx "$z"; then
+            echo "$z"
+            return 0
+        fi
+        z=$((z - 1))
+    done
+    return 1
+}
+
+if [ "$user_da" = 0 ]; then
+    if [ "$hgruppe_da" = 1 ]; then
+        # the group exists in good form, the account takes its number when no account holds it as uid
+        huid=$hgid
+        if dscl . -list /Users UniqueID 2>/dev/null | awk '{ print $NF }' | grep -qx "$huid"; then
+            fremd24
+        fi
+    else
+        huid=$(frei "") || fremd24
+        hgid=$huid
+    fi
+fi
+if [ "$hgruppe_da" = 0 ] && [ "$user_da" = 1 ]; then
+    # the account exists in good form without its group: the group needs the number of the account, which no other group may hold
+    if dscl . -list /Groups PrimaryGroupID 2>/dev/null | awk '{ print $NF }' | grep -qx "$hgid"; then
+        fremd24
+    fi
+fi
+if [ "$ngruppe_da" = 0 ]; then
+    ngid=$(frei "$huid") || fremd24
+fi
+
+if [ "$hgruppe_da" = 0 ]; then
+    dscl . -create "$GH" PrimaryGroupID "$hgid" || exit 1
+    dscl . -create "$GH" Password '*' || exit 1
+fi
+if [ "$user_da" = 0 ]; then
+    dscl . -create "$U" UniqueID "$huid" || exit 1
+    dscl . -create "$U" PrimaryGroupID "$hgid" || exit 1
+    dscl . -create "$U" NFSHomeDirectory /var/empty || exit 1
+    dscl . -create "$U" UserShell /usr/bin/false || exit 1
+    dscl . -create "$U" IsHidden 1 || exit 1
+    dscl . -create "$U" Password '*' || exit 1
+fi
+if [ "$ngruppe_da" = 0 ]; then
+    dscl . -create "$GN" PrimaryGroupID "$ngid" || exit 1
+    dscl . -create "$GN" Password '*' || exit 1
+fi
+exit 0

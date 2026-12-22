@@ -85,3 +85,39 @@ fn vor_dem_entfernen_ohne_werkbank_ordner_bleibt_kein_schluessel() {
         (Some(0), String::new(), String::new())
     );
 }
+
+/// `--help` and `-h` as the only argument print the help on standard output and end with 0; the help names the seven checks,
+/// `--vor-entfernen` and `--programmordner`, and it is ASCII.
+#[test]
+fn hilfe_als_einziges_argument_endet_mit_0() {
+    for a in ["--help", "-h"] {
+        let aus = Command::new(BIN).arg(a).output().expect("program starts");
+        assert_eq!(aus.status.code(), Some(0), "{a}");
+        assert_eq!(aus.stderr, b"", "{a}");
+        let text = String::from_utf8(aus.stdout).expect("utf-8");
+        assert!(text.is_ascii(), "{text}");
+        assert!(text.starts_with("werkbank-pruefen: "), "{text}");
+        assert!(text.contains("die sieben Pruefungen"), "{text}");
+        assert!(text.contains("--vor-entfernen"), "{text}");
+        assert!(text.contains("--programmordner <heim> <ordner>"), "{text}");
+    }
+}
+
+/// Any other call with `--help` or `-h` is wrong: the line `pruef.aufruf` and 64, as for every unknown argument.
+#[test]
+fn hilfe_mit_weiterem_argument_ist_aufruf_falsch() {
+    for a in [
+        &["x"][..],
+        &["--help", "x"],
+        &["-h", "--help"],
+        &["--vor-entfernen", "x"],
+    ] {
+        let aus = Command::new(BIN).args(a).output().expect("program starts");
+        assert_eq!(aus.status.code(), Some(64), "{a:?}");
+        assert_eq!(aus.stdout, b"", "{a:?}");
+        assert_eq!(
+            aus.stderr, b"pruef.aufruf: Der Pruefbefehl kennt dieses Argument nicht.\n",
+            "{a:?}"
+        );
+    }
+}

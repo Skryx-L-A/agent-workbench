@@ -1004,11 +1004,19 @@ fn route(schluessel: &str, art: &str, modell: Option<&str>) -> Value {
                         "vorgabe": "medium"}]})
 }
 
-/// The events `Starten` the window sent.
+/// The starts the window sent, each as its start structure (under `start`) with the identifier beside it. The form of the
+/// envelope itself is checked in `the_start_goes_out_in_the_contract_form`.
 fn starts(l: &Lauf) -> Vec<Value> {
     l.ereignisse()
         .into_iter()
         .filter(|e| e.get("art").and_then(Value::as_str) == Some("Starten"))
+        .map(|e| {
+            let mut s = e.get("start").cloned().unwrap_or(Value::Null);
+            if let (Some(o), Some(k)) = (s.as_object_mut(), e.get("kennung")) {
+                o.insert("kennung".to_owned(), k.clone());
+            }
+            s
+        })
         .collect()
 }
 
@@ -1085,6 +1093,45 @@ fn a_route_without_a_model_never_starts_and_never_offers_auto() {
         l.klick(l.mit_kennung("sitzung-start"), "Starten");
         assert_eq!(starts(&l).len(), 1, "{form:?}");
     }
+}
+
+/// Contract `dienst` (Hülle `{"art": "Starten", "start": …}`; Nachtrag „Start-Kennung“ neben `art`): the window sends the start
+/// structure under `start` and the identifier beside it, and no other key on the top level. The service reads the start only
+/// there (`starten_form`); a flat start is refused with `start_form`.
+#[test]
+fn the_start_goes_out_in_the_contract_form() {
+    let mut l = Lauf::neu(Form::Ziel, |g| {
+        g.borrow_mut()
+            .startwahl_routen(json!([route("cloud", "cloud", Some("sonnet"))]));
+    });
+    l.klick(l.mit_kennung("B08"), "B08");
+    waehle(&mut l, "route-wahl", "cloud");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    let gesendet: Vec<Value> = l
+        .ereignisse()
+        .into_iter()
+        .filter(|e| e.get("art").and_then(Value::as_str) == Some("Starten"))
+        .collect();
+    assert_eq!(gesendet.len(), 1, "{gesendet:?}");
+    let e = &gesendet[0];
+    let oben: BTreeSet<&str> = e
+        .as_object()
+        .expect("das Ereignis ist ein Objekt")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(oben, BTreeSet::from(["art", "kennung", "start"]), "{e}");
+    assert!(e["start"].is_object(), "{e}");
+    assert_eq!(
+        (e["start"]["route"].as_str(), e["start"]["modell"].as_str()),
+        (Some("cloud"), Some("sonnet")),
+        "{e}"
+    );
+    assert!(
+        e["start"].get("art").is_none() && e["start"].get("kennung").is_none(),
+        "Art und Kennung stehen nicht in der Struktur: {e}"
+    );
+    assert!(e["kennung"].as_str().is_some_and(|k| !k.is_empty()), "{e}");
 }
 
 #[test]

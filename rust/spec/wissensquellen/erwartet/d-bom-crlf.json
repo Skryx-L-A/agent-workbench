@@ -1,0 +1,17 @@
+{
+ "inhalt_sha256": "2675053b1bcb374f56ead8ff8147c5ff2919481554bde5cd5c543f9db182ccf8",
+ "kopf": {
+  "converted_at": "2026-11-06T15:05:00Z",
+  "converter": "wandler",
+  "converter_version": "2.1",
+  "source_area": "TEAM",
+  "source_author": "Person A",
+  "source_changed_at": "2026-11-06T15:00:00Z",
+  "source_id": "seite-4711",
+  "source_key": "wiki",
+  "source_revision": "12",
+  "source_system": "wiki"
+ },
+ "ok": true,
+ "roh_sha256": "eade8375b3f8671509928b12ef151086494540d28514154ef4555fb8a897f10a"
+}

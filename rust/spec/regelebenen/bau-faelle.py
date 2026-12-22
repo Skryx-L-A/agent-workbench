@@ -848,6 +848,9 @@ KATALOG = {
     # Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026; README Abschnitt 15.20): die Firma
     # lockert, Gruppe und Nutzer engen nur ein (Feldart schnitt). Leser ist das Datentor über regelebenen::modellklassen::wirksam.
     "modellklassen": {"bereich": "admin", "ebenen": ALLE, "typ": ("modellklassen",), "vorgabe": [], "richtung": "schnitt"},
+    # Freigabe der Modelle je Anbieter und Modell (A196 a; README Abschnitt 15.25): die Firma gibt frei, Gruppe und Nutzer ziehen nur
+    # zurück (Feldart schnitt). Ohne Eintrag gilt nach_freigabe. Leser ist modellwahl über regelebenen::modellfreigabe::wirksam.
+    "modellfreigabe": {"bereich": "admin", "ebenen": ALLE, "typ": ("modellfreigabe",), "vorgabe": [], "richtung": "schnitt"},
     # Kostenauswertung und Budgets (A86; README Abschnitt 15.18): nur die Firma; Leser ist der
     # Auswertungsbefehl über regelebenen::auswertung::kosten.
     "kosten.auswertung": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": False, "richtung": "nur_firma"},
@@ -861,6 +864,10 @@ KATALOG = {
 }
 MK_MAX = 256
 STUFEN_MAX, STUFENEINTRAEGE_MAX = 16, 16
+# modellfreigabe (15.25): eine Liste der Modellwahl hat höchstens 200 Modelle; fünf volle Listen mit dem Eintrag ihres Anbieters
+# passen (5 x 201 = 1005), und ein Eintrag bleibt stehen, wenn sein Modell wegfällt (A196).
+MF_MAX = 1024
+NEUE_MODELLE = ("sofort", "nach_freigabe")
 PREIS_ROUTEN_MAX, PREIS_MODELLE_MAX, PREIS_MAX, EINHEIT_MAX = 64, 16, 1000000, 9
 WAEHRUNG = re.compile(r"[A-Z]{3}")
 BUDGETS_MAX, KUNDEN_MAX, GRENZE_MAX = 256, 256, 10 ** 15
@@ -986,6 +993,10 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
         eintraege = mk_lesen(wert, klassen)
         return (eintraege is not None and len(eintraege) <= MK_MAX
                 and len({(a, m) for a, m, _ in eintraege}) == len(eintraege))
+    if art == "modellfreigabe":
+        eintraege = mf_lesen(wert)
+        return (eintraege is not None and len(eintraege) <= MF_MAX
+                and len({(a, m) for a, m, _ in eintraege}) == len(eintraege))
     if art == "wahl":
         return isinstance(wert, str) and wert in eintrag["typ"][1]
     if art == "ganzzahl":
@@ -1039,6 +1050,10 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
         grenze, gut = (GATE_SPERR_MAX, ist_sperreintrag) if art == "sperrliste" else (GATE_MCP_MAX, SCHLUESSEL.fullmatch)
         return (isinstance(wert, list) and len(wert) <= grenze and all(isinstance(x, str) and gut(x) for x in wert)
                 and len(set(wert)) == len(wert))
+    if art == "zwecke":
+        # Abschnitt 15.1.4: 1 bis 32 Schlüssel ohne Doppel, nie Freitext (A104)
+        return (isinstance(wert, list) and 1 <= len(wert) <= EINSICHT_ZWECKE_MAX
+                and all(isinstance(x, str) and SCHLUESSEL.fullmatch(x) for x in wert) and len(set(wert)) == len(wert))
     if art == "preise":
         return preise_gut(wert)
     if art == "stufen":
@@ -1087,6 +1102,11 @@ def gruppe_des(stand, wer):
     return None
 
 
+def gruppen_des(stand, wer):
+    """Jede Gruppe, die wer nennt, in der Reihenfolge der Firmendatei (README 15.23.4, Regel 3: mehrere Teams verschärfen nur)."""
+    return [g for g, mitglieder in stand["gruppen"].items() if wer in mitglieder]
+
+
 def ebenen_fuer(stand, ziel_art, ziel):
     """Die Ebenen vom Platz firma bis zum Platz der Änderung, je (Herkunft, Werte)."""
     w = stand["werte"]
@@ -1094,8 +1114,7 @@ def ebenen_fuer(stand, ziel_art, ziel):
     if ziel_art == "gruppe":
         kette.append((f"gruppe {ziel}", w["gruppen"].get(ziel, {})))
     elif ziel_art == "nutzer":
-        g = gruppe_des(stand, ziel)
-        if g is not None:
+        for g in gruppen_des(stand, ziel):
             kette.append((f"gruppe {g}", w["gruppen"].get(g, {})))
         kette.append(("nutzer", w["nutzer"].get(ziel, {})))
     return kette
@@ -1106,6 +1125,8 @@ def zusammen(schluessel, kette, klassen):
     e = KATALOG[schluessel]
     if e["typ"][0] == "modellklassen":
         return mk_zusammen(kette, klassen)
+    if e["typ"][0] == "modellfreigabe":
+        return mf_zusammen(kette)
     wert, herkunft = copy.deepcopy(e["vorgabe"]), "firma"
     for name, werte in kette:
         if schluessel not in werte:
@@ -1149,6 +1170,8 @@ def zusammen(schluessel, kette, klassen):
 def ist_lockerung(schluessel, oben, neu):
     if KATALOG[schluessel]["typ"][0] == "modellklassen":
         return mk_lockerung(oben, neu)
+    if KATALOG[schluessel]["typ"][0] == "modellfreigabe":
+        return mf_lockerung(oben, neu)
     r = KATALOG[schluessel]["richtung"]
     if r == "aus_strenger":
         return neu is True and oben is False
@@ -1242,8 +1265,8 @@ def sicht(stand, wer):
             aenderbar, grund = True, "nur_strenger"
         if e["typ"][0] == "leseklassen" and not admin:
             # Nur die Einträge, die den Betrachter nennen: sein eigener und der seiner Gruppe. Keine Rangfolge (datentor P4).
-            g = gruppe_des(stand, wer)
-            wert = [x for x in wert if (x["ebene"], x["wer"]) in (("nutzer", wer), ("gruppe", g))]
+            gs = gruppen_des(stand, wer)
+            wert = [x for x in wert if (x["ebene"], x["wer"]) == ("nutzer", wer) or (x["ebene"] == "gruppe" and x["wer"] in gs)]
         aus[s] = {"wert": wert, "herkunft": herkunft, "aenderbar": aenderbar, "grund": grund}
     return {"einstellungen": aus}
 
@@ -2007,6 +2030,86 @@ fall_s("modellklassen-enger-angenommen", ["A194", "A196", "A26", "A27"],
         (3, feld(_MK, "herkunft"), "nutzer"), (4, feld(_MK, "wert"), _MK_FIRMA), (4, feld(_MK, "herkunft"), "firma"),
         (5, code, "ebenen.bereich_falsch"), (6, code, "ebenen.nicht_befugt"), (7, code, "ebenen.nicht_befugt")])
 
+# Freigabe der Modelle je Anbieter und Modell (A196 a; README Abschnitt 15.25). Die Firma gibt frei, Gruppe und Nutzer ziehen nur
+# zurück; was oben nicht frei ist, auch ohne Eintrag oben (Vorgabe nach_freigabe), ist ebenen.lockerung (Stufe 8).
+_MF = "modellfreigabe"
+_MF_FIRMA = [{"anbieter": "anb-a", "neue_modelle": "sofort"},
+             {"anbieter": "anb-a", "modell": "modell-a", "freigegeben": False},
+             {"anbieter": "anb-b", "modell": "modell-b", "freigegeben": True}]
+fall_s("modellfreigabe-admin-angenommen", ["A196", "A194", "A27"],
+       "ein Admin stellt auf der Firma für anb-a „sofort“ ein, sperrt dort modell-a und gibt bei anb-b modell-b frei; der Nutzer sieht "
+       "die Liste sortiert mit Herkunft firma und darf sie verschärfen (nur_strenger); null nimmt sie zurück, dann gilt die Vorgabe []",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _MF, list(reversed(_MF_FIRMA))), SI(U), SI(ADM), S(ADM, "admin", "firma", _MF, None), SI(U)],
+       [(0, angenommen, True), (1, feld(_MF, "wert"), _MF_FIRMA), (1, feld(_MF, "herkunft"), "firma"),
+        (1, feld(_MF, "aenderbar"), True), (1, feld(_MF, "grund"), "nur_strenger"), (2, feld(_MF, "grund"), None),
+        (3, angenommen, True), (4, feld(_MF, "wert"), [])])
+_VIELE_MF = [{"anbieter": "anb-a", "modell": "m%04d" % i, "freigegeben": True} for i in range(MF_MAX + 1)]
+fall_s("modellfreigabe-form-ungueltig", ["A196"],
+       "ungültige Formen von modellfreigabe: keine Liste, ein Eintrag ohne Objekt, ohne anbieter, neue_modelle mit fremdem Wert oder "
+       "als Wahrheitswert, neue_modelle zusammen mit modell, freigegeben ohne modell, modell ohne freigegeben, freigegeben als Text, "
+       "modell null, ein fremdes Feld am Paar, anbieter in Großbuchstaben, modell leer, ein Paar doppelt (auch zwei Einträge des Anbieters), "
+       "1025 Einträge, ein fremdes Feld am Eintrag des Anbieters; gültig sind 1024 Einträge",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _MF, {"anbieter": "anb-a", "neue_modelle": "sofort"}),
+        S(ADM, "admin", "firma", _MF, ["anb-a"]),
+        S(ADM, "admin", "firma", _MF, [{"neue_modelle": "sofort"}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "neue_modelle": "immer"}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "neue_modelle": True}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "neue_modelle": "sofort", "modell": "m"}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "freigegeben": True}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "modell": "m"}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "modell": "m", "freigegeben": "ja"}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "modell": None, "freigegeben": True}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "modell": "m", "freigegeben": True, "klassen": []}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "ANB-A", "neue_modelle": "sofort"}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "modell": "", "freigegeben": True}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "modell": "m", "freigegeben": True},
+                                       {"anbieter": "anb-a", "modell": "m", "freigegeben": False}]),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "neue_modelle": "sofort"},
+                                       {"anbieter": "anb-a", "neue_modelle": "nach_freigabe"}]),
+        S(ADM, "admin", "firma", _MF, _VIELE_MF),
+        S(ADM, "admin", "firma", _MF, [{"anbieter": "anb-a", "neue_modelle": "sofort", "frist": 1}]),
+        S(ADM, "admin", "firma", _MF, _VIELE_MF[:MF_MAX])],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(17)] + [(17, angenommen, True)])
+fall_s("modellfreigabe-lockerung", ["A196", "A27"],
+       "Gruppe und Nutzer dürfen nicht freigeben, was oben nicht frei ist: „sofort“ für einen Anbieter ohne „sofort“ oben, ein Modell, "
+       "das die Firma sperrt, ein Modell eines Anbieters ohne Eintrag oben (Vorgabe nach_freigabe; anders als bei modellklassen kennen "
+       "die Ebenen diese Vorgabe), auch ein Admin auf Gruppe und Nutzer: jeweils ebenen.lockerung",
+       stand_lauf(firma={_MF: _MF_FIRMA}),
+       [S(ADM, "admin", "gruppe g-eins", _MF, [{"anbieter": "anb-b", "neue_modelle": "sofort"}]),
+        S(ADM, "admin", "gruppe g-eins", _MF, [{"anbieter": "anb-a", "modell": "modell-a", "freigegeben": True}]),
+        S(U, "admin", "nutzer", _MF, [{"anbieter": "anb-c", "modell": "modell-c", "freigegeben": True}]),
+        S(U, "admin", "nutzer", _MF, [{"anbieter": "anb-b", "modell": "modell-x", "freigegeben": True}]),
+        S(ADM, "admin", "nutzer", _MF, [{"anbieter": "anb-c", "neue_modelle": "sofort"}])],
+       [(i, code, "ebenen.lockerung") for i in range(5)])
+fall_s("modellfreigabe-enger-angenommen", ["A196", "A26", "A27"],
+       "Gruppe und Nutzer ziehen zurück: der Admin stellt für die Gruppe anb-a auf nach_freigabe (kein neues Modell von anb-a ist "
+       "frei), der Nutzer sperrt modell-b und bestätigt ein Modell von anb-a mit freigegeben false; eine Wiederholung dessen, was oben "
+       "frei ist, ist keine Lockerung; sicht zeigt den Schnitt mit Herkunft; mit Bereich nutzer ebenen.bereich_falsch, ohne "
+       "Adminrecht auf Firma und Gruppe ebenen.nicht_befugt",
+       stand_lauf(firma={_MF: _MF_FIRMA}),
+       [S(ADM, "admin", "gruppe g-eins", _MF, [{"anbieter": "anb-a", "neue_modelle": "nach_freigabe"}]),
+        SI(U),
+        S(U, "admin", "nutzer", _MF, [{"anbieter": "anb-b", "modell": "modell-b", "freigegeben": False},
+                                      {"anbieter": "anb-a", "modell": "modell-z", "freigegeben": False}]),
+        SI(U), SI(V),
+        S(V, "admin", "nutzer", _MF, [{"anbieter": "anb-a", "modell": "modell-y", "freigegeben": True}]),
+        S(U, "nutzer", "nutzer", _MF, []), S(U, "admin", "firma", _MF, []), S(U, "admin", "gruppe g-eins", _MF, [])],
+       [(0, angenommen, True),
+        (1, feld(_MF, "wert"), [{"anbieter": "anb-a", "neue_modelle": "nach_freigabe"},
+                                {"anbieter": "anb-a", "modell": "modell-a", "freigegeben": False},
+                                {"anbieter": "anb-b", "modell": "modell-b", "freigegeben": True}]),
+        (1, feld(_MF, "herkunft"), "gruppe g-eins"),
+        (2, angenommen, True),
+        (3, feld(_MF, "wert"), [{"anbieter": "anb-a", "neue_modelle": "nach_freigabe"},
+                                {"anbieter": "anb-a", "modell": "modell-a", "freigegeben": False},
+                                {"anbieter": "anb-a", "modell": "modell-z", "freigegeben": False},
+                                {"anbieter": "anb-b", "modell": "modell-b", "freigegeben": False}]),
+        (3, feld(_MF, "herkunft"), "nutzer"), (4, feld(_MF, "wert"), _MF_FIRMA), (4, feld(_MF, "herkunft"), "firma"),
+        (5, angenommen, True),
+        (6, code, "ebenen.bereich_falsch"), (7, code, "ebenen.nicht_befugt"), (8, code, "ebenen.nicht_befugt")])
+
 
 def bauen_setzen():
     fehler, ausgabe = [], []
@@ -2035,7 +2138,9 @@ FEHLER_HELFER = {"eingeschlossen", "zu_gross", "frist", "rueckweg"} | set(SCHRIT
 FEHLER_DIENST = {"fremd_geaendert", "helfer_weg", "antwort_fehlt"}
 CODE_SCHRITT = {"temp": "firmenvorgabe.temp_fehlgeschlagen", "fsync": "firmenvorgabe.fsync_fehlgeschlagen",
                 "rename": "firmenvorgabe.rename_fehlgeschlagen", "ordner_fsync": "firmenvorgabe.ordner_fsync_fehlgeschlagen"}
-KONTO_FORM = re.compile(r"^[a-z_][a-z0-9_-]*$")
+# Entscheid des Orchestrators, 18.12.2026: ein Admin der Firma ist ein Konto eines Verzeichnisdienstes (`vorname.nachname`, auch mit `@domäne`), dieselbe Form wie die Person
+# des Pakets. alt: `^[a-z_][a-z0-9_-]*$`.
+KONTO_FORM = re.compile(r"^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?\Z")
 HEX64_W = re.compile(r"^[0-9a-f]{64}$")
 # Bestätigung durch einen zweiten Admin (15.12.7, Entscheid des Orchestrators, 16.12.2026, Weg 2). Die Frist ist die eines Antrags
 # der Stelle (Vertrag 6, Fassung 2, Abschnitt 2, antrag_frist_ms, Vorgabe 600000); der Helfer liest die Stelle nicht, der Wert ist fest.
@@ -2104,7 +2209,10 @@ def wert_der_form(schluessel, wert):
 
 STRENGER_AN = ("kosten.mitschreiben", "optionen.entwurfsmarkierung", "optionen.inventar", "export_tor.entwurf_sperrt")
 LOCKER_AN = ("optionen.copilot_ohne_rueckfrage", "optionen.herabstufen", "optionen.lokale_ca", "optionen.copilot_telemetrie")
-LOCKER_HOEHER = ("aufsicht.freigabefrist_ms", "aufsicht.einloesefrist_ms")
+LOCKER_HOEHER = ("aufsicht.freigabefrist_ms", "aufsicht.einloesefrist_ms", "einsicht.antrag_frist_ms")
+# Abschnitt 15.1.4: die Werte von einsicht.regel, der strengste zuerst; ein späterer Wert lockert
+EINSICHT_REGELN = ("niemand", "rolle-vier-augen", "rolle")
+EINSICHT_ZWECKE_MAX = 32
 
 
 def lockert_firma(schluessel, alt, neu):
@@ -2127,10 +2235,14 @@ def lockert_firma(schluessel, alt, neu):
             return True
         return any(k not in neu or not isinstance(neu[k], list)
                    or any(x not in (l if isinstance(l, list) else []) for x in neu[k]) for k, l in alt.items())
-    if art in ("sperrliste", "serverliste"):
+    if art in ("sperrliste", "serverliste", "zwecke"):
         if not isinstance(alt, list) or not isinstance(neu, list):
             return True
         return any(x not in neu for x in alt) if art == "sperrliste" else any(x not in alt for x in neu)
+    if schluessel == "einsicht.regel":
+        if alt not in EINSICHT_REGELN or neu not in EINSICHT_REGELN:
+            return True
+        return EINSICHT_REGELN.index(neu) > EINSICHT_REGELN.index(alt)
     if art == "modellklassen":
         def teile(w):
             if not isinstance(w, list):
@@ -2149,6 +2261,13 @@ def lockert_firma(schluessel, alt, neu):
         mehr = any(bool(k) if (an, m) not in oben else any(x not in oben[(an, m)] for x in k) for an, m, k in n)
         weg = any(m is not None and (an, m) not in {(x, y) for x, y, _ in n} for an, m, _ in a)
         return mehr or weg
+    if art == "modellfreigabe":
+        # ein Paar oder ein Anbieter, den neu freigibt und alt nicht (README 15.25): auch ein Eintrag freigegeben false, der geht,
+        # während sein Anbieter sofort hat
+        a, n = mf_lesen(alt), mf_lesen(neu)
+        if a is None or n is None:
+            return True
+        return any(mf_frei(n, an, m) and not mf_frei(a, an, m) for an, m, _ in a + n)
     if art == "budgets":
         def lesen(w):
             if not isinstance(w, list):
@@ -2967,12 +3086,12 @@ def lader_stand(fall):
 FAELLE_VORGABE = []
 
 
-def fall_v(name, anforderungen, beschreibung, werte, soll_code, mit_feld=True, admins=("konto-admin",)):
+def fall_v(name, anforderungen, beschreibung, werte, soll_code, mit_feld=True, admins=("konto-admin",), zuordnung=None):
     datei = {"admins": list(admins), _L: [LE("gruppe", "g-eins", "intern"), LE("nutzer", "konto-nutzer", "oeffentlich")]}
     if mit_feld:
         datei["werte"] = werte
     FAELLE_VORGABE.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung,
-                           "firma": FIRMA_V, "zuordnung": ZU_V, "werte_firma": GESPEICHERT_V, "firmenvorgabe": datei,
+                           "firma": FIRMA_V, "zuordnung": ZU_V if zuordnung is None else zuordnung, "werte_firma": GESPEICHERT_V, "firmenvorgabe": datei,
                            "_soll": soll_code})
 
 
@@ -3018,6 +3137,16 @@ fall_v("vorgabe-werte-grenzen-vorgabe-fremd", ["A27"],
 fall_v("vorgabe-admin-unterstrich", ["A26"],
        "ein Konto mit _ am Anfang in admins: kein Admin, die Datei bleibt gültig, ein Hinweis firmenvorgabe.konto_unterstrich "
        "(OPEN 11)", None, None, mit_feld=False, admins=("_svc", "konto-admin"))
+# Entscheid des Orchestrators, 18.12.2026: die Admins der Firma sind Konten des Verzeichnisdienstes; die Form gilt wie für die Person des Pakets
+ZU_AD = dict(ZU_V, **{"max.muster": "ps_00000000000000000000000000000b02", "erika.beispiel@firma.example": "ps_00000000000000000000000000000b03"})
+fall_v("vorgabe-admin-vorname-nachname", ["A26"],
+       "Admins der Form `vorname.nachname` und `vorname.nachname@domäne`: beide sind Admins, die Datei ist gültig (Entscheid des Orchestrators, 18.12.2026)",
+       None, None, mit_feld=False, admins=("max.muster", "erika.beispiel@firma.example", "konto-admin"), zuordnung=ZU_AD)
+for kurz, konto, was in (("grossbuchstaben", "Max.Muster", "Großbuchstaben"), ("schraegstrich", "max/x", "ein Schrägstrich"),
+                         ("punkt-vorn", ".max", "ein führender Punkt"), ("zwei-at", "a@b@c", "zwei `@`"), ("at-ohne-domaene", "a@", "`@` ohne Domäne"),
+                         ("domaene-unterstrich", "a@b_c", "ein Unterstrich in der Domäne"), ("zu-lang", "a" + "b" * 64, "65 Zeichen vor dem `@`")):
+    fall_v("vorgabe-admin-abgelehnt-" + kurz, ["A26"], f"Gegenfall: ein Admin mit {was}: Ladefehler", None, LADEFEHLER, mit_feld=False,
+           admins=(konto, "konto-admin"))
 
 
 fall_v("vorgabe-werte-gate", ["A02", "A27"],
@@ -3057,6 +3186,30 @@ fall_v("vorgabe-werte-modellklassen-ungueltig", ["A194", "A27"],
        {"modellklassen": [{"anbieter": "anb-a", "klassen": ["geheim"]}]}, LADEFEHLER)
 fall_v("vorgabe-werte-modellklassen-null", ["A194", "A27"],
        "modellklassen ist null: Ladefehler (werte kennt kein null)", {"modellklassen": None}, LADEFEHLER)
+fall_v("vorgabe-werte-modellfreigabe", ["A196", "A27"],
+       "modellfreigabe in werte: gültig, ein Anbieter mit sofort und ein Paar mit freigegeben; es steht danach in werte.firma "
+       "(Abschnitt 15.25). So gibt das Paket oder die IT die ersten Modelle frei",
+       {"modellfreigabe": [{"anbieter": "anb-a", "neue_modelle": "sofort"},
+                           {"anbieter": "anb-b", "modell": "modell-b", "freigegeben": True}]}, None)
+fall_v("vorgabe-werte-modellfreigabe-ungueltig", ["A196", "A27"],
+       "modellfreigabe mit neue_modelle außerhalb von sofort und nach_freigabe: Ladefehler",
+       {"modellfreigabe": [{"anbieter": "anb-a", "neue_modelle": "immer"}]}, LADEFEHLER)
+fall_v("vorgabe-werte-modellfreigabe-null", ["A196", "A27"],
+       "modellfreigabe ist null: Ladefehler (werte kennt kein null)", {"modellfreigabe": None}, LADEFEHLER)
+# Unbekannte Schlüssel in modellfreigabe (Entscheid des Orchestrators, 18.12.2026): Ladefehler wie bei den übrigen Blöcken (fail closed).
+fall_v("vorgabe-werte-modellfreigabe-feld-unbekannt", ["A196", "A27"],
+       "ein Paar von modellfreigabe mit dem fremden Feld klassen: Ladefehler (fail closed)",
+       {"modellfreigabe": [{"anbieter": "anb-a", "modell": "modell-a", "freigegeben": True, "klassen": []}]}, LADEFEHLER)
+fall_v("vorgabe-werte-modellfreigabe-anbieter-feld-unbekannt", ["A196", "A27"],
+       "der Eintrag eines Anbieters von modellfreigabe mit dem fremden Feld frist: Ladefehler (fail closed)",
+       {"modellfreigabe": [{"anbieter": "anb-a", "neue_modelle": "sofort", "frist": 1}]}, LADEFEHLER)
+# Die Vorlage der Firmenvorgabe im Paket (Paketvertrag, Teil A3, „Ebene firma“; Entscheid des Orchestrators, 18.12.2026): ihr Feld werte
+# kommt hier unverändert aus der Datei des Pakets; der Lader nimmt es an.
+_PAKET_VORLAGE = json.loads((HIER.parent.parent / "paket" / "ubuntu-26.04-x64" / "firmenvorgabe.json").read_text(encoding="utf-8"))
+fall_v("vorgabe-werte-modellfreigabe-paket", ["A196", "A27"],
+       "werte der Vorlage der Firmenvorgabe im Paket (rust/paket/ubuntu-26.04-x64/firmenvorgabe.json): die Freigabe der festen Paare des "
+       "Erststart-Profils ist gültig und steht danach in werte.firma",
+       _PAKET_VORLAGE["werte"], None)
 
 
 def bauen_vorgabe():
@@ -3252,6 +3405,48 @@ fall_s("aufbewahrung-ausser-grenze", ["A103"],
         S(ADM, "admin", "firma", _AUF, 1.5), S(ADM, "admin", "firma", _AUF, 36500), SI(U)],
        [(0, code, "ebenen.wert_ungueltig"), (1, code, "ebenen.wert_ungueltig"), (2, code, "ebenen.wert_ungueltig"),
         (3, code, "ebenen.wert_ungueltig"), (4, angenommen, True), (5, feld(_AUF, "wert"), 36500)])
+# Einsicht ins Protokoll (A102, A103; Entscheid des Vertragsinhabers, 18.12.2026; README Abschnitt 15.1.4): Zeilen 34 bis 36 der
+# Tabelle 15.1, Vorgaben wie Vertrag 6 Fassung 2, Abschnitt 2. Nur die Firma setzt die Werte.
+_REG, _ZW, _AF = "einsicht.regel", "einsicht.zwecke", "einsicht.antrag_frist_ms"
+KATALOG[_REG] = {"bereich": "admin", "ebenen": ("firma",), "typ": ("wahl", EINSICHT_REGELN), "vorgabe": "rolle-vier-augen",
+                 "richtung": "nur_firma"}
+KATALOG[_ZW] = {"bereich": "admin", "ebenen": ("firma",), "typ": ("zwecke",), "vorgabe": ["pruefung", "vorfall", "auskunft"],
+                "richtung": "nur_firma"}
+KATALOG[_AF] = {"bereich": "admin", "ebenen": ("firma",), "typ": ("ganzzahl", 1, 86400000), "vorgabe": 600000,
+                "richtung": "nur_firma"}
+fall_s("einsicht-nutzer-abgelehnt", ["A102", "A103", "A27"],
+       "ein Nutzer setzt einsicht.regel auf der Firma (nicht befugt) und auf seiner Ebene (Ebene gesperrt); die Vorgaben bleiben",
+       stand_lauf(),
+       [S(U, "admin", "firma", _REG, "rolle"), S(U, "admin", "nutzer", _ZW, ["vorfall"]), SI(U)],
+       [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.ebene_gesperrt"),
+        (2, feld(_REG, "wert"), "rolle-vier-augen"), (2, feld(_ZW, "wert"), ["pruefung", "vorfall", "auskunft"]),
+        (2, feld(_AF, "wert"), 600000), (2, feld(_REG, "aenderbar"), False), (2, feld(_REG, "grund"), "nur_admin")])
+fall_s("einsicht-gruppe-gesperrt", ["A102", "A26"],
+       "die Schlüssel der Einsicht stehen nur auf der Firma: auf einer Gruppe ebenen.ebene_gesperrt, auch für einen Admin",
+       stand_lauf(),
+       [S(ADM, "admin", "gruppe g-eins", _REG, "niemand"), S(ADM, "admin", "gruppe g-eins", _ZW, ["vorfall"]),
+        S(ADM, "admin", "gruppe g-eins", _AF, 1000)],
+       [(i, code, "ebenen.ebene_gesperrt") for i in range(3)])
+fall_s("einsicht-admin-angenommen", ["A102", "A103", "A27", "A134"],
+       "ein Admin setzt einsicht.regel auf rolle, die Zwecke auf vorfall und die Frist auf 60000; der Nutzer sieht die Werte mit "
+       "Herkunft firma; mit null gilt wieder die Vorgabe",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _REG, "rolle"), S(ADM, "admin", "firma", _ZW, ["vorfall"]), S(ADM, "admin", "firma", _AF, 60000),
+        SI(U), S(ADM, "admin", "firma", _REG, None), SI(ADM)],
+       [(0, angenommen, True), (1, angenommen, True), (2, angenommen, True), (3, feld(_REG, "wert"), "rolle"),
+        (3, feld(_ZW, "wert"), ["vorfall"]), (3, feld(_AF, "wert"), 60000), (3, feld(_REG, "herkunft"), "firma"),
+        (4, angenommen, True), (5, feld(_REG, "wert"), "rolle-vier-augen"), (5, feld(_REG, "aenderbar"), True),
+        (5, feld(_REG, "grund"), None)])
+fall_s("einsicht-ausser-grenze", ["A102", "A104"],
+       "ungültige Werte der Einsicht: unbekannte Regel, leere Zwecke, Freitext als Zweck, doppelter Zweck, Frist 0 und über "
+       "86400000: ebenen.wert_ungueltig; die Vorgaben bleiben",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _REG, "alle"), S(ADM, "admin", "firma", _ZW, []), S(ADM, "admin", "firma", _ZW, ["aus Neugier"]),
+        S(ADM, "admin", "firma", _ZW, ["vorfall", "vorfall"]), S(ADM, "admin", "firma", _AF, 0),
+        S(ADM, "admin", "firma", _AF, 86400001), SI(U)],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(6)]
+       + [(6, feld(_REG, "wert"), "rolle-vier-augen"), (6, feld(_ZW, "wert"), ["pruefung", "vorfall", "auskunft"]),
+          (6, feld(_AF, "wert"), 600000)])
 ORTE = ("doku", "quelltext")
 KENNZ_MAX, PFLEGE_MAX, TEXT_MAX, ZWECK_MAX = 256, 512, 512, 256
 ARTEN_INVENTAR = ("route", "modell", "harness", "mcp")
@@ -4055,6 +4250,242 @@ def bauen_modellklassen():
     return fehler, ausgabe
 
 
+# --- Freigabe der Modelle je Anbieter und Modell (A196 a; README Abschnitt 15.25) -----------------------------------------------
+# Referenz von zusammen() für modellfreigabe, der Prüfung auf Lockerung und von regelebenen::modellfreigabe::wirksam. Ein Paar ist
+# (anbieter, modell); modell None ist der Eintrag des Anbieters. frei heißt: freigegeben true, beim Anbieter sofort. Ohne Eintrag
+# gilt nach_freigabe; die Einträge hängen an keiner Messung.
+
+
+def mf_eintrag(x):
+    """Ein Eintrag von modellfreigabe: (anbieter, modell oder None, frei) oder None. Genau anbieter (Kennung) und entweder
+    neue_modelle (sofort oder nach_freigabe) oder modell (Modellname, nicht null) und freigegeben (Wahrheitswert)."""
+    if not isinstance(x, dict):
+        return None
+    a = x.get("anbieter")
+    if not isinstance(a, str) or SCHLUESSEL.fullmatch(a) is None:
+        return None
+    if set(x) == {"anbieter", "neue_modelle"}:
+        n = x["neue_modelle"]
+        return (a, None, n == "sofort") if isinstance(n, str) and n in NEUE_MODELLE else None
+    if set(x) == {"anbieter", "modell", "freigegeben"}:
+        m, f = x["modell"], x["freigegeben"]
+        if isinstance(m, str) and MODELL.fullmatch(m) is not None and isinstance(f, bool):
+            return a, m, f
+    return None
+
+
+def mf_lesen(wert):
+    if not isinstance(wert, list):
+        return None
+    eintraege = [mf_eintrag(x) for x in wert]
+    return None if any(e is None for e in eintraege) else eintraege
+
+
+def mf_aussage(eintraege, paar):
+    """Was eine Ebene über ein Paar sagt: der Eintrag des Paars, sonst beim Modell der Eintrag seines Anbieters, sonst None."""
+    d = {(a, m): f for a, m, f in eintraege}
+    if paar in d:
+        return d[paar]
+    return d.get((paar[0], None)) if paar[1] is not None else None
+
+
+def mf_frei(eintraege, anbieter, modell):
+    """Frei nach den Einträgen eines Werts: Eintrag des Paars, sonst des Anbieters, sonst nach_freigabe (False)."""
+    x = mf_aussage(eintraege, (anbieter, modell))
+    return False if x is None else x
+
+
+def mf_firma(wert):
+    return {(a, m): {"frei": f, "herkunft": "firma"} for a, m, f in (mf_lesen(wert) or [])}
+
+
+def mf_schritt(falte, neu, name):
+    """Eine untere Ebene zieht nur zurück: ein Paar, das sie zuerst nennt, nimmt die Freigabe oben (beim Modell den Eintrag seines
+    Anbieters, sonst nach_freigabe mit Herkunft firma); dann bleibt jedes Paar nur frei, wenn die Ebene es nicht zurückzieht
+    (Eintrag des Paars, sonst des Anbieters). Ein Wert außer der Form zieht jede Freigabe zurück."""
+    eintraege = mf_lesen(neu)
+    if eintraege is None:
+        for x in falte.values():
+            if x["frei"]:
+                x["frei"], x["herkunft"] = False, name
+        return
+    erste = {}
+    for a, m, _ in eintraege:
+        if (a, m) not in falte and (a, m) not in erste:
+            oben = falte.get((a, None)) if m is not None else None
+            erste[(a, m)] = dict(oben) if oben is not None else {"frei": False, "herkunft": "firma"}
+    falte.update(erste)
+    for paar, x in falte.items():
+        if x["frei"] and mf_aussage(eintraege, paar) is False:
+            x["frei"], x["herkunft"] = False, name
+
+
+def mf_form(a, m, frei):
+    if m is None:
+        return {"anbieter": a, "neue_modelle": "sofort" if frei else "nach_freigabe"}
+    return {"anbieter": a, "modell": m, "freigegeben": frei}
+
+
+def mf_liste(falte):
+    return [mf_form(a, m, falte[(a, m)]["frei"]) for a, m in sorted(falte, key=mk_ordnung)]
+
+
+def mf_zusammen(kette):
+    """Wirksamer Wert in der Form des Schlüssels und Herkunft: die tiefste Ebene, die die Liste geändert hat."""
+    falte, herkunft = {}, "firma"
+    for name, werte in kette:
+        if "modellfreigabe" not in werte:
+            continue
+        neu = werte["modellfreigabe"]
+        if name == "firma":
+            falte = mf_firma(neu)
+            continue
+        vorher = mf_liste(falte)
+        mf_schritt(falte, neu, name)
+        if mf_liste(falte) != vorher:
+            herkunft = name
+    return mf_liste(falte), herkunft
+
+
+def mf_lockerung(oben, neu):
+    """Ein Paar oder Anbieter, den neu freigibt und oben nicht (Eintrag des Paars oben, sonst des Anbieters, sonst
+    nach_freigabe). Anders als bei modellklassen gibt es keine Ausnahme ohne Eintrag oben."""
+    o = mf_lesen(oben) or []
+    n = mf_lesen(neu)
+    return n is not None and any(f and not mf_frei(o, a, m) for a, m, f in n)
+
+
+def mf_wirksam(stand, wer):
+    """Code oder None und die Freigabe je Paar: firma, jede Gruppe, die wer nennt, und die Ebene von wer; ohne Person nur firma."""
+    w = stand["werte"]
+    ebenen = [("firma", w["firma"])]
+    if wer is not None:
+        ebenen += [(f"gruppe {g}", w["gruppen"].get(g, {})) for g, m in stand["gruppen"].items() if wer in m]
+        ebenen.append(("nutzer", w["nutzer"].get(wer, {})))
+    falte = {}
+    for name, werte in ebenen:
+        if "modellfreigabe" not in werte:
+            continue
+        neu = werte["modellfreigabe"]
+        if neu is None or not wert_gueltig(KATALOG["modellfreigabe"], neu, stand["klassen"], stand["gruppen"]):
+            return {"code": "ebenen.wert_ungueltig", "modellfreigabe": None}
+        if name == "firma":
+            falte = mf_firma(neu)
+        else:
+            mf_schritt(falte, neu, name)
+    return {"code": None, "modellfreigabe": [dict(x, herkunft=falte[(x["anbieter"], x.get("modell"))]["herkunft"])
+                                             for x in mf_liste(falte)]}
+
+
+FAELLE_MF = []
+
+
+def fall_f(name, beschreibung, stand, wer, soll, anforderungen=("A196",)):
+    FAELLE_MF.append({"name": name, "anforderungen": list(anforderungen), "beschreibung": beschreibung, "stand": stand,
+                      "wer": wer, "_soll": soll})
+
+
+def MA(anbieter, wert, herkunft=None):
+    x = {"anbieter": anbieter, "neue_modelle": wert}
+    return x if herkunft is None else dict(x, herkunft=herkunft)
+
+
+def MP(anbieter, modell, frei, herkunft=None):
+    x = {"anbieter": anbieter, "modell": modell, "freigegeben": frei}
+    return x if herkunft is None else dict(x, herkunft=herkunft)
+
+
+fall_f("mf-kein-eintrag", "keine Ebene trägt modellfreigabe: die Liste ist leer; jedes Modell jedes Anbieters ist nicht "
+       "freigegeben (Vorgabe nach_freigabe), auch ein neu erkanntes", stand_lauf(), U, [])
+fall_f("mf-firma-gibt-frei",
+       "die Firma stellt anb-a auf sofort (jedes neue Modell von anb-a ist frei), sperrt dort modell-gesperrt (die Einstellung des "
+       "Modells schlägt die Vorgabe des Anbieters), stellt anb-b ausdrücklich auf nach_freigabe und gibt bei anb-b modell-b frei; "
+       "sortiert nach Anbieter und Modell, der Eintrag des Anbieters zuerst",
+       stand_lauf(firma={"modellfreigabe": [MP("anb-b", "modell-b", True), MA("anb-b", "nach_freigabe"),
+                                            MP("anb-a", "modell-gesperrt", False), MA("anb-a", "sofort")]}),
+       U,
+       [MA("anb-a", "sofort", "firma"), MP("anb-a", "modell-gesperrt", False, "firma"),
+        MA("anb-b", "nach_freigabe", "firma"), MP("anb-b", "modell-b", True, "firma")])
+fall_f("mf-gleiches-modell-anderer-anbieter",
+       "dasselbe Modell bei einem anderen Anbieter hat einen eigenen Eintrag: modell-x ist bei anb-a frei, bei anb-b steht kein "
+       "Eintrag, dort gilt die Vorgabe von anb-b (nach_freigabe)",
+       stand_lauf(firma={"modellfreigabe": [MP("anb-a", "modell-x", True), MA("anb-b", "nach_freigabe")]}),
+       U, [MP("anb-a", "modell-x", True, "firma"), MA("anb-b", "nach_freigabe", "firma")])
+fall_f("mf-gruppe-zieht-zurueck",
+       "die Gruppe sperrt ein Modell, das bei der Firma über sofort frei ist: nicht frei mit Herkunft der Gruppe; der Nutzer sperrt "
+       "es noch einmal (Gleichstand, Herkunft bleibt bei der Gruppe)",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "sofort")]},
+                  gruppen={"g-eins": {"modellfreigabe": [MP("anb-a", "modell-a", False)]}},
+                  nutzer={U: {"modellfreigabe": [MP("anb-a", "modell-a", False)]}}),
+       U, [MA("anb-a", "sofort", "firma"), MP("anb-a", "modell-a", False, "gruppe g-eins")])
+fall_f("mf-anbieter-unten-engt-modell-oben",
+       "wie bei modellklassen (Entscheid zu A194): ein Eintrag der Gruppe für den Anbieter (nach_freigabe) zieht auch ein Modell "
+       "zurück, das die Firma einzeln freigibt; der Eintrag des Anbieters selbst ändert die Vorgabe nicht (Herkunft firma)",
+       stand_lauf(firma={"modellfreigabe": [MP("anb-a", "modell-a", True), MP("anb-b", "modell-b", True)]},
+                  gruppen={"g-eins": {"modellfreigabe": [MA("anb-a", "nach_freigabe")]}}),
+       U,
+       [MA("anb-a", "nach_freigabe", "firma"), MP("anb-a", "modell-a", False, "gruppe g-eins"),
+        MP("anb-b", "modell-b", True, "firma")])
+fall_f("mf-unten-gibt-nie-frei",
+       "Werte unten, die lockerer sind als oben (gespeichert, bevor die Firma enger wurde), geben nichts frei: sofort der Gruppe für "
+       "anb-a, freigegeben true des Nutzers für ein Modell von anb-a und für ein Modell eines Anbieters ohne Eintrag oben",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "nach_freigabe")]},
+                  gruppen={"g-eins": {"modellfreigabe": [MA("anb-a", "sofort")]}},
+                  nutzer={U: {"modellfreigabe": [MP("anb-a", "modell-a", True), MP("anb-c", "modell-c", True)]}}),
+       U,
+       [MA("anb-a", "nach_freigabe", "firma"), MP("anb-a", "modell-a", False, "firma"), MP("anb-c", "modell-c", False, "firma")])
+fall_f("mf-modell-unten-nimmt-anbieter-oben",
+       "ein Modell, das erst der Nutzer nennt, nimmt die Freigabe seines Anbieters oben (sofort) und behält dessen Herkunft",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "sofort")]},
+                  nutzer={U: {"modellfreigabe": [MP("anb-a", "modell-b", True)]}}),
+       U, [MA("anb-a", "sofort", "firma"), MP("anb-a", "modell-b", True, "firma")])
+fall_f("mf-ohne-person", "ohne Person zählt nur die Firma; der Rückzug der Gruppe bleibt außen vor",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "sofort")]},
+                  gruppen={"g-eins": {"modellfreigabe": [MA("anb-a", "nach_freigabe")]}}),
+       None, [MA("anb-a", "sofort", "firma")])
+fall_f("mf-andere-gruppe", "die Gruppe g-zwei nennt den Nutzer nicht: ihr Rückzug zählt für ihn nicht",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "sofort")]},
+                  gruppen={"g-zwei": {"modellfreigabe": [MA("anb-a", "nach_freigabe")]}}),
+       U, [MA("anb-a", "sofort", "firma")])
+fall_f("mf-wiederkehr-mit-klassen",
+       "die Einträge hängen an keiner Messung: Freigabe und Klassen von modell-a bei anb-a stehen im Stand, ob die jüngste Messung "
+       "modell-a nennt oder nicht; fällt modell-a weg und erkennt die Werkbank es beim selben Anbieter wieder, gelten beide ohne "
+       "Handgriff des Admins (A196, A194; die Folge der Messungen rechnet Vertrag modellwahl, Fälle wiederkehr-*); für modell-a bei "
+       "anb-b gilt nichts davon",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "nach_freigabe"), MP("anb-a", "modell-a", True)],
+                         "modellklassen": [MK("anb-a", "modell-a", _O, _K)]}),
+       U, [MA("anb-a", "nach_freigabe", "firma"), MP("anb-a", "modell-a", True, "firma")], ("A196", "A194"))
+fall_f("mf-wert-ungueltig-firma", "neue_modelle der Firma hat einen fremden Wert: ebenen.wert_ungueltig",
+       stand_lauf(firma={"modellfreigabe": [{"anbieter": "anb-a", "neue_modelle": "immer"}]}), U, "ebenen.wert_ungueltig")
+fall_f("mf-wert-ungueltig-gruppe", "ein Paar der Gruppe steht doppelt: ebenen.wert_ungueltig",
+       stand_lauf(gruppen={"g-eins": {"modellfreigabe": [MP("anb-a", "m", True), MP("anb-a", "m", False)]}}), U,
+       "ebenen.wert_ungueltig")
+fall_f("mf-feld-unbekannt-firma", "der Eintrag eines Anbieters der Firma trägt das fremde Feld frist: ebenen.wert_ungueltig (fail closed)",
+       stand_lauf(firma={"modellfreigabe": [{"anbieter": "anb-a", "neue_modelle": "sofort", "frist": 1}]}), U, "ebenen.wert_ungueltig")
+fall_f("mf-feld-unbekannt-nutzer", "ein Paar des Nutzers trägt das fremde Feld klassen: ebenen.wert_ungueltig (fail closed)",
+       stand_lauf(firma={"modellfreigabe": [MA("anb-a", "sofort")]},
+                  nutzer={U: {"modellfreigabe": [{"anbieter": "anb-a", "modell": "m", "freigegeben": False, "klassen": []}]}}), U,
+       "ebenen.wert_ungueltig")
+fall_f("mf-wert-null", "modellfreigabe des Nutzers ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+       stand_lauf(nutzer={U: {"modellfreigabe": None}}), U, "ebenen.wert_ungueltig")
+
+
+def bauen_modellfreigabe():
+    """Je Fall die Freigabe und, für denselben Stand, die Klassen von modellklassen (A194)."""
+    fehler, ausgabe = [], []
+    for f in FAELLE_MF:
+        erg = mf_wirksam(f["stand"], f["wer"])
+        ist = erg["modellfreigabe"] if erg["code"] is None else erg["code"]
+        if ist != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {f['_soll']!r}")
+        mk = mk_wirksam(f["stand"], f["wer"])
+        if mk["code"] is not None:
+            fehler.append(f"{f['name']}: modellklassen ungültig")
+        erg["modellklassen"] = mk["modellklassen"]
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
 # --- Kostenauswertung und Budgets (A86; README Abschnitt 15.18) ---------------------------
 # Referenz von regelebenen::auswertung::kosten. Die Fälle stehen in faelle-auswertung/ und erwartet-auswertung/.
 
@@ -4150,6 +4581,1045 @@ def bauen_auswertung():
 
 
 
+# --- Gruppen und Rollen aus dem Identitätsdienst der Firma (A211; README Abschnitt 15.23) ---------------------------------
+# Referenz von regelebenen::identitaet: H4 der Firmenvorgabe mit dem Feld identitaet, Firmenvorgabe::stand, identitaet::pruefen,
+# identitaet::anwenden und identitaet::wechsel, danach die Schritte setzen auf dem Stand. Die Fälle stehen in faelle-identitaet/
+# und erwartet-identitaet/. Konten sind Platzhalter der Form konto-*; Quellen, Kennungen und Namen sind Beispielwerte.
+# Eine Gruppe ist das Paar (quelle, kennung); der Name ist nur Anzeige und entscheidet nie (15.23.3, Anwenderanregung).
+P_I, Q_I, R_I, IT_I, ALT_I = ("ps_00000000000000000000000000000d01", "ps_00000000000000000000000000000d02",
+                              "ps_00000000000000000000000000000d03", "ps_00000000000000000000000000000d04",
+                              "ps_00000000000000000000000000000d09")
+ZU_I = {"konto-p": P_I, "konto-q": Q_I, "konto-r": R_I, "konto-it": IT_I}
+# Die Plattform-Konto-ID je Konto, wie das System sie kennt (getpwnam_r: uid-<uid>); der Dienst prüft sie gegen die Datei (15.23.2).
+SYSTEM_I = {"konto-p": "uid-1001", "konto-q": "uid-1002", "konto-r": "uid-1003", "konto-it": "uid-1004", "konto-fremd": "uid-1005",
+            "_svc": "uid-990"}
+AUSSTELLER_I = "https://anmeldung.example/realms/firma"
+FIRMA_I = {"klassen": ["oeffentlich", "intern", "kundendaten"], "gruppen": {"g-team-a": [ALT_I], "g-team-b": []}}
+WERTE_I = {"firma": {}, "gruppen": {"g-team-a": {"harnesses": {"kundendaten": ["copilot"]}},
+                                     "g-team-b": {"harnesses": {"kundendaten": ["claude"]}}}, "nutzer": {}}
+QUELLE_AD, QUELLE_OIDC = "ad-firma", "oidc-firma"
+ADM_G = {"quelle": QUELLE_AD, "kennung": "S-1-5-21-7-1104", "name": "wb-admins"}
+REV_G = {"quelle": QUELLE_AD, "kennung": "S-1-5-21-7-1105", "name": "wb-revision"}
+TEAM_G = {"quelle": QUELLE_AD, "kennung": "S-1-5-21-7-1201", "name": "abteilung-a"}
+TEAM_B_G = {"quelle": QUELLE_AD, "kennung": "S-1-5-21-7-1202", "name": "abteilung-b"}
+FRG_G = {"quelle": QUELLE_AD, "kennung": "S-1-5-21-7-1301", "name": "fachfreigabe"}
+ABB_I = {"datei": True, "admins": [ADM_G], "einsicht": [REV_G],
+         "teams": [dict(TEAM_G, gruppe="g-team-a"), dict(TEAM_B_G, gruppe="g-team-b")]}
+JETZT_I = "2026-12-18T12:00:00Z"
+IDT_GRENZE, IDT_KONTEN, IDT_GRUPPEN, IDT_KENNUNG, IDT_QUELLE, IDT_ANSCHLUSS = 16 * 1024 * 1024, 65536, 256, 256, 1024, 64
+IDT_GUELTIG_MAX = 15 * 60 * 1000  # Anwenderrückmeldung zu A211, Vorschlag 2: privilegierte Rechte höchstens 15 Minuten
+ZEIT_I = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{3})?Z$")
+
+
+def zeit_ms(t):
+    """RFC 3339 in UTC, JJJJ-MM-TTThh:mm:ssZ oder mit .mmm (Entscheid des Vertragsinhabers, 18.12.2026); sonst None."""
+    import datetime
+    m = ZEIT_I.match(t) if isinstance(t, str) else None
+    if m is None:
+        return None
+    try:
+        d = datetime.datetime(*(int(x) for x in m.groups()[:6]), tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None
+    if d.year < 1970:
+        return None
+    return int(d.timestamp()) * 1000 + (int(m.group(7)[1:]) if m.group(7) else 0)
+
+
+def ist_text_i(s, maximum):
+    import unicodedata
+    return isinstance(s, str) and 1 <= len(s) <= maximum and not any(unicodedata.category(c) == "Cc" for c in s)
+
+
+def gruppe_i(w, mehr=()):
+    """Ein Gruppenobjekt: quelle und kennung, name optional, dazu die Schlüssel mehr; sonst None."""
+    if not isinstance(w, dict) or not set(w) <= {"quelle", "kennung", "name", *mehr}:
+        return None
+    if not ist_text_i(w.get("quelle"), IDT_QUELLE) or not ist_text_i(w.get("kennung"), IDT_KENNUNG):
+        return None
+    if "name" in w and not ist_text_i(w["name"], IDT_KENNUNG):
+        return None
+    return (w["quelle"], w["kennung"])
+
+
+def gruppen_i(w):
+    if not isinstance(w, list) or len(w) > IDT_GRUPPEN:
+        return None
+    aus = []
+    for x in w:
+        g = gruppe_i(x)
+        if g is None or g in aus:
+            return None
+        aus.append(g)
+    return aus
+
+
+def identitaet_laden(text):
+    """Die Datei nach 15.23.2 oder None (identitaet.ungueltig)."""
+    if len(text.encode("utf-8")) > IDT_GRENZE:
+        return None
+    try:
+        d = streng_lesen(text)
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or set(d) != {"fassung", "anschluss", "erstellt", "gueltig_bis", "konten"}:
+        return None
+    if not ist_ganzzahl(d["fassung"]) or d["fassung"] != 1 or not ist_text_i(d["anschluss"], IDT_ANSCHLUSS):
+        return None
+    e, b = zeit_ms(d["erstellt"]), zeit_ms(d["gueltig_bis"])
+    if e is None or b is None or e > b or b - e > IDT_GUELTIG_MAX:
+        return None
+    k = d["konten"]
+    if not isinstance(k, list) or len(k) > IDT_KONTEN:
+        return None
+    konten, ids, personen = [], [], []
+    for x in k:
+        if not isinstance(x, dict) or set(x) != {"konto", "konto_id", "person", "gruppen"}:
+            return None
+        konto, kid, person = x["konto"], x["konto_id"], x["person"]
+        if not isinstance(konto, str) or not KONTO_FORM.match(konto) or any(konto == y for y, _, _ in konten):
+            return None
+        if not ist_text_i(kid, IDT_QUELLE) or kid in ids:
+            return None
+        if not isinstance(person, dict) or set(person) != {"aussteller", "subjekt"}:
+            return None
+        if not ist_text_i(person["aussteller"], IDT_QUELLE) or not ist_text_i(person["subjekt"], IDT_KENNUNG):
+            return None
+        pk = (person["aussteller"], person["subjekt"])
+        g = gruppen_i(x["gruppen"])
+        if pk in personen or g is None:
+            return None
+        ids.append(kid)
+        personen.append(pk)
+        konten.append((konto, kid, g))
+    return {"erstellt": e, "gueltig_bis": b, "konten": konten}
+
+
+def identitaet_pruefen(text, jetzt):
+    if text is None:
+        return None, "identitaet.fehlt"
+    d = identitaet_laden(text)
+    if d is None or d["erstellt"] > jetzt:
+        return None, "identitaet.ungueltig"
+    if jetzt >= d["gueltig_bis"]:
+        return None, "identitaet.abgelaufen"
+    return d, None
+
+
+def abbildung_i(vorgabe):
+    """Das Feld identitaet (15.23.3): (True, Abbildung oder None) oder (False, None) für einen Ladefehler."""
+    if "identitaet" not in vorgabe:
+        return True, None
+    o = vorgabe["identitaet"]
+    if not isinstance(o, dict) or not set(o) <= {"datei", "admins", "einsicht", "teams", "freigabe", "freigaberolle"} \
+            or not isinstance(o.get("datei"), bool):
+        return False, None
+    a = gruppen_i(o.get("admins", []))
+    e = gruppen_i(o.get("einsicht", []))
+    f = gruppen_i(o.get("freigabe", []))
+    rolle = o.get("freigaberolle", False)
+    t = o.get("teams", [])
+    if a is None or e is None or f is None or not isinstance(t, list) or len(t) > IDT_GRUPPEN:
+        return False, None
+    # Die Option ohne Datei: niemand könnte die Rolle haben (Nachtrag 18.12.2026)
+    if not isinstance(rolle, bool) or (rolle and not o["datei"]):
+        return False, None
+    teams = []
+    for x in t:
+        g = gruppe_i(x, ("gruppe",))
+        if g is None or not isinstance(x.get("gruppe"), str) or not x["gruppe"] or any(g == y for y, _ in teams):
+            return False, None
+        teams.append((g, x["gruppe"]))
+    return True, ({"admins": a, "einsicht": e, "teams": teams, "freigabe": f, "freigaberolle": rolle} if o["datei"] else None)
+
+
+def mitglieder_i(d, gruppen, zu, aus):
+    """zu bildet (Konto, Plattform-Konto-ID) auf das Pseudonym ab; None, wenn das System das Konto unter einer anderen ID kennt."""
+    for konto, kid, g in d["konten"]:
+        if konto.startswith("_") or not set(g) & set(gruppen):
+            continue
+        p = zu(konto, kid)
+        if p is not None and PSEUDONYM.match(p) and p not in aus:
+            aus.append(p)
+
+
+def anwenden_i(stand, abb, aktuell, letzter, zu):
+    if any(k not in stand["gruppen"] for _, k in abb["teams"]):
+        return None
+    einsicht, freigabe, notfall = [], [], []
+    if aktuell is not None:
+        # Mit gültiger Datei gelten nur ihre Admins; die Kontenliste ist nur der Notfall (15.23.4, Regel 7)
+        stand["admins"] = []
+        mitglieder_i(aktuell, abb["admins"], zu, stand["admins"])
+        mitglieder_i(aktuell, abb["einsicht"], zu, einsicht)
+        mitglieder_i(aktuell, abb["freigabe"], zu, freigabe)
+    else:
+        notfall = list(stand["admins"])
+    quelle = aktuell if aktuell is not None else letzter
+    if quelle is not None:
+        for g in stand["gruppen"]:
+            qs = [q for q, k in abb["teams"] if k == g]
+            if qs:
+                stand["gruppen"][g] = []
+                mitglieder_i(quelle, qs, zu, stand["gruppen"][g])
+    return {"admins": list(stand["admins"]), "einsicht": einsicht, "freigabe": freigabe, "notfall": notfall}
+
+
+def rollen_i(r, p):
+    return [n for n, liste in (("admin", r["admins"]), ("einsicht", r["einsicht"]), ("freigabe", r["freigabe"])) if p in liste]
+
+
+FREIGABEROLLE_FEHLT = "dienst.freigaberolle_fehlt"
+# Regel 8, Entscheid 18.12.2026: eine konfigurierte, aber ungültige Firmenvorgabe gibt keine Freigabe (fail closed)
+VORGABE_UNGUELTIG = "dienst.vorgabe_ungueltig"
+
+
+def freigabe_pruefen_i(abb, rollen, wer):
+    """Regel 8: Mit der Option freigaberolle gibt nur die Rolle freigabe eine Freigabe; admin allein reicht nicht."""
+    if abb is None or not abb["freigaberolle"] or wer in rollen["freigabe"]:
+        return None
+    return FREIGABEROLLE_FEHLT
+
+
+def wechsel_i(alt, neu):
+    alle = sorted(set(alt["admins"] + alt["einsicht"] + alt["freigabe"] + neu["admins"] + neu["einsicht"] + neu["freigabe"]))
+    return [{"art": "identitaet.rolle", "wer": p, "alt": rollen_i(alt, p), "neu": rollen_i(neu, p)}
+            for p in alle if rollen_i(alt, p) != rollen_i(neu, p)]
+
+
+def lauf_identitaet(fall):
+    vorgabe, zuordnung, system = fall["firmenvorgabe"], fall["zuordnung"], fall["system"]
+
+    def zu(konto, kid=None):
+        if kid is not None and system.get(konto) != kid:
+            return None
+        return zuordnung.get(konto)
+
+    leer = {"klassen": fall["firma"]["klassen"], "admins": [], "gruppen": copy.deepcopy(fall["firma"]["gruppen"]),
+            "werte": copy.deepcopy(fall["werte"])}
+
+    def schritte(stand):
+        return [setzen(stand, s["setzen"]["wer"], s["setzen"]["bereich"], s["setzen"]["ebene"], s["setzen"]["schluessel"],
+                       s["setzen"]["wert"]) for s in fall["schritte"]]
+
+    def fehler(code, zeilen):
+        return {"code": code, "identitaet": None, "admins": None, "einsicht": None, "freigabe": None, "notfall": None,
+                "gruppen": None, "zeilen": zeilen, "schritte": schritte(copy.deepcopy(leer)),
+                "freigaben": [VORGABE_UNGUELTIG for _ in fall["freigaben"]]}
+
+    gut, abb = abbildung_i(vorgabe)
+    if not form_vorgabe(vorgabe) or not gut:
+        return fehler(LADEFEHLER, [])
+    stand = copy.deepcopy(leer)
+    for k in vorgabe["admins"]:
+        p = zu(k)
+        if not k.startswith("_") and p is not None and PSEUDONYM.match(p) and p not in stand["admins"]:
+            stand["admins"].append(p)
+    code, einsicht, zeilen = None, [], []
+    rollen = {"admins": stand["admins"], "einsicht": [], "freigabe": [], "notfall": []}
+    if abb is not None:
+        jetzt = zeit_ms(fall["jetzt"])
+        aktuell, code = identitaet_pruefen(fall["datei"], jetzt)
+        letzter = identitaet_laden(fall["zuvor"]) if fall["zuvor"] is not None else None
+        alt = anwenden_i(copy.deepcopy(stand), abb, letzter, None, zu)
+        neu = anwenden_i(stand, abb, aktuell, letzter, zu)
+        if neu is None:
+            return fehler("identitaet.team_unbekannt", [{"art": "identitaet.code", "code": "identitaet.team_unbekannt"}])
+        einsicht, rollen = neu["einsicht"], neu
+        if code is not None:
+            zeilen.append({"art": "identitaet.code", "code": code})
+        zeilen += wechsel_i(alt, neu)
+    return {"code": None, "identitaet": code, "admins": stand["admins"], "einsicht": einsicht, "freigabe": rollen["freigabe"],
+            "notfall": rollen["notfall"] if abb is not None else [], "gruppen": stand["gruppen"], "zeilen": zeilen,
+            "schritte": schritte(stand), "freigaben": [freigabe_pruefen_i(abb, rollen, w) for w in fall["freigaben"]]}
+
+
+def idt(*konten, erstellt="2026-12-18T11:55:00Z", bis="2026-12-18T12:10:00Z", personen=None, ids=None):
+    """Eine Datei: je Konto (konto, [Gruppe, ...]); Plattform-Konto-ID aus SYSTEM_I, Person mit Aussteller und Subjekt."""
+    personen = personen or [f"subjekt-{2001 + i}" for i in range(len(konten))]
+    ids = ids or [SYSTEM_I[k] for k, _ in konten]
+    return json.dumps({"fassung": 1, "anschluss": "verzeichnis-der-firma", "erstellt": erstellt, "gueltig_bis": bis,
+                       "konten": [{"konto": k, "konto_id": i, "person": {"aussteller": AUSSTELLER_I, "subjekt": p},
+                                   "gruppen": list(g)} for (k, g), p, i in zip(konten, personen, ids)]}, ensure_ascii=False)
+
+
+DATEI_PQ = idt(("konto-p", [ADM_G]), ("konto-q", [TEAM_G]))
+DATEI_OHNE_P = idt(("konto-p", []), ("konto-q", [TEAM_G]))
+ADMIN_AENDERT = ("admin", "firma", "optionen.lokale_ca", True)
+LOCKER = {"kundendaten": ["claude", "copilot"]}
+TEAMREGEL = ("admin", "nutzer", "harnesses", LOCKER)
+FAELLE_IDENTITAET = []
+
+
+def fall_i(name, anforderungen, beschreibung, datei, schritte, kern, zuvor=None, admins=(), abb=ABB_I, jetzt=JETZT_I,
+           freigaben=()):
+    vorgabe = {"admins": list(admins), _L: []}
+    if abb is not None:
+        vorgabe["identitaet"] = abb
+    FAELLE_IDENTITAET.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung,
+                              "firma": FIRMA_I, "werte": WERTE_I, "zuordnung": ZU_I, "system": SYSTEM_I, "firmenvorgabe": vorgabe,
+                              "jetzt": jetzt, "datei": datei, "zuvor": zuvor, "freigaben": list(freigaben),
+                              "schritte": [S(w, *a) for w, a in schritte], "_kern": kern})
+
+
+def codes_i(e):
+    return [s["code"] for s in e["schritte"]]
+
+
+fall_i("identitaet-admin-gruppe", ["A211", "A27", "A177"],
+       "Firmenvorgabe ohne Kontenliste der Admins; die Datei meldet P in der Admin-Gruppe (ad-firma, S-1-5-21-7-1104) und Q in "
+       "der Gruppe von Team A. P ändert eine Admin-Einstellung, Q nicht (ebenen.nicht_befugt, protokolliert)",
+       DATEI_PQ, [(P_I, ADMIN_AENDERT), (Q_I, ADMIN_AENDERT)],
+       [(lambda e: (e["code"], e["identitaet"], e["admins"]), (None, None, [P_I])),
+        (codes_i, [None, "ebenen.nicht_befugt"])])
+fall_i("identitaet-team-regel", ["A211", "A26"],
+       "für Q gilt die Regel von Team A (harnesses für kundendaten nur copilot): Q lockert sie auf der eigenen Ebene nicht; P "
+       "ist in keinem Team und darf denselben Wert setzen. Die Mitglieder von g-team-a kommen aus der Datei, nicht aus der "
+       "Firmendatei",
+       DATEI_PQ, [(Q_I, TEAMREGEL), (P_I, TEAMREGEL)],
+       [(lambda e: e["gruppen"]["g-team-a"], [Q_I]), (codes_i, ["ebenen.lockerung", None])])
+fall_i("identitaet-gruppe-umbenannt", ["A211", "A27"],
+       "die Admin-Gruppe heißt jetzt anders, Quelle und Kennung sind gleich: P behält die Rolle (Anwenderanregung, Fall 1)",
+       idt(("konto-p", [dict(ADM_G, name="wb-administratoren")])), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["admins"], [P_I]), (codes_i, [None])])
+fall_i("identitaet-alter-name-neue-gruppe", ["A211", "A27"],
+       "eine neue Gruppe trägt den alten Namen wb-admins, hat aber eine andere Kennung: P erhält die Rolle nicht (T4, Fall 2)",
+       idt(("konto-p", [dict(ADM_G, kennung="S-1-5-21-7-9104")])), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["admins"], []), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-quellen-getrennt", ["A211", "A27"],
+       "dieselbe Kennung und derselbe Name in einer anderen Quelle (oidc-firma) sind eine andere Gruppe: P erhält die Rolle "
+       "nicht (T4, Fall 3)",
+       idt(("konto-p", [dict(ADM_G, quelle=QUELLE_OIDC)])), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["admins"], []), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-entzug", ["A211", "A27"],
+       "eine neue Datei nimmt P aus der Admin-Gruppe: P wird abgewiesen; eine Zeile identitaet.rolle mit Pseudonym, alter und "
+       "neuer Rolle, ohne Konto, Kennung und Gruppennamen",
+       DATEI_OHNE_P, [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["zeilen"], [{"art": "identitaet.rolle", "wer": P_I, "alt": ["admin"], "neu": []}]),
+        (codes_i, ["ebenen.nicht_befugt"])], zuvor=DATEI_PQ)
+fall_i("identitaet-datei-fehlt", ["A211"],
+       "die Abbildung verlangt die Datei, sie fehlt: identitaet.fehlt, keine Rechte aus der Datei, keinem gelingt die Änderung",
+       None, [(P_I, ADMIN_AENDERT), (Q_I, ADMIN_AENDERT)],
+       [(lambda e: (e["identitaet"], e["admins"]), ("identitaet.fehlt", [])),
+        (codes_i, ["ebenen.nicht_befugt", "ebenen.nicht_befugt"])])
+fall_i("identitaet-datei-kaputt", ["A211"],
+       "die Datei ist kein JSON: identitaet.ungueltig, keinem gelingt die Änderung",
+       "{\"fassung\": 1, ", [(P_I, ADMIN_AENDERT), (Q_I, ADMIN_AENDERT)],
+       [(lambda e: (e["identitaet"], e["admins"]), ("identitaet.ungueltig", [])),
+        (codes_i, ["ebenen.nicht_befugt", "ebenen.nicht_befugt"])])
+fall_i("identitaet-datei-form", ["A211"],
+       "ein Konto steht zweimal in der Datei: identitaet.ungueltig, keine Rechte",
+       idt(("konto-p", [ADM_G]), ("konto-p", [])), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["identitaet"], "identitaet.ungueltig"), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-person-doppelt", ["A211"],
+       "zwei Konten nennen dieselbe Kennung der Person: identitaet.ungueltig, keine Rechte",
+       idt(("konto-p", [ADM_G]), ("konto-q", [ADM_G]), personen=["subjekt-2001", "subjekt-2001"]),
+       [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["identitaet"], "identitaet.ungueltig"), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-datei-abgelaufen", ["A211"],
+       "die Zeit liegt nach gueltig_bis: identitaet.abgelaufen, keinem gelingt die Änderung",
+       DATEI_PQ, [(P_I, ADMIN_AENDERT), (Q_I, ADMIN_AENDERT)],
+       [(lambda e: (e["identitaet"], e["admins"]), ("identitaet.abgelaufen", [])),
+        (codes_i, ["ebenen.nicht_befugt", "ebenen.nicht_befugt"])], jetzt="2026-12-18T12:10:00Z")
+fall_i("identitaet-fehlt-entzieht-rechte", ["A211"],
+       "die Datei war gültig und fehlt jetzt: P verliert das Admin-Recht ab sofort (Zeile identitaet.rolle); die Regel von "
+       "Team A gilt für Q weiter aus der letzten gültigen Datei (Entscheid des Vertragsinhabers, 18.12.2026)",
+       None, [(P_I, ADMIN_AENDERT), (Q_I, TEAMREGEL)],
+       [(lambda e: [z["art"] for z in e["zeilen"]], ["identitaet.code", "identitaet.rolle"]),
+        (codes_i, ["ebenen.nicht_befugt", "ebenen.lockerung"])], zuvor=DATEI_PQ)
+fall_i("identitaet-gueltigkeit-zu-lang", ["A211"],
+       "gueltig_bis liegt mehr als 15 Minuten nach erstellt (16 Minuten): identitaet.ungueltig, keine Rechte (Anwenderrückmeldung, "
+       "Vorschlag 2)",
+       idt(("konto-p", [ADM_G]), erstellt="2026-12-18T11:54:00Z", bis="2026-12-18T12:10:00Z"), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["identitaet"], "identitaet.ungueltig"), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-aus-der-zukunft", ["A211"],
+       "erstellt liegt nach der Zeit der Prüfung: identitaet.ungueltig, keine Rechte",
+       idt(("konto-p", [ADM_G]), erstellt="2026-12-18T12:01:00Z", bis="2026-12-18T12:10:00Z"), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["identitaet"], "identitaet.ungueltig"), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-konto-kollision", ["A211"],
+       "die Datei nennt konto-p mit der Plattform-Konto-ID von konto-q: das System kennt konto-p anders, P erhält keine Rechte "
+       "(Gegenprobe kollidierender Konten)",
+       idt(("konto-p", [ADM_G]), ids=["uid-1002"]), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: (e["identitaet"], e["admins"]), (None, [])), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-konto-id-doppelt", ["A211"],
+       "zwei Konten nennen dieselbe Plattform-Konto-ID: identitaet.ungueltig",
+       idt(("konto-p", [ADM_G]), ("konto-q", []), ids=["uid-1001", "uid-1001"]), [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["identitaet"], "identitaet.ungueltig"), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-mehrere-teams", ["A211", "A26"],
+       "Q ist in Team A (kundendaten nur copilot) und Team B (kundendaten nur claude): beide Regeln gelten, nur verschärfend; "
+       "Q setzt kundendaten auf copilot und wird abgelehnt, weil Team B es nicht erlaubt (Gegenprobe mehrerer Teams)",
+       idt(("konto-p", [ADM_G]), ("konto-q", [TEAM_G, TEAM_B_G])),
+       [(Q_I, ("admin", "nutzer", "harnesses", {"kundendaten": ["copilot"]})),
+        (P_I, ("admin", "nutzer", "harnesses", {"kundendaten": ["copilot"]}))],
+       [(lambda e: (e["gruppen"]["g-team-a"], e["gruppen"]["g-team-b"]), ([Q_I], [Q_I])),
+        (codes_i, ["ebenen.lockerung", None])])
+fall_i("identitaet-kontenliste-bleibt", ["A211", "A177"],
+       "die Datei fehlt, die Kontenliste der Admins nennt konto-it: IT bleibt Admin, aber nur als Notfall (notfall nennt IT; jede "
+       "Nutzung schreibt im Dienst admin.notfall), P nicht",
+       None, [(IT_I, ADMIN_AENDERT), (P_I, ADMIN_AENDERT)],
+       [(lambda e: (e["admins"], e["notfall"]), ([IT_I], [IT_I])), (codes_i, [None, "ebenen.nicht_befugt"])],
+       admins=("konto-it",))
+fall_i("identitaet-kontenliste-nur-notfall", ["A211", "A177"],
+       "die Datei ist gültig und nennt P in der Admin-Gruppe; die Kontenliste nennt konto-it: mit gültiger Datei gelten nur ihre "
+       "Admins, IT ist kein Admin (Nachtrag 18.12.2026, Regel 7)",
+       DATEI_PQ, [(IT_I, ADMIN_AENDERT), (P_I, ADMIN_AENDERT)],
+       [(lambda e: (e["admins"], e["notfall"]), ([P_I], [])), (codes_i, ["ebenen.nicht_befugt", None])],
+       admins=("konto-it",))
+ABB_FRG = dict(ABB_I, freigabe=[FRG_G], freigaberolle=True)
+fall_i("identitaet-freigabe-option-aus", ["A211", "DI-L6"],
+       "ohne die Option freigaberolle prüft die Rolle nichts: P (Admin) und Q (ohne Rolle) geben eine Freigabe wie heute",
+       DATEI_PQ, [], [(lambda e: e["freigaben"], [None, None])], freigaben=(P_I, Q_I))
+fall_i("identitaet-freigabe-mit-rolle", ["A211", "DI-L6"],
+       "Option freigaberolle an, Q steht in der Gruppe fachfreigabe: Q hat die Rolle freigabe und gibt die Freigabe",
+       idt(("konto-p", [ADM_G]), ("konto-q", [FRG_G])), [],
+       [(lambda e: (e["freigabe"], e["freigaben"]), ([Q_I], [None]))], abb=ABB_FRG, freigaben=(Q_I,))
+fall_i("identitaet-freigabe-ohne-rolle", ["A211", "DI-L6"],
+       "Option freigaberolle an, P ist Admin, aber nicht in der Gruppe fachfreigabe: keine Freigabe, dienst.freigaberolle_fehlt; "
+       "admin allein reicht nicht",
+       idt(("konto-p", [ADM_G]), ("konto-q", [FRG_G])), [],
+       [(lambda e: (e["admins"], e["freigaben"]), ([P_I], ["dienst.freigaberolle_fehlt"]))], abb=ABB_FRG, freigaben=(P_I,))
+fall_i("identitaet-freigabe-niemand", ["A211", "DI-L6"],
+       "Option freigaberolle an, aber niemand steht in der Gruppe fachfreigabe: keine Freigabe für P und Q, "
+       "dienst.freigaberolle_fehlt",
+       DATEI_PQ, [], [(lambda e: (e["freigabe"], e["freigaben"]), ([], ["dienst.freigaberolle_fehlt"] * 2))],
+       abb=ABB_FRG, freigaben=(P_I, Q_I))
+fall_i("identitaet-freigabe-ohne-datei", ["A211", "DI-L6"],
+       "Option freigaberolle an, die Datei fehlt: niemand hat die Rolle, keine Freigabe",
+       None, [], [(lambda e: (e["identitaet"], e["freigaben"]), ("identitaet.fehlt", ["dienst.freigaberolle_fehlt"]))],
+       abb=ABB_FRG, freigaben=(P_I,))
+fall_i("identitaet-freigaberolle-ohne-datei", ["A211"],
+       "die Option freigaberolle mit datei false: firmenvorgabe.ladefehler, weil niemand die Rolle haben könnte",
+       None, [(P_I, ADMIN_AENDERT)],
+       [(lambda e: (e["code"], e["freigaben"]), (LADEFEHLER, ["dienst.vorgabe_ungueltig"]))],
+       abb=dict(ABB_I, datei=False, freigaberolle=True), freigaben=(P_I,))
+fall_i("identitaet-freigabe-vorgabe-ungueltig", ["A211", "DI-L6"],
+       "die Firmenvorgabe ist konfiguriert, aber ungültig (ein fremder Schlüssel in identitaet), ohne die Option freigaberolle: "
+       "keine Freigabe, dienst.vorgabe_ungueltig; eine kaputte Vorgabe schaltet die Option nie still ab (Entscheid 18.12.2026)",
+       DATEI_PQ, [], [(lambda e: (e["code"], e["freigaben"]), (LADEFEHLER, ["dienst.vorgabe_ungueltig"] * 2))],
+       abb=dict(ABB_I, x=1), freigaben=(P_I, Q_I))
+fall_i("identitaet-einsicht", ["A211", "A103"],
+       "R steht in der Gruppe der Revision: R hat die Rolle einsicht, aber kein Admin-Recht",
+       idt(("konto-r", [REV_G])), [(R_I, ADMIN_AENDERT)],
+       [(lambda e: (e["einsicht"], e["admins"]), ([R_I], [])), (codes_i, ["ebenen.nicht_befugt"])])
+fall_i("identitaet-unterstrich", ["A211", "A26"],
+       "ein Konto mit _ am Anfang in der Admin-Gruppe ist kein Admin (wie in der Kontenliste, OPEN 11); ein Konto ohne "
+       "Pseudonym auch nicht",
+       idt(("_svc", [ADM_G]), ("konto-fremd", [ADM_G])), [],
+       [(lambda e: (e["identitaet"], e["admins"]), (None, []))])
+fall_i("identitaet-team-unbekannt", ["A211"],
+       "teams nennt eine Kennung, die keine Gruppe der Ebene ist: identitaet.team_unbekannt, die Firmenvorgabe ist ungültig",
+       DATEI_PQ, [(P_I, ADMIN_AENDERT)],
+       [(lambda e: (e["code"], e["admins"]), ("identitaet.team_unbekannt", None)), (codes_i, ["ebenen.nicht_befugt"])],
+       abb=dict(ABB_I, teams=[dict(TEAM_G, gruppe="g-unbekannt")]))
+fall_i("identitaet-abbildung-ungueltig", ["A211"],
+       "das Feld identitaet der Firmenvorgabe hat einen fremden Schlüssel: firmenvorgabe.ladefehler",
+       DATEI_PQ, [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["code"], LADEFEHLER), (codes_i, ["ebenen.nicht_befugt"])], abb=dict(ABB_I, konten=[]))
+fall_i("identitaet-abbildung-nur-name", ["A211"],
+       "die Abbildung nennt die Admin-Gruppe nur mit ihrem Namen, ohne Quelle und Kennung: firmenvorgabe.ladefehler (T4: eine "
+       "Rolle bindet nie an einen Namen)",
+       DATEI_PQ, [(P_I, ADMIN_AENDERT)],
+       [(lambda e: e["code"], LADEFEHLER), (codes_i, ["ebenen.nicht_befugt"])], abb=dict(ABB_I, admins=["wb-admins"]))
+fall_i("identitaet-datei-aus", ["A211"],
+       "datei ist false: das Produkt liest keine Datei, P ist kein Admin, es gibt keinen Code",
+       DATEI_PQ, [(P_I, ADMIN_AENDERT)],
+       [(lambda e: (e["identitaet"], e["admins"]), (None, [])), (codes_i, ["ebenen.nicht_befugt"])],
+       abb=dict(ABB_I, datei=False))
+
+
+def verboten_i(f):
+    """Was nie in einer Zeile steht (15.23.4 Regel 4): Konten, Kennungen von Personen und Gruppen, Gruppennamen, Quellen."""
+    aus = set(f["zuordnung"])
+    for text in (f["datei"], f["zuvor"]):
+        try:
+            d = json.loads(text) if text else None
+        except ValueError:
+            d = None
+        for k in (d or {}).get("konten", []):
+            aus |= {k["konto"], k["konto_id"], k["person"]["aussteller"], k["person"]["subjekt"]}
+            for g in k["gruppen"]:
+                aus |= {g["quelle"], g["kennung"], g.get("name", g["kennung"])}
+    return aus
+
+
+def bauen_identitaet():
+    fehler, ausgabe = [], []
+    for f in FAELLE_IDENTITAET:
+        erg = lauf_identitaet(f)
+        for prob, soll in f["_kern"]:
+            ist = prob(erg)
+            if ist != soll:
+                fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {soll!r}")
+        zeilen = json.dumps(erg["zeilen"] + [s["zeile"] for s in erg["schritte"]], ensure_ascii=False)
+        for verboten in sorted(verboten_i(f)):
+            if verboten in zeilen:
+                fehler.append(f"{f['name']}: {verboten} steht in einer Zeile")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, dict(name=f["name"], **erg)))
+    return fehler, ausgabe
+
+
+# --- Grenze je Datei je Art und Ort (README Abschnitt 15.27; Vertrag wissensquellen 4.7) ------------------------------------
+# Referenz von regelebenen::quellengrenzen::wirksam. Die Fälle stehen in faelle-ausstehend/ und erwartet-ausstehend/: Der Schlüssel
+# `wissensquellen.grenzen` ist noch nicht im Katalog (15.1), und kein Rust-Test liest diese Ordner. Der Schlüssel steht darum nicht in
+# KATALOG; ein Eintrag dort änderte die Sicht jedes Falls zu setzen und sicht. Die Prüfung der Form steht hier und in pruefen.py je für sich.
+
+GR_SCHLUESSEL = "wissensquellen.grenzen"
+GR_ARTEN = ("dokumentablage", "fachportal", "git-repo", "markdown-vault", "planung", "tickets", "vektorindex", "wiki")
+GR_ZUGAENGE = ("git", "index", "mcp", "versionsverwaltung")
+GR_UNTEN, GR_OBEN, GR_ORTE_MAX, GR_ORT_BYTES = 1024, 16777216, 1024, 2048
+GR_STEUER = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def gr_zahl(x):
+    return ist_ganzzahl(x) and GR_UNTEN <= x <= GR_OBEN
+
+
+def gr_gueltig(wert):
+    """Form von wissensquellen.grenzen (Abschnitt 15.27): {}, oder arten und orte, beide wahlfrei; ein Ort (zugang, ort) nur einmal, byte-genau."""
+    if not isinstance(wert, dict) or not set(wert) <= {"arten", "orte"}:
+        return False
+    arten, orte = wert.get("arten", {}), wert.get("orte", [])
+    if not isinstance(arten, dict) or not isinstance(orte, list) or len(orte) > GR_ORTE_MAX:
+        return False
+    for a, g in arten.items():
+        if a not in GR_ARTEN or not isinstance(g, dict) or set(g) != {"datei_max"} or not gr_zahl(g["datei_max"]):
+            return False
+    gesehen = set()
+    for e in orte:
+        if not isinstance(e, dict) or set(e) != {"zugang", "ort", "datei_max"} or e["zugang"] not in GR_ZUGAENGE:
+            return False
+        o = e["ort"]
+        if not isinstance(o, str) or not 1 <= len(o.encode("utf-8")) <= GR_ORT_BYTES or GR_STEUER.search(o) or not gr_zahl(e["datei_max"]):
+            return False
+        if (e["zugang"], o) in gesehen:
+            return False
+        gesehen.add((e["zugang"], o))
+    return True
+
+
+def gr_wirksam(stand):
+    """Code oder None und die Eingabe grenzen für wissensquellen: nur die Ebene firma zählt; arten nach dem Schlüssel und orte nach
+    zugang und ort sortiert, byte-genau; ohne Wert {"arten": {}, "orte": []}. Ein Wert der Firma, der die Form verletzt oder null ist,
+    ergibt ebenen.wert_ungueltig."""
+    firma = stand["werte"]["firma"]
+    leer = {"arten": {}, "orte": []}
+    if GR_SCHLUESSEL not in firma:
+        return {"code": None, "grenzen": leer}
+    wert = firma[GR_SCHLUESSEL]
+    if not gr_gueltig(wert):
+        return {"code": "ebenen.wert_ungueltig", "grenzen": None}
+    arten = {a: {"datei_max": g["datei_max"]} for a, g in sorted(wert.get("arten", {}).items(), key=lambda kv: kv[0].encode("utf-8"))}
+    orte = sorted((dict(e) for e in wert.get("orte", [])), key=lambda e: (e["zugang"].encode("utf-8"), e["ort"].encode("utf-8")))
+    return {"code": None, "grenzen": {"arten": arten, "orte": orte}}
+
+
+FAELLE_GR = []
+
+
+def fall_gr(name, beschreibung, stand, soll):
+    FAELLE_GR.append({"name": name, "anforderungen": ["Q23"], "beschreibung": beschreibung, "stand": stand, "_soll": soll})
+
+
+def GRO(zugang, ort, n):
+    return {"zugang": zugang, "ort": ort, "datei_max": n}
+
+
+def GRA(n):
+    return {"datei_max": n}
+
+
+GR_LEER = {"arten": {}, "orte": []}
+GR_URL = "https://git.example.org/team/werkzeug"
+GR_UNGUELTIG = "ebenen.wert_ungueltig"
+
+
+def _gr(firma_wert, **ebenen):
+    return stand_lauf(firma={GR_SCHLUESSEL: firma_wert}, **ebenen)
+
+
+fall_gr("grenzen-kein-eintrag", "keine Ebene trägt wissensquellen.grenzen: beide Teile sind leer, für wissensquellen gilt die Vorgabe",
+        stand_lauf(), {"code": None, "grenzen": GR_LEER})
+fall_gr("grenzen-leeres-objekt", "die Firma trägt {}: dasselbe wie kein Eintrag", _gr({}), {"code": None, "grenzen": GR_LEER})
+fall_gr("grenzen-nur-arten", "nur arten: orte bleibt leer; die Arten stehen nach ihrem Schlüssel sortiert",
+        _gr({"arten": {"wiki": GRA(65536), "git-repo": GRA(4096)}}),
+        {"code": None, "grenzen": {"arten": {"git-repo": GRA(4096), "wiki": GRA(65536)}, "orte": []}})
+fall_gr("grenzen-nur-orte", "nur orte: arten bleibt leer; die Orte stehen nach zugang und ort sortiert",
+        _gr({"orte": [GRO("mcp", "wiki", 8192), GRO("git", GR_URL, 4096)]}),
+        {"code": None, "grenzen": {"arten": {}, "orte": [GRO("git", GR_URL, 4096), GRO("mcp", "wiki", 8192)]}})
+fall_gr("grenzen-art-und-ort", "Art und Ort zugleich: beide gehen unverändert weiter; welche Grenze gilt, rechnet wissensquellen (Ort vor Art vor Vorgabe)",
+        _gr({"arten": {"git-repo": GRA(4096)}, "orte": [GRO("git", GR_URL, 8192)]}),
+        {"code": None, "grenzen": {"arten": {"git-repo": GRA(4096)}, "orte": [GRO("git", GR_URL, 8192)]}})
+fall_gr("grenzen-rand", "1024 und 16777216 gelten, auch eine Art und ein Ort mit demselben Wert",
+        _gr({"arten": {"markdown-vault": GRA(1024), "planung": GRA(16777216)}, "orte": [GRO("versionsverwaltung", "https://dokumente.example.org/ablage", 1024)]}),
+        {"code": None, "grenzen": {"arten": {"markdown-vault": GRA(1024), "planung": GRA(16777216)},
+                                   "orte": [GRO("versionsverwaltung", "https://dokumente.example.org/ablage", 1024)]}})
+fall_gr("grenzen-alle-arten-und-zugaenge", "jede der acht Arten und jeder der vier Zugänge ist erlaubt",
+        _gr({"arten": {a: GRA(2048) for a in GR_ARTEN}, "orte": [GRO(z, "ort-" + z, 2048) for z in reversed(GR_ZUGAENGE)]}),
+        {"code": None, "grenzen": {"arten": {a: GRA(2048) for a in GR_ARTEN}, "orte": [GRO(z, "ort-" + z, 2048) for z in GR_ZUGAENGE]}})
+fall_gr("grenzen-zwei-schreibweisen", "zwei Schreibweisen desselben Orts (Port 443 und ohne): der Katalog vergleicht byte-genau und nimmt beide; "
+        "wissensquellen lehnt das Paar mit grenzen-form ab (Abschnitt 15.27, Prüfung)",
+        _gr({"orte": [GRO("git", GR_URL + ":443", 4096), GRO("git", GR_URL, 8192)]}),
+        {"code": None, "grenzen": {"arten": {}, "orte": [GRO("git", GR_URL, 8192), GRO("git", GR_URL + ":443", 4096)]}})
+_orte_voll = [GRO("git", f"https://git.example.org/team/r{i:04d}", 2048 + i) for i in range(GR_ORTE_MAX)]
+fall_gr("grenzen-orte-voll", "1024 Orte gelten, in der Eingabe absteigend und in der Ausgabe aufsteigend",
+        _gr({"orte": list(reversed(_orte_voll))}), {"code": None, "grenzen": {"arten": {}, "orte": _orte_voll}})
+fall_gr("grenzen-orte-zu-viele", "1025 Orte: ebenen.wert_ungueltig",
+        _gr({"orte": _orte_voll + [GRO("git", "https://git.example.org/team/r1024", 4096)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-gruppe-zaehlt-nicht", "ein Wert auf einer Gruppe und beim Nutzer wirkt nicht, auch kein ungültiger; es gilt der Wert der Firma",
+        _gr({"arten": {"git-repo": GRA(4096)}},
+            gruppen={"g-eins": {GR_SCHLUESSEL: {"arten": {"git-repo": GRA(16777216)}}}},
+            nutzer={U: {GR_SCHLUESSEL: {"arten": {"git-repo": GRA(5)}}}}),
+        {"code": None, "grenzen": {"arten": {"git-repo": GRA(4096)}, "orte": []}})
+fall_gr("grenzen-gruppe-ohne-firma", "die Firma trägt keinen Wert, die Gruppe einen: keine Grenze; die Gruppe setzt keine",
+        stand_lauf(gruppen={"g-eins": {GR_SCHLUESSEL: {"arten": {"wiki": GRA(2048)}}}}), {"code": None, "grenzen": GR_LEER})
+fall_gr("grenzen-wert-null", "die Firma trägt null: ebenen.wert_ungueltig (setzen speichert nie null)", _gr(None), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-kein-objekt", "die Firma trägt eine Liste: ebenen.wert_ungueltig", _gr([]), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-schluessel-fremd", "ein dritter Schlüssel neben arten und orte: ebenen.wert_ungueltig",
+        _gr({"arten": {}, "datei_max": 4096}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-art-unbekannt", "eine Art, die es nicht gibt: ebenen.wert_ungueltig",
+        _gr({"arten": {"kalender": GRA(4096)}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-art-ohne-datei-max", "eine Art ohne datei_max: ebenen.wert_ungueltig",
+        _gr({"arten": {"git-repo": {}}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-art-feld-fremd", "eine Art mit einem fremden Feld neben datei_max: ebenen.wert_ungueltig",
+        _gr({"arten": {"git-repo": {"datei_max": 4096, "zeilen_max": 10}}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-art-kein-objekt", "der Wert einer Art ist eine Zahl: ebenen.wert_ungueltig",
+        _gr({"arten": {"git-repo": 4096}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-zu-klein", "1023 Byte liegen unter 1024: ebenen.wert_ungueltig",
+        _gr({"arten": {"git-repo": GRA(1023)}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-zu-gross", "16777217 Byte liegen über 16 MiB: ebenen.wert_ungueltig",
+        _gr({"orte": [GRO("git", GR_URL, 16777217)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-null", "0 Byte: ebenen.wert_ungueltig", _gr({"arten": {"wiki": GRA(0)}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-zahl-als-text", "datei_max als Text: ebenen.wert_ungueltig", _gr({"arten": {"wiki": GRA("4096")}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-zahl-mit-bruch", "datei_max als Zahl mit Nachkommastelle (4096.0): ebenen.wert_ungueltig, nur ganze Zahlen",
+        _gr({"arten": {"wiki": GRA(4096.0)}}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-zahl-wahrheitswert", "datei_max als Wahrheitswert: ebenen.wert_ungueltig", _gr({"arten": {"wiki": GRA(True)}}),
+        {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-zugang-unbekannt", "ein Zugang, den es nicht gibt: ebenen.wert_ungueltig",
+        _gr({"orte": [GRO("ftp", GR_URL, 4096)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-ohne-datei-max", "ein Ort ohne datei_max: ebenen.wert_ungueltig",
+        _gr({"orte": [{"zugang": "git", "ort": GR_URL}]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-feld-fremd", "ein Ort mit einem fremden Feld: ebenen.wert_ungueltig",
+        _gr({"orte": [dict(GRO("git", GR_URL, 4096), datenklasse="intern")]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-leer", "ein leerer Ort: ebenen.wert_ungueltig", _gr({"orte": [GRO("mcp", "", 4096)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-steuerzeichen", "ein Ort mit Zeilenende am Ende: ebenen.wert_ungueltig",
+        _gr({"orte": [GRO("mcp", "wiki\n", 4096)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-rand", "ein Ort von genau 2048 Byte gilt (mit Mehrbyte-Zeichen: 2046 ASCII und ein Zeichen zu zwei Byte)",
+        _gr({"orte": [GRO("mcp", "a" * 2046 + "\u00e4", 4096)]}),
+        {"code": None, "grenzen": {"arten": {}, "orte": [GRO("mcp", "a" * 2046 + "\u00e4", 4096)]}})
+fall_gr("grenzen-ort-zu-lang", "ein Ort von 2049 Byte: ebenen.wert_ungueltig (Bytes, nicht Zeichen)",
+        _gr({"orte": [GRO("mcp", "a" * 2047 + "\u00e4", 4096)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-doppelt", "derselbe Zugang und Ort zweimal, byte-gleich: ebenen.wert_ungueltig",
+        _gr({"orte": [GRO("git", GR_URL, 4096), GRO("git", GR_URL, 8192)]}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-ort-gleich-anderer-zugang", "derselbe Text bei zwei Zugängen sind zwei Orte: gültig",
+        _gr({"orte": [GRO("mcp", "wiki", 4096), GRO("index", "wiki", 8192)]}),
+        {"code": None, "grenzen": {"arten": {}, "orte": [GRO("index", "wiki", 8192), GRO("mcp", "wiki", 4096)]}})
+fall_gr("grenzen-arten-kein-objekt", "arten als Liste: ebenen.wert_ungueltig", _gr({"arten": []}), {"code": GR_UNGUELTIG, "grenzen": None})
+fall_gr("grenzen-orte-kein-array", "orte als Objekt: ebenen.wert_ungueltig", _gr({"orte": {}}), {"code": GR_UNGUELTIG, "grenzen": None})
+
+
+def bauen_grenzen():
+    fehler, ausgabe = [], []
+    for f in FAELLE_GR:
+        erg = gr_wirksam(f["stand"])
+        if erg != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {erg!r}, Tabelle {f['_soll']!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
+# --- Vorschau einer Kandidatenfassung (A216; README Abschnitt 15.28) ---------------------------------------------------------------
+# Referenz von regelebenen::vorschau::vorschau und anwenden_pruefen. Ein Stand ist die Form von Abschnitt 15.3; ein Kontext hat
+# person, team, kunde oder projekt. Die Fälle stehen in faelle-vorschau/ und erwartet-vorschau/.
+
+VS_GAST = "ps_00000000000000000000000000000000"
+VS_PRUEFER = "ps_ffffffffffffffffffffffffffffffff"
+VS_MAX = 256
+
+
+def vs_summe(stand):
+    wert = {"klassen": stand["klassen"], "admins": stand["admins"],
+            "gruppen": [[g, m] for g, m in stand["gruppen"].items()],
+            "gruppennamen": [[g, n] for g, n in stand.get("gruppennamen", {}).items()],
+            "werte": stand["werte"]}
+    return kanonisch_hash(wert)
+
+
+def vs_ohne_gast(stand):
+    s = copy.deepcopy(stand)
+    s["admins"] = [a for a in s["admins"] if a != VS_GAST]
+    s["gruppen"] = {g: [x for x in m if x != VS_GAST] for g, m in s["gruppen"].items()}
+    s["werte"]["nutzer"].pop(VS_GAST, None)
+    return s
+
+
+def vs_sicht(stand, k):
+    if "person" in k:
+        return sicht(stand, k["person"])["einstellungen"]
+    s = vs_ohne_gast(stand)
+    if "team" in k and k["team"] in s["gruppen"]:
+        s["gruppen"][k["team"]].append(VS_GAST)
+    return sicht(s, VS_GAST)["einstellungen"]
+
+
+def vs_gebunden(k, einst):
+    aus = []
+
+    def wert_von(s):
+        return einst[s]["wert"]
+
+    def budget(art, kennung):
+        for b in wert_von("kosten.budgets"):
+            if b.get(art) == kennung:
+                return b["grenze"]
+        return None
+
+    def nimm(s, art, kennung, wert):
+        aus.append((f"{s}/{art}/{kennung}", wert, einst[s]["herkunft"]))
+
+    if "kunde" in k:
+        nimm("optionen.ki_kennzeichnung", "kunde", k["kunde"], wert_von("optionen.ki_kennzeichnung").get(k["kunde"]))
+        nimm("kosten.budgets", "kunde", k["kunde"], budget("kunde", k["kunde"]))
+    if "projekt" in k:
+        nimm("kosten.kunden", "projekt", k["projekt"], wert_von("kosten.kunden").get(k["projekt"]))
+        nimm("kosten.budgets", "projekt", k["projekt"], budget("projekt", k["projekt"]))
+    return aus
+
+
+def vs_wirkung(schluessel, vorher, nachher):
+    lockerer = lockert_firma(schluessel, vorher, nachher)
+    strenger = lockert_firma(schluessel, nachher, vorher)
+    if lockerer and not strenger:
+        return "lockerer"
+    if strenger and not lockerer:
+        return "strenger"
+    return "geaendert"
+
+
+def vs_wirkung_budget(vorher, nachher):
+    if vorher is None and nachher is not None:
+        return "strenger"
+    if vorher is not None and nachher is None:
+        return "lockerer"
+    if vorher is not None and nachher < vorher:
+        return "strenger"
+    if vorher is not None and nachher > vorher:
+        return "lockerer"
+    return "geaendert"
+
+
+def vs_aenderungen(aktiv, kandidat, k, bereich):
+    alt, neu = vs_sicht(aktiv, k), vs_sicht(kandidat, k)
+    aus = []
+    for s in KATALOG:
+        if alt[s]["wert"] == neu[s]["wert"] or (s == _L and bereich != "firma"):
+            continue
+        aus.append({"schluessel": s,
+                    "vorher": {"wert": alt[s]["wert"], "herkunft": alt[s]["herkunft"]},
+                    "nachher": {"wert": neu[s]["wert"], "herkunft": neu[s]["herkunft"]},
+                    "wirkung": vs_wirkung(s, alt[s]["wert"], neu[s]["wert"]), "regel": KATALOG[s]["richtung"]})
+    for (name, vor, vh), (_, nach, nh) in zip(vs_gebunden(k, alt), vs_gebunden(k, neu)):
+        if vor != nach:
+            w = vs_wirkung_budget(vor, nach) if name.startswith("kosten.budgets/") else "geaendert"
+            aus.append({"schluessel": name, "vorher": {"wert": vor, "herkunft": vh}, "nachher": {"wert": nach, "herkunft": nh},
+                        "wirkung": w, "regel": "nur_firma"})
+    return aus
+
+
+def vs_kontext_gueltig(k):
+    if not isinstance(k, dict) or not k or any(f not in ("person", "team", "kunde", "projekt") for f in k):
+        return False
+    if any(not isinstance(v, str) for v in k.values()) or ("person" in k and "team" in k):
+        return False
+    return ((("person" not in k) or PSEUDONYM.match(k["person"]) is not None)
+            and all(f not in k or KENNUNG.match(k[f]) is not None for f in ("team", "kunde", "projekt")))
+
+
+def vs_kandidat(kandidat):
+    """(ebene, schluessel, code) des ersten Werts, den setzen ablehnt, sonst None (README 15.28.5, Stufe 4)."""
+    probe = copy.deepcopy(kandidat)
+    probe["admins"] = [VS_PRUEFER]
+    probe["werte"] = {"firma": {}, "gruppen": {}, "nutzer": {}}
+    w = kandidat["werte"]
+    gruppen = list(kandidat["gruppen"]) + sorted(g for g in w["gruppen"] if g not in kandidat["gruppen"])
+    plaetze = [("firma", VS_PRUEFER, w["firma"])]
+    plaetze += [(f"gruppe {g}", VS_PRUEFER, w["gruppen"][g]) for g in gruppen if g in w["gruppen"]]
+    plaetze += [("nutzer", p, w["nutzer"][p]) for p in sorted(w["nutzer"])]
+    for ebene, wer, platz in plaetze:
+        for s in sorted(platz, key=lambda x: (x.startswith("sitzung."), x)):
+            bereich = KATALOG[s]["bereich"] if s in KATALOG else "admin"
+            if platz[s] is None:
+                code = "ebenen.wert_ungueltig"
+            else:
+                code = setzen(probe, wer, bereich, ebene, s, platz[s])["code"]
+            if code is not None:
+                return ebene.split(" ")[0], s, code
+    return None
+
+
+def vs_sieht(aktiv, bereich, k):
+    if bereich == "firma":
+        return True
+    teams = bereich["teams"]
+    if "team" in k:
+        return k["team"] in teams
+    if "person" in k:
+        return any(k["person"] in aktiv["gruppen"].get(t, []) for t in teams)
+    return False
+
+
+def vorschau_ref(fall):
+    aktiv, kandidat, wer, bereich, kontexte = (fall["aktiv"], fall["kandidat"], fall["wer"], fall["bereich"], fall["kontexte"])
+    if wer not in aktiv["admins"]:
+        return {"fehler": {"code": "vorschau.nicht_befugt"}}
+    if not isinstance(kontexte, list) or not 1 <= len(kontexte) <= VS_MAX:
+        return {"fehler": {"code": "vorschau.anzahl"}}
+    teams = set(aktiv["gruppen"]) | set(kandidat["gruppen"])
+    for i, k in enumerate(kontexte):
+        if not vs_kontext_gueltig(k) or ("team" in k and k["team"] not in teams):
+            return {"fehler": {"code": "vorschau.kontext_ungueltig", "index": i}}
+    f = vs_kandidat(kandidat)
+    if f is not None:
+        return {"fehler": {"code": "vorschau.kandidat_ungueltig", "ebene": f[0], "schluessel": f[1], "grund": f[2]}}
+    sichtbar = [k for k in kontexte if vs_sieht(aktiv, bereich, k)]
+    erg = {"bericht": {"aktiv": vs_summe(aktiv), "kandidat": vs_summe(kandidat),
+                       "nicht_einsehbar": len(kontexte) - len(sichtbar),
+                       "kontexte": [{"kontext": k, "aenderungen": vs_aenderungen(aktiv, kandidat, k, bereich)} for k in sichtbar]}}
+    if "jetzt" in fall:
+        j = fall["jetzt"]
+        erg["anwenden"] = ("vorschau.veraltet" if vs_summe(j["aktiv"]) != vs_summe(aktiv)
+                           else "vorschau.kandidat_anders" if vs_summe(j["kandidat"]) != vs_summe(kandidat) else None)
+    return erg
+
+
+FAELLE_VS = []
+
+
+def fall_vs(name, anforderungen, beschreibung, aktiv, kandidat, kontexte, soll, wer=ADM, bereich="firma", jetzt=None):
+    f = {"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung, "aktiv": aktiv, "kandidat": kandidat,
+         "wer": wer, "bereich": bereich, "kontexte": kontexte}
+    if jetzt is not None:
+        f["jetzt"] = jetzt
+    FAELLE_VS.append(dict(f, _soll=soll))
+
+
+def vs_aend(e, i=0):
+    return e["bericht"]["kontexte"][i]["aenderungen"]
+
+
+def vs_nur(e):
+    """Aus jeder Änderung des ersten Kontexts Schlüssel, Wirkung, Wert vorher und Wert nachher."""
+    return [[a["schluessel"], a["wirkung"], a["vorher"]["wert"], a["nachher"]["wert"]] for a in vs_aend(e)]
+
+
+def vs_fehler(e):
+    return e["fehler"]
+
+
+SP_X = "rm -rf"
+fall_vs("vorschau-projekt-entfernt-sperre-firma-bleibt", ["A216", "A26", "T3"],
+        "eine Gruppe nimmt einen Eintrag der Sperrliste weg, den die Firma auch setzt: die Vorschau zeigt keine Änderung, der Eintrag "
+        "gilt für die Person und für das Team weiter (Fall des Issues: Projekt entfernt die Sperre, der Kunde verbietet weiter)",
+        stand_lauf(firma={"gate.sperrliste": [SP_X]}, gruppen={"g-eins": {"gate.sperrliste": [SP_X]}}),
+        stand_lauf(firma={"gate.sperrliste": [SP_X]}),
+        [{"person": U}, {"team": "g-eins"}],
+        [(lambda e: [k["aenderungen"] for k in e["bericht"]["kontexte"]], [[], []]),
+         (lambda e: e["bericht"]["nicht_einsehbar"], 0)])
+fall_vs("vorschau-einzige-sperre-faellt", ["A216", "T3"],
+        "ein Entwurf nimmt die einzige wirksame Sperre weg: der Bericht zeigt die Öffnung (lockerer), vorher die Sperre, nachher keine",
+        stand_lauf(firma={"gate.sperrliste": [SP_X]}), stand_lauf(),
+        [{"person": U}],
+        [(vs_nur, [["gate.sperrliste", "lockerer", [SP_X], []]])])
+fall_vs("vorschau-neue-sperre-der-gruppe", ["A216", "T3"],
+        "eine Gruppe setzt eine neue Sperre: strenger, die Herkunft nachher ist die Gruppe; die andere Gruppe bleibt unberührt",
+        stand_lauf(), stand_lauf(gruppen={"g-eins": {"gate.sperrliste": [SP_X]}}),
+        [{"person": U}, {"person": V}],
+        [(vs_nur, [["gate.sperrliste", "strenger", [], [SP_X]]]),
+         (lambda e: vs_aend(e)[0]["nachher"]["herkunft"], "gruppe g-eins"),
+         (lambda e: vs_aend(e, 1), [])])
+fall_vs("vorschau-person-wechselt-die-gruppe", ["A216", "A26"],
+        "eine Person wechselt in der Kandidatenfassung die Gruppe: für sie gelten die Regeln der neuen Gruppe, die freie Wahl hat "
+        "keine Ordnung und heißt geaendert",
+        stand_lauf(gruppen={"g-eins": {"terminal.schriftgroesse": 15}}),
+        {"klassen": ["oeffentlich", "intern", "kundendaten"], "admins": [ADM, ADM2], "gruppen": {"g-eins": [], "g-zwei": [U, V]},
+         "werte": {"firma": {}, "gruppen": {"g-eins": {"terminal.schriftgroesse": 15}}, "nutzer": {}}},
+        [{"person": U}],
+        [(vs_nur, [["terminal.schriftgroesse", "geaendert", 15, 13]])])
+fall_vs("vorschau-team-gedachtes-mitglied", ["A216", "A26"],
+        "ein Team ist ein gedachtes Mitglied der Gruppe: es sieht Firma und Gruppe, nie den Wert einer Person",
+        stand_lauf(), stand_lauf(gruppen={"g-eins": {"terminal.schriftgroesse": 20}},
+                                 nutzer={"ps_00000000000000000000000000000c09": {"terminal.schriftgroesse": 30}}),
+        [{"team": "g-eins"}, {"team": "g-zwei"}],
+        [(vs_nur, [["terminal.schriftgroesse", "geaendert", 13, 20]]), (lambda e: vs_aend(e, 1), [])])
+fall_vs("vorschau-kunde-projekt-gebunden", ["A216", "A86"],
+        "Werte, die an einem Projekt oder Kunden hängen: der Kunde des Projekts wechselt (geaendert), das Budget des Projekts und das "
+        "des Kunden kommen neu (strenger); die Schlüssel tragen Art und Kennung",
+        stand_lauf(firma={"kosten.kunden": {"p-eins": "k-eins"}}),
+        stand_lauf(firma={"kosten.kunden": {"p-eins": "k-zwei"}, "kosten.preise": {"waehrung": "EUR", "einheit": 2, "routen": {}},
+                          "kosten.budgets": [{"projekt": "p-eins", "grenze": 500}, {"kunde": "k-zwei", "grenze": 900}]}),
+        [{"projekt": "p-eins", "kunde": "k-zwei"}],
+        [(lambda e: sorted((a["schluessel"], a["wirkung"], a["vorher"]["wert"], a["nachher"]["wert"])
+                           for a in vs_aend(e) if "/" in a["schluessel"]),
+          [("kosten.budgets/kunde/k-zwei", "strenger", None, 900), ("kosten.budgets/projekt/p-eins", "strenger", None, 500),
+           ("kosten.kunden/projekt/p-eins", "geaendert", "k-eins", "k-zwei")])])
+fall_vs("vorschau-budget-waechst", ["A216", "A86"],
+        "ein Budget, das wegfällt oder wächst, lockert; ein kleineres strenger",
+        stand_lauf(firma={"kosten.preise": {"waehrung": "EUR", "einheit": 2, "routen": {}},
+                          "kosten.budgets": [{"projekt": "p-eins", "grenze": 500}, {"projekt": "p-zwei", "grenze": 500},
+                                             {"projekt": "p-drei", "grenze": 500}]}),
+        stand_lauf(firma={"kosten.preise": {"waehrung": "EUR", "einheit": 2, "routen": {}},
+                          "kosten.budgets": [{"projekt": "p-zwei", "grenze": 900}, {"projekt": "p-drei", "grenze": 100}]}),
+        [{"projekt": "p-eins"}, {"projekt": "p-zwei"}, {"projekt": "p-drei"}],
+        [(lambda e: [a["wirkung"] for i in range(3) for a in vs_aend(e, i) if a["schluessel"].startswith("kosten.budgets/")],
+          ["lockerer", "lockerer", "strenger"])])
+fall_vs("vorschau-kandidat-wert-ungueltig", ["A216", "T3"],
+        "ein Wert der Kandidatenfassung verletzt seine Zeile des Katalogs: ein Fehler und keine Teilvorschau",
+        stand_lauf(), stand_lauf(firma={"gate.sperrliste": "keine Liste"}), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "firma", "schluessel": "gate.sperrliste",
+                      "grund": "ebenen.wert_ungueltig"})])
+fall_vs("vorschau-kandidat-schluessel-unbekannt", ["A216", "T3"],
+        "ein Schlüssel, den der Katalog nicht kennt: vorschau.kandidat_ungueltig mit ebenen.einstellung_unbekannt",
+        stand_lauf(), stand_lauf(firma={"gibt.es.nicht": 1}), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "firma", "schluessel": "gibt.es.nicht",
+                      "grund": "ebenen.einstellung_unbekannt"})])
+fall_vs("vorschau-kandidat-lockerung-der-gruppe", ["A216", "A26", "T3"],
+        "eine Gruppe der Kandidatenfassung lockert gegen die Firma der Kandidatenfassung: ebenen.lockerung, keine Teilvorschau",
+        stand_lauf(), stand_lauf(gruppen={"g-eins": {"optionen.herabstufen": True}}), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "gruppe", "schluessel": "optionen.herabstufen",
+                      "grund": "ebenen.lockerung"})])
+fall_vs("vorschau-kandidat-lockerung-der-person", ["A216", "A26"],
+        "ein eigener Wert einer Person lockert: ebenen.lockerung auf der Ebene nutzer",
+        stand_lauf(), stand_lauf(nutzer={U: {"optionen.herabstufen": True}}), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "nutzer", "schluessel": "optionen.herabstufen",
+                      "grund": "ebenen.lockerung"})])
+fall_vs("vorschau-kandidat-ebene-gesperrt", ["A216"],
+        "ein Schlüssel nur für die Firma steht auf einer Gruppe: ebenen.ebene_gesperrt",
+        stand_lauf(), stand_lauf(firma={"optionen.lokale_ca": True}, gruppen={"g-eins": {"optionen.lokale_ca": True}}),
+        [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "gruppe", "schluessel": "optionen.lokale_ca",
+                      "grund": "ebenen.ebene_gesperrt"})])
+fall_vs("vorschau-kandidat-wert-null", ["A216"],
+        "ein gespeicherter Wert null ist keine Rücknahme: vorschau.kandidat_ungueltig",
+        stand_lauf(), stand_lauf(firma={"terminal.schriftgroesse": None}), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "firma", "schluessel": "terminal.schriftgroesse",
+                      "grund": "ebenen.wert_ungueltig"})])
+fall_vs("vorschau-kandidat-gruppe-unbekannt", ["A216"],
+        "die Werte nennen eine Gruppe, die die Kandidatenfassung nicht hat: ebenen.gruppe_unbekannt",
+        stand_lauf(), stand_lauf(gruppen={"g-drei": {"terminal.schriftgroesse": 14}}), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "gruppe", "schluessel": "terminal.schriftgroesse",
+                      "grund": "ebenen.gruppe_unbekannt"})])
+fall_vs("vorschau-kandidat-grenze-der-sitzung", ["A216"],
+        "sitzung.harness steht außerhalb von harnesses derselben Ebene: ebenen.ausser_grenze; mit dem Harness aus der Liste "
+        "(fall vorschau-sitzung-in-der-grenze) gibt es eine Vorschau",
+        stand_lauf(), stand_lauf(firma={"sitzung.harness": "claude", "harnesses": {"intern": ["pi"], "kundendaten": ["pi"], "oeffentlich": ["pi"]}}),
+        [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.kandidat_ungueltig", "ebene": "firma", "schluessel": "sitzung.harness",
+                      "grund": "ebenen.ausser_grenze"})])
+fall_vs("vorschau-sitzung-in-der-grenze", ["A216"],
+        "sitzung.harness steht in harnesses derselben Ebene: gültig, die Vorschau zeigt beide Schlüssel",
+        stand_lauf(), stand_lauf(firma={"sitzung.harness": "pi", "harnesses": {"intern": ["pi"], "kundendaten": ["pi"], "oeffentlich": ["pi"]}}),
+        [{"person": U}],
+        [(lambda e: [a["schluessel"] for a in vs_aend(e)], ["sitzung.harness", "harnesses"])])
+fall_vs("vorschau-kein-admin", ["A216", "A27"],
+        "wer nicht Admin des aktiven Stands ist, bekommt vorschau.nicht_befugt, auch wenn die Kandidatenfassung ihn zum Admin macht "
+        "und auch bei einer ungültigen Kandidatenfassung",
+        stand_lauf(), dict(stand_lauf(firma={"gibt.es.nicht": 1}), admins=[ADM, ADM2, U]), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.nicht_befugt"})], wer=U)
+fall_vs("vorschau-admin-nur-der-kandidatenfassung", ["A216", "A27"],
+        "ein Konto, das nur in der Kandidatenfassung Admin ist, ist keiner; der Admin des aktiven Stands fragt dieselbe Fassung",
+        stand_lauf(), dict(stand_lauf(), admins=[U]), [{"person": U}],
+        [(vs_fehler, {"code": "vorschau.nicht_befugt"})], wer=U)
+fall_vs("vorschau-keine-kontexte", ["A216"], "keine Kontexte: vorschau.anzahl",
+        stand_lauf(), stand_lauf(), [], [(vs_fehler, {"code": "vorschau.anzahl"})])
+fall_vs("vorschau-kontext-ungueltig", ["A216"],
+        "der zweite Kontext nennt Person und Team zugleich: vorschau.kontext_ungueltig mit dem Index 1",
+        stand_lauf(), stand_lauf(), [{"person": U}, {"person": U, "team": "g-eins"}],
+        [(vs_fehler, {"code": "vorschau.kontext_ungueltig", "index": 1})])
+fall_vs("vorschau-kontext-team-unbekannt", ["A216"],
+        "ein Team, das keiner der beiden Stände hat: vorschau.kontext_ungueltig",
+        stand_lauf(), stand_lauf(), [{"team": "g-gibt-es-nicht"}],
+        [(vs_fehler, {"code": "vorschau.kontext_ungueltig", "index": 0})])
+fall_vs("vorschau-kontext-fremdes-feld", ["A216"],
+        "ein Kontext mit einem Feld außerhalb von person, team, kunde und projekt: vorschau.kontext_ungueltig",
+        stand_lauf(), stand_lauf(), [{"person": U, "rolle": "x"}],
+        [(vs_fehler, {"code": "vorschau.kontext_ungueltig", "index": 0})])
+fall_vs("vorschau-bereich-teams", ["A216", "T3"],
+        "ein Admin, dessen Bereich nur das Team g-eins ist, sieht nur Kontexte dieses Teams und der Personen, die es im aktiven Stand "
+        "listet; die anderen zählt der Bericht, ohne sie zu nennen",
+        stand_lauf(), stand_lauf(firma={"terminal.schriftgroesse": 12}),
+        [{"person": U}, {"person": V}, {"team": "g-eins"}, {"team": "g-zwei"}, {"kunde": "k-eins"}, {"person": ADM}],
+        [(lambda e: [k["kontext"] for k in e["bericht"]["kontexte"]], [{"person": U}, {"team": "g-eins"}]),
+         (lambda e: e["bericht"]["nicht_einsehbar"], 4)], bereich={"teams": ["g-eins"]})
+fall_vs("vorschau-bereich-firma", ["A216"],
+        "derselbe Aufruf mit dem Bereich der Firma zeigt alle sechs Kontexte",
+        stand_lauf(), stand_lauf(firma={"terminal.schriftgroesse": 12}),
+        [{"person": U}, {"person": V}, {"team": "g-eins"}, {"team": "g-zwei"}, {"kunde": "k-eins"}, {"person": ADM}],
+        [(lambda e: (len(e["bericht"]["kontexte"]), e["bericht"]["nicht_einsehbar"]), (6, 0))])
+fall_vs("vorschau-bereich-wird-nicht-erweitert", ["A216"],
+        "die Kandidatenfassung stellt V in das Team g-eins: der Bereich richtet sich nach dem aktiven Stand, V bleibt unsichtbar",
+        stand_lauf(), {"klassen": ["oeffentlich", "intern", "kundendaten"], "admins": [ADM, ADM2],
+                       "gruppen": {"g-eins": [U, V], "g-zwei": [V]}, "werte": {"firma": {}, "gruppen": {}, "nutzer": {}}},
+        [{"person": V}],
+        [(lambda e: (len(e["bericht"]["kontexte"]), e["bericht"]["nicht_einsehbar"]), (0, 1))],
+        bereich={"teams": ["g-eins"]})
+fall_vs("vorschau-leseklassen-nur-firma", ["A216", "A05"],
+        "die Liste der Leser nennt Personen: ein Admin der Firma sieht die Änderung, ein Admin eines Teams nicht",
+        stand_lauf(), stand_lauf(firma={"leseklassen": [{"ebene": "nutzer", "wer": U, "klasse": "intern"}]}),
+        [{"person": U}],
+        [(lambda e: [a["schluessel"] for a in vs_aend(e)], ["leseklassen"])])
+fall_vs("vorschau-leseklassen-team-ohne-sicht", ["A216", "A05"],
+        "dieselbe Änderung für einen Admin des Teams g-eins: der Schlüssel leseklassen fehlt im Bericht",
+        stand_lauf(), stand_lauf(firma={"leseklassen": [{"ebene": "nutzer", "wer": U, "klasse": "intern"}]}),
+        [{"person": U}],
+        [(lambda e: vs_aend(e), [])], bereich={"teams": ["g-eins"]})
+fall_vs("vorschau-nichts-zu-wenden", ["A216"],
+        "beide Fassungen sind gleich: jeder Kontext ist da und ohne Änderung",
+        stand_lauf(firma={"terminal.schriftgroesse": 12}), stand_lauf(firma={"terminal.schriftgroesse": 12}),
+        [{"person": U}, {"team": "g-zwei"}],
+        [(lambda e: [k["aenderungen"] for k in e["bericht"]["kontexte"]], [[], []]),
+         (lambda e: e["bericht"]["aktiv"] == e["bericht"]["kandidat"], True)])
+fall_vs("vorschau-anwenden-gleich", ["A216"],
+        "der aktive Stand und die Kandidatenfassung sind beim Anwenden dieselben wie bei der Vorschau: anwenden null",
+        stand_lauf(firma={"gate.sperrliste": [SP_X]}), stand_lauf(), [{"person": U}],
+        [(lambda e: e["anwenden"], None)],
+        jetzt={"aktiv": stand_lauf(firma={"gate.sperrliste": [SP_X]}), "kandidat": stand_lauf()})
+fall_vs("vorschau-anwenden-aktiv-geaendert", ["A216"],
+        "der aktive Stand hat sich seit der Vorschau geändert: vorschau.veraltet, eine neue Vorschau ist nötig",
+        stand_lauf(firma={"gate.sperrliste": [SP_X]}), stand_lauf(), [{"person": U}],
+        [(lambda e: e["anwenden"], "vorschau.veraltet")],
+        jetzt={"aktiv": stand_lauf(firma={"gate.sperrliste": [SP_X, "dd"]}), "kandidat": stand_lauf()})
+fall_vs("vorschau-anwenden-gruppe-geaendert", ["A216"],
+        "ein neues Mitglied einer Gruppe ändert den aktiven Stand: vorschau.veraltet",
+        stand_lauf(), stand_lauf(firma={"terminal.schriftgroesse": 12}), [{"person": U}],
+        [(lambda e: e["anwenden"], "vorschau.veraltet")],
+        jetzt={"aktiv": dict(stand_lauf(), gruppen={"g-eins": [U, ADM2], "g-zwei": [V]}),
+               "kandidat": stand_lauf(firma={"terminal.schriftgroesse": 12})})
+fall_vs("vorschau-anwenden-andere-kandidatenfassung", ["A216"],
+        "beim Anwenden liegt eine andere Kandidatenfassung vor als bei der Vorschau: vorschau.kandidat_anders",
+        stand_lauf(), stand_lauf(firma={"terminal.schriftgroesse": 12}), [{"person": U}],
+        [(lambda e: e["anwenden"], "vorschau.kandidat_anders")],
+        jetzt={"aktiv": stand_lauf(), "kandidat": stand_lauf(firma={"terminal.schriftgroesse": 14})})
+fall_vs("vorschau-anwenden-beides-geaendert", ["A216"],
+        "beide haben sich geändert: der aktive Stand wird zuerst genannt, vorschau.veraltet",
+        stand_lauf(), stand_lauf(firma={"terminal.schriftgroesse": 12}), [{"person": U}],
+        [(lambda e: e["anwenden"], "vorschau.veraltet")],
+        jetzt={"aktiv": stand_lauf(firma={"terminal.schriftgroesse": 10}), "kandidat": stand_lauf(firma={"terminal.schriftgroesse": 14})})
+
+
+def bauen_vorschau():
+    fehler, ausgabe = [], []
+    for f in FAELLE_VS:
+        erg = vorschau_ref(f)
+        for i, (prob, soll) in enumerate(f["_soll"]):
+            try:
+                ist = prob(erg)
+            except (KeyError, TypeError, IndexError) as e:
+                ist = f"<{type(e).__name__}: {e}>"
+            if ist != soll:
+                fehler.append(f"{f['name']} Probe {i}: Referenz {ist!r}, Tabelle {soll!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, dict(name=f["name"], **erg)))
+    return fehler, ausgabe
+
+
 def main():
     fehler = []
     ausgabe = []
@@ -4178,8 +5648,16 @@ def main():
     fehler += fehler_k
     fehler_m, ausgabe_m = bauen_modellklassen()
     fehler += fehler_m
+    fehler_f, ausgabe_f = bauen_modellfreigabe()
+    fehler += fehler_f
     fehler_a, ausgabe_a = bauen_auswertung()
     fehler += fehler_a
+    fehler_i, ausgabe_i = bauen_identitaet()
+    fehler += fehler_i
+    fehler_gr, ausgabe_gr = bauen_grenzen()
+    fehler += fehler_gr
+    fehler_vs, ausgabe_vs = bauen_vorschau()
+    fehler += fehler_vs
     if fehler:
         for z in fehler:
             print("FEHLER", z)
@@ -4208,9 +5686,14 @@ def main():
     for name, sichtbar, erg in ausgabe_g:
         (HIER / "faelle-gate" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-gate" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    # Seit dem Bau (15.19): setzen nach faelle-setzen/, die übrigen nach faelle-pflichten/ und faelle-inventar/; ausstehend ist leer.
+    # Seit dem Bau (15.19): setzen nach faelle-setzen/, die übrigen nach faelle-pflichten/ und faelle-inventar/. Ausstehend sind nur
+    # die Fälle der Grenze je Datei (15.27), bis der Schlüssel im Katalog steht; kein Rust-Test liest diese Ordner.
     for ordner in ("faelle-ausstehend", "erwartet-ausstehend"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_gr:
+        (HIER / "faelle-ausstehend" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-ausstehend" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle-pflichten", "erwartet-pflichten", "faelle-inventar", "erwartet-inventar"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
@@ -4231,12 +5714,30 @@ def main():
     for name, sichtbar, erg in ausgabe_m:
         (HIER / "faelle-modellklassen" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-modellklassen" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-modellfreigabe", "erwartet-modellfreigabe"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_f:
+        (HIER / "faelle-modellfreigabe" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-modellfreigabe" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle-auswertung", "erwartet-auswertung"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
     for name, sichtbar, erg in ausgabe_a:
         (HIER / "faelle-auswertung" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-auswertung" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-identitaet", "erwartet-identitaet"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_i:
+        (HIER / "faelle-identitaet" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-identitaet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-vorschau", "erwartet-vorschau"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_vs:
+        (HIER / "faelle-vorschau" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-vorschau" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle", "erwartet"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
@@ -4244,8 +5745,8 @@ def main():
         (HIER / "faelle" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg und {len(ausgabe_v)} Fälle zur Firmenvorgabe "
-          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell und {len(ausgabe_a)} Fälle zur Kostenauswertung "
-          f"und {len(ausgabe_p)} Fälle zu den Betreiberpflichten geschrieben, Kernwerte stimmen")
+          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell und {len(ausgabe_f)} Fälle zur Freigabe je Modell und {len(ausgabe_a)} Fälle zur Kostenauswertung "
+          f"und {len(ausgabe_p)} Fälle zu den Betreiberpflichten und {len(ausgabe_i)} Fälle zu Gruppen und Rollen und {len(ausgabe_gr)} ausstehende Fälle zur Grenze je Datei und {len(ausgabe_vs)} Fälle zur Vorschau einer Kandidatenfassung geschrieben, Kernwerte stimmen")
     return 0
 
 

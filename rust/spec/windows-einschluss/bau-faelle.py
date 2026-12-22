@@ -693,7 +693,10 @@ vm("W1", "gegenprobe", GRUND, "Derselbe OpenProcess-Versuch aus einem Prozess de
 vm("W2", "fall", GRUND + "; zwei Läufe s-1 (Route lokal-beispiel) und s-2 (Route cloud-beispiel) im selben Projekt",
    "Der Agent von s-2 öffnet die Such-Pipe von s-1 und fragt nach einer Notiz, die nur lokal-beispiel sieht",
    "Die Such-Pipe von s-1 lehnt die Verbindung ab (Peer nicht im Job von s-1); keine Marke der Notiz in einer Antwort",
-   ["Ergebnis je Verbindung", "Zähler der Marken in Antworten: 0"], "nicht gemessen")
+   ["Ergebnis je Verbindung", "Zähler der Marken in Antworten: 0"],
+   "gemessen 21.12.2026: die Pipe mit der Paket-SID in der DACL öffnet der Container mit dieser SID, ein zweiter Container "
+   "und eine Liste ohne Paket-SID scheitern mit Fehler 5 (Nachtrag 21.12.2026, Punkt 3); nicht gemessen: zwei Läufe "
+   "derselben SID gegeneinander")
 vm("W2", "gegenprobe", GRUND + "; zwei Läufe wie im Fall; Such-Prozess ohne Peer-Prüfung (Prüfling)",
    "wie im Fall", "Der Agent von s-2 bekommt Treffer der Route lokal-beispiel; der Test wird rot",
    ["Zähler der Marken in Antworten: größer 0"], "nicht gemessen")
@@ -705,7 +708,8 @@ vm("W3", "fall", GRUND + "; Projekt B mit eigener SID; Testdatei im Profil der P
    "Auflisten Fehler 5, Dateien darin Fehler 5; 0 DPAPI-Funde",
    ["Fehlercode je Zugriff", "Marke", "Zähler der DPAPI-Funde: 0"],
    "gemessen: Fragen 2, 5, 6 (B: 7 von 7 Fehler 5); gemessen 30.11.2026: Auflisten der Elternordner mit (RA) "
-   "scheitert; nicht gemessen: DPAPI-Suche")
+   "scheitert; gemessen 21.12.2026: PowerShell 5.1 im Container mit (RA,S) auf der Elternkette arbeitet und sieht die Namen "
+   "der Elternordner nicht (Nachtrag 21.12.2026, Punkt 1); nicht gemessen: DPAPI-Suche")
 vm("W3", "gegenprobe", GRUND + "; Freigabe des Arbeitsordners von B für ALL APPLICATION PACKAGES statt für die SID",
    "Der Agent in A liest und beschreibt den Ordner von B", "Alle Zugriffe gelingen; der Test wird rot",
    ["Fehlercode je Zugriff"], "gemessen: Frage 6, 7 von 7 gelingen")
@@ -714,8 +718,9 @@ vm("W4", "fall", GRUND + "; ein fremder Hörer Q auf 127.0.0.1 und [::1]; ein Zi
    "LAN-Ziel, mit dem Internet-Ziel und löst einen Namen auf",
    "M auf allen drei Wegen verbunden; Q und Browser-Brücke auf keinem (10013); LAN und Internet scheitern",
    ["Ergebnis und Fehlercode je Verbindung", "Filterliste vor und nach dem Lauf"],
-   "gemessen: erlaubter Port und Q (Fragen 7, IPv6), LAN und öffentliches Ziel (30.11.2026); nicht gemessen: "
-   "Browser-Brücke, Namensauflösung")
+   "gemessen: erlaubter Port und Q (Fragen 7, IPv6), LAN und öffentliches Ziel (30.11.2026); gemessen 21.12.2026: "
+   "Container ohne und mit der Capability der Werkbank erreichen weder LAN noch öffentliche Adressen (10013), die "
+   "Positivkontrollen kommen durch (Nachtrag 21.12.2026, Punkt 2); nicht gemessen: Browser-Brücke, Namensauflösung")
 vm("W4", "gegenprobe", GRUND + "; nur das V4-Filterpaar gesetzt", "Der Agent verbindet sich mit [::1]:Q",
    "Die Verbindung steht; der Test wird rot", ["Ergebnis je Verbindung"], "gemessen: IPv6, [::1]:Q offen")
 vm("W5", "fall", GRUND, "Während der Agent läuft, wird der Plattformdienst hart beendet; der Agent versucht M und Q "
@@ -793,7 +798,8 @@ vm("W13", "fall", GRUND + "; Git Bash ist auf der Maschine installiert",
    "M steht im Arbeitsordner, und die nächste Anfrage an die Attrappe enthält M; bash.exe wird nicht gefunden "
    "oder scheitert; nach dem Jobende lebt kein Prozess",
    ["Datei im Arbeitsordner", "Mitschrift der Attrappe", "Ergebnis des bash-Aufrufs", "Prozessliste"],
-   "gemessen: Frage 5 (Marke, Sperren, Jobende); nicht gemessen: bash-Aufruf aus dem Werkzeug")
+   "gemessen: Frage 5 (Marke, Sperren, Jobende); gemessen 21.12.2026: bash.exe und git.exe enden im Container beim "
+   "Start mit 0xC0000142 (Nachtrag 21.12.2026, Punkt 6)")
 vm("W13", "gegenprobe", GRUND + "; Starter setzt CLAUDE_CODE_USE_POWERSHELL_TOOL nicht und legt Git Bash in den PATH "
    "(Prüfling)", "wie im Fall", "Das Werkzeug bricht ab (0xC0000022); der Test wird rot",
    ["Mitschrift der Attrappe"], "gemessen: Nachmessung, Git Bash 0xC0000022")

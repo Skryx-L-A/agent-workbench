@@ -209,15 +209,29 @@ const ST_VORGANG = ['aktionsname', 'anfrage', 'aufrufer', 'ergebnis', 'fassung',
 const ST_ERGEBNIS = ['eingeloest', 'abgelehnt', 'abgelaufen', 'ohne_freigabe'];
 // Die Arten von Vertrag 6, Abschnitt 3, und seit dem 16.12.2026 die drei Arten der Fassung 2 (Abschnitt 6.8).
 const ST_AUFRUFER_1 = ['kern', 'hub', 'mensch', 'agent', 'takt', 'unbekannt'];
-const ST_AUFRUFER = [...ST_AUFRUFER_1, 'brain', 'brain_mensch', 'hersteller'];
-const ST_VORGAENGE = ['mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'person.pseudonym', 'worker.anfordern', 'entwurf.abnehmen'];
+// Nachtrag 18.12.2026: die Art konsole und die vier Vorgaenge der Einsicht (Vertrag 6, Fassung 2, Abschnitte 4.6 und 15).
+const ST_AUFRUFER_2 = [...ST_AUFRUFER_1, 'brain', 'brain_mensch', 'hersteller'];
+const ST_AUFRUFER = [...ST_AUFRUFER_2, 'konsole'];
+const ST_VORGAENGE_1 = ['mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'person.pseudonym', 'worker.anfordern', 'entwurf.abnehmen'];
+const ST_VORGAENGE = [...ST_VORGAENGE_1, 'einsicht.anfragen', 'antrag.bestaetigen', 'antrag.ergebnis', 'antrag.offene'];
+// Nachtrag 21.12.2026: die Pflicht und die drei Vorgaenge des Herstellerzugangs (Vertrag 6, Fassung 2, Abschnitte 4.1 und 4.5),
+// in anfrage auch die Zugangskennung hz-.
+const ST_VORGAENGE_2 = [...ST_VORGAENGE, 'pflicht.aendern', 'hersteller.gewaehren', 'hersteller.beenden', 'hersteller.zugriff'];
+const ST_ZUGANG = /^hz-[0-9]{1,15}-[1-9][0-9]{0,9}$/;
 const ST_SITZUNGSARTEN = ['sitzung.gestartet', 'sitzung.abgelehnt'];
 const ST_ANFRAGE = /^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$/;
+// Nachtrag 18.12.2026: in vorgang.abgelehnt auch die Antragskennung der Einsicht.
+const ST_ANTRAG = /^an-[0-9]{1,15}-[1-9][0-9]{0,9}$/;
 const ST_WERKZEUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 // Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable STELLE_MUTANT): S1 nimmt ein zusaetzliches Feld an,
 // S2 prueft die Kopplung von entscheidend und zeit_entscheidung nicht, S3 laesst jede Art der Fassung 2 durch
 // (kein Register), S4 kennt in aufrufer nur die sechs Arten von Fassung 1. Nachtrag 17.12.2026: S5 laesst ohne_freigabe mit
 // Entscheidendem bei jedem Server zu, S6 auch fuer eine andere Person, S7 zu einer anderen Zeit, S8 sitzung null bei jedem Server.
+// Nachtrag 18.12.2026: S9 kennt konsole nicht, S10 kennt die Vorgaenge der Einsicht nicht, S11 nimmt in anfrage nur mf-.
+// Nachtrag 21.12.2026: S12 kennt die Vorgaenge von Pflicht und Herstellerzugang nicht, S13 nimmt in anfrage kein hz-, S14 laesst
+// beim abgelaufenen Zugang eine Person zu, S15 laesst in pflicht.aenderung als zweite Person die erste zu.
+// Nachtrag 21.12.2026 (Abschnitt 6.19): S16 laesst in sitzung.gefaltet alt gleich neu zu, S17 nimmt in eingang auch 1000, S18 kennt den
+// Grund unbekannt nicht, S19 nimmt in platz auch Werte ueber 4294967295.
 // Ohne die Variable bleibt die Ausgabe gleich.
 const ST_MUTANT = process.env.STELLE_MUTANT ?? '';
 const felderGenau = (w, soll) => {
@@ -260,9 +274,10 @@ function geschlossenSitzung(w) {
 function geschlossenVorgang(w) {
   if (!felderGenau(w, ST_VORGANG)) return false;
   return w.aktionsname === 'vorgang.abgelehnt' && w.ergebnis === 'abgelehnt' && w.fassung === 2
-    && (w.anfrage === null || (typeof w.anfrage === 'string' && ST_ANFRAGE.test(w.anfrage)))
-    && (ST_MUTANT === 'S4' ? ST_AUFRUFER_1 : ST_AUFRUFER).includes(w.aufrufer) && typeof w.grund === 'string' && SCHLUESSEL.test(w.grund)
-    && ST_VORGAENGE.includes(w.vorgang)
+    && (w.anfrage === null || (typeof w.anfrage === 'string' && (ST_ANFRAGE.test(w.anfrage) || (ST_MUTANT !== 'S11' && ST_ANTRAG.test(w.anfrage))
+      || (ST_MUTANT !== 'S13' && ST_ZUGANG.test(w.anfrage)))))
+    && (ST_MUTANT === 'S4' ? ST_AUFRUFER_1 : (ST_MUTANT === 'S9' ? ST_AUFRUFER_2 : ST_AUFRUFER)).includes(w.aufrufer) && typeof w.grund === 'string' && SCHLUESSEL.test(w.grund)
+    && (ST_MUTANT === 'S10' ? ST_VORGAENGE_1 : (ST_MUTANT === 'S12' ? ST_VORGAENGE : ST_VORGAENGE_2)).includes(w.vorgang)
     && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
 }
 // Die Zeile lauf.harness (Abschnitt 6.9): elf Felder, argv nur als Auszug (Name des Harness, Optionsnamen, die Werte von
@@ -326,6 +341,33 @@ function geschlossenEntwurf(w) {
   return w.aktionsname === 'entwurf.abgenommen' && w.ergebnis === 'abgenommen' && w.fassung === 2
     && typeof w.handelnd === 'string' && PS.test(w.handelnd) && typeof w.inhalt === 'string' && HEX.test(w.inhalt)
     && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
+// Die Zeilen des Herstellerzugangs und der Pflicht (Abschnitt 6.18, Nachtrag 21.12.2026): Vertrag 6, Fassung 2, Abschnitte
+// 4.1 und 4.5, legt sie fest; hier steht, was der Pruefer verlangt.
+const HZ_ARTEN = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung'];
+const HZ_FELDER = {
+  'hersteller.zugang': ['aktionsname', 'bis', 'ergebnis', 'fall', 'fassung', 'person', 'vorher', 'zeit', 'zugang'],
+  'hersteller.zugriff': ['aktionsname', 'ergebnis', 'fassung', 'vorher', 'zeit', 'zugang'],
+  'pflicht.aenderung': ['aktionsname', 'antrag', 'ergebnis', 'fassung', 'person', 'pflicht', 'vorher', 'wert', 'zeit', 'zweiter'],
+};
+function geschlossenHz(w) {
+  if (!HZ_ARTEN.includes(w.aktionsname) || !felderGenau(w, HZ_FELDER[w.aktionsname])) return false;
+  const ps = (v) => typeof v === 'string' && PS.test(v);
+  const zugang = typeof w.zugang === 'string' && ST_ZUGANG.test(w.zugang);
+  const kopf = w.fassung === 2 && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+  if (w.aktionsname === 'hersteller.zugang') {
+    const befristet = w.bis !== null;
+    const bisOk = !befristet || (typeof w.bis === 'string' && ZEIT.test(w.bis));
+    const ab = w.ergebnis === 'abgelaufen';
+    // die Uhr beendet den Zugang ohne Person, sonst nennt die Zeile die Person; nur ein befristeter Zugang laeuft ab
+    const personOk = w.person === null ? ab : ps(w.person) && (ST_MUTANT === 'S14' || !ab);
+    return kopf && bisOk && ['gewaehrt', 'beendet', 'abgelaufen'].includes(w.ergebnis) && (!ab || befristet)
+      && w.fall === (befristet ? 'befristet' : 'dauerhaft') && personOk && zugang;
+  }
+  if (w.aktionsname === 'hersteller.zugriff') return kopf && w.ergebnis === 'erlaubt' && zugang;
+  const zweiterOk = w.zweiter === null || (ps(w.zweiter) && (ST_MUTANT === 'S15' || w.zweiter !== w.person));
+  return kopf && typeof w.antrag === 'string' && ST_ANTRAG.test(w.antrag) && ['antrag', 'abgelaufen'].includes(w.ergebnis)
+    && ps(w.person) && typeof w.pflicht === 'string' && SCHLUESSEL.test(w.pflicht) && typeof w.wert === 'boolean' && zweiterOk;
 }
 const stelleForm = (w) => (w.aktionsname === 'mcp.schreibaufruf' ? geschlossenSchreib(w)
   : (ST_SITZUNGSARTEN.includes(w.aktionsname) ? geschlossenSitzung(w)
@@ -397,15 +439,51 @@ function geschlossenZugriff(w) {
   return w.aktionsname === 'braind.zugriff' && w.fassung === 2 && ergebnisOk && anzahlOk && zaehler(w.gesperrt)
     && handelndOk(w, true) && wegOk && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
 }
+// Die Zeile uebergang (Abschnitt 6.17): dreizehn Felder, schritt apply oder rollback, ergebnis fertig bei apply und
+// zurueckgerollt bei rollback (die Laufzustaende des Journals), lauf ab 1, drei Klassenhashes als Hash oder null,
+// bericht_sha256 immer ein Hash, zwei Zaehler als ganze Zahl von 0 bis 4294967295. Die Quelle nennt Abschnitt 6.17 nicht.
+const UB_FELDER = ['aktionsname', 'befunde', 'bericht_sha256', 'einheiten', 'ergebnis', 'fassung', 'klassen_sha256', 'lauf', 'regeln_sha256',
+  'schritt', 'stand_sha256', 'vorher', 'zeit'];
+const UB_SCHRITTE = { apply: 'fertig', rollback: 'zurueckgerollt' };
+function geschlossenUebergang(w) {
+  if (!felderGenau(w, UB_FELDER)) return false;
+  const zaehler = (v) => Number.isSafeInteger(v) && v >= 0 && v <= ZG_MAX;
+  const hashOderNull = (v) => v === null || (typeof v === 'string' && HEX.test(v));
+  return w.aktionsname === 'uebergang' && w.fassung === 2 && has(UB_SCHRITTE, w.schritt) && w.ergebnis === UB_SCHRITTE[w.schritt]
+    && Number.isSafeInteger(w.lauf) && w.lauf >= 1 && w.lauf <= ZG_MAX
+    && hashOderNull(w.klassen_sha256) && hashOderNull(w.regeln_sha256) && hashOderNull(w.stand_sha256)
+    && typeof w.bericht_sha256 === 'string' && HEX.test(w.bericht_sha256)
+    && zaehler(w.einheiten) && zaehler(w.befunde)
+    && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
+// Die Zeile sitzung.gefaltet (Abschnitt 6.19): zehn Felder, ergebnis gefaltet, alt und neu zwei verschiedene Schluessel, grund aus vier Woertern,
+// platz ganze Zahl von 0 bis 4294967295, eingang ganze Zahl von 0 bis 999. Die Quelle ist sitzung; die Faelle nehmen brain als Behaelter.
+const FA_FELDER = ['aktionsname', 'alt', 'eingang', 'ergebnis', 'fassung', 'grund', 'neu', 'platz', 'vorher', 'zeit'];
+const FA_GRUENDE = ['wecken', 'nachricht', 'fortsetzen', 'unbekannt'];
+function geschlossenFaltung(w) {
+  if (!felderGenau(w, FA_FELDER)) return false;
+  const schluessel = (v) => typeof v === 'string' && SCHLUESSEL.test(v);
+  const eingangMax = ST_MUTANT === 'S17' ? 1000 : 999;
+  const platzMax = ST_MUTANT === 'S19' ? Number.MAX_SAFE_INTEGER : ZG_MAX;
+  const gruende = ST_MUTANT === 'S18' ? FA_GRUENDE.filter((g) => g !== 'unbekannt') : FA_GRUENDE;
+  return w.aktionsname === 'sitzung.gefaltet' && w.fassung === 2 && w.ergebnis === 'gefaltet'
+    && schluessel(w.alt) && schluessel(w.neu) && (ST_MUTANT === 'S16' || w.alt !== w.neu)
+    && typeof w.grund === 'string' && gruende.includes(w.grund)
+    && Number.isSafeInteger(w.platz) && w.platz >= 0 && w.platz <= platzMax
+    && Number.isSafeInteger(w.eingang) && w.eingang >= 0 && w.eingang <= eingangMax
+    && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
 // Register (Abschnitt 3): Eine Zeile der Fassung 2 mit einem Aktionsnamen, den Vertrag 5 nicht nennt, ist form_falsch.
 // Gruppe "fremd": die Form steht in einem anderen Vertrag. Die Gruppe "angemeldet" ist seit dem Bau der Regelzeilen (6.6) leer.
-const REG_FREMD = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung', 'protokoll.einsicht', 'vorgang.gedrosselt',
+// Nachtrag 21.12.2026: ohne hersteller.zugang, hersteller.zugriff und pflicht.aenderung; ihre Form steht in Abschnitt 6.18.
+const REG_FREMD = ['protokoll.einsicht', 'vorgang.gedrosselt',
   'modell.aufruf', 'fall.freitext', 'mcp.schein_abgelehnt', 'halter.leck_gesperrt', 'halter.pfad_verboten', 'halter.anmeldung_uebergeben', 'wissen.geschrieben', 'wissen.schreiben.abgelehnt',
   'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet',
   // Vertrag sicherung, Abschnitte 10.3 und 20 (Entscheid des Orchestrators, 17.12.2026)
   'rueckspiel.uebernommen', 'rueckspiel.abgelehnt', 'sicherung.quarantaene'];
 const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'suche.rueckfall', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
-  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN, ...AK_ARTEN, 'braind.zugriff', 'kette.gekuerzt'];
+  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN, ...AK_ARTEN, 'braind.zugriff', 'kette.gekuerzt', 'uebergang',
+  ...HZ_ARTEN, 'sitzung.gefaltet'];
 // Die Zeile kette.gekuerzt (Abschnitt 5.8): genau acht Felder, ergebnis geloescht, bis_monat JJJJ-MM, anzahl ab 1, frist_tage 1 bis 36500.
 const GK_FELDER = ['aktionsname', 'anzahl', 'bis_monat', 'ergebnis', 'fassung', 'frist_tage', 'vorher', 'zeit'];
 const ganz = (v, von, bis) => Number.isInteger(v) && v >= von && v <= bis;
@@ -531,6 +609,9 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null, sicht = 
       if (AK_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenAnker(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'braind.zugriff' && (fas !== '2' || !geschlossenZugriff(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'kette.gekuerzt' && (fas !== '2' || !geschlossenGekuerzt(w))) return rot(d.name, nr, 'form_falsch');
+      if (w.aktionsname === 'uebergang' && (fas !== '2' || !geschlossenUebergang(w))) return rot(d.name, nr, 'form_falsch');
+      if (w.aktionsname === 'sitzung.gefaltet' && (fas !== '2' || !geschlossenFaltung(w))) return rot(d.name, nr, 'form_falsch');
+      if (HZ_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenHz(w))) return rot(d.name, nr, 'form_falsch');
       if (fas === '2' && !imRegister(w.aktionsname)) return rot(d.name, nr, 'form_falsch');
       sicht?.(w);
       prev = sha(roh);
@@ -688,6 +769,8 @@ function zeileAllgemein(objekt, ms, vorher) {
   if (RG_ARTEN.includes(o.aktionsname) && !geschlossenRegel(o)) throw fehler('feld_ungueltig:zeile');
   if (AK_ARTEN.includes(o.aktionsname) && !geschlossenAnker(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'braind.zugriff' && !geschlossenZugriff(o)) throw fehler('feld_ungueltig:zeile');
+  if (o.aktionsname === 'uebergang' && !geschlossenUebergang(o)) throw fehler('feld_ungueltig:zeile');
+  if (o.aktionsname === 'sitzung.gefaltet' && !geschlossenFaltung(o)) throw fehler('feld_ungueltig:zeile');
   if (!imRegister(o.aktionsname)) throw fehler('feld_ungueltig:zeile');
   if (Buffer.byteLength(z) > ZEILE_MAX) throw fehler('feld_ungueltig:zeile');
   return z;
@@ -2533,6 +2616,51 @@ if (abweichungen.length) throw new Error(abweichungen.join('\n'));
   ]);
 }
 
+// --- Fälle: uebergang (Abschnitt 6.17), in pruefe.json angehaengt. Die Quelle ist offen; die Faelle nehmen brain nur als Behaelter. ---
+{
+  const ub = (ueber = {}) => ({ aktionsname: 'uebergang', befunde: 0, bericht_sha256: sha('bericht-a'), einheiten: 3, ergebnis: 'fertig', klassen_sha256: sha('klassen-a'),
+    lauf: 1, regeln_sha256: sha('regeln-a'), schritt: 'apply', stand_sha256: sha('stand-a'), ...ueber });
+  const ohne = (objekt, feld) => { const o = { ...objekt }; delete o[feld]; return o; };
+  const einzeln = (fall, objekt, grund) => {
+    const z = jcs({ ...objekt, fassung: 2, vorher: NULL64, zeit: zeitText(T0) });
+    pFall(fall, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], grund === null ? { ...ok(1), letzte: sha(z) } : br(BRAIN, 1, grund, 0));
+  };
+  einzeln('uebergang apply mit drei Hashes: gueltig', ub(), null);
+  einzeln('uebergang rollback ohne Klassenhashes: gueltig', ub({ schritt: 'rollback', ergebnis: 'zurueckgerollt', klassen_sha256: null, regeln_sha256: null, stand_sha256: null }), null);
+  einzeln('uebergang rollback mit ergebnis fertig: Form falsch', ub({ schritt: 'rollback', ergebnis: 'fertig' }), 'form_falsch');
+  einzeln('uebergang apply mit ergebnis zurueckgerollt: Form falsch', ub({ ergebnis: 'zurueckgerollt' }), 'form_falsch');
+  einzeln('uebergang mit ergebnis ok: Form falsch', ub({ ergebnis: 'ok' }), 'form_falsch');
+  einzeln('uebergang mit beiden Zaehlern an der Grenze und lauf 4294967295: gueltig', ub({ einheiten: ZG_MAX, befunde: ZG_MAX, lauf: ZG_MAX }), null);
+  einzeln('uebergang mit Befunden und Klassenhash null bei apply: gueltig', ub({ befunde: 2, klassen_sha256: null }), null);
+  for (const feld of ['aktionsname', 'befunde', 'bericht_sha256', 'einheiten', 'ergebnis', 'klassen_sha256', 'lauf', 'regeln_sha256', 'schritt', 'stand_sha256']) {
+    einzeln(`uebergang ohne Feld ${feld}: Form falsch`, ohne(ub(), feld), 'form_falsch');
+  }
+  for (const extra of ['pfad', 'titel', 'ordner', 'notiz']) {
+    einzeln(`uebergang mit Zusatzfeld ${extra}: Form falsch`, { ...ub(), [extra]: 'beispiel' }, 'form_falsch');
+  }
+  einzeln('uebergang mit schritt anwenden: Form falsch', ub({ schritt: 'anwenden' }), 'form_falsch');
+  einzeln('uebergang mit schritt null: Form falsch', ub({ schritt: null }), 'form_falsch');
+  einzeln('uebergang mit lauf 0: Form falsch', ub({ lauf: 0 }), 'form_falsch');
+  einzeln('uebergang mit lauf 4294967296: Form falsch', ub({ lauf: ZG_MAX + 1 }), 'form_falsch');
+  einzeln('uebergang mit lauf gebrochen: Form falsch', ub({ lauf: 1.5 }), 'form_falsch');
+  einzeln('uebergang mit lauf als Text: Form falsch', ub({ lauf: '1' }), 'form_falsch');
+  einzeln('uebergang mit einheiten negativ: Form falsch', ub({ einheiten: -1 }), 'form_falsch');
+  einzeln('uebergang mit einheiten als Text: Form falsch', ub({ einheiten: '3' }), 'form_falsch');
+  einzeln('uebergang mit befunde gebrochen: Form falsch', ub({ befunde: 1.5 }), 'form_falsch');
+  einzeln('uebergang mit bericht_sha256 null: Form falsch', ub({ bericht_sha256: null }), 'form_falsch');
+  einzeln('uebergang mit bericht_sha256 in Grossbuchstaben: Form falsch', ub({ bericht_sha256: sha('bericht-a').toUpperCase() }), 'form_falsch');
+  einzeln('uebergang mit klassen_sha256 kurz: Form falsch', ub({ klassen_sha256: 'abc' }), 'form_falsch');
+  einzeln('Nachbarform uebergang.apply ausserhalb des Registers: Form falsch', ub({ aktionsname: 'uebergang.apply' }), 'form_falsch');
+  pFall('uebergang mit fassung 3: Form falsch', [datei(BRAIN, [jcs({ ...ub(), fassung: 3, vorher: NULL64, zeit: zeitText(T0) })])],
+    ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'form_falsch', 0));
+  const k1 = zeileAllgemein(ub(), T0, NULL64);
+  const k2 = zeileAllgemein(ub({ einheiten: 4, ergebnis: 'zurueckgerollt', schritt: 'rollback' }), T0 + 1000, sha(k1));
+  const k3 = zeileAllgemein(ub({ einheiten: 5 }), T0 + 2000, sha(k2));
+  pFall('uebergang apply, rollback und apply in einer Kette: gruen', [datei(BRAIN, [k1, k2, k3])], ['pruefe', `@${BRAIN}`], { ...ok(3), letzte: sha(k3) });
+  pFall('uebergang in Zeile 2 von Hand auf einheiten 5 gesetzt: rot in Zeile 3', [datei(BRAIN, [k1, k2.replace('"einheiten":4', '"einheiten":5'), k3])],
+    ['pruefe', `@${BRAIN}`], br(BRAIN, 3, 'kette_gebrochen', 2));
+}
+
 // --- Fälle: vorgang.abgelehnt mit den Arten der Fassung 2 (Abschnitt 6.8, Nachtrag 16.12.2026), in pruefe.json angehaengt ---
 {
   const SD = 'stelle-2026-11.jsonl';
@@ -2564,6 +2692,157 @@ if (abweichungen.length) throw new Error(abweichungen.join('\n'));
   const k = zeilen([va({ aufrufer: 'kern', grund: 'stelle.eingabe_ungueltig' }), va(), va({ aufrufer: 'hersteller', grund: 'stelle.aufrufer_nicht_erlaubt' })]);
   pFall('Kette aus Ablehnungen von kern, brain_mensch und hersteller: gruen', [datei(SD, k)], ['pruefe', `@${SD}`], { ...ok(3), letzte: sha(k[2]) });
   pFall('Aufrufer in Zeile 2 von Hand von brain_mensch auf kern gesetzt: rot in Zeile 3', [datei(SD, [k[0], k[1].replace('"aufrufer":"brain_mensch"', '"aufrufer":"kern"'), k[2]])], ['pruefe', `@${SD}`], br(SD, 3, 'kette_gebrochen', 2));
+}
+
+// --- Fälle: vorgang.abgelehnt der Einsicht (Abschnitt 6.8, Nachtrag 18.12.2026), in pruefe.json angehaengt ---
+{
+  const SD = 'stelle-2026-11.jsonl';
+  const va = (ueber = {}) => ({ aktionsname: 'vorgang.abgelehnt', anfrage: null, aufrufer: 'konsole', ergebnis: 'abgelehnt', grund: 'stelle.rolle_fehlt', vorgang: 'einsicht.anfragen', ...ueber });
+  const zeilen = (objekte) => {
+    let vorher = NULL64;
+    return objekte.map((o, i) => {
+      const z = jcs({ ...o, fassung: 2, vorher, zeit: zeitText(T0 + i) });
+      vorher = sha(z);
+      return z;
+    });
+  };
+  const einzeln = (fall, objekt, grund) => {
+    const [z] = zeilen([objekt]);
+    pFall(fall, [datei(SD, [z])], ['pruefe', `@${SD}`], grund === null ? { ...ok(1), letzte: sha(z) } : br(SD, 1, grund, 0));
+  };
+  const AN = 'an-1795179540000-1';
+  // gueltig: die Art konsole, jeder Vorgang der Einsicht, die Antragskennung
+  einzeln('vorgang.abgelehnt von konsole bei einsicht.anfragen: gueltig', va(), null);
+  einzeln('vorgang.abgelehnt von konsole bei antrag.ergebnis mit Antragskennung: gueltig', va({ anfrage: AN, vorgang: 'antrag.ergebnis', grund: 'stelle.antrag_nicht_bestaetigt' }), null);
+  einzeln('vorgang.abgelehnt von brain_mensch bei antrag.bestaetigen mit Antragskennung: gueltig', va({ anfrage: AN, aufrufer: 'brain_mensch', vorgang: 'antrag.bestaetigen', grund: 'stelle.nicht_antragsteller' }), null);
+  einzeln('vorgang.abgelehnt von brain_mensch bei antrag.offene: gueltig', va({ aufrufer: 'brain_mensch', vorgang: 'antrag.offene', grund: 'stelle.rolle_fehlt' }), null);
+  einzeln('vorgang.abgelehnt von konsole bei mcp.stand mit Anfragekennung: gueltig', va({ anfrage: 'mf-1795179540000-1', vorgang: 'mcp.stand', grund: 'stelle.aufrufer_nicht_erlaubt' }), null);
+  // Nachbarformen bleiben falsch
+  for (const art of ['Konsole', 'konsole.', 'stelle-konsole']) {
+    einzeln(`vorgang.abgelehnt mit Aufrufer ${art}: Form falsch`, va({ aufrufer: art }), 'form_falsch');
+  }
+  for (const vorgang of ['einsicht.export', 'antrag.anfragen', 'protokoll.einsicht']) {
+    einzeln(`vorgang.abgelehnt mit Vorgang ${vorgang}: Form falsch`, va({ vorgang }), 'form_falsch');
+  }
+  for (const anfrage of ['an-1795179540000-0', 'an-x-1', 'an-1795179540000', 'aq-1795179540000-1']) {
+    einzeln(`vorgang.abgelehnt mit anfrage ${anfrage}: Form falsch`, va({ anfrage, vorgang: 'antrag.ergebnis' }), 'form_falsch');
+  }
+  // Kette aus Ablehnungen der Einsicht, dann dieselbe Kette mit geaendertem Vorgang in Zeile 2
+  const k = zeilen([va(), va({ anfrage: AN, vorgang: 'antrag.ergebnis', grund: 'stelle.antrag_nicht_bestaetigt' }), va({ aufrufer: 'brain_mensch', vorgang: 'antrag.offene' })]);
+  pFall('Kette aus Ablehnungen der Einsicht von konsole und brain_mensch: gruen', [datei(SD, k)], ['pruefe', `@${SD}`], { ...ok(3), letzte: sha(k[2]) });
+  pFall('Vorgang in Zeile 2 von Hand von antrag.ergebnis auf antrag.offene gesetzt: rot in Zeile 3', [datei(SD, [k[0], k[1].replace('"vorgang":"antrag.ergebnis"', '"vorgang":"antrag.offene"'), k[2]])], ['pruefe', `@${SD}`], br(SD, 3, 'kette_gebrochen', 2));
+}
+
+// --- Fälle: Herstellerzugang und Pflicht (Abschnitte 6.8 und 6.18, Nachtrag 21.12.2026), in pruefe.json angehaengt ---
+{
+  const SD = 'stelle-2026-11.jsonl';
+  const zeilen = (objekte) => {
+    let vorher = NULL64;
+    return objekte.map((o, i) => {
+      const z = jcs({ ...o, fassung: 2, vorher, zeit: zeitText(T0 + i) });
+      vorher = sha(z);
+      return z;
+    });
+  };
+  const einzeln = (fall, objekt, grund) => {
+    const [z] = zeilen([objekt]);
+    pFall(fall, [datei(SD, [z])], ['pruefe', `@${SD}`], grund === null ? { ...ok(1), letzte: sha(z) } : br(SD, 1, grund, 0));
+  };
+  const HZ = 'hz-1795179540000-1';
+  const AN = 'an-1795179540000-1';
+  const PA = 'ps_00000000000000000000000000000b01';
+  const PB = 'ps_00000000000000000000000000000b02';
+  const ohne = (o, k) => { const c = { ...o }; delete c[k]; return c; };
+  const va = (ueber = {}) => ({ aktionsname: 'vorgang.abgelehnt', anfrage: null, aufrufer: 'mensch', ergebnis: 'abgelehnt', grund: 'stelle.hersteller_aus', vorgang: 'hersteller.gewaehren', ...ueber });
+  const zg = (ueber = {}) => ({ aktionsname: 'hersteller.zugang', bis: '2026-11-20T14:00:00.000Z', ergebnis: 'gewaehrt', fall: 'befristet', person: PA, zugang: HZ, ...ueber });
+  const zr = (ueber = {}) => ({ aktionsname: 'hersteller.zugriff', ergebnis: 'erlaubt', zugang: HZ, ...ueber });
+  const pa = (ueber = {}) => ({ aktionsname: 'pflicht.aenderung', antrag: AN, ergebnis: 'antrag', person: PA, pflicht: 'vier_augen', wert: false, zweiter: null, ...ueber });
+  // vorgang.abgelehnt: die vier Vorgaenge und die Zugangskennung
+  einzeln('vorgang.abgelehnt von mensch bei hersteller.gewaehren: gueltig', va(), null);
+  einzeln('vorgang.abgelehnt von mensch bei pflicht.aendern: gueltig', va({ vorgang: 'pflicht.aendern', grund: 'stelle.pflicht_unbekannt' }), null);
+  einzeln('vorgang.abgelehnt von mensch bei hersteller.beenden mit Zugangskennung: gueltig', va({ anfrage: HZ, vorgang: 'hersteller.beenden', grund: 'stelle.zugang_beendet' }), null);
+  einzeln('vorgang.abgelehnt von hersteller bei hersteller.zugriff mit Zugangskennung: gueltig', va({ anfrage: HZ, aufrufer: 'hersteller', vorgang: 'hersteller.zugriff', grund: 'stelle.zugang_abgelaufen' }), null);
+  for (const anfrage of ['hz-1795179540000-0', 'hz-x-1', 'hz-1795179540000', 'hy-1795179540000-1']) {
+    einzeln(`vorgang.abgelehnt mit anfrage ${anfrage}: Form falsch`, va({ anfrage, aufrufer: 'hersteller', vorgang: 'hersteller.zugriff' }), 'form_falsch');
+  }
+  for (const vorgang of ['hersteller.zugang', 'pflicht.aenderung', 'hersteller.entziehen']) {
+    einzeln(`vorgang.abgelehnt mit Vorgang ${vorgang}: Form falsch`, va({ vorgang }), 'form_falsch');
+  }
+  // je Art: gueltig, mit Zusatzfeld, mit fehlendem Feld, in der freien Form von vor dem Bau
+  for (const [art, o, feld] of [['hersteller.zugang', zg(), 'bis'], ['hersteller.zugriff', zr(), 'zugang'], ['pflicht.aenderung', pa(), 'zweiter']]) {
+    einzeln(`${art}: gueltig`, o, null);
+    einzeln(`${art} mit Zusatzfeld vorschau: Form falsch`, { ...o, vorschau: 'x' }, 'form_falsch');
+    einzeln(`${art} ohne ${feld}: Form falsch`, ohne(o, feld), 'form_falsch');
+    einzeln(`${art} in freier Form: Form falsch`, { aktionsname: art, ergebnis: 'ok' }, 'form_falsch');
+  }
+  // Kopplungen
+  einzeln('hersteller.zugang beendet: gueltig', zg({ ergebnis: 'beendet' }), null);
+  einzeln('hersteller.zugang dauerhaft: gueltig', zg({ bis: null, fall: 'dauerhaft' }), null);
+  einzeln('hersteller.zugang abgelaufen ohne Person: gueltig', zg({ ergebnis: 'abgelaufen', person: null }), null);
+  einzeln('hersteller.zugang abgelaufen mit Person: Form falsch', zg({ ergebnis: 'abgelaufen' }), 'form_falsch');
+  einzeln('hersteller.zugang gewaehrt ohne Person: Form falsch', zg({ person: null }), 'form_falsch');
+  einzeln('hersteller.zugang dauerhaft und abgelaufen: Form falsch', zg({ bis: null, fall: 'dauerhaft', ergebnis: 'abgelaufen', person: null }), 'form_falsch');
+  einzeln('hersteller.zugang befristet ohne Ende: Form falsch', zg({ bis: null }), 'form_falsch');
+  einzeln('hersteller.zugriff abgelehnt: Form falsch', zr({ ergebnis: 'abgelehnt' }), 'form_falsch');
+  einzeln('pflicht.aenderung abgelaufen: gueltig', pa({ ergebnis: 'abgelaufen' }), null);
+  einzeln('pflicht.aenderung mit zweiter Person: gueltig', pa({ zweiter: PB }), null);
+  einzeln('pflicht.aenderung mit der ersten Person als zweiter: Form falsch', pa({ zweiter: PA }), 'form_falsch');
+  einzeln('pflicht.aenderung ohne Antrag: Form falsch', pa({ antrag: null }), 'form_falsch');
+  einzeln('pflicht.aenderung mit Wert als Text: Form falsch', pa({ wert: 'false' }), 'form_falsch');
+  // Kette aus allen vier Arten, dann dieselbe Kette mit geaendertem Zugang in Zeile 2
+  const k = zeilen([zg(), zr(), pa(), va({ anfrage: HZ, aufrufer: 'hersteller', vorgang: 'hersteller.zugriff', grund: 'stelle.zugang_beendet' })]);
+  pFall('Kette aus Herstellerzugang, Zugriff, Pflichtantrag und Ablehnung: gruen', [datei(SD, k)], ['pruefe', `@${SD}`], { ...ok(4), letzte: sha(k[3]) });
+  pFall('Zugang in Zeile 2 von Hand geaendert: rot in Zeile 3', [datei(SD, [k[0], k[1].replace(HZ, 'hz-1795179540000-2'), k[2], k[3]])], ['pruefe', `@${SD}`], br(SD, 3, 'kette_gebrochen', 2));
+}
+
+// --- Fälle: sitzung.gefaltet (Abschnitt 6.19, Nachtrag 21.12.2026), in pruefe.json angehaengt. Die Quelle ist sitzung; die Faelle nehmen brain nur als Behaelter. ---
+{
+  const fa = (ueber = {}) => ({ aktionsname: 'sitzung.gefaltet', alt: 's-1', eingang: 2, ergebnis: 'gefaltet', grund: 'wecken', neu: 's-3', platz: 0, ...ueber });
+  const ohne = (objekt, feld) => { const o = { ...objekt }; delete o[feld]; return o; };
+  const einzeln = (fall, objekt, grund) => {
+    const z = jcs({ ...objekt, fassung: 2, vorher: NULL64, zeit: zeitText(T0) });
+    pFall(fall, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], grund === null ? { ...ok(1), letzte: sha(z) } : br(BRAIN, 1, grund, 0));
+  };
+  for (const grund of ['wecken', 'nachricht', 'fortsetzen', 'unbekannt']) {
+    einzeln(`sitzung.gefaltet mit Grund ${grund}: gueltig`, fa({ grund }), null);
+  }
+  einzeln('sitzung.gefaltet mit platz 4294967295 und eingang 999: gueltig', fa({ platz: ZG_MAX, eingang: 999 }), null);
+  einzeln('sitzung.gefaltet mit platz 0 und eingang 0: gueltig', fa({ platz: 0, eingang: 0 }), null);
+  for (const feld of ['alt', 'eingang', 'ergebnis', 'grund', 'neu', 'platz', 'aktionsname']) {
+    einzeln(`sitzung.gefaltet ohne Feld ${feld}: Form falsch`, ohne(fa(), feld), 'form_falsch');
+  }
+  pFall('sitzung.gefaltet ohne fassung: Form falsch', [datei(BRAIN, [jcs({ ...fa(), vorher: NULL64, zeit: zeitText(T0) })])], ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'fassung_fehlt', 0));
+  for (const extra of ['nachricht', 'text', 'pfad', 'name', 'vorschau']) {
+    einzeln(`sitzung.gefaltet mit Zusatzfeld ${extra}: Form falsch`, { ...fa(), [extra]: 'beispiel' }, 'form_falsch');
+  }
+  einzeln('sitzung.gefaltet mit alt gleich neu: Form falsch', fa({ neu: 's-1' }), 'form_falsch');
+  for (const [name, wert] of [['mit Grossbuchstaben', 'S-1'], ['leer', ''], ['als Pfad', '/srv/beispiel'], ['als Zahl', 1], ['null', null]]) {
+    einzeln(`sitzung.gefaltet mit alt ${name}: Form falsch`, fa({ alt: wert }), 'form_falsch');
+    einzeln(`sitzung.gefaltet mit neu ${name}: Form falsch`, fa({ neu: wert }), 'form_falsch');
+  }
+  for (const [name, wert] of [['direkt', 'direkt'], ['null', null], ['mit Grossbuchstaben', 'Wecken'], ['leer', '']]) {
+    einzeln(`sitzung.gefaltet mit grund ${name}: Form falsch`, fa({ grund: wert }), 'form_falsch');
+  }
+  for (const [name, wert] of [['negativ', -1], ['gebrochen', 1.5], ['als Text', '1'], ['4294967296', ZG_MAX + 1]]) {
+    einzeln(`sitzung.gefaltet mit platz ${name}: Form falsch`, fa({ platz: wert }), 'form_falsch');
+  }
+  for (const [name, wert] of [['1000', 1000], ['negativ', -1], ['gebrochen', 1.5], ['als Text', '2']]) {
+    einzeln(`sitzung.gefaltet mit eingang ${name}: Form falsch`, fa({ eingang: wert }), 'form_falsch');
+  }
+  einzeln('sitzung.gefaltet mit ergebnis ok: Form falsch', fa({ ergebnis: 'ok' }), 'form_falsch');
+  einzeln('sitzung.gefaltet mit ergebnis und Leerzeichen: Form falsch', fa({ ergebnis: 'gefaltet ' }), 'form_falsch');
+  einzeln('Nachbarform sitzung.falten ausserhalb des Registers: Form falsch', fa({ aktionsname: 'sitzung.falten' }), 'form_falsch');
+  einzeln('Nachbarform sitzung.gefaltet.x ausserhalb des Registers: Form falsch', fa({ aktionsname: 'sitzung.gefaltet.x' }), 'form_falsch');
+  for (const fassung of [1, 3]) {
+    pFall(`sitzung.gefaltet mit fassung ${fassung}: Form falsch`, [datei(BRAIN, [jcs({ ...fa(), fassung, vorher: NULL64, zeit: zeitText(T0) })])],
+      ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'form_falsch', 0));
+  }
+  const k1 = zeileAllgemein(fa(), T0, NULL64);
+  const k2 = zeileAllgemein(fa({ alt: 's-4', neu: 's-5', grund: 'nachricht', platz: 1, eingang: 1 }), T0 + 1000, sha(k1));
+  const k3 = zeileAllgemein(fa({ alt: 's-3', neu: 's-6', grund: 'fortsetzen', platz: 0, eingang: 0 }), T0 + 2000, sha(k2));
+  pFall('sitzung.gefaltet: drei Faltungen in einer Kette: gruen', [datei(BRAIN, [k1, k2, k3])], ['pruefe', `@${BRAIN}`], { ...ok(3), letzte: sha(k3) });
+  pFall('sitzung.gefaltet in Zeile 2 von Hand auf neu s-9 gesetzt: rot in Zeile 3', [datei(BRAIN, [k1, k2.replace('"neu":"s-5"', '"neu":"s-9"'), k3])],
+    ['pruefe', `@${BRAIN}`], br(BRAIN, 3, 'kette_gebrochen', 2));
 }
 
 // --- schreiben ---

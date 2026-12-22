@@ -32,7 +32,8 @@ WERKZEUG = 127
 
 DATEI_MAX = 1 << 20
 TIEFE_MAX = 4
-NAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+# Account names as in the package: `name` or `name@domain` (account of a directory service).
+NAME_RE = re.compile(r"^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?\Z")
 FASSUNG_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 

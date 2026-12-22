@@ -192,8 +192,8 @@ def geraet_pruefen(mod, codes, fehler, f_ordner="faelle", e_ordner="erwartet", m
 def main():
     fehler = []
     codes = tabelle()
-    if len(codes) != 15:
-        fehler.append("Tabelle in README.md hat %d statt 15 Codes" % len(codes))
+    if len(codes) != 16:
+        fehler.append("Tabelle in README.md hat %d statt 16 Codes" % len(codes))
     mod = bauer()
     if {k: v for k, v in mod.CODES.items()} != codes:
         fehler.append("CODES in bau-faelle.py weicht von der Tabelle in README.md ab")

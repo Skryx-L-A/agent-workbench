@@ -1,0 +1,6 @@
+{
+ "beschreibung": "die Bruecke folgt dem Kern (BindsTo, PartOf) und startet nach einem Abbruch neu; NoNewPrivileges ist bei ihr gewollt",
+ "form": "kerneinheit",
+ "einheit": "bruecke",
+ "text": "[Unit]\nDescription=Werkbank bridge to the browser\nBindsTo=werkbank-kern.service\nPartOf=werkbank-kern.service\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\nAfter=werkbank-kern.service\nStartLimitIntervalSec=60\nStartLimitBurst=3\n\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-bruecke /etc/werkbank/bruecke.json\nRestart=on-failure\nRestartSec=2\nNoNewPrivileges=yes\nRestrictAddressFamilies=AF_INET AF_UNIX\n\n[Install]\nWantedBy=default.target\n"
+}

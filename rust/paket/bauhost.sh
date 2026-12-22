@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bauhost.sh -- prepares an Ubuntu 26.04 build host and builds the deb there (contract rust/spec/paket, part A, "Der Bauhost").
 #
-#   rust/paket/bauhost.sh [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--nur-vorbereiten]
+#   rust/paket/bauhost.sh [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--schritt 1|2] [--unsigniert] [--nur-vorbereiten]
 #
 # Run it as a normal user with sudo on a fresh Ubuntu 26.04 (x86_64), in a checkout of the repository. A second person builds the
 # same deb with the same steps (the list of packages and the toolchain are fixed below and in rust/rust-toolchain.toml).
@@ -14,7 +14,8 @@
 #   3. installs the Rust toolchain and the gate tools into ~/.local/share/wb-rust-werkzeuge (tools/werkzeuge-installieren.sh, pinned versions);
 #   4. writes `bauhost-stand.txt` into the output folder: the host (release, kernel, image serial when there is one), the version of every
 #      build package and of the toolchain;
-#   5. runs `rust/paket.sh deb`.
+#   5. runs `rust/paket.sh deb` (--schritt and --unsigniert go to it unchanged; a host without the signing key builds with
+#      --unsigniert, and `rust/paket.sh signieren` signs the folder later on the host that holds the key).
 #
 # Exit codes: 0 built; 64 usage error; 127 the host is not suitable; otherwise the exit code of the failed step (paket.sh: 65, 70, 127).
 set -u
@@ -25,12 +26,14 @@ VERSION="0.1.0"
 AUSGABE="$RUST/target/paket-ausgabe"
 OPT=""
 NUR_VORBEREITEN=0
-usage() { echo "usage: $0 [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--nur-vorbereiten]" >&2; exit 64; }
+usage() { echo "usage: $0 [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--schritt 1|2] [--unsigniert] [--nur-vorbereiten]" >&2; exit 64; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) [ $# -ge 2 ] || usage; VERSION="$2"; shift 2 ;;
     --ausgabe) [ $# -ge 2 ] || usage; AUSGABE="$2"; shift 2 ;;
-    --geruest) OPT="--geruest"; shift ;;
+    --geruest) OPT="$OPT --geruest"; shift ;;
+    --schritt) [ $# -ge 2 ] || usage; OPT="$OPT --schritt $2"; shift 2 ;;
+    --unsigniert) OPT="$OPT --unsigniert"; shift ;;
     --nur-vorbereiten) NUR_VORBEREITEN=1; shift ;;
     *) usage ;;
   esac

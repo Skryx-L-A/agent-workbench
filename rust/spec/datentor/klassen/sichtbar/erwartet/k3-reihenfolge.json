@@ -18,8 +18,8 @@
     }
    },
    {
-    "klasse": "kundendaten",
-    "herkunft": "kunde",
+    "klasse": "intern",
+    "herkunft": "eigen",
     "senkung": {
      "grund": "nicht-geerbt",
      "vorschlag": null
@@ -28,13 +28,13 @@
     "darf": {
      "darf": true,
      "grund": "frei",
-     "klasse": "kundendaten",
+     "klasse": "intern",
      "meldung": "frei"
     }
    },
    {
-    "klasse": "kundendaten",
-    "herkunft": "kunde",
+    "klasse": "intern",
+    "herkunft": "geerbt",
     "senkung": {
      "grund": "kundendaten",
      "vorschlag": null
@@ -43,7 +43,7 @@
     "darf": {
      "darf": true,
      "grund": "frei",
-     "klasse": "kundendaten",
+     "klasse": "intern",
      "meldung": "frei"
     }
    },

@@ -76,3 +76,8 @@ workspace = true
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
 peerkanal = { path = "../peerkanal" }
+
+# openssl 0.10 (Apache-2.0, already in the lock below native-tls and the model path): the TLS stand-in with a throw-away
+# CA in `tests/tls.rs` (the TLS of a target against the truststore, Linux only; test help, no package).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+openssl = "0.10"

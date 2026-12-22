@@ -40,6 +40,7 @@ pub mod datenordner;
 #[cfg(feature = "voll")]
 pub mod einschlussdatei;
 pub mod fehler;
+pub mod firmenweg;
 pub mod gate;
 #[cfg(unix)]
 #[cfg(feature = "voll")]
@@ -96,6 +97,10 @@ pub mod ordnerschritte;
 #[cfg(unix)]
 #[cfg(feature = "voll")]
 pub mod paket;
+// step 6 under macOS: 6c and 6d (contract `macos-einschluss`, version 2, section 6.1)
+#[cfg(unix)]
+#[cfg(feature = "voll")]
+pub mod mac_schritte;
 #[cfg(feature = "voll")]
 pub mod plattform;
 #[cfg(feature = "voll")]

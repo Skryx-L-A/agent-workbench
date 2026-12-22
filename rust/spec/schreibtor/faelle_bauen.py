@@ -176,7 +176,10 @@ FAELLE = [
          (a_(mensch(), aen(klasse="oeffentlich", grund=GRUND), lage(ziel=da(klasse="kundendaten"))),
           fn("oeffentlich", None, "kundendaten", WK)),
          (a_(mensch(), umk("intern", None, grund=GRUND), lage(ziel=da(klasse="intern", kunde_="k-nord"))),
-          fn("intern", None, "kundendaten", WK)),
+          fn("intern", None, "intern", WK)),
+         (a_(mensch(), umk("intern", None), lage(ziel=da(klasse="intern", kunde_="k-nord"))), nein("grund-fehlt")),
+         (a_(mensch(), umk("intern", "k-nord"), lage(ziel=da(klasse="intern", kunde_="k-nord"))),
+          ok(S, "intern", "k-nord", "intern")),
      ]),
     ("s2-mensch-auto-senkt-nie", ["S11", "S14", "A37", "A39"],
      "Mit Auto senkt ein Mensch den Bestand nie; ein Kunde des Bestands bleibt.",
@@ -184,7 +187,7 @@ FAELLE = [
          (a_(mensch(), aen(), lage(ziel=da(klasse="kundendaten"), ort="oeffentlich")),
           ok(S, "kundendaten", None, "kundendaten")),
          (a_(mensch(), aen(klasse="auto"), lage(ziel=da(klasse="oeffentlich", kunde_="k-nord"), ort="oeffentlich")),
-          ok(S, "kundendaten", "k-nord", "kundendaten")),
+          ok(S, "kundendaten", "k-nord", "oeffentlich")),
      ]),
     ("s3-keine-vorbelegung", ["S6", "A37"],
      "Stellt der Admin die Vorbelegung auf keine, wird ein Eintrag ohne Wahl abgelehnt; Auto und eine Klasse gehen.",
@@ -296,7 +299,7 @@ FAELLE = [
          (a_(modell(route_="lokal"), aen(), lage(ziel=da(klasse="intern"), ort="oeffentlich", erbe=(None, []))),
           fn("intern", None, "intern")),
          (a_(modell(route_="lokal"), aen(), lage(ziel=da(klasse="oeffentlich", kunde_="k-nord"), ort="oeffentlich",
-                                                erbe=(None, []))), fn("kundendaten", "k-nord", "kundendaten")),
+                                                erbe=(None, []))), fn("kundendaten", "k-nord", "oeffentlich")),
          (a_(modell(route_="lokal"), aen(), lage(ziel=da(klasse="kundendaten", kunde_="k-nord"), ort="oeffentlich",
                                                 erbe=(None, []))), fn("kundendaten", "k-nord", "kundendaten")),
      ]),
@@ -646,16 +649,15 @@ FAELLE = [
 # ---------------------------------------------------------------- reference
 
 
-def wirksam(v, roh_klasse, roh_kunde):
-    """Effective class by D5 of contract 3, or None for an invalid class."""
+def wirksam(v, roh_klasse):
+    """Class of the existing note as the gate reads it in (contract 3, addendum of 18.12.2026): its own class; reading in
+    gives a note without a class the vorgabestufe (A35); None for an invalid class. The customer does not raise it."""
     kl = v["klassen"]
     if roh_klasse is None:
-        eigene = v.get("vorgabestufe", kl[-1])
-    elif isinstance(roh_klasse, str) and roh_klasse in kl:
-        eigene = roh_klasse
-    else:
-        return None
-    return kl[-1] if roh_kunde is not None else eigene
+        return v.get("vorgabestufe", kl[-1])
+    if isinstance(roh_klasse, str) and roh_klasse in kl:
+        return roh_klasse
+    return None
 
 
 def kunde_text(roh):
@@ -672,19 +674,19 @@ def darf(v, roh_klasse, route_, kunde_):
     routen = {r["schluessel"]: r for r in v["routen"]}
     kunden = {k["schluessel"]: k for k in v["kunden"]}
     frei = {(f["route"], f["kunde"]) for f in v.get("kundendaten_an_cloud", {}).get("freigaben", [])}
-    w = wirksam(v, roh_klasse, kunde_)
+    w = wirksam(v, roh_klasse)
     r = routen.get(route_)
     if not route_ or r is None or r.get("klasse") is None or w is None:
         return False
     if kl.index(w) > kl.index(r["klasse"]):
         return False
-    if kunde_ is not None or w == top:
-        k = kunden.get(kunde_)
-        if k is None or route_ in k.get("verboten", []) or route_ not in k.get("erlaubt", []):
-            return False
-        if r["art"] == "cloud" and (route_, kunde_) not in frei:
-            return False
-    return True
+    if kunde_ is None:
+        return w != top
+    # D8 to D11 for every unit with a customer (contract 3, addendum of 18.12.2026)
+    k = kunden.get(kunde_)
+    if k is None or route_ in k.get("verboten", []) or route_ not in k.get("erlaubt", []):
+        return False
+    return not (r["art"] == "cloud" and (route_, kunde_) not in frei)
 
 
 def ziel_gueltig(z):
@@ -774,10 +776,13 @@ def schreib(v, kontext, a, l_):
         return nein("ziel-nicht-vorhanden")
     if art != "anlegen" and a["vorher_sha256"] != zl["sha256"]:
         return nein("stand-abweichend")
-    alt = wirksam(v, zl["klasse"], kunde_text(zl["kunde"])) if zl["vorhanden"] else None
+    alt = wirksam(v, zl["klasse"]) if zl["vorhanden"] else None
     if wahl == "auto" and zl["vorhanden"] and alt is None:
         return nein("bestand-ohne-klasse")
-    senken = wahl != "auto" and alt is not None and kl.index(wahl) < kl.index(alt)
+    # Senken (section 2a, addendum of 18.12.2026): a lower class, or the customer of the existing note dropped; the
+    # customer no longer raises the class, so dropping it would otherwise loosen the customer axis without a reason
+    kunde_weg = zl["vorhanden"] and kunde_text(zl.get("kunde")) is not None and a.get("kunde") is None
+    senken = wahl != "auto" and alt is not None and (kl.index(wahl) < kl.index(alt) or kunde_weg)
     if senken and "grund" not in a:
         return nein("grund-fehlt")
     if wahl == "auto" and modell_ and l_["erbe"] == "unklar":

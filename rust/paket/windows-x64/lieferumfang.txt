@@ -122,6 +122,9 @@ daten lib/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee4
 daten lib/brain/pi/wb-recall.js eigen:huellen/pi/wb-recall.js:f6ad281e4ab7e320600da9047bca62bc5faefd3a728fe1d685908a38911a82ca
 daten lib/brain/opencode/wb-recall.js eigen:huellen/opencode/wb-recall.js:5d6d032055ff7977cd1e91cf44026b76db182e93e8ddac8717548b787dae729a
 daten lizenzen/sbom.cdx.json erzeugt:sbom
+# The documents of the product (contract rust/spec/unterlagen): the list of network targets for the IT (A189), written by
+# paket/netzziele.py from the route templates of both packages; the test Netzziele in test_bau.py keeps it byte equal to that output.
+daten unterlagen/netzziele.md datei:paket/unterlagen/netzziele.md
 # The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract
 # rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module"): origin, sha256, the conditions of distribution and the checked texts.
 lizenz lizenzen/microsoft/hinweis.txt datei:paket/windows-x64/microsoft-hinweis.txt

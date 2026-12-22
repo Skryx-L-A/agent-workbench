@@ -15,7 +15,7 @@
   "exit": 0,
   "felder": ["budgets", "warnungen"],
   "stdout": {
-   "budgets": [{"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "10", "ueberschritten": false}],
+   "budgets": [{"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "10", "ueberschritten": false, "status": "nicht_ueberschritten", "untergrenze": "10", "verbrauch_fehlt": 0, "preis_fehlt": 0}],
    "warnungen": []
   },
   "export": null

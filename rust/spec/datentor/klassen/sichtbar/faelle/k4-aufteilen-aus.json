@@ -4,7 +4,7 @@
   "K4",
   "A33"
  ],
- "beschreibung": "Aufteilen aus: die Einheit bleibt ganz in der höchsten Klasse ihrer Teile; zwei Kunden ergeben einen leeren Kunden.",
+ "beschreibung": "Aufteilen aus: die Einheit bleibt ganz in der höchsten Klasse ihrer Teile, der Kunde hebt sie nicht; zwei Kunden ergeben einen leeren Kunden.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

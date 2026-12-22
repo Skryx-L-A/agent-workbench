@@ -1,17 +1,19 @@
 //! Version 3 of contract 2 (addendum of 3 and 4 December 2026): the field `leseklassen`, the switches `ziel_oeffentlich` and
-//! `protokoll_pfad_voll` of a route and the field `herabstufen`.
+//! `protokoll_pfad_voll` of a route, the field `herabstufen`, the field `strenge_klassen` (addendum of 18.12.2026) and the
+//! field `geteilte_raeume` (addendum of 21.12.2026).
 //!
 //! Every rule of version 2 holds unchanged. Each check records the violation it finds in the [`Befund`]; the lowest stage
 //! wins at the end. Missing or wrong parts keep a placeholder, and the recorded violation decides.
 
 use crate::Fehler;
-use crate::aufbau::{Befund, anzahl, kennung, ohne_doppel, pflicht, text, unbekannte};
+use crate::aufbau::{Befund, anzahl, kennung, kennungen, ohne_doppel, pflicht, text, unbekannte};
 use crate::json::{Wert, feld};
 use crate::typen::{Leseebene, Leseklasse, Route, Routenart, Ziel};
 
 const LESEKLASSE: [&str; 3] = ["ebene", "wer", "klasse"];
 const LESEKLASSEN_MAX: usize = 1024;
-const HERABSTUFEN: [&str; 1] = ["an"];
+const SCHALTER_AN: [&str; 1] = ["an"];
+const STRENGE_MAX: usize = 16;
 
 /// The optional field `leseklassen`: stages 3, 5, 6, 8, 9, 10, 38 and 39. Stage 12 needs the classes and is checked by
 /// [`querverweise`]. Absent means the empty list: nobody has a reading class.
@@ -117,14 +119,25 @@ pub(crate) fn protokoll_pfad_voll(felder: &[(String, Wert)], befund: &mut Befund
 /// The optional field `herabstufen`: an object with exactly the key `an`, a boolean. Absent means `false`. A file that
 /// violates the form keeps `false`.
 pub(crate) fn herabstufen(felder: &[(String, Wert)], befund: &mut Befund) -> bool {
-    let Some(wert) = feld(felder, "herabstufen") else {
+    schalter_objekt(felder, "herabstufen", befund)
+}
+
+/// The optional field `geteilte_raeume` (addendum of 21.12.2026): the same form as `herabstufen`, an object with exactly
+/// the key `an`, a boolean. Absent means `false`; stages 3, 5 and 6.
+pub(crate) fn geteilte_raeume(felder: &[(String, Wert)], befund: &mut Befund) -> bool {
+    schalter_objekt(felder, "geteilte_raeume", befund)
+}
+
+/// A switch in the form of an object with exactly the key `an`, a boolean. Absent or a violated form keeps `false`.
+fn schalter_objekt(felder: &[(String, Wert)], name: &str, befund: &mut Befund) -> bool {
+    let Some(wert) = feld(felder, name) else {
         return false;
     };
     let Wert::Objekt(objekt) = wert else {
         befund.melde(Fehler::TypFalsch);
         return false;
     };
-    unbekannte(objekt, &HERABSTUFEN, befund);
+    unbekannte(objekt, &SCHALTER_AN, befund);
     match pflicht(objekt, "an", befund) {
         None => false,
         Some(Wert::Bool(an)) => *an,
@@ -133,6 +146,58 @@ pub(crate) fn herabstufen(felder: &[(String, Wert)], befund: &mut Befund) -> boo
             false
         }
     }
+}
+
+/// The optional field `strenge_klassen` (addendum of 18.12.2026, separate highest class): a list of 0 to 16 classes without a
+/// duplicate; stages 3, 6, 8, 9 and 10. Absent means an empty list. Stage 12 and stage 49 need the classes and the routes and
+/// are checked by [`strenge_querverweise`].
+pub(crate) fn strenge_klassen(felder: &[(String, Wert)], befund: &mut Befund) -> Vec<String> {
+    let Some(wert) = feld(felder, "strenge_klassen") else {
+        return Vec::new();
+    };
+    let Wert::Liste(elemente) = wert else {
+        befund.melde(Fehler::TypFalsch);
+        return Vec::new();
+    };
+    anzahl(elemente.len(), 0, STRENGE_MAX, befund);
+    let namen = kennungen(elemente, befund);
+    ohne_doppel(namen.iter(), befund);
+    namen
+}
+
+/// Stage 12 for `strenge_klassen` (every class in `klassen`) and stage 49: a route whose class is a strict class must be
+/// local, and its target must not be the workstation itself (a host of 127.0.0.0/8 or `localhost`). A local route without a
+/// target is the workstation as well.
+pub(crate) fn strenge_querverweise(
+    strenge: &[String],
+    klassen: &[String],
+    routen: &[Route],
+    befund: &mut Befund,
+) {
+    if strenge.iter().any(|k| !klassen.contains(k)) {
+        befund.melde(Fehler::KlasseUnbekannt);
+    }
+    for route in routen.iter().filter(|r| strenge.contains(&r.klasse)) {
+        let arbeitsplatz = route
+            .ziel
+            .as_ref()
+            .is_none_or(|z| ist_arbeitsplatz(&z.host));
+        if route.art != Routenart::Lokal || arbeitsplatz {
+            befund.melde(Fehler::StrengeRoute);
+        }
+    }
+}
+
+/// Whether a host names the workstation itself: an address of 127.0.0.0/8, `localhost` or a name under `localhost`, case
+/// ignored.
+fn ist_arbeitsplatz(host: &str) -> bool {
+    let klein = host.to_ascii_lowercase();
+    let schleife = klein
+        .split('.')
+        .map(str::parse::<u8>)
+        .collect::<Result<Vec<_>, _>>()
+        .is_ok_and(|teile| teile.len() == 4 && teile[0] == 127);
+    schleife || klein == "localhost" || klein.ends_with(".localhost")
 }
 
 #[cfg(test)]

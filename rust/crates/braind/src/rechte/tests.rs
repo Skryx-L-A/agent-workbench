@@ -135,6 +135,63 @@ pub(crate) fn lage() -> Lage {
     }
 }
 
+/// The settings of [`lage`] with the default level `intern`: a note that loses its front matter would be free for a cloud route.
+pub(crate) fn lage_vorgabe_intern() -> Lage {
+    let mut l = lage();
+    l.vorgabe = Vorgabe::neu(
+        klassen(),
+        Some("intern".to_owned()),
+        vec![
+            route("lokal-l", Art::Lokal, Some("kundendaten")),
+            route("cloud-c", Art::Cloud, Some("vertraulich")),
+        ],
+        vec![
+            kunde("k-eins", &["lokal-l", "cloud-c"]),
+            kunde("k-zwei", &["lokal-l"]),
+        ],
+        Vec::new(),
+    )
+    .unwrap();
+    l
+}
+
+/// The word in every note of [`KOPF_FORMEN`] that nobody but the customer may see.
+pub(crate) const KOPF_MARKE: &str = "MARKE-FREMD";
+
+/// Notes of the customer `k-eins` whose front matter is hard to read: the name, the note, and whether it can be read.
+pub(crate) const KOPF_FORMEN: [(&str, &str, bool); 6] = [
+    (
+        "bom",
+        "\u{feff}---\ndatenklasse: intern\nkunde: k-eins\n---\nMARKE-FREMD\n",
+        true,
+    ),
+    (
+        "bom-mehrfach",
+        "\u{feff}\u{feff}\r\n\u{feff}\n---\r\ndatenklasse: intern\r\nkunde: k-eins\r\n---\r\nMARKE-FREMD\r\n",
+        true,
+    ),
+    (
+        "offen",
+        "---\ndatenklasse: intern\nkunde: k-eins\nMARKE-FREMD\n",
+        false,
+    ),
+    (
+        "offen-bom",
+        "\u{feff}\n---\ndatenklasse: intern\nkunde: k-eins\nMARKE-FREMD\n",
+        false,
+    ),
+    (
+        "ohne-feldzeile",
+        "---\nMARKE-FREMD\ndatenklasse: intern\nkunde: k-eins\n---\nText\n",
+        false,
+    ),
+    (
+        "zweiter-block-offen",
+        "---\ntitle: MARKE-FREMD\n---\n---\ndatenklasse: intern\nkunde: k-eins\n",
+        false,
+    ),
+];
+
 /// A person as the session holds it. The groups stay empty on purpose: the rights take them from the settings.
 pub(crate) fn person(pseudonym: &str) -> PersonSicht {
     PersonSicht {
@@ -639,12 +696,134 @@ fn a_line_that_the_search_splits_off_is_read_too() {
 }
 
 #[test]
-fn a_block_that_is_no_front_matter_stays_text() {
-    let n = lesen_notiz(b"---\nkein Schluessel hier\n---\ndatenklasse: x\n").unwrap();
+fn a_block_that_opens_a_front_matter_and_cannot_be_read_blocks() {
+    // before: both were text without a class, so the default level held and the customer was lost
+    assert_eq!(
+        lesen_notiz(b"---\nkein Schluessel hier\n---\ndatenklasse: x\n"),
+        None
+    );
+    assert_eq!(lesen_notiz(b"---\ndatenklasse: intern\nohne Ende"), None);
+    // the text behind a good front matter must not open another one, be it a rule: a line of text before it helps
+    let regel = "---\ndatenklasse: intern\n---\n\n---\nText\n";
+    assert_eq!(lesen_notiz(regel.as_bytes()), None);
+    let regel = "---\ndatenklasse: intern\n---\nZeile\n\n---\nText\n";
+    assert_eq!(klasse_von(regel), text("intern"));
+    // a closed front matter of comments has no field; whatever follows it is looked at too
+    assert_eq!(
+        klasse_von("---\n# datenklasse: intern\n\n---\nText\n"),
+        Feldwert::Fehlt
+    );
+    for unlesbar in [
+        "---\n---\nText\n",
+        "---\n# a\n",
+        "---\n# a\u{2028}kein Feld\u{2028}datenklasse: intern\n---\nText\n",
+        "---\n# a\n---\n---\ndatenklasse: intern\nkunde: k-eins\n---\nText\n",
+        "---\n# a\n---\n\u{feff}---\ndatenklasse: intern\n",
+    ] {
+        assert_eq!(lesen_notiz(unlesbar.as_bytes()), None, "{unlesbar:?}");
+    }
+    // a line of the same kind inside the text is text
+    let n = lesen_notiz(b"Text\n---\ndatenklasse: intern\n").unwrap();
     assert_eq!(n.klasse, Feldwert::Fehlt);
-    assert!(n.inhalt.starts_with("---\nkein"));
-    let n = lesen_notiz(b"---\ndatenklasse: intern\nohne Ende").unwrap();
-    assert_eq!(n.klasse, Feldwert::Fehlt);
+}
+
+/// One table for the reader of `braind`, the reader of the search and the reference of the contract: all decide the same.
+#[test]
+fn the_forms_of_a_front_matter_block_as_the_table_of_the_contract_says() {
+    let datei = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/braind/kopf-formen.json"
+    );
+    let formen: Value =
+        serde_json::from_slice(&std::fs::read(datei).expect("the table")).expect("JSON");
+    let formen = formen.as_array().expect("a list");
+    assert!(formen.len() >= 29, "the table is there");
+    for f in formen {
+        let roh = f["roh"].as_str().expect("a note");
+        let gesperrt = lesen_notiz(roh.as_bytes()).is_none();
+        assert_eq!(f["gesperrt"], gesperrt, "{f}");
+    }
+}
+
+#[test]
+fn byte_order_marks_before_the_front_matter_change_nothing() {
+    for (name, roh, lesbar) in KOPF_FORMEN {
+        let gelesen = lesen_notiz(roh.as_bytes());
+        assert_eq!(gelesen.is_some(), lesbar, "{name}");
+        if let Some(n) = gelesen {
+            assert_eq!(
+                (n.klasse, n.kunde),
+                (text("intern"), text("k-eins")),
+                "{name}"
+            );
+            assert_eq!(n.inhalt, "MARKE-FREMD\n", "{name}");
+        }
+    }
+    // a byte order mark without a front matter is no front matter
+    let n = lesen_notiz("\u{feff}nur Text".as_bytes()).unwrap();
+    assert_eq!((n.klasse, n.kunde), (Feldwert::Fehlt, Feldwert::Fehlt));
+}
+
+#[test]
+fn writing_an_old_note_sees_the_same_front_matter_as_reading_it() {
+    for (name, roh, lesbar) in KOPF_FORMEN {
+        let neu = notiz_bauen(Some(roh), None, "vertraulich", Some("k-zwei"));
+        let erwartet = lesbar.then(|| {
+            "---\ndatenklasse: \"vertraulich\"\nkunde: \"k-zwei\"\n---\nMARKE-FREMD\n".to_owned()
+        });
+        assert_eq!(neu, erwartet, "{name}");
+    }
+}
+
+/// Reading one note (`notiz`, then R): a note of `k-eins` in the chat of `k-zwei` and on a cloud route.
+#[test]
+fn a_note_whose_front_matter_is_hard_to_read_is_never_free_for_another_customer_or_a_cloud_route() {
+    let (f, _, _, r) = standard();
+    let l = lage_vorgabe_intern();
+    let s = sitzung(PS1);
+    for (name, roh, lesbar) in KOPF_FORMEN {
+        let pfad = format!("a/{name}.md");
+        f.lege("brain/r-eins", &pfad, roh);
+        let n = r.notiz(&s, "r-eins", &pfad).unwrap();
+        for weise in [
+            chat("lokal-l", Some("k-zwei")),
+            chat("lokal-l", None),
+            chat("cloud-c", None),
+            chat("cloud-c", Some("k-eins")),
+        ] {
+            assert_ne!(
+                r.pruefe(&l, &s, &n.einheit, &weise),
+                Ok(Urteil::Frei),
+                "{name} {weise:?}"
+            );
+        }
+        let lesen = r.pruefe(&l, &s, &n.einheit, &Weise::Lesen);
+        let erwartet = if lesbar {
+            Urteil::Frei
+        } else {
+            Urteil::Gesperrt
+        };
+        assert_eq!(lesen, Ok(erwartet), "{name}");
+        if !lesbar {
+            assert_eq!(n.inhalt, "", "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_file_whose_companion_note_cannot_be_read_is_not_found() {
+    let (f, _, _, r) = standard();
+    let l = lage_vorgabe_intern();
+    for (name, roh, lesbar) in KOPF_FORMEN {
+        let pfad = format!("a/{name}.png");
+        f.lege("brain/r-eins", &pfad, "bytes");
+        f.lege("brain/r-eins", &format!("{pfad}.md"), roh);
+        assert_eq!(
+            r.datei(&l, &sitzung(PS1), "r-eins", &pfad).is_ok(),
+            lesbar,
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -867,13 +1046,18 @@ fn a_customer_that_is_no_key_blocks_on_every_way() {
             "{kunde:?}"
         );
     }
-    // a customer data unit counts as the highest class: the person needs it
+    // a unit of a customer keeps its own class (contract 3, addendum of 18.12.2026): the person needs that class, not the
+    // highest one
     assert_eq!(
         urteil(PS1, text("oeffentlich"), k("k-eins"), &Weise::Lesen),
         Urteil::Frei
     );
     assert_eq!(
         urteil(PS2, text("oeffentlich"), k("k-eins"), &Weise::Lesen),
+        Urteil::Frei
+    );
+    assert_eq!(
+        urteil(PS2, text("vertraulich"), k("k-eins"), &Weise::Lesen),
         Urteil::Gesperrt
     );
     // reading without a model asks nothing about the customer: a key without an entry is fine for a person of the top class
@@ -968,7 +1152,7 @@ fn the_floor_of_the_cloud_holds_also_with_a_release_of_contract_3() {
         urteil(PS1, text("oeffentlich"), text("k-eins"), &lokal),
         Urteil::Frei
     );
-    // not to a local route that the customer does not list, and not to a route below the highest class
+    // not to a local route that the customer does not list, and not to a cloud route the customer does not list
     assert_eq!(
         urteil(
             PS1,
@@ -1505,6 +1689,22 @@ fn the_rule_r_needs_the_room_first_and_binds_a_chat_to_its_customer() {
         .unwrap(),
         Urteil::Frei
     );
+    // the binding to a customer hangs on the room, not on the reading class (person contract, section 11): the same person,
+    // who reads up to `intern`, sees `intern` content of `k-eins` in a room where it has a role, and nothing of it in a room
+    // without a role; the reading class (P3) alone would let it through
+    for (raum, soll) in [("r-eins", Urteil::Frei), ("r-ohne", Urteil::Unsichtbar)] {
+        assert_eq!(
+            r.pruefe(
+                &l,
+                &schwach,
+                &e(raum, text("intern"), text("k-eins")),
+                &Weise::Lesen
+            )
+            .unwrap(),
+            soll,
+            "{raum}"
+        );
+    }
     // reading without a model is not bound to a customer
     assert_eq!(
         r.pruefe(
@@ -2055,7 +2255,7 @@ fn the_reason_of_a_block_is_the_code_of_the_gate() {
             text("k-eins"),
             &chat("cloud-k", Some("k-eins"))
         ),
-        Some("klasse-nicht-fuer-modell")
+        Some("kundendaten-an-cloud")
     );
     assert_eq!(
         grund(
@@ -2064,7 +2264,7 @@ fn the_reason_of_a_block_is_the_code_of_the_gate() {
             text("k-eins"),
             &chat("cloud-c", Some("k-eins"))
         ),
-        Some("klasse-ueber-route")
+        Some("kundendaten-an-cloud")
     );
     assert_eq!(
         grund(
@@ -2176,14 +2376,15 @@ fn a_file_is_read_by_the_class_of_its_companion_note() {
         datei(&schwach, "r-eins", "a/ohne.png"),
         Err(Fehlercode::NichtGefunden)
     );
-    // a customer makes the unit one of the highest class
+    // a customer does not raise the class (R2 with the own class, addendum of 18.12.2026; before: the highest class, and
+    // the weaker person got `NichtGefunden`): the file of class `oeffentlich` is read with a role in the room
     assert_eq!(
         datei(&stark, "r-eins", "a/kunde.png").unwrap(),
         png.as_bytes()
     );
     assert_eq!(
-        datei(&schwach, "r-eins", "a/kunde.png"),
-        Err(Fehlercode::NichtGefunden)
+        datei(&schwach, "r-eins", "a/kunde.png").unwrap(),
+        png.as_bytes()
     );
     // a class that is no text blocks
     assert_eq!(

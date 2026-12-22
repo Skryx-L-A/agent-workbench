@@ -15,6 +15,9 @@ pub struct Aufruf<'a> {
     pub worker: bool,
     /// The socket of the report channel of the gate (`--gate-kanal <pfad>`), if given; only with `--meldung`.
     pub gate_kanal: Option<&'a Path>,
+    /// The socket of the MCP hub of the session (`--mcp-hub <pfad>`), if given; only with `--meldung` (contract `dienst`, Nachtrag
+    /// 18.12.2026 "MCP-Hub je Sitzung", point 3.8).
+    pub mcp_hub: Option<&'a Path>,
     /// The start file.
     pub startdatei: &'a OsString,
 }
@@ -35,6 +38,7 @@ pub fn aufruf_lesen(args: &[OsString]) -> Result<(Option<&Path>, bool, &OsString
             meldung,
             worker,
             gate_kanal: None,
+            mcp_hub: None,
             startdatei,
         } => Ok((meldung, worker, startdatei)),
         Aufruf { .. } => Err(Fehler::Aufruf),
@@ -51,6 +55,37 @@ pub fn aufruf_lesen(args: &[OsString]) -> Result<(Option<&Path>, bool, &OsString
 /// `lauf.aufruf` for every other form; for the channel: without `--meldung`, after the start file, before `--meldung` or
 /// `--worker`, a relative, not normal or too long path, without a value, twice.
 pub fn aufruf_mit_kanal_lesen(args: &[OsString]) -> Result<Aufruf<'_>, Fehler> {
+    // the pair `--mcp-hub <pfad>` right before the start file, after every other option, only with `--meldung` (contract `dienst`,
+    // Nachtrag "MCP-Hub je Sitzung", point 3.8); without it the forms are the ones below, unchanged
+    if let [vorne @ .., option, pfad, startdatei] = args
+        && option == MCP_HUB_OPTION
+    {
+        let mut rest: Vec<OsString> = vorne.to_vec();
+        rest.push(startdatei.clone());
+        let ohne = ohne_hub_lesen(&rest)?;
+        if ohne.meldung.is_none()
+            || !kanal_pfad_gut(pfad)
+            || startdatei == MCP_HUB_OPTION
+            || vorne.iter().any(|a| a == MCP_HUB_OPTION)
+        {
+            return Err(Fehler::Aufruf);
+        }
+        // the parts of `ohne` point into `rest`; the same values stand in `args` at the same places before the pair
+        let meldung = ohne.meldung.map(|_| Path::new(&args[1]));
+        let gate_kanal = ohne.gate_kanal.map(|_| Path::new(&vorne[vorne.len() - 1]));
+        return Ok(Aufruf {
+            meldung,
+            worker: ohne.worker,
+            gate_kanal,
+            mcp_hub: Some(Path::new(pfad)),
+            startdatei,
+        });
+    }
+    ohne_hub_lesen(args)
+}
+
+/// The forms of [`aufruf_mit_kanal_lesen`] without the pair `--mcp-hub`.
+fn ohne_hub_lesen(args: &[OsString]) -> Result<Aufruf<'_>, Fehler> {
     fn aufruf<'a>(
         meldung: Option<&'a OsString>,
         worker: bool,
@@ -61,6 +96,7 @@ pub fn aufruf_mit_kanal_lesen(args: &[OsString]) -> Result<Aufruf<'_>, Fehler> {
             meldung: meldung.map(Path::new),
             worker,
             gate_kanal: gate_kanal.map(Path::new),
+            mcp_hub: None,
             startdatei,
         }
     }
@@ -118,6 +154,10 @@ pub const WORKER_OPTION: &str = "--worker";
 
 /// The option of the report channel of the gate (contract 1, "Meldekanal des Gate").
 pub const GATE_KANAL_OPTION: &str = "--gate-kanal";
+
+/// The option of the socket of the MCP hub of the session (contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung"); its path
+/// has the form of the path of the channel.
+pub const MCP_HUB_OPTION: &str = "--mcp-hub";
 
 /// The longest path of the channel in bytes (contract 1, "Meldekanal des Gate", point 1; the limit of `meldung.sock` in
 /// contract `dienst`, section 18).

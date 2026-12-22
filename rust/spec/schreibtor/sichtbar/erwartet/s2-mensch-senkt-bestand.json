@@ -15,8 +15,24 @@
     "grund": null,
     "klasse": "intern",
     "kunde": null,
-    "klasse_alt": "kundendaten",
+    "klasse_alt": "intern",
     "werkzeug": "brain_senken"
+   },
+   {
+    "ergebnis": "abgelehnt",
+    "grund": "grund-fehlt",
+    "klasse": null,
+    "kunde": null,
+    "klasse_alt": null,
+    "werkzeug": null
+   },
+   {
+    "ergebnis": "schreiben",
+    "grund": null,
+    "klasse": "intern",
+    "kunde": "k-nord",
+    "klasse_alt": "intern",
+    "werkzeug": null
    }
   ]
  }

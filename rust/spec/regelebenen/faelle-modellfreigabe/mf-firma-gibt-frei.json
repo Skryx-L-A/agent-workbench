@@ -1,0 +1,53 @@
+{
+ "name": "mf-firma-gibt-frei",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "die Firma stellt anb-a auf sofort (jedes neue Modell von anb-a ist frei), sperrt dort modell-gesperrt (die Einstellung des Modells schlägt die Vorgabe des Anbieters), stellt anb-b ausdrücklich auf nach_freigabe und gibt bei anb-b modell-b frei; sortiert nach Anbieter und Modell, der Eintrag des Anbieters zuerst",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-b",
+      "modell": "modell-b",
+      "freigegeben": true
+     },
+     {
+      "anbieter": "anb-b",
+      "neue_modelle": "nach_freigabe"
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-gesperrt",
+      "freigegeben": false
+     },
+     {
+      "anbieter": "anb-a",
+      "neue_modelle": "sofort"
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

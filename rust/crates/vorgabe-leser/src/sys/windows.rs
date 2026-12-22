@@ -16,9 +16,9 @@ use std::fs::OpenOptions;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 
-use regelebenen::vorgabe::Vorgabefehler;
+use regelebenen::vorgabe::{self, Vorgabefehler};
 
-use crate::{Eigner, LESER_WINDOWS, begrenzt_lesen, fehlt_windows, orte_windows};
+use crate::{Eigner, LESER_WINDOWS, begrenzt_lesen_bis, fehlt_windows, orte_windows};
 
 // The six Win32 values come from `winsys` (decision of the orchestrator, 04.12.2026: no literals, no own dependency on
 // `windows-sys`). `FILE_READ_ATTRIBUTES | SYNCHRONIZE`: no right to the data, so the open neither reads nor blocks a reader.
@@ -32,7 +32,7 @@ use winsys::konst::{
 };
 
 /// See [`crate::pruefen_oder_fehlt`]: the places from `%ProgramData%` of the system, the opens of level and folder, the open of
-/// the file alone (only its code tells "fehlt"), the checked open of the file, then [`begrenzt_lesen`]. Every other refusal of a
+/// the file alone (only its code tells "fehlt"), the checked open of the file, then [`begrenzt_lesen_bis`]. Every other refusal of a
 /// call is `firmenvorgabe.datei_unsicher`, as under Unix.
 pub(crate) fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorgabefehler> {
     let unsicher = Vorgabefehler::DateiUnsicher;
@@ -55,5 +55,5 @@ pub(crate) fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorga
     };
     let df = winsys::verwaltet_oeffnen(Path::new(&datei), winsys::Art::Datei, &leser)
         .map_err(|_| unsicher)?;
-    begrenzt_lesen(df).map(Some)
+    begrenzt_lesen_bis(df, vorgabe::GRENZE_DATEI).map(Some)
 }

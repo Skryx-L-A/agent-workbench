@@ -919,6 +919,48 @@ fall("bestaetigen-schein-abgelaufen-teile", "Ein Mensch bestätigte neue Ankerte
       "beobachte": ["bestaetigt_teile"]},
      dict(abgelehnt("anker.teile_ausstehend"), zustand={"bestaetigt_teile": TEILE_B}))
 
+# Entscheid des Orchestrators, 21.12.2026 (README 8.4, 8.6): ein abgelaufener Schein bleibt, bis der Dienst seine Zeile
+# `kern.ausgerollt` übernommen hat; ein abgebrochener fällt mit `bis_ms`. Vorher stand hier: „er kann keine Zeile haben“.
+# Das gilt nur bei einer Uhr, die nie zurückgeht (Entscheid des Orchestrators, 22.12.2026); darum bleibt der Abbruch,
+# solange `schein.json` seine Kennung trägt (Fall `stand-abbruch-schein-liegt`).
+STAND_41 = {"ok": True, "ergebnis": "stand", "kern_fassung": 41, "paket_sha256": sha(inhalt(41))}
+lage = basis()
+offen = [schein_eintrag(1, JETZT - 2 * FRIST)]
+lage["zustand"]["schein_zaehler"] = 1
+lage["zustand"]["scheine"] = copy.deepcopy(offen)
+fall("stand-schein-aufgeraeumt", "Ein Schein ist abgelaufen; seine Zeile kern.ausgerollt hat der Dienst nicht übernommen, "
+     "der Ausroller kann sie noch schreiben (A5 prüft die Frist nur am Anfang). Die nächste Anfrage räumt ihn nicht",
+     "dienst", lage, {"peer": PERSON, "anfrage": {"op": "kern.stand"}, "beobachte": ["scheine"]},
+     {"antwort": STAND_41, "zeilen": [], "zustand": {"scheine": offen}})
+
+lage = basis()
+uebernommen = dict(schein_eintrag(1, JETZT - 2 * FRIST), uebernommen=True)
+abgebrochen = schein_eintrag(2, JETZT - 2 * FRIST)
+ohne_zeile = schein_eintrag(3, JETZT - 2 * FRIST)
+noch_gueltig = dict(schein_eintrag(4, JETZT - FRIST // 2), uebernommen=True)
+lage["zustand"]["schein_zaehler"] = 4
+lage["zustand"]["scheine"] = copy.deepcopy([uebernommen, abgebrochen, ohne_zeile, noch_gueltig])
+lage["zustand"]["abbrueche"] = [abgebrochen["kennung"]]
+fall("stand-schein-geraeumt", "Abgelaufen sind ein übernommener, ein abgebrochener und ein Schein ohne übernommene Zeile; "
+     "ein vierter ist übernommen und gilt noch. Die Anfrage räumt den übernommenen und den abgebrochenen, die beiden anderen "
+     "bleiben", "dienst", lage,
+     {"peer": PERSON, "anfrage": {"op": "kern.stand"}, "beobachte": ["scheine", "abbrueche"]},
+     {"antwort": STAND_41, "zeilen": [], "zustand": {"scheine": [ohne_zeile, noch_gueltig], "abbrueche": []}})
+
+# Entscheid des Orchestrators, 22.12.2026 (README 8.4): geht die Uhr nach `bis_ms` zurück, fände der Ausroller sonst einen
+# abgebrochenen Schein ohne seinen Abbruch.
+lage = basis()
+liegt = lage["schein"]["inhalt"]["daten"]["kennung"]
+abgebrochen_1, abgebrochen_2 = schein_eintrag(1, JETZT - 2 * FRIST), schein_eintrag(2, JETZT - 2 * FRIST)
+assert abgebrochen_1["kennung"] == liegt
+lage["zustand"]["schein_zaehler"] = 2
+lage["zustand"]["scheine"] = [abgebrochen_1, abgebrochen_2]
+lage["zustand"]["abbrueche"] = [abgebrochen_1["kennung"], abgebrochen_2["kennung"]]
+fall("stand-abbruch-schein-liegt", "Zwei abgebrochene Scheine sind abgelaufen, der erste liegt noch als schein.json im Ordner "
+     "des Ausrollers. Die Anfrage räumt beide Scheine und den Abbruch des zweiten; der Abbruch des ersten bleibt gemerkt",
+     "dienst", lage, {"peer": PERSON, "anfrage": {"op": "kern.stand"}, "beobachte": ["scheine", "abbrueche"]},
+     {"antwort": STAND_41, "zeilen": [], "zustand": {"scheine": [], "abbrueche": [liegt]}})
+
 
 def abbruch_fall(name, text, scheine, abbrueche, kennung, vorher, nachher):
     lage = basis()
@@ -1252,6 +1294,13 @@ MUTANTEN = [
     ("M-A63", "Prüfbefehl verschweigt, dass die Prozesse des Kontos nicht gemessen sind",
      ["pruefbefehl-konto-prozesse-ungemessen", "pruefbefehl-konto-prozesse-ungemessen-admin"]),
     ("M-A64", "nicht gemessene Prozesse des Kontos gelten als Befund", ["pruefbefehl-konto-prozesse-ungemessen"]),
+    ("M-A65", "Dienst räumt einen abgelaufenen Schein, dessen Zeile er nicht übernommen hat",
+     ["stand-schein-aufgeraeumt", "stand-schein-geraeumt"]),
+    ("M-A66", "Dienst räumt einen abgelaufenen Schein nie", ["stand-schein-geraeumt"]),
+    ("M-A87", "Dienst räumt einen Abbruch nach bis_ms, obwohl schein.json seine Kennung trägt",
+     ["stand-abbruch-schein-liegt"]),
+    ("M-A88", "Dienst behält jeden Abbruch, solange irgendein Schein liegt",
+     ["stand-schein-geraeumt", "stand-abbruch-schein-liegt"]),
 ]
 
 

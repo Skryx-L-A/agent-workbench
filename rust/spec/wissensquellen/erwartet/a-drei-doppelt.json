@@ -1,0 +1,10 @@
+{
+ "exit": 5,
+ "grund": "doppelt",
+ "gueltig": false,
+ "quellen": [
+  "code",
+  "code2",
+  "code3"
+ ]
+}

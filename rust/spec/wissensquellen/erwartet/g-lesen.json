@@ -1,0 +1,160 @@
+{
+ "ausgelassen": {
+  "binaer": 1,
+  "gesperrt": 2,
+  "kein-text": 2,
+  "link": 1,
+  "nicht-committet": 1
+ },
+ "dokumente": [
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "LICENSE",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     20
+    ]
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "Makefile",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     5
+    ]
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "README.md",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     12
+    ]
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "data/x.csv",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     4
+    ]
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "src/main.rs",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     80
+    ]
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "texte/a.RST",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "texte/leer.txt",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug"
+   }
+  },
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "quelle",
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "tools/Run.PY",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     3
+    ]
+   }
+  }
+ ],
+ "ok": true
+}

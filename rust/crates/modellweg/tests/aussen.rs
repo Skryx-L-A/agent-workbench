@@ -402,7 +402,7 @@ fn m9_the_name_is_resolved_once_and_only_its_first_addresses_are_used() {
     let aufrufe = Arc::new(AtomicUsize::new(0));
     let a2 = Arc::clone(&aufrufe);
     let aufloeser = move |host: &str, port: u16| -> io::Result<Vec<SocketAddr>> {
-        assert_eq!((host, port), ("ziel.beispiel.invalid", 8443));
+        assert_eq!((host, port), ("localhost", 8443));
         let n = a2.fetch_add(1, Ordering::SeqCst);
         Ok(vec![adressen[n.min(1)]])
     };
@@ -415,7 +415,7 @@ fn m9_the_name_is_resolved_once_and_only_its_first_addresses_are_used() {
     let b = vorbereitet(
         &w,
         &schluessel,
-        "https://ziel.beispiel.invalid:8443/v1",
+        "https://localhost:8443/v1",
         &modellweg::ziel::geteilt(aufloeser),
         fristen,
     )
@@ -686,6 +686,47 @@ fn gemeinsam_aufloeser(_: &str, _: u16) -> io::Result<Vec<SocketAddr>> {
     panic!("a loopback target is not resolved")
 }
 
+/// Step 3 of mode 1 under Linux (section 5.2, addendum of 18.12.2026): the holder way exists, so a key file never goes
+/// to an `https` target off the loopback. The start ends with exit 64 `mw.aufruf` before the key file is read and
+/// before the socket, also with a valid key and protocol. Counter-check: the same call to `https://localhost` and to
+/// `https://127.0.0.1` passes step 3 and ends only at the resolution that this test refuses.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_key_file_never_goes_to_an_https_target_off_the_loopback() {
+    let w = Wegwerf::neu("datei-https");
+    let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
+    let socket = w.pfad("m.sock");
+    for ziel in [
+        "https://gateway.firma.example:8443/v1",
+        "https://localhost.firma.example/v1",
+        "https://10.20.30.40/v1",
+    ] {
+        let a = argv(&socket, ziel, &schluessel, &w.protokoll());
+        let (exit, out, err) = lauf_bis_ende(&a);
+        assert_eq!(
+            (exit, out.as_slice(), err.as_slice()),
+            (64, &b""[..], &b"mw.aufruf: Aufruf ungueltig\n"[..]),
+            "{ziel}"
+        );
+        assert!(!socket.exists(), "{ziel}");
+    }
+    let nie = |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> { Err(io::Error::other("no")) };
+    for ziel in ["https://localhost:8443/v1", "https://127.0.0.1:8443/v1"] {
+        let a = argv(&socket, ziel, &schluessel, &w.protokoll());
+        let f = gemeinsam::ohne_erben(|| {
+            vorbereiten(
+                &a,
+                rustix::process::getuid().as_raw(),
+                &modellweg::ziel::geteilt(nie),
+                FRISTEN,
+                Box::new(|| 0),
+            )
+        })
+        .err();
+        assert_eq!(f, Some(Startfehler::ZielUnaufloesbar), "{ziel}");
+    }
+}
+
 #[test]
 #[cfg(unix)]
 fn the_steps_before_readiness() {
@@ -730,12 +771,7 @@ fn the_steps_before_readiness() {
     assert_eq!(fs::read(&socket).expect("untouched"), b"belegt");
     fs::remove_file(&socket).expect("remove");
 
-    let a = argv(
-        &socket,
-        "https://ziel.beispiel.invalid/v1",
-        &schluessel,
-        &w.protokoll(),
-    );
+    let a = argv(&socket, "https://localhost/v1", &schluessel, &w.protokoll());
     let nie = |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> { Err(io::Error::other("no")) };
     let f = gemeinsam::ohne_erben(|| {
         vorbereiten(
@@ -1803,7 +1839,7 @@ fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
         let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
         let mut a = argv(
             &w.pfad("m.sock"),
-            "https://gateway.beispiel.invalid/v1",
+            "https://localhost/v1",
             &schluessel,
             &w.protokoll(),
         );
@@ -1811,7 +1847,7 @@ fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
             a.push(OsString::from("--ziel-oeffentlich"));
         }
         let aufloeser = move |host: &str, port: u16| -> io::Result<Vec<SocketAddr>> {
-            assert_eq!((host, port), ("gateway.beispiel.invalid", 443));
+            assert_eq!((host, port), ("localhost", 443));
             Ok(antwort.clone())
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());

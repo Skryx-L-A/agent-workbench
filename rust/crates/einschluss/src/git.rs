@@ -211,6 +211,7 @@ pub(crate) fn lage_pruefen(b: &Beschreibung, g: &GitOrdner) -> Result<(), Fehler
     andere.extend(b.modell_socket.as_deref());
     andere.extend(b.anfordern_socket.as_deref());
     andere.extend(b.gate_socket.as_deref());
+    andere.extend(b.mcp_socket.as_deref());
     andere.extend(b.lokal_weiter.as_deref());
     andere.extend(b.marke_vorlader.as_deref());
     andere.extend(b.dateien.iter().map(|d| d.quelle.as_path()));

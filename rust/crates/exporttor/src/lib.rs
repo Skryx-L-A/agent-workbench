@@ -27,6 +27,7 @@ pub mod pflichten;
 pub mod programm;
 pub mod protokoll;
 mod repopruefung;
+mod server;
 mod sperrliste;
 /// The Windows side of the rights of the hook folder; never compiled elsewhere.
 mod sys {

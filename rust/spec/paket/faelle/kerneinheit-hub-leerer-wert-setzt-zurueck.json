@@ -1,0 +1,6 @@
+{
+ "beschreibung": "ein leerer Wert setzt die Option zurück",
+ "form": "kerneinheit",
+ "einheit": "hub",
+ "text": "[Unit]\nDescription=werkbank MCP-Hub der Sitzung %i\n\n[Service]\nRestrictAddressFamilies=AF_UNIX\nRestrictAddressFamilies=\nType=exec\nExecStart=/usr/lib/werkbank/werkbank-mcp-hub --start %t/werkbank/hub/%i/start.json\nStandardInput=socket\nStandardOutput=socket\nStandardError=journal\nUMask=0077\nRestart=no\n"
+}

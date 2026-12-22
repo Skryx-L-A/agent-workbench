@@ -1,0 +1,53 @@
+{
+ "anfrage": {
+  "pfad": "a.pdf"
+ },
+ "beschreibung": "Der Pfad in server ist kodiert, der in wurzel nicht: verglichen wird der entschlüsselte Pfad.",
+ "form": "einstufen",
+ "quelle": "x",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "x": {
+    "art": "dokumentablage",
+    "datenklasse": "intern",
+    "ort": {
+     "server": "https://dokumente.example.org",
+     "wurzel": "Büro Nord"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q14"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "untergrenzen": {
+  "orte": [
+   {
+    "datenklasse": "vertraulich",
+    "ort": "https://dokumente.example.org/B%C3%BCro%20Nord",
+    "zugang": "versionsverwaltung"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

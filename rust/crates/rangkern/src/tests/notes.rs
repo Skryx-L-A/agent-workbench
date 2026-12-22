@@ -161,6 +161,67 @@ fn the_last_line_of_the_key_wins_across_lines_and_blocks() {
     assert_eq!(two_blocks.kunde, text("k-a"));
 }
 
+/// One table for the reader of `braind`, the reader of the search and the reference of the contract: all decide the same.
+#[test]
+fn the_forms_of_a_front_matter_block_as_the_table_of_the_contract_says() {
+    let datei = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/braind/kopf-formen.json"
+    );
+    let formen: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(datei).expect("the table")).expect("JSON");
+    let formen = formen.as_array().expect("a list");
+    assert!(formen.len() >= 29, "the table is there");
+    for f in formen {
+        let roh = f["roh"].as_str().expect("a note");
+        // the search gets the text of a file with its line ends turned into `\n` (`read_text`)
+        let note = note_rec("a.md", roh.replace("\r\n", "\n"));
+        let gesperrt = (note.datenklasse, note.kunde) == (Raw::Other, Raw::Other);
+        assert_eq!(f["gesperrt"], gesperrt, "{f}");
+    }
+}
+
+#[test]
+fn byte_order_marks_are_dropped_and_a_front_matter_that_cannot_be_read_has_no_usable_field() {
+    let felder = |text: &str| {
+        let note = note_rec("a.md", text.to_string());
+        (note.datenklasse, note.kunde)
+    };
+    for bom in ["\u{feff}", "\u{feff}\u{feff}", "\u{feff}\n\n"] {
+        assert_eq!(
+            felder(&format!(
+                "{bom}---\ndatenklasse: intern\nkunde: k-a\n---\nText\n"
+            )),
+            (text("intern"), text("k-a")),
+            "{bom:?}"
+        );
+    }
+    for unlesbar in [
+        "---\ndatenklasse: intern\nkunde: k-a\nohne Ende\n",
+        "\u{feff}---\ndatenklasse: intern\nkunde: k-a\n",
+        "\n\u{feff}---\ndatenklasse: intern\nkunde: k-a\n---\nText\n",
+        "---\nkein Feld\ndatenklasse: intern\nkunde: k-a\n---\nText\n",
+        "---\ntitle: A\n---\n---\ndatenklasse: intern\nkunde: k-a\n",
+        // the text behind a good front matter starts with a rule
+        "---\ndatenklasse: intern\n---\n\n---\nText\n",
+        "---\n---\nText\n",
+        "---\n# a\n",
+        "---\n# a\u{2028}kein Feld\u{2028}datenklasse: intern\n---\nText\n",
+        "---\n# a\n---\n---\ndatenklasse: intern\nkunde: k-a\n---\nText\n",
+        "---\n# a\n---\n\u{feff}---\ndatenklasse: intern\n",
+    ] {
+        assert_eq!(felder(unlesbar), (Raw::Other, Raw::Other), "{unlesbar:?}");
+    }
+    assert_eq!(
+        felder("---\ndatenklasse: intern\n---\nZeile\n\n---\nText\n").0,
+        text("intern")
+    );
+    // Neither a byte order mark alone nor a rule inside the text opens a front matter.
+    for text in ["\u{feff}Text\n", "Text\n---\nText\n"] {
+        assert_eq!(felder(text), (Raw::Missing, Raw::Missing), "{text:?}");
+    }
+}
+
 #[test]
 fn a_line_inside_another_field_or_a_comment_is_no_field() {
     // An indented line belongs to the field above, however it looks.

@@ -1,0 +1,38 @@
+{
+ "beschreibung": "Eine leere Auswahl nur wählt nichts und ist ungültig.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "planung": {
+    "art": "planung",
+    "nur": [],
+    "ort": {
+     "server": "planung"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q1"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

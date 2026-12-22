@@ -1,0 +1,15 @@
+{
+ "beschreibung": "das Konto der Antwort steht nicht in `passwd`: keine Datei, Code 32",
+ "form": "erstadmin",
+ "antwort": "carla",
+ "sudo_user": null,
+ "eintrag": null,
+ "konten": {
+  "anna": 1001,
+  "bert": 1002,
+  "root": 0,
+  "toor": 0,
+  "max.muster": 1003,
+  "max.muster@firma.example": 1004
+ }
+}

@@ -23,28 +23,13 @@ use gemeinsam::{Fortschritt, Gesperrt, Welt, gleicher_prozess, kopie, nachkommen
 
 const MARKE: &str = "MARKE-G4-8k2q";
 
-fn bwrap_geht() -> bool {
-    Command::new("/usr/bin/bwrap")
-        .args([
-            "--unshare-user",
-            "--unshare-net",
-            "--ro-bind",
-            "/",
-            "/",
-            "--",
-            "/usr/bin/true",
-        ])
-        .env_clear()
-        .gesperrt_status()
-        .is_ok_and(|s| s.success())
-}
-
 fn weiter() -> PathBuf {
     vorbau::weiter(gemeinsam::LAUF)
 }
 
 /// A world with the real `bwrap` and the real forwarder.
 fn echte_welt() -> Welt {
+    gemeinsam::userns_voraussetzung();
     let mut w = Welt::neu();
     w.bwrap = None;
     kopie(
@@ -233,10 +218,7 @@ fn g4_the_check_of_the_probe_names_every_blind_spot() {
 
 #[test]
 fn g4_nothing_of_the_caller_reaches_the_enclosure() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     for (route, harness) in [("lokal", "pi"), ("cloud", "copilot")] {
         let w = echte_welt();
         let args = if route == "lokal" {
@@ -339,10 +321,7 @@ fn g4_a_tls_variable_of_the_caller_ends_the_start_before_any_child() {
 
 #[test]
 fn g2_e3_the_ca_key_and_the_search_process_are_out_of_reach() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     let w = echte_welt();
     let args = w.cloud();
     let ca = w.start.join("ca.key");
@@ -416,10 +395,7 @@ fn g2_e3_the_ca_key_and_the_search_process_are_out_of_reach() {
 /// the crate `einschluss` (`profil/tests.rs`).
 #[test]
 fn the_command_changes_nothing_inside_the_enclosure() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     let w = echte_welt();
     let args = w.cloud();
     let marken = w.zustand.join("ordnermarken.json");
@@ -497,10 +473,7 @@ fn the_command_changes_nothing_inside_the_enclosure() {
 
 #[test]
 fn the_harness_holds_no_descriptor_of_the_program() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     let w = echte_welt();
     let args = w.lokal();
     w.verhalten("pi", &format!("probe {MARKE}"));
@@ -531,10 +504,7 @@ fn the_harness_holds_no_descriptor_of_the_program() {
 /// holds the way of the key (the proxy address of the cloud route).
 #[test]
 fn g1c_the_forwarder_and_the_children_end_with_the_starter() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     for (signal, name) in [
         (rustix::process::Signal::KILL, "SIGKILL"),
         (rustix::process::Signal::TERM, "SIGTERM"),
@@ -601,6 +571,69 @@ fn g1c_the_forwarder_and_the_children_end_with_the_starter() {
             "{name}: left after 10 s: descendants {uebrig:?}, programs of the world {rest:?}"
         );
     }
+}
+
+/// G1h: the program `werkbank-lauf` itself ends by SIGKILL while the harness runs in the real enclosure (the end the
+/// service sees when it is killed or the person closes the terminal hard). Ten seconds later nothing of the world is
+/// left: no process (the forwarder, the harness and the children outside included), no socket folder, no session folder.
+#[test]
+fn g1h_the_world_ends_when_the_program_is_killed() {
+    gemeinsam::userns_voraussetzung();
+    let w = echte_welt();
+    let args = w.cloud();
+    w.verhalten("copilot", "stumm");
+    let mut kind = gemeinsam::ohne_fremde_deskriptoren(&w.bin.join("werkbank-lauf"))
+        .args(&args)
+        .env_clear()
+        .env("TERM", "xterm")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .gesperrt_spawn()
+        .expect("start");
+    let mut fortschritt = Fortschritt::neu(kind.id());
+    let vor = loop {
+        let liste = nachkommen(i32::try_from(kind.id()).expect("pid"));
+        if programm_laeuft(&liste, "weiter") && programm_laeuft(&liste, "copilot") {
+            break liste;
+        }
+        start_pruefen(
+            &mut kind,
+            &mut fortschritt,
+            "SIGKILL of the program",
+            &liste,
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert!(
+        std::fs::read_dir(&w.laufzeit).expect("folder").count() > 0
+            && std::fs::read_dir(&w.sitzungen).expect("folder").count() > 0,
+        "positive control: the folders of the run exist while it runs"
+    );
+    kind.kill().expect("SIGKILL of the program");
+    let _ = kind.wait();
+    let ende = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let uebrig = || -> Vec<_> {
+        vor.iter()
+            .filter(|p| gleicher_prozess(p))
+            .cloned()
+            .collect()
+    };
+    let ordner_leer = || {
+        std::fs::read_dir(&w.laufzeit).is_ok_and(|mut l| l.next().is_none())
+            && std::fs::read_dir(&w.sitzungen).is_ok_and(|mut l| l.next().is_none())
+    };
+    while std::time::Instant::now() < ende
+        && (!uebrig().is_empty() || !prozesse_unter(&w.wurzel).is_empty() || !ordner_leer())
+    {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let (uebrig, rest) = (uebrig(), prozesse_unter(&w.wurzel));
+    assert!(
+        uebrig.is_empty() && rest.is_empty() && ordner_leer(),
+        "left after 10 s: descendants {uebrig:?}, programs of the world {rest:?}, folders empty: {}",
+        ordner_leer()
+    );
 }
 
 /// One look at a start that has not reached the session yet: red at once when the program has ended (with its standard
@@ -722,10 +755,8 @@ fn treffer_in(umgebung: &[u8]) -> usize {
 /// none. There is no switch in the product for this: a later shielding of the forwarder must not blind the check.
 #[test]
 fn g4_an_observer_in_the_user_namespace_finds_nothing_in_the_environment_of_the_forwarder() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
+    gemeinsam::userns_voraussetzung_unshare();
     // counter probe: the planted mark
     let w = echte_welt();
     let mut gefunden = None;
@@ -966,10 +997,7 @@ fn faeden_von(pid: u32) -> Vec<String> {
 /// "Lebensdauer").
 #[test]
 fn g1_the_enclosure_ends_also_when_the_starter_is_killed_in_its_first_milliseconds() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     // positive control: a running world is found by the scan
     {
         let w = echte_welt();
@@ -1010,10 +1038,7 @@ fn g1_the_enclosure_ends_also_when_the_starter_is_killed_in_its_first_millisecon
 /// the world may live.
 #[test]
 fn g1d_the_enclosure_ends_also_when_the_starter_is_killed_between_2_and_3_ms() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     g1_frueh_runden("G1 2 to 3 ms", 90, 2000..3000);
 }
 
@@ -1025,10 +1050,7 @@ fn g1d_the_enclosure_ends_also_when_the_starter_is_killed_between_2_and_3_ms() {
 /// program the sleeper is gone: the enclosure ends a child that names no path of the world.
 #[test]
 fn g1e_counter_probe_a_child_without_the_path_of_the_world_is_found_and_ended() {
-    assert!(
-        bwrap_geht(),
-        "bwrap cannot make a user namespace on this host"
-    );
+    gemeinsam::userns_voraussetzung();
     let w = echte_welt();
     let args = w.cloud();
     w.verhalten("copilot", "schlaefer");
@@ -1102,6 +1124,7 @@ fn g1e_counter_probe_a_child_without_the_path_of_the_world_is_found_and_ended() 
 /// world. Without the holding the test is red.
 #[test]
 fn g1f_counter_probe_a_reused_namespace_number_is_not_the_world() {
+    gemeinsam::userns_voraussetzung_unshare();
     let in_eigenem_raum = |sekunden: &str| {
         let mut k = Command::new("unshare")
             .args(["-Ur", "sleep", sekunden])

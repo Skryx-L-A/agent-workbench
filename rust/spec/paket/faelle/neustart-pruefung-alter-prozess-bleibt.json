@@ -1,0 +1,41 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 22.12.2026: der Kern behält über die ganze Frist seine alte MainPID, er ist also nicht neu gestartet: die Zeile steht",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "altprozess": {
+  "wb": {
+   "werkbank-kern.service": 99
+  }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
+}

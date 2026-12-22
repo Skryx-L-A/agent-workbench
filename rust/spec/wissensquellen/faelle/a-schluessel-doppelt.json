@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Ein Quellschlüssel zweimal ist ein doppelter JSON-Schlüssel: Exit 3.",
+ "form": "anmeldung",
+ "regel": [
+  "Q1",
+  "Q6"
+ ],
+ "richtung": "schlecht",
+ "text": "{\"fassung\": 1, \"quellen\": {\"wiki\": {\"art\": \"wiki\", \"ort\": {\"server\": \"wiki\"}}, \"wiki\": {\"art\": \"wiki\", \"ort\": {\"server\": \"wiki2\"}}}}",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

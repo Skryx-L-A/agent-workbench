@@ -47,6 +47,31 @@ pub trait Eingang {
     fn paket_kopieren(&mut self, name: &str) -> Option<String>;
     /// A new nonce of 32 lower hex for challenge number `zaehler`. The real platform takes 16 random bytes.
     fn nonce(&mut self, zaehler: u64) -> String;
+    /// The rollout slip that lies in `ausrollen/` now.
+    fn liegender_schein(&self) -> Liegend;
+}
+
+/// What lies as `schein.json` in the folder `ausrollen/`: the slip the rollout would take at its next start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Liegend {
+    /// No file.
+    Keiner,
+    /// The slip with this id.
+    Schein(String),
+    /// A file is there or may be there, but its id is not readable.
+    Unlesbar,
+}
+
+impl Liegend {
+    /// The slip `kennung` lies there, or it cannot be ruled out (fail closed).
+    #[must_use]
+    pub fn vielleicht(&self, kennung: &str) -> bool {
+        match self {
+            Liegend::Keiner => false,
+            Liegend::Schein(k) => k == kennung,
+            Liegend::Unlesbar => true,
+        }
+    }
 }
 
 /// Everything one request is handled with.
@@ -65,6 +90,10 @@ pub struct Umgebung<'a> {
     pub signierer: &'a dyn Signierer,
     /// Inbox and nonces.
     pub eingang: &'a mut dyn Eingang,
+    /// The running version is proven by the chain of the rollout (R1, section 8.6, [`crate::nachfuehren`]). Without
+    /// it the orchestrator alone confirms nothing: `kern.bestaetigen` and `kern.zurueck` without a proof end with
+    /// `anker.mensch_noetig` (fail closed).
+    pub stand_belegt: bool,
 }
 
 /// The result of one request.
@@ -214,7 +243,8 @@ pub fn bearbeite_mit(
         schein: None,
     };
     let ausgang = stufen(&mut lauf, v, peer, &e);
-    aufraeumen(lauf.z, lauf.u.jetzt_ms);
+    let liegend = lauf.u.eingang.liegender_schein();
+    aufraeumen(lauf.z, lauf.u.jetzt_ms, &liegend);
     match ausgang {
         Ok(antwort) => Ergebnis {
             antwort,
@@ -239,16 +269,26 @@ pub fn bearbeite_mit(
     }
 }
 
-/// Before the state is written: drops challenges older than [`MAX_ALTER_MS`], approvals and slips at or after their
-/// `bis_ms`, and aborts of slips no longer kept (section 8.4). A challenge exactly [`MAX_ALTER_MS`] old stays.
-pub fn aufraeumen(z: &mut Dienst, jetzt_ms: u64) {
+/// Before the state is written: drops challenges older than [`MAX_ALTER_MS`], approvals at or after their `bis_ms`,
+/// slips at or after their `bis_ms` whose line the service took over or which it aborted, and aborts of slips that are
+/// neither kept nor `liegend` in `ausrollen/` (section 8.4). A challenge exactly [`MAX_ALTER_MS`] old stays. A slip
+/// without a line taken over stays after its `bis_ms`: the rollout may still write its line (A5 checks the time only at
+/// the start), and the service never drops a slip before it took its line over (decision of the orchestrator,
+/// 21.12.2026).
+///
+/// An abort stays while its slip lies in `ausrollen/`, even past `bis_ms`: a clock that goes back makes the slip valid
+/// again, and only the abort stops it in A5. Before, this comment said "An aborted slip never has a line"; that holds
+/// only for a clock that never goes back (decision of the orchestrator, 22.12.2026).
+pub fn aufraeumen(z: &mut Dienst, jetzt_ms: u64, liegend: &Liegend) {
     z.offene_nonces
         .retain(|o| jetzt_ms.saturating_sub(o.ausgestellt_ms) <= MAX_ALTER_MS);
     z.freigaben.retain(|f| jetzt_ms < f.bis_ms);
-    z.scheine.retain(|s| jetzt_ms < s.bis_ms);
+    let abbrueche = &z.abbrueche;
+    z.scheine
+        .retain(|s| jetzt_ms < s.bis_ms || !(s.uebernommen || abbrueche.contains(&s.kennung)));
     let scheine = &z.scheine;
     z.abbrueche
-        .retain(|a| scheine.iter().any(|s| s.kennung == *a));
+        .retain(|a| liegend.vielleicht(a) || scheine.iter().any(|s| s.kennung == *a));
 }
 
 /// Stages 1 and 2: the line as an object in canonical form.
@@ -451,6 +491,7 @@ impl Lauf<'_, '_> {
             bauschein: Some(bauschein.clone()),
             setzt_teile,
             teile_vorher,
+            uebernommen: false,
         });
         self.zeilen.push(Zeile::Bestaetigt {
             aktion: aktion.to_owned(),
@@ -616,7 +657,7 @@ fn bestaetigen(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value,
     // 16. the anchor parts change only with a human (M2, decision E3): the orchestrator alone needs the parts of the
     //     running version and of the version the service confirmed last
     if wer.0 == Handelnd::Orchestrator {
-        teile_wie_bestaetigt(&*lauf.z, &b.anker_teile_sha256)?;
+        teile_wie_bestaetigt(&*lauf.z, lauf.u.stand_belegt, &b.anker_teile_sha256)?;
     }
     // 17. slip
     let antwort = lauf.schein_ausstellen("ausrollen", roh, &b, wer, begruendung)?;
@@ -656,7 +697,7 @@ fn zurueck(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, Cod
     // the way back changes the anchor parts only with a human (M2): the orchestrator alone needs the parts of the
     // running version and of the version the service confirmed last, as in step 16
     if wer.0 == Handelnd::Orchestrator {
-        teile_wie_bestaetigt(&*lauf.z, &vor.anker_teile_sha256)?;
+        teile_wie_bestaetigt(&*lauf.z, lauf.u.stand_belegt, &vor.anker_teile_sha256)?;
     }
     let b = bauschein_form(&vor.bauschein).ok_or(Code::Intern)?;
     lauf.schein_ausstellen("zurueck", &vor.bauschein, &b, wer, begruendung)
@@ -664,9 +705,10 @@ fn zurueck(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, Cod
 
 /// Step 16 for the orchestrator alone: parts other than those of the running version need a human
 /// (`anker.mensch_noetig`); parts of the running version that differ from the parts confirmed last wait for a slip that
-/// never rolled out, and only a human confirmation ends that (`anker.teile_ausstehend`, R1).
-fn teile_wie_bestaetigt(z: &Dienst, teile: &str) -> Result<(), Code> {
-    if teile != z.laufend.anker_teile_sha256 {
+/// never rolled out, and only a human confirmation ends that (`anker.teile_ausstehend`, R1). A running version the chain
+/// of the rollout does not prove is unknown: then any parts need a human (`anker.mensch_noetig`, section 8.6).
+fn teile_wie_bestaetigt(z: &Dienst, stand_belegt: bool, teile: &str) -> Result<(), Code> {
+    if !stand_belegt || teile != z.laufend.anker_teile_sha256 {
         return Err(Code::MenschNoetig);
     }
     if z.bestaetigt_teile.as_deref().is_some_and(|t| t != teile) {

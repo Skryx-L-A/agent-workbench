@@ -20,7 +20,7 @@ Die Anforderungsnummern stammen aus der Anforderungsliste des Neubaus (außerhal
 
 ## Sichtbare Fälle im Repo
 
-`rust/crates/traeger/tests/faelle/` (134 Fälle, Namen `tr1_*` bis `tr15_*`) mit den Erwartungen in `rust/crates/traeger/tests/erwartet/`; der Läufer ist `rust/crates/traeger/tests/faelle.rs`. Weitere Prüfungen des Crates: `grenzen.rs`, `kinder.rs`.
+`rust/crates/traeger/tests/faelle/` (135 Fälle, Namen `tr1_*` bis `tr15_*`) mit den Erwartungen in `rust/crates/traeger/tests/erwartet/`; der Läufer ist `rust/crates/traeger/tests/faelle.rs`. Weitere Prüfungen des Crates: `grenzen.rs`, `kinder.rs`.
 
 ## Gegen den Bau fahren
 

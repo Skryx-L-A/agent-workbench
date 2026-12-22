@@ -1,0 +1,18 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {},
+  "orte": [
+   {
+    "zugang": "git",
+    "ort": "https://git.example.org/team/werkzeug",
+    "datei_max": 8192
+   },
+   {
+    "zugang": "git",
+    "ort": "https://git.example.org/team/werkzeug:443",
+    "datei_max": 4096
+   }
+  ]
+ }
+}

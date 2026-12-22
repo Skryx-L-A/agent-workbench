@@ -381,6 +381,7 @@ dem Pilot (Projektentscheid, 26.11.2026). Bis dahin zeigt der echte Lauf die bet
 | L10 | `Startwahl` trägt keinen Effort, und die Start-Struktur hat kein Feld dafür. | `Startwahl` trägt je Route und Modell die erlaubten Efforts (Grenzen der Admins) und die Vorgabe des Nutzers. Die Start-Struktur bekommt `effort` und `name`. | B68, B69 |
 | L11 | Das App-Fenster braucht einen Weg zum Dienst ohne Brücke (OF14 Punkt 2). | Ein lokaler Weg für Betrachter auf demselben Rechner (Unix-Socket, unter Windows eine Named Pipe) mit denselben Nachrichten und Ereignissen wie der Strom der Brücke. Das Konto des Betrachters liest der Dienst aus dem Verbindungspartner des Sockets, nie aus einer Angabe der Ansicht; daran hängt die Prüfung auf Admin (L4). | alle im App-Fenster |
 | L12 | Es gibt keinen Zustand „pausiert“ und „aus“, kein Ereignis dafür und keinen Eingang für Nachrichten an eine Sitzung (E10, E11). | Ereignisse `Pausieren {sitzung}`, `Abschalten {sitzung}` und `Wecken {sitzung}`; `zustand` „pausiert“ und „aus“ in `Sitzungsliste`, `Agenten` und Bestand; die Zahl `eingang` der wartenden Nachrichten; `weckfehler` nach einem gescheiterten Aufwachen. Festgelegt im Vertrag `dienst`, Nachtrag 08.12.2026. Geschlossen ist L12, wenn die `Ereignisliste` alle drei Ereignisse nennt. | B10, B11, B81, B82 |
+| L14 | Die Ansicht kennt weder den Status einer Route noch ihre Zone; eine gesperrte Route fehlt oder ist wählbar, und keine Sitzung nennt ihre Zone (A46, A129). | `Startwahl` Fassung 3 trägt je Route `status`, `grund`, `zone` und `waehlbar`; die `Sitzungsliste` trägt je Sitzung `zone` `{name, praefix}`; der Dienst lehnt einen Lauf über eine gesperrte Route und eine Zone ab, die die Klasse nicht sehen darf. Festgelegt im Vertrag `dienst`, Nachtrag 18.12.2026 „Routenlage“. Geschlossen ist L14 in der Ansicht, sobald eine `Startwahl` mit Status oder eine Sitzung mit Zone ankommt. | B68, B69 |
 
 ## 5. Übergang von der Fassung vom 23.11.2026
 
@@ -504,3 +505,36 @@ OPEN 1: E10 und E11 sagen „Schließen nimmt eine Sitzung weiterhin aus der Lis
 stehen (Punkt 8). Ob „Schließen“ eine beendete Zeile künftig ausblendet und wo sie dann erscheint, entscheidet der Betreiber.
 OPEN 2: Die echte Einlieferung von Nachrichten in den Eingang kommt mit dem Nachrichtenweg (Vertrag `dienst`, DI-R7). Bis dahin zeigt die
 Seite die Zahl, die der Dienst schickt.
+
+## Nachtrag 18.12.2026: Routen und Zonen beim Start und in der Sitzung (A46, A129, Lücke L14)
+
+Grundlage: A46 und A129; Entscheide des Orchestrators vom 17.12.2026: A180 bleibt endgültig, es gibt keine neue Seite „Routen“. Die
+Anzeige liegt im Formular „Sitzung starten“ (B68, B69) und in der Zeile der laufenden Sitzung. Nachrichten: `Startwahl` Fassung 3
+(Vertrag `start`, Nachtrag 18.12.2026) und das Feld `zone` der `Sitzungsliste` (Vertrag `dienst`, Nachtrag 18.12.2026 „Routenlage“).
+Code: `crates/ansicht/src/routen.rs` (gemeinsame Texte), `start.rs`, `kern.rs`, `fenster.rs`, `oberflaeche.rs`; App-Fenster
+`crates/fenster/src/fenster.rs`.
+
+1. **Routenwähler.** Jede Route der `Startwahl` bleibt im Wähler „Route“ stehen, auch eine gesperrte. Eine Route mit `status` liest die
+   Ansicht in jeder Fassung. Der Eintrag lautet „<Route> · <Status> · <Grund> · Zone <Name> [<Präfix>]“, Teile mit dem Trenner „ · “.
+   Status und Grund stehen nur bei einer nicht wählbaren Route; der Status heißt „gesperrt“, „in Evaluierung“ oder „Status unbekannt“,
+   eine freie, aber nicht wählbare Route heißt „gesperrt“. Ohne Zone fehlt der letzte Teil. Beispiele: „r2 · gesperrt · Vertrag in
+   Prüfung · Zone Z4 [PUBLIC]“, „rl · Zone Z1 [LOCAL]“.
+2. **Nicht wählbar.** Eine Route mit `waehlbar` `false` oder einem anderen Status als `frei` ist gesperrt: im Browser eine Option mit
+   `disabled` und `data-gesperrt`, im App-Fenster ein gesperrter Eintrag mit der Klasse `route-gesperrt` (Barrierefreiheit: nicht
+   aktivierbar). Ein Klick darauf ändert die Wahl nicht. Vorgewählt ist die erste wählbare Route.
+3. **Keine Route wählbar.** Ist keine Route wählbar, ist „Starten“ im App-Fenster gesperrt, mit dem Grund „Keine Route wählbar“ als
+   Beschreibung. Im Browser schickt „Starten“ nichts; das Fehlerfeld zeigt den Code `route_gesperrt` und den Text „Keine Route wählbar“,
+   die Ansage lautet „Nicht gestartet: Keine Route wählbar“.
+4. **Modellwähler.** Ein Modell trägt die Zone der gewählten Route vor dem Namen und die Route danach: „[<Präfix>] <Modell> (<Route>)“,
+   etwa „[LOCAL] qwen3-coder (rl)“ (Vorlage der Firma, Format „[Zone] Modell (Route)“). Ohne Zone bleibt der Eintrag wie bisher.
+5. **Laufende Sitzung.** Trägt die Sitzung `zone`, steht hinter dem Zustand „ · Zone <Name> [<Präfix>]“, in der zweiten Zeile der
+   Sitzungszeile und im Namen für die Barrierefreiheit, etwa „läuft · Zone Z1 [LOCAL]“.
+6. **Ablehnung.** Die Ablehnung des Dienstes zeigt die Ansicht wie jede andere (SE3, Nachtrag „Nicht gestartet“): Code und Text, etwa
+   `zone_klasse` „Zone Z4 [PUBLIC] darf die Klasse kundendaten nicht sehen, Regel: nur öffentliche“.
+7. **Gleichheit.** Browser und App-Fenster nehmen alle Texte aus `ansicht::routen` und `ansicht::woerter`; der Test
+   `crates/fenster/tests/routen_bilder.rs` vergleicht die Einträge des App-Fensters mit den Texten der gemeinsamen `Startform`.
+8. **Bilder.** „Attrappe, Zielzustand“: `routen-<lage>-<thema>.png` für die Lagen `formular`, `wahl-offen`, `ablehnung` und `leiste`,
+   je hell und dunkel, erzeugt mit `FENSTER_BILDER` aus der Attrappe (wie `modellwahl_bilder.rs`).
+
+OPEN 3: Eigene Fälle unter `faelle/` für L14 fehlen; der Läufer dieser Fälle liegt außerhalb des Repos. Die Prüfung steht bis dahin in den
+Einheitstests von `ansicht` und im Test des App-Fensters.

@@ -1,0 +1,19 @@
+{
+ "beschreibung": "Gegenfall: ein führender Punkt: keine Zuordnung",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": ".max",
+ "konten": {
+  ".max": {
+   "uid": 1001,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

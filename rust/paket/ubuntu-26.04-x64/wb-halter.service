@@ -10,8 +10,10 @@
 # user unit each needs a mount namespace and makes systemd add PrivateUsers=yes; then SO_PEERCRED would show the group wb-bruecke of the
 # model path as the overflow gid and the role check would refuse the bridge. No CapabilityBoundingSet or AmbientCapabilities: the holder
 # runs under the uid of the person without capabilities, and the user manager may not change the bounding set.
+# ConditionPathExists: the unit starts only for the account that is set up (see the unit of the core); for another account it is skipped without a failure.
 [Unit]
 Description=Werkbank holder of the keys
+ConditionPathExists=/var/lib/werkbank/eingerichtet/%U
 
 [Service]
 Type=simple

@@ -122,6 +122,19 @@
      "g-2"
     ]
    }
+  },
+  {
+   "einheit": {
+    "klasse": "s0"
+   },
+   "route": "a",
+   "kunde": "k",
+   "kontext": {
+    "nutzer": "p-2",
+    "gruppen": [
+     "g-2"
+    ]
+   }
   }
  ]
 }

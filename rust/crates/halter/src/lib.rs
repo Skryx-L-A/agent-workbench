@@ -26,6 +26,8 @@ pub mod eigenabfrage;
 pub mod ereignis;
 pub mod form;
 pub mod geheim;
+pub mod git;
+pub mod gitflow;
 pub mod json;
 pub mod kette;
 pub mod konfig;

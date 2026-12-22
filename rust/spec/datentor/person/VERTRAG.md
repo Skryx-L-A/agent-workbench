@@ -201,11 +201,25 @@ Anlass: Das Ordner-Blatt des Dienstes (Vertrag `dienst`, Nachtrag 26.11.2026, L9
 | 4 | P3 | `klasse-ueber-person` |
 | 5 | D1 | `frei` |
 
-- Die wirksame Klasse ist D5: Inhalt mit Kunde hat die höchste Klasse, Inhalt ohne Klasse die `vorgabestufe`. Kennt der Aufrufer die Klasse eines Inhalts nicht, übergibt er ihn ohne Klasse; dann gilt die `vorgabestufe`, deren Vorgabe die höchste Klasse ist (A35).
+- Die wirksame Klasse ist D5: die eigene Klasse des Inhalts, auch mit Kunde; Inhalt ohne Klasse ist gesperrt (D4). Kennt der Aufrufer die Klasse eines Inhalts nicht, setzt er beim Einlesen die `vorgabestufe` als Klasse, deren Vorgabe die höchste Klasse ist (A35; Vertrag 3, Nachtrag 18.12.2026; Entscheid des Betreibers, 18.12.2026). alt: „Inhalt mit Kunde hat die höchste Klasse, Inhalt ohne Klasse die `vorgabestufe`. Kennt der Aufrufer die Klasse eines Inhalts nicht, übergibt er ihn ohne Klasse; dann gilt die `vorgabestufe`“.
 - Die Regeln der Route (D2, D3, D6) und der Kunden (D7 bis D11) gelten nicht. Sie sagen, welche Route einen Inhalt sehen darf. Beim Lesen gibt es keine Route. Darum ist Inhalt der höchsten Klasse ohne Kunde für eine Person mit der höchsten Leseklasse `frei`, wo eine Route D7 meldet.
 - Unterhalb der höchsten Klasse und ohne Kunde gibt `lesen_person` dieselbe Antwort wie `darf_person` auf einer lokalen Route der höchsten Klasse (Test `p7_lesen_ohne_route`).
 - Die Antwort hat die Form aus Abschnitt 5; `meldung` nennt keine Route.
 
 **Fallformat.** Eine Anfrage mit `"lesen": true` ist ein Lesen ohne Route. Sie hat kein Feld `route`, auch nicht `null`. `lesen` hat nur den Wert `true`; `false`, `null` oder ein anderer Typ sind ungültig (Exit 2). Neue Fälle: `pl-lesen`, `pl-reihenfolge`, `pl-vorgabestufe`, `pl-pseudonym`, `p-4096-eintraege`, `u-p-lesen-mit-route`, `u-p-lesen-route-null`, `u-p-lesen-falsch`, `u-p-lesen-text`, `u-p-lesen-null` und `u-p-zu-viele`.
 
-**Offen für den Dienst.** Der Dienst kennt heute weder die Klasse noch den Kunden des Inhalts eines Arbeitsordners. Ohne Klasse gilt die `vorgabestufe`; ohne Kunde gilt kein Kunde. Ob eine Sitzung mit Kunde ihren Kunden mitgibt, entscheidet der Vertrag `dienst`.
+**Offen für den Dienst.** Der Dienst kennt heute weder die Klasse noch den Kunden des Inhalts eines Arbeitsordners. Ohne Klasse übergibt er die `vorgabestufe` als Klasse (Nachtrag 18.12.2026); ohne Kunde gilt kein Kunde. alt: „Ohne Klasse gilt die `vorgabestufe`“. Ob eine Sitzung mit Kunde ihren Kunden mitgibt, entscheidet der Vertrag `dienst`.
+
+## 11. Nachtrag 18.12.2026: getrennte Achsen
+
+Herkunft: Vertrag 3, Nachtrag 18.12.2026 (Entscheid des Betreibers, 18.12.2026). P3 vergleicht die eigene Klasse der Einheit mit der Leseklasse; der Kunde hebt
+sie nicht. Eine Einheit ohne Klasse ergibt D4 `einheit-ohne-klasse`, nach P1 und P2. Die Kundenregeln D8 bis D11 gelten für jede Einheit
+mit Kunde. Folge: Eine Person mit Leseklasse `intern` liest Inhalt der Klasse `intern` eines Kunden; vorher galt er als höchste Klasse.
+alt (P3): „Die wirksame Klasse der Einheit (D5)“ mit D5 alt, „Inhalt mit Kunde hat die höchste Klasse“.
+Geänderte Fälle: `p3-kunde-hebt` (jetzt `p3-kunde-hebt-nicht`), `p5-reihenfolge`, `p6-vorgabestufe`, `p6-gleich-darf`,
+`p7-vier-klassen`, `pl-lesen`, `pl-reihenfolge`, `pl-vorgabestufe`.
+
+Die Kundenbindung haengt an Raum und Sitzung, nicht an der Leseklasse; P3 allein laesst Inhalt eines Kunden zu, Raum (R1),
+Chatbindung (8.2) und Korpus der Sitzung schliessen fremde Kunden aus. Belege: der Test der Regel R in `braind`
+(`the_rule_r_needs_the_room_first_and_binds_a_chat_to_its_customer`: dieselbe Person, Inhalt `intern` von `k-eins`, mit Rolle im
+Raum sichtbar, ohne Rolle unsichtbar) und der Korpus je Sitzung in Vertrag 4 (Abschnitt „Kunde der Sitzung“).

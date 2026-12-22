@@ -24,5 +24,9 @@
  },
  "scheitert": {},
  "notiz": null,
- "halter_fuer": null
+ "halter_fuer": null,
+ "marken": [
+  1000,
+  1001
+ ]
 }

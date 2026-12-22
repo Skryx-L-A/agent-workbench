@@ -28,6 +28,30 @@ pub struct Satz {
     pub route: String,
     /// The amount, or `None` when the line carries none.
     pub kosten: Option<Betrag>,
+    /// True when `token_ein` and `token_aus` are both whole numbers: the use is known. Only read to tell the two kinds
+    /// of a missing amount apart (section 7a); a missing or wrong token field only means "not known", never an error.
+    pub verbrauch: bool,
+}
+
+/// Why a counted line carries no amount (section 7a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Luecke {
+    /// The use is missing: a token field is absent or `null` (the target gave no `usage`, or the line is from the tunnel).
+    Verbrauch,
+    /// The use is known, but the price is missing: no price for route and model reached the line.
+    Preis,
+}
+
+impl Satz {
+    /// The gap of the line, or `None` when it carries an amount.
+    #[must_use]
+    pub fn luecke(&self) -> Option<Luecke> {
+        match (&self.kosten, self.verbrauch) {
+            (Some(_), _) => None,
+            (None, false) => Some(Luecke::Verbrauch),
+            (None, true) => Some(Luecke::Preis),
+        }
+    }
 }
 
 /// An amount of a line with its currency and unit.
@@ -189,6 +213,9 @@ fn satz(
     let projekt = kennung(wert, "projekt")?;
     let route = kennung(wert, "route")?.ok_or("route")?;
     let kosten = betrag(wert)?;
+    let verbrauch = ["token_ein", "token_aus"]
+        .iter()
+        .all(|f| wert.get(*f).and_then(Value::as_u64).is_some());
     Ok(Satz {
         datei: datei.to_owned(),
         zeile,
@@ -199,6 +226,7 @@ fn satz(
         projekt,
         route,
         kosten,
+        verbrauch,
     })
 }
 
@@ -206,7 +234,7 @@ fn satz(
 mod tests {
     use serde_json::json;
 
-    use super::{Lesung, Monat, kennung_ok, lesen, waehrung_ok, zeit_monat};
+    use super::{Lesung, Luecke, Monat, kennung_ok, lesen, waehrung_ok, zeit_monat};
 
     #[test]
     fn kennungen() {
@@ -320,5 +348,63 @@ mod tests {
         );
         assert_eq!(fehler(&zeile("startlast", json!(null))), None);
         assert_eq!(fehler(&zeile("projekt", json!(null))), None);
+    }
+
+    fn satz(z: &serde_json::Value) -> super::Satz {
+        let m = Monat(2026 * 12 + 11);
+        match lesen(z, "d", 1, m, m) {
+            Lesung::Satz(s) => *s,
+            andere => panic!("kein Satz: {andere:?}"),
+        }
+    }
+
+    #[test]
+    fn luecke_unterscheidet_verbrauch_und_preis() {
+        let mit_tokens = |z: serde_json::Value| {
+            let mut z = z;
+            z["token_ein"] = json!(10);
+            z["token_aus"] = json!(5);
+            z
+        };
+        let ohne_betrag = |z: serde_json::Value| {
+            let mut z = z;
+            z["kosten"] = json!(null);
+            z["waehrung"] = json!(null);
+            z["einheit"] = json!(null);
+            z
+        };
+        // an amount: no gap, whatever the tokens say
+        assert_eq!(satz(&zeile("kosten", json!(3))).luecke(), None);
+        assert_eq!(satz(&mit_tokens(zeile("kosten", json!(3)))).luecke(), None);
+        // no amount, tokens known: the price is missing
+        assert_eq!(
+            satz(&mit_tokens(ohne_betrag(zeile("kosten", json!(3))))).luecke(),
+            Some(Luecke::Preis)
+        );
+        // no amount, no tokens: the use is missing
+        assert_eq!(
+            satz(&ohne_betrag(zeile("kosten", json!(3)))).luecke(),
+            Some(Luecke::Verbrauch)
+        );
+        // one token field is not enough; `null`, a wrong form and a missing field all count as unknown
+        for (feld, wert) in [
+            ("token_ein", json!(null)),
+            ("token_aus", json!(null)),
+            ("token_aus", json!("5")),
+            ("token_ein", json!(-1)),
+            ("token_ein", json!(1.5)),
+        ] {
+            let mut z = mit_tokens(ohne_betrag(zeile("kosten", json!(3))));
+            z[feld] = wert.clone();
+            assert_eq!(satz(&z).luecke(), Some(Luecke::Verbrauch), "{feld} {wert}");
+        }
+        let mut z = mit_tokens(ohne_betrag(zeile("kosten", json!(3))));
+        z.as_object_mut().expect("Objekt").remove("token_aus");
+        assert_eq!(satz(&z).luecke(), Some(Luecke::Verbrauch));
+        // zero tokens are known
+        let mut z = ohne_betrag(zeile("kosten", json!(3)));
+        z["token_ein"] = json!(0);
+        z["token_aus"] = json!(0);
+        assert_eq!(satz(&z).luecke(), Some(Luecke::Preis));
     }
 }

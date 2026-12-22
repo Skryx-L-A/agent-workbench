@@ -1,6 +1,8 @@
 //! The stages of the settings file that the visible cases of contracts 2 and 6 do not reach: the block `mcp`
 //! in every stage, the limits of every list, and the order of the stages over the whole file.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 use stelle::Routenart;
 use stelle::einstellungen::{Server, lesen};
@@ -64,6 +66,9 @@ fn basis_ist_gueltig_und_getypt() {
             freigabe: true,
             frist_ms: 60_000,
             einloesefrist_ms: 300_000,
+            umkehrbar: BTreeSet::new(),
+            gesperrt_ab_ms: None,
+            inventar_freigegeben: false,
         })
     );
     let e = lesen(
@@ -76,6 +81,27 @@ fn basis_ist_gueltig_und_getypt() {
     assert_eq!(
         (s.freigabe, s.frist_ms, s.einloesefrist_ms),
         (false, 1, 86_400_000)
+    );
+    // contract 6, sections 19 and 21: `umkehrbar`, `review_by` and `inventar_freigegeben` come from the file
+    let e = lesen(
+        mit(&["mcp", "tickets"], Some(json!({"lesen": [], "schreiben": [], "umkehrbar": ["neu"], "review_by": "2026-12-18",
+                                              "inventar_freigegeben": true})))
+            .to_string()
+            .as_bytes(),
+    )
+    .expect("valid");
+    let s = &e.mcp["tickets"];
+    assert_eq!(
+        (
+            s.umkehrbar.iter().cloned().collect::<Vec<_>>(),
+            s.gesperrt_ab_ms,
+            s.inventar_freigegeben
+        ),
+        (
+            vec!["neu".to_owned()],
+            stelle::einstellungen::sperre_ab_ms("2026-12-18"),
+            true
+        )
     );
     assert!(
         lesen(mit(&["mcp"], None).to_string().as_bytes())

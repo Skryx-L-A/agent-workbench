@@ -398,6 +398,9 @@ pub struct Lage {
     /// `""` (no line), `zugelassen`, `offen`, `abgelehnt`, `unbekannt` or `doppelt`: the approval of the local CA, as `lauf.json` holds it (a note,
     /// not a finding: `offen` and `abgelehnt` close the cloud route and are no error of the installation).
     pub ca_zulassung: String,
+    /// The company paths of the company default (contract 8, part E, section E7, E-2), as `(route, stand)` with `stand` the
+    /// identifier of section E1 or a code `fw.*` of section E4 (a note each, no finding; field `firmenwege`, absent gives none).
+    pub firmenwege: Vec<(String, String)>,
     /// `ok` (also when absent) or `verboten`: a program folder of `lauf.json` that the enclosure refuses (a finding).
     pub programmordner: String,
     /// The harnesses that `postinst` did not enter because of a program folder, as `(harness, folder)` in the order of [`HARNESS`] (a finding each;
@@ -476,6 +479,36 @@ fn ca_zulassung_aus(wert: &Value) -> Result<String, String> {
         }
         Some(andere) => Err(format!("unknown ca_zulassung {andere}")),
     }
+}
+
+/// The states of a company path (contract 8, part E): the identifiers of section E1 and the codes of section E4 that a route can have.
+pub const FIRMENWEG_STAND: [&str; 7] = [
+    "copilot-business",
+    "firmen-gateway",
+    "fw.telemetrie_offen",
+    "fw.ziel_adresse",
+    "fw.ca_offen",
+    "fw.ca_abgelehnt",
+    "fw.schluessel_fehlt",
+];
+
+/// The optional field `firmenwege`: an object of route keys with a state of [`FIRMENWEG_STAND`]; absent gives none.
+fn firmenwege_aus(wert: &Value) -> Result<Vec<(String, String)>, String> {
+    let Some(o) = wert.get("firmenwege") else {
+        return Ok(Vec::new());
+    };
+    let o = o.as_object().ok_or("firmenwege is not an object")?;
+    let mut aus = Vec::new();
+    for (route, stand) in o {
+        if !einstellungen::ist_kennung(route) {
+            return Err("firmenwege: bad route key".to_owned());
+        }
+        match stand.as_str() {
+            Some(z) if FIRMENWEG_STAND.contains(&z) => aus.push((route.clone(), z.to_owned())),
+            _ => return Err(format!("firmenwege: unknown state of route {route}")),
+        }
+    }
+    Ok(aus)
 }
 
 /// The optional field `programmordner`: `ok` when absent, else `ok` or `verboten`.
@@ -705,6 +738,7 @@ impl Lage {
             ubuntu_profil: ubuntu_profil_aus(wert)?,
             vault: zustand_pruefen(VAULT, text(wert, "vault")?, "vault")?,
             ca_zulassung: ca_zulassung_aus(wert)?,
+            firmenwege: firmenwege_aus(wert)?,
             programmordner: programmordner_aus(wert)?,
             abgelehnt: abgelehnt_aus(wert)?,
             harness: harness_aus(wert)?,

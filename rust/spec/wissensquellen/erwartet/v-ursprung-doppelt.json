@@ -1,0 +1,16 @@
+{
+ "bereit": [
+  "code"
+ ],
+ "quellen": {
+  "code": {
+   "schreiben": false,
+   "status": "bereit"
+  },
+  "spiegel": {
+   "doppelt_von": "code",
+   "schreiben": false,
+   "status": "doppelter-ursprung"
+  }
+ }
+}

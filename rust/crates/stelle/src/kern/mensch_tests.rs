@@ -52,10 +52,10 @@ fn mit_schluesseln_um(f: &Value, laden_ms: i64, mensch: [u8; 32], bm: Option<[u8
         serde_json::from_str(f["einstellungen"]["text"].as_str().expect("text")).expect("JSON");
     e.remove("stelle");
     for server in e["mcp"].as_object_mut().expect("mcp").values_mut() {
-        server
-            .as_object_mut()
-            .expect("server")
-            .remove("zweite_person");
+        let server = server.as_object_mut().expect("server");
+        server.remove("zweite_person");
+        // the cases of version 2 predate the release of the inventory (section 21); their servers count as released
+        server.insert("inventar_freigegeben".to_owned(), Value::Bool(true));
     }
     let z = laden(
         Value::Object(e).to_string().as_bytes(),

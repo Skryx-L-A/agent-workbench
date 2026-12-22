@@ -17,6 +17,9 @@ use crate::form::{CONFIG_GRENZE, config_hat_anmeldung};
 /// Name of the key file in the store of the holder: the secret `anmeldung.copilot` (contract of the holder, section 4).
 pub const SCHLUESSELDATEI: &str = "anmeldung.copilot";
 
+/// Name of the key file of the gateway of the firm in the store of the holder: the secret `anmeldung.gateway`.
+pub const GATEWAYDATEI: &str = "anmeldung.gateway";
+
 /// The levels of the store of the holder below the home: `<home>/.local/state/agent-workbench/halter/geheim`. Each is
 /// opened relative to the one before, never as a joined path.
 pub const ABLAGE: [&str; 5] = [".local", "state", "agent-workbench", "halter", "geheim"];
@@ -279,6 +282,8 @@ pub enum TempArt {
     Schluessel,
     /// `.config.json.wb-anmelden-<pid>.tmp` in the folder of the CLI; it holds `config.json` without the token.
     Config,
+    /// `.anmeldung.gateway.<pid>.tmp` in the store of the holder; it may hold the key of the gateway.
+    Gateway,
 }
 
 impl TempArt {
@@ -286,6 +291,7 @@ impl TempArt {
         match self {
             TempArt::Schluessel => (".anmeldung.copilot.", ".tmp"),
             TempArt::Config => (".config.json.wb-anmelden-", ".tmp"),
+            TempArt::Gateway => (".anmeldung.gateway.", ".tmp"),
         }
     }
 
@@ -538,7 +544,7 @@ pub fn anmelden(umg: &Umgebung, neu: bool, signal: &AtomicUsize) -> Result<Erfol
     login_laufen_lassen(umg, &cli, &wegwerf, signal)?;
     let token = token_lesen(&wegwerf)?;
     signal_pruefen(signal)?;
-    ablegen(&ablage, &token, neu)?;
+    ablegen(&ablage, &token, neu, TempArt::Schluessel, SCHLUESSELDATEI)?;
     drop(wegwerf);
     echtes_heim_pruefen(umg)
 }
@@ -617,22 +623,22 @@ fn token_lesen(wegwerf: &Wegwerf) -> Result<crate::form::Token, Fehler> {
     crate::halterweg::token_aus(&text)
 }
 
-/// Step 9: temp file `.anmeldung.copilot.<pid>.tmp` (0600, `O_EXCL`, synced) in the open store, then rename (`--neu`)
-/// or hard link (no replace), all relative to the store; the temp name goes in every case, then fsync of the store.
-fn ablegen(ablage: &OwnedFd, token: &crate::form::Token, neu: bool) -> Result<(), Fehler> {
+/// Step 9: temp file `.<ziel>.<pid>.tmp` of `art` (0600, `O_EXCL`, synced) in the open store, then rename (`--neu`)
+/// or hard link (no replace) to `ziel`, all relative to the store; the temp name goes in every case, then fsync of the store.
+pub(crate) fn ablegen(
+    ablage: &OwnedFd,
+    token: &crate::form::Token,
+    neu: bool,
+    art: TempArt,
+    ziel: &str,
+) -> Result<(), Fehler> {
     use rustix::fs::AtFlags;
-    let (temp, _) = crate::uebernehmen::schluessel_temp_schreiben(ablage, token)?;
+    let (temp, _) = crate::uebernehmen::schluessel_temp_schreiben(ablage, token, art)?;
     let ergebnis = if neu {
-        rustix::fs::renameat(ablage, temp.name.as_str(), ablage, SCHLUESSELDATEI)
+        rustix::fs::renameat(ablage, temp.name.as_str(), ablage, ziel)
             .map_err(|_| Fehler::ZielNichtSchreibbar)
     } else {
-        match rustix::fs::linkat(
-            ablage,
-            temp.name.as_str(),
-            ablage,
-            SCHLUESSELDATEI,
-            AtFlags::empty(),
-        ) {
+        match rustix::fs::linkat(ablage, temp.name.as_str(), ablage, ziel, AtFlags::empty()) {
             Ok(()) => Ok(()),
             Err(e) => Err(fehler_des_verweises(e)),
         }

@@ -1,0 +1,67 @@
+{
+ "beschreibung": "Konten eines Verzeichnisdienstes: `max.muster` und `max.muster@firma.example` bestehen die Prüfung; Großbuchstaben, Schrägstrich und führender Punkt werden übersprungen und mit der uid genannt",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "max.muster"
+  ],
+  [
+   "1002",
+   "max.muster@firma.example"
+  ],
+  [
+   "1003",
+   "Max.Muster"
+  ],
+  [
+   "1004",
+   "max/x"
+  ],
+  [
+   "1005",
+   ".max"
+  ]
+ ],
+ "passwd": {
+  "max.muster": 1001,
+  "max.muster@firma.example": 1002,
+  "Max.Muster": 1003,
+  "max/x": 1004,
+  ".max": 1005
+ },
+ "manager": [
+  "1001",
+  "1002",
+  "1003",
+  "1004",
+  "1005"
+ ],
+ "aktiv": {
+  "max.muster": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ],
+  "max.muster@firma.example": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1001,
+  1002,
+  1003,
+  1004,
+  1005
+ ]
+}

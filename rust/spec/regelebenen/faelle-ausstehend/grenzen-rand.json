@@ -1,0 +1,49 @@
+{
+ "name": "grenzen-rand",
+ "anforderungen": [
+  "Q23"
+ ],
+ "beschreibung": "1024 und 16777216 gelten, auch eine Art und ein Ort mit demselben Wert",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "wissensquellen.grenzen": {
+     "arten": {
+      "markdown-vault": {
+       "datei_max": 1024
+      },
+      "planung": {
+       "datei_max": 16777216
+      }
+     },
+     "orte": [
+      {
+       "zugang": "versionsverwaltung",
+       "ort": "https://dokumente.example.org/ablage",
+       "datei_max": 1024
+      }
+     ]
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

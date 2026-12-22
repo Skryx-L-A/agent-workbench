@@ -10,6 +10,18 @@ Anmeldeschlüssel der Cloud-Route nur beim Halter (Weg A, Befund B05); unter Lin
 direkt in dessen Ablage (Projektentscheid, 23.11.2026, F7 b). Was sich ändert, steht an der Stelle mit „alt → neu“. Ablauf,
 Codes, Exitcodes und feste Sätze bleiben; die Schlüsseldatei heißt in diesem Vertrag weiter so und meint jetzt diese Datei.
 
+**Nachtrag Gateway (Entscheid des Orchestrators, 18.12.2026; Halter-Vertrag, Nachtrag Gateway-Schlüssel):** Der persönliche
+Schlüssel des Gateways der Firma kommt mit `werkbank-anmelden gateway [--neu]` in die Ablage des Halters, als Datei
+`anmeldung.gateway` derselben Form und mit demselben Schreibweg wie `anmeldung.copilot` (`O_EXCL`, 0600, `fsync`, Tausch; mit
+`--neu` ersetzt ein Tausch eine vorhandene Datei, ohne `--neu` endet eine vorhandene mit `anmelden.datei_da`). Es gibt keinen
+Gerätefluss und keine CLI: Der Befehl liest den Wert als genau eine Zeile von stdin, höchstens 4097 Byte, Form
+`^[\x21-\x7e]{1,4096}$` mit oder ohne LF; ist stdin ein Terminal, schaltet er das Echo für die Eingabe ab; lässt sich das Echo nicht abschalten, endet er mit `anmelden.aufruf`, ohne zu lesen. Eine andere Form endet mit
+Exit 65 `anmelden.gateway_form` und dem festen Satz `Schluessel des Gateways hat falsche Form`, ohne Datei. Der Wert steht nie in
+argv, in der Umgebung, auf einer Ausgabe oder im Journal; der Puffer wird nach dem Schreiben genullt. `--uebernehmen` gibt es für
+`gateway` nicht (`anmelden.aufruf`). Die Prüfung des echten Heims (Abschnitt 4) und der Schutz vor einem Kernabbild (Abschnitt 3c)
+gelten unverändert. Unter Windows übergibt der Befehl den Wert mit `anmeldung.uebergeben` wie in Abschnitt 3d. Es ändern sich die
+Abschnitte 2 und 5 (Aufrufsatz `Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu] | gateway [--neu]`).
+
 **Nachtrag Windows (Entscheide des Orchestrators, 01.12.2026, W2, W5 und W7; Plan „Halter unter Windows“, Variante D):** Unter
 Windows schreibt `werkbank-anmelden` nicht in die Ablage, sondern übergibt das Token mit der Op `anmeldung.uebergeben` über die Pipe an
 den Halter (Abschnitt 3d). Alles Übrige dieses Vertrags beschreibt Linux; was unter Windows anders ist, steht nur in Abschnitt 3d.
@@ -393,7 +405,7 @@ Crates (etwa `kernabbild.muster_pipe`); beide ohne Pfad und ohne Wert. stdout bl
 
 | # | Code | Exit | Satz | Ursache |
 |---|---|---|---|---|
-| 1 | `anmelden.aufruf` | 64 | `Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu]` | Aufruf nicht in einer Form aus Abschnitt 2 |
+| 1 | `anmelden.aufruf` | 64 | `Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu] | gateway [--neu]` | Aufruf nicht in einer Form aus Abschnitt 2 |
 | 2 | `anmelden.cli_fehlt` | 10 | `Die Copilot CLI wurde nicht gefunden.` | kein ausführbares `copilot` im PATH |
 | 3 | `anmelden.login_abgebrochen` | 11 | `Die Anmeldung wurde nicht abgeschlossen.` | die CLI endet mit Exit ungleich 0 oder startet nicht |
 | 4 | `anmelden.kein_token` | 12 | `Die Anmeldung hat kein Token geliefert.` | `config.json` fehlt, ist kein JSON oder hat nicht genau ein Token |
@@ -408,6 +420,7 @@ Crates (etwa `kernabbild.muster_pipe`); beide ohne Pfad und ohne Wert. stdout bl
 | 13 | `anmelden.quelle_unsicher` | 20 | `Die Konfiguration der Copilot CLI ist keine eigene regulaere Datei bis 1 MiB.` | Abschnitt 3b, Schritt 2 und 3: Verweis, nicht regulär, fremder Eigentümer, zweiter Name, geteilter Ordner, größer als 1 MiB |
 | 14 | `anmelden.quelle_nicht_schreibbar` | 21 | `Die Konfiguration der Copilot CLI ist nicht neu schreibbar.` | Abschnitt 3b, Schritt 7 und 9: Temp-Datei oder rename scheitert, oder die Datei hat sich geändert; Schritt 8 ist zurückgenommen |
 | 15 | `anmelden.abschirmung` | 5 | `Der Schutz vor einem Kernabbild ist nicht setzbar.` | Abschnitt 3c: `kernabbild::abschirmen` bricht ab, oder der Stand vor dem Kind ist nicht abgeschirmt; geprüft in der Bibliothek und mit geerbter harter Grenze 0, kein Fall |
+| 16 | `anmelden.gateway_form` | 65 | `Schluessel des Gateways hat falsche Form` | `werkbank-anmelden gateway` (Nachtrag Gateway): der Wert auf stdin ist nicht genau eine Zeile von 1 bis 4096 Zeichen `\x21` bis `\x7e` (auch: leere Eingabe, mehr als 4097 Byte, Lesefehler); keine Datei |
 
 Bei einem Signal beendet der Befehl die CLI (SIGTERM, nach 2 Sekunden SIGKILL), wartet auf sie, löscht das Wegwerf-Heim und
 schreibt keine Schlüsseldatei. Das Signal gilt bis zum Beginn von Schritt 9. Kommt es später, schließt der Befehl Schritt 9 bis 11

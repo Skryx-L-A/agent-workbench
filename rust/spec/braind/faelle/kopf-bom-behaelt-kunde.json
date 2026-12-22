@@ -1,0 +1,523 @@
+{
+ "name": "kopf-bom-behaelt-kunde",
+ "regeln": [
+  "4.1.1",
+  "4.1 R3",
+  "A53"
+ ],
+ "beschreibung": "Byte Order Marks vor dem Kopf, auch mehrere und vor Leerzeilen: Klasse und Kunde gelten; keine Cloud-Route und kein Chat eines anderen Kunden sieht die Notiz",
+ "lage": {
+  "betrieb": "werkbank",
+  "hinweis_gesperrt": "zahl",
+  "vorgabe": {
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "vertraulich",
+    "kundendaten"
+   ],
+   "vorgabestufe": "intern",
+   "routen": [
+    {
+     "schluessel": "lokal-l",
+     "art": "lokal",
+     "klasse": "kundendaten"
+    },
+    {
+     "schluessel": "cloud-c",
+     "art": "cloud",
+     "klasse": "vertraulich"
+    },
+    {
+     "schluessel": "cloud-o",
+     "art": "cloud",
+     "klasse": "oeffentlich"
+    },
+    {
+     "schluessel": "cloud-k",
+     "art": "cloud",
+     "klasse": "kundendaten"
+    },
+    {
+     "schluessel": "lokal-n",
+     "art": "lokal",
+     "klasse": null
+    }
+   ],
+   "kunden": [
+    {
+     "schluessel": "k-eins",
+     "erlaubt": [
+      "lokal-l",
+      "cloud-c",
+      "cloud-k"
+     ]
+    },
+    {
+     "schluessel": "k-zwei",
+     "erlaubt": [
+      "lokal-l"
+     ]
+    }
+   ]
+  },
+  "leseklassen": [
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000a01",
+    "klasse": "kundendaten"
+   },
+   {
+    "ebene": "gruppe",
+    "wer": "g-team",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000a03",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "gruppen": [
+   {
+    "schluessel": "g-team",
+    "mitglieder": [
+     "ps_00000000000000000000000000000a02",
+     "ps_00000000000000000000000000000a03"
+    ]
+   }
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000a01"
+  ],
+  "personen": [
+   {
+    "kennung": "p-eins",
+    "pseudonym": "ps_00000000000000000000000000000a01"
+   },
+   {
+    "kennung": "p-zwei",
+    "pseudonym": "ps_00000000000000000000000000000a02"
+   },
+   {
+    "kennung": "p-drei",
+    "pseudonym": "ps_00000000000000000000000000000a03"
+   },
+   {
+    "kennung": "p-ohne",
+    "pseudonym": "ps_00000000000000000000000000000a04"
+   }
+  ],
+  "forgejo": "erreichbar",
+  "raeume": [
+   {
+    "raum": "r-eins",
+    "ortsklasse": "intern",
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "admin": true,
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {
+       "pull": true
+      }
+     },
+     "p-drei": {
+      "permissions": {
+       "push": true,
+       "pull": true
+      }
+     },
+     "p-ohne": {
+      "permissions": {
+       "pull": true
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-zwei",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "permissions": {
+       "pull": true,
+       "push": true
+      }
+     },
+     "p-zwei": {
+      "permissions": {}
+     },
+     "p-drei": {
+      "permissions": {
+       "pull": "true"
+      }
+     }
+    }
+   },
+   {
+    "raum": "r-drei",
+    "ortsklasse": null,
+    "zugriff": {
+     "p-eins": {
+      "name": "ohne-rechte-feld"
+     },
+     "p-zwei": {
+      "permissions": null
+     }
+    }
+   }
+  ],
+  "notizen": [
+   {
+    "raum": "r-eins",
+    "pfad": "a/intern.md",
+    "titel": "Eins intern",
+    "text": "marke text zu Eins intern",
+    "frontmatter": {
+     "datenklasse": "intern"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/fremd.md",
+    "titel": "Fremd",
+    "text": "marke text zu Fremd",
+    "frontmatter": {
+     "datenklasse": "kundendaten",
+     "kunde": "k-eins"
+    }
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/verweis.md",
+    "titel": "Verweis",
+    "text": "marke text zu Verweis",
+    "frontmatter": {
+     "datenklasse": "intern"
+    },
+    "status": "abgeloest",
+    "abgeloest_durch": [
+     {
+      "raum": "r-eins",
+      "pfad": "a/kopf-bom.md"
+     },
+     {
+      "raum": "r-eins",
+      "pfad": "a/kopf-bom-mehrfach.md"
+     }
+    ]
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kopf-bom.md",
+    "titel": "Kopf BOM",
+    "text": "",
+    "frontmatter": {},
+    "roh": "﻿---\ndatenklasse: kundendaten\nkunde: k-eins\n---\nmarke hinter dem Kopf\n"
+   },
+   {
+    "raum": "r-eins",
+    "pfad": "a/kopf-bom-mehrfach.md",
+    "titel": "Kopf BOM mehrfach",
+    "text": "",
+    "frontmatter": {},
+    "roh": "﻿﻿\n﻿\n---\ndatenklasse: kundendaten\nkunde: k-eins\n---\nmarke hinter dem Kopf\n"
+   }
+  ],
+  "registry": [
+   {
+    "route": "lokal-l",
+    "modell": "lokal-beispiel/modell-a"
+   },
+   {
+    "route": "cloud-c",
+    "modell": "cloud-beispiel/modell-c"
+   },
+   {
+    "route": "cloud-o",
+    "modell": "cloud-beispiel/modell-o"
+   },
+   {
+    "route": "cloud-k",
+    "modell": "cloud-beispiel/modell-k"
+   },
+   {
+    "route": "lokal-n",
+    "modell": "lokal-beispiel/modell-n"
+   }
+  ],
+  "stelle": {
+   "senken_zweite_person": false
+  },
+  "modell": {
+   "vorschlag": null
+  }
+ },
+ "schritte": [
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/notiz/r-eins/a/kopf-bom.md",
+    "person": "p-eins",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "raum": "r-eins",
+     "pfad": "a/kopf-bom.md",
+     "inhalt": "marke hinter dem Kopf\n",
+     "sha256": "f544baa924ea1964ef83011f0776813b35cbf16caf85fb7e3565f62057e27c67",
+     "klasse": "kundendaten",
+     "kunde": "k-eins",
+     "status": "aktiv"
+    },
+    "status": 200,
+    "zeile": {
+     "weg": "notiz.lesen",
+     "ergebnis": "geliefert",
+     "status": 200,
+     "anzahl": 1,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/notiz/r-eins/a/kopf-bom-mehrfach.md",
+    "person": "p-eins",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "raum": "r-eins",
+     "pfad": "a/kopf-bom-mehrfach.md",
+     "inhalt": "marke hinter dem Kopf\n",
+     "sha256": "2c4f011766859a54c90158d76b51178b4720a94d87d6e4dc4bf99d59cb9a9fab",
+     "klasse": "kundendaten",
+     "kunde": "k-eins",
+     "status": "aktiv"
+    },
+    "status": 200,
+    "zeile": {
+     "weg": "notiz.lesen",
+     "ergebnis": "geliefert",
+     "status": 200,
+     "anzahl": 1,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/notiz/r-eins/a/kopf-bom.md",
+    "person": "p-zwei",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "fehler": "braind.nicht_gefunden"
+    },
+    "status": 404,
+    "zeile": {
+     "weg": "notiz.lesen",
+     "ergebnis": "abgelehnt",
+     "status": 404,
+     "anzahl": 0,
+     "gesperrt": 1,
+     "handelnd": "ps_00000000000000000000000000000a02"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "GET",
+    "pfad": "/notiz/r-eins/a/verweis.md",
+    "person": "p-zwei",
+    "csrf": false,
+    "koerper": null,
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 0,
+    "kontext": [],
+    "ereignisse": null,
+    "koerper": {
+     "raum": "r-eins",
+     "pfad": "a/verweis.md",
+     "inhalt": "marke text zu Verweis",
+     "sha256": "e97884b117fc66d578499322e7ed7c02cd071bf06599a91ae9504c7204886ce3",
+     "klasse": "intern",
+     "kunde": null,
+     "status": "abgeloest"
+    },
+    "status": 200,
+    "zeile": {
+     "weg": "notiz.lesen",
+     "ergebnis": "geliefert",
+     "status": 200,
+     "anzahl": 1,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a02"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "POST",
+    "pfad": "/chat",
+    "person": "p-eins",
+    "csrf": true,
+    "koerper": {
+     "route": "cloud-c",
+     "kunde": null,
+     "nachrichten": [
+      {
+       "rolle": "person",
+       "text": "marke"
+      }
+     ]
+    },
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 1,
+    "kontext": [
+     "r-eins/a/intern.md",
+     "r-eins/a/verweis.md"
+    ],
+    "ereignisse": [
+     {
+      "ereignis": "route",
+      "route": "cloud-c",
+      "modell": "cloud-beispiel/modell-c",
+      "unterhaltung": "*"
+     },
+     {
+      "ereignis": "werkzeug",
+      "name": "suche"
+     },
+     {
+      "ereignis": "quellen",
+      "quellen": [
+       {
+        "raum": "r-eins",
+        "pfad": "a/intern.md",
+        "titel": "Eins intern"
+       },
+       {
+        "raum": "r-eins",
+        "pfad": "a/verweis.md",
+        "titel": "Verweis"
+       }
+      ]
+     },
+     {
+      "ereignis": "ende",
+      "grund": "fertig"
+     }
+    ],
+    "koerper": null,
+    "status": 200,
+    "zeile": {
+     "weg": "chat",
+     "ergebnis": "geliefert",
+     "status": 200,
+     "anzahl": 2,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  },
+  {
+   "anfrage": {
+    "methode": "POST",
+    "pfad": "/chat",
+    "person": "p-eins",
+    "csrf": true,
+    "koerper": {
+     "route": "lokal-l",
+     "kunde": "k-zwei",
+     "nachrichten": [
+      {
+       "rolle": "person",
+       "text": "marke"
+      }
+     ]
+    },
+    "roh": null
+   },
+   "erwartung": {
+    "modellaufrufe": 1,
+    "kontext": [
+     "r-eins/a/intern.md",
+     "r-eins/a/verweis.md"
+    ],
+    "ereignisse": [
+     {
+      "ereignis": "route",
+      "route": "lokal-l",
+      "modell": "lokal-beispiel/modell-a",
+      "unterhaltung": "*"
+     },
+     {
+      "ereignis": "werkzeug",
+      "name": "suche"
+     },
+     {
+      "ereignis": "quellen",
+      "quellen": [
+       {
+        "raum": "r-eins",
+        "pfad": "a/intern.md",
+        "titel": "Eins intern"
+       },
+       {
+        "raum": "r-eins",
+        "pfad": "a/verweis.md",
+        "titel": "Verweis"
+       }
+      ]
+     },
+     {
+      "ereignis": "ende",
+      "grund": "fertig"
+     }
+    ],
+    "koerper": null,
+    "status": 200,
+    "zeile": {
+     "weg": "chat",
+     "ergebnis": "geliefert",
+     "status": 200,
+     "anzahl": 2,
+     "gesperrt": 0,
+     "handelnd": "ps_00000000000000000000000000000a01"
+    }
+   }
+  }
+ ]
+}

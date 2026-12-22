@@ -1,19 +1,5 @@
 {
- "exec": "pi",
- "harness_argv": [
-  "pi",
-  "--no-extensions",
-  "-e",
-  "<gate>/pi/wb-gate.js",
-  "-e",
-  "builtin:mcp",
-  "--no-approve",
-  "--provider",
-  "wb-lokal",
-  "--model",
-  "qwen3:8b"
- ],
- "argv_ohne": [
-  "--allow-tool"
- ]
+ "exit": 69,
+ "stderr": "lauf.harness_form_ungemessen: Paketform des Harness nicht gemessen\nlauf.harness_form: lesewerkzeug",
+ "suche_gestartet": true
 }

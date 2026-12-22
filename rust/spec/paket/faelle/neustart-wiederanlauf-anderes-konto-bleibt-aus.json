@@ -1,0 +1,39 @@
+{
+ "beschreibung": "Gegenfall: beim Wiederanlauf einer Erstinstallation startet nur die Person ihre Einheiten, ein anderes Konto mit Marke bleibt unberührt",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "anna"
+  ],
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000",
+  "1001"
+ ],
+ "aktiv": {
+  "anna": [],
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1000,
+  1001
+ ],
+ "person": "anna",
+ "halter_fuer": "anna"
+}

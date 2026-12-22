@@ -1,0 +1,192 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "neuer-zweig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "neuer-zweig-agentendatei",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "loeschen-frei",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "loeschen-gesperrt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "loeschen-gesperrt-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "mehrere-refs-einer-abgelehnt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "abgelehnt",
+     "code": "et.agentendatei"
+    },
+    {
+     "ref": "refs/heads/sauber",
+     "entscheidung": "erlaubt",
+     "code": null
+    }
+   ]
+  },
+  {
+   "name": "mehrere-refs-andere-reihenfolge",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "abgelehnt",
+     "code": "et.agentendatei"
+    },
+    {
+     "ref": "refs/heads/sauber",
+     "entscheidung": "erlaubt",
+     "code": null
+    }
+   ]
+  },
+  {
+   "name": "mehrere-refs-sauber",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "erlaubt",
+     "code": null
+    },
+    {
+     "ref": "refs/heads/sauber",
+     "entscheidung": "erlaubt",
+     "code": null
+    }
+   ]
+  },
+  {
+   "name": "mehrere-refs-zwei-abgelehnt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "abgelehnt",
+     "code": "et.agentendatei"
+    },
+    {
+     "ref": "refs/heads/release",
+     "entscheidung": "abgelehnt",
+     "code": "et.zweig_gesperrt"
+    }
+   ]
+  },
+  {
+   "name": "freigabe-fuer-den-satz",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1",
+   "refs": [
+    {
+     "ref": "refs/heads/main",
+     "entscheidung": "erlaubt",
+     "code": null
+    },
+    {
+     "ref": "refs/heads/sauber",
+     "entscheidung": "erlaubt",
+     "code": null
+    }
+   ]
+  },
+  {
+   "name": "freigabe-satz-abgelehnt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/main",
+     "entscheidung": "erlaubt",
+     "code": null
+    },
+    {
+     "ref": "refs/heads/release",
+     "entscheidung": "abgelehnt",
+     "code": "et.zweig_gesperrt"
+    }
+   ]
+  }
+ ],
+ "gemessen": [
+  "mehrere-refs-einer-abgelehnt: auch refs/heads/sauber fehlt danach am Server (pre-receive lehnt den ganzen Push ab); mehrere-refs-andere-reihenfolge gibt dieselbe Antwort",
+  "mehrere-refs-zwei-abgelehnt: der Code ist der der fruehesten Stufe (et.zweig_gesperrt vor et.agentendatei)",
+  "freigabe-satz-abgelehnt: die Freigabe ist danach nicht verbraucht, main steht unveraendert",
+  "loeschen-frei: feature/alt fehlt danach am Server; loeschen-gesperrt: release steht unveraendert"
+ ]
+}

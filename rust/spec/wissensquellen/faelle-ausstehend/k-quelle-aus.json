@@ -1,0 +1,48 @@
+{
+ "beschreibung": "Eine abgeschaltete Quelle wird nicht gepflegt.",
+ "form": "klon",
+ "halter": {
+  "code": "schluessel-code",
+  "notizen": "schluessel-notizen"
+ },
+ "klon": {
+  "vorhanden": false
+ },
+ "quelle": "code",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "an": false,
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q22"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

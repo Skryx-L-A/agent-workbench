@@ -9,6 +9,8 @@ Fünf Arten (README.md, Abschnitt „Fälle“):
 - `werkbankwahl`: Liste, Zeitpunkt, Modell der Route und Effort ergeben das Modell von Weg (b) oder kein wählbares Modell.
 - `paar`: Harness, Anbieter, Modell, Berater, die Paare des Admins und die Datenklassen ergeben die Empfänger oder eine Sperre
   (Abschnitt 10, Nachtrag A199).
+- `freigabe`, `wegfall`, `wiederkehr`, `erkennung`: die Freigabe der Modelle je Anbieter und Modell, die weggefallenen Modelle
+  mit ihrem Hinweis, die Folge von Messungen und der Anlass einer Messung (Abschnitt 13, Nachtrag A196).
 Dazu faehigkeiten.json: die feste Tabelle der Fähigkeiten je Harness (Abschnitt 10). Dazu glieder.json: die Namen der Regel „`auto` als eigenes Glied“, gesperrt und frei (Abschnitt 4, Nachtrag 2).
 Die erwarteten Werte stehen hier von Hand; pruefen.py rechnet sie mit einer eigenen Umsetzung der Regeln nach.
 """
@@ -544,26 +546,200 @@ GLIEDER = {
 }
 
 
+# ---- freigabe, wegfall, wiederkehr, erkennung: Freigabe der Modelle und Erkennung (Abschnitt 13, Nachtrag A196) -----------
+# Die Freigabe kommt aus dem Schlüssel `modellfreigabe` der Ebenen (Vertrag `regelebenen`, Abschnitt 15.25), in der Form von
+# `regelebenen::modellfreigabe::wirksam` (mit oder ohne `herkunft`). Ohne Eintrag gilt `nach_freigabe`.
+TAKT_MS = 82_800_000   # der tägliche Anlass: 23 h nach der letzten Messung, eine Stunde unter der Höchstdauer
+CODE_ENTFALLEN = "modellwahl.modell_entfallen"
+TEXT_ENTFALLEN = ("Diese Modelle bietet der Anbieter nicht mehr an. Sie sind nicht mehr wählbar. Ihre Einstellungen bleiben "
+                  "gespeichert und gelten wieder, sobald der Anbieter das Modell wieder anbietet.")
+ART_FREIGABE = ("freigabe", "wegfall", "wiederkehr", "erkennung")
+
+
+def fa(anbieter, wert, herkunft=None):
+    x = {"anbieter": anbieter, "neue_modelle": wert}
+    return x if herkunft is None else dict(x, herkunft=herkunft)
+
+
+def fm(anbieter, modell, frei, herkunft=None):
+    x = {"anbieter": anbieter, "modell": modell, "freigegeben": frei}
+    return x if herkunft is None else dict(x, herkunft=herkunft)
+
+
+def freigabe(lst, freigaben, harness, modell, effort, jetzt=T + 1000):
+    return {"art": "freigabe", "liste": lst, "freigaben": freigaben, "jetzt_ms": jetzt, "harness": harness, "modell": modell,
+            "effort": effort}
+
+
+def lage_frei(lage, frei, werkbank_modell):
+    """Die Lage nach Abschnitt 4 auf der Liste der freigegebenen Modelle, die Freigabe des Modells beim Anbieter der Liste und
+    das Modell von Weg (b) mit demselben Effort (`null`: kein wählbares Modell)."""
+    return {"lage": lage, "freigegeben": frei, "werkbank": werkbank_modell}
+
+
+def hinweis(anbieter, modelle, gemessen_ms):
+    return {"code": CODE_ENTFALLEN, "anbieter": anbieter, "modelle": modelle, "gemessen_ms": gemessen_ms, "text": TEXT_ENTFALLEN}
+
+
+CO_NEU = liste("copilot", [eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER), eintrag("modell-neu", "ja", None, STUFEN_HALTER),
+                           eintrag("modell-b", "ja", None, None)])
+PI_FREI = liste("pi", [eintrag("qwen3:8b", "ja", None, PI_DENKEN), eintrag("granite4:micro", "ja", None, PI_OHNE)])
+
+fall("freigabe-neu-nach-freigabe", freigabe(CO_NEU, [fa("copilot", "nach_freigabe"), fm("copilot", "gpt-6-luna", True)],
+                                            "copilot", "modell-neu", "low"),
+     lage_frei("modell_nicht_waehlbar", False, "gpt-6-luna"))
+fall("freigabe-neu-sofort", freigabe(CO_NEU, [fa("copilot", "sofort")], "copilot", "modell-neu", "low"),
+     lage_frei("waehlbar", True, "gpt-6-luna"))
+fall("freigabe-ohne-eintrag", freigabe(CO_NEU, [], "copilot", "gpt-6-luna", "low"),
+     lage_frei("keine_waehlbar", False, None))
+fall("freigabe-modell-sperrt-trotz-sofort", freigabe(CO_NEU, [fa("copilot", "sofort"), fm("copilot", "gpt-6-luna", False)],
+                                                     "copilot", "gpt-6-luna", "low"),
+     lage_frei("modell_nicht_waehlbar", False, "modell-neu"))
+fall("freigabe-modell-frei-trotz-nach-freigabe", freigabe(CO_NEU, [fa("copilot", "nach_freigabe"), fm("copilot", "modell-b", True)],
+                                                          "copilot", "modell-b", None),
+     lage_frei("waehlbar", True, "modell-b"))
+fall("freigabe-gleiches-modell-anderer-anbieter", freigabe(PI_FREI, [fm("copilot", "qwen3:8b", True)], "pi", "qwen3:8b", "low"),
+     lage_frei("keine_waehlbar", False, None))
+fall("freigabe-anderer-anbieter-eigene-vorgabe", freigabe(PI_FREI, [fa("copilot", "nach_freigabe"), fa("wb-lokal", "sofort")],
+                                                          "pi", "qwen3:8b", "low"),
+     lage_frei("waehlbar", True, "qwen3:8b"))
+fall("freigabe-form-von-wirksam", freigabe(CO_NEU, [fa("copilot", "sofort", "firma"), fm("copilot", "gpt-6-luna", False, "gruppe g-eins")],
+                                           "copilot", "modell-neu", "low"),
+     lage_frei("waehlbar", True, "modell-neu"))
+# Frische Installation (Entscheid des Orchestrators, 18.12.2026): die Vorlage der Firmenvorgabe im Paket gibt genau die festen Paare des
+# Erststart-Profils frei, kein Anbieter steht auf sofort. Die Freigaben kommen hier unverändert aus der Datei des Pakets.
+PAKET_FREIGABEN = json.loads((HIER.parent.parent / "paket" / "ubuntu-26.04-x64" / "firmenvorgabe.json")
+                             .read_text(encoding="utf-8"))["werte"]["modellfreigabe"]
+assert PAKET_FREIGABEN == [fm("wb-lokal", "qwen3:8b", True)], PAKET_FREIGABEN
+fall("freigabe-erststart-modell-waehlbar", freigabe(PI_FREI, PAKET_FREIGABEN, "pi", "qwen3:8b", "low"),
+     lage_frei("waehlbar", True, "qwen3:8b"))
+fall("freigabe-erststart-neues-modell-nicht", freigabe(PI_FREI, PAKET_FREIGABEN, "pi", "granite4:micro", None),
+     lage_frei("modell_nicht_waehlbar", False, "qwen3:8b"))
+fall("freigabe-erststart-copilot-ohne-festes-paar", freigabe(CO_NEU, PAKET_FREIGABEN, "copilot", "gpt-6-luna", "low"),
+     lage_frei("keine_waehlbar", False, None))
+# Gegenproben: die Freigabe ersetzt keine Regel von Abschnitt 4, und eine ungültige Freigabe gibt nichts frei.
+fall("freigabe-gegenprobe-nicht-verfuegbar", freigabe(I8C_LISTE, [fa("copilot", "sofort")], "copilot", "gpt-6-luna", "low"),
+     lage_frei("keine_waehlbar", True, None))
+fall("freigabe-gegenprobe-nicht-geprueft",
+     freigabe(liste("copilot", [], stand="nicht_geprueft", grund="keine_messung", gemessen_ms=None), [fa("copilot", "sofort")],
+              "copilot", "gpt-6-luna", "low"),
+     lage_frei("nicht_geprueft", True, None))
+fall("freigabe-gegenprobe-effort", freigabe(CO_NEU, [fa("copilot", "sofort")], "copilot", "modell-b", "high"),
+     lage_frei("effort_nicht_waehlbar", True, "gpt-6-luna"))
+fall("freigabe-gegenprobe-wert-ungueltig", freigabe(CO_NEU, [{"anbieter": "copilot", "neue_modelle": "immer"}], "copilot",
+                                                    "gpt-6-luna", "low"),
+     lage_frei("keine_waehlbar", False, None))
+fall("freigabe-gegenprobe-paar-doppelt", freigabe(CO_NEU, [fa("copilot", "sofort"), fa("copilot", "sofort", "firma")], "copilot",
+                                                  "gpt-6-luna", "low"),
+     lage_frei("keine_waehlbar", False, None))
+fall("freigabe-gegenprobe-name-byte-genau", freigabe(CO_NEU, [fm("copilot", "GPT-6-LUNA", True)], "copilot", "gpt-6-luna", "low"),
+     lage_frei("keine_waehlbar", False, None))
+
+CO_ALT = liste("copilot", [eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER), eintrag("modell-alt", "ja", None, None),
+                           eintrag("modell-b", "nein", "picker_aus", None)])
+CO_OHNE_ALT = liste("copilot", [eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER), eintrag("modell-b", "ja", None, None)],
+                    gemessen_ms=T + 5000)
+PI_OHNE_GRANITE = liste("pi", [eintrag("qwen3:8b", "ja", None, PI_DENKEN)], gemessen_ms=T + 5000)
+OC_MIT_GRANITE = liste("opencode", [eintrag("granite4:micro", "ja", None, [])], gemessen_ms=T + 4000)
+OC_ALT = liste("opencode", [eintrag("qwen3-coder", "ja", None, OPENCODE_DENKEN)])
+
+fall("wegfall-modell-weg", {"art": "wegfall", "alt": [CO_ALT], "neu": [CO_OHNE_ALT]},
+     {"hinweise": [hinweis("copilot", ["modell-alt"], T + 5000)]})
+fall("wegfall-nichts-weg", {"art": "wegfall", "alt": [CO_OHNE_ALT], "neu": [CO_OHNE_ALT]}, {"hinweise": []})
+fall("wegfall-nicht-verfuegbar-ist-nicht-weg", {"art": "wegfall", "alt": [CO_OHNE_ALT],
+                                                "neu": [anders(CO_ALT, gemessen_ms=T + 6000)]}, {"hinweise": []})
+fall("wegfall-zwei-anbieter", {"art": "wegfall", "alt": [PI_FREI, CO_ALT], "neu": [CO_OHNE_ALT, PI_OHNE_GRANITE]},
+     {"hinweise": [hinweis("copilot", ["modell-alt"], T + 5000), hinweis("wb-lokal", ["granite4:micro"], T + 5000)]})
+fall("wegfall-anderer-harness-bietet-es", {"art": "wegfall", "alt": [PI_FREI], "neu": [PI_OHNE_GRANITE, OC_MIT_GRANITE]},
+     {"hinweise": []})
+# Gegenproben: eine gescheiterte, fehlende oder abgeschnittene Messung belegt keinen Wegfall.
+fall("wegfall-gegenprobe-neu-nicht-geprueft",
+     {"art": "wegfall", "alt": [CO_ALT],
+      "neu": [liste("copilot", [], stand="nicht_geprueft", grund="quelle_nicht_erreichbar", gemessen_ms=T + 5000)]},
+     {"hinweise": []})
+fall("wegfall-gegenprobe-neu-fehlt", {"art": "wegfall", "alt": [CO_ALT], "neu": []}, {"hinweise": []})
+fall("wegfall-gegenprobe-harness-fehlt", {"art": "wegfall", "alt": [PI_FREI, OC_ALT], "neu": [PI_OHNE_GRANITE]},
+     {"hinweise": []})
+fall("wegfall-gegenprobe-abgeschnitten", {"art": "wegfall", "alt": [CO_ALT], "neu": [anders(CO_OHNE_ALT, abgeschnitten=True)]},
+     {"hinweise": []})
+fall("wegfall-gegenprobe-alt-nicht-geprueft",
+     {"art": "wegfall", "alt": [liste("copilot", [], stand="nicht_geprueft", grund="keine_messung", gemessen_ms=None)],
+      "neu": [CO_OHNE_ALT]},
+     {"hinweise": []})
+
+
+def messung(harness, namen, zeit):
+    efforts = {"copilot": STUFEN_HALTER, "pi": PI_DENKEN}[harness]
+    return liste(harness, [eintrag(n, "ja", None, efforts) for n in namen], gemessen_ms=zeit)
+
+
+def wiederkehr(freigaben, harness, modell, effort, messungen):
+    """Je Messung: die Lage des Starts 1000 ms nach der Messung und die Hinweise gegen die Messung davor (Abschnitt 13)."""
+    return {"art": "wiederkehr", "freigaben": freigaben, "harness": harness, "modell": modell, "effort": effort,
+            "messungen": messungen}
+
+
+def schritt(lage, hinweise=()):
+    return {"lage": lage, "hinweise": list(hinweise)}
+
+
+T2, T3 = T + 100_000, T + 200_000
+fall("wiederkehr-freigabe-gilt-wieder",
+     wiederkehr([fa("copilot", "nach_freigabe"), fm("copilot", "gpt-6-luna", True), fm("copilot", "modell-a", True)],
+                "copilot", "modell-a", "low",
+                [messung("copilot", ["gpt-6-luna", "modell-a"], T), messung("copilot", ["gpt-6-luna"], T2),
+                 messung("copilot", ["gpt-6-luna", "modell-a"], T3)]),
+     {"schritte": [schritt("waehlbar"), schritt("modell_nicht_waehlbar", [hinweis("copilot", ["modell-a"], T2)]),
+                   schritt("waehlbar")]})
+fall("wiederkehr-sperre-gilt-wieder",
+     wiederkehr([fa("copilot", "sofort"), fm("copilot", "modell-a", False)], "copilot", "modell-a", "low",
+                [messung("copilot", ["gpt-6-luna", "modell-a"], T), messung("copilot", ["gpt-6-luna"], T2),
+                 messung("copilot", ["gpt-6-luna", "modell-a"], T3)]),
+     {"schritte": [schritt("modell_nicht_waehlbar"),
+                   schritt("modell_nicht_waehlbar", [hinweis("copilot", ["modell-a"], T2)]),
+                   schritt("modell_nicht_waehlbar")]})
+fall("wiederkehr-anderer-anbieter-zaehlt-nicht",
+     wiederkehr([fm("copilot", "modell-a", True)], "pi", "modell-a", "low",
+                [messung("pi", ["qwen3:8b", "modell-a"], T), messung("pi", ["qwen3:8b"], T2),
+                 messung("pi", ["qwen3:8b", "modell-a"], T3)]),
+     {"schritte": [schritt("keine_waehlbar"), schritt("keine_waehlbar", [hinweis("wb-lokal", ["modell-a"], T2)]),
+                   schritt("keine_waehlbar")]})
+
+
+def erkennung(anlass, letzte, jetzt):
+    return {"art": "erkennung", "anlass": anlass, "letzte_ms": letzte, "jetzt_ms": jetzt}
+
+
+fall("erkennung-start", erkennung("start", T, T + 1000), {"faellig": True})
+fall("erkennung-anfrage-sofort", erkennung("anfrage", T, T + 1000), {"faellig": True})
+fall("erkennung-takt-ohne-messung", erkennung("takt", None, T), {"faellig": True})
+fall("erkennung-takt-zu-frueh", erkennung("takt", T, T + TAKT_MS - 1), {"faellig": False})
+fall("erkennung-takt-faellig", erkennung("takt", T, T + TAKT_MS), {"faellig": True})
+fall("erkennung-takt-uhr-zurueck", erkennung("takt", T + 1000, T), {"faellig": True})
+
+
 def schreiben(pfad, obj):
     pfad.write_text(json.dumps(obj, ensure_ascii=True, indent=1) + "\n", encoding="ascii")
 
 
 def main():
-    for teil in ("faelle", "erwartet", "faelle-paar", "erwartet-paar"):
+    for teil in ("faelle", "erwartet", "faelle-paar", "erwartet-paar", "faelle-freigabe", "erwartet-freigabe"):
         ordner = HIER / teil
         if ordner.exists():
             shutil.rmtree(ordner)
         ordner.mkdir()
     # Die Fälle der Art `paar` stehen in eigenen Ordnern (Abschnitt 10): die 100 Fälle der übrigen Arten bleiben, wie ihre Leser
     # sie zählen.
+    # Ebenso die Fälle zur Freigabe und Erkennung (Abschnitt 13) in faelle-freigabe/ und erwartet-freigabe/.
     for name, (eingabe, erwartet) in sorted(FAELLE.items()):
-        zusatz = "-paar" if eingabe["art"] == "paar" else ""
+        zusatz = "-paar" if eingabe["art"] == "paar" else "-freigabe" if eingabe["art"] in ART_FREIGABE else ""
         schreiben(HIER / f"faelle{zusatz}" / f"{name}.json", eingabe)
         schreiben(HIER / f"erwartet{zusatz}" / f"{name}.json", erwartet)
     schreiben(HIER / "glieder.json", GLIEDER)
     schreiben(HIER / "faehigkeiten.json", FAEHIGKEITEN)
     paare = sum(1 for e, _ in FAELLE.values() if e["art"] == "paar")
-    print(f"{len(FAELLE) - paare} Fälle und {paare} Fälle der Art paar geschrieben, glieder.json mit "
+    frei = sum(1 for e, _ in FAELLE.values() if e["art"] in ART_FREIGABE)
+    print(f"{len(FAELLE) - paare - frei} Fälle, {paare} Fälle der Art paar und {frei} Fälle zur Freigabe geschrieben, glieder.json mit "
           f"{len(GLIEDER['gesperrt']) + len(GLIEDER['frei'])} Namen, faehigkeiten.json mit "
           f"{len(FAEHIGKEITEN['harnesses'])} Harnesses")
 

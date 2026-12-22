@@ -42,6 +42,10 @@ case "$1" in
     configure | reconfigure)
         ca_abgleich
         db_input low werkbank/ca_zulassung || true
+        # The account of the person (contract "Verteilung ohne Handarbeit", V1): asked only by `dpkg-reconfigure` (low priority), never by an installation.
+        db_input low werkbank/nutzer || true
+        # The first admin of the company rules (decision of the orchestrator, 19.12.2026): asked only by `dpkg-reconfigure`, never by an installation.
+        db_input low werkbank/admin || true
         db_go || true
         ;;
 esac

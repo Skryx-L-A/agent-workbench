@@ -5,7 +5,8 @@
 //! child that reports the variables and whether it loaded the preloader. Then it loads the shell, as pi does. The
 //! reports go into the working folder of the session (`marke-bericht.txt`).
 //!
-//! The cases need a host where `bwrap` may make a user namespace and where `/usr/bin/node` runs.
+//! The cases need a host where `bwrap` may make a user namespace and where an executable `node` of the `PATH` runs; its real
+//! file must lie below `/usr`, which is all the enclosure binds of the host.
 
 #![cfg(all(feature = "pruefbau", target_os = "linux"))]
 #![allow(clippy::print_stderr)]
@@ -25,7 +26,7 @@ use gemeinsam::{Welt, datei, kopie};
 /// shell (`pi fd8 vorher`, `pi fd8 nachher`, `-` for none): node hands no descriptor above 2 to the children of
 /// `child_process`, so only pi itself shows whether the channel is open. An ES module, as pi is one: the package of pi in the world carries a
 /// `package.json` with `"type": "module"` (`Welt::pi_paket_schreiben`), so node reads this file as a module.
-const PI_NODE: &str = r#"#!/usr/bin/node
+const PI_NODE: &str = r#"#!@NODE@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 const hier = new URL(".", import.meta.url).pathname;
@@ -39,7 +40,7 @@ zeile("pi fd8 vorher " + fd8());
 const SH ='for f in /proc/$$/fd/*; do printf "sh fd %s " "${f##*/}"; /usr/bin/readlink "$f" 2>/dev/null || echo; done; printf "sh env kanal=%s marke=%s node_options=%s\\n" "${WB_GATE_KANAL--}" "${WB_GATE_MARKE--}" "${NODE_OPTIONS--}"; printf "sh proc1 %s\\n" "$(/usr/bin/timeout 5 /usr/bin/head -c 64 /proc/1/fd/8 2>/dev/null | /usr/bin/od -An -v -tx1 | /usr/bin/tr -d " \\n")"';
 zeile(execFileSync("/usr/bin/sh", ["-c", SH], { encoding: "utf8" }).trimEnd());
 const NODE = 'const e = (n) => process.env[n] === undefined ? "-" : process.env[n]; process.stdout.write("node env kanal=" + e("WB_GATE_KANAL") + " marke=" + e("WB_GATE_MARKE") + " node_options=" + e("NODE_OPTIONS") + " vorlader=" + typeof globalThis[Symbol.for("wb.gate.marke")]);';
-zeile(execFileSync("/usr/bin/node", ["-e", NODE], { encoding: "utf8" }).trimEnd());
+zeile(execFileSync("@NODE@", ["-e", NODE], { encoding: "utf8" }).trimEnd());
 const modus = fs.existsSync(hier + "pi.modus") ? fs.readFileSync(hier + "pi.modus", "utf8").trim() : "";
 if (modus === "vorher_abholen" && typeof holen === "function") zeile("pi vorher_abgeholt " + (holen() === null ? "nichts" : "wert"));
 const i = process.argv.indexOf("-e");
@@ -49,12 +50,12 @@ import(process.argv[i + 1]).then(() => { zeile("pi huelle_geladen"); zeile("pi f
 /// The stand-in of `pi` that bypasses the preloader: a shell script that starts the node stand-in (`pi-node` next to it)
 /// without `NODE_OPTIONS`, so node never loads the preloader, while the variable of the channel and descriptor 8 stay.
 const PI_OHNE_VORLADER: &str = r#"#!/bin/sh
-exec /usr/bin/env -u NODE_OPTIONS /usr/bin/node "$(/usr/bin/dirname "$0")/pi-node" "$@"
+exec /usr/bin/env -u NODE_OPTIONS @NODE@ "$(/usr/bin/dirname "$0")/pi-node" "$@"
 "#;
 
 /// As [`PI_OHNE_VORLADER`], with `WB_GATE_KANAL=2`: a wrong value of the channel that names the standard error of node.
 const PI_OHNE_VORLADER_KANAL_2: &str = r#"#!/bin/sh
-exec /usr/bin/env -u NODE_OPTIONS WB_GATE_KANAL=2 /usr/bin/node "$(/usr/bin/dirname "$0")/pi-node" "$@"
+exec /usr/bin/env -u NODE_OPTIONS WB_GATE_KANAL=2 @NODE@ "$(/usr/bin/dirname "$0")/pi-node" "$@"
 "#;
 
 /// The counter probe of the stand-in: `pi` as a shell script, so node and the preloader never run. Its child inherits
@@ -68,26 +69,71 @@ echo "pi vorlader=keiner" >> "$b"
 exit 0
 "#;
 
-fn bwrap_und_node_gehen() -> bool {
-    let bwrap = Command::new("/usr/bin/bwrap")
-        .args([
-            "--unshare-user",
-            "--unshare-net",
-            "--ro-bind",
-            "/",
-            "/",
-            "--",
-            "/usr/bin/true",
-        ])
-        .env_clear()
-        .status()
-        .is_ok_and(|s| s.success());
-    let node = Command::new("/usr/bin/node")
-        .args(["-e", "0"])
-        .env_clear()
-        .status()
-        .is_ok_and(|s| s.success());
-    bwrap && node
+/// The place of the path of the node in the stand-ins that start node.
+const NODE_PLATZHALTER: &str = "@NODE@";
+
+/// The text of a stand-in with the absolute path of the node of the host in place of [`NODE_PLATZHALTER`].
+fn mit_node(text: &str) -> String {
+    text.replace(NODE_PLATZHALTER, node_voraussetzung())
+}
+
+/// The node of the test: the first executable `node` of the `PATH` of this test process, as the real file (all links
+/// resolved), resolved once. The enclosure binds `/usr` and nothing else of the host that holds a program, so the real
+/// file must lie below `/usr`; a node below the home (nvm) or `/opt` is not visible inside. A missing node and a node
+/// the enclosure cannot see end the case red with their own diagnosis, apart from the one of the user namespace.
+///
+/// # Panics
+/// When no executable `node` is in the `PATH`, when the real file lies outside `/usr` or when it does not run.
+fn node_voraussetzung() -> &'static str {
+    static NODE: std::sync::OnceLock<Result<String, String>> = std::sync::OnceLock::new();
+    match NODE.get_or_init(node_suchen) {
+        Ok(pfad) => pfad.as_str(),
+        Err(meldung) => panic!("{meldung}"),
+    }
+}
+
+fn node_suchen() -> Result<String, String> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let suchpfad = std::env::var_os("PATH").unwrap_or_default();
+    let gefunden = std::env::split_paths(&suchpfad)
+        .filter(|ordner| !ordner.as_os_str().is_empty())
+        .map(|ordner| ordner.join("node"))
+        .find(|p| {
+            p.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+        .ok_or("node prerequisite missing: no executable node in PATH")?;
+    let echt = std::fs::canonicalize(&gefunden)
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_owned))
+        .ok_or_else(|| {
+            format!(
+                "node prerequisite missing: the node at {} cannot be resolved to a path of text",
+                gefunden.display()
+            )
+        })?;
+    if !Path::new(&echt).starts_with("/usr") {
+        return Err(format!(
+            "node prerequisite missing: the node at {echt} lies outside /usr, the only system folder the enclosure binds\n\
+             put a node below /usr (a package or /usr/local) for these cases; this is not a finding of the product"
+        ));
+    }
+    match Command::new(&echt).args(["-e", "0"]).env_clear().output() {
+        Ok(aus) if aus.status.success() => Ok(echt),
+        Ok(aus) => Err(format!(
+            "node prerequisite missing: {echt} -e 0 failed: {}",
+            String::from_utf8_lossy(&aus.stderr)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(200)
+                .collect::<String>()
+        )),
+        Err(e) => Err(format!(
+            "node prerequisite missing: {echt} -e 0 failed: {e}"
+        )),
+    }
 }
 
 fn huellen() -> PathBuf {
@@ -98,10 +144,8 @@ fn huellen() -> PathBuf {
 /// enclosure sees the real shell and the real preloader as pi in the installation sees them below `/usr`. `pi` is the
 /// stand-in `pi_text`.
 fn welt(pi_text: &str) -> Welt {
-    assert!(
-        bwrap_und_node_gehen(),
-        "bwrap cannot make a user namespace or /usr/bin/node does not run on this host"
-    );
+    gemeinsam::userns_voraussetzung();
+    node_voraussetzung();
     let mut w = Welt::neu();
     w.bwrap = None;
     kopie(
@@ -219,7 +263,7 @@ fn nach_der_huelle(text: &str) -> String {
 /// does not load the preloader. The pre-run then passes with the value, and the start ends with 0.
 #[test]
 fn a_child_of_pi_before_the_shell_gets_neither_the_read_end_nor_a_variable() {
-    let w = welt(PI_NODE);
+    let w = welt(&mit_node(PI_NODE));
     let lauf = w.lauf(&w.lokal(), &[]);
     let b = bericht(&w);
     eprintln!("report:\n{b}");
@@ -295,8 +339,8 @@ fn counter_probe_without_the_preloader_the_child_inherits_the_channel_and_the_va
 /// a child sees `WB_GATE_KANAL=8`, so the bypass really left the channel open, and only the shell closed it.
 #[test]
 fn without_the_preloader_the_shell_closes_the_channel_and_the_start_ends() {
-    let w = welt(PI_OHNE_VORLADER);
-    datei(&w.bin.join("pi-node"), PI_NODE.as_bytes(), 0o755);
+    let w = welt(&mit_node(PI_OHNE_VORLADER));
+    datei(&w.bin.join("pi-node"), mit_node(PI_NODE).as_bytes(), 0o755);
     let lauf = w.lauf(&w.lokal(), &[]);
     let b = bericht(&w);
     eprintln!("report:\n{b}");
@@ -347,8 +391,8 @@ fn without_the_preloader_the_shell_closes_the_channel_and_the_start_ends() {
 /// the line `pi fd2 offen` tells the two apart.
 #[test]
 fn without_the_preloader_the_shell_closes_only_descriptor_8() {
-    let w = welt(PI_OHNE_VORLADER_KANAL_2);
-    datei(&w.bin.join("pi-node"), PI_NODE.as_bytes(), 0o755);
+    let w = welt(&mit_node(PI_OHNE_VORLADER_KANAL_2));
+    datei(&w.bin.join("pi-node"), mit_node(PI_NODE).as_bytes(), 0o755);
     let lauf = w.lauf(&w.lokal(), &[]);
     let b = bericht(&w);
     eprintln!("report:\n{b}");
@@ -388,7 +432,7 @@ fn without_the_preloader_the_shell_closes_only_descriptor_8() {
 /// value: no mark, and the start ends with `lauf.harness_fehlt`. The control is the mandatory case above (start 0).
 #[test]
 fn a_value_fetched_before_the_shell_leaves_no_mark_and_the_start_ends() {
-    let w = welt(PI_NODE);
+    let w = welt(&mit_node(PI_NODE));
     datei(&w.pi_ordner().join("pi.modus"), b"vorher_abholen\n", 0o644);
     let lauf = w.lauf(&w.lokal(), &[]);
     let b = bericht(&w);
@@ -411,7 +455,7 @@ fn a_value_fetched_before_the_shell_leaves_no_mark_and_the_start_ends() {
 /// sets the only value. The counter probe is the same file run by node outside: it leaves its trace.
 #[test]
 fn node_options_of_the_caller_with_a_foreign_require_does_not_run() {
-    let w = welt(PI_NODE);
+    let w = welt(&mit_node(PI_NODE));
     let spur = w.wurzel.join("fremd-gelaufen");
     let fremd = w.wurzel.join("fremd.cjs");
     datei(
@@ -427,7 +471,7 @@ fn node_options_of_the_caller_with_a_foreign_require_does_not_run() {
     let lauf = w.lauf(&w.lokal(), &[("NODE_OPTIONS".to_owned(), wert.clone())]);
     assert_eq!(lauf.exit(), Some(0), "{}", lauf.stderr());
     assert!(!spur.exists(), "the foreign preloader ran");
-    let aussen = Command::new("/usr/bin/node")
+    let aussen = Command::new(node_voraussetzung())
         .args(["-e", "0"])
         .env_clear()
         .env("NODE_OPTIONS", &wert)

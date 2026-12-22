@@ -470,7 +470,7 @@ pub(crate) mod tests {
     /// the source folder (the test program alone in the VM of Windows). [`die_quellen_sind_der_modulbaum`] holds the list equal to
     /// the module tree of the crate: a new module without an entry here, or an entry that no module names, is red. Every new module
     /// of the crate is entered here; the test demands it and names the missing module.
-    pub(crate) const QUELLEN: [(&str, &str); 68] = [
+    pub(crate) const QUELLEN: [(&str, &str); 73] = [
         ("abschirmung.rs", include_str!("abschirmung.rs")),
         ("anfordern.rs", include_str!("anfordern.rs")),
         ("arbeitskopie.rs", include_str!("arbeitskopie.rs")),
@@ -494,6 +494,7 @@ pub(crate) mod tests {
         ("ebenen.rs", include_str!("ebenen.rs")),
         ("ebenen/tests.rs", include_str!("ebenen/tests.rs")),
         ("einstellen.rs", include_str!("einstellen.rs")),
+        ("faltungszeile.rs", include_str!("faltungszeile.rs")),
         ("fehler.rs", include_str!("fehler.rs")),
         ("firmenvorgabe.rs", include_str!("firmenvorgabe.rs")),
         ("fristen.rs", include_str!("fristen.rs")),
@@ -510,6 +511,8 @@ pub(crate) mod tests {
         ("lokal.rs", include_str!("lokal.rs")),
         ("main.rs", include_str!("main.rs")),
         ("markenkanal.rs", include_str!("markenkanal.rs")),
+        ("mcp_hub.rs", include_str!("mcp_hub.rs")),
+        ("mcp_hub/tests.rs", include_str!("mcp_hub/tests.rs")),
         ("markerdatei.rs", include_str!("markerdatei.rs")),
         ("meldung.rs", include_str!("meldung.rs")),
         ("messung.rs", include_str!("messung.rs")),
@@ -518,6 +521,7 @@ pub(crate) mod tests {
         ("rahmen.rs", include_str!("rahmen.rs")),
         ("rechte.rs", include_str!("rechte.rs")),
         ("rechte_windows.rs", include_str!("rechte_windows.rs")),
+        ("routenlage.rs", include_str!("routenlage.rs")),
         ("rueckfall.rs", include_str!("rueckfall.rs")),
         ("ruhe.rs", include_str!("ruhe.rs")),
         ("schutz.rs", include_str!("schutz.rs")),
@@ -560,6 +564,7 @@ pub(crate) mod tests {
         ("systemd.rs", include_str!("systemd.rs")),
         ("verwaltung.rs", include_str!("verwaltung.rs")),
         ("vorgabezeile.rs", include_str!("vorgabezeile.rs")),
+        ("waechter.rs", include_str!("waechter.rs")),
         ("waisen.rs", include_str!("waisen.rs")),
         ("weck.rs", include_str!("weck.rs")),
         ("weiche.rs", include_str!("weiche.rs")),

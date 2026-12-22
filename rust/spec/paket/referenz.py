@@ -4,6 +4,7 @@
 Er legt die Reihenfolge der Stufen so fest, wie README.md sie beschreibt. Die Umsetzung in Rust muss mit ihm
 übereinstimmen; die verdeckten Fälle des Baus prüfen beide gegeneinander. Er braucht nur die Standardbibliothek.
 """
+import base64
 import json
 import re
 
@@ -13,6 +14,8 @@ MANIFEST_GRENZE = 1048576
 KENNUNG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 PFAD = re.compile(r"^[a-z0-9._-]+(/[a-z0-9._-]+)*$")
 PFAD_MAC = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+# Ubuntu: zusätzlich `@`, weil der Name einer systemd-Vorlageneinheit es trägt (`werkbank-nutzer@.service`, Abschnitt „Verteilung ohne Handarbeit“).
+PFAD_LINUX = re.compile(r"^[a-z0-9._@-]+(/[a-z0-9._@-]+)*$")
 VERSION = re.compile(r"^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 RESERVIERT = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
@@ -100,7 +103,7 @@ def ist_ganz(x):
 
 def pfad_gut(p, plattform=None):
     eigener = (MANIFEST_ORT[plattform],) if plattform in MANIFEST_ORT else tuple(MANIFEST_ORT.values())
-    muster = PFAD_MAC if plattform == "macos-arm64" else PFAD
+    muster = PFAD_MAC if plattform == "macos-arm64" else PFAD_LINUX if plattform == "ubuntu-26.04-x64" else PFAD
     if len(p) > 200 or not muster.match(p) or p in eigener:
         return False
     for seg in p.split("/"):
@@ -317,7 +320,7 @@ def liste_code(fall):
 # Schritt II (Systemnutzer wb-halter): die feste setgid-Liste der Rollenprogramme. Pfad im Baum -> Rollengruppe.
 # Annahme bis Zug 3 (Halter 2.3 Fassung 2): nur die Rolle `bruecke` hat heute ein Rollenprogramm unter Linux (Halter 2.3,
 # `werkbank-modellweg`); die Programme der Rollen `hub` und `oberflaeche` trägt erst Zug 3 nach.
-SETGID_LISTE = {"usr/lib/werkbank/werkbank-modellweg": "wb-bruecke"}
+SETGID_LISTE = {"usr/lib/werkbank/werkbank-modellweg": "wb-bruecke", "usr/lib/werkbank/werkbank-mcp-hub": "wb-hub"}
 ROLLENGRUPPEN = ("wb-hub", "wb-bruecke", "wb-oberflaeche")
 
 
@@ -375,6 +378,8 @@ VERBOTENE_BIBLIOTHEKEN = ("webpki-roots", "webpki-root-certs")
 SL_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 SL_VERSION = re.compile(r"^[0-9A-Za-z.+-]{1,64}$")
 SL_LIZENZ = re.compile(r"^[A-Za-z0-9.+() -]{1,128}$")
+# Eine gelieferte Fremddatei (Herkunft `geliefert`, Nachtrag 18.12.2026): der Ausdruck verbindet die Teile eines Programms mit AND.
+SL_LIZENZ_GELIEFERT = re.compile(r"^[A-Za-z0-9.+() -]{1,4096}$")
 
 
 def stueckliste_code(fall):
@@ -387,9 +392,10 @@ def stueckliste_code(fall):
     felder = [z.split("\t") for z in zeilen]
     if any(len(f) != 4 or any(x == "" for x in f) for f in felder):
         return "stueckliste_leer_feld"
-    if any(not (SL_NAME.match(n) and SL_VERSION.match(v) and SL_LIZENZ.match(li)) for n, v, li, _ in felder):
+    if any(not (SL_NAME.match(n) and SL_VERSION.match(v)
+                and (SL_LIZENZ_GELIEFERT if h == "geliefert" else SL_LIZENZ).match(li)) for n, v, li, h in felder):
         return "stueckliste_feld_form"
-    if any(not (h == "crates.io" or (h == "ubuntu-archiv" and n == "bubblewrap")) for n, _, _, h in felder):
+    if any(not (h in ("crates.io", "geliefert") or (h == "ubuntu-archiv" and n == "bubblewrap")) for n, _, _, h in felder):
         return "stueckliste_herkunft"
     if any(n in VERBOTENE_BIBLIOTHEKEN for n, _, _, _ in felder):
         return "stueckliste_verboten"
@@ -502,6 +508,9 @@ STATISCH = {"usr/lib/werkbank/werkbank-einschluss": ("einschluss", "werkbank-ein
 # such-mcp läuft im Einschluss mit der Umgebung des Agenten; statisch, damit `LD_PRELOAD`, `LD_LIBRARY_PATH` und Verwandte nichts laden
 # (Entscheid des Orchestrators, 10.12.2026, R1 (a); Vertrag, „Statischer Bau“).
 STATISCH["usr/lib/werkbank/such-mcp"] = ("such-mcp", "such-mcp")
+# werkbank-mcp-shim (second program of the crate mcp-hub) runs in the enclosure with the environment of the agent like such-mcp: static for the same reason
+# (Entscheid des Orchestrators, 18.12.2026). The hub itself, `werkbank-mcp-hub`, runs outside the enclosure and stays dynamic.
+STATISCH["usr/lib/werkbank/werkbank-mcp-shim"] = ("mcp-hub", "werkbank-mcp-shim")
 # werkbank-gate läuft als Hook des Agenten (Policy von copilot, Hüllen von pi und opencode); statisch, damit `LD_PRELOAD` und Verwandte aus
 # der Umgebung des Agenten nichts in das Gate laden (Entscheid des Orchestrators, 10.12.2026; Vertrag, „Statischer Bau“).
 STATISCH["usr/lib/werkbank/werkbank-gate"] = ("gate", "wb-gate")
@@ -514,6 +523,163 @@ def statisch_code(fall):
             return "programm_nicht_statisch"
     return None
 
+
+
+# ---------------------------------------------------------------------------------------------------- Keine privaten Vorgaben (A163)
+
+# Die Prüfung liest dieselben zwei Quellen wie das Export-Tor (publish/baue-repo.sh, Tore 2, 3 und 27) und sucht in jeder Datei und jedem Pfad
+# des gestuften Baums (Text nach Zeile, Programme nach Byte-Versatz, einfach und als UTF-16LE). Die Muster stehen nie in dieser Datei:
+#   * Regeltabelle: die Suchmuster leitet `vorgaben_nadeln` so ab wie die awk-Zeile, die in baue-repo.sh NADEL baut; `vorgaben_keep` liest
+#     den Abschnitt [keep] wie depersonalize.py (Text, den der Übersetzer mit Absicht stehen lässt, zählt nicht);
+#   * Ausschlussliste des Rechners: eine feste Zeichenfolge je Zeile, ohne Beachtung der Groß- und Kleinschreibung; sie muss da sein, darf
+#     nicht leer sein und keine Leerzeile haben (die Vorbedingung des Exports für den Umfang produkt).
+# Fehlt eine Quelle oder ist sie leer, ist das Ergebnis `vorgaben_quelle` (fail closed), nie grün. Ein Fund ist `vorgaben_fund`; die Meldung
+# nennt Datei, Zeile oder Versatz und die Art des Musters, nie den gefundenen Wert.
+VORGABEN_MASKE = "<muster>"
+VORGABEN_JE_DATEI = 3
+
+
+def vorgaben_nadeln(text):
+    """Die Suchmuster der Regeltabelle, wie die awk-Zeile in baue-repo.sh sie ableitet: jede Zeile, die nicht mit `#` oder `[` beginnt und einen
+    Tabulator hat, ihr erstes Feld ohne `\\b`, `\\B`, Rückstriche und die Zeichen `[](){}?*+^$|`, behalten bei mehr als 3 Zeichen. Gibt
+    `[(Zeilennummer, Muster)]` zurück, ein Eintrag je Muster (die erste Zeile, die es trägt)."""
+    erste = {}
+    for nr, zeile in enumerate(text.split("\n"), 1):
+        if not zeile or zeile[0] in "#[" or "\t" not in zeile:
+            continue
+        feld = zeile.split("\t", 1)[0]
+        feld = re.sub(r"\\[bB]", "", feld).replace("\\", "")
+        feld = re.sub(r"[\]\[(){}?*+^$|]", "", feld)
+        if len(feld) > 3:
+            erste.setdefault(feld, nr)
+    return sorted((nr, n) for n, nr in erste.items())
+
+
+def vorgaben_keep(text):
+    """Die regulären Ausdrücke des Abschnitts [keep] der Tabelle (einer je Zeile, ohne Tabulator), wie depersonalize.py sie liest."""
+    keep, abschnitt = [], "rules"
+    for zeile in text.split("\n"):
+        marke = zeile.strip()
+        if not marke or marke.startswith("#"):
+            continue
+        if marke.startswith("[") and marke.endswith("]"):
+            abschnitt = marke[1:-1]
+        elif abschnitt == "keep":
+            keep.append(re.compile(marke))
+    return keep
+
+
+def vorgaben_lage(tabelle, sperrliste):
+    """Die Muster aus dem Text der Tabelle und der Liste (`None`: die Quelle fehlt oder ist nicht lesbar). Wirft `ValueError("<Quelle>: <Grund>")`,
+    wenn eine Quelle fehlt, leer oder unbrauchbar ist. Gibt `{"muster": [...], "keep": [...]}` zurück; je Muster: Art, Ausdruck für Text, für die
+    UTF-8-Bytes und für die UTF-16LE-Bytes eines Programms."""
+    if tabelle is None:
+        raise ValueError("replacement table: missing or unreadable")
+    nadeln = vorgaben_nadeln(tabelle)
+    if not nadeln:
+        raise ValueError("replacement table: no pattern")
+    muster = [(f"tabelle:Z{nr}", n, n.encode("utf-8"), n.encode("utf-16-le")) for nr, n in nadeln]
+    try:
+        keep = vorgaben_keep(tabelle)
+        for _, *formen in muster:
+            for form in formen:
+                re.compile(form)
+    except re.error:
+        raise ValueError("replacement table: a line is no regular expression") from None
+    if sperrliste is None:
+        raise ValueError("exclusion list of the machine: missing or unreadable")
+    zeilen = sperrliste.split("\n")
+    if zeilen and zeilen[-1] == "":
+        zeilen.pop()
+    if not zeilen or any(not z.strip() for z in zeilen):
+        raise ValueError("exclusion list of the machine: empty or with a blank line")
+    muster += [(f"sperrliste:Z{nr}", re.escape(z), re.escape(z.encode("utf-8")), re.escape(z.encode("utf-16-le")))
+               for nr, z in enumerate(zeilen, 1)]
+    return {"muster": muster, "keep": keep}
+
+
+def vorgaben_regex(lage):
+    """Die übersetzten Formen jedes Musters: Text (ohne Beachtung der Schreibung), Programm (UTF-8-Bytes) und Programm (UTF-16LE-Bytes)."""
+    muster = lage["muster"]
+    je = [(art, re.compile(t, re.IGNORECASE), re.compile(b8, re.IGNORECASE), re.compile(b16, re.IGNORECASE)) for art, t, b8, b16 in muster]
+    return {"alle": re.compile("|".join(f"(?:{t})" for _, t, _, _ in muster), re.IGNORECASE),
+            "alle_b": re.compile(b"|".join(b"(?:" + b8 + b")" for _, _, b8, _ in muster), re.IGNORECASE),
+            "alle_w": re.compile(b"|".join(b"(?:" + b16 + b")" for _, _, _, b16 in muster), re.IGNORECASE),
+            "je": je, "keep": lage["keep"]}
+
+
+def vorgaben_pfad_zeigen(pfad, rx):
+    """Der Pfad für die Meldung: jeder Treffer ist durch `<muster>` ersetzt."""
+    return rx["alle"].sub(VORGABEN_MASKE, pfad)
+
+
+def vorgaben_text_funde(text, rx):
+    """`[(Zeile, Art)]` eines Textes; ein Treffer, der ganz in einem [keep]-Treffer liegt, zählt nicht (der Export schneidet diese aus)."""
+    if not rx["alle"].search(text):
+        return []
+    sperre = [m.span() for k in rx["keep"] for m in k.finditer(text)]
+    funde = []
+    for art, r_text, _, _ in rx["je"]:
+        for m in r_text.finditer(text):
+            if any(a <= m.start() and m.end() <= b for a, b in sperre):
+                continue
+            funde.append((text.count("\n", 0, m.start()) + 1, art))
+            break
+    return funde
+
+
+def vorgaben_programm_funde(roh, rx):
+    """`[(Versatz, Art)]` der Bytes eines Programms: die Zeichenketten einfach und als UTF-16LE (Windows-Programme)."""
+    funde = []
+    if rx["alle_b"].search(roh) or rx["alle_w"].search(roh):
+        for art, _, r_b, r_w in rx["je"]:
+            orte = [m.start() for r in (r_b, r_w) for m in [r.search(roh)] if m]
+            if orte:
+                funde.append((min(orte), art))
+    return funde
+
+
+def vorgaben_datei_funde(roh, rx):
+    """`[(Ort, Art)]` einer Datei: Text nach Zeile (`"3"`), alles andere nach Versatz (`"+17"`); höchstens `VORGABEN_JE_DATEI`."""
+    try:
+        if b"\0" in roh[:8192]:
+            raise UnicodeError
+        text = roh.decode("utf-8")
+    except UnicodeError:
+        funde = [(f"+{o}", art) for o, art in vorgaben_programm_funde(roh, rx)]
+    else:
+        funde = [(str(z), art) for z, art in vorgaben_text_funde(text, rx)]
+    return funde[:VORGABEN_JE_DATEI]
+
+
+def vorgaben_probleme(eintraege, lage):
+    """Prüft Pfade und Dateien: `eintraege` ist eine Folge von `(Pfad im Paket, Bytes)`, für einen Ordner mit `None`. Gibt
+    `[(gezeigter Pfad, Ort, Art)]` zurück, leer wenn nichts trifft; nie einen gefundenen Wert."""
+    rx = vorgaben_regex(lage)
+    probleme = []
+    for rel, roh in eintraege:
+        zeigen = vorgaben_pfad_zeigen(rel, rx)
+        probleme += [(zeigen, "pfad", art) for art, r_text, _, _ in rx["je"] if r_text.search(rel)]
+        if roh is not None:
+            probleme += [(zeigen, ort, art) for ort, art in vorgaben_datei_funde(roh, rx)]
+    return probleme
+
+
+def vorgaben_code(fall):
+    """Fall der Form `vorgaben`: `tabelle` und `sperrliste` (Text oder `null`: die Quelle fehlt) und `baum` (je Datei `pfad` und `text` oder
+    `b64`). Gibt den Code ohne Präfix oder None zurück: `vorgaben_quelle` (eine Quelle fehlt oder ist leer), `vorgaben_fund`."""
+    try:
+        lage = vorgaben_lage(fall["tabelle"], fall["sperrliste"])
+    except ValueError:
+        return "vorgaben_quelle"
+    eintraege, ordner = [], set()
+    for d in fall["baum"]:
+        teile = d["pfad"].split("/")
+        for i in range(1, len(teile)):
+            ordner.add("/".join(teile[:i]))
+        roh = base64.b64decode(d["b64"]) if "b64" in d else d["text"].encode("utf-8")
+        eintraege.append((d["pfad"], roh))
+    return "vorgaben_fund" if vorgaben_probleme([(o, None) for o in sorted(ordner)] + eintraege, lage) else None
 
 # ---------------------------------------------------------------------------------------------------- lauf.json (postinst)
 
@@ -695,7 +861,11 @@ def dienstkonfig(fall):
                           "marker_datei": f"{run}/werkbank-probelauf/marker.json", "marker_ordner": f"{LAUF_DATEN}/z/{uid}",
                           "ziellisten": f"{LAUF_DATEN}/{nutzer}/sitzungen", "laufzeit": f"{LAUF_DATEN}/l/{uid}",
                           "bestand": f"{LAUF_DATEN}/{nutzer}/dienst/bestand.json", "gespraeche": f"{LAUF_DATEN}/{nutzer}/gespraeche",
-                          "agenten": f"{LAUF_AGENTEN}/{nutzer}"},
+                          "agenten": f"{LAUF_AGENTEN}/{nutzer}",
+                          # The company default, the socket of its write helper (contract dienst, DI-E1 point 2) and the folder of the chain, exactly
+                          # `protokoll` of lauf.json (DI-P3 point 6). Fixed values, no admin fields.
+                          "firmenvorgabe": "/etc/werkbank/vorgabe/firmenvorgabe.json", "vorgabe_helfer": "/run/werkbank-vorgabe/vorgabe.sock",
+                          "protokoll": f"{LAUF_DATEN}/{nutzer}/protokoll"},
                  "anfang": {"personen": {nutzer: {"art": "mensch", "rolle": "nutzer"}}, "sitzungen": []}},
         "bruecke": {"dienst": {"socket": f"{run}/werkbank/dienst.sock"}, "port": port, "token_datei": f"{run}/werkbank/bruecke.token",
                     "port_datei": f"{run}/werkbank/bruecke.port", "deflate": True},
@@ -704,7 +874,31 @@ def dienstkonfig(fall):
     heim, _ = dienst_modellwahl(fall)
     if heim is not None:
         d["kern"]["lauf"]["modellwahl"] = {"heim": heim}
+        # `lauf.mcp_hub` (contract dienst, "Nachtrag 18.12.2026: MCP-Hub je Sitzung"; Entscheid des Orchestrators, 18.12.2026): only with a valid home, as `modellwahl`.
+        d["kern"]["lauf"]["mcp_hub"] = {"ordner": f"{run}/werkbank/hub", "stand": f"{heim}/.local/state/werkbank/hub-stand",
+                                        "halter": "/etc/werkbank/halter.json"}
+        if fall.get("stelle"):
+            # `lauf.stelle` (contract dienst, section "Stelle"; contract stelle, section 22; Entscheid des Orchestrators, 19.12.2026): only when the decision point is set up
+            # (its install configuration exists, which needs the valid home). The folder is its own runtime folder, `erwartet` the account of the person, `nachweis` the key h1
+            # of the person with the form `eigenes` of the accounts (contract stelle, section 22.2).
+            d["kern"]["lauf"]["stelle"] = {"ordner": f"{run}/werkbank-stelle", "erwartet": {"uid": uid},
+                                           "nachweis": {"schluessel": f"{heim}/.local/state/werkbank/stelle/h1.schluessel", "konten": "eigenes"}}
+            d["stelle"] = stelle_konfig(nutzer, uid, heim)
     return d
+
+
+def stelle_konfig(nutzer, uid, heim):
+    """The install configuration /etc/werkbank/stelle/<uid>.json of the decision point of the person (contract stelle, section 22; Entscheid des Orchestrators,
+    19.12.2026): the closed form of the program. One entry of each channel (the uid of the person), the settings file of the person (`lauf.einstellungen` of
+    kern.json), the keys, the store and the persons below `<home>/.local/state/werkbank/stelle`, the admin file `vorgabe` (never written by the package) and
+    the default of the firm. No `brain_mensch`, `konsole`, `schluessel_h1_bm`: the program starts without them."""
+    s = f"{heim}/.local/state/werkbank/stelle"
+    return {"fassung": 1, "ordner": f"/run/user/{uid}/werkbank-stelle",
+            "erlaubt": {"kern": [{"uid": uid}], "hub": [{"uid": uid}], "mensch": [{"uid": uid}]},
+            "einstellungen": f"{LAUF_DATEN}/{nutzer}/einstellungen.json",
+            "schluessel_h1": f"{s}/h1.schluessel", "schluessel_schein": f"{s}/schein.schluessel",
+            "protokoll": f"{s}/protokoll", "personenbezug": f"{s}/personen",
+            "vorgabe": "/etc/werkbank/stelle/vorgabe.json", "firmenvorgabe": "/etc/werkbank/vorgabe/firmenvorgabe.json"}
 
 
 MODELLWAHL_ZEILE = "werkbank: kern.json: kein gueltiges Heim in lauf.json, lauf.modellwahl fehlt"
@@ -769,26 +963,96 @@ def dienst_schutz(fall):
 KERN_EINHEIT_NNP_SCHLUESSEL = ("NoNewPrivileges", "SystemCallFilter", "SystemCallArchitectures", "RestrictAddressFamilies", "RestrictNamespaces",
                                "RestrictRealtime", "RestrictSUIDSGID", "MemoryDenyWriteExecute", "LockPersonality")
 KERN_EINHEIT = "usr/lib/systemd/user/werkbank-kern.service"
+# The restart of the core unit (decision of the orchestrator, 18.12.2026): each key with exactly this value (the last assignment counts).
+NEUSTART_BASIS = (("Restart", "on-failure"), ("RestartSec", "2"), ("StartLimitIntervalSec", "60"), ("StartLimitBurst", "3"))
+# The core unit also upholds the bridge (decision of the orchestrator, 18.12.2026; measured as VL9): after a kill of the core the bridge, stopped by
+# BindsTo with exit 0, starts again with the automatic restart of the core. alt: PartOf of the bridge alone.
+KERN_EINHEIT_NEUSTART = NEUSTART_BASIS + (("Upholds", "werkbank-bruecke.service"),)
+# The template unit of the MCP hub (decision of the orchestrator, 18.12.2026): no option of KERN_EINHEIT_NNP_SCHLUESSEL, so the setgid bit of the
+# role program werkbank-mcp-hub (root:wb-hub 2755) works when the user manager starts it.
+HUB_EINHEIT = "usr/lib/systemd/user/werkbank-mcp-hub@.service"
+BRUECKE_EINHEIT = "usr/lib/systemd/user/werkbank-bruecke.service"
+# The bridge follows the core (decision of the orchestrator, 18.12.2026): the same restart, and bound to the core with BindsTo and PartOf.
+BRUECKE_EINHEIT_NEUSTART = NEUSTART_BASIS + (("BindsTo", "werkbank-kern.service"), ("PartOf", "werkbank-kern.service"))
+# The three units of the person start only for an account that is set up (decision of the orchestrator, 18.12.2026): the mark of the setup must exist
+# (`%U` is the uid of the user manager). An account without the mark skips the unit without a failure. alt: the units started for every account.
+HALTER_EINHEIT = "usr/lib/systemd/user/wb-halter.service"
+EINHEIT_BEDINGUNG = "/var/lib/werkbank/eingerichtet/%U"
 SYSTEMD_WAHR = ("1", "yes", "true", "on")
+SYSTEMD_FALSCH = ("", "0", "no", "false", "off")
+# The user unit of the decision point (contract stelle, section 22; decision of the orchestrator, 19.12.2026). It runs under the account of the person and must see
+# the uid of every peer: an option that needs a mount namespace makes systemd set PrivateUsers=yes, and the point would refuse every caller (measured by the
+# author of the contract). Its unit carries none of these keys with a value that is not off (the last assignment counts; an empty value resets a key).
+STELLE_EINHEIT = "usr/lib/systemd/user/werkbank-stelle.service"
+STELLE_NAMENSRAUM_SCHLUESSEL = ("PrivateUsers", "ProtectSystem", "ProtectHome", "PrivateTmp", "PrivateDevices", "ProtectKernelTunables", "ProtectKernelModules",
+                                "ProtectKernelLogs", "ProtectControlGroups", "ProtectClock", "ProtectHostname", "ReadOnlyPaths", "InaccessiblePaths",
+                                "ReadWritePaths", "BindPaths", "BindReadOnlyPaths", "TemporaryFileSystem")
+# The conditions of the unit of the point: the mark of the setup, its install configuration and the settings file of the person (`%u` is the account name).
+STELLE_BEDINGUNGEN = (EINHEIT_BEDINGUNG, "/etc/werkbank/stelle/%U.json", "/var/lib/werkbank/%u/einstellungen.json")
+# It restarts only after a crash: the exit codes 64 (call) and 78 (configuration, settings, key, store, chain) are errors of the situation.
+STELLE_EINHEIT_NEUSTART_AUSNAHMEN = ("64", "78")
 
 
 def kern_einheit_code(fall):
     """Fall der Form `kerneinheit`: the text of the unit file of the core service. The core service starts the sessions, and the profile change of the
     fixed starter to bwrap is refused under NoNewPrivileges (AppArmor: "no new privs"); the enclosure sets the flag itself for the harness. So the unit
     carries no NoNewPrivileges with a true value (the last assignment counts) and none of the keys that imply it (`KERN_EINHEIT_NNP_SCHLUESSEL`;
-    an empty value resets a key). Gives the code without prefix or None."""
+    an empty value resets a key). Then the unit restarts after a single crash and stays failed after a repeated one: every pair of
+    `KERN_EINHEIT_NEUSTART` holds, else `kern_einheit_neustart`. With `"einheit": "bruecke"` the text is the unit of the bridge: it carries
+    NoNewPrivileges on purpose, and every pair of `BRUECKE_EINHEIT_NEUSTART` holds, else `bruecke_einheit_neustart`. With `"einheit": "hub"` the text is the
+    template unit of the MCP hub: no key of `KERN_EINHEIT_NNP_SCHLUESSEL` is active (as for the core unit, no restart rule), else
+    `hub_einheit_nonewprivs`. The unit of the core, of the bridge and (`"einheit": "halter"`) of the holder carry the line
+    `ConditionPathExists=/var/lib/werkbank/eingerichtet/%U` (`EINHEIT_BEDINGUNG`; an empty value resets the earlier lines), else `einheit_bedingung`
+    (the check comes after the others). Gives the code without prefix or None."""
     aktiv = {}
+    werte = {}
+    bedingungen = []
+    listen = {}
     for zeile in fall["text"].split("\n"):
         zeile = zeile.strip()
         if not zeile or zeile[0] in "#;" or "=" not in zeile:
             continue
         schluessel, _, wert = zeile.partition("=")
         schluessel, wert = schluessel.strip(), wert.strip().strip("\"'").lower()
+        werte[schluessel] = wert
+        if schluessel in ("Wants", "After"):
+            wert_roh = zeile.partition("=")[2].strip()
+            listen[schluessel] = [] if wert_roh == "" else listen.get(schluessel, []) + wert_roh.split()
+        if schluessel in STELLE_NAMENSRAUM_SCHLUESSEL:
+            aktiv.setdefault("namensraum", {})[schluessel] = wert not in SYSTEMD_FALSCH
+        if schluessel == "ConditionPathExists":
+            wert_roh = zeile.partition("=")[2].strip()
+            bedingungen = [] if wert_roh == "" else bedingungen + [wert_roh]
         if schluessel == "NoNewPrivileges":
             aktiv[schluessel] = wert in SYSTEMD_WAHR
         elif schluessel in KERN_EINHEIT_NNP_SCHLUESSEL:
             aktiv[schluessel] = wert != ""
-    return "kern_einheit_nonewprivs" if any(aktiv.values()) else None
+    namensraum = aktiv.pop("namensraum", {})
+    if fall.get("einheit") == "hub":
+        return "hub_einheit_nonewprivs" if any(aktiv.values()) else None
+    if fall.get("einheit") == "stelle":
+        if any(namensraum.values()):
+            return "stelle_einheit_namensraum"
+        if werte.get("Restart") != "on-failure" or not set(STELLE_EINHEIT_NEUSTART_AUSNAHMEN) <= set(werte.get("RestartPreventExitStatus", "").split()):
+            return "stelle_einheit_neustart"
+        return "einheit_bedingung" if any(b not in bedingungen for b in STELLE_BEDINGUNGEN) else None
+    bedingung_fehlt = EINHEIT_BEDINGUNG not in bedingungen
+    if fall.get("einheit") == "halter":
+        return "einheit_bedingung" if bedingung_fehlt else None
+    if fall.get("einheit") == "bruecke":
+        if any(werte.get(k) != v.lower() for k, v in BRUECKE_EINHEIT_NEUSTART):
+            return "bruecke_einheit_neustart"
+        return "einheit_bedingung" if bedingung_fehlt else None
+    if any(aktiv.values()):
+        return "kern_einheit_nonewprivs"
+    if any(werte.get(k) != v for k, v in KERN_EINHEIT_NEUSTART):
+        return "kern_einheit_neustart"
+    if bedingung_fehlt:
+        return "einheit_bedingung"
+    # the core wants the decision point and starts after it (decision of the orchestrator, 19.12.2026)
+    if "werkbank-stelle.service" not in listen.get("Wants", []) or "werkbank-stelle.service" not in listen.get("After", []):
+        return "kern_einheit_stelle"
+    return None
 
 
 def dienstkonfig_socket_laenge(uid):
@@ -822,7 +1086,27 @@ def purge_freigestellt(eintrag, fall):
     heim = f"{fall['heimwurzel']}/{fall['nutzer']}/.copilot"
     if wert == heim or wert.startswith(heim + "/"):
         return True
+    if purge_heimdaten(wert, fall):
+        return True
     return any(eintrag == p or (p.endswith("/") and (eintrag.startswith(p) or eintrag == p[:-1])) for p in PURGE_SYSTEMDATEIEN)
+
+
+# Ausnahme 4 (Entscheid des Orchestrators, 19.12.2026): die Daten der Person im Heim, die der Hub und die Stelle schreiben.
+PURGE_HEIMDATEN = (".local/state/werkbank/hub-stand", ".local/state/werkbank/stelle")
+PURGE_HEIMEBENEN = (".local", ".local/state", ".local/state/werkbank")
+
+
+def purge_heimdaten(wert, fall):
+    """Ausnahme 4: ein Pfad unter `hub-stand` oder `stelle` im Heim der Person bleibt; die Ebenen darüber nur, solange nach `purge`
+    noch etwas unter `hub-stand` oder `stelle` liegt (sonst entfernt `purge` sie, wenn es sie angelegt hat)."""
+    h = f"{fall['heimwurzel']}/{fall['nutzer']}"
+    daten = tuple(f"{h}/{d}" for d in PURGE_HEIMDATEN)
+    if any(wert == d or wert.startswith(d + "/") for d in daten):
+        return True
+    if wert in tuple(f"{h}/{e}" for e in PURGE_HEIMEBENEN):
+        rest = (e.partition(":")[2] for e in fall["nachher"])
+        return any(r == d or r.startswith(d + "/") for r in rest for d in daten)
+    return False
 
 
 def werkbank_profil(eintrag):
@@ -1005,12 +1289,17 @@ def einricht_code(fall):
 MAX_DATEIZEILEN = 20
 ART_REIHE = {"fehlt": 0, "abweichend": 1, "fremd": 2}
 STELLE_SATZ = "Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten"
+# Unter Linux gibt es `wb stelle einrichten` nicht; der Admin stößt die Einrichtung der Person erneut an (Entscheid des Orchestrators, 21.12.2026).
+STELLE_SATZ_LINUX = "Installation fertig, Stelle einrichten. Befehl: sudo dpkg-reconfigure werkbank"
 
 
 def _windows_dienste(lage, befunde):
     h = lage["halter"]
-    if h != "ok":
+    # `noch_nicht_anwendbar` (Startform vor dem ersten Projekt, kein Laufordner der Person) ist kein Befund, sondern ein Hinweis mit
+    # rc 20 (Entscheid des Orchestrators, 18.12.2026); mit einem Laufordner ist die Startform `unkonfiguriert`, ein Befund.
+    if h not in ("ok", "noch_nicht_anwendbar"):
         befunde.append({
+            "unkonfiguriert": "pruef.halter_unkonfiguriert: Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden.",
             "fehlt": "pruef.halter_fehlt: Der Dienst wb-halter ist nicht eingetragen.",
             "konto": "pruef.halter_konto: Der Dienst wb-halter laeuft nicht unter dem Konto NT SERVICE\\wb-halter.",
             "gestoppt": "pruef.halter_gestoppt: Der Dienst wb-halter ist nicht gestartet.",
@@ -1018,7 +1307,8 @@ def _windows_dienste(lage, befunde):
         }[h])
 
     w = lage["wfp"]
-    if w != "ok":
+    # `noch_nicht_anwendbar` (vor dem ersten Projekt) ist kein Befund, sondern ein Hinweis mit rc 20 (Entscheid des Orchestrators, 18.12.2026).
+    if w not in ("ok", "noch_nicht_anwendbar"):
         befunde.append({
             "dienst_fehlt": "pruef.wfp_dienst_fehlt: Der Filterdienst wb-plattform laeuft nicht.",
             "filter_fehlt": "pruef.wfp_filter_fehlt: Die Filtergruppe der Werkbank fehlt in der Filterplattform.",
@@ -1170,6 +1460,12 @@ SCHLUESSEL_SATZ = {
 
 # Windows: was die Pruefung `wfp` nicht sieht; Hinweis, kein Befund (Entscheid des Orchestrators, 16.12.2026).
 WFP_GRENZE = "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht."
+# Windows: `wfp` vor dem ersten Projekt; Hinweis, kein Befund, ohne Befund rc 20, nie 0 (Entscheid des Orchestrators, 18.12.2026).
+WFP_NOCH_NICHT_ANWENDBAR = "pruef.wfp_noch_nicht_anwendbar: Noch kein Agentencontainer; die Sperren prueft diese Pruefung ab dem ersten Projekt."
+# Windows: `halter` (Startform), `einstellungen` und `vault` vor dem ersten Projekt (kein Laufordner der Person); Hinweise wie `wfp`.
+HALTER_NOCH_NICHT_ANWENDBAR = "pruef.halter_noch_nicht_anwendbar: Noch kein Projekt; der Dienst wb-halter laeuft mit der Startkonfiguration."
+EINST_NOCH_NICHT_ANWENDBAR = "pruef.einstellungen_noch_nicht_anwendbar: Noch kein Projekt; die Einstellungsdatei prueft diese Pruefung ab dem ersten Projekt."
+VAULT_NOCH_NICHT_ANWENDBAR = "pruef.vault_noch_nicht_anwendbar: Noch kein Projekt; den Vault-Ordner prueft diese Pruefung ab dem ersten Projekt."
 HINWEIS_SUDO = "pruef.hinweis_sudo: Ohne root waren nicht alle Pruefungen moeglich; fuer diese Pruefungen mit sudo aufrufen."
 
 
@@ -1217,6 +1513,7 @@ def pruefbefehl(aufruf, lage):
             befunde.append(APPARMOR_SATZ[lage["apparmor"]])
 
     e = lage["einstellungen"]
+    # `noch_nicht_anwendbar` (kein Laufordner der Person, vor dem ersten Projekt): Hinweis, kein Befund (Entscheid des Orchestrators, 18.12.2026).
     if e["zustand"] == "fehlt":
         befunde.append("pruef.einstellungen_fehlt: Die Einstellungsdatei fehlt oder ist nicht lesbar.")
     elif e["zustand"] == "ungueltig":
@@ -1239,7 +1536,8 @@ def pruefbefehl(aufruf, lage):
         befunde.append(COPILOT_ALTER_ORT)
 
     v = lage["vault"]
-    if v != "ok":
+    # `noch_nicht_anwendbar`: wie bei `einstellungen`.
+    if v not in ("ok", "noch_nicht_anwendbar"):
         befunde.append({
             "fehlt": "pruef.vault_fehlt: Der Vault-Ordner fehlt.",
             "kein_ordner": "pruef.vault_kein_ordner: Der Vault-Pfad ist kein Ordner.",
@@ -1291,10 +1589,21 @@ def pruefbefehl(aufruf, lage):
         hinweis.append(HINWEIS_SUDO)
     if plattform == "windows" and lage["wfp"] == "ok":
         hinweis.append(WFP_GRENZE)
+    # Reihenfolge der Hinweise: die der Prüfungen `halter`, `wfp`, `einstellungen`, `vault` (nach den Befunden).
+    noch_nicht = False
+    if plattform == "windows":
+        for zustand, satz in ((lage["halter"], HALTER_NOCH_NICHT_ANWENDBAR), (lage["wfp"], WFP_NOCH_NICHT_ANWENDBAR),
+                              (lage["einstellungen"]["zustand"], EINST_NOCH_NICHT_ANWENDBAR), (lage["vault"], VAULT_NOCH_NICHT_ANWENDBAR)):
+            if zustand == "noch_nicht_anwendbar":
+                noch_nicht = True
+                hinweis.append(satz)
     if befunde:
         return 1, "stdout", befunde + hinweis + [f"pruef.rot: {len(befunde)} Befunde."]
     if lage["stelle"] == "fehlt" and lage["konten"] >= 2:
-        return 20, "stdout", hinweis + ["pruef.stelle_einrichten: " + STELLE_SATZ]
+        satz = STELLE_SATZ_LINUX if linux else STELLE_SATZ
+        return 20, "stdout", hinweis + ["pruef.stelle_einrichten: " + satz]
+    if noch_nicht:
+        return 20, "stdout", hinweis
     return 0, "stdout", hinweis + [f"pruef.ok: Alle {ANZAHL[plattform]} Pruefungen bestanden."]
 
 
@@ -1497,7 +1806,7 @@ def rollenprogramm_code(fall):
 
 # ---------------------------------------------------------------------------------------------------- Nachtrag Rolle aus der Gruppe: halter.json
 
-HALTER_ROLLEN = {"bruecke": "wb-bruecke"}
+HALTER_ROLLEN = {"bruecke": "wb-bruecke", "hub": "wb-hub"}
 HALTER_KENNUNG = KENNUNG
 # Nachtrag Erststart (Entscheid der Leitung, 25.11.2026): Vorlage von Schritt 2c ist das Erststart-Profil, nie die Vorführdatei.
 HALTER_VORLAGE = "/usr/share/werkbank/probelauf/erststart.json"
@@ -1519,13 +1828,37 @@ def halter_geheimnis(route):
     return "anmeldung." + route["schluessel"] + (EINGESCHRAENKT_ENDUNG if schalter else "")
 
 
-def halter_konfig(vorlage, uid):
+GATEWAY_GEHEIMNIS = "anmeldung.gateway"
+GATEWAY_PFADE = ["GET /v1/models", "POST /v1/chat/completions"]
+GATEWAY_ZIEL = re.compile(r"^https://([^:/]+):([1-9][0-9]{0,4})((?:/[A-Za-z0-9._~-]+)*)/v1$")
+
+
+def halter_gateway(vorgabe, belegt):
+    """Das Ziel des Gateways der Firma für `halter.json` (Nachtrag Gateway-Schlüssel im Halter, Entscheid des Orchestrators, 18.12.2026):
+    aus dem `ziel` der Route `lokal` der Vorgabe (`vorgabe`, der gelesene Inhalt von `/etc/werkbank/vorgabe.json`, oder None) mit `https`.
+    Gibt (name, ziel, weggelassen) zurück: ohne Vorgabe oder ohne `https`-Ziel (name None, 0); mit einem Host, der keine Kennung ist, mit
+    einem Namen aus `belegt` (den schon ein Cloud-Ziel trägt), einem Port über 65535 oder einem Pfadteil `.` oder `..` ohne Ziel (None, 1)."""
+    routen = vorgabe.get("routen") if isinstance(vorgabe, dict) else None
+    lokal = [r for r in routen if isinstance(r, dict) and r.get("schluessel") == "lokal"] if isinstance(routen, list) else []
+    text = lokal[0].get("ziel") if lokal else None
+    treffer = GATEWAY_ZIEL.match(text) if isinstance(text, str) else None
+    if not treffer:
+        return None, None, 0
+    host, port, praefix = treffer.group(1), int(treffer.group(2)), treffer.group(3)
+    if not HALTER_KENNUNG.match(host) or host in belegt or port > 65535 or any(t in (".", "..") for t in praefix.split("/")):
+        return None, None, 1
+    return host, {"host": host, "port": port, "tls": True, "praefix": praefix, "kopf": "authorization", "vorsatz": "Bearer ",
+                  "schluessel": GATEWAY_GEHEIMNIS, "pfade": list(GATEWAY_PFADE)}, 0
+
+
+def halter_konfig(vorlage, uid, vorgabe=None):
     """Der Inhalt von /etc/werkbank/halter.json, den `postinst` Schritt 2c für die uid schreibt (Abschnitt „halter.json“): ein Ziel je Netzziel
     mit `schluessel: true` einer Route der Art `cloud`, Name = Host (nur in Kennungsform), Regeln nur GET und POST. Die Vorlage ist das
     Erststart-Profil (`HALTER_VORLAGE`); an jedem Modell-Host aus `ANTWORTFORM_HOSTS` trägt das Ziel den Schalter `erststart_antwortform` mit
     den Regeln aus `ANTWORTFORM_REGELN`, die `pfade` genau enthält (keine: kein Feld). Das Geheimnis des Ziels nennt `halter_geheimnis`.
     Gibt (wert, weggelassen) zurück; `weggelassen` zählt die Netzziele ohne Kennungsform, ohne Regel oder an einer Route mit einem
-    Schalter, der kein Wahrheitswert ist (je eine Journalzeile)."""
+    Schalter, der kein Wahrheitswert ist (je eine Journalzeile). Mit `vorgabe` (Inhalt von `/etc/werkbank/vorgabe.json`) kommt das Ziel
+    des Gateways der Firma dazu (`halter_gateway`); ohne sie, wie beim ersten Einrichten, nicht."""
     ziele, weg = {}, 0
     for route in vorlage.get("routen", []):
         if route.get("art") != "cloud":
@@ -1544,6 +1877,10 @@ def halter_konfig(vorlage, uid):
             schalter = [r for r in ANTWORTFORM_REGELN if r in regeln] if host in ANTWORTFORM_HOSTS else []
             if schalter:
                 ziele[host]["erststart_antwortform"] = schalter
+    name, gateway, ausgelassen = halter_gateway(vorgabe, ziele)
+    if gateway is not None:
+        ziele[name] = gateway
+    weg += ausgelassen
     wert = {"fassung": 1, "konten": {str(uid): {"person": None}}, "rollen": dict(HALTER_ROLLEN), "ziele": ziele, "server": {}, "kids": {}}
     return wert, weg
 
@@ -1555,12 +1892,37 @@ def halter_konfig(vorlage, uid):
 VORGABE_KONTO = "werkbank-vorgabe"
 VORGABE_ORDNER = "etc/werkbank/vorgabe"
 VORGABE_NAME = "firmenvorgabe.json"
-VORGABE_VORLAGE = {"admins": [], "leseklassen": []}
-VORGABE_KONTOFORM = re.compile(r"^[a-z_][a-z0-9_-]*$")
+# Die Vorlage gibt genau die festen Paare des Erststart-Profils frei, kein Anbieter steht auf sofort (Entscheid des Orchestrators,
+# 18.12.2026; README, Teil A3, „Ebene firma“). alt: {"admins": [], "leseklassen": []}.
+VORGABE_VORLAGE = {"admins": [], "leseklassen": [], "werte": {"modellfreigabe": [{"anbieter": "wb-lokal", "freigegeben": True, "modell": "qwen3:8b"}]}}
+# Anbieter einer Liste der Modellwahl je Art der Route (Vertrag modellwahl, Abschnitt 1): copilot für das Ziel des Halters, wb-lokal für
+# den lokalen Server der Route.
+ERSTSTART_ANBIETER = {"cloud": "copilot", "lokal": "wb-lokal"}
+
+
+def erststart_feste_paare(profil):
+    """Die festen Paare (Anbieter, Modell) des Erststart-Profils: je Route mit dem Feld modell der Anbieter ihrer Art und dieses Modell,
+    sortiert und je einmal. Eine Route ohne modell (copilot seit dem Entscheid vom 29.11.2026) hat kein festes Paar."""
+    return sorted({(ERSTSTART_ANBIETER[r["art"]], r["modell"]) for r in profil["routen"] if isinstance(r.get("modell"), str)})
+
+
+def modellfreigabe_frei(eintraege, anbieter, modell):
+    """Die Regel von regelebenen 15.25 für einen Wert einer Ebene: der Eintrag des Paars, sonst der Eintrag des Anbieters (sofort ist
+    frei), sonst nicht frei (nach_freigabe)."""
+    for e in eintraege:
+        if e["anbieter"] == anbieter and e.get("modell") == modell and "freigegeben" in e:
+            return e["freigegeben"]
+    for e in eintraege:
+        if e["anbieter"] == anbieter and "neue_modelle" in e:
+            return e["neue_modelle"] == "sofort"
+    return False
+VORGABE_KONTOFORM = re.compile(r"^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?\Z")
 VORGABE_ZEILE_25 = "werkbank: Konto werkbank-vorgabe besteht in fremder Form, Code 25"
 VORGABE_ZEILE_26 = "werkbank: Ordner der Firmenvorgabe in fremder Form, Code 26"
 VORGABE_ZEILE_27 = "werkbank: Konto werkbank-vorgabe bleibt, Code 27"
-VORGABE_ZEILE_28 = "werkbank: Firmenvorgabe nicht angelegt, kein Konto aus sudo, Code 28"
+VORGABE_ZEILE_28 = "werkbank: Firmenvorgabe nicht angelegt, kein Konto aus sudo, Code 28, Ausweg: sudo dpkg-reconfigure werkbank oder Preseed-Zeile werkbank/admin"
+# Entscheid des Orchestrators, 19.12.2026: die Antwort `werkbank/admin` ist kein Konto dieses Rechners (Form, nicht in passwd, root oder uid 0).
+VORGABE_ZEILE_32 = "werkbank: Firmenvorgabe nicht angelegt, Antwort werkbank/admin ist kein Konto dieses Rechners, Code 32"
 VORGABE_SOCKET = (
     "[Unit]", "Description=Werkbank: Schreibhelfer der Firmenvorgabe (Socket)", "", "[Socket]",
     "ListenStream=/run/werkbank-vorgabe/vorgabe.sock", "SocketUser=root", "SocketGroup=root", "SocketMode=0666", "DirectoryMode=0755",
@@ -1626,7 +1988,8 @@ def vorgabe_inhalt(konto):
 def vorgabe_erstausstattung(fall):
     """`postinst` Schritt 2e (Teil A3, „Erstausstattung“ und „Erster Admin“). `fall` nennt:
     `ordner` (`None`: fehlt; sonst `{"art": "ordner"|"verweis", "eigner_helfer": bool, "modus": int}`), `eintrag` (`None` oder die Art des
-    vorhandenen Eintrags unter dem Namen: `datei`, `verweis` usw.), `sudo_user`, `uid_von` (Name zu uid, wie `id -u`), `name_von` (uid zu
+    vorhandenen Eintrags unter dem Namen: `datei`, `verweis` usw.), `sudo_user`, `antwort` (die debconf-Antwort `werkbank/admin`, leer wenn keine;
+    Entscheid des Orchestrators, 19.12.2026), `uid_von` (Name zu uid, wie `id -u`), `name_von` (uid zu
     Name, wie `getent passwd`), `vorlage` (der gelesene Inhalt) und `erscheint` (zwischen `lstat` und dem Verlinken erscheint eine Datei).
     Gibt `{"datei": <bytes oder "unveraendert" oder None>, "journal": [...]}` zurück; ein Konto steht nie im Journal."""
     o = fall.get("ordner")
@@ -1636,11 +1999,19 @@ def vorgabe_erstausstattung(fall):
         return {"datei": "unveraendert", "journal": []}
     konto = None
     su = fall.get("sudo_user") or ""
-    uid = fall.get("uid_von", {}).get(su) if su else None
-    if isinstance(uid, int) and uid != 0:
-        name = fall.get("name_von", {}).get(uid)
-        if isinstance(name, str) and VORGABE_KONTOFORM.match(name):
-            konto = name
+    antwort = fall.get("antwort") or ""
+    if antwort:
+        # die Antwort der IT geht vor `SUDO_USER`; eine unbrauchbare Antwort fällt nicht auf `SUDO_USER` zurück
+        uid = fall.get("uid_von", {}).get(antwort)
+        if not (isinstance(uid, int) and uid != 0 and antwort != "root" and VORGABE_KONTOFORM.match(antwort)):
+            return {"datei": None, "journal": [VORGABE_ZEILE_32]}
+        konto = antwort
+    else:
+        uid = fall.get("uid_von", {}).get(su) if su else None
+        if isinstance(uid, int) and uid != 0:
+            name = fall.get("name_von", {}).get(uid)
+            if isinstance(name, str) and VORGABE_KONTOFORM.match(name):
+                konto = name
     if konto is None:
         return {"datei": None, "journal": [VORGABE_ZEILE_28]}
     if fall.get("vorlage") != VORGABE_VORLAGE:
@@ -1648,6 +2019,20 @@ def vorgabe_erstausstattung(fall):
     if fall.get("erscheint"):
         return {"datei": "unveraendert", "journal": [VORGABE_ZEILE_26]}
     return {"datei": vorgabe_inhalt(konto), "journal": []}
+
+
+def vorgabe_erstadmin(fall):
+    """Form `erstadmin` (Entscheid des Orchestrators, 19.12.2026): der erste Admin der Firmenvorgabe aus `werkbank/admin` und `SUDO_USER`.
+    `fall` nennt `antwort`, `sudo_user`, `eintrag` (`None` oder `datei`) und `konten` (Name zu uid; die Namen stehen in `passwd`).
+    Gibt `{"admin": <Konto oder None>, "datei": "neu"|"unveraendert"|"keine", "journal": [...]}` zurück."""
+    konten = fall.get("konten", {})
+    r = vorgabe_erstausstattung({"ordner": None, "eintrag": fall.get("eintrag"), "sudo_user": fall.get("sudo_user"), "antwort": fall.get("antwort"),
+                                 "uid_von": konten, "name_von": {u: n for n, u in konten.items()}, "vorlage": VORGABE_VORLAGE})
+    if r["datei"] == "unveraendert":
+        return {"admin": None, "datei": "unveraendert", "journal": r["journal"]}
+    if r["datei"] is None:
+        return {"admin": None, "datei": "keine", "journal": r["journal"]}
+    return {"admin": json.loads(r["datei"])["admins"][0], "datei": "neu", "journal": r["journal"]}
 
 
 def vorgabe_purge(fall):
@@ -1676,6 +2061,9 @@ def vorgabe_block_code(text):
         return "lesen"
     if 'id -u "$SUDO_USER"' not in text or 'getent passwd "$vg_kuid"' not in text or "$SUDO_USER" in text.replace('id -u "$SUDO_USER"', "").replace('"${SUDO_USER:-}"', ""):
         return "konto"
+    # Entscheid des Orchestrators, 19.12.2026: die Antwort `werkbank/admin` kommt nur über `VG_ANTWORT` und wird gegen `passwd` geprüft
+    if 'getent passwd "$vg_k"' not in text or "VG_ANTWORT" not in text:
+        return "antwort"
     return None
 
 
@@ -1685,10 +2073,13 @@ def vorgabe_block_code(text):
 # Entscheid des Orchestrators, 28.11.2026: vor dem Neustart je Nutzer `daemon-reload` des Nutzer-Managers (Aufruf `<nutzer> daemon-reload`).
 # Entscheid des Orchestrators, 28.11.2026: Einheiten im Zustand failed (Feld `gescheitert`) bekommen `reset-failed` und `start`.
 
-EINHEITEN_START = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
-EINHEITEN_STOPP = ("wb-halter.service", "werkbank-bruecke.service", "werkbank-kern.service")
+EINHEITEN_START = ("werkbank-stelle.service", "werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
+EINHEITEN_STOPP = ("wb-halter.service", "werkbank-bruecke.service", "werkbank-kern.service", "werkbank-stelle.service")
 HALTER = "wb-halter.service"
-NUTZERNAME = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+ZAEHLUNG_LOESCHEN = "werkbank-kern.service werkbank-bruecke.service"
+# The name of the person and of every user of the list: `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` (Entscheid des Orchestrators, 18.12.2026; an account of a
+# directory service is `vorname.nachname`, possibly with the domain). `\Z` instead of `$`: a line end is no part of the name.
+NUTZERNAME = re.compile(r"^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?\Z")
 
 
 def nutzer_liste(fall):
@@ -1713,19 +2104,30 @@ def nutzer_liste(fall):
     return gut, aus
 
 
+HUB_STEHEN = "werkbank-mcp-hub@*.socket werkbank-mcp-hub@*.service"
+
+
 def neustart_ablauf(fall):
     """Fall der Form `neustart`: die Aufrufe von `systemctl --user` (`<nutzer> <aktion> <einheiten>`), die Zeilen der Ausgabe und der Code."""
     skript, argumente, umgebung = fall["skript"], fall["argumente"], fall.get("umgebung", {})
     aufrufe, zeilen = [], []
     aktion = argumente[0] if argumente else ""
     reconfigure = umgebung.get("DEBCONF_RECONFIGURE") == "1"
+    # Entscheid des Orchestrators, 18.12.2026: nur ein Konto mit Marke (`marken`: die uids der Marken unter /var/lib/werkbank/eingerichtet) wird angefasst;
+    # `marke_neu`: die Marke der Person (`person`) wurde in diesem Lauf neu geschrieben
+    marken = fall.get("marken", [])
+    marke_neu = bool(fall.get("marke_neu"))
+    person = fall.get("person")
     if skript == "prerm":
         if aktion in ("remove", "deconfigure"):
             gut, _ = nutzer_liste(fall)
             for n in gut:
                 aufrufe += [f"{n} stop {e}" for e in EINHEITEN_STOPP]
+                # Entscheid des Orchestrators, 21.12.2026: danach die Hub-Einheiten der Sitzungen (alt: nicht angehalten)
+                aufrufe.append(f"{n} stop {HUB_STEHEN}")
         return {"aufrufe": aufrufe, "ausgabe": zeilen, "rc": 0}
-    if aktion != "configure" or reconfigure:
+    einrichtung = umgebung.get("WERKBANK_EINRICHTUNG") == "1" and bool(person)
+    if aktion not in ("configure", "reconfigure") or (aktion == "reconfigure" and not (einrichtung or marke_neu)) or (reconfigure and not (einrichtung or marke_neu)):
         return {"aufrufe": aufrufe, "ausgabe": zeilen, "rc": 0}
     gut, aus = nutzer_liste(fall)
     for u in aus:
@@ -1734,7 +2136,10 @@ def neustart_ablauf(fall):
         else:
             zeilen.append(f"werkbank: Nutzer mit uid {u} uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu")
     notiz = (fall.get("notiz") or "").split()
+    frist = 20  # Schritte zu 0,5 s für den ganzen Lauf, Entscheid des Orchestrators, 21.12.2026
     for n in gut:
+        if fall.get("passwd", {}).get(n) not in marken or (reconfigure and n != person):
+            continue
         # Entscheid des Orchestrators, 28.11.2026: je Nutzer zuerst daemon-reload; scheitert es, steht der Nutzer mit uid in einer Zeile
         aufrufe.append(f"{n} daemon-reload")
         if "daemon-reload" in fall.get("scheitert", {}).get(n, []):
@@ -1749,18 +2154,51 @@ def neustart_ablauf(fall):
         kaputt = [e for e in EINHEITEN_START if e not in liste and e in fall.get("gescheitert", {}).get(n, [])]
         # Projektentscheid, 29.11.2026: nach einer Erstinstallation (kein zweites Argument) startet der Halter des Nutzers von halter.json
         # (`halter_fuer`) einmal, wenn er weder läuft noch failed ist; nach einem Upgrade bleibt eine gestoppte Einheit aus
-        erst = ([HALTER] if not (argumente[1:] and argumente[1]) and fall.get("halter_fuer") == n and HALTER not in liste + kaputt else [])
+        erst = ([HALTER] if (not (argumente[1:] and argumente[1]) or (einrichtung and n == person)) and fall.get("halter_fuer") == n
+                and HALTER not in liste + kaputt else [])
         if liste:
             zeilen.append(f"werkbank: Neustart der Dienste von {n}: {' '.join(liste)}; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen")
-            aufrufe.append(f"{n} {art} {' '.join(liste)}")
+            # Entscheid des Orchestrators, 21.12.2026 (alt: kein Aufruf): vor `try-restart` (auf dem Weg der Notiz vor `start`) löscht `reset-failed` die Zählung der
+            # Startgrenze von Kern und Brücke; der Neustart ist ein Start, und nach drei Abstürzen binnen 60 s wäre er der vierte. Beide Einheiten stehen im Aufruf:
+            # die Brücke behält sonst ihre eigene Zählung.
+            aufrufe.append(f"{n} reset-failed {ZAEHLUNG_LOESCHEN}")
+            aufrufe.append(f"{n} --no-block {art} {' '.join(liste)}")
         if kaputt:
             zeilen.append(f"werkbank: Start der gescheiterten Dienste von {n}: {' '.join(kaputt)}")
-            aufrufe += [f"{n} reset-failed {' '.join(kaputt)}", f"{n} start {' '.join(kaputt)}"]
+            aufrufe += [f"{n} reset-failed {' '.join(kaputt)}", f"{n} --no-block start {' '.join(kaputt)}"]
+        # Entscheid des Orchestrators, 18.12.2026: ist die Marke der Person neu, waren die drei Einheiten durch ihre Bedingung übersprungen: jede, die in
+        # keiner Liste steht, startet in der Reihenfolge von `EINHEITEN_START`
+        # Entscheid des Orchestrators, 21.12.2026 (alt: nur bei neuer Marke): ebenso bei einem Lauf ohne frühere Version, auch wenn die Marke schon steht
+        # (ein früherer Lauf endete nach der Marke und vor diesem Schritt, `dpkg --configure -a` läuft ihn noch einmal)
+        erstlauf = not (argumente[1:] and argumente[1]) or einrichtung
+        einr = [e for e in EINHEITEN_START if e not in liste + kaputt + erst] if (marke_neu or erstlauf) and n == person else []
         if erst:
             zeilen.append(f"werkbank: Start des Halters von {n} nach der Erstinstallation: {HALTER}")
-            aufrufe.append(f"{n} start {HALTER}")
-        for e in liste + kaputt + erst:
-            if e in fall.get("scheitert", {}).get(n, []):
+            aufrufe.append(f"{n} --no-block start {HALTER}")
+        if einr:
+            zeilen.append(f"werkbank: Start der Dienste von {n} nach der Einrichtung: {' '.join(einr)}")
+            aufrufe.append(f"{n} --no-block start {' '.join(einr)}")
+        genannt = []
+        for e in liste + kaputt + erst + einr:
+            # Entscheid des Orchestrators, 21.12.2026 (alt: jeder Start wartete auf seinen Auftrag, die Prüfung fragte einmal): die Starts sind `--no-block`, die Prüfung
+            # fragt alle 0,5 s, bis die Einheit `active` ist; die Frist von 10 s (20 Schritte) gilt je Lauf von Schritt 4b für alle Einheiten aller Nutzer zusammen.
+            # `scheitert`: nie active; `langsam`: so viele Abfragen lang noch `activating`, dann active (Standard 0)
+            fehlt = None if e not in fall.get("scheitert", {}).get(n, []) else 10 ** 9
+            if fehlt is None:
+                fehlt = fall.get("langsam", {}).get(n, {}).get(e, 0)
+            # Entscheid des Orchestrators, 22.12.2026 (alt: jedes `active` zählte): `altprozess`: so viele Abfragen lang antwortet nach `try-restart` noch der alte
+            # Prozess mit `active`; er zählt an seiner MainPID als nicht fertig
+            if e in liste and art == "try-restart":
+                fehlt += fall.get("altprozess", {}).get(n, {}).get(e, 0)
+            verbraucht = min(fehlt, frist)
+            frist -= verbraucht
+            if fehlt > verbraucht:
+                zeilen.append(f"werkbank: Einheit {e} von {n} laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {e}")
+                genannt.append(e)
+        # Entscheid des Orchestrators, 22.12.2026 (alt: keine zweite Abfrage): nach dem Warten fragt die Prüfung jede noch nicht genannte Einheit einmal; `stirbt`: die Einheit
+        # antwortet nach ihrem Start einmal `active` und endet dann
+        for e in liste + kaputt + erst + einr:
+            if e not in genannt and e in fall.get("stirbt", {}).get(n, []):
                 zeilen.append(f"werkbank: Einheit {e} von {n} laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {e}")
     return {"aufrufe": aufrufe, "ausgabe": zeilen, "rc": 0}
 
@@ -1885,3 +2323,69 @@ def node_mindest_zeilen(fall):
     if (b, c) < (mb, mc):
         return [f"werkbank: Warnung: Node {a}.{b}.{c} von pi liegt unter der Mindestfassung {a}.{mb}.{mc} der Linie {a}; bitte Node aktualisieren"]
     return []
+
+
+# Verteilung ohne Handarbeit (Entscheid des Orchestrators, 18.12.2026): Form `verteilung`. Die Referenz des Entscheids von `postinst` (Schritt 1) und von
+# `werkbank-nutzer-einrichten`. Eingabe: `ort` (`postinst`, `skript` oder `stand`), `antwort` (die debconf-Antwort `werkbank/nutzer`, leer wenn keine),
+# `konten` (Name zu {uid, heim}; `heim` ist wahr, wenn der Heimordner da ist), `anmeldung` (die uid der Anmeldung, nur `skript`), `marke` (die Marke
+# der zugeordneten uid liegt da), `nachholen` (neben der Marke liegt der Vermerk eines `postinst`, der die Person ausließ; fehlt das Feld, liegt keiner da), `spuren` (Spuren der Person ohne Marke: `lauf.json` oder der Ordner der Person), `sperre` und `dpkg` (`frei` oder
+# `belegt`, bis zum Ende der Wartezeit), `sudo_user` (steht in der Umgebung, hat nie Wirkung).
+VERTEILUNG_PRAEFIX = "werkbank: nutzer-einrichten: "
+VERTEILUNG_NAME = NUTZERNAME
+
+
+def verteilung_zuordnung(fall):
+    """(Stand, Name, uid): `keine-zuordnung`, `wartet` oder `bereit`."""
+    name = fall.get("antwort", "")
+    if not VERTEILUNG_NAME.match(name) or name == "root":
+        return "keine-zuordnung", None, None
+    konto = fall.get("konten", {}).get(name)
+    if konto is None:
+        return "wartet", None, None
+    if konto["uid"] == 0:
+        return "keine-zuordnung", None, None
+    if not konto["heim"]:
+        return "wartet", None, None
+    return "bereit", name, konto["uid"]
+
+
+def verteilung_ablauf(fall):
+    """Gibt {"zeilen": [...], "rc": n, "aktion": "einrichten"|"nichts"} zurück, für `stand` {"zeilen": [Stand], "rc": 0, "aktion": "nichts"}."""
+    stand, name, uid = verteilung_zuordnung(fall)
+    ort = fall["ort"]
+    p = VERTEILUNG_PRAEFIX
+    if ort == "stand":
+        if fall.get("debconf") == "belegt":
+            return {"zeilen": ["wartet"], "rc": 0, "aktion": "nichts"}
+        if stand == "bereit":
+            fertig = fall.get("marke") and not fall.get("nachholen")
+            z = "eingerichtet" if fertig else "teilweise" if fall.get("marke") or fall.get("spuren") else "wartet"
+        else:
+            z = stand
+        return {"zeilen": [z], "rc": 0, "aktion": "nichts"}
+    if ort == "postinst":
+        if stand == "wartet":
+            return {"zeilen": ["werkbank: wartet auf das zugeordnete Konto"], "rc": 0, "aktion": "nichts"}
+        if stand == "keine-zuordnung":
+            return {"zeilen": ["werkbank: keine Zuordnung"], "rc": 0, "aktion": "nichts"}
+        if fall.get("sperre") == "belegt":
+            return {"zeilen": ["werkbank: Sperre der Einrichtung belegt, naechste Anmeldung"], "rc": 0, "aktion": "nichts"}
+        return {"zeilen": [], "rc": 0, "aktion": "einrichten"}
+    anmeldung = fall["anmeldung"]
+    # Entscheid des Orchestrators, 22.12.2026: Zuordnung und Marke entscheiden schon vor der Sperre, ohne die Datenbank von debconf zu sperren (alt: erst danach)
+    if stand == "keine-zuordnung":
+        return {"zeilen": [p + "keine Zuordnung"], "rc": 0, "aktion": "nichts"}
+    if stand == "wartet":
+        return {"zeilen": [p + "wartet auf das zugeordnete Konto"], "rc": 0, "aktion": "nichts"}
+    if anmeldung != uid:
+        return {"zeilen": [p + "anderes Konto"], "rc": 0, "aktion": "nichts"}
+    if fall.get("marke") and not fall.get("nachholen"):
+        return {"zeilen": [p + "Person steht schon fest"], "rc": 0, "aktion": "nichts"}
+    # Entscheid des Orchestrators, 21.12.2026: die Sperre der Einrichtung kommt vor debconf-communicate (alt: danach)
+    if fall.get("sperre") == "belegt":
+        return {"zeilen": [p + "Sperre belegt, wartet", p + "Sperre belegt, naechste Anmeldung"], "rc": 75, "aktion": "nichts"}
+    if fall.get("debconf") == "belegt":
+        return {"zeilen": [p + "debconf belegt, naechste Anmeldung"], "rc": 75, "aktion": "nichts"}
+    if fall.get("dpkg") == "belegt":
+        return {"zeilen": [p + f"{uid} wird eingerichtet", p + "dpkg belegt, naechste Anmeldung"], "rc": 75, "aktion": "nichts"}
+    return {"zeilen": [p + f"{uid} wird eingerichtet", p + f"{uid} eingerichtet"], "rc": 0, "aktion": "einrichten"}

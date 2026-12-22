@@ -1,0 +1,6 @@
+{
+ "beschreibung": "ein Fall ohne Angabe zur Modellwahl prüft nur das Schreiben der Dateien: kein Heim, kein Schlüssel `mcp_hub`",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000
+}

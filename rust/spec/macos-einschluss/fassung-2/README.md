@@ -621,7 +621,11 @@ pkg und launchd unter `_wbhalter` messbar. Gemessen wird zuerst nur unter 26 (F2
 ## 13. Stand des Baus (Nachtrag 16.12.2026)
 
 Gebaut ist der reine Kern des Profils im Crate `einschluss`, Modul `seatbelt` (`src/seatbelt.rs`, `src/seatbelt/`). Er läuft auf
-jedem System und startet nichts. Der Aufruf (Schritte 6a bis 8f) ist nicht gebaut; Schritt 6 endet unter macOS weiter mit 69.
+jedem System und startet nichts. Nachtrag 21.12.2026: Gebaut sind dazu 8a, 8b (Selbstprüfung mit den sechs Kanarien aus Abschnitt
+7), 8d und 8e im Modul `mac` des Crates `einschluss` sowie 6c und 6d im Crate `lauf`; Bau und Messung stehen in Fassung 1,
+Abschnitt „Bau des Starts“. Nicht gebaut sind 6a, 6b und 6g unter macOS, 7 und 7a (Such-Socket nach 3.2, Modellweg mit Port nach
+2.2), 8c, 8f und der Wächter; Schritt 6 endet unter macOS darum weiter mit 69, jetzt nach 6d. alt: „Der Aufruf (Schritte 6a bis
+8f) ist nicht gebaut; Schritt 6 endet unter macOS weiter mit 69.“
 
 | Teil | Stelle | Fälle |
 |---|---|---|

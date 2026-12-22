@@ -91,6 +91,11 @@ impl Wer {
         }
     }
 
+    /// The name of the account (`pw_name`, or `DOMAIN\name` under Windows).
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The form of the answer to `Zustand` (test mode only): `{"system", "uid", "sid", "name"}`.
     pub(crate) fn json(&self) -> Value {
         json!({"system": self.system, "uid": self.uid, "sid": self.sid, "name": self.name})

@@ -58,6 +58,13 @@ FAELLE = {}
 AUSSTEHEND = {}
 
 
+def lage_klassen():
+    """Lage mit den drei Klassen des Nachtrags 18.12.2026 (Abschnitt 15.2) am Server tickets."""
+    l = lage()
+    l["konfig"]["server"]["tickets"]["werkzeuge"] = {"update": "unumkehrbar", "get": "lesen", "neu": "umkehrbar"}
+    return l
+
+
 def lage(rolle="hub", **aenderung):
     l = copy.deepcopy(LAGE)
     l["aufrufer"]["rolle"] = rolle
@@ -104,16 +111,52 @@ def fall(name, beschreibung, text=None, *, roh=None, code=None, lage_=None, form
 
 
 def schein(daten_aend=None, *, schluessel=STELLE, nach_signatur=None, argumente=None, vorschau=VORSCHAU,
-           person=PERSON_A, werkzeug="update"):
+           person=PERSON_A, werkzeug="update", server="tickets"):
     argumente = {"id": "t-1", "status": "erledigt"} if argumente is None else argumente
-    daten = {"ablauf": JETZT + 30000, "anfrage": "mf_" + "0d" * 16, "art": "mcp-schein",
+    daten = {"ablauf": JETZT + 30000, "anfrage": "mf-1794999000000-7", "art": "mcp-schein",
              "ausgestellt": JETZT - 10000,
-             "digest": w.digest("tickets", werkzeug, argumente, person, vorschau),
+             "digest": w.digest(server, werkzeug, argumente, person, vorschau),
              "einmal": "5e" * 16, "fassung": 1, "kid": KID, "lauf": LAUF}
     daten.update(daten_aend or {})
     sig = w.signieren(schluessel, w.kanonisch_bytes(daten))
     daten = dict(daten, **(nach_signatur or {}))
     return {"daten": daten, "signatur": base64.b64encode(sig).decode()}
+
+
+# ---- Nachtrag 18.12.2026 (Vertrag 6, Abschnitt 20): der Schein, wie die Stelle ihn beim Einlösen ausstellt ----
+# Die Stelle lädt 10 min vor JETZT, die Anfrage mf-<laden>-1 der Sitzung s-1 wird 10 s vor JETZT erteilt, die
+# Einlösefrist ist 30000 ms. Das Salz des Starts ist im Test fest (32 Byte 0x07). Der Test
+# `der_schein_der_stelle_ist_der_fall_des_halters` der Stelle stellt mit denselben Werten genau diesen Schein aus.
+STELLE_LADEN = JETZT - 600000
+STELLE_SALZ = bytes([7]) * 32
+STELLE_ANFRAGE = "mf-%d-1" % STELLE_LADEN
+STELLE_LAUF = "s-1"
+STELLE_ARGUMENTE = {"id": "t-1", "status": "erledigt"}
+STELLE_VORSCHAU = "tickets update " + w.kanonisch(STELLE_ARGUMENTE)
+STELLE_VORSCHAU_SHA256 = hashlib.sha256(STELLE_VORSCHAU.encode()).hexdigest()
+STELLE_KID = "stelle-mcp-" + hashlib.sha256(w.oeffentlich(STELLE)).hexdigest()[:16]
+
+
+def schein_der_stelle(*, schluessel=STELLE):
+    daten = {"ablauf": JETZT + 20000, "anfrage": STELLE_ANFRAGE, "art": "mcp-schein", "ausgestellt": JETZT - 10000,
+             "digest": w.digest("tickets", "update", STELLE_ARGUMENTE, PERSON_A, STELLE_VORSCHAU_SHA256),
+             "einmal": hashlib.sha256(STELLE_SALZ + STELLE_ANFRAGE.encode()).hexdigest()[:32],
+             "fassung": 1, "kid": STELLE_KID, "lauf": STELLE_LAUF}
+    sig = w.signieren(schluessel, w.kanonisch_bytes(daten))
+    return {"daten": daten, "signatur": base64.b64encode(sig).decode()}
+
+
+def lage_stelle(**aenderung):
+    """Lage mit der kid der Stelle aus ihrem Schlüssel (Abschnitt 20 der Stelle)."""
+    l = lage(**aenderung)
+    l["kids"][STELLE_KID] = base64.b64encode(w.oeffentlich(STELLE)).decode()
+    return l
+
+
+def mcp_stelle(argumente=None, schein_=None):
+    return mcp(argumente=STELLE_ARGUMENTE if argumente is None else argumente,
+               schein_=schein_der_stelle() if schein_ is None else schein_,
+               vorschau=STELLE_VORSCHAU_SHA256, lauf=STELLE_LAUF)
 
 
 def mcp(werkzeug="update", argumente=None, schein_=..., server="tickets", person=PERSON_A, vorschau=VORSCHAU,
@@ -214,8 +257,13 @@ def bauen():
          zeile(mcp()), lage_=lage(jetzt_ms=JETZT + 29999))
     fall("a-mcp-schein-frist-24h", "Schein mit der längsten Einlösefrist von 86400000 ms",
          zeile(mcp(schein_=schein({"ablauf": JETZT - 10000 + 86400000}))))
-    fall("a-mcp-freigabe-aus", "Server mit Option Freigabe aus: Schreibaufruf ohne Schein",
-         zeile(mcp("anlegen", {"titel": "x"}, None, server="notizen")))
+    # Nachtrag 18.12.2026 (Vertrag 6, Abschnitt 21): kein Auto-Approve; auch mit der Option aus braucht ein Schreibaufruf den
+    # Schein (alt: "Schreibaufruf ohne Schein", gültig)
+    fall("a-mcp-freigabe-aus", "Server mit Option Freigabe aus: Schreibaufruf mit Schein",
+         zeile(mcp("anlegen", {"titel": "x"}, schein(werkzeug="anlegen", argumente={"titel": "x"}, server="notizen"),
+                   server="notizen")))
+    fall("s18-freigabe-aus-ohne-schein", "Server mit Option Freigabe aus: Schreibaufruf ohne Schein",
+         zeile(mcp("anlegen", {"titel": "x"}, None, server="notizen")), code="halter.schein_fehlt")
     fall("a-mcp-unicode-argument", "Argument mit Umlaut und Steuerzeichen in kanonischer Form",
          zeile(mcp("get", {"id": "t-1", "notiz": "Grüße\n\u0001"}, None)))
     fall("a-setzen", "Oberfläche übergibt einen Token mit Nachweis", zeile(setzen()), lage_=lage("oberflaeche"))
@@ -318,6 +366,18 @@ def bauen():
          zeile(mcp("loeschen", {"id": "t-1"}, None)), code="halter.schein_fehlt")
     fall("s18-schein-unerwartet", "lesender Aufruf mit Schein", zeile(mcp("get", {"id": "t-1"}, schein())),
          code="halter.schein_unerwartet")
+    # ---- Nachtrag 18.12.2026 (Abschnitt 15.2): drei Klassen; Schein nur fuer `unumkehrbar` ----
+    fall("a-mcp-klasse-umkehrbar", "umkehrbares Werkzeug ohne Schein, obwohl freigabe an ist",
+         zeile(mcp("neu", {"id": "t-1"}, None)), lage_=lage_klassen())
+    fall("a-mcp-klasse-lesen", "Klasse lesen (neuer Name von lesend) ohne Schein",
+         zeile(mcp("get", {"id": "t-1"}, None)), lage_=lage_klassen())
+    fall("a-mcp-klasse-unumkehrbar", "Klasse unumkehrbar (neuer Name von schreibend) mit gueltigem Schein",
+         zeile(mcp()), lage_=lage_klassen())
+    fall("s18-klasse-umkehrbar-mit-schein", "umkehrbares Werkzeug mit Schein",
+         zeile(mcp("neu", {"id": "t-1"}, schein(werkzeug="neu", argumente={"id": "t-1"}))),
+         code="halter.schein_unerwartet", lage_=lage_klassen())
+    fall("s18-klasse-unumkehrbar-ohne-schein", "unumkehrbares Werkzeug ohne Schein",
+         zeile(mcp(schein_=None)), code="halter.schein_fehlt", lage_=lage_klassen())
     # ---- Schein, Stufen 19 bis 26 ----
     fall("s19-kid-unbekannt", "Schlüsselkennung unbekannt (etwa der Ticket-Schlüssel)",
          zeile(mcp(schein_=schein({"kid": "stelle-ticket-1"}))), code="halter.schein_kid")
@@ -347,6 +407,20 @@ def bauen():
          lage_=lage(start_ms=JETZT - 9999))
     fall("s26-benutzt", "dieselbe Einmal-Kennung schon eingelöst", zeile(mcp()), code="halter.schein_benutzt",
          lage_=lage(benutzt=["5e" * 16]))
+    # ---- Schein der Stelle (Vertrag 6, Abschnitt 20) ----
+    fall("a-mcp-schein-der-stelle", "der Schein, den die Stelle beim Einlösen ausstellt", zeile(mcp_stelle()),
+         lage_=lage_stelle())
+    fall("s20-schein-der-stelle-fremd-signiert", "Daten der Stelle, mit einem fremden Schlüssel signiert",
+         zeile(mcp_stelle(schein_=schein_der_stelle(schluessel=FREMD))), code="halter.schein_signatur",
+         lage_=lage_stelle())
+    fall("s23-schein-der-stelle-anderes-argument", "Schein der Stelle zu einem anderen Argument",
+         zeile(mcp_stelle(argumente={"id": "t-2", "status": "erledigt"})), code="halter.schein_digest",
+         lage_=lage_stelle())
+    fall("s25-schein-der-stelle-abgelaufen", "Schein der Stelle, Uhr des Halters am Ende der Einlösefrist",
+         zeile(mcp_stelle()), code="halter.schein_abgelaufen", lage_=lage_stelle(jetzt_ms=JETZT + 20000))
+    fall("s26-schein-der-stelle-zweimal", "derselbe Schein der Stelle ein zweites Mal",
+         zeile(mcp_stelle()), code="halter.schein_benutzt",
+         lage_=lage_stelle(benutzt=[schein_der_stelle()["daten"]["einmal"]]))
     fall("s27-nachweis", "Nachweis ungültig", zeile(setzen()), code="halter.nachweis",
          lage_=lage("oberflaeche", nachweis_gueltig=False))
 
@@ -771,6 +845,45 @@ def vertreter_faelle():
          code="halter.wert_form", lage_=lage_vertreter(), sammlung=aus)
 
 
+def liste(server="tickets", person=PERSON_A, **zusatz):
+    a = {"fassung": 1, "id": 8, "lauf": LAUF, "op": "mcp.liste", "person": person, "server": server}
+    a.update(zusatz)
+    return a
+
+
+def liste_faelle():
+    """Nachtrag 18.12.2026 (Abschnitt 15.4): Op mcp.liste nur fuer die Rolle hub; Stufen 14, 16 und 17, nie ein Schein."""
+    fall("a-mcp-liste", "Hub liest die Liste der Werkzeuge eines Servers", zeile(liste()))
+    vertreter = lage()
+    vertreter["aufrufer"] = {"rolle": "hub", "konto": "S-1-5-80-1000-1000-1000-1000-1000", "vertreter": True}
+    fall("a-mcp-liste-vertreter", "Hub unter eigener Dienst-SID (Windows) liest die Liste fuer die genannte Person",
+         zeile(liste(server="wiki", person=PERSON_B)), lage_=vertreter)
+    fall("s07-bruecke-mcp-liste", "Bruecke darf die Liste nicht lesen", zeile(liste()), code="halter.rolle",
+         lage_=lage("bruecke"))
+    fall("s07-oberflaeche-mcp-liste", "Oberflaeche darf die Liste nicht lesen", zeile(liste()), code="halter.rolle",
+         lage_=lage("oberflaeche"))
+    fall("s08-mcp-liste-schein", "mcp.liste mit Schein (nie ein Schein)", zeile(liste(schein=schein())),
+         code="halter.schluessel_unbekannt")
+    fall("s08-mcp-liste-werkzeug", "mcp.liste mit einem Werkzeug", zeile(liste(werkzeug="get")),
+         code="halter.schluessel_unbekannt")
+    fall("s09-mcp-liste-ohne-person", "mcp.liste ohne person", zeile(ohne(liste(), "person")),
+         code="halter.schluessel_fehlt")
+    fall("s09-mcp-liste-ohne-lauf", "mcp.liste ohne lauf", zeile(ohne(liste(), "lauf")), code="halter.schluessel_fehlt")
+    fall("s11-mcp-liste-person", "Person nicht als Pseudonym", zeile(liste(person="person-x")), code="halter.wert_form")
+    fall("s14-mcp-liste-server-unbekannt", "Liste eines unbekannten Servers", zeile(liste(server="fremd")),
+         code="halter.ziel_unbekannt")
+    fall("s16-mcp-liste-fremder-token", "Token des Servers gibt es nur fuer ein anderes Konto",
+         zeile(liste(server="wiki")), code="halter.kein_schluessel")
+    fall("s17-mcp-liste-person-falsch", "Hub einer Person nennt eine andere Person, deren Token es gibt",
+         zeile(liste(server="wiki", person=PERSON_B)), code="halter.person")
+    fall("o-mcp-liste", "Liste der Werkzeuge unveraendert aus tools/list",
+         zeile({"art": "antwort", "fassung": 1, "id": 8, "ok": True,
+                "werkzeuge": [{"inputSchema": {"type": "object"}, "name": "get"}]}), form="antwort")
+    fall("o-mcp-liste-kein-objekt", "Liste mit einem Eintrag, der kein Objekt ist",
+         zeile({"art": "antwort", "fassung": 1, "id": 8, "ok": True, "werkzeuge": ["get"]}), form="antwort",
+         code="antwort.form")
+
+
 def schreiben(sammlung, f_ordner, e_ordner):
     for ordner in (f_ordner, e_ordner):
         ziel = HIER / ordner
@@ -789,6 +902,7 @@ def main():
     konfig_windows_faelle()
     uebergeben_faelle()
     vertreter_faelle()
+    liste_faelle()
     schreiben(FAELLE, "faelle", "erwartet")
     schreiben(AUSSTEHEND, "faelle-ausstehend", "erwartet-ausstehend")
     print(f"{len(FAELLE)} Fälle und {len(AUSSTEHEND)} ausstehende Fälle geschrieben")

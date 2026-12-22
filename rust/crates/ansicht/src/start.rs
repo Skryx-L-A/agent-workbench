@@ -101,6 +101,8 @@ pub struct Startform {
     pub effort: Wahlfeld,
     /// The identifier of the start that has no decided answer yet (SE6 point 6, Nachtrag 29.11.2026).
     pub kennung: crate::startkennung::Startkennung,
+    /// Status, reason, zone and choice of each route (`Startwahl` version 3, gap L14); empty when the routes carry no `status`.
+    pub routenlage: Vec<crate::routen::Lage>,
 }
 
 impl Default for Startform {
@@ -143,6 +145,7 @@ impl Default for Startform {
             efforts: Vec::new(),
             effort: Wahlfeld::neu(Vec::new(), None),
             kennung: crate::startkennung::Startkennung::default(),
+            routenlage: Vec::new(),
         }
     }
 }
@@ -202,9 +205,11 @@ fn fuehrt_auto(modell: &str) -> bool {
 }
 
 impl Startform {
-    /// Takes a message `Startwahl` (SE6 point 4) of version 1 or 2; another version changes nothing.
+    /// Takes a message `Startwahl` (SE6 point 4) of version 1, 2 or 3; another version changes nothing. The fields of version 3
+    /// (`status`, `grund`, `zone`, `waehlbar`) are read wherever a route carries `status` (gap L14): a route that is not waehlbar
+    /// stays in the field „Route“ with its line ([`crate::routen::Lage::zeile`]) and is never chosen.
     pub fn startwahl(&mut self, n: &Value) {
-        let (Some(fassung @ (1 | 2)), Some(harness), Some(routen), Some(kunden)) = (
+        let (Some(fassung @ (1..=3)), Some(harness), Some(routen), Some(kunden)) = (
             n.get("fassung").and_then(Value::as_i64),
             n.get("harness").and_then(Value::as_array),
             n.get("routen").and_then(Value::as_array),
@@ -232,14 +237,25 @@ impl Startform {
         if !harness.is_empty() {
             self.harness.setzen(harness, None);
         }
+        self.routenlage = routen
+            .iter()
+            .filter_map(crate::routen::Lage::lesen)
+            .collect();
         if !mit_schluessel.is_empty() {
-            self.route.setzen(
-                mit_schluessel
-                    .iter()
-                    .map(|(s, _)| Eintrag::gleich(s))
-                    .collect(),
-                None,
-            );
+            let eintraege = mit_schluessel
+                .iter()
+                .map(|(s, _)| match self.lage(s) {
+                    Some(l) => Eintrag {
+                        wert: (*s).to_owned(),
+                        text: l.zeile(),
+                    },
+                    None => Eintrag::gleich(s),
+                })
+                .collect();
+            self.route.setzen(eintraege, None);
+            if !self.waehlbar(&self.route.wert) {
+                self.route.wert = self.erste_waehlbare();
+            }
         }
         self.kunde.setzen(kunden, Some(""));
         self.modelle = mit_schluessel
@@ -276,6 +292,7 @@ impl Startform {
                 .map(|e| e.wert.clone())
                 .unwrap_or_default();
         }
+        self.route.wert = self.erste_waehlbare();
         let ohne = self.kunde.eintraege.iter().any(|e| e.wert.is_empty());
         self.kunde.wert = if ohne {
             String::new()
@@ -309,15 +326,22 @@ impl Startform {
             .iter()
             .find(|(r, _)| *r == self.route.wert)
             .and_then(|(_, m)| m.clone());
+        // A129: with a zone the text is `[Präfix] Modell (Route)`, the value stays the model
+        let route = self.route.wert.clone();
+        let zone = self.lage(&route).and_then(|l| l.zone.clone());
+        let eintrag = |m: &str| Eintrag {
+            wert: m.to_owned(),
+            text: crate::routen::modell_text(m, &route, zone.as_ref()),
+        };
         let eintraege = if let Some(m) = fest {
-            vec![Eintrag::gleich(&m)]
+            vec![eintrag(&m)]
         } else {
             let namen: Vec<Eintrag> = self
                 .waehlbar
                 .iter()
                 .find(|(r, _)| *r == self.route.wert)
                 .and_then(|(_, h)| h.iter().find(|(h, _)| *h == self.harness.wert))
-                .map(|(_, n)| n.iter().map(|m| Eintrag::gleich(m)).collect())
+                .map(|(_, n)| n.iter().map(|m| eintrag(m)).collect())
                 .unwrap_or_default();
             if namen.is_empty() {
                 vec![Eintrag {
@@ -386,12 +410,48 @@ impl Startform {
         }
     }
 
-    /// A new choice of the route; after a `Startwahl` the model follows it.
+    /// A new choice of the route; after a `Startwahl` the model follows it. A route that is not waehlbar (gap L14, A46) is never
+    /// chosen: the choice stays as it was.
     pub fn route_waehlen(&mut self, wert: &str) {
+        if !self.waehlbar(wert) {
+            return;
+        }
         wert.clone_into(&mut self.route.wert);
         if self.startwahl_da {
             self.modell_fuellen();
         }
+    }
+
+    /// What `Startwahl` version 3 says of the route `schluessel`; `None` for a route without `status`.
+    #[must_use]
+    pub fn lage(&self, schluessel: &str) -> Option<&crate::routen::Lage> {
+        self.routenlage.iter().find(|l| l.schluessel == schluessel)
+    }
+
+    /// Whether the route `schluessel` may be chosen: a route without `status` always (version 1 and 2), one with it only when it is
+    /// waehlbar (A46).
+    #[must_use]
+    pub fn waehlbar(&self, schluessel: &str) -> bool {
+        self.lage(schluessel).is_none_or(|l| l.waehlbar)
+    }
+
+    /// The first route of the field „Route“ that may be chosen; else the first route, which then blocks the start
+    /// ([`Startform::route_fehlt`]).
+    fn erste_waehlbare(&self) -> String {
+        self.route
+            .eintraege
+            .iter()
+            .find(|e| self.waehlbar(&e.wert))
+            .or_else(|| self.route.eintraege.first())
+            .map(|e| e.wert.clone())
+            .unwrap_or_default()
+    }
+
+    /// Whether the form has no route to send (A46): the chosen route is not waehlbar, because no route is. Submitting then sends
+    /// nothing and shows [`crate::woerter::KEINE_ROUTE_WAEHLBAR`].
+    #[must_use]
+    pub fn route_fehlt(&self) -> bool {
+        !self.waehlbar(&self.route.wert)
     }
 
     /// The start structure (SE6 point 3).
@@ -506,7 +566,7 @@ mod tests {
         f.harness.wert = "b".into();
         f.startwahl(&json!({"fassung": 1, "harness": [{"name": "b"}, {"name": "c"}], "routen": [], "kunden": []}));
         assert_eq!(f.harness.wert, "b");
-        f.startwahl(&json!({"fassung": 3, "harness": [], "routen": [], "kunden": []}));
+        f.startwahl(&json!({"fassung": 4, "harness": [], "routen": [], "kunden": []}));
         assert_eq!(f.harness.wert, "b");
     }
 
@@ -575,5 +635,74 @@ mod tests {
         f.startwahl(&json!({"fassung": 1, "harness": [{"name": "claude"}], "routen": [{"schluessel": "r"}], "kunden": []}));
         assert!(!f.mit_name() && !f.mit_effort());
         assert_eq!(f.struktur()["fassung"], 1);
+    }
+
+    /// `Startwahl` version 3 (A46, A129): R1 frei and R2 gesperrt with a reason; both stand in the field „Route“, R2 with status,
+    /// reason and zone, and R2 cannot be chosen, neither by a choice nor after a new `Startwahl` nor by emptying the form.
+    fn wahl3(r2_waehlbar: bool) -> Value {
+        json!({"fassung": 3, "harness": [{"name": "pi"}],
+            "routen": [{"schluessel": "r2", "art": "lokal", "klasse": "intern", "modell": "m2", "status": "gesperrt",
+                        "grund": "Wartung", "zone": {"name": "Z4", "praefix": "PUBLIC"}, "waehlbar": r2_waehlbar},
+                       {"schluessel": "r1", "art": "lokal", "klasse": "intern", "modell": "m1", "status": "frei",
+                        "grund": null, "zone": {"name": "Z1", "praefix": "LOCAL"}, "waehlbar": true}],
+            "kunden": [null]})
+    }
+
+    #[test]
+    fn a_blocked_route_stays_in_the_list_and_is_never_chosen() {
+        let mut f = Startform::default();
+        f.startwahl(&wahl3(false));
+        let texte: Vec<&str> = f.route.eintraege.iter().map(|e| e.text.as_str()).collect();
+        assert_eq!(
+            texte,
+            [
+                "r2 · gesperrt · Wartung · Zone Z4 [PUBLIC]",
+                "r1 · Zone Z1 [LOCAL]"
+            ]
+        );
+        // the first route is blocked: the form chooses the first waehlbar one
+        assert_eq!(f.route.wert, "r1");
+        assert!(!f.route_fehlt());
+        f.route_waehlen("r2");
+        assert_eq!(f.route.wert, "r1", "a blocked route was chosen");
+        assert!(!f.waehlbar("r2") && f.waehlbar("r1") && f.waehlbar("ohne-status"));
+        f.leeren();
+        assert_eq!(f.route.wert, "r1");
+        assert_eq!(f.struktur()["route"], "r1");
+        // A129: the model carries prefix and route, the value stays the model
+        assert_eq!(
+            f.modell.eintraege,
+            vec![Eintrag {
+                wert: "m1".into(),
+                text: "[LOCAL] m1 (r1)".into()
+            }]
+        );
+        assert_eq!(f.struktur()["modell"], "m1");
+        // version 3 opens neither name nor effort (version 2)
+        assert!(!f.mit_name() && !f.mit_effort());
+        assert_eq!(f.struktur()["fassung"], 1);
+        // the same route marked waehlbar by mistake stays blocked: only `frei` opens
+        f.startwahl(&wahl3(true));
+        f.route_waehlen("r2");
+        assert_eq!(f.route.wert, "r1");
+    }
+
+    /// No route waehlbar: the form keeps the first one and says the start is missing its route.
+    #[test]
+    fn without_a_waehlbar_route_the_start_is_missing() {
+        let mut f = Startform::default();
+        f.startwahl(&json!({"fassung": 3, "harness": [{"name": "pi"}],
+            "routen": [{"schluessel": "r2", "modell": "m2", "status": "evaluierung", "grund": "Test", "zone": null,
+                        "waehlbar": false}],
+            "kunden": []}));
+        assert_eq!(f.route.wert, "r2");
+        assert!(f.route_fehlt());
+        assert_eq!(f.route.eintraege[0].text, "r2 · in Evaluierung · Test");
+        // back to version 1: every route may be chosen again
+        f.startwahl(&json!({"fassung": 1, "harness": [{"name": "pi"}], "routen": [{"schluessel": "r2", "modell": "m2"}],
+            "kunden": []}));
+        assert!(!f.route_fehlt());
+        assert_eq!(f.route.eintraege, vec![Eintrag::gleich("r2")]);
+        assert_eq!(f.routenlage, Vec::<crate::routen::Lage>::new());
     }
 }

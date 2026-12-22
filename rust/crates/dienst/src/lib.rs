@@ -36,6 +36,7 @@ mod betrachter;
 mod dienst;
 mod ebenen;
 mod einstellen;
+mod faltungszeile;
 mod fehler;
 mod firmenvorgabe;
 mod fristen;
@@ -58,6 +59,7 @@ mod namen;
 mod rahmen;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
 mod rechte;
+mod routenlage;
 mod rueckfall;
 mod ruhe;
 mod schutz;
@@ -77,6 +79,9 @@ mod stufenwahl;
 mod sys;
 mod verwaltung;
 mod vorgabezeile;
+/// macOS: the watch of the runs (contract `macos-einschluss`, "Prozessende").
+#[cfg(target_os = "macos")]
+mod waechter;
 mod waisen;
 mod weck;
 mod weiche;
@@ -251,3 +256,6 @@ fn person_starten() -> i32 {
 
 // The cost watch in operation (contract `dienst`, Nachtrag "Kostenwache"); declared last, see above.
 mod kostenwache;
+
+// The MCP hub of a session (contract `dienst`, Nachtrag 18.12.2026 "MCP-Hub je Sitzung"); declared last, see above.
+mod mcp_hub;

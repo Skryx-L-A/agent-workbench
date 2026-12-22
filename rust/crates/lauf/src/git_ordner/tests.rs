@@ -1,5 +1,5 @@
 //! The cases of step 6g with real git ([`GIT`]) and a stand-in of the trampoline: a shell script that records its arguments
-//! and its environment and ends with 1 when the file `<kind>.nein` exists, else with 0. The real `einrichtung-pruefen` runs in
+//! and its environment and ends with 1 when the file `<kind>.nein` exists (its content goes to standard error), else with 0. The real `einrichtung-pruefen` runs in
 //! `tests/git_einrichtung.rs`.
 
 use std::ffi::OsString;
@@ -46,6 +46,46 @@ pub(crate) fn bis_frei<T>(mut f: impl FnMut() -> Result<T, Fehler>) -> Result<T,
             }
             r => return r,
         }
+    }
+}
+
+/// The record place and the lock of the agent in the working folder of `w`, asked for again while the lock stands, up to ten
+/// seconds (the reason is the one of [`bis_frei`]: a child of a parallel case still holds a copy of the descriptor of the lock
+/// of the start before). Another fault, and a lock that still stands after the time, end the case.
+fn sperre_bis_frei(w: &Welt) -> (PathBuf, fs::File) {
+    let ende = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match sperren(&w.zustand, &w.arbeit) {
+            Err(PersonGrund::Belegt) if std::time::Instant::now() < ende => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            r => return r.expect("lock"),
+        }
+    }
+}
+
+/// The stand-in `kind` has just been written. While a child of a parallel case, between `fork` and `exec`, still holds a copy of
+/// the descriptor of that write, the system refuses to run the file (`ETXTBSY`), and a step would end with another fault than
+/// the one the case means. The stand-in runs once here, again while the system refuses, up to ten seconds; the notes of that run
+/// are removed.
+fn bereit(kind: &Path) {
+    let ende = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match Command::new(kind).output() {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && std::time::Instant::now() < ende =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            r => {
+                r.expect("the stand-in runs");
+                break;
+            }
+        }
+    }
+    for endung in ["argv", "env"] {
+        let _ = fs::remove_file(kind.with_extension(endung));
     }
 }
 
@@ -151,10 +191,11 @@ impl Welt {
         let kind = ort("kind");
         fs::write(
             &kind,
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.argv\"\nenv > \"$0.env\"\n[ ! -f \"$0.nein\" ]\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.argv\"\nenv > \"$0.env\"\nif [ -f \"$0.nein\" ]; then cat \"$0.nein\" >&2; exit 1; fi\n",
         )
         .expect("stand-in");
         fs::set_permissions(&kind, fs::Permissions::from_mode(0o755)).expect("mode");
+        bereit(&kind);
         Welt {
             person,
             git,
@@ -629,7 +670,7 @@ fn a_fault_of_the_set_up_leaves_nothing_behind() {
     fs::set_permissions(&w.arbeit, fs::Permissions::from_mode(0o755)).expect("mode");
     nichts(&w, "");
     // the record cannot be written: a folder in the place of the new file
-    let agent_json = sperren(&w.zustand, &w.arbeit).expect("lock").0;
+    let agent_json = sperre_bis_frei(&w).0;
     let neu = agent_json.with_extension("neu");
     fs::create_dir(&neu).expect("folder");
     assert_eq!(w.einrichten(), w.nein(PersonGrund::Eintrag));
@@ -650,7 +691,7 @@ fn a_branch_that_moves_between_the_anchor_and_the_clone_ends_the_start() {
         grundzweig: "main".to_owned(),
         grenzen: Grenzen::aus(|_| None),
     };
-    let datei = sperren(&w.zustand, &w.arbeit).expect("lock").0;
+    let datei = sperre_bis_frei(&w).0;
     let bauen = |basis: &str| {
         let e = Eintrag {
             basis: w.hash(basis),
@@ -1121,5 +1162,92 @@ fn a_clone_out_of_time_leaves_nothing() {
     assert_eq!(mit(std::time::Duration::ZERO), w.nein(PersonGrund::Klon));
     assert!(w.arbeit_leer() && w.eintraege().is_empty());
     assert_eq!(w.anker(), "");
-    assert_eq!(mit(crate::git_holen::FRIST), Ok(Some(w.geteilt())));
+    // the lock of the start that ran out of time may still stand for a moment: see [`bis_frei`]
+    assert_eq!(
+        bis_frei(|| mit(crate::git_holen::FRIST)),
+        Ok(Some(w.geteilt()))
+    );
+}
+
+/// The refusal of the helper with its text: the line `lauf.git_befund` after the reason, the code of the answer unchanged.
+fn abgewiesen(w: &Welt) -> Fehler {
+    w.einrichten().expect_err("refused")
+}
+
+#[test]
+fn a_failed_helper_shows_its_exit_code_and_its_text_in_the_diagnosis() {
+    let w = Welt::neu();
+    fs::write(
+        w.kind.with_extension("nein"),
+        "boom: Text file busy\nsecond line\n",
+    )
+    .expect("file");
+    let f = abgewiesen(&w);
+    assert_eq!(
+        f,
+        w.nein::<()>(PersonGrund::Einrichtung).expect_err("refusal")
+    );
+    assert_eq!((f.code(), f.exitcode()), ("lauf.hookpfad_fehlt", 69));
+    let zeile = f.zeile();
+    assert!(
+        zeile.starts_with("lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar\nlauf.git_hookpfad grund=einrichtung_pruefen\n"),
+        "{zeile}"
+    );
+    assert!(
+        zeile.ends_with("lauf.git_befund: rc=1: boom: Text file busy | second line\n"),
+        "{zeile}"
+    );
+    assert!(w.arbeit_leer());
+}
+
+#[test]
+fn the_text_of_a_failed_helper_is_cut_and_made_safe() {
+    let w = Welt::neu();
+    let roh = format!("a\u{1b}[31m\tb\u{e4}\u{0}c{}\n", "x".repeat(1000));
+    fs::write(w.kind.with_extension("nein"), roh).expect("file");
+    let zeile = abgewiesen(&w).zeile();
+    let befund = zeile
+        .lines()
+        .find_map(|z| z.strip_prefix("lauf.git_befund: "))
+        .expect("finding");
+    assert!(befund.starts_with("rc=1: a?[31m?b??c"), "{befund}");
+    assert!(befund.ends_with("xxx..."), "{befund}");
+    assert!(befund.chars().count() <= 240 + 3, "{}", befund.len());
+    assert!(befund.chars().all(|c| c.is_ascii_graphic() || c == ' '));
+    assert_eq!(zeile.lines().count(), 4, "{zeile}");
+}
+
+#[test]
+fn a_helper_that_does_not_start_shows_the_error_of_the_system() {
+    let w = Welt::neu();
+    fs::set_permissions(&w.kind, fs::Permissions::from_mode(0o644)).expect("mode");
+    let zeile = abgewiesen(&w).zeile();
+    assert!(
+        zeile.contains("\nlauf.git_befund: start: Permission denied (os error 13)\n"),
+        "{zeile}"
+    );
+    fs::remove_file(&w.kind).expect("remove");
+    let zeile = abgewiesen(&w).zeile();
+    assert!(
+        zeile.contains("\nlauf.git_befund: start: No such file or directory (os error 2)\n"),
+        "{zeile}"
+    );
+    assert!(w.arbeit_leer());
+}
+
+#[test]
+fn a_code_of_the_gate_has_no_finding() {
+    let w = Welt::neu();
+    fs::write(
+        w.kind.with_extension("nein"),
+        "wb-export-tor: et.hook_fehlt\n",
+    )
+    .expect("file");
+    let f = abgewiesen(&w);
+    assert_eq!(
+        f,
+        w.nein::<()>(PersonGrund::TorHookFehlt)
+            .expect_err("refusal")
+    );
+    assert!(!f.zeile().contains("lauf.git_befund"), "{}", f.zeile());
 }

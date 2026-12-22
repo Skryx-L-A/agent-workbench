@@ -33,7 +33,7 @@
     }
    },
    {
-    "klasse": "kundendaten",
+    "klasse": "oeffentlich",
     "herkunft": "teile",
     "senkung": {
      "grund": "nicht-aufgeteilt",
@@ -43,12 +43,12 @@
     "darf": {
      "darf": false,
      "grund": "kunde-ohne-eintrag",
-     "klasse": "kundendaten",
+     "klasse": "oeffentlich",
      "meldung": "Kunde ohne Eintrag in der Kundenvorgabe"
     }
    },
    {
-    "klasse": "kundendaten",
+    "klasse": "oeffentlich",
     "herkunft": "teile",
     "senkung": {
      "grund": "nicht-aufgeteilt",
@@ -58,7 +58,7 @@
     "darf": {
      "darf": true,
      "grund": "frei",
-     "klasse": "kundendaten",
+     "klasse": "oeffentlich",
      "meldung": "frei"
     }
    },

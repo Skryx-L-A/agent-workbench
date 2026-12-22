@@ -415,10 +415,12 @@ fn ein_bestand_ohne_klasse_hat_die_vorgabestufe_und_ein_fremder_kunde_ist_ein_ku
         lauf_ohne(&mensch(), aendern("a.md"), &l),
         schreiben_als("kundendaten", None, Some("kundendaten"))
     );
+    // the automatic class with a customer stays the highest; `klasse_alt` is the own class of the existing note, the customer
+    // does not raise it (addendum of 18.12.2026; before: `kundendaten`)
     l.ziel = bestand(klasse_roh("intern"), Roh::Andere);
     assert_eq!(
         lauf_ohne(&mensch(), aendern("a.md"), &l),
-        schreiben_als("kundendaten", Some(""), Some("kundendaten"))
+        schreiben_als("kundendaten", Some(""), Some("intern"))
     );
 }
 

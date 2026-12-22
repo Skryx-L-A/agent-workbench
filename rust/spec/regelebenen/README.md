@@ -48,6 +48,12 @@ Folgeschritt.
 Nachtrag 16.12.2026 (Fassung 2, A162; Vorschlag, Entscheid offen): die Wahl der Ansicht je Person (Fenster, Browser oder beide)
 als Feld `ansicht` der Firmenvorgabe, kein Schlüssel des Katalogs (Abschnitt 15.21), die reine Funktion `ansicht::wirksam` und die festen Codes
 `ansicht.browser_nicht_zugelassen` und `ansicht.fenster_nicht_zugelassen`. Neu sind OPEN 36 bis 38.
+Nachtrag A196 (Fassung 2, Auftrag des Orchestrators, 18.12.2026; A196 a): die Freigabe der Modelle je Anbieter und Modell, Schlüssel
+`modellfreigabe` (Abschnitte 5.2, 15.1 und 15.25), und die reine Funktion `modellfreigabe::wirksam`, die der Leser der Modellwahl
+liest (Vertrag `modellwahl`, Abschnitt 13). Keine neue Feldart und kein neuer Code; neu ist OPEN 39.
+Nachtrag 21.12.2026 (Fassung 2, A216; Anregung T3 der Firma, Team-Anwenderwunsch W98): die Vorschau einer Kandidatenfassung gegen den aktiven
+Stand, ohne sie zu aktivieren (Abschnitt 15.28), die reine Funktion `vorschau::vorschau` und die Prüfung `vorschau::anwenden_pruefen`
+vor dem Anwenden, sechs feste Codes, ein Bereich je Admin als Eingabe des Aufrufers. Keine neue Feldart; neu ist OPEN 40.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
 
@@ -197,6 +203,7 @@ Lockerungsverbot gilt auch hier. „Oben“ heißt wieder: der wirksame Wert all
 | Grenzen `nur_firma` (`effort.grenzen`, `optionen.lokale_ca`, `optionen.copilot_eingeschraenktes_token`) | nur die Firma setzt sie | jeder Wert unterhalb der Firma (Code `ebenen.ebene_gesperrt`) | der Wert der Firma |
 | Fest `fest` (`optionen.herstellerzugang`; Nachtrag 27.11.2026) | nichts: keine Ebene setzt den Schlüssel, auch kein Admin | jeder Wert auf jeder Ebene (Code `ebenen.ebene_gesperrt`) | immer die Vorgabe; ein Wert im Stand wirkt nicht |
 | Liste je Anbieter und Modell `schnitt` (`modellklassen`; Entscheid zu A194, 04.12.2026) | je Paar aus Anbieter und Modell eine Teilmenge der Auswahl oben; für ein Modell ohne eigenen Eintrag oben zählt der Eintrag seines Anbieters oben; ein Paar ohne Eintrag oben mit jeder Auswahl | eine Klasse, die oben für das Paar fehlt | auf der Firma die Einträge, wie sie stehen; darunter der Schnitt mit oben, ein Eintrag ohne Modell schneidet jedes Modell des Anbieters (Abschnitt 15.20) |
+| Liste je Anbieter und Modell `schnitt` (`modellfreigabe`; Nachtrag A196) | je Paar aus Anbieter und Modell gleich oder enger: eine Freigabe nur, wo oben frei ist; ein Rückzug immer | eine Freigabe (`freigegeben` `true`, beim Anbieter `sofort`), die oben nicht frei ist, auch ohne Eintrag oben (Vorgabe `nach_freigabe`) | auf der Firma die Einträge, wie sie stehen; darunter bleibt ein Paar frei, solange keine Ebene es zurückzieht; ein Eintrag ohne Modell zieht jedes Modell des Anbieters zurück (Abschnitt 15.25) |
 | Liste `vereinigung` (`gate.sperrliste`; Nachtrag 04.12.2026) | jede gültige Liste | gibt es nicht: Eine tiefere Ebene nimmt nichts weg | die Vereinigung aller Ebenen mit Wert (Firma, Gruppe, Nutzer), byte-genau aufsteigend sortiert und ohne Doppel; Vorgabe `[]` |
 
 - Ein Wert `null` in `setzen` nimmt den Eintrag der Ebene zurück. Das ist nie eine Lockerung: Es gilt danach der Wert von oben.
@@ -402,7 +409,9 @@ auf stderr, bei einem Lesefehler mit 2, sonst mit 0 (V; A26: „Ablehnung mit R�
 | `faelle-gate/<name>.json`, `erwartet-gate/<name>.json` | Fälle zur Regeldatei des Gate (Abschnitt 15.15); die Referenz steht in `bau-faelle.py` (`regeldatei`), das Schema der Datei in `regelebenen.schema.json` (`$defs/gate_regeldatei`) |
 | `faelle-kosten/<name>.json`, `erwartet-kosten/<name>.json` | Fälle zum Preis je Route und Modell (Abschnitt 15.16); die Referenz steht in `bau-faelle.py` (`preis`), das Schema des Preises in `regelebenen.schema.json` (`$defs/kosten_preis`) |
 | `faelle-modellklassen/<name>.json`, `erwartet-modellklassen/<name>.json` | Fälle zur wirksamen Auswahl der Datenklassen je Anbieter und Modell (Abschnitt 15.20); die Referenz steht in `bau-faelle.py` (`mk_wirksam`), das Schema der Liste in `regelebenen.schema.json` (`$defs/modellklassen_wirksam`) |
+| `faelle-modellfreigabe/<name>.json`, `erwartet-modellfreigabe/<name>.json` | Fälle zur wirksamen Freigabe der Modelle je Anbieter und Modell (Abschnitt 15.25), je Fall auch die Datenklassen desselben Stands; die Referenz steht in `bau-faelle.py` (`mf_wirksam`), das Schema der Liste in `regelebenen.schema.json` (`$defs/modellfreigabe_wirksam`) |
 | `faelle-auswertung/<name>.json`, `erwartet-auswertung/<name>.json` | Fälle zur Funktion `auswertung::kosten` (Abschnitt 15.18); die Referenz steht in `bau-faelle.py` (`auswertung`), das Schema des Ergebnisses in `regelebenen.schema.json` (`$defs/kosten_auswertung`) |
+| `faelle-vorschau/<name>.json`, `erwartet-vorschau/<name>.json` | Fälle zur Vorschau einer Kandidatenfassung (Abschnitt 15.28); die Referenz steht in `bau-faelle.py` (`vorschau_ref`), die Prüfung in `pruefen.py` (`pruefen_vorschau`) |
 | `faelle-schreiben/<name>.json`, `erwartet-schreiben/<name>.json` | Fälle zum Schreibweg der Firmenvorgabe und zum Konto in der Ansicht der Admins (Abschnitte 15.12 und 15.13); Pflichten des Dienstes und des Schreibhelfers, die Referenz steht in `bau-faelle.py` |
 | `faelle-pflichten/<name>.json`, `erwartet-pflichten/<name>.json`, `faelle-inventar/<name>.json`, `erwartet-inventar/<name>.json` | Fälle zur Pflichtendatei und zum Inventar (Abschnitt 15.19.4); die Referenz steht in `bau-faelle.py` (`pflichtendatei`, `inventar`), die Schemata in `regelebenen.schema.json` (`$defs/pflichtendatei`, `$defs/inventar`) |
 
@@ -649,6 +658,23 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     lokale Weg zum Dienst (L11) fehlt noch“), und das Fenster kennt keine Person; es bekäme sie nur als Ergebnis des Dienstes. Gebaut ist
     darum keine Prüfung im Fenster. Empfehlung: Wie in OPEN 36 der Dienst, der die Verbindung des lokalen Wegs mit
     `ansicht.fenster_nicht_zugelassen` ablehnt; das Fenster zeigt dann `text` der `Ablehnung` und endet mit einem festen Code.
+39. **Freigabe der Modelle im Betrieb (Nachtrag A196).** Gebaut sind die reine Funktion `modellfreigabe::wirksam` (Abschnitt 15.25)
+    und der Leser im Crate `modellwahl` (Vertrag `modellwahl`, Abschnitt 13). Noch ruft beide kein Programm; bis dahin wirken die Werte
+    von `modellfreigabe` nur in `sicht` und `setzen`. Sobald Dienst und Lauf die Freigabe anwenden, ist ohne Eintrag kein Modell
+    wählbar, denn die Vorgabe ist `nach_freigabe` (A196). Entschieden (Entscheid des Orchestrators, 18.12.2026): Die Vorlage der
+    Firmenvorgabe im Paket gibt genau die festen Paare des Erststart-Profils frei, kein Anbieter steht auf `sofort` (Abschnitt 15.25,
+    „Firmenvorgabe“). alt: „Vorher braucht die Firmenvorgabe des Pakets oder das Erststart-Profil einen Eintrag, etwa
+    `{"anbieter": "copilot", "neue_modelle": "sofort"}` oder die Freigabe des festen Modells des Erststarts. Welcher Eintrag das ist,
+    entscheidet der Betreiber.“ Offen bleiben die Aufrufe, die Route `copilot` ohne festes Paar (die Vorlage gibt dort nichts frei)
+    und die Freigabe unter Windows, wo das Paket keine Vorlage liefert.
+40. **Bereich eines Admins für die Vorschau (Nachtrag 21.12.2026, A216).** Gebaut sind die reine Funktion `vorschau::vorschau` und die
+    Prüfung `vorschau::anwenden_pruefen` (Abschnitt 15.28). Der Vertrag kennt keinen Bereich je Admin (Abschnitt 15.2: jeder Admin ist
+    Admin der Firma). Die Funktion nimmt den Bereich (`firma` oder eine Liste von Teams) als Eingabe des Aufrufers; kein Programm
+    ruft sie bisher, und keine Quelle nennt den Bereich eines Admins. Empfehlung: Bis dahin ruft der Dienst mit `firma`; sobald die
+    Firma Admins je Team will, liefert die Abbildung der Gruppen (Abschnitt 15.23.3) die Liste. Offen: Wie sich Kunde und Projekt als
+    Bereich ausdrücken (heute sieht nur der Bereich `firma` einen Kontext mit nur `kunde` oder `projekt`); der Vertrag hat keine Ebene
+    für beide (Abschnitt 15.28.2). Ebenso offen: Die Anzeige in der Konsole und der Aufruf der Prüfung vor dem Anwenden im Schreibweg
+    (Abschnitt 15.12).
 
 ## 15. Fassung 2: Einstellungen im Lauf (Nachtrag 26.11.2026)
 
@@ -688,9 +714,9 @@ aktuellen Wert in der Konsole.
 | `optionen.copilot_ohne_rueckfrage` | admin | firma, gruppe, nutzer | Wahrheitswert | `false` („aus“) | aus_strenger | A30, A31 |
 | `optionen.herabstufen` | admin | firma, gruppe, nutzer | Wahrheitswert | `false` („aus“) | aus_strenger | A30, A39 |
 | `optionen.lokale_ca` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A30, B41 |
-| `optionen.copilot_telemetrie` | admin | firma, gruppe, nutzer | Wahrheitswert | `false` („aus“) | aus_strenger | A30; Team-Issue #56, Punkt 4 |
-| `optionen.copilot_eingeschraenktes_token` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A30; Team-Issue #56, Punkt 2 |
-| `optionen.herstellerzugang` | admin | keine | Wahrheitswert | `false` („aus“), fest | fest | A11, A30; Team-Issue #12 |
+| `optionen.copilot_telemetrie` | admin | firma, gruppe, nutzer | Wahrheitswert | `false` („aus“) | aus_strenger | A30; Anwenderwunsch |
+| `optionen.copilot_eingeschraenktes_token` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A30; Anwenderwunsch |
+| `optionen.herstellerzugang` | admin | keine | Wahrheitswert | `false` („aus“), fest | fest | A11, A30; Anwenderwunsch |
 | `leseklassen` | admin | firma | Liste von Einträgen `{"ebene", "wer", "klasse"}`, höchstens 4096 (Abschnitt 15.11) | `[]` (niemand liest) | nur_firma | A05, A34; Projektentscheid, 27.11.2026 |
 | `aufsicht.freigabefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `60000` | nur_firma | Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
 | `aufsicht.einloesefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `300000` | nur_firma | Entscheidung vom 23.11.2026; Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
@@ -701,6 +727,7 @@ aktuellen Wert in der Konsole.
 | `modellwahl.stufen` | admin | firma | Liste von höchstens 16 Stufen in Rangfolge (die erste ist die höchste), je genau `{"name", "eintraege"}`: `name` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, kein Name doppelt; `eintraege` 1 bis 16 Objekte genau `{"route", "modell"}` (`route` wie die Routenschlüssel in `kosten.preise`, `modell` wie `modell` in Vertrag 1), kein Paar doppelt, kein Paar in zwei Stufen (Abschnitt 15.22) | `[]` (keine Stufe) | nur_firma | A29, A87; Entscheid des Orchestrators, 17.12.2026 |
 | `modellwahl.nach_preis` | admin | firma | Wahrheitswert | `false` („aus“, A87) | nur_firma | A87; Entscheid des Orchestrators, 17.12.2026 |
 | `modellklassen` | admin | firma, gruppe, nutzer | Liste von höchstens 256 Einträgen genau `{"anbieter", "klassen"}` oder `{"anbieter", "modell", "klassen"}`: `anbieter` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, `modell` wie `modell` in Vertrag 1 (nie `null`), `klassen` Klassen aus `klassen` ohne Doppel, auch leer; kein Paar aus `anbieter` und `modell` doppelt (ein fehlendes `modell` ist ein eigener Wert) (Abschnitt 15.20) | `[]` (kein Eintrag; das Datentor setzt die sichere Vorgabe) | schnitt | A194, A196 b; Entscheid zu A194, 04.12.2026 (Abschnitt 15.20) |
+| `modellfreigabe` | admin | firma, gruppe, nutzer | Liste von höchstens 1024 Einträgen, jeder genau `{"anbieter", "neue_modelle"}` mit `neue_modelle` `sofort` oder `nach_freigabe`, oder genau `{"anbieter", "modell", "freigegeben"}` mit `freigegeben` `true` oder `false`: `anbieter` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, `modell` wie `modell` in Vertrag 1 (nie `null`); kein Paar aus `anbieter` und `modell` doppelt (ein fehlendes `modell` ist ein eigener Wert) (Abschnitt 15.25) | `[]` (kein Eintrag; jedes Modell ist erst nach Freigabe nutzbar) | schnitt | A196 a (Abschnitt 15.25) |
 | `kosten.auswertung` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A86 (Abschnitt 15.18) |
 | `kosten.budgets` | admin | firma | Liste von höchstens 256 Einträgen; je Eintrag genau einer der Schlüssel `projekt` oder `kunde` mit einer Kennung (Form von Vertrag 2) und `grenze`, eine Ganzzahl von 1 bis 10^15 in 10^-`einheit` von `kosten.preise`; kein Doppel gleicher Art und Kennung | `[]` | nur_firma | A86 (Abschnitt 15.18) |
 | `kosten.kunden` | admin | firma | Objekt Projekt → Kunde mit höchstens 256 Einträgen, beide Kennungen (Form von Vertrag 2) | `{}` | nur_firma | A86 (Abschnitt 15.18) |
@@ -710,6 +737,9 @@ aktuellen Wert in der Konsole.
 | `inventar.pflege` | admin | firma | Liste der Pflegeeinträge, höchstens 512 (Abschnitt 15.19.3) | `[]` (nichts gepflegt) | nur_firma | A94 (Abschnitt 15.19) |
 | `export_tor.entwurf_sperrt` | admin | firma | Wahrheitswert | `true` („an“; Ausnahme, siehe 15.19.1) | nur_firma | A78; Entscheid des Orchestrators zum Export-Tor, 04.12.2026 (Abschnitt 15.19) |
 | `protokoll.aufbewahrung_tage` | admin | firma | Ganzzahl 0 bis 36 500 (Tage); `0` heißt: nichts löschen | `365` | nur_firma | A103; Entscheid des Orchestrators, 17.12.2026 (Abschnitt 15.1.3) |
+| `einsicht.regel` | admin | firma | `niemand`, `rolle-vier-augen` oder `rolle` | `rolle-vier-augen` | nur_firma | A102, A103; Entscheid des Vertragsinhabers, 18.12.2026 (Abschnitt 15.1.4) |
+| `einsicht.zwecke` | admin | firma | Liste von 1 bis 32 Schlüsseln nach `^[a-z0-9][a-z0-9._-]{0,63}$`, ohne Doppel; nie Freitext (A104) | `["pruefung", "vorfall", "auskunft"]` | nur_firma | A102, A104; Entscheid des Vertragsinhabers, 18.12.2026 (Abschnitt 15.1.4) |
+| `einsicht.antrag_frist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `600000` | nur_firma | A102; Entscheid des Vertragsinhabers, 18.12.2026 (Abschnitt 15.1.4) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
   Dasselbe gilt für `klassen` in `modellklassen` (Abschnitt 15.20).
@@ -750,7 +780,7 @@ Rechner oder die Anmeldung, nicht für eine Person. Eine Gruppe oder ein Nutzer 
 | `optionen.copilot_eingeschraenktes_token` | Die Copilot CLI meldet sich wie heute über die Geräte-Anmeldung an. | Ein fein begrenztes Token ersetzt die Geräte-Anmeldung. | Kein Feld in Vertrag 2. Feld folgt mit dem Bau (OPEN 20) |
 | `optionen.herstellerzugang` | Kein Herstellerzugang. | gibt es im Pilot nicht Kein Feld in Vertrag 2. Gegenstück ist `hersteller.fall` mit Wert `kein` im Block `stelle`, den `rust/spec/stelle/fassung2/README.md` (Abschnitt 2) für Fassung 3 von Vertrag 2 vorschlägt. Feld folgt mit dem Bau (OPEN 21) |
 
-- **`optionen.herstellerzugang` ist im Pilot fest „aus“** (Team-Issue #12). Er steht nur als Wert da. `sicht` zeigt ihn mit
+- **`optionen.herstellerzugang` ist im Pilot fest „aus“**. Er steht nur als Wert da. `sicht` zeigt ihn mit
   `aenderbar: false` und dem Grund `fest`, auch für Admins. `setzen` lehnt jeden Wert auf jeder Ebene mit dem vorhandenen Code
   `ebenen.ebene_gesperrt` ab (Stufe 5), auch `false` und `null`. Der Code passt, weil der Schlüssel auf keiner Ebene stehen darf. Ein
   Wert, den ein Stand trotzdem trägt, wirkt nicht (Feldart `fest`, Abschnitt 5.2).
@@ -821,6 +851,29 @@ Schlüssel dieser Tabelle mit Vorgabe, Wert der Firma, wirksamem Wert und Herkun
 (`rust/spec/paket/README.md`, Teil „wb vorgabe“). Es liest den Katalog aus `regelebenen::katalog::KATALOG`; eine neue Zeile dieser Tabelle
 erscheint dort ohne weitere Änderung.
 
+#### 15.1.4 Einsicht ins Protokoll (A102, A103; Entscheid des Vertragsinhabers, 18.12.2026)
+
+Die drei Schlüssel `einsicht.regel`, `einsicht.zwecke` und `einsicht.antrag_frist_ms` tragen die Felder `einsicht.regel`,
+`einsicht.zwecke` und `antrag_frist_ms` des Blocks `stelle` von Vertrag 6 Fassung 2 (Abschnitt 2): Werte, Grenzen und Vorgaben sind
+dieselben. So sind sie Einstellungen der Firma mit Vorgabewert, wie A103 es verlangt; die Konsole zeigt und ändert sie über den
+Schreibweg (Abschnitt 15.12). Der Wert der Ebene `firma` steht in `werte` der Firmenvorgabe. Der Erststart fragt nicht danach (A103).
+alt: Die Werte standen nur im Block `stelle` der Einstellungsdatei, den der Rust-Bau nicht liest.
+
+- **Wirkung:** `einsicht.regel` sagt, wer einen Monat einer Quelle einsieht: niemand; eine Person mit Rolle `einsicht`; oder eine
+  solche Person mit Zweck aus `einsicht.zwecke` und Bestätigung durch eine zweite Person. `einsicht.antrag_frist_ms` ist die Frist eines
+  Antrags und die Abholfrist einer bestätigten Einsicht (Vertrag 6 Fassung 2, Abschnitt 4.6). Die Rollen stehen weiter nur in `rollen`
+  der Firmendatei (B09), nie in diesem Katalog.
+- **Lockerung (Abschnitt 15.12.7):** `einsicht.regel` lockert, wenn der neue Wert in der Folge `niemand`, `rolle-vier-augen`, `rolle`
+  weiter hinten steht; `einsicht.zwecke` lockert, wenn ein Zweck hinzukommt; `einsicht.antrag_frist_ms` lockert, wenn die Frist
+  wächst. Die Richtung ist sicher: Eine strengere Regel, weniger Zwecke und eine kürzere Frist geben nie mehr Einsicht. Ein Wert, der
+  nicht in dieser Folge steht, gilt als Lockerung (fail closed).
+- **Leser:** die Stelle (Vertrag 6, Abschnitt 4.6) über `regelebenen::katalog::EINSICHT_REGEL`, `EINSICHT_ZWECKE` und
+  `EINSICHT_ANTRAG_FRIST`, auf demselben Weg wie `protokoll.aufbewahrung_tage`: aus der Firmenvorgabe, die ihre Konfiguration nennt.
+  Fehlt die Firmenvorgabe, gelten die Vorgaben. Ist sie unsicher, unlesbar oder ein Wert ungültig, gilt für den betroffenen Schlüssel
+  die Vorgabe (`rolle-vier-augen` ist die strengere Regel als `rolle`).
+- Fälle: `einsicht-nutzer-abgelehnt`, `einsicht-gruppe-gesperrt`, `einsicht-admin-angenommen` und `einsicht-ausser-grenze` in
+  `faelle-setzen/`. Die Erwartungen anderer Crates ergänzt `einsicht-nachtragen.py` (nur Hinzufügungen, idempotent).
+
 ### 15.2 Wer Admin ist (E1; Projektentscheid, 26.11.2026)
 
 - Die **Kontenliste der Admins** steht in der **Firmenvorgabe**. Sie nennt Konten am Rechner (Benutzernamen), damit die IT sie
@@ -854,10 +907,21 @@ erscheint dort ohne weitere Änderung.
   Pseudonyms mit `ebenen.wert_ungueltig` ab (Fall `leseklassen-form-ungueltig`). Ein Konto, das der Dienst nicht zuordnen kann,
   gibt er nicht weiter. In einer Änderung aus der Ansicht wird es zu `wer: null`, das `setzen` ablehnt (Abschnitt 15.12, Stufe 0);
   beim Laden ist es ein Ladefehler der Firmenvorgabe, und es entsteht kein Tor (OPEN 25, geschlossen).
+- **Gruppen aus dem Identitätsdienst (A211; Nachtrag 18.12.2026).** Mit dem Feld `identitaet` der Firmenvorgabe sind auch die
+  Mitglieder einer Admin-Gruppe aus der Datei `identitaet.json` Admins; die Gruppe gilt nur über Quelle und Kennung, nie über
+  ihren Namen. Eine fehlende, fehlerhafte oder abgelaufene Datei gibt keine Rechte. Form, Wirkung und Codes stehen in Abschnitt 15.23.
+  Nachtrag 18.12.2026 (Freigabe des Betreibers): Mit dem Feld `identitaet` gilt die Kontenliste nur noch als Notfall, wenn die Datei
+  fehlt, abgelaufen oder ungültig ist; jede Nutzung steht als Zeile `admin.notfall` in der Kette (Abschnitt 15.23.4, Regel 7). Ist die
+  Datei gültig, sind nur ihre Admins Admins. alt: „Die Kontenliste gilt zusätzlich.“
 - Vertrag 9 Anmeldung (`rust/spec/anmelden/README.md`) steht nicht dagegen. Er regelt nur die Anmeldung der Copilot CLI und kennt
   weder Pseudonyme noch Admins; den Kontonamen liest er aus `/etc/passwd` (Zeile 44, alte Fassung). Ein Konto in `admins`, dessen
   Name mit `_` beginnt, ist kein Admin; das Laden meldet es mit `firmenvorgabe.konto_unterstrich`, und die Datei bleibt gültig (OPEN 11,
   geschlossen). alt: „Offen bleibt die Kennungsform (OPEN 11).“
+- **Form des Kontonamens (Entscheid des Orchestrators, 18.12.2026).** Ein Konto in `admins` (und `wer` einer Leseklasse der Ebene `nutzer`) hat die Form
+  `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$`: Die Admins der Firma sind Konten eines Verzeichnisdienstes (AD/LDAP), `vorname.nachname` ist der Normalfall,
+  auch mit `@domäne`. Dieselbe Form hat die Person des Pakets (`rust/spec/paket/README.md`, „Verteilung ohne Handarbeit“, V1). Großbuchstaben, Schrägstrich und ein
+  führender Punkt bleiben Ladefehler. Fälle `vorgabe-admin-vorname-nachname` und `vorgabe-admin-abgelehnt-*` (Abschnitt 15.12.6); Crate `regelebenen`,
+  `vorgabe::ist_konto`. alt: `^[a-z_][a-z0-9_-]*$` (ohne Punkt und ohne `@`, ohne Obergrenze der Länge). Die Namen von Gruppen behalten ihre Form.
 
 ### 15.3 Stand
 
@@ -933,6 +997,12 @@ Regeln für `aenderbar` und `grund`, in dieser Reihenfolge:
 
 Die Ansicht zeigt den Grund mit einem festen kurzen Text (OF9 Punkt 6): `nur_admin` „Vorgabe der Firma“, `nur_strenger` „Nur strenger
 als die Vorgabe“, `fest` „Im Pilot fest aus“. Die Herkunft zeigt sie als „Firma“, „Gruppe <Anzeigename>“ oder „du“ (E3).
+
+**Vorgabe neben dem Wert (Nachtrag 21.12.2026, A30).** Die Konsole der Admins zeigt jede Option mit ihrem Vorgabewert und ihrem aktuellen
+Wert (Anwenderwunsch W37). `Einstellungen::als_wert_mit_vorgabe` gibt dafür je Schlüssel des Katalogs `{"vorgabe", "wert", "herkunft",
+"abweichend"}`: `vorgabe` ist die Vorgabe der Zeile in Abschnitt 15.1, `wert` und `herkunft` sind die von `sicht`, und `abweichend` ist
+`true`, wenn `wert` nicht der Vorgabewert ist. Die Nachricht `Einstellungen` (Abschnitt 15.10) und `sicht` bleiben unverändert; die
+Funktion wird noch von keinem Programm gerufen. Einheitstest `the_view_with_the_default_beside_the_value` in `einstellung.rs`.
 
 ### 15.6 Protokollzeile
 
@@ -1021,7 +1091,8 @@ für den Herstellerzugang den Fall `option-herstellerzugang-fest` (Abschnitt 15.
 (Abschnitte 15.12 und 15.13). Die Fälle zu den Schlüsseln des Gate heißen `gate-*` (Abschnitt 15.15); die Fälle zur Regeldatei
 des Gate stehen in `faelle-gate/`. Die Fälle zu den Schlüsseln des Preises heißen `kosten-*` (Abschnitt 15.16); die Fälle zur Funktion
 `kosten::preis` stehen in `faelle-kosten/`. Die Fälle zum Schlüssel `modellklassen` heißen `modellklassen-*` (Abschnitt 15.20); die
-Fälle zur Funktion `modellklassen::wirksam` stehen in `faelle-modellklassen/`.
+Fälle zur Funktion `modellklassen::wirksam` stehen in `faelle-modellklassen/`. Die Fälle zum Schlüssel `modellfreigabe` heißen
+`modellfreigabe-*` (Abschnitt 15.25); die Fälle zur Funktion `modellfreigabe::wirksam` stehen in `faelle-modellfreigabe/`.
 `kosten::preis` stehen in `faelle-kosten/`. Die Fälle zu den Schlüsseln der Kostenauswertung heißen `auswertung-*` (Abschnitt 15.18);
 die Fälle zur Funktion `auswertung::kosten` stehen in `faelle-auswertung/`.
 
@@ -1601,6 +1672,12 @@ Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt;
 | `vorgabe-werte-modellklassen` | `modellklassen` gültig, auch die höchste Klasse für ein Modell (Abschnitt 15.20; Nachtrag 04.12.2026). |
 | `vorgabe-werte-modellklassen-ungueltig` | `modellklassen` mit einer Klasse außerhalb von `klassen`: Ladefehler. |
 | `vorgabe-werte-modellklassen-null` | `modellklassen` ist `null`: Ladefehler. |
+| `vorgabe-werte-modellfreigabe` | `modellfreigabe` gültig, ein Anbieter mit `sofort` und ein Modell mit `freigegeben` `true` (Abschnitt 15.25; Nachtrag A196). |
+| `vorgabe-werte-modellfreigabe-ungueltig` | `modellfreigabe` mit `neue_modelle` außerhalb von `sofort` und `nach_freigabe`: Ladefehler. |
+| `vorgabe-werte-modellfreigabe-null` | `modellfreigabe` ist `null`: Ladefehler. |
+| `vorgabe-werte-modellfreigabe-feld-unbekannt` | ein Modell in `modellfreigabe` mit einem fremden Feld: Ladefehler (Entscheid des Orchestrators, 18.12.2026). |
+| `vorgabe-werte-modellfreigabe-anbieter-feld-unbekannt` | ein Anbieter in `modellfreigabe` mit einem fremden Feld: Ladefehler (Entscheid des Orchestrators, 18.12.2026). |
+| `vorgabe-werte-modellfreigabe-paket` | `werte` der Vorlage der Firmenvorgabe im Paket, unverändert aus `rust/paket/ubuntu-26.04-x64/firmenvorgabe.json`: gültig (Entscheid des Orchestrators, 18.12.2026). |
 | `vorgabe-werte-auswertung` | `kosten.auswertung`, `kosten.budgets` und `kosten.kunden` gültig (Abschnitt 15.18; Nachtrag 04.12.2026). |
 | `vorgabe-werte-auswertung-budget-ungueltig` | ein Budget mit `projekt` und `kunde` zugleich: Ladefehler. |
 | `vorgabe-werte-auswertung-kunden-ungueltig` | ein Kunde ohne Kennungsform in `kosten.kunden`: Ladefehler. |
@@ -1629,6 +1706,7 @@ Admin. Der Weg der IT über `sudo` oder `wb vorgabe` mit Systemrechten bleibt al
   | `gate.sperrliste` | ein Eintrag geht |
   | `gate.mcp` | ein Server kommt dazu |
   | `modellklassen` | ein Paar, eine Klasse kommt dazu, oder ein Eintrag geht |
+  | `modellfreigabe` (`katalog::freigegeben_in`, Nachtrag A196) | ein Paar oder ein Anbieter aus `alt` oder `neu` ist nach `neu` frei und nach `alt` nicht (Eintrag des Paars, sonst des Anbieters, sonst `nach_freigabe`) |
   | `kosten.budgets` | ein Budget fehlt, oder eine Grenze steigt |
   | `leseklassen` (`katalog::leseklassen_lockert`, Nachtrag 16.12.2026) | ein Eintrag von `neu` steht nicht genau so in `alt` (ein neuer Leser oder eine andere Klasse), oder ein Eintrag einer Person aus `alt` fehlt in `neu`, während in `neu` eine Gruppe liest |
   | jeder andere Schlüssel, etwa `optionen.copilot_eingeschraenktes_token`, `kosten.auswertung`, `kosten.preise`, `kosten.kunden`, `effort.grenzen` und die Pflege des Inventars | jede Änderung (unentscheidbar) |
@@ -2361,6 +2439,9 @@ Regel von 15.12.6 gilt ohne ihn.“
 
 ### 15.20 Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026)
 
+Nachtrag 18.12.2026: Welche Route ein Konto überhaupt benutzen darf, regelt das Feld `routenfreigaben` der Firmenvorgabe (Abschnitt
+15.24). Die Datenklassen dieses Abschnitts gelten danach weiter.
+
 Der Admin legt je Anbieter und je Modell fest, welche Datenklassen das Modell sehen darf (A194). Grundlage ist der Vorschlag im Vertrag
 `datentor` (`rust/spec/datentor/VERTRAG.md`, Nachtrag A194, Punkt 7). Die Form ist geändert: Statt eines Felds in Vertrag 2 gibt es
 einen Schlüssel des Katalogs, wie bei `gate.sperrliste` und `kosten.preise`. Grund: Ein Feld in Vertrag 2 bräuchte eine Fassung 4,
@@ -2567,6 +2648,666 @@ Option „Modellwahl nach Preis“ hat die Vorgabe „aus“. Die Regel der Wahl
 - **Fälle.** `faelle-setzen/`: `modellwahl-stufen-admin-angenommen` (Setzen, Sicht, Rücknahme mit `null`, Vorgaben), `modellwahl-form-ungueltig` (jedes
   Feld einzeln, dazu die Grenzen 16 Stufen und 16 Paare gültig und 17 ungültig) und `modellwahl-ebene-gesperrt` (Gruppe, Person, Nutzer ohne
   Adminrecht). Die Sicht jedes anderen Falls trägt die zwei Schlüssel mit ihrer Vorgabe.
+
+### 15.23 Gruppen und Rollen aus dem Identitätsdienst der Firma (A211; Nachtrag 18.12.2026)
+
+Gebaut: Lader, Abbildung und Wirkung in `regelebenen::identitaet`, der Leser der Datei in `vorgabe_leser::identitaet_lesen`, die
+Anwendung im Dienst (`Ebenen::identitaet_laden`, `Ebenen::identitaet_auffrischen`, `Ebenen::identitaet_frist`). Grundlage ist der
+Entwurf vom 18.12.2026 (`gruppen-rollen-entwurf.md`, jetzt ein Verweis auf diesen Abschnitt) mit dem Nachtrag zu stabilen Kennungen
+(Anwenderanregung, 18.12.2026) und der Anwenderrückmeldung auf den Entwurf (18.12.2026: Snapshot eines verwalteten Dienstes, höchstens
+15 Minuten, Konto über Aussteller und Subjekt). Die Anbindung an den Identitätsdienst selbst (etwa OIDC, LDAP oder AD), die Anmeldung und MFA baut die Firma. Das Produkt
+liefert die Schnittstelle, ihre Prüfung und die Wirkung auf Regeln und Rechte. Abschnitt 15.2 „Wer Admin ist“ gilt weiter; dieser
+Abschnitt ergänzt ihn.
+
+#### 15.23.1 Grundsatz
+
+- Ohne Anbindung gilt wie bisher die Kontenliste der Admins in der Firmenvorgabe (A177, Abschnitt 15.2).
+- Mit Anbindung kommen Gruppen aus einer **Datei des Systems**, die der Anschluss der Firma schreibt. Das Produkt fragt den
+  Identitätsdienst nie selbst. Der Rechner braucht so keinen Zugang zum Verzeichnis, und die Prüfung bleibt offline möglich.
+- **Rollen binden nur an stabile Kennungen.** Eine Gruppe ist das Paar aus ihrer Quelle (`quelle`, der Namensraum einer
+  Identitätsquelle, etwa `ad-firma` oder `oidc-firma`) und ihrer Kennung dort (`kennung`, etwa SID, objectGUID oder die Gruppen-ID von
+  OIDC). Der Name einer Gruppe dient nur der Anzeige und entscheidet nie. Daraus folgt: Eine umbenannte Gruppe behält ihre Rolle. Eine
+  neue Gruppe mit dem alten Namen erhält sie nicht. Dieselbe Kennung in zwei Quellen sind zwei Gruppen.
+- **Die Person** steht in der Datei mit dem geprüften Aussteller und Subjekt (`iss` und `sub` von OIDC), nie mit einem Namen. Der
+  Anschluss bindet sie autoritativ an die **Plattform-Konto-ID** des Kontos am Rechner (`konto_id`: `uid-<uid>` unter Linux,
+  `sid-<SID in Kleinbuchstaben>` unter Windows). Das Produkt prüft diese ID gegen das System (`getpwnam_r`, `LookupAccountNameW`). Kennt
+  das System das Konto unter einer anderen ID, erhält der Eintrag nichts (kollidierendes Konto). Rechte gehen nur über dieses Konto und
+  sein Pseudonym.
+- Eine fehlende, fehlerhafte oder abgelaufene Datei gibt **keine** Rechte (fail closed). Rechte aus der Datei entfallen dann; die
+  Kontenliste der Admins gilt weiter.
+- Ein Konto, eine Kennung, eine Quelle und ein Gruppenname der Datei stehen nie in einer Datei der Ebenen, in einer Protokollzeile oder
+  im Stand. Der Dienst bildet Konten wie bisher auf Pseudonyme ab (Abschnitt 15.2).
+
+#### 15.23.2 Die Datei `identitaet.json`
+
+Ort: im Ordner der Firmenvorgabe (Abschnitt 15.12.4), Name `identitaet.json`. Ein verwalteter Systemdienst der Firma schreibt die Datei
+als Snapshot, **atomar**: in eine neue Datei im selben Ordner, dann `rename` (Linux) oder `MoveFileExW` mit `MOVEFILE_REPLACE_EXISTING`
+(Windows). Der Leser öffnet die Datei einmal und liest alle Bytes aus diesem einen Deskriptor; er sieht so nie eine halbe Datei.
+**Herkunftsprüfung:** Der Leser prüft sie wie die Firmenvorgabe: Eigentümer root oder der Helfernutzer, Ordner und Eltern nach H3,
+geöffnet ohne Folgen eines Verweises. Eine Datei eines anderen Eigentümers oder mit Schreibrecht für andere ist `identitaet.fehlt`.
+Strenges JSON in UTF-8 (ein doppelter Schlüssel ist ungültig), höchstens 16 MiB.
+
+```json
+{"fassung": 1,
+ "anschluss": "verzeichnis-der-firma",
+ "erstellt": "2026-12-18T11:55:00Z",
+ "gueltig_bis": "2026-12-18T12:10:00Z",
+ "konten": [{"konto": "konto-p", "konto_id": "uid-1001",
+             "person": {"aussteller": "https://anmeldung.example/realms/firma", "subjekt": "subjekt-2001"},
+             "gruppen": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1104", "name": "wb-admins"},
+                         {"quelle": "ad-firma", "kennung": "S-1-5-21-7-1201", "name": "abteilung-a"}]},
+            {"konto": "konto-q", "konto_id": "uid-1002",
+             "person": {"aussteller": "https://anmeldung.example/realms/firma", "subjekt": "subjekt-2002"},
+             "gruppen": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1201"}]}]}
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `fassung` | `1` | Form der Datei |
+| `anschluss` | Text, 1 bis 64 Zeichen ohne Steuerzeichen | Name des Anschlusses |
+| `erstellt`, `gueltig_bis` | Zeit nach RFC 3339 in UTC, `JJJJ-MM-TTThh:mm:ssZ` oder `JJJJ-MM-TTThh:mm:ss.mmmZ` | `gueltig_bis` liegt höchstens 15 Minuten nach `erstellt`; ab `gueltig_bis` gilt die Datei als abgelaufen |
+| `konten` | Liste, 0 bis 65 536 Einträge | je Konto am Rechner die Person und ihre Gruppen |
+| `konten[].konto` | Benutzername am Rechner in der Form der Kontenliste (`[a-z_][a-z0-9_-]*`) | eindeutig in der Datei |
+| `konten[].konto_id` | Text, 1 bis 1024 Zeichen: `uid-<uid>` (Linux), `sid-<SID in Kleinbuchstaben>` (Windows) | Plattform-Konto-ID; eindeutig in der Datei; das Produkt prüft sie gegen das System |
+| `konten[].person` | Objekt mit genau `aussteller` (1 bis 1024 Zeichen) und `subjekt` (1 bis 256 Zeichen) | geprüfter Aussteller und Subjekt (OIDC `iss`, `sub`); das Paar ist eindeutig in der Datei |
+| `konten[].gruppen` | Liste, 0 bis 256 Gruppen | jede Gruppe (Paar aus `quelle` und `kennung`) höchstens einmal |
+| Gruppe | Objekt mit `quelle` (1 bis 1024 Zeichen), `kennung` (1 bis 256 Zeichen), optional `name` (1 bis 256 Zeichen), je ohne Steuerzeichen | `name` ist nur Anzeige |
+
+Genau diese Felder; ein weiteres Feld ist ungültig. `erstellt` liegt nicht nach `gueltig_bis` und nicht nach der Zeit der Prüfung (eine
+Datei aus der Zukunft ist ungültig). Gültigkeit (Anwenderrückmeldung, Vorschlag 2): Privilegierte Rechte aus der Datei gelten höchstens
+15 Minuten ohne Erneuerung; der Lader weist eine Datei mit mehr als 15 Minuten zwischen `erstellt` und `gueltig_bis` ab. Der Dienst der
+Firma gleicht im Normalbetrieb mindestens alle 5 Minuten ab und schreibt die Datei dann neu. Fehlt die Erneuerung, bleiben nur die Rechte
+der Kontenliste (15.23.1).
+
+Entscheide des Vertragsinhabers, 18.12.2026:
+- Zeitform: nur UTC mit `Z`, Sekunden Pflicht, Bruchteile nur mit genau drei Stellen. Ein Versatz wie `+01:00` ist ungültig. Grund: eine
+  Form, die der Lader ohne Uhrbibliothek eindeutig liest (`formate::kette::text_zeit`).
+- Ablauf: Die Datei gilt bis vor `gueltig_bis`; zum Zeitpunkt `gueltig_bis` selbst ist sie abgelaufen.
+- Zwei Konten mit derselben Person (Aussteller und Subjekt) oder derselben Plattform-Konto-ID machen die Datei ungültig. Grund: eine
+  Person mit zwei Konten oder ein Konto mit zwei Personen wäre eine Zuordnung, die das Produkt nicht prüfen kann.
+- Ein Konto mit `_` am Anfang erhält aus der Datei nichts, wie in der Kontenliste der Admins (OPEN 11). Ein Konto ohne Pseudonym
+  erhält nichts (DI-L11 Punkt 4).
+- Das Feld der Datei für den Anschluss heißt `anschluss` (im Entwurf `quelle`). Grund: `quelle` bezeichnet jetzt den Namensraum einer
+  Kennung.
+- Die Quelle einer Gruppe darf bis 1024 Zeichen lang sein. Grund: sie kann die URL eines Ausstellers sein.
+
+#### 15.23.3 Die Abbildung in der Firmenvorgabe
+
+Welche Gruppe was bewirkt, legt die IT in der Firmenvorgabe fest, nie die Datei aus 15.23.2. Die Abbildung nennt jede Gruppe mit
+`quelle` und `kennung`; `name` ist erlaubt und nur Anzeige:
+
+```json
+"identitaet": {"datei": true,
+               "admins":   [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1104", "name": "wb-admins"}],
+               "einsicht": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1105", "name": "wb-revision"}],
+               "freigabe": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1301", "name": "fachfreigabe"}],
+               "freigaberolle": true,
+               "teams":    [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1201", "name": "abteilung-a", "gruppe": "g-team-a"},
+                            {"quelle": "oidc-firma", "kennung": "0b6f2c1e", "gruppe": "g-team-b"}]}
+```
+
+- `datei`: Schalter, Pflicht. Nur mit `true` liest das Produkt die Datei. Mit `false` gilt die Abbildung nicht.
+- `admins`: Wer in einer dieser Gruppen ist, ist Admin (A27, A177). Die Kontenliste der Admins gilt nur im Notfall (15.23.4,
+  Regel 7; Nachtrag 18.12.2026; alt: „Die Kontenliste der Admins gilt zusätzlich.“).
+- `einsicht`: Wer in einer dieser Gruppen ist, hat die Rolle `einsicht` (Protokoll einsehen, A103).
+- `freigabe` (Nachtrag 18.12.2026): Wer in einer dieser Gruppen ist, hat die Rolle `freigabe` (fachliche Einzelfreigabe, 15.23.4,
+  Regel 8).
+- `freigaberolle` (Nachtrag 18.12.2026): Schalter, optional, Vorgabe `false`. Mit `true` gibt nur die Rolle `freigabe` eine fachliche
+  Einzelfreigabe; `admin` allein reicht nicht. Die Option steht nur in der Firmenvorgabe, keine Ebene darunter setzt sie (wie
+  `nur_firma`). Grund: Firmen trennen technische Verwaltung und fachliche Freigabe (Anwenderrückmeldung zu A211).
+- `teams`: Gruppe des Identitätsdienstes → Kennung `gruppe` einer Gruppe der Ebene Team/Rolle (A26). Die Regeln dieser Gruppe gelten für
+  die Mitglieder. Die Mitglieder der Gruppe kommen dann aus der Datei, nicht aus `gruppen[].mitglieder` der Firmendatei. Mehrere Gruppen
+  des Identitätsdienstes dürfen auf dieselbe Kennung zeigen; deren Mitglieder zählen zusammen.
+- Zwei Gruppen sind gleich, wenn `quelle` und `kennung` gleich sind. Der Name zählt nie.
+- Steht eine Gruppe in der Abbildung, die in der Datei bei niemandem vorkommt, ist das kein Fehler.
+- Entscheid des Vertragsinhabers, 18.12.2026: `admins`, `einsicht`, `freigabe` und `teams` sind je optional (fehlt einer, ist er leer),
+  je höchstens 256 Einträge. `freigaberolle: true` mit `datei: false` ist ein Ladefehler, weil dann niemand die Rolle haben könnte. Ein weiterer Schlüssel, eine Gruppe ohne `quelle` oder `kennung` (etwa nur ein Name), dieselbe Gruppe zweimal in einer
+  Liste oder eine leere `gruppe` ist ein Ladefehler der Firmenvorgabe (`firmenvorgabe.ladefehler`, H4). Grund: ein Tippfehler in der
+  Abbildung soll nicht still Rechte ändern, und ein Name allein darf nie eine Rolle tragen.
+
+#### 15.23.4 Regeln der Wirkung
+
+1. Jede Prüfung eines Rechts nutzt den aktuellen Stand der Datei. Ist die Datei fehlend, ungültig oder abgelaufen, gilt kein Recht aus
+   ihr und keines aus einer früheren Datei, auch nicht für eine laufende Sitzung bei ihrer nächsten Prüfung. Gebaut: Der Dienst liest
+   die Datei beim Start und vor jeder Prüfung eines Rechts (`EinstellungSetzen`, Nachricht `Einstellungen`) erneut, sobald 10 Sekunden
+   seit dem letzten Lesen vergangen sind oder `gueltig_bis` erreicht ist (`Ebenen::identitaet_faellig`). Dazwischen prüft er bei jeder
+   Frage „Admin?“ `gueltig_bis` gegen die Uhr.
+2. Wird ein Konto aus einer Admin-Gruppe genommen, wird es ab dem nächsten gültigen Stand als Admin abgewiesen (Fall
+   `identitaet-entzug`).
+3. Ist eine Person in mehreren Teams der Abbildung, gelten die Regeln aller dieser Teams zusammen; jede Ebene darf dabei nur verschärfen.
+   Gebaut: `setzen` und `sicht` setzen jede Gruppe der Person in die Kette der Ebenen, in der Reihenfolge der Firmendatei
+   (`Stand::gruppen_des`), zwischen `firma` und `nutzer`; die Zusammenführung jeder Feldart nimmt einer Gruppe nur, was sie verschärft
+   (Abschnitt 6). Das gilt für jede Gruppe, nicht nur aus der Datei (Fall `identitaet-mehrere-teams`).
+4. Eine Änderung der wirksamen Rechte schreibt eine Zeile `{"art": "identitaet.rolle", "wer": <Pseudonym>, "alt": [...], "neu": [...]}` mit
+   den Rollen `admin`, `einsicht` und `freigabe` (eine leere Liste ist ein Nutzer ohne Rolle), nie mit Konto, Plattform-Konto-ID, Aussteller,
+   Subjekt, Kennung, Quelle oder Gruppennamen (`identitaet::wechsel`). Der Dienst gibt sie heute als Zeile
+   `wb-dienst: identitaet: <Zeile>` auf stderr aus (15.23.7).
+5. Ein Agent oder Nutzer kann weder die Datei noch die Abbildung ändern; beide sind Dateien des Systems. Der Schreibweg (15.12) ändert nur
+   `leseklassen` und `werte`; das Feld `identitaet` bleibt, wie es ist. `setzen` kennt keinen Schlüssel dafür.
+6. Entscheid des Vertragsinhabers, 18.12.2026: Teams sind Einschränkungen, keine Rechte. Ist die Datei ungültig, fehlt sie oder ist sie
+   abgelaufen, bleiben die Mitglieder der Teams aus der letzten gültigen Datei (Fall `identitaet-fehlt-entzieht-rechte`). Gab es noch
+   keine gültige Datei, bleiben die Mitglieder aus `gruppen[].mitglieder` der Firmendatei. Grund: Fällt die Datei aus, soll eine Regel des
+   Teams nicht still entfallen; das wäre eine Lockerung.
+7. Nachtrag 18.12.2026 (Freigabe des Betreibers; Anwenderrückmeldung zu A211): Die Kontenliste der Admins (Abschnitt 15.2) gilt mit dem Feld
+   `identitaet` nur als Notfall. Ist die Datei gültig, sind nur die Mitglieder der Admin-Gruppen Admins (`anwenden` setzt
+   `stand.admins` dann allein aus der Datei). Fehlt die Datei, ist sie abgelaufen oder ungültig, sind die Konten der Liste Admins im
+   Notfall (`Rollen::notfall`). Jede Nutzung eines solchen Rechts schreibt vorher die Zeile `admin.notfall` in die Kette (Vertrag 5,
+   Abschnitt 6.16) mit dem Pseudonym (`wer`) und dem Code der Datei (`grund`), nie dem Konto. Der Dienst schreibt sie vor einer
+   Änderung, für die die Person das Admin-Recht braucht, und vor der Sicht eines Admins. Kann er die Zeile nicht schreiben, gibt er das
+   Recht nicht (fail closed). Ohne das Feld `identitaet` gilt die Kontenliste wie bisher (Abschnitt 15.2).
+8. Nachtrag 18.12.2026 (Freigabe des Betreibers): Mit `freigaberolle: true` darf eine fachliche Einzelfreigabe (Vertrag `dienst`,
+   DI-L6; `mcp.entscheiden`) nur geben, wer die Rolle `freigabe` aus der gültigen Datei hat (`identitaet::freigabe_pruefen`). Sonst,
+   und wenn niemand die Rolle hat (auch ohne gültige Datei), lehnt der Dienst mit `dienst.freigaberolle_fehlt` ab, bevor er den Nachweis
+   bildet. Mit `false` oder ohne das Feld gilt DI-L6 wie bisher. Entscheid 18.12.2026 (AP im Auftrag des Betreibers, fail closed):
+   Ist eine Firmenvorgabe konfiguriert, aber nicht ladbar oder ungültig, gibt der Dienst keine Freigabe (`dienst.vorgabe_ungueltig`),
+   auch ohne die Option. Ohne konfigurierte Firmenvorgabe gilt DI-L6 wie bisher.
+
+#### 15.23.5 Codes
+
+| Code | Wann | Wirkung |
+|---|---|---|
+| `identitaet.fehlt` | `identitaet.datei` ist true, die Datei fehlt, ist nicht lesbar oder besteht die Prüfung des Lesers nicht | keine Rechte aus der Datei |
+| `identitaet.ungueltig` | Form nach 15.23.2 verletzt | keine Rechte aus der Datei |
+| `identitaet.abgelaufen` | die Zeit ist `gueltig_bis` oder später | keine Rechte aus der Datei |
+| `identitaet.team_unbekannt` | `teams` nennt eine Kennung, die keine Gruppe der Ebene ist | Firmenvorgabe ungültig wie bei einer unbekannten Gruppe: kein Admin, auch nicht aus der Kontenliste |
+| `dienst.freigaberolle_fehlt` | `freigaberolle` ist `true`, und das Konto hat die Rolle `freigabe` nicht, oder niemand hat sie | keine Freigabe; der Betrachter bekommt `Ablehnung` mit diesem `grund` (Regel 8) |
+| `dienst.vorgabe_ungueltig` | eine Firmenvorgabe ist konfiguriert, aber nicht ladbar oder ungültig | keine Freigabe, auch ohne die Option; `Ablehnung` mit diesem `grund` (Regel 8) |
+
+Jeder Code steht im Protokoll (`{"art": "identitaet.code", "code": ...}`) und beim Dienst als Zeile `wb-dienst: identitaet: <code>`
+auf stderr; `identitaet.team_unbekannt` steht als Code der Firmenvorgabe in der Kette (Nachtrag 04.12.2026, DI-P3). Der Inhalt der
+Datei steht dort nie. Der Dienst führt heute keine Gruppen der Ebene (Abschnitt 15.12, wie bei einem Eintrag `ebene: gruppe` in
+`leseklassen`); im Dienst ergibt darum jeder Eintrag von `teams` `identitaet.team_unbekannt`.
+
+#### 15.23.6 Prüfung (Außentest von A211)
+
+Die Fälle stehen in `faelle-identitaet/` mit `erwartet-identitaet/`; `bau-faelle.py` schreibt sie (`lauf_identitaet`), der Test
+`faelle_identitaet` in `crates/regelebenen/tests/faelle.rs` liest sie. Ausgangslage: Firmenvorgabe ohne Kontenliste der Admins, eine Gruppe
+`g-team-a` mit der Regel „harnesses für kundendaten nur copilot“; eine Testdatei meldet P in der Admin-Gruppe
+(`ad-firma`, `S-1-5-21-7-1104`) und Q in der Gruppe von Team A.
+
+| Fall | Erwartet |
+|---|---|
+| `identitaet-admin-gruppe` | P ändert eine Admin-Einstellung; Q nicht (`ebenen.nicht_befugt`, protokolliert) |
+| `identitaet-team-regel` | für Q gilt die Regel von Team A (`ebenen.lockerung`); P darf denselben Wert setzen |
+| `identitaet-gruppe-umbenannt` | gleiche Quelle und Kennung, neuer Name: P bleibt Admin (T4, Fall 1) |
+| `identitaet-alter-name-neue-gruppe` | alter Name, andere Kennung: P wird kein Admin (T4, Fall 2) |
+| `identitaet-quellen-getrennt` | gleiche Kennung und gleicher Name in `oidc-firma`: P wird kein Admin (T4, Fall 3) |
+| `identitaet-entzug` | eine neue Datei nimmt P aus der Admin-Gruppe: P wird abgewiesen; Zeile `identitaet.rolle` mit `alt: ["admin"]`, `neu: []` |
+| `identitaet-datei-fehlt` | `identitaet.fehlt`; keinem gelingt die Änderung |
+| `identitaet-datei-kaputt` | kein JSON: `identitaet.ungueltig`; keinem gelingt die Änderung |
+| `identitaet-datei-form` | ein Konto zweimal: `identitaet.ungueltig` |
+| `identitaet-person-doppelt` | zwei Konten mit demselben Aussteller und Subjekt: `identitaet.ungueltig` |
+| `identitaet-konto-id-doppelt` | zwei Konten mit derselben Plattform-Konto-ID: `identitaet.ungueltig` |
+| `identitaet-konto-kollision` | die Datei nennt `konto-p` mit der Plattform-Konto-ID eines anderen Kontos: P erhält nichts |
+| `identitaet-datei-abgelaufen` | Zeit gleich `gueltig_bis`: `identitaet.abgelaufen`; keinem gelingt die Änderung |
+| `identitaet-gueltigkeit-zu-lang` | 16 Minuten zwischen `erstellt` und `gueltig_bis`: `identitaet.ungueltig` |
+| `identitaet-aus-der-zukunft` | `erstellt` nach der Zeit der Prüfung: `identitaet.ungueltig` |
+| `identitaet-mehrere-teams` | Q in Team A (nur copilot) und Team B (nur claude): copilot ist für Q eine Lockerung; P darf es setzen |
+| `identitaet-fehlt-entzieht-rechte` | die Datei war gültig und fehlt: P verliert das Recht, die Regel von Team A bleibt für Q |
+| `identitaet-kontenliste-bleibt` | die Datei fehlt; das Konto der Kontenliste bleibt Admin, aber nur als Notfall (`notfall`) |
+| `identitaet-kontenliste-nur-notfall` | die Datei ist gültig: nur ihre Admins; das Konto der Kontenliste ist kein Admin (Regel 7) |
+| `identitaet-freigabe-option-aus` | ohne `freigaberolle`: Admin und Nutzer ohne Rolle geben eine Freigabe wie bisher |
+| `identitaet-freigabe-mit-rolle` | `freigaberolle` an, Q hat die Rolle `freigabe`: Q gibt die Freigabe |
+| `identitaet-freigabe-ohne-rolle` | `freigaberolle` an, P ist Admin ohne die Rolle: `dienst.freigaberolle_fehlt` |
+| `identitaet-freigabe-niemand` | `freigaberolle` an, niemand hat die Rolle: `dienst.freigaberolle_fehlt` für alle |
+| `identitaet-freigabe-ohne-datei` | `freigaberolle` an, die Datei fehlt: `dienst.freigaberolle_fehlt` |
+| `identitaet-freigaberolle-ohne-datei` | `freigaberolle: true` mit `datei: false`: `firmenvorgabe.ladefehler`, keine Freigabe (`dienst.vorgabe_ungueltig`) |
+| `identitaet-freigabe-vorgabe-ungueltig` | ungültige Firmenvorgabe ohne die Option: keine Freigabe (`dienst.vorgabe_ungueltig`) |
+| `identitaet-einsicht` | R in der Gruppe der Revision hat die Rolle `einsicht`, kein Admin-Recht |
+| `identitaet-unterstrich` | ein Konto mit `_` am Anfang und ein Konto ohne Pseudonym werden kein Admin |
+| `identitaet-team-unbekannt` | `identitaet.team_unbekannt`; die Firmenvorgabe ist ungültig |
+| `identitaet-abbildung-ungueltig` | ein fremder Schlüssel in `identitaet`: `firmenvorgabe.ladefehler` |
+| `identitaet-abbildung-nur-name` | die Abbildung nennt eine Gruppe nur mit Namen: `firmenvorgabe.ladefehler` |
+| `identitaet-datei-aus` | `datei: false`: keine Datei, kein Code, P kein Admin |
+
+Die Zeit der Prüfung ist in jedem Fall `jetzt`; die Testdateien gelten 15 Minuten. In keinem Fall steht ein Konto, eine
+Plattform-Konto-ID, ein Aussteller, ein Subjekt, eine Kennung, eine Quelle oder ein Gruppenname der Datei in einer Zeile; Referenz und
+Test prüfen das je Fall. Der Leser hat einen eigenen Test (`vorgabe-leser`, `the_file_of_the_identity_service_is_read_with_the_same_check`),
+der Dienst einen für Start, Neulesen im Lauf (Entzug und Ausfall), Ablauf, kollidierende Konten und unbekanntes Team
+(`identitaet_wirkt_im_dienst`, `identitaet_im_lauf_neu_gelesen`), einen für die Zeile `admin.notfall` in der Kette und das fehlende
+Recht ohne sie (`identitaet_notfall_nur_mit_zeile`) und einen für die Rolle `freigabe` (`identitaet_freigabe_nur_mit_rolle`).
+
+#### 15.23.7 Offen
+
+Keiner dieser Punkte hindert die Firma, den Anschluss zu bauen: Form der Datei, Form der Abbildung, Gültigkeit, Codes und Fälle stehen fest.
+
+1. Gruppen im Dienst: Der Dienst führt keine Gruppen der Ebene; `teams` wirkt darum heute nur in der Bibliothek und den Fällen.
+2. Rolle `einsicht`: Der Dienst bildet sie, aber noch kein Leser des Protokolls fragt sie ab (A103).
+3. Windows: `vorgabe_leser::identitaet_lesen` liest unter Windows noch nicht; dort gilt immer `identitaet.fehlt` (keine Rechte).
+4. Zeilen des Dienstes: `identitaet.rolle` und `identitaet.code` gehen heute auf stderr, noch nicht in die Kette des Protokolls
+   (Vertrag 5). `admin.notfall` steht in der Kette (Regel 7).
+5. Kontenliste der Admins: geschlossen (Nachtrag 18.12.2026, Regel 7). alt: „Die Firma wünscht sie nur für geregelte, protokollierte
+   Notfälle. Heute gilt sie nach Abschnitt 15.2 (E1, Projektentscheid 26.11.2026) neben der Datei; eine Einschränkung ist eine
+   Entscheidung des Betreibers.“
+6a. Text der Ablehnung `dienst.freigaberolle_fehlt` in der Oberfläche: Die Ansicht zeigt heute den Code; eine Meldung in Worten gehört
+   der Oberfläche (Vertrag `seite`).
+6b. Geschlossen (Entscheid 18.12.2026, fail closed, Regel 8): Eine konfigurierte, aber ungültige Firmenvorgabe gibt keine Freigabe
+   (`dienst.vorgabe_ungueltig`). alt: „Ist die Firmenvorgabe selbst ungültig, kennt der Dienst die Option `freigaberolle` nicht; dann gilt
+   DI-L6 wie ohne das Feld, wie für jeden Wert einer ungültigen Firmenvorgabe.“
+6. Grenze von A211: A211 ist die Schnittstelle für den Pilot. Sie ersetzt keine zentrale Sperrung laufender Prozesse und Verbindungen;
+   der Entzug wirkt bei der nächsten Prüfung eines Rechts.
+7. Offene Fragen: (1) Welche Kennungen liefert der Anschluss je Gruppe (Quelle und Kennung, etwa die ID eines Identitätsdienstes oder die
+   objectGUID aus AD)? (2) Welche Gruppen (Quelle und Kennung) sollen Admin, Einsicht und Teams werden?
+
+### 15.24 Routenfreigaben je Konto (Nachtrag 18.12.2026)
+
+Gefordert: Routenfreigaben gelten persönlich. Die IT legt in der Firmenvorgabe fest, welches Konto welche Route benutzen darf.
+Gebaut: Lader und Entscheidung in `regelebenen::routenfreigaben`, die Prüfung an der Stelle als Stufe 16b (Vertrag 6, Abschnitt 4,
+„Stufe 16b an der Stelle“), das gemessene Konto im Dienst.
+
+#### 15.24.1 Grundsatz
+
+Ohne das Feld `routenfreigaben` darf jedes Konto jede Route, wie bisher. Mit dem Feld ist es eine Positivliste: Eine Route ohne Freigabe
+für das Konto ist gesperrt, auch eine lokale. Eine leere Liste sperrt jede Route.
+
+#### 15.24.2 Form
+
+`routenfreigaben` ist eine Liste von höchstens 64 Objekten. Jedes Objekt hat genau diese Schlüssel:
+
+| Schlüssel | Pflicht | Form |
+|---|---|---|
+| `route` | ja | Schlüssel einer Route in Kennungsform; jede Route höchstens einmal in der Liste |
+| `alle` | nein | Wahrheitswert; `true` gibt die Route jedem Konto frei, auch einem Start ohne Konto |
+| `konten` | nein | Liste von höchstens 4096 Konten in der Form der Liste `admins`, keines doppelt |
+| `gruppen` | nein | Liste von Gruppen in der Form von 15.23.3 (`quelle`, `kennung`, optional `name`), jedes Paar einmal |
+
+Jede andere Form ist `firmenvorgabe.ladefehler`. Eine Route, die die Einstellungsdatei nicht kennt, ist kein Fehler; sie gibt nichts
+frei. Ein Konto mit `_` am Anfang steht in der Form gültig in der Liste, bekommt aber nie eine Freigabe (wie OPEN 11 bei `admins`).
+
+Beispiel:
+
+```json
+"routenfreigaben": [
+  {"route": "lokal-firma", "alle": true},
+  {"route": "cloud-beispiel", "konten": ["konto-p"], "gruppen": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1201", "name": "ki-cloud"}]}
+]
+```
+
+#### 15.24.3 Entscheidung (`routenfreigaben::darf`)
+
+In dieser Reihenfolge; die erste zutreffende Regel entscheidet:
+
+1. Kein Feld: frei.
+2. Kein Eintrag für die Route: gesperrt.
+3. `alle` ist `true`: frei.
+4. Kein Konto oder ein Konto mit `_` am Anfang: gesperrt.
+5. Das Konto steht in `konten` (Byte für Byte): frei.
+6. Eine Gruppe des Kontos steht in `gruppen` (Quelle und Kennung, nie der Name): frei.
+7. Sonst gesperrt.
+
+Die Gruppen eines Kontos kommen nur aus einer gültigen Datei `identitaet.json` (15.23.2), und nur wenn die Firmenvorgabe Gruppen
+abbildet (`identitaet.datei` ist `true`). Der Eintrag der Datei muss das Konto und seine Plattformkennung (`uid-<uid>` oder `sid-<SID>`)
+nennen, die der Dienst gemessen hat (`routenfreigaben::gruppen_des`). Fehlt die Datei, ist sie ungültig oder abgelaufen, oder nennt sie
+das Konto mit einer anderen Kennung, zählt keine Gruppe (fail closed). Die Prüfung der Datei ist `identitaet::pruefen`; es gibt keine
+zweite Leselogik.
+
+#### 15.24.4 Wo geprüft wird
+
+Die Stelle prüft die Freigabe beim Start (Vertrag 6, Stufe 16b). Ihre Hülle liest die Firmenvorgabe und daneben `identitaet.json` mit
+demselben Eigner wie die Firmenvorgabe. Ist die Firmenvorgabe konfiguriert, aber nicht lesbar oder nicht sicher, sperrt die Stelle
+jeden Start (`stelle.route_nicht_freigegeben`). Der Dienst schickt das gemessene Konto des Starts mit; ein Worker läuft für das Konto
+seines Orchestrators. Keine Zeile nennt ein Konto oder eine Gruppe.
+
+#### 15.24.5 Grenzen
+
+1. Die Stelle vertraut dem Kern-Dienst beim Konto: Er misst es am Socket (DI-L11), die Stelle sieht die Person nicht selbst.
+2. Die Freigabe wirkt beim Start. Eine laufende Sitzung behält ihre Route, bis sie endet; ein Entzug wirkt beim nächsten Start.
+3. Die Stelle liest `identitaet.json` bei jedem Start neu, dessen Eintrag Gruppen nennt, denn der Snapshot gilt höchstens 15
+   Minuten. Die Firmenvorgabe selbst liest sie nur bei ihrem Start; eine geänderte Liste `routenfreigaben` wirkt nach einem Neustart der Stelle.
+   Eine abgelaufene Datei gibt keine Gruppe.
+4. Unter Windows liest die Hülle der Stelle keine Firmenvorgabe (Vertrag 6, Abschnitt 16.4); dort gibt es das Feld noch nicht.
+5. Nur die Stelle setzt die Freigabe durch. Läuft der Dienst ohne Stelle (`lauf.stelle` fehlt), prüft niemand die Freigabe. Eine
+   Firmenvorgabe mit `routenfreigaben` braucht darum die Stelle.
+
+### 15.25 Freigabe der Modelle je Anbieter und Modell (A196 a; Nachtrag A196, 18.12.2026)
+
+A196 (a): Der Admin stellt je Anbieter ein, ob ein neu erkanntes Modell sofort nutzbar ist oder erst nach seiner Freigabe. Die Vorgabe
+ist „erst nach Freigabe“. Eine Einstellung für das Modell selbst geht der Vorgabe des Anbieters vor. Der Vertrag `datentor` legt fest,
+dass dieser Teil nicht ins Tor gehört (`rust/spec/datentor/VERTRAG.md`, Abschnitt 9). Er steht darum hier als Schlüssel des Katalogs
+neben `modellklassen` (Abschnitt 15.20), mit derselben Begründung: Ebenen, Richtung „nur enger“, Sicht mit Herkunft und Protokollzeile
+gibt es schon. Der Leser ist die Modellwahl: Ein Modell ist nur wählbar, wenn es freigegeben ist (Vertrag `modellwahl`, Abschnitt 13).
+
+- **Form.** Siehe die Zeile in Abschnitt 15.1. Ein Eintrag hat genau eine von zwei Formen:
+  - `{"anbieter": "anb-a", "neue_modelle": "sofort"}` oder `"nach_freigabe"`: die Vorgabe des Anbieters für jedes seiner Modelle ohne
+    eigenen Eintrag, auch für ein neu erkanntes.
+  - `{"anbieter": "anb-a", "modell": "modell-a", "freigegeben": true}` oder `false`: die Einstellung für das Modell selbst.
+
+  `anbieter` hat die Form eines Routenschlüssels und ist derselbe Name wie `anbieter` einer Liste im Vertrag `modellwahl` (Abschnitt
+  1). `modell` hat die Form von `modell` in Vertrag 1, nie `null`. Kein Paar aus `anbieter` und `modell` steht doppelt; der Eintrag des
+  Anbieters ist ein eigenes Paar. Höchstens 1024 Einträge. Grund: Eine Liste der Modellwahl hat höchstens 200 Modelle (Vertrag
+  `modellwahl`, Abschnitt 1). Fünf volle Anbieter mit ihrem Eintrag passen, und ein Eintrag bleibt stehen, wenn sein Modell wegfällt
+  (hergeleitet).
+- **Was frei ist.** Nach den Einträgen eines Werts gilt für ein Paar: der Eintrag des Paars, sonst der Eintrag seines Anbieters
+  (`sofort` ist frei), sonst „nicht frei“ (`nach_freigabe`). Dasselbe Modell bei einem anderen Anbieter ist ein anderes Paar; dort gilt
+  nur der Eintrag jenes Anbieters (A196).
+- **Firma.** Nur die Firma gibt frei. Stufe 8 gilt auf der Firma nie (Abschnitt 15.4).
+- **Gruppe und Nutzer.** Dieselben Einträge, nur gleich oder enger (Feldart `schnitt`, Abschnitt 5.2). Ein Paar bleibt frei, solange
+  keine Ebene darunter es zurückzieht. Zurück zieht ein Eintrag des Paars mit `freigegeben` `false`, sonst ein Eintrag seines Anbieters
+  mit `nach_freigabe`. Wie bei `modellklassen` zieht ein Eintrag des Anbieters unten auch ein Modell mit eigenem Eintrag oben zurück
+  (Entscheid zu A194, 04.12.2026). Eine Freigabe unten, die oben nicht frei ist, ist `ebenen.lockerung` (Stufe 8). Anders als bei
+  `modellklassen` gilt das auch für ein Paar ohne Eintrag oben. Grund: Die Vorgabe `nach_freigabe` kennen die Ebenen selbst; sie hängt
+  nicht an der Art des Anbieters. Es gibt keine neue Feldart und keinen neuen Code.
+- **Unabhängig von der Messung.** Ein Eintrag hängt an keiner Liste der Modellwahl. Er bleibt stehen, wenn sein Modell aus der jüngsten
+  Messung fällt. Er gilt wieder, sobald die Werkbank genau dieses Modell beim genau selben Anbieter wieder erkennt, ohne Handgriff des
+  Admins (A196). Dasselbe gilt für die Datenklassen in `modellklassen` (A194). Fall `mf-wiederkehr-mit-klassen`; die Folge der Messungen
+  rechnet der Vertrag `modellwahl` (Fälle `wiederkehr-*`).
+- **Funktion.** `regelebenen::modellfreigabe::wirksam(stand, wer) -> Result<Vec<Modellfreigabe>, Freigabefehler>` im Crate
+  `regelebenen`, Modul `modellfreigabe`. Sie öffnet keine Datei, ruft keinen Dienst und liest keine Messung. Es zählen dieselben Ebenen
+  wie in Abschnitt 15.20: die Firma, jede Gruppe, die `wer` nennt, und die Ebene von `wer`; ohne Person nur die Firma.
+- **Ausgabe.** Eine Liste, je Paar, das eine Ebene nennt, genau ein Eintrag in der Form des Schlüssels mit `herkunft`
+  (`Modellfreigabe::als_wert`): `{"anbieter", "neue_modelle", "herkunft"}` für den Anbieter, `{"anbieter", "modell", "freigegeben",
+  "herkunft"}` für ein Modell.
+  - `neue_modelle` und `freigegeben` sind die wirksame Freigabe.
+  - `herkunft`: `firma`, `gruppe <schluessel>` oder `nutzer`, die tiefste Ebene, die die Freigabe des Paars geändert hat. Gleichstand
+    ändert sie nicht. Ein Paar, das unten zuerst genannt wird, nimmt die Freigabe oben: beim Modell den Eintrag seines Anbieters, sonst
+    `nach_freigabe` mit Herkunft `firma`.
+  - Ein Paar, das keine Ebene nennt, steht nicht in der Liste. Sein Modell nimmt den Eintrag seines Anbieters aus der Liste, sonst gilt
+    `nach_freigabe`. Diese Regel rechnet der Leser (Vertrag `modellwahl`, Abschnitt 13).
+  - Sortiert wie in Abschnitt 15.20: nach `anbieter`, dann `modell`, byte-genau; der Eintrag des Anbieters steht vor seinen Modellen.
+- **Sicht.** Wie jeder Katalogschlüssel (Abschnitt 15.5): `wert` ist dieselbe Liste ohne `herkunft`, `herkunft` die tiefste Ebene, die
+  die Liste geändert hat. Ein Admin hat `aenderbar` `true` und `grund` `null`, ein Nutzer `true` und `nur_strenger`. Die Nachricht
+  `Einstellungen` des Dienstes trägt damit einen Schlüssel mehr. Die Erwartungen in `rust/crates/dienst/tests/erwartet/` und
+  `KATALOG_F2` der Referenz in `rust/crates/bruecke/tests/aussen/referenz/dienst_ref.py` sind nachgezogen, nur mit Zusätzen.
+- **Firmenvorgabe.** `modellfreigabe` darf in `werte` der Firmenvorgabe stehen (Abschnitt 15.12.6). So gibt die IT oder das Paket die
+  ersten Modelle frei. **Vorgabe des Pakets (Entscheid des Orchestrators, 18.12.2026):** Die Vorlage der Firmenvorgabe im Paket gibt
+  genau die festen Paare des Erststart-Profils frei (je ein Eintrag mit `freigegeben` `true`); für jeden Anbieter gilt
+  `nach_freigabe`, keiner steht auf `sofort`. Ort: unter Linux `rust/paket/ubuntu-26.04-x64/firmenvorgabe.json` (Paketvertrag, Teil
+  A3, „Ebene `firma`“); unter Windows liefert das Paket keine Vorlage, dort legt die IT die Firmenvorgabe ab (Abschnitt 15.12.4,
+  Windows). Fall `vorgabe-werte-modellfreigabe-paket`. alt: „So gibt die IT oder das Paket die ersten Modelle frei (OPEN 39).“
+- **Lockerung auf der Firma** (Abschnitt 15.12.7). Eine Änderung von `alt` nach `neu` lockert, wenn ein Paar oder ein Anbieter aus
+  `alt` oder `neu` nach `neu` frei ist und nach `alt` nicht. Ein Wert, der keine Liste dieser Form ist, lockert.
+- **Fehler.** Jeder Wert einer Ebene, die zählt, wird bei jedem Aufruf gegen seine Zeile im Katalog geprüft (Stufe 7).
+
+  | Code | Wann |
+  |---|---|
+  | `ebenen.wert_ungueltig` | Ein Wert von `modellfreigabe` auf einer Ebene, die für `wer` zählt, verletzt seine Zeile im Katalog oder ist `null` (`Freigabefehler::Wert`). Ein Wert einer anderen Gruppe oder Person zählt nicht. |
+
+  Ein Eintrag mit einem fremden Feld verletzt seine Zeile, beim Paar wie beim Anbieter (Entscheid des Orchestrators, 18.12.2026: fail
+  closed wie die übrigen Blöcke). In der Firmenvorgabe ist das `firmenvorgabe.ladefehler` (Fälle
+  `vorgabe-werte-modellfreigabe-feld-unbekannt`, `vorgabe-werte-modellfreigabe-anbieter-feld-unbekannt`), in `setzen`
+  `ebenen.wert_ungueltig` (Fall `modellfreigabe-form-ungueltig`), in `wirksam` `ebenen.wert_ungueltig` (Fälle `mf-feld-unbekannt-firma`,
+  `mf-feld-unbekannt-nutzer`).
+
+  Der Leser gibt bei diesem Code kein Modell frei. Ein Wert unten, der lockerer ist als oben, ist kein Fehler; er gibt nichts frei
+  (Fall `mf-unten-gibt-nie-frei`). Ein Wert unten außer der Form zieht in `sicht` jede Freigabe zurück; `setzen` speichert so einen
+  Wert nie.
+- **Wer sie ruft.** Die Modellwahl über den Dienst und den Lauf (OPEN 39; Vertrag `modellwahl`, Abschnitt 13). Bis dahin ruft kein
+  Programm die Funktion.
+- **Fälle** in `faelle-modellfreigabe/<name>.json` mit `erwartet-modellfreigabe/<name>.json`. Ein Fall nennt `name`, `anforderungen`,
+  `beschreibung`, `stand` (Abschnitt 15.3) und `wer` (Pseudonym oder `null`). Die Erwartung nennt `code`, `modellfreigabe` und
+  `modellklassen`: ohne Code die Liste, mit Code `null`; `modellklassen` ist das Ergebnis von `modellklassen::wirksam` für denselben
+  Stand (Abschnitt 15.20). `pruefen.py` prüft Paarung, Felder, Codes, beide Schemata (`$defs/modellfreigabe_wirksam`,
+  `$defs/modellklassen_wirksam`), die Sortierung, dass jede Herkunft eine Ebene ist, die für `wer` zählt, und rechnet jede Freigabe
+  mit einer eigenen Umsetzung nach.
+
+  | Fall | Inhalt |
+  |---|---|
+  | `mf-kein-eintrag` | Keine Ebene trägt einen Wert: leere Liste, jedes Modell ist erst nach Freigabe nutzbar. |
+  | `mf-firma-gibt-frei` | `sofort` für einen Anbieter, dort ein gesperrtes Modell (das Modell schlägt den Anbieter), `nach_freigabe` und eine Freigabe beim zweiten Anbieter; sortiert. |
+  | `mf-gleiches-modell-anderer-anbieter` | Dasselbe Modell ist bei einem Anbieter frei; beim anderen gilt dessen Vorgabe. |
+  | `mf-gruppe-zieht-zurueck` | Die Gruppe sperrt ein Modell; der Nutzer wiederholt es (Gleichstand). |
+  | `mf-anbieter-unten-engt-modell-oben` | Der Eintrag des Anbieters in der Gruppe zieht ein Modell zurück, das die Firma einzeln freigibt. |
+  | `mf-unten-gibt-nie-frei` | Lockere Werte unten geben nichts frei, auch nicht für einen Anbieter ohne Eintrag oben. |
+  | `mf-modell-unten-nimmt-anbieter-oben` | Ein Modell, das erst der Nutzer nennt, nimmt `sofort` seines Anbieters oben. |
+  | `mf-ohne-person`, `mf-andere-gruppe` | Ohne Person nur die Firma; eine fremde Gruppe zählt nicht. |
+  | `mf-wiederkehr-mit-klassen` | Freigabe und Datenklassen eines Modells stehen unabhängig von der Messung im Stand. |
+  | `mf-wert-ungueltig-firma`, `mf-wert-ungueltig-gruppe`, `mf-wert-null` | `ebenen.wert_ungueltig`. |
+  | `mf-feld-unbekannt-firma`, `mf-feld-unbekannt-nutzer` | Ein fremdes Feld am Anbieter der Firma oder am Paar des Nutzers: `ebenen.wert_ungueltig`. |
+
+  Fälle zu `setzen` und `sicht` in `faelle-setzen/`: `modellfreigabe-admin-angenommen` (die Firma gibt frei, Sicht mit Herkunft, `null`
+  nimmt zurück), `modellfreigabe-form-ungueltig` (jede Formverletzung einzeln, auch ein fremdes Feld am Paar und am Anbieter, 1025
+  Einträge; gültig 1024; alt: ohne das fremde Feld am Anbieter), `modellfreigabe-lockerung`
+  (Gruppe und Nutzer, auch ohne Eintrag oben: `ebenen.lockerung`) und `modellfreigabe-enger-angenommen` (Gruppe und Nutzer ziehen
+  zurück, eine Wiederholung dessen, was oben frei ist, Bereich falsch, ohne Adminrecht). Fälle zur Firmenvorgabe in `faelle-vorgabe/`:
+  `vorgabe-werte-modellfreigabe*` (Abschnitt 15.12.6), darunter `vorgabe-werte-modellfreigabe-paket` mit der Vorlage des Pakets.
+- **Tests des Crates.** Außentest `tests/faelle.rs`: `faelle_modellfreigabe` (jeder Fall; eine leere Liste, eine Freigabe und jeder
+  Code), dazu `faelle_setzen` und `faelle_vorgabe`. Außentest `tests/lockerung.rs`: `modellfreigabe_je_paar`. Einheitstests in
+  `modellfreigabe.rs`: `without_entries_nothing_is_released`, `the_company_releases_and_sorts`,
+  `a_provider_below_withdraws_a_model_above`, `a_lower_level_never_releases`, `an_invalid_value_is_an_error`,
+  `an_invalid_value_below_withdraws_every_release` und `loosening_against_the_release_above`; in `katalog.rs`:
+  `modellfreigabe_zeile`, `modellfreigabe_formen` und `modellfreigabe_lookup_and_loosening`.
+
+### 15.26 Untergrenze der Datenklasse je Art und Ort (Entscheid, 21.12.2026; Vertrag wissensquellen, 4.5 und 12.2)
+
+- Admins setzen eine Untergrenze der Datenklasse je Art einer Quelle und je Ort (Zugang und normalisierter Ort). Die Form ist die
+  Eingabe `untergrenzen` des Vertrags `wissensquellen` (4.5): `{"arten": {...}, "orte": [{"zugang", "ort", "datenklasse"}]}`.
+  Ohne Eintrag gilt keine Untergrenze.
+- Feldart wie `nur_firma` (Abschnitt 5.2): nur die Firma setzt sie. Eine Gruppe oder ein Nutzer setzt sie nie (Code
+  `ebenen.ebene_gesperrt`), und eine tiefere Ebene kann sie nicht senken.
+- Wirkung beim Einstufen: Die Untergrenze hebt die Datenklasse auf die Untergrenze. Gelten eine Untergrenze je Art und eine je
+  Ort, zählt die höhere. Sie hebt nie eine Kundenregel auf und setzt keinen Kunden.
+- Stand: Dies ist die Vorgabe. Feld, Form und Prüfung in der Firmendatei sind noch nicht gebaut. Bis dahin nimmt der Vertrag
+  `wissensquellen` die Untergrenze als Eingabe entgegen (dessen Offen-Punkt 7).
+
+### 15.27 Grenze je Datei je Art und Ort (Entscheid, 21.12.2026; Vertrag wissensquellen, 4.7 und 12.8)
+
+- Admins setzen die größte Datei, die eine Quelle liest, je Art einer Quelle und je Ort (Zugang und Ort). Die Form ist die Eingabe
+  `grenzen` des Vertrags `wissensquellen` (4.7): `{"arten": {"<art>": {"datei_max": N}}, "orte": [{"zugang", "ort", "datei_max"}]}`. Ohne
+  Eintrag gilt dort die Vorgabe von 1 MiB. Dieser Abschnitt legt fest, wo die Firmendatei das Feld trägt und welche Form der Katalog
+  prüft. Welche Grenze für eine Quelle gilt (der Ort vor der Art vor der Vorgabe), rechnet allein `wissensquellen`; die Regeln
+  der Ebenen kennen diese Rangfolge nicht und geben die Einträge unverändert weiter.
+- **Schlüssel.** `wissensquellen.grenzen`, Bereich `admin`, Ebene `firma`, Feldart `nur_firma` (Abschnitt 5.2), Vorgabe `{}`. Die
+  Firmendatei trägt das Feld im Objekt `werte` der Firmenvorgabe (Abschnitt 15.12.6), wie jeder andere Schlüssel der Ebene `firma`;
+  einen eigenen Platz in der Datei braucht es nicht. Eine Gruppe oder ein Nutzer setzt es nie (`setzen`: `ebenen.ebene_gesperrt`, auch
+  für einen Admin; ein Nichtadmin auf der Firma: `ebenen.nicht_befugt`). Steht es trotzdem im Stand einer Gruppe oder eines Nutzers,
+  wirkt es nicht, auch kein ungültiger Wert (wie `kosten.budgets`, Abschnitt 15.18). Die Person ändert es nicht, auch nicht in ihrer
+  Quellendatei: Das Feld steht dort nicht (Vertrag `wissensquellen`, 4.7). Die Zeile in der Tabelle von 15.1 und im Katalog kommt mit
+  dem Bau. Der Schlüssel der Untergrenze (Abschnitt 15.26) ist beim selben Bau festzulegen; Vorschlag: `wissensquellen.untergrenzen`,
+  gleiche Bereichs-, Ebenen- und Feldart.
+- **Form.** Ein Objekt mit den wahlfreien Schlüsseln `arten` und `orte`; `{}` ist gültig und heißt „keine Grenze“. Jeder andere Schlüssel
+  ist ungültig.
+  - `arten`: ein Objekt von Art nach `{"datei_max": N}`. Die Art ist eine der acht Arten des Vertrags `wissensquellen` (Abschnitt 3):
+    `dokumentablage`, `fachportal`, `git-repo`, `markdown-vault`, `planung`, `tickets`, `vektorindex`, `wiki`. Kommt eine Art dazu, braucht
+    es eine neue Fassung dieses Abschnitts; sonst lehnte der Katalog sie ab. Das Objekt einer Art hat genau `datei_max`.
+  - `orte`: eine Liste von höchstens 1024 Objekten genau `{"zugang", "ort", "datei_max"}`. `zugang` ist einer von `git`, `index`, `mcp`,
+    `versionsverwaltung` (Vertrag `wissensquellen`, 4.2). `ort` ist ein Text von 1 bis 2048 Byte in UTF-8 ohne Steuerzeichen (U+0000 bis
+    U+001F und U+007F); ein Zeilenende am Schluss ist darum ungültig. Kein Paar aus `zugang` und `ort` steht doppelt, verglichen
+    byte-genau.
+  - `datei_max`: eine ganze Zahl von 1024 bis 16777216 (Byte). Ein Wahrheitswert, ein Text und eine Zahl mit Nachkommastelle, auch
+    `4096.0`, sind ungültig.
+  Grund der Grenzen: Die Zahl 1024 verhindert, dass ein falscher Wert jede Datei abweist, und 16777216 hält den Speicher eines einzelnen
+  Lesens klein (Vertrag `wissensquellen`, 4.7). Die 1024 Orte und die 2048 Byte sind neu und gelten für den Katalog (hergeleitet, wie
+  `modellfreigabe`, Abschnitt 15.25); `wissensquellen` selbst begrenzt sie nicht.
+- **Gleichheit des Orts.** Der Katalog vergleicht byte-genau. Zwei Schreibweisen desselben Orts nach 4.4 des Vertrags `wissensquellen`
+  (etwa mit und ohne `:443`) nimmt er an; `wissensquellen` lehnt das Paar mit `grenzen-form` ab. Die Normalisierung steht nur dort,
+  damit sie sich nicht in zwei Crates unterscheidet (Offen 1).
+- **Fehler.** Ein Wert, der die Form verletzt, ist in `setzen` und in `wirksam` `ebenen.wert_ungueltig` (Stufe 7), in `werte` der
+  Firmenvorgabe `firmenvorgabe.ladefehler` (Abschnitt 15.12.6), auch `null` dort. Es gibt keinen neuen Code. Die Gründe `grenzen-form`
+  und `grenzen-wert` des Vertrags `wissensquellen` bleiben dessen Gründe für seine eigene Eingabe; der Katalog gibt nur einen Code.
+- **Kunden und Vorgabe.** Die Grenze wählt nur aus, welche Datei gelesen wird. Sie ändert keine Datenklasse, setzt keinen Kunden und
+  hebt keine Kundenregel, keine Regeldatei und keine Untergrenze (Abschnitt 15.26) auf: Eine Datei, die sie auslässt (`zu-gross`), erreicht
+  das Tor nicht, und jedes gelesene Stück läuft danach unverändert durch Einstufen und `darf`. Eine höhere Grenze öffnet darum nie, was die
+  Kundenregeln oder die Vorgabe sperren. Wie bei der Untergrenze gehen die Kundenregeln vor. Eine Grenze je Kunde gibt es nicht.
+- **Funktion.** `regelebenen::quellengrenzen::wirksam(stand) -> Result<Value, Grenzenfehler>` im Crate `regelebenen`, Modul `quellengrenzen`. Sie
+  öffnet keine Datei und ruft keinen Dienst. Es zählt nur die Ebene `firma`. Die Ausgabe ist die Eingabe `grenzen` für `wissensquellen`:
+  `{"arten": {...}, "orte": [...]}`, beide Teile immer da, ohne Wert `{"arten": {}, "orte": []}`. `arten` steht nach dem Schlüssel,
+  `orte` nach `zugang` und dann `ort` sortiert, jeweils byte-genau aufsteigend; sonst bleibt jeder Eintrag, wie er steht. Die Funktion
+  rechnet keine wirksame Grenze, hebt keinen Wert an und füllt keine Vorgabe ein.
+- **Sicht.** Wie jeder Katalogschlüssel (Abschnitt 15.5): `wert` der Wert der Firma, `herkunft` `firma`. Ein Admin hat `aenderbar`
+  `true` und `grund` `null`; ein Nutzer `false` und den Grund `nur_admin` (Abschnitt 15.18). Die Nachricht `Einstellungen` trägt einen
+  Schlüssel mehr.
+- **Lockerung auf der Firma** (Abschnitt 15.12.7). Der Schlüssel steht nicht in der Tabelle der Entscheidungen; es gilt die letzte Zeile:
+  jede Änderung gilt als Lockerung und braucht einen zweiten Admin. Das ist streng, aber ohne neuen Zweig im Katalog (fail closed). Eine
+  feinere Regel (nur eine höhere Grenze oder der Wegfall eines Eintrags) ist offen (Offen 2).
+- **Wer sie ruft.** Der Aufrufer von `wissensquellen` gibt `wirksam` an die Eingabe `grenzen`; heute ruft kein Programm sie.
+- **Stand.** Dies ist die Vorgabe. Schlüssel, Funktion und Prüfung sind nicht gebaut; auch die Untergrenze (15.26) steht noch nicht im
+  Katalog. Bis dahin ist `grenzen` eine Eingabe des Vertrags `wissensquellen` (dessen Offen-Punkt 8). Der Bau betrifft beide Schlüssel
+  zugleich und ändert die Sicht jedes Falls zu `setzen` und `sicht` und die Erwartungen des Dienstes; er ist darum ein eigener Schritt
+  (Offen 3).
+- **Fälle** liegen bis zum Bau in `faelle-ausstehend/grenzen-<name>.json` mit `erwartet-ausstehend/grenzen-<name>.json`; kein Rust-Test
+  liest diese Ordner, und nur diese Fälle dürfen dort liegen. Ein Fall nennt `name`, `anforderungen` (mit `Q23`), `beschreibung` und
+  `stand` (Abschnitt 15.3). Die Erwartung nennt `code` (`null` oder `ebenen.wert_ungueltig`) und `grenzen` (mit Code `null`). `pruefen.py`
+  prüft Paarung, Felder, Code, das Schema `$defs/grenzen_wirksam`, die Sortierung und rechnet je Fall mit einer eigenen Umsetzung nach,
+  dass nur die Firma zählt, dass ihr Wert die Form hat und dass die Ausgabe genau seine Einträge trägt. Mit dem Bau ziehen die Fälle nach
+  `faelle-grenzen/` und `erwartet-grenzen/` um (wie `faelle-modellfreigabe/`), und `tests/faelle.rs` liest sie.
+
+  | Fall | Inhalt |
+  |---|---|
+  | `grenzen-kein-eintrag`, `grenzen-leeres-objekt` | Kein Wert und `{}`: beide Teile leer. |
+  | `grenzen-nur-arten`, `grenzen-nur-orte`, `grenzen-art-und-ort` | Ein Teil oder beide; Sortierung nach Schlüssel, `zugang` und `ort`. |
+  | `grenzen-rand`, `grenzen-alle-arten-und-zugaenge` | 1024 und 16777216; alle acht Arten, alle vier Zugänge. |
+  | `grenzen-orte-voll`, `grenzen-orte-zu-viele` | 1024 Orte gelten; 1025 sind `ebenen.wert_ungueltig`. |
+  | `grenzen-zwei-schreibweisen`, `grenzen-ort-gleich-anderer-zugang` | Der Katalog vergleicht byte-genau; derselbe Text bei zwei Zugängen sind zwei Orte. |
+  | `grenzen-gruppe-zaehlt-nicht`, `grenzen-gruppe-ohne-firma` | Ein Wert auf einer Gruppe und beim Nutzer, auch ein ungültiger, wirkt nicht. |
+  | `grenzen-ort-rand`, `grenzen-ort-zu-lang` | 2048 Byte gelten, 2049 nicht (Byte, nicht Zeichen). |
+  | `grenzen-wert-null`, `grenzen-kein-objekt`, `grenzen-schluessel-fremd`, `grenzen-arten-kein-objekt`, `grenzen-orte-kein-array` | Form des Wertes im Ganzen: `ebenen.wert_ungueltig`. |
+  | `grenzen-art-unbekannt`, `grenzen-art-ohne-datei-max`, `grenzen-art-feld-fremd`, `grenzen-art-kein-objekt` | Form einer Art: `ebenen.wert_ungueltig`. |
+  | `grenzen-zu-klein`, `grenzen-zu-gross`, `grenzen-null`, `grenzen-zahl-als-text`, `grenzen-zahl-mit-bruch`, `grenzen-zahl-wahrheitswert` | Bereich und Typ von `datei_max`: `ebenen.wert_ungueltig`. |
+  | `grenzen-ort-zugang-unbekannt`, `grenzen-ort-ohne-datei-max`, `grenzen-ort-feld-fremd`, `grenzen-ort-leer`, `grenzen-ort-steuerzeichen`, `grenzen-ort-doppelt` | Form eines Ortes: `ebenen.wert_ungueltig`. |
+
+  Mit dem Bau kommen Fälle zu `setzen` und `sicht` (Gruppe und Nutzer `ebenen.ebene_gesperrt`, Nichtadmin `ebenen.nicht_befugt`,
+  `null` nimmt zurück, Lockerung) und zur Firmenvorgabe (`vorgabe-werte-wissensquellen-grenzen*`, gültig und Ladefehler) dazu; sie
+  brauchen den Schlüssel im Katalog.
+- **Offen.**
+  1. **Entschieden (22.12.2026):** Der Katalog vergleicht byte-genau. Der Katalog kennt die Normalisierung des Orts nicht. Empfehlung: dabei bleiben; die Ablehnung steht dann erst beim Lesen, und der Admin
+     sieht sie nicht beim Setzen. Soll `setzen` sie schon ablehnen, braucht `regelebenen` die Funktion aus `wissensquellen` (neue
+     Abhängigkeit zwischen Crates, Entscheid des Betreibers).
+  2. **Entschieden (22.12.2026): später.** Lockerung: Nur das Anheben einer Grenze oder das Streichen eines Eintrags lockert, ein Senken nicht. Empfehlung: erst nach dem Bau,
+     wenn Admins häufig ändern.
+  3. Bau: Katalog (`katalog.rs`), Funktion, Außentest, Sicht der Fälle zu `setzen` und `sicht`, Erwartungen des Dienstes, beide Schlüssel
+     (15.26 und 15.27) in einem Schritt.
+
+### 15.28 Vorschau einer Kandidatenfassung (A216; Nachtrag 21.12.2026)
+
+Anregung T3 der Firma (Team-Anwenderwunsch W98) und Antwort darauf: Vor dem Anwenden einer Vorgabe soll ein Admin sehen, welche Kontexte danach
+andere Werte bekommen. Der Kern vergleicht dafür den **aktiven Stand** mit einer **Kandidatenfassung**, ohne sie zu aktivieren. Die
+Anzeige gehört zur Konsole der Admins (OPEN 35) und ist nicht Teil dieses Abschnitts. Gebaut: das Modul `regelebenen::vorschau` mit
+`vorschau`, `anwenden_pruefen`, `kontexte_lesen` und `pruefsumme`. Wie alle Funktionen dieses Vertrags ist es rein: keine Datei, keine
+Uhr, kein Zufall, und keiner der beiden Stände ändert sich.
+
+Vorher stand hier: 15.27. Herkunft der Umnummerierung: Entscheid des Orchestrators, 22.12.2026. Der Abschnitt 15.27 gehört seitdem der
+Grenze je Datei je Art und Ort.
+
+**Grundlage.** Der Rust-Kern rechnet die Fassung 2: einen Stand nach Abschnitt 15.3 mit den Ebenen Firma, Gruppe und Nutzer und den
+Katalog nach Abschnitt 15.1. Eine Fassung der Regeln ist darum ein Stand. Die Zusammenführung der Fassung 1 (Routen, Kunden,
+`routen_status`) steht nur im Vertrag und in der Referenz; die Vorschau rechnet sie nicht. Eine Sperre im Sinn des Issues ist hier ein Eintrag
+von `gate.sperrliste` (Feldart `vereinigung`, Abschnitt 5.2) oder ein gesperrter Wert eines anderen Schlüssels: Eine Gruppe nimmt
+einer Sperre der Firma nichts weg, und der Bericht zeigt das als „keine Änderung“.
+
+#### 15.28.1 Aufruf
+
+`vorschau(aktiv, kandidat, wer, bereich, kontexte)` mit zwei Ständen, dem Pseudonym des Fragenden (Abschnitt 15.2), seinem Bereich
+(15.28.4) und 1 bis 256 Kontexten. Prüfreihenfolge, der erste verletzte Punkt gibt den Fehler (15.28.5):
+
+1. `wer` steht in `aktiv.admins`. Die Admins der Kandidatenfassung zählen nie: Eine Fassung macht niemanden zum Fragenden (wie S8).
+2. Es gibt 1 bis 256 Kontexte.
+3. Jeder Kontext hat eine gültige Form (15.28.2), und ein genanntes Team steht in einem der beiden Stände.
+4. Jeder Wert der Kandidatenfassung besteht `setzen` (15.28.3, „Prüfung der Kandidatenfassung“).
+
+Erst danach rechnet die Funktion. Ein Nichtadmin erfährt darum nichts über die Gültigkeit einer Fassung.
+
+#### 15.28.2 Prüfkontext
+
+Ein Kontext ist ein Objekt mit mindestens einem der Felder `person`, `team`, `kunde` und `projekt`, jedes ein Text, kein anderes Feld.
+
+| Feld | Form | Wirkung |
+|---|---|---|
+| `person` | Pseudonym | die Sicht dieser Person nach Abschnitt 15.5: Firma, jede Gruppe, die sie im jeweiligen Stand nennt, und ihre Nutzerebene |
+| `team` | Kennung einer Gruppe | die Sicht eines gedachten Mitglieds dieser Gruppe: nur Firma und Gruppe, nie ein Wert einer Person. Nicht zusammen mit `person`. Hat ein Stand die Gruppe nicht, gilt dort die Sicht ohne Gruppe |
+| weder `person` noch `team` | | die Sicht eines gedachten Mitglieds ohne Gruppe: nur Firma |
+| `kunde`, `projekt` | Kennung | fügt die Werte hinzu, die an Kunde oder Projekt hängen (15.28.3) |
+
+Das gedachte Mitglied hat das feste Pseudonym aus lauter Nullen. Die Funktion nimmt es vor der Rechnung aus beiden Ständen (Admins,
+Mitglieder, Nutzerebene); eine echte Person mit diesem Pseudonym verfälscht die Vorschau also nicht.
+
+Der Vertrag hat keine Ebene Kunde und keine Ebene Projekt. Kunde und Projekt wählen darum nur Werte der Firma aus; sie ändern die Ebenen
+einer Sicht nie.
+
+#### 15.28.3 Bericht
+
+```json
+{"aktiv": "<sha256>", "kandidat": "<sha256>", "nicht_einsehbar": 0,
+ "kontexte": [{"kontext": {"person": "ps_…"},
+               "aenderungen": [{"schluessel": "gate.sperrliste",
+                                "vorher": {"wert": ["…"], "herkunft": "firma"},
+                                "nachher": {"wert": [], "herkunft": "firma"},
+                                "wirkung": "lockerer", "regel": "vereinigung"}]}]}
+```
+
+- `aktiv` und `kandidat` sind die Prüfsummen der beiden Stände: sha256 (hex, klein) über RFC 8785 von `{"klassen", "admins",
+  "gruppen", "gruppennamen", "werte"}`, wobei `gruppen` und `gruppennamen` Listen von Paaren in der Reihenfolge der Firmendatei sind
+  (die Reihenfolge ändert die Sicht, also die Summe). Zwei Stände mit derselben Summe geben jeder Person dieselbe Sicht.
+- `kontexte` hat je einsehbarem Kontext einen Eintrag in der Reihenfolge der Frage, auch wenn nichts ändert (`aenderungen` leer). So
+  steht „bleibt gesperrt“ im Bericht. `nicht_einsehbar` zählt die gefragten Kontexte, die der Admin nicht sehen darf (15.28.4); der Bericht
+  nennt sie nicht.
+- `aenderungen` führt jeden Schlüssel des Katalogs auf, dessen wirksamer Wert (Abschnitt 15.5, Feld `wert`) im Kontext vorher und nachher
+  verschieden ist, in der Reihenfolge des Katalogs. Eine Änderung nur der Herkunft bei gleichem Wert ist keine Änderung.
+  `vorher` ist die Entscheidung des aktiven Stands, `nachher` die der Kandidatenfassung, je mit der Ebene, die entscheidet (`firma`,
+  `gruppe <schluessel>`, `nutzer`; Abschnitt 15.5). `regel` ist die Richtung des Schlüssels (Abschnitt 5.2): `frei`, `schnitt`,
+  `aus_strenger`, `nur_firma`, `fest` oder `vereinigung`.
+- `wirkung` ist `lockerer`, wenn `katalog::lockert_firma` von `vorher` nach `nachher` lockert und umgekehrt nicht, `strenger` im umgekehrten
+  Fall, sonst `geaendert` (beide Richtungen lockern, etwa bei einer freien Wahl, oder keine). Der Bericht zeigt eine Öffnung also als
+  `lockerer`.
+- **Werte an Kunde und Projekt.** Mit `kunde` kommen `optionen.ki_kennzeichnung/kunde/<kunde>` (der Eintrag des Kunden, sonst `null`)
+  und `kosten.budgets/kunde/<kunde>` (die Grenze, sonst `null`); mit `projekt` kommen `kosten.kunden/projekt/<projekt>` und
+  `kosten.budgets/projekt/<projekt>`. Herkunft ist die des Schlüssels, `regel` ist `nur_firma`. Bei einem Budget ist `wirkung` `strenger`
+  für ein neues Budget oder eine kleinere Grenze, `lockerer` für ein Budget, das wegfällt, oder eine größere Grenze; die übrigen sind
+  `geaendert`. Der Schlüssel des Katalogs steht zusätzlich in der Liste, wenn sein Wert ändert.
+- `leseklassen` nennt andere Personen. Im Bericht eines Admins mit Bereich `teams` fehlt der Schlüssel (15.28.4).
+
+**Prüfung der Kandidatenfassung (Stufe 4).** Die Funktion spielt jeden Wert der Kandidatenfassung durch `setzen` mit einem eigenen
+Prüf-Admin ab: erst die Firma, dann die Gruppen in der Reihenfolge der Firmendatei (danach jede Gruppe, die nur `werte` nennt), dann die
+Personen; innerhalb einer Ebene stehen `sitzung.harness` und `sitzung.modell` zuletzt. Jeder Code, den `setzen` für einen Wert gäbe (auch
+`ebenen.lockerung` und `ebenen.ausser_grenze`), ist der Fehler `vorschau.kandidat_ungueltig`; ein gespeicherter Wert `null` ist
+`ebenen.wert_ungueltig`. Das gibt eine Fassung, die sich nicht über den Schreibweg erzeugen ließe, nie als Teilvorschau aus. Der erste Wert
+in dieser Reihenfolge gibt den Fehler. Grund: Eine Fassung, die Pflichtregeln verletzt, würde beim Laden still den strengeren Wert nehmen
+(Abschnitt 12); die Vorschau soll das nicht verdecken.
+
+#### 15.28.4 Sichtregel
+
+Der Vertrag nennt für den Pilot keinen Bereich je Admin: Jeder Admin ist Admin der Firma (Abschnitt 15.2). Die Funktion nimmt den Bereich
+darum als Eingabe des Aufrufers, wie `wer`; sie leitet ihn nicht aus den Ständen ab (OPEN 40).
+
+| Bereich | sichtbare Kontexte |
+|---|---|
+| `firma` | jeder |
+| `{"teams": [...]}` | ein Kontext mit `team` aus der Liste, und ein Kontext mit `person`, die im **aktiven** Stand in einem Team der Liste steht. Ein Kontext nur mit `kunde` oder `projekt` ist nie sichtbar. Der Schlüssel `leseklassen` fehlt in jedem Bericht |
+
+Die Kandidatenfassung erweitert den Bereich nie: Wer in ihr in ein Team zieht, bleibt bis zum Anwenden unsichtbar. Ein Kontext außerhalb
+des Bereichs zählt nur in `nicht_einsehbar`.
+
+#### 15.28.5 Fehler
+
+Genau ein Code, der der ersten verletzten Stufe:
+
+| Stufe | Code | Wann | weitere Felder |
+|---|---|---|---|
+| 1 | `vorschau.nicht_befugt` | `wer` steht nicht in `aktiv.admins` | |
+| 2 | `vorschau.anzahl` | keine Liste, keine Kontexte oder mehr als 256 | |
+| 3 | `vorschau.kontext_ungueltig` | ein Kontext hat keine gültige Form oder nennt ein Team, das kein Stand hat | `index` (Position in der Frage, der erste Kontext hat 0) |
+| 4 | `vorschau.kandidat_ungueltig` | ein Wert der Kandidatenfassung besteht `setzen` nicht | `ebene` (`firma`, `gruppe` oder `nutzer`), `schluessel`, `grund` (der Code von `setzen`) |
+
+Ein Fehler hat nie einen Bericht. Konten und Namen stehen in keinem Feld (S10).
+
+#### 15.28.6 Vor dem Anwenden
+
+`anwenden_pruefen(vorschau, aktiv, kandidat)` ist die Prüfung vor dem Anwenden: Die Vorschau gilt nur, wenn beide Prüfsummen unverändert
+sind. Zuerst wird der aktive Stand geprüft: `vorschau.veraltet`. Dann die Kandidatenfassung: `vorschau.kandidat_anders`. In beiden Fällen
+braucht es eine neue Vorschau. Das Anwenden selbst (Schreiben über den Helfer, Abschnitt 15.12, mit der Lockerung nach 15.12.7) gehört nicht
+zu diesem Abschnitt; der Aufrufer ruft die Prüfung unmittelbar davor, im selben Schritt, in dem er den aktiven Stand liest.
+
+#### 15.28.7 Fälle und Prüfung
+
+Fälle in `faelle-vorschau/<name>.json` mit `erwartet-vorschau/<name>.json`; die Referenz steht in `bau-faelle.py` (`vorschau_ref`), die
+Prüfung in `pruefen.py` (`pruefen_vorschau`). Ein Fall nennt `name`, `anforderungen`, `beschreibung`, `aktiv`, `kandidat` (Stände nach 15.3),
+`wer`, `bereich` (`"firma"` oder `{"teams": [...]}`), `kontexte` und optional `jetzt` (`aktiv`, `kandidat`: die Stände beim Anwenden). Die
+Erwartung hat `name` und entweder `fehler` (Form von 15.28.5) oder `bericht` (Form von 15.28.3), mit `anwenden` (`null` oder ein Code), wenn
+der Fall `jetzt` hat. Die Fälle der Anregung: `vorschau-projekt-entfernt-sperre-firma-bleibt` (eine Gruppe nimmt eine Sperre weg, die die
+Firma auch setzt: keine Änderung) und `vorschau-einzige-sperre-faellt` (die Öffnung). Dazu Neue Sperre, Wechsel der Gruppe, gedachtes
+Mitglied, Werte an Kunde und Projekt, Budgets, jede Art ungültiger Werte, Befugnis, Kontexte, Bereiche, `leseklassen`, gleiche Fassungen
+und die Prüfung vor dem Anwenden. Außentest `tests/faelle.rs`: `faelle_vorschau` (jeder Fall als Ganzes, jeder Code mindestens einmal).
+Einheitstests in `vorschau/tests.rs`.
+
+#### 15.28.8 Sicherheitszusagen
+
+- **S17 Keine Befugnis aus der Fassung:** Wer fragen darf, bestimmt nur `aktiv.admins`. Eine Kandidatenfassung, die jemanden zum Admin
+  macht, ändert das nicht.
+- **S18 Keine Teilvorschau:** Eine Kandidatenfassung mit einem Wert, den `setzen` ablehnte, gibt einen Fehler und keinen Bericht.
+- **S19 Nur der Bereich:** Der Bericht enthält nur Kontexte im Bereich des Admins; er nennt weder die anderen noch den Schlüssel
+  `leseklassen` für einen Admin eines Teams.
+- **S20 Nichts wird aktiviert:** Beide Stände bleiben, wie sie sind; `vorschau` ändert nichts und schreibt keine Zeile.
+- **S21 Kein Anwenden auf Veraltetem:** `anwenden_pruefen` lässt kein Anwenden zu, wenn sich einer der beiden Stände seit der Vorschau
+  geändert hat.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.

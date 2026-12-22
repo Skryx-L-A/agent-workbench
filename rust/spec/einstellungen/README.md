@@ -1,5 +1,15 @@
 # Vertrag 2: Einstellungsdatei (Fassung 1 bis 3)
 
+Nachtrag 18.12.2026: Drei optionale Felder in `mcp.<server>` (Abschnitt „Fassung 2: Block `mcp`“): die Liste `umkehrbar`, das
+Prüfdatum `review_by` und der Schalter `inventar_freigegeben` (Vorgabe `false`), wortgleich nach Vertrag 6, Abschnitt 19 (Entscheid des Orchestrators, 18.12.2026). Neue Stufe 48
+(`einst.datum_form`). Keine Erwartung eines bestehenden Falls ändert sich.
+
+Nachtrag 21.12.2026: Fassung 3 mit dem optionalen Feld `geteilte_raeume` der Firmenebene (Abschnitt „Fassung 3: Feld `geteilte_raeume`“;
+Vertrag `braind`, Abschnitt 18.1, F8). Vorgabe aus. Neue Stufen keine. Keine Erwartung eines bestehenden Falls ändert sich.
+
+Nachtrag 18.12.2026: Fassung 3 mit dem optionalen Feld `strenge_klassen` der Admins (Abschnitt „Feld `strenge_klassen`“; getrennte
+höchste Klasse, Regel D17 des Datentors). Neue Stufe 49 (`einst.strenge_route`). Keine Erwartung eines bestehenden Falls ändert sich.
+
 Nachtrag 17.12.2026: Fassung 3 mit dem optionalen Block `schreiben` der Admins und der optionalen Liste `orte` der Ortsklassen
 (Abschnitt „Fassung 3: Block `schreiben` und Liste `orte`“; Entscheid 4 des Werkbank-Orchestrators vom 17.12.2026; A32, A36, A37).
 Der Block hat die Form, in der das Schreibtor ihn liest (`rust/spec/schreibtor/VERTRAG.md`, Abschnitt 7). Neue Stufen 46
@@ -459,7 +469,10 @@ keine Erwartung eines bestehenden Falls ändert sich.
 | Feld in `mcp.<server>` | Form | Bedeutung |
 |---|---|---|
 | Schlüssel des Servers | Kennung, höchstens 64 Server | nie ein Anzeigename; für den Such-Server von Vault ist es `such-mcp` |
-| `lesen`, `schreiben` | Liste von Werkzeugnamen, Pflicht, je höchstens 256, ohne Doppel | Werkzeugname: `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; kein Name in beiden Listen |
+| `lesen`, `schreiben` | Liste von Werkzeugnamen, Pflicht, je höchstens 256, ohne Doppel | Werkzeugname: `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; kein Name in mehr als einer der drei Listen |
+| `umkehrbar` | Liste von Werkzeugnamen, optional (fehlt: leer), höchstens 256, ohne Doppel (Nachtrag 18.12.2026) | Werkzeuge, deren Wirkung sich rückgängig machen lässt; Form des Namens wie `lesen`. Was die Stelle damit tut, steht in Vertrag 6, Abschnitt 19.1 |
+| `inventar_freigegeben` | Wahrheitswert, Vorgabe `false` (Nachtrag 18.12.2026) | Freigabe des Inventars dieses Servers durch einen Admin; ohne `true` erreicht kein Aufruf des Servers sein Backend (Vertrag 6, fail closed). Die Datei schreiben nur Admins |
+| `review_by` | Text `JJJJ-MM-TT`, optional (Nachtrag 18.12.2026) | ein gültiger Kalendertag ab dem Jahr 1970: der letzte Tag, an dem der Server gilt (Vertrag 6, Abschnitt 19.2); ohne Feld keine Sperre |
 | `freigabe` | Wahrheitswert, Vorgabe `true` | Freigabe je Schreibaufruf für diesen Server |
 | `frist_ms` | Ganzzahl 1 bis 86 400 000, Vorgabe 60 000 | längste Frist für die Entscheidung eines Menschen |
 | `einloesefrist_ms` | Ganzzahl 1 bis 86 400 000, Vorgabe 300 000 | Frist zum Einlösen nach der Erteilung. Die Vorgabe ist 5 min, ein Admin darf bis 24 h erhöhen (Entscheidung vom 23.11.2026). alt: Vorgabe 60 000 |
@@ -470,16 +483,22 @@ keine Erwartung eines bestehenden Falls ändert sich.
   (auch `mcp` als Liste und eine Frist, die keine Ganzzahl ist), `einst.anzahl` (mehr als 64 Server, mehr als 256
   Werkzeuge in einer Liste), `einst.kennung_form` (Server oder Werkzeug), `einst.kennung_doppelt` (derselbe Name zweimal
   in einer Liste).
+- Nachtrag 18.12.2026: `umkehrbar` als Text ist `einst.typ_falsch`, ein Name zweimal darin `einst.kennung_doppelt`, ein Name in
+  zwei der drei Listen `einst.mcp_doppelt`. `review_by`, das kein Text ist, ist `einst.typ_falsch`; ein Text, der kein Kalendertag
+  `JJJJ-MM-TT` ab 1970 ist (auch `2027-02-29`, `2027-04-31`, `1969-12-31`, eine einstellige Zahl), ist `einst.datum_form` (Stufe 48,
+  nach allen bisherigen Stufen).
 - Zwei Codes sind neu und stehen nach allen bisherigen Stufen: `einst.frist_bereich` (Stufe 32: eine Frist außerhalb von
   1 bis 86 400 000) und `einst.mcp_doppelt` (Stufe 33: ein Werkzeug steht in `lesen` und in `schreiben` zugleich). Ein
   Server, der zweimal im Objekt `mcp` steht, ist ein doppelter JSON-Schlüssel und damit `einst.json_ungueltig`
   (Stufe 2); ein Wert für `einst.mcp_doppelt` entsteht dort nicht.
 - Dieser Vertrag legt nur die Form fest. Was die Stelle mit der Zuordnung tut (ein Werkzeug ohne Zuordnung gilt als
   schreibend), steht in Vertrag 6. `zweite_person` und `senken_zweite_person` gehören nicht zu Fassung 2.
-- Fälle: `gueltig-mcp*`, `gueltig-ohne-mcp`, `mcp-*`.
+- Fälle: `gueltig-mcp*`, `gueltig-ohne-mcp`, `mcp-*` (dazu seit 18.12.2026 `mcp-pruefdatum-*`, `mcp-*-umkehrbar*`, `mcp-*-vor-pruefdatum`).
 - Typisierte Sicht (Crate `einstellungen`): `Einstellungen::mcp()` liefert die Server in der Reihenfolge der Datei,
   `Einstellungen::mcp_server(name)` den Server mit genau diesem Schlüssel. Der Typ `McpServer` hat die Methoden `name`,
-  `lesen`, `schreiben`, `freigabe`, `frist_ms` und `einloesefrist_ms`; fehlende Felder haben die Vorgaben der Tabelle
+  `lesen`, `schreiben`, `umkehrbar`, `freigabe`, `frist_ms`, `einloesefrist_ms`, `review_by` (der Text der Datei) und
+  `inventar_freigegeben` (Vorgabe `false`), `gesperrt_ab_ms` (Beginn des Folgetags von `review_by` in Millisekunden seit 1970-01-01 00:00:00 UTC; ab diesem Zeitpunkt ist
+  der Server gesperrt; ohne Feld `None`); fehlende Felder haben die Vorgaben der Tabelle
   (`freigabe` wahr, `frist_ms` 60 000, `einloesefrist_ms` 300 000). Fehlt der Block (oder ist die Datei der Fassung 1), ist `mcp()` leer und
   `mcp_server` liefert nie einen Server: fail closed. Tests: `crates/einstellungen/tests/mcp.rs`.
 
@@ -515,6 +534,14 @@ Erwartung eines bestehenden Falls ändert sich.
   ist neu und steht als Stufe 34 nach allen anderen: ein Text, der keiner der drei Werte ist.
 - Vertrag 1 legt fest, was „Lauf starten“ damit tut: für jeden Wert genau `--allow-tool <wert>` am Startbefehl von
   `copilot`, sonst nichts, nie eine Option `--allow-all*`.
+- Steht der Block, startet „Lauf starten“ unter Linux nur einen Harness, dessen eigene Lesewerkzeuge abgeschaltet und gemessen
+  sind (heute nur `copilot`), solange die Werkzeug-Zelle verbotene Orte hat; sonst endet der Start mit
+  `lauf.harness_form: lesewerkzeug` (Vertrag 1, Absatz „Sperre des Lesewerkzeugs“; Nachtrag 18.12.2026, Entscheid des
+  Orchestrators, 18.12.2026). Fehlt der Block, ändert sich nichts. Der Lader liest dafür nur, ob der Block steht
+  (`Einstellungen::harness_block`); Form und Codes bleiben.
+- Steht der Block, startet „Lauf starten“ unter Linux pi mit `--tools bash,mcp__such_mcp__brain_suche` und opencode mit dem
+  Eintrag `permission`, der jedes Werkzeug außer der Shell und der Suche verbietet (Vertrag 1, Absatz „Sperre des
+  Lesewerkzeugs“, Punkt 3; Nachtrag 21.12.2026). Diese Schalter heben die Sperre nicht auf; sie sind nicht gemessen.
 - Die Vorführdatei (`vorfuehrung.json`) setzt alle drei Werte.
 - Fälle: `gueltig-harness*`, `gueltig-vorfuehrung-mit-werkzeugen`, `harness-*`.
 
@@ -714,6 +741,35 @@ den ganzen Pfad ohne Abfrage und ohne Fragment. Die Grenzen des Vertrags 8 bleib
   `protokoll-pfad-voll-in-fassung-1`, `-in-fassung-2`, `-aus-in-fassung-2` (Stufe 3), `-null`, `-text`, `-zahl` und
   `-typ-vor-oeffentlich` (Stufe 6), zusammen zwölf Fälle.
 
+**Feld `strenge_klassen`** (oberste Ebene, optional, nur Fassung 3; Nachtrag 18.12.2026, getrennte höchste Klasse): Klassen, die eine
+Einheit nur auf eine Route genau dieser Klasse lassen. Die Klassen bilden sonst eine lineare Ordnung, und eine Route nimmt jede Klasse bis
+zu ihrer eigenen an (Regel D6 des Datentors). Eine strenge Klasse ist davon ausgenommen: Auch eine Route einer höheren Klasse nimmt sie
+nicht an (Regel D17 `klasse-nur-eigene-route`, `rust/spec/datentor/VERTRAG.md`, Nachtrag 18.12.2026).
+
+```json
+"strenge_klassen": ["streng-vertraulich"]
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `strenge_klassen` | Liste von 0 bis 16 Kennungen, ohne Doppel, jede aus `klassen` | Klassen, die nur auf eine Route genau ihrer Klasse gehen |
+
+- **Fehlt das Feld, ist die Liste leer**, und alles gilt wie bisher. Eine leere Liste wirkt gleich.
+- Stufen: 3 (das Feld in Fassung 1 oder 2), 6 (keine Liste, `null`, ein Element kein Text), 8 (mehr als 16 Klassen), 9 (Kennungsform),
+  10 (eine Klasse zweimal), 12 (eine Klasse nicht in `klassen`) und neu 49: Eine Route, deren Klasse in `strenge_klassen` steht, ist eine
+  Cloud-Route, oder ihr Ziel ist der Arbeitsplatz selbst (ein Host aus 127.0.0.0/8, `localhost` oder ein Name unter `localhost`, Groß-
+  und Kleinschreibung gleich). Grund: Die strenge Klasse liegt nur auf Servern unter Firmenkontrolle; Cloud und Arbeitsplatz sind
+  gesperrt. Eine strenge Klasse ohne eigene Route ist gültig; sie geht dann auf keine Route.
+- **Wer den Wert schreibt:** der Admin in der Einstellungsdatei. Der Lader von `regelebenen` übernimmt das Feld unverändert, wie
+  `leseklassen` (`regelebenen::einstellungsdatei::schreiben` ändert nur die Felder, die er nennt).
+- **Wer den Wert liest:** das Datentor über `datentor::einst::vorgabe_aus` (`Vorgabe::mit_strengen_klassen`), also Start, Stelle,
+  Dienst und `braind`, dazu `rangkern`. Typisierte Sicht: `Einstellungen::strenge_klassen()`.
+- Fälle: `gueltig-strenge-klassen`, `gueltig-strenge-leer`, `gueltig-strenge-ohne-route`, `gueltig-strenge-privat`,
+  `strenge-fassung-2` (Stufe 3), `strenge-null`, `strenge-text`, `strenge-zahl` (Stufe 6), `strenge-zu-viele` (Stufe 8),
+  `strenge-kennung-form` (Stufe 9), `strenge-doppelt` (Stufe 10), `strenge-klasse-unbekannt` (Stufe 12), `strenge-route-cloud`,
+  `strenge-route-arbeitsplatz`, `strenge-route-localhost` und `strenge-route-schleife` (Stufe 49). Referenz: `strenge_code` in
+  `bau-faelle.py`.
+
 **Feld `herabstufen`** (oberste Ebene, optional; Entscheid des Orchestrators, 04.12.2026, zu `regelebenen` OPEN 17): der wirksame
 Wert der Option `optionen.herabstufen` (`rust/spec/regelebenen/README.md`, Katalog der Optionen) für die Person dieser Datei.
 
@@ -911,6 +967,8 @@ Objekt, `regeln` oder `orte` keine Liste, `kennzeichen: null`), 8 (mehr als 1024
 
 - 46 `einst.vorbelegung_unbekannt`: `vorbelegung_mensch` ist ein Text, aber weder `auto` noch `keine`.
 - 47 `einst.ordner_form`: `ordner` einer Regel oder eines Eintrags ist ein Text, der die Form eines Ordners bricht.
+- 48 `einst.datum_form` (Nachtrag 18.12.2026): `review_by` eines Servers in `mcp` ist ein Text, aber kein Kalendertag `JJJJ-MM-TT`
+  ab dem Jahr 1970 (Abschnitt „Fassung 2: Block `mcp`“).
 
 **Wer die Felder schreibt (Betreiberfrage, Empfehlung gebaut; Ergebnis vom 17.12.2026):** Nur die Admins. Die Werte gehören zur Ebene
 `firma`, wie `herabstufen` und `rollen`. Der Leser `braind` liest nur seine eigene Einstellungsdatei und prüft vorher ihre Herkunft
@@ -1000,6 +1058,17 @@ Fassung 4, die das Erststart-Profil (Fassung 2) nicht erreicht.
   und Kunde. Die Auswahl des Modells kommt im Datentor dazu.
 - **`modellklassen` bleibt ein unbekannter Schlüssel.** Ein Feld `modellklassen` auf oberster Ebene ist in jeder Fassung
   `einst.schluessel_unbekannt` (Stufe 3). Fälle: `modellklassen-in-fassung-3` und `modellklassen-in-fassung-2`.
+
+## Freigabe der Modelle je Anbieter und Modell (Nachtrag A196, Entscheid des Orchestrators, 18.12.2026)
+
+**Kein Feld in der Einstellungsdatei.** Ob ein Modell eines Anbieters freigegeben ist (A196), steht in keiner Fassung dieser Datei. Es ist
+der Schlüssel `modellfreigabe` des Katalogs von `regelebenen` (`rust/spec/regelebenen/README.md`, Abschnitt 15.25); die Firma gibt
+frei, Gruppe und Nutzer ziehen nur zurück. Das Paket gibt die festen Paare des Erststart-Profils in der Vorlage der Firmenvorgabe frei,
+nicht im Profil (Paketvertrag, Teil A3, „Ebene `firma`“). Grund: wie bei `modellklassen`; ein Feld hier bräuchte eine Fassung 4.
+
+- **`modellfreigabe` bleibt ein unbekannter Schlüssel.** Ein Feld `modellfreigabe` auf oberster Ebene oder an einer Route ist in jeder
+  Fassung `einst.schluessel_unbekannt` (Stufe 3), fail closed wie jeder fremde Schlüssel. Fälle: `modellfreigabe-in-fassung-3`,
+  `modellfreigabe-in-fassung-2`, `modellfreigabe-in-fassung-1` und `modellfreigabe-in-route`.
 
 ## Kostenauswertung und Budgets (Nachtrag 04.12.2026, A86)
 
@@ -1245,6 +1314,33 @@ Vorgabe aus. Was die Option bewirkt und welches Tor vor dem Aufruf steht, sagt d
   nur ausschalten darf (E5), regelt der Vergleich der Arbeitskopie; er kennt das Feld noch nicht (offen).
 - **Fälle.** `gueltig-llm-sortierung-*` und `llm-sortierung-*` in `faelle/` und `erwartet/`.
 
+## Fassung 3: Feld `geteilte_raeume` (Nachtrag 21.12.2026, F8)
+
+Entscheid des Orchestrators, 21.12.2026: Die Firmenoption „geteilte Räume freigeben“ steht in dieser Datei, Vorgabe aus. Was sie
+bewirkt und welche Prüfung vor dem Teilen steht, sagt der Vertrag `braind`, Abschnitt 18.1. `braind` liest die Option von hier und hat
+keine eigene mehr. Die Liste der Zielräume (`teilen.zielraeume` in der Konfiguration von `braind`) bleibt dort, weil sie Räume aus
+dem Git-Server nennt, die dieser Vertrag nicht kennt.
+
+```json
+"geteilte_raeume": {"an": true}
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `geteilte_raeume` | Objekt, optional, oberste Ebene | fehlt das Feld, ist die Option aus |
+| `an` | Wahrheitswert, Pflicht | `true` erlaubt das Teilen in einen Raum aus `zielraeume` von `braind`; `false` lehnt jedes Teilen ab (403 `braind.teilen_aus`) |
+
+- **Fassung 3, keine Fassung 4.** Vorbild ist `herabstufen`: ein optionales Feld, und eine Datei der Fassung 3 ohne das Feld wirkt
+  unverändert. In Fassung 1 und 2 ist das Feld ein unbekannter Schlüssel (`einst.schluessel_unbekannt`, Stufe 3). Das Erststart-Profil
+  und die Vorführdatei bleiben Fassung 2: Nach einer frischen Installation teilt niemand.
+- **Keine eigene Stufe.** Jede Verletzung fällt in eine Stufe, die es schon gibt: ein fremder Schlüssel im Objekt Stufe 3 (etwa
+  `zielraeume` an dieser Stelle), `an` fehlt Stufe 5 (`einst.schluessel_fehlt`), ein falscher Typ, auch `null` oder ein Text für `an`,
+  Stufe 6 (`einst.typ_falsch`).
+- **Wer es setzt.** Die Admins der Firma schalten die Option in der Datei, die `braind` liest (F8: „damit die Admins sie schalten“).
+- Typisierte Sicht (Crate `einstellungen`): `Einstellungen::geteilte_raeume_an()` ist `true` nur, wenn die Datei `an: true` sagt;
+  ohne das Feld und in Fassung 1 und 2 ist sie `false`. Gleiche Form wie `herabstufen_an()`.
+- **Fälle.** `gueltig-geteilte-raeume-*` und `geteilte-raeume-*` in `faelle/` und `erwartet/`.
+
 ## Fehlercodes und Prüfreihenfolge
 
 Die Prüfung meldet genau einen Code: den der ersten verletzten Stufe in dieser Reihenfolge. Innerhalb einer Stufe ist
@@ -1300,10 +1396,13 @@ sie unverändert an die Ansicht durch.
 | 45 | `einst.mitglied_doppelt` | Fassung 3: ein Pseudonym steht in `gruppen` mehr als einmal (in zwei Gruppen oder zweimal in einer) | `Mitglied mehrfach in den Gruppen` |
 | 46 | `einst.vorbelegung_unbekannt` | Fassung 3 (Nachtrag 17.12.2026): `schreiben.vorbelegung_mensch` ist ein Text, aber weder `auto` noch `keine` | `Vorbelegung unbekannt` |
 | 47 | `einst.ordner_form` | Fassung 3 (Nachtrag 17.12.2026): `ordner` einer Regel in `schreiben.regeln` oder eines Eintrags in `orte` bricht die Form eines Ordners | `Ordner hat falsche Form` |
+| 48 | `einst.datum_form` | Fassung 2 (Nachtrag 18.12.2026): `review_by` eines Servers in `mcp` ist ein Text, aber kein Kalendertag `JJJJ-MM-TT` ab dem Jahr 1970 | `Datum hat falsche Form` |
+| 49 | `einst.strenge_route` | Fassung 3 (Nachtrag 18.12.2026): eine Route, deren Klasse in `strenge_klassen` steht, ist eine Cloud-Route, oder ihr Ziel ist der Arbeitsplatz selbst (127.0.0.0/8, `localhost`) | `strenge Klasse auf Cloud oder Arbeitsplatz` |
 
 Die Stufen 8, 9, 10 und 12 gelten in Fassung 3 auch für `leseklassen` (Abschnitt „Fassung 3“); die Stufen 3, 5, 6, 8, 9 und 10 gelten
 auch für `rollen` und `gruppen`; die Stufen 3, 5, 6, 8, 9, 10 und 12 gelten auch für `schreiben` und `orte` (Nachtrag 17.12.2026); die
-Stufen 3, 5, 6, 8, 9, 14 und 32 gelten auch für `llm_sortierung` (Nachtrag 18.12.2026).
+Stufen 3, 5, 6, 8, 9, 14 und 32 gelten auch für `llm_sortierung` (Nachtrag 18.12.2026); die Stufen 3, 6, 8, 9, 10 und 12 gelten auch für
+`strenge_klassen` (Nachtrag 18.12.2026).
 
 Dazu kommt ein Code, den nur das Programm „Lauf starten“ meldet, weil er den Dateizugriff betrifft:
 `lauf.einst_unlesbar` (Datei fehlt oder ist nicht lesbar). Siehe Vertrag 1, Abschnitt „Aufruf“.
@@ -1314,7 +1413,7 @@ Eine Bibliothek (künftig Crate `einstellungen` unter `rust/crates/einstellungen
 Vertrag beschreibt nur die Schnittstelle; gebaut wird sie in einer späteren Fassung.
 
 - `lesen(bytes) -> Result<Einstellungen, Fehler>`: führt die Stufen 1 bis 34, 37 und 41 aus (mit dem Block `effort` 1 bis 37 und 41,
-  mit Fassung 3 1 bis 47). alt: „1 bis 45“, davor „1 bis 41“; davor ohne Stufe 41. Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
+  mit Fassung 3 1 bis 49). alt: „1 bis 47“, davor „1 bis 45“, davor „1 bis 41“; davor ohne Stufe 41. Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
   `einst.fassung_unbekannt`; eine Leserin bis Fassung 2 meldet ihn für `fassung: 3`.
 - `Fehler::code() -> &'static str` gibt den Code aus der Tabelle; `Fehler::grund() -> &'static str` den festen
   Grund aus der Tabelle (ASCII, ohne Pfad und ohne Inhalt der Datei).
@@ -1353,6 +1452,8 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
 
 - Die Vorgabestufe wendet das Tor an (`darf`); die Suche reicht die rohe Klasse oder `null` durch (Vorschlag,
   Zusage, 20.11.2026).
+- Die Option „geteilte Räume“ ist das Feld `geteilte_raeume` der Fassung 3, Vorgabe aus (Entscheid des Orchestrators,
+  21.12.2026; Abschnitt „Fassung 3: Feld `geteilte_raeume`“).
 
 ## OPEN
 

@@ -15,6 +15,10 @@ pub const GAST_ANFORDERN_SOCKET: &str = "/run/brain/anfordern.sock";
 /// 1, "Meldekanal des Gate"): the gate of `copilot` sends its lines there, to the service. Its folder is never mounted.
 pub const GAST_GATE_SOCKET: &str = "/run/brain/gate.sock";
 
+/// Where the socket of the MCP hub of the session stands inside the enclosure, when the session has one (contract `dienst`,
+/// Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 6; Linux only). Its folder is never mounted.
+pub const GAST_MCP_SOCKET: &str = "/run/werkbank/mcp.sock";
+
 /// Where the socket of the model path stands inside the enclosure, when the session has one. The bridge that listens
 /// on it is not part of this crate (see [`crate::erweiterung`]).
 pub const GAST_MODELL_SOCKET: &str = "/run/brain/modell.sock";
@@ -780,6 +784,9 @@ pub struct Beschreibung {
     /// The socket of the report channel of the gate on the host, if the session has one (only with `--gate-kanal`). It
     /// stands at [`GAST_GATE_SOCKET`]; its folder is never mounted. Without it the field is missing in the text form.
     pub gate_socket: Option<PathBuf>,
+    /// The socket of the MCP hub of the session on the host, if the session has one (only with `--mcp-hub`). It stands at
+    /// [`GAST_MCP_SOCKET`]; no other path of the folder of the hub is mounted. Without it the field is missing in the text form.
+    pub mcp_socket: Option<PathBuf>,
     /// The program of the forwarder of the local route on the host (the binary `einschluss-weiter`), only together with
     /// `modell_socket`: bound read-only at [`GAST_WEITER`], it listens on `127.0.0.1:`[`LOKAL_PORT`] inside and passes
     /// the bytes to the model socket. Without it the model socket is bound, but nothing listens on the loopback.

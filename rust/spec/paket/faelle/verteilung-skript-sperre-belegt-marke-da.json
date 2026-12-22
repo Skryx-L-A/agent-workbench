@@ -1,0 +1,23 @@
+{
+ "beschreibung": "die Sperre ist belegt, die Marke steht: die fertige Person wartet nicht (Entscheid des Orchestrators, 22.12.2026; alt: Warten auf die Sperre, Exit 75)",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": true,
+ "spuren": false,
+ "sperre": "belegt",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

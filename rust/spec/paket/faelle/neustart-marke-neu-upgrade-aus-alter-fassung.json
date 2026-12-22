@@ -1,0 +1,35 @@
+{
+ "beschreibung": "Upgrade aus einer Fassung ohne Marke: der laufende Kern startet neu, Brücke und Halter, die in keiner Liste stehen, starten nach der Einrichtung",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.0.9"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1000
+ ],
+ "person": "wb",
+ "marke_neu": true
+}

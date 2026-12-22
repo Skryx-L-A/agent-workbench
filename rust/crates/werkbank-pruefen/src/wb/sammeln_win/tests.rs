@@ -39,6 +39,7 @@ fn manifest_bytes(bau: &str, version: &str) -> Vec<u8> {
 struct Attrappe {
     halter: Result<HalterRoh, Nein>,
     wfp: Result<WfpRoh, Nein>,
+    laufordner: Result<bool, Nein>,
     lauf: Result<Vec<u8>, Nein>,
     einst: Result<Option<Vec<u8>>, Nein>,
     vault: Result<VaultBefund, Nein>,
@@ -70,6 +71,7 @@ impl Attrappe {
                     2
                 ],
             }),
+            laufordner: Ok(true),
             lauf: Ok(LAUF.as_bytes().to_vec()),
             einst: Ok(Some(EINST_GUT.as_bytes().to_vec())),
             vault: Ok(VaultBefund::Ok),
@@ -94,6 +96,9 @@ impl Quelle for Attrappe {
     }
     fn wfp(&self) -> Result<WfpRoh, Nein> {
         self.wfp.clone()
+    }
+    fn laufordner_da(&self) -> Result<bool, Nein> {
+        self.laufordner
     }
     fn lauf_json(&self) -> Result<Vec<u8>, Nein> {
         self.lauf.clone()
@@ -204,8 +209,8 @@ fn every_state_of_the_filters_has_its_case() {
     assert_eq!(wfp(|r| r.gruppe = false), Wfp::FilterFehlt);
     assert_eq!(wfp(|r| r.container[1].sperre_v4 = false), Wfp::SperreFehlt);
     assert_eq!(wfp(|r| r.container[0].sperre_v6 = false), Wfp::SperreFehlt);
-    // no container at all: all blocks may be gone, so it is never green
-    assert_eq!(wfp(|r| r.container.clear()), Wfp::NichtPruefbar);
+    // no container at all: not yet applicable, never green (rc 20 with a note, decision of the orchestrator, 18.12.2026)
+    assert_eq!(wfp(|r| r.container.clear()), Wfp::NochNichtAnwendbar);
     // the service is checked before the group, the group before the containers
     assert_eq!(
         wfp(|r| {
@@ -224,6 +229,164 @@ fn the_filters_that_cannot_be_read_are_never_green() {
     a.wfp = Err(Nein);
     assert_eq!(lage(&a).wfp, Wfp::NichtPruefbar);
     assert_eq!(pruefen::bewerte(&lage(&a)).rc, 1);
+}
+
+/// The collected machine before the first project: everything else good, no container yet: rc 20 with the note, never 0
+/// (decision of the orchestrator, 18.12.2026).
+#[test]
+fn the_machine_before_the_first_project_gives_20() {
+    let mut a = Attrappe::gut();
+    if let Ok(r) = a.wfp.as_mut() {
+        r.container.clear();
+    }
+    let l = lage(&a);
+    assert_eq!(l.wfp, Wfp::NochNichtAnwendbar);
+    let e = pruefen::bewerte(&l);
+    assert_eq!(e.rc, 20);
+    assert_eq!(e.zeilen, vec![pruefen::WFP_NOCH_NICHT_ANWENDBAR.to_owned()]);
+}
+
+// ---- before the first project (no run folder of the person) -------------------------------------------------------------
+
+/// A machine right after the installation, before the first project: the holder runs with the start form, the engine names no
+/// container, there is no run folder and so no `lauf.json`. The package is a delivery package (decision of the orchestrator,
+/// 18.12.2026).
+fn vor_dem_projekt() -> Attrappe {
+    let mut a = Attrappe::gut();
+    if let Ok(r) = a.halter.as_mut() {
+        r.pipe = false;
+    }
+    if let Ok(r) = a.wfp.as_mut() {
+        r.container.clear();
+    }
+    a.laufordner = Ok(false);
+    a.lauf = Err(Nein);
+    a
+}
+
+#[test]
+fn before_the_first_project_holder_settings_and_vault_are_notes_and_the_result_is_20() {
+    let l = lage(&vor_dem_projekt());
+    assert_eq!(l.halter, Halter::NochNichtAnwendbar);
+    assert_eq!(l.wfp, Wfp::NochNichtAnwendbar);
+    assert_eq!(l.einstellungen, Einstellungen::NochNichtAnwendbar);
+    assert_eq!(l.vault, Vault::NochNichtAnwendbar);
+    let e = pruefen::bewerte(&l);
+    assert_eq!(e.rc, 20);
+    assert_eq!(
+        e.zeilen,
+        vec![
+            pruefen::HALTER_NOCH_NICHT_ANWENDBAR.to_owned(),
+            pruefen::WFP_NOCH_NICHT_ANWENDBAR.to_owned(),
+            pruefen::EINST_NOCH_NICHT_ANWENDBAR.to_owned(),
+            pruefen::VAULT_NOCH_NICHT_ANWENDBAR.to_owned(),
+        ]
+    );
+}
+
+/// The test build stays a finding before the first project (decision of the orchestrator, 18.12.2026): rc 1, one finding, the four
+/// notes before `pruef.rot` and not counted.
+#[test]
+fn a_test_build_is_still_a_finding_before_the_first_project() {
+    let mut a = vor_dem_projekt();
+    a.manifest = Ok(Some(manifest_bytes("test", VERSION)));
+    let e = pruefen::bewerte(&lage(&a));
+    assert_eq!(e.rc, 1);
+    assert_eq!(
+        e.zeilen,
+        vec![
+            "pruef.paketstand_testbau: Das Paket ist ein Testbau.".to_owned(),
+            pruefen::HALTER_NOCH_NICHT_ANWENDBAR.to_owned(),
+            pruefen::WFP_NOCH_NICHT_ANWENDBAR.to_owned(),
+            pruefen::EINST_NOCH_NICHT_ANWENDBAR.to_owned(),
+            pruefen::VAULT_NOCH_NICHT_ANWENDBAR.to_owned(),
+            "pruef.rot: 1 Befunde.".to_owned(),
+        ]
+    );
+}
+
+/// Counter-check 1: the run folder is there, so the three checks stay findings (the holder with the start form, `lauf.json` that
+/// cannot be read).
+#[test]
+fn with_a_run_folder_the_three_checks_stay_findings() {
+    let mut a = vor_dem_projekt();
+    a.laufordner = Ok(true);
+    let l = lage(&a);
+    assert_eq!(l.halter, Halter::Unkonfiguriert);
+    assert_eq!(l.einstellungen, Einstellungen::NichtPruefbar);
+    assert_eq!(l.vault, Vault::NichtPruefbar);
+    let e = pruefen::bewerte(&l);
+    assert_eq!(e.rc, 1);
+    assert_eq!(
+        e.zeilen,
+        vec![
+            pruefen::HALTER_UNKONFIGURIERT.to_owned(),
+            "pruef.einstellungen_nicht_pruefbar: Die Einstellungsdatei war nicht pruefbar."
+                .to_owned(),
+            "pruef.vault_nicht_pruefbar: Der Vault-Ordner war nicht pruefbar.".to_owned(),
+            pruefen::WFP_NOCH_NICHT_ANWENDBAR.to_owned(),
+            "pruef.rot: 3 Befunde.".to_owned(),
+        ]
+    );
+}
+
+/// Counter-check 2: an unreadable `lauf.json` in an existing run folder is a finding, whatever the cause (an unreadable file or
+/// one of the wrong form), and so is a run folder whose existence cannot be told (fail closed).
+#[test]
+fn an_unreadable_lauf_json_or_an_unknown_run_folder_is_never_a_note() {
+    for (laufordner, lauf) in [
+        (Ok(true), Err(Nein)),
+        (Ok(true), Ok(b"nope".to_vec())),
+        (Err(Nein), Err(Nein)),
+    ] {
+        let mut a = vor_dem_projekt();
+        a.laufordner = laufordner;
+        a.lauf = lauf;
+        let l = lage(&a);
+        assert_eq!(
+            l.einstellungen,
+            Einstellungen::NichtPruefbar,
+            "{laufordner:?}"
+        );
+        assert_eq!(l.vault, Vault::NichtPruefbar, "{laufordner:?}");
+        assert_ne!(pruefen::bewerte(&l).rc, 20, "{laufordner:?}");
+    }
+    // the holder with the start form stays a finding when the run folder cannot be asked
+    let mut a = vor_dem_projekt();
+    a.laufordner = Err(Nein);
+    assert_eq!(lage(&a).halter, Halter::Unkonfiguriert);
+}
+
+/// The note of the holder is made from the start form only: every other state of the holder stays, with or without a run folder.
+#[test]
+fn only_the_start_form_of_the_holder_becomes_a_note() {
+    for h in [
+        Halter::Ok,
+        Halter::Fehlt,
+        Halter::Konto,
+        Halter::Gestoppt,
+        Halter::NichtPruefbar,
+    ] {
+        assert_eq!(halter_vor_projekt(h, Ok(false)), h, "{h:?}");
+    }
+    assert_eq!(
+        halter_vor_projekt(Halter::Unkonfiguriert, Ok(false)),
+        Halter::NochNichtAnwendbar
+    );
+    assert_eq!(
+        halter_vor_projekt(Halter::Unkonfiguriert, Ok(true)),
+        Halter::Unkonfiguriert
+    );
+    assert_eq!(
+        halter_vor_projekt(Halter::Unkonfiguriert, Err(Nein)),
+        Halter::Unkonfiguriert
+    );
+    // a stopped holder before the first project is a finding as before
+    let mut a = vor_dem_projekt();
+    if let Ok(r) = a.halter.as_mut() {
+        r.laeuft = false;
+    }
+    assert_eq!(lage(&a).halter, Halter::Gestoppt);
 }
 
 // ---- einstellungen ------------------------------------------------------------------------------------------------
@@ -513,6 +676,7 @@ fn outside_windows_the_real_machine_gives_no_green_check() {
     assert_eq!(l.halter(), Err(Nein));
     assert_eq!(l.wfp(), Err(Nein));
     assert_eq!(l.produktversion(), Err(Nein));
+    assert_eq!(l.laufordner_da(), Err(Nein));
     assert_eq!(l.lauf_json(), Err(Nein));
     assert_eq!(l.manifest(), Err(Nein));
 }
@@ -686,10 +850,10 @@ mod leser {
                 "{p} {s}"
             );
         }
-        // running, the group stands, no container: no proof that nothing is missing, never green
+        // running, the group stands, no container: no proof that nothing is missing, never green; not yet applicable
         assert_eq!(
             wfp_zustand(laeuft(), Ok(gelesen(true, true, vec![]))),
-            (Wfp::NichtPruefbar, true)
+            (Wfp::NochNichtAnwendbar, true)
         );
         // two containers, each with its pair
         let mut liste = paar(0x10, &a);

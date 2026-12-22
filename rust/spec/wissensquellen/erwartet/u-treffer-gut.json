@@ -1,0 +1,22 @@
+{
+ "einheit": {
+  "datenklasse": "intern",
+  "kunde": null
+ },
+ "herkunft": {
+  "art": "wiki",
+  "bereich": "OFFEN",
+  "fundstelle": {
+   "revision": "12",
+   "seite": "seite-4711"
+  },
+  "quelle": "wiki"
+ },
+ "ok": true,
+ "qualitaet": {
+  "befunde": [
+   "ok"
+  ],
+  "klasse": "ok"
+ }
+}

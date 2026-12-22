@@ -33,6 +33,7 @@ fn sitzung_ohne_protokoll(ordner: &Path) -> Sitzung {
             messen: messen_fremd,
         },
         dienst: None,
+        kunde: None,
     }
 }
 

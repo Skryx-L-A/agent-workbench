@@ -4,7 +4,8 @@
 //! here, and a path is a string. The fields `modell_socket`, `anfordern_socket`, `lokal_weiter`, `cloud` and `paket` are
 //! required but may be `null`;
 //! `dateien` and `daten` are required and may be empty. The one exception is `gate_socket` (contract 1, "Meldekanal des
-//! Gate"): a path with the report channel of the gate, missing without it; `null` or another type is refused.
+//! Gate"): a path with the report channel of the gate, missing without it; `null` or another type is refused. The same holds
+//! for `mcp_socket` (contract `dienst`, Nachtrag "MCP-Hub je Sitzung"): the socket of the hub, missing without one.
 //! There is no field `system`: the starter reads the user and the layout of `/usr` from the host itself, so the
 //! caller cannot bind a path of its own through it.
 //!
@@ -12,7 +13,7 @@
 //! { "harness": str, "arbeitsordner": str, "programmordner": [str],
 //!   "zustand": {"host": str, "name": str, "art": "neu"|"fortsetzen", "gespraech": str|null},
 //!   "heim": str, "such_socket": str, "modell_socket": str|null, "anfordern_socket": str|null,
-//!   ["gate_socket": str,] "lokal_weiter": str|null,
+//!   ["gate_socket": str,] ["mcp_socket": str,] "lokal_weiter": str|null,
 //!   "cloud": null | {"weiterreicher": str, "weiter_programm": str, "bundle": str, "verteilung": "ubuntu"|"arch"},
 //!   "paket": null | {"quelle": str, "plattform": str, "fassung": str},
 //!   "dateien": [{"quelle": str, "ziel": str}],
@@ -197,6 +198,12 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         Some(Wert::Text(t)) => Some(PathBuf::from(t)),
         Some(_) => return None,
     };
+    // optional like `gate_socket`: missing without a hub of the session; `null` or another type is refused
+    let mcp_socket = match f.nehmen("mcp_socket") {
+        None => None,
+        Some(Wert::Text(t)) => Some(PathBuf::from(t)),
+        Some(_) => return None,
+    };
     let lokal_weiter = f.pfad_oder_null("lokal_weiter").ok()?;
     let cloud = match f.nehmen("cloud")? {
         Wert::Null => None,
@@ -245,6 +252,7 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         modell_socket,
         anfordern_socket,
         gate_socket,
+        mcp_socket,
         lokal_weiter,
         cloud,
         paket,
@@ -357,10 +365,11 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
         ("modell_socket", &b.modell_socket),
         ("anfordern_socket", &b.anfordern_socket),
         ("gate_socket", &b.gate_socket),
+        ("mcp_socket", &b.mcp_socket),
         ("lokal_weiter", &b.lokal_weiter),
     ] {
-        // without the report channel of the gate the field is missing, so the text is the one without it
-        if name == "gate_socket" && wert.is_none() {
+        // without the report channel of the gate (or the hub) the field is missing, so the text is the one without it
+        if matches!(name, "gate_socket" | "mcp_socket") && wert.is_none() {
             continue;
         }
         feld(&mut s, name, false);

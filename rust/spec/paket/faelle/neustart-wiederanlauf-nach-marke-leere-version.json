@@ -1,0 +1,32 @@
+{
+ "beschreibung": "derselbe Wiederanlauf, dpkg gibt eine leere Version",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  ""
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "anna": 1001
+ },
+ "manager": [
+  "1001"
+ ],
+ "aktiv": {
+  "anna": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1001
+ ],
+ "person": "anna",
+ "halter_fuer": "anna"
+}

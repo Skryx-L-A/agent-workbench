@@ -287,7 +287,7 @@ fn fall_laufen(name: &str, fall: &Value, erwartungen: &[Value]) -> Vec<String> {
 #[test]
 fn every_case_of_the_contract_runs() {
     let faelle = faelle_lesen();
-    assert_eq!(faelle.len(), 37, "the contract has 37 cases");
+    assert_eq!(faelle.len(), 41, "the contract has 41 cases");
     let mut fehler = Vec::new();
     for (name, fall) in &faelle {
         let erw: Vec<Value> = fall["schritte"]

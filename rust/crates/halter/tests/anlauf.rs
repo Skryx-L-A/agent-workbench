@@ -394,6 +394,16 @@ fn socket_entfernen_nur_den_eigenen() {
     );
     assert!(!pfad.exists(), "the own socket is removed");
     assert!(!tag.exists(), "its tag goes with it");
+    assert_eq!(
+        start::socket_entfernen(&fd, &id),
+        start::Entfernen::Fehlt,
+        "nothing at the path"
+    );
+    assert_eq!(
+        beiseite(&lz.0),
+        Vec::<String>::new(),
+        "no entry moved aside stays"
+    );
     drop(h);
     // a socket bound again at the path after the end is not the own one any more, even where the file system gives it the
     // freed inode again (ext4): the tag is gone
@@ -441,6 +451,163 @@ fn socket_entfernen_bei_wiederverwendeter_inode() {
         start::Entfernen::AndereKennung
     );
     assert!(pfad.exists());
+}
+
+/// The names in the folder `wb-halter` below `lz` that start with `start::BEISEITE`.
+fn beiseite(lz: &Path) -> Vec<String> {
+    std::fs::read_dir(lz.join("wb-halter"))
+        .expect("folder")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(start::BEISEITE))
+        .collect()
+}
+
+/// The exchange between the check and the removal (Entscheid des Orchestrators, 18.12.2026), without a time window: the
+/// seam of `socket_entfernen_mit` runs after the check of the own socket and before its removal, and there another program
+/// binds a new socket at `halter.sock`. The end removes only the entry it moved aside and checked; the new socket stays and
+/// listens. Removing by the name `halter.sock` after the check, as before, would have removed the new socket.
+#[test]
+fn socket_entfernen_laesst_einen_austausch_nach_der_pruefung() {
+    let lz = kurzer_ordner();
+    let (h, pfad, id, fd) = start::endpunkt(&lz.0, uid()).expect("endpoint");
+    let mut fremd = None;
+    let mut name = String::new();
+    let r = start::socket_entfernen_mit(&fd, &id, |_, n| {
+        assert!(!pfad.exists(), "the own socket lies aside");
+        name = n.to_owned();
+        fremd = Some(UnixListener::bind(&pfad).expect("the foreign socket binds the free name"));
+    });
+    assert_eq!(r, start::Entfernen::Entfernt);
+    assert!(name.starts_with(start::BEISEITE) && name.len() == start::BEISEITE.len() + 32);
+    let fremd = fremd.expect("the seam ran once");
+    let _c = UnixStream::connect(&pfad).expect("the foreign socket stays and listens");
+    assert!(fremd.accept().is_ok());
+    assert_eq!(
+        beiseite(&lz.0),
+        Vec::<String>::new(),
+        "the own socket is removed under the random name"
+    );
+    assert!(!lz.0.join("wb-halter").join(start::KENNUNG_DATEI).exists());
+    drop(h);
+}
+
+/// The start removes a dead own socket the same way (Entscheid des Orchestrators, 18.12.2026): moved aside, checked there,
+/// removed there. Another program that binds `halter.sock` between the check and the removal keeps its socket, and the start
+/// gives 74 instead of removing it. Without the exchange the dead socket goes and the start binds anew.
+#[test]
+fn endpunkt_laesst_einen_austausch_nach_der_pruefung() {
+    let lz = kurzer_ordner();
+    let (h, pfad, alt, _fd) = start::endpunkt(&lz.0, uid()).expect("endpoint");
+    drop(h);
+    let mut fremd = None;
+    let mut gerufen = false;
+    let r = start::endpunkt_mit(&lz.0, uid(), |_, n| {
+        gerufen = true;
+        assert!(n.starts_with(start::BEISEITE));
+        assert!(!pfad.exists(), "the dead socket lies aside");
+        fremd = Some(UnixListener::bind(&pfad).expect("the foreign socket binds the free name"));
+    });
+    assert!(gerufen, "the seam runs after the check of the dead socket");
+    assert_eq!(r.map(|_| ()), Err(Startfehler::PipeBelegt));
+    let fremd = fremd.expect("the seam ran once");
+    let _c = UnixStream::connect(&pfad).expect("the foreign socket stays and listens");
+    assert!(fremd.accept().is_ok());
+    assert_eq!(beiseite(&lz.0), Vec::<String>::new());
+    drop(fremd);
+    // now the path holds a dead socket again: removed aside, the start binds anew; the seam sees the moved entry
+    let mut gesehen = None;
+    let (h2, _, neu, _fd2) = start::endpunkt_mit(&lz.0, uid(), |_, n| {
+        gesehen = Some(
+            std::fs::symlink_metadata(lz.0.join("wb-halter").join(n))
+                .expect("aside")
+                .ino(),
+        );
+    })
+    .expect("dead socket removed aside");
+    assert!(gesehen.is_some());
+    assert_ne!(neu.kennung, alt.kennung);
+    let _c2 = UnixStream::connect(&pfad).expect("the new socket listens");
+    assert!(h2.accept().is_ok());
+    assert_eq!(beiseite(&lz.0), Vec::<String>::new());
+    // nothing at the path: the seam is not called
+    let lz = kurzer_ordner();
+    let (_h3, _, _, _fd3) =
+        start::endpunkt_mit(&lz.0, uid(), |_, _| panic!("no seam without an entry"))
+            .expect("endpoint");
+}
+
+/// The line of the guard after the end: the foreign tag and an entry left under the random name each give their line, every
+/// other result none.
+#[test]
+fn ende_zeile_je_ergebnis() {
+    use start::Entfernen;
+    assert_eq!(
+        start::ende_zeile(&Entfernen::AndereKennung).as_deref(),
+        Some(start::FREMD_ZEILE)
+    );
+    assert_eq!(
+        start::ende_zeile(&Entfernen::Verlegt("halter.sock.weg.ab".to_owned())),
+        Some(format!("{} halter.sock.weg.ab", start::VERLEGT_ZEILE))
+    );
+    for e in [
+        Entfernen::Entfernt,
+        Entfernen::Fehlt,
+        Entfernen::AndererSocket,
+        Entfernen::Belassen,
+    ] {
+        assert_eq!(start::ende_zeile(&e), None, "{e:?}");
+    }
+}
+
+/// A foreign entry goes back under `halter.sock`; if the name is taken again meanwhile, it is not replaced, and the
+/// foreign entry stays under the random name (`Entfernen::Verlegt`). If the moved entry is gone meanwhile, nothing is put
+/// back.
+#[test]
+fn socket_entfernen_legt_ein_fremdes_zurueck() {
+    let lz = kurzer_ordner();
+    let (h, pfad, id, fd) = start::endpunkt(&lz.0, uid()).expect("endpoint");
+    let anders = start::Socketkennung {
+        geraet_inode: (id.geraet_inode.0, id.geraet_inode.1.wrapping_add(1)),
+        kennung: id.kennung.clone(),
+    };
+    // put back: the same socket at the path, nothing aside
+    assert_eq!(
+        start::socket_entfernen(&fd, &anders),
+        start::Entfernen::AndererSocket
+    );
+    assert_eq!(
+        std::fs::symlink_metadata(&pfad).expect("back").ino(),
+        id.geraet_inode.1
+    );
+    assert_eq!(beiseite(&lz.0), Vec::<String>::new());
+    // the name taken again: the new socket stays at the path, the other one under the random name
+    let mut neu = None;
+    let r = start::socket_entfernen_mit(&fd, &anders, |_, _| {
+        neu = Some(UnixListener::bind(&pfad).expect("bind"));
+    });
+    let start::Entfernen::Verlegt(name) = r else {
+        panic!("expected Verlegt, got {r:?}");
+    };
+    assert_eq!(beiseite(&lz.0), vec![name.clone()]);
+    let liegt = lz.0.join("wb-halter").join(&name);
+    assert_eq!(
+        std::fs::symlink_metadata(&liegt).expect("aside").ino(),
+        id.geraet_inode.1,
+        "the entry that was moved aside"
+    );
+    let neu = neu.expect("the seam ran once");
+    let _c = UnixStream::connect(&pfad).expect("the new socket is not replaced");
+    assert!(neu.accept().is_ok());
+    // the moved entry gone meanwhile: nothing to put back, the path stays free
+    std::fs::remove_file(&pfad).expect("remove the new socket");
+    std::fs::rename(&liegt, &pfad).expect("back to the path");
+    let r = start::socket_entfernen_mit(&fd, &anders, |_, n| {
+        std::fs::remove_file(lz.0.join("wb-halter").join(n)).expect("gone meanwhile");
+    });
+    assert_eq!(r, start::Entfernen::AndererSocket);
+    assert!(!pfad.exists());
+    assert_eq!(beiseite(&lz.0), Vec::<String>::new());
+    drop(h);
 }
 
 /// On the file system of the test folder: binds and removes sockets at the path until the file system gives a freed inode

@@ -1,0 +1,67 @@
+{
+ "beschreibung": "Der Ursprung ist die ganze sortierte Menge: eine Wurzel mehr ist ein anderer Ursprung.",
+ "form": "verbindung",
+ "hub_server": [],
+ "proben": {
+  "code": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false,
+   "ursprung": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  "spiegel": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false,
+   "ursprung": [
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  }
+ },
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "spiegel": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "/home/person-a/werkzeug",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q20"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

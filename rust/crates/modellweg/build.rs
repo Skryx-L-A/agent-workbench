@@ -12,6 +12,13 @@
 //!
 //! `tests/dll_suche_schutz.rs` and `tests/statische_importe.rs` of `dllsuche` read this call: the program must start with
 //! the first step, and in the build `secur32.dll` may not stand in the normal import table.
+//!
+//! For `x86_64-pc-windows-gnu` the script also hands `-Wl,--undefined=_load_config_used` to the linker, for every program of the
+//! crate (the program and its tests). Without it, `--gc-sections` of GNU ld dropped the section of the load configuration of
+//! `winsys` in a debug build while ld still wrote entry 10 (RVA `0xC0000000`, size 0), and Windows refused the program with error
+//! 193 (measured 11 of 22 test programs, GNU ld 2.47, 18.12.2026; with the argument 0 of 22). A program of the crate that does not
+//! link `winsys` then takes the load configuration of the mingw runtime (size `0x138`); `modellweg.exe` carries the one of `winsys`
+//! (`0x140`), as the gate crt asks (contract `modellweg`, "Ladekonfiguration unter gnu").
 
 use std::io::Write as _;
 
@@ -19,4 +26,13 @@ fn main() {
     writeln!(std::io::stdout(), "cargo:rerun-if-changed=build.rs")
         .expect("stdout of the build script");
     dllsuche::bau::verzoegert("modellweg", &["secur32.dll"]);
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows");
+    let gnu = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "gnu");
+    if windows && gnu {
+        writeln!(
+            std::io::stdout(),
+            "cargo:rustc-link-arg=-Wl,--undefined=_load_config_used"
+        )
+        .expect("stdout of the build script");
+    }
 }

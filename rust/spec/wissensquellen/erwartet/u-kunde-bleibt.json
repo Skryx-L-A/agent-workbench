@@ -1,0 +1,11 @@
+{
+ "befunde": [],
+ "bereich": "OFFEN",
+ "einheit": {
+  "datenklasse": "kundendaten",
+  "kunde": null
+ },
+ "herkunft": "untergrenze",
+ "ok": true,
+ "schreiben": false
+}

@@ -1,0 +1,12 @@
+{
+ "beschreibung": "eine andere uid und ein anderes Heim: `lauf.mcp_hub.ordner` folgt der uid, `stand` dem Heim, `halter` ist fest",
+ "form": "dienstkonfig",
+ "nutzer": "anna-b",
+ "uid": 1234,
+ "modellwahl": {
+  "lauf_json": "{\"fassung\":1,\"einstellungen\":\"/var/lib/werkbank/anna-b/einstellungen.json\",\"vault\":\"/var/lib/werkbank/anna-b/vorfuehr-vault\",\"protokoll\":\"/var/lib/werkbank/anna-b/protokoll\",\"zustand\":\"/var/lib/werkbank/anna-b\",\"laufzeit\":\"/var/lib/werkbank/l/1234\",\"sitzungen\":\"/var/lib/werkbank/s/1234\",\"gespraeche\":\"/var/lib/werkbank/anna-b/gespraeche\",\"heim\":\"/heim/beispiel/anna-b\",\"path\":\"/usr/local/bin:/usr/bin:/bin\",\"programme\":{\"rangkern\":\"/usr/lib/werkbank/rangkern\",\"modellweg\":\"/usr/lib/werkbank/werkbank-modellweg\",\"kind\":\"/usr/lib/werkbank/werkbank-lauf-kind\",\"such_mcp\":\"/usr/lib/werkbank/such-mcp\",\"weiter\":\"/usr/lib/werkbank/einschluss-weiter\"},\"harness\":{},\"programmordner\":[],\"schluessel\":{\"copilot\":\"/var/lib/werkbank/anna-b/copilot.schluessel\",\"lokal\":\"/var/lib/werkbank/anna-b/modellweg.schluessel\"},\"ca_zulassung\":\"offen\"}\n",
+  "passwd_heim": "/heim/beispiel/anna-b",
+  "ordner": "ordner",
+  "eigner": 1234
+ }
+}

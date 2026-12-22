@@ -1,0 +1,53 @@
+{
+ "beschreibung": "Kein Kopf bei git-repo: eine Datei mit Kopf ist eine falsche Anfrage.",
+ "form": "gitrepo",
+ "quelle": "code",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q23"
+ ],
+ "richtung": "schlecht",
+ "stand": {
+  "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "dateien": [
+   {
+    "groesse": 100,
+    "kopf": {
+     "datenklasse": "intern"
+    },
+    "rel": "a.md",
+    "zeilen": 3
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

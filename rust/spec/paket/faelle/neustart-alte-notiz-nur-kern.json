@@ -26,5 +26,9 @@
   "wb": []
  },
  "scheitert": {},
- "notiz": "wb werkbank-kern.service"
+ "notiz": "wb werkbank-kern.service",
+ "marken": [
+  1000,
+  1001
+ ]
 }

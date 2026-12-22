@@ -27,12 +27,20 @@ pub enum Halter {
     /// Started with the start form of `halter.json` (holder contract, section 2.2a, "Startform"): no pipe, serves nobody. Red,
     /// never green.
     Unkonfiguriert,
+    /// Started with the start form of `halter.json`, and no person has a run folder yet (before the first project): the holder
+    /// serves nobody because nothing is set up. No finding; `wb pruefen` ends with 20 and the note [`HALTER_NOCH_NICHT_ANWENDBAR`]
+    /// (decision of the orchestrator, 18.12.2026). With a run folder the same state is [`Halter::Unkonfiguriert`].
+    NochNichtAnwendbar,
     /// Not checkable.
     NichtPruefbar,
 }
 
 /// The line of the state [`Halter::Unkonfiguriert`] (contract `rust/spec/paket`, "Ausgabe und Codes").
 pub const HALTER_UNKONFIGURIERT: &str = "pruef.halter_unkonfiguriert: Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden.";
+
+/// The note of the state [`Halter::NochNichtAnwendbar`] (contract `rust/spec/paket`, "Ausgabe und Codes"; decision of the
+/// orchestrator, 18.12.2026). No finding; it does not count in `pruef.rot`. Without a finding it makes the exit code 20.
+pub const HALTER_NOCH_NICHT_ANWENDBAR: &str = "pruef.halter_noch_nicht_anwendbar: Noch kein Projekt; der Dienst wb-halter laeuft mit der Startkonfiguration.";
 
 /// The check `wfp`: the filter service and its filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,9 +53,17 @@ pub enum Wfp {
     FilterFehlt,
     /// A container lacks its pair of blocks.
     SperreFehlt,
+    /// Service and group in place, but the engine names no container yet: before the first project the blocks are not yet
+    /// applicable. No finding; `wb pruefen` ends with 20 and the note [`WFP_NOCH_NICHT_ANWENDBAR`], never with 0 (decision of
+    /// the orchestrator, 18.12.2026).
+    NochNichtAnwendbar,
     /// Not checkable.
     NichtPruefbar,
 }
+
+/// The note of the state [`Wfp::NochNichtAnwendbar`] (contract `rust/spec/paket`, "Ausgabe und Codes"; decision of the
+/// orchestrator, 18.12.2026). No finding; it does not count in `pruef.rot`. Without a finding it makes the exit code 20.
+pub const WFP_NOCH_NICHT_ANWENDBAR: &str = "pruef.wfp_noch_nicht_anwendbar: Noch kein Agentencontainer; die Sperren prueft diese Pruefung ab dem ersten Projekt.";
 
 /// The note of `wb pruefen` with the check `wfp` `ok` ([`mit_grenze`]): what this check cannot see (contract `rust/spec/paket`,
 /// "Ausgabe und Codes"; decision of the orchestrator, 16.12.2026). No finding; it does not count and changes no exit code.
@@ -63,9 +79,17 @@ pub enum Einstellungen {
     Fehlt,
     /// Invalid, with the `einst.*` code of `einstellungen::lesen`.
     Ungueltig(String),
+    /// No person has a run folder yet (before the first project), so there is no settings file to check. No finding; `wb pruefen`
+    /// ends with 20 and the note [`EINST_NOCH_NICHT_ANWENDBAR`] (decision of the orchestrator, 18.12.2026). With a run folder whose
+    /// `lauf.json` cannot be read the state is [`Einstellungen::NichtPruefbar`].
+    NochNichtAnwendbar,
     /// Not checkable.
     NichtPruefbar,
 }
+
+/// The note of the state [`Einstellungen::NochNichtAnwendbar`] (contract `rust/spec/paket`, "Ausgabe und Codes"; decision of the
+/// orchestrator, 18.12.2026). No finding; it does not count in `pruef.rot`.
+pub const EINST_NOCH_NICHT_ANWENDBAR: &str = "pruef.einstellungen_noch_nicht_anwendbar: Noch kein Projekt; die Einstellungsdatei prueft diese Pruefung ab dem ersten Projekt.";
 
 /// The check `vault`: the vault folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,9 +102,17 @@ pub enum Vault {
     KeinOrdner,
     /// Wrong rights.
     Rechte,
+    /// No person has a run folder yet (before the first project), so there is no vault folder to check. No finding; `wb pruefen`
+    /// ends with 20 and the note [`VAULT_NOCH_NICHT_ANWENDBAR`] (decision of the orchestrator, 18.12.2026). With a run folder whose
+    /// `lauf.json` cannot be read the state is [`Vault::NichtPruefbar`].
+    NochNichtAnwendbar,
     /// Not checkable.
     NichtPruefbar,
 }
+
+/// The note of the state [`Vault::NochNichtAnwendbar`] (contract `rust/spec/paket`, "Ausgabe und Codes"; decision of the
+/// orchestrator, 18.12.2026). No finding; it does not count in `pruef.rot`.
+pub const VAULT_NOCH_NICHT_ANWENDBAR: &str = "pruef.vault_noch_nicht_anwendbar: Noch kein Projekt; den Vault-Ordner prueft diese Pruefung ab dem ersten Projekt.";
 
 /// The check `paketstand` on the level of the manifest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,7 +263,7 @@ fn paket_zeilen(p: &PaketDetail) -> Vec<String> {
 pub fn befunde(lage: &WinLage) -> Vec<String> {
     let mut b: Vec<String> = Vec::new();
     let halter = match lage.halter {
-        Halter::Ok => None,
+        Halter::Ok | Halter::NochNichtAnwendbar => None,
         Halter::Fehlt => Some("pruef.halter_fehlt: Der Dienst wb-halter ist nicht eingetragen."),
         Halter::Konto => Some(
             "pruef.halter_konto: Der Dienst wb-halter laeuft nicht unter dem Konto NT SERVICE\\wb-halter.",
@@ -245,7 +277,7 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
         }
     };
     let wfp = match lage.wfp {
-        Wfp::Ok => None,
+        Wfp::Ok | Wfp::NochNichtAnwendbar => None,
         Wfp::DienstFehlt => {
             Some("pruef.wfp_dienst_fehlt: Der Filterdienst wb-plattform laeuft nicht.")
         }
@@ -261,7 +293,7 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
     };
     b.extend(halter.into_iter().chain(wfp).map(str::to_owned));
     match &lage.einstellungen {
-        Einstellungen::Ok => {}
+        Einstellungen::Ok | Einstellungen::NochNichtAnwendbar => {}
         Einstellungen::Fehlt => b.push(
             "pruef.einstellungen_fehlt: Die Einstellungsdatei fehlt oder ist nicht lesbar."
                 .to_owned(),
@@ -276,7 +308,7 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
     }
     b.extend(
         match lage.vault {
-            Vault::Ok => None,
+            Vault::Ok | Vault::NochNichtAnwendbar => None,
             Vault::Fehlt => Some("pruef.vault_fehlt: Der Vault-Ordner fehlt."),
             Vault::KeinOrdner => Some("pruef.vault_kein_ordner: Der Vault-Pfad ist kein Ordner."),
             Vault::Rechte => Some("pruef.vault_rechte: Der Vault-Ordner hat falsche Rechte."),
@@ -315,17 +347,44 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
     b
 }
 
-/// The output of `wb pruefen` for `lage`: rc 1 with `pruef.rot` after any finding; otherwise rc 20 with only the line of the
-/// decision point when it is missing on a machine with at least two accounts; otherwise rc 0 with `pruef.ok`.
+/// The notes of `lage` (states "not yet applicable", no finding), in the order of the checks `halter`, `wfp`, `einstellungen`,
+/// `vault`. They stand after the findings and before `pruef.rot`; they are never counted.
+fn hinweise(lage: &WinLage) -> Vec<&'static str> {
+    let mut h = Vec::new();
+    if lage.halter == Halter::NochNichtAnwendbar {
+        h.push(HALTER_NOCH_NICHT_ANWENDBAR);
+    }
+    if lage.wfp == Wfp::NochNichtAnwendbar {
+        h.push(WFP_NOCH_NICHT_ANWENDBAR);
+    }
+    if lage.einstellungen == Einstellungen::NochNichtAnwendbar {
+        h.push(EINST_NOCH_NICHT_ANWENDBAR);
+    }
+    if lage.vault == Vault::NochNichtAnwendbar {
+        h.push(VAULT_NOCH_NICHT_ANWENDBAR);
+    }
+    h
+}
+
+/// The output of `wb pruefen` for `lage`: rc 1 with `pruef.rot` after any finding; otherwise rc 20 when a check is not yet
+/// applicable (`halter`, `wfp`, `einstellungen` or `vault` before the first project: its note, in the order of the checks, then the
+/// line of the decision point if it is due) or when the decision point is missing on a machine with at least two accounts (its line
+/// only); otherwise rc 0 with `pruef.ok`. The notes stand also before `pruef.rot` and are never counted.
 #[must_use]
 pub fn bewerte(lage: &WinLage) -> Ergebnis {
     let mut zeilen = befunde(lage);
-    let rc = if !zeilen.is_empty() {
-        let n = zeilen.len();
+    let n = zeilen.len();
+    let hinweise = hinweise(lage);
+    let noch_nicht = !hinweise.is_empty();
+    zeilen.extend(hinweise.into_iter().map(str::to_owned));
+    let stelle_fehlt = !lage.stelle && lage.konten >= 2;
+    let rc = if n > 0 {
         zeilen.push(format!("pruef.rot: {n} Befunde."));
         1
-    } else if !lage.stelle && lage.konten >= 2 {
-        zeilen.push(STELLE.to_owned());
+    } else if noch_nicht || stelle_fehlt {
+        if stelle_fehlt {
+            zeilen.push(STELLE.to_owned());
+        }
         20
     } else {
         zeilen.push(format!("pruef.ok: Alle {PRUEFUNGEN} Pruefungen bestanden."));
@@ -383,10 +442,16 @@ mod tests {
             Wfp::FilterFehlt,
             Wfp::SperreFehlt,
             Wfp::NichtPruefbar,
+            Wfp::NochNichtAnwendbar,
         ] {
             let l = WinLage { wfp, ..gruen() };
             assert_eq!(mit_grenze(&l).zeilen, bewerte(&l).zeilen, "{wfp:?}");
-            assert_eq!(mit_grenze(&l).rc, 1, "{wfp:?}");
+            let rc = if wfp == Wfp::NochNichtAnwendbar {
+                20
+            } else {
+                1
+            };
+            assert_eq!(mit_grenze(&l).rc, rc, "{wfp:?}");
         }
     }
 
@@ -428,6 +493,229 @@ mod tests {
         let e = bewerte(&l);
         assert_eq!(e.rc, 1, "a finding: counter-check 2");
         assert!(!e.zeilen.contains(&STELLE.to_owned()));
+    }
+
+    /// Before the first project `wfp` is not yet applicable: rc 20 with its note and never 0; a real finding stays rc 1 and the
+    /// note is not counted; with a container and green the result is rc 0 again (decision of the orchestrator, 18.12.2026).
+    #[test]
+    fn the_filters_before_the_first_project_give_20_never_0() {
+        assert!(WFP_NOCH_NICHT_ANWENDBAR.is_ascii() && WFP_NOCH_NICHT_ANWENDBAR.len() <= 200);
+        let vorher = WinLage {
+            wfp: Wfp::NochNichtAnwendbar,
+            ..gruen()
+        };
+        let e = mit_grenze(&vorher);
+        assert_eq!(e.rc, 20);
+        assert_eq!(e.zeilen, vec![WFP_NOCH_NICHT_ANWENDBAR.to_owned()]);
+        assert_eq!(befunde(&vorher), Vec::<String>::new());
+        // a real finding: rc 1, one finding counted, the note before the last line
+        let rot = mit_grenze(&WinLage {
+            vault: Vault::Fehlt,
+            ..vorher.clone()
+        });
+        assert_eq!(rot.rc, 1);
+        assert_eq!(
+            rot.zeilen,
+            vec![
+                "pruef.vault_fehlt: Der Vault-Ordner fehlt.".to_owned(),
+                WFP_NOCH_NICHT_ANWENDBAR.to_owned(),
+                "pruef.rot: 1 Befunde.".to_owned()
+            ]
+        );
+        // the decision point is due as well: both lines, the one of the decision point last, still 20
+        let beide = mit_grenze(&WinLage {
+            stelle: false,
+            konten: 2,
+            ..vorher
+        });
+        assert_eq!(beide.rc, 20);
+        assert_eq!(
+            beide.zeilen,
+            vec![WFP_NOCH_NICHT_ANWENDBAR.to_owned(), STELLE.to_owned()]
+        );
+        // counter-check: with a container and green it is 0, with a container red it is 1
+        assert_eq!(mit_grenze(&gruen()).rc, 0);
+        let sperre = mit_grenze(&WinLage {
+            wfp: Wfp::SperreFehlt,
+            ..gruen()
+        });
+        assert_eq!(sperre.rc, 1);
+        assert!(!sperre.zeilen.contains(&WFP_NOCH_NICHT_ANWENDBAR.to_owned()));
+    }
+
+    /// Before the first project `halter`, `einstellungen` and `vault` are notes (decision of the orchestrator, 18.12.2026): each alone
+    /// gives rc 20 and its line, the notes keep the order of the checks and come before the line of the decision point; a finding
+    /// makes rc 1 and the notes are not counted; the same checks with a real state stay findings.
+    #[test]
+    fn the_holder_settings_and_vault_before_the_first_project_give_20_never_0() {
+        for (note, lage) in [
+            (
+                HALTER_NOCH_NICHT_ANWENDBAR,
+                WinLage {
+                    halter: Halter::NochNichtAnwendbar,
+                    ..gruen()
+                },
+            ),
+            (
+                EINST_NOCH_NICHT_ANWENDBAR,
+                WinLage {
+                    einstellungen: Einstellungen::NochNichtAnwendbar,
+                    ..gruen()
+                },
+            ),
+            (
+                VAULT_NOCH_NICHT_ANWENDBAR,
+                WinLage {
+                    vault: Vault::NochNichtAnwendbar,
+                    ..gruen()
+                },
+            ),
+        ] {
+            assert!(note.is_ascii() && note.len() <= 200, "{note}");
+            assert_eq!(befunde(&lage), Vec::<String>::new(), "{note}");
+            let e = bewerte(&lage);
+            assert_eq!(e.rc, 20, "{note}");
+            assert_eq!(e.zeilen[..], [note.to_owned()], "{note}");
+        }
+        // all four notes, the decision point due as well: the order of the checks, the line of the decision point last, still 20
+        let alle = WinLage {
+            halter: Halter::NochNichtAnwendbar,
+            wfp: Wfp::NochNichtAnwendbar,
+            einstellungen: Einstellungen::NochNichtAnwendbar,
+            vault: Vault::NochNichtAnwendbar,
+            stelle: false,
+            konten: 2,
+            ..gruen()
+        };
+        let e = mit_grenze(&alle);
+        assert_eq!(e.rc, 20);
+        assert_eq!(
+            e.zeilen,
+            vec![
+                HALTER_NOCH_NICHT_ANWENDBAR.to_owned(),
+                WFP_NOCH_NICHT_ANWENDBAR.to_owned(),
+                EINST_NOCH_NICHT_ANWENDBAR.to_owned(),
+                VAULT_NOCH_NICHT_ANWENDBAR.to_owned(),
+                STELLE.to_owned(),
+            ]
+        );
+        // a test build is a finding: rc 1, one finding counted, the notes before the last line
+        let testbau = WinLage {
+            paket: PaketDetail {
+                testbau: true,
+                ..PaketDetail::default()
+            },
+            ..alle
+        };
+        let e = mit_grenze(&testbau);
+        assert_eq!(e.rc, 1);
+        assert_eq!(
+            e.zeilen,
+            vec![
+                "pruef.paketstand_testbau: Das Paket ist ein Testbau.".to_owned(),
+                HALTER_NOCH_NICHT_ANWENDBAR.to_owned(),
+                WFP_NOCH_NICHT_ANWENDBAR.to_owned(),
+                EINST_NOCH_NICHT_ANWENDBAR.to_owned(),
+                VAULT_NOCH_NICHT_ANWENDBAR.to_owned(),
+                "pruef.rot: 1 Befunde.".to_owned(),
+            ]
+        );
+        // counter-checks: the states with a run folder are findings, no note
+        let befund = WinLage {
+            halter: Halter::Unkonfiguriert,
+            einstellungen: Einstellungen::NichtPruefbar,
+            vault: Vault::NichtPruefbar,
+            ..gruen()
+        };
+        let e = bewerte(&befund);
+        assert_eq!(e.rc, 1);
+        assert_eq!(e.zeilen.len(), 4, "{:?}", e.zeilen);
+        assert_eq!(e.zeilen[0], HALTER_UNKONFIGURIERT);
+        assert_eq!(e.zeilen[3], "pruef.rot: 3 Befunde.");
+    }
+
+    /// The four codes of the check package for a complete package (contract `rust/spec/paket`, "Ausgabe und Codes"): before the
+    /// first project 20, set up and green 0, a test build 1, and a broken mandatory component 1 also before the first project. A
+    /// broken service never turns into a note: the notes of the other checks stay, the finding counts.
+    #[test]
+    fn a_broken_mandatory_component_before_the_first_project_stays_a_finding() {
+        let vorher = WinLage {
+            halter: Halter::NochNichtAnwendbar,
+            wfp: Wfp::NochNichtAnwendbar,
+            einstellungen: Einstellungen::NochNichtAnwendbar,
+            vault: Vault::NochNichtAnwendbar,
+            ..gruen()
+        };
+        assert_eq!(bewerte(&vorher).rc, 20);
+        assert_eq!(bewerte(&gruen()).rc, 0);
+        let testbau = WinLage {
+            paket: PaketDetail {
+                testbau: true,
+                ..PaketDetail::default()
+            },
+            ..vorher.clone()
+        };
+        assert_eq!(bewerte(&testbau).rc, 1);
+        let defekt = [
+            WinLage {
+                halter: Halter::Gestoppt,
+                ..vorher.clone()
+            },
+            WinLage {
+                halter: Halter::Fehlt,
+                ..vorher.clone()
+            },
+            WinLage {
+                halter: Halter::Konto,
+                ..vorher.clone()
+            },
+            WinLage {
+                halter: Halter::NichtPruefbar,
+                ..vorher.clone()
+            },
+            WinLage {
+                wfp: Wfp::DienstFehlt,
+                ..vorher.clone()
+            },
+            WinLage {
+                wfp: Wfp::FilterFehlt,
+                ..vorher.clone()
+            },
+            WinLage {
+                wfp: Wfp::SperreFehlt,
+                ..vorher.clone()
+            },
+            WinLage {
+                laufzeit: Laufzeit::Fehlt,
+                ..vorher.clone()
+            },
+            WinLage {
+                laufzeit: Laufzeit::Fremd,
+                ..vorher.clone()
+            },
+            WinLage {
+                paketstand: Paketstand::ManifestFehlt,
+                ..vorher.clone()
+            },
+            WinLage {
+                paketstand: Paketstand::ManifestUngueltig,
+                ..vorher.clone()
+            },
+        ];
+        for lage in defekt {
+            let e = bewerte(&lage);
+            assert_eq!(e.rc, 1, "{lage:?}");
+            assert_eq!(befunde(&lage).len(), 1, "{lage:?}");
+            assert_eq!(
+                e.zeilen.last().map(String::as_str),
+                Some("pruef.rot: 1 Befunde."),
+                "{lage:?}"
+            );
+            assert!(
+                e.zeilen.contains(&VAULT_NOCH_NICHT_ANWENDBAR.to_owned()),
+                "{lage:?}"
+            );
+        }
     }
 
     #[test]

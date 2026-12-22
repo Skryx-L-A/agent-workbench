@@ -186,7 +186,7 @@ impl PersonGrund {
 pub struct PersonAntwort {
     /// The reason; `PersonGrund::Tor(Grund::Frei)` means allowed.
     pub grund: PersonGrund,
-    /// The effective class of the unit (D5), also for a reason of the person; `None` for a class that is given but unknown.
+    /// The effective class of the unit (D5), also for a reason of the person; `None` for a class that is missing or unknown.
     pub klasse: Option<String>,
     /// The read class of the person by P4, or `None` if the person is missing or has none.
     pub leseklasse: Option<String>,
@@ -245,7 +245,7 @@ pub fn darf_person(
             Grund::RouteOhneKlasse | Grund::EinheitOhneKlasse | Grund::KlasseUeberRoute => {
                 PersonGrund::Tor(g)
             }
-            _ => ueber_person(v, einheit, kunde, lese).unwrap_or(PersonGrund::Tor(g)),
+            _ => ueber_person(v, einheit, lese).unwrap_or(PersonGrund::Tor(g)),
         }),
     };
     PersonAntwort {
@@ -270,34 +270,34 @@ fn personenregeln(person: &Person<'_>, lese: Option<(&str, usize)>) -> Option<Pe
 fn ueber_person(
     v: &Vorgabe,
     einheit: &Einheit<'_>,
-    kunde: Option<&str>,
     lese: Option<(&str, usize)>,
 ) -> Option<PersonGrund> {
-    let wirksam = wirksamer_rang(v, einheit, kunde)?;
+    let wirksam = wirksamer_rang(v, einheit)?;
     let (_, grenze) = lese?;
     (wirksam > grenze).then_some(PersonGrund::KlasseUeberPerson)
 }
 
 /// Decides whether `person` may read `einheit` herself, without a route (Nachtrag 27.11.2026, rule P7): the folder sheet of
 /// the service asks "may this person read content of this class". The rules run in the order P1, P2, D4, P3, D1; the rules
-/// of a route (D2, D3, D6) and of the customer (D7 to D11) do not apply, because nothing goes to a model. `kunde` is the
-/// customer the content belongs to: content of a customer has the highest class (D5). A unit without a class has the
-/// `vorgabestufe` (D5). Pure, never panics.
+/// of a route (D2, D3, D6) and of the customer (D7 to D11) do not apply, because nothing goes to a model. The effective
+/// class is the content's own class (D5); the customer the content belongs to does not raise it (addendum of 18.12.2026),
+/// so `_kunde` does not change the answer. It stays in the signature for the customer room (A53). A unit without a class is
+/// blocked (D4). Pure, never panics.
 #[must_use]
 pub fn lesen_person(
     v: &Vorgabe,
     p: &Personen,
     einheit: &Einheit<'_>,
-    kunde: Option<&str>,
+    _kunde: Option<&str>,
     person: &Person<'_>,
 ) -> PersonAntwort {
-    let wirksam = wirksamer_rang(v, einheit, kunde);
+    let wirksam = wirksamer_rang(v, einheit);
     let lese = lese_rang(v, p, person);
     let grund = personenregeln(person, lese).unwrap_or_else(|| {
         if wirksam.is_none() {
             PersonGrund::Tor(Grund::EinheitOhneKlasse)
         } else {
-            ueber_person(v, einheit, kunde, lese).unwrap_or(PersonGrund::Tor(Grund::Frei))
+            ueber_person(v, einheit, lese).unwrap_or(PersonGrund::Tor(Grund::Frei))
         }
     });
     PersonAntwort {

@@ -1,0 +1,21 @@
+{
+ "start": "bereit",
+ "socket_rechte": "0600",
+ "responses": [
+  {
+   "fallback": true,
+   "rels_menge": [
+    "allgemein/aushang.md"
+   ],
+   "gesperrt": 0,
+   "treffer_ohne": [
+    "klasse",
+    "kunde"
+   ]
+  }
+ ],
+ "protokoll": [],
+ "ende": {
+  "exit": 0
+ }
+}

@@ -1,5 +1,5 @@
 {
- "beschreibung": "remove: prerm hält die drei Einheiten jedes Nutzers mit laufendem Nutzer-Manager an, Halter zuerst",
+ "beschreibung": "remove: prerm hält die vier Einheiten jedes Nutzers mit laufendem Nutzer-Manager an, Halter zuerst, die Stelle zuletzt, danach die Hub-Einheiten der Sitzungen (Entscheid des Orchestrators, 21.12.2026; alt: ohne die Hub-Einheiten, ihre Steckdose blieb nach dem Entfernen `listening`)",
  "form": "neustart",
  "skript": "prerm",
  "argumente": [
@@ -33,5 +33,9 @@
   "anna": []
  },
  "scheitert": {},
- "notiz": null
+ "notiz": null,
+ "marken": [
+  1000,
+  1001
+ ]
 }

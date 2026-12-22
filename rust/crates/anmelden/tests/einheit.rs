@@ -358,7 +358,7 @@ fn every_error_has_its_code_exit_and_sentence() {
             Fehler::Aufruf,
             "anmelden.aufruf",
             64,
-            "Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu]",
+            "Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu] | gateway [--neu]",
         ),
         (
             Fehler::CliFehlt,
@@ -413,6 +413,12 @@ fn every_error_has_its_code_exit_and_sentence() {
             "anmelden.rest_nicht_loeschbar",
             18,
             "Ein Rest eines frueheren Laufs ist nicht loeschbar.",
+        ),
+        (
+            Fehler::GatewayForm,
+            "anmelden.gateway_form",
+            65,
+            "Schluessel des Gateways hat falsche Form",
         ),
         (
             Fehler::Signal(2),

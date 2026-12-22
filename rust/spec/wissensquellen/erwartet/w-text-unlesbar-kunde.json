@@ -1,0 +1,23 @@
+{
+ "ausgelassen": {},
+ "dokumente": [
+  {
+   "befunde": [
+    "kopf-unlesbar"
+   ],
+   "bereich": null,
+   "datenklasse_herkunft": "kopf",
+   "einheit": {
+    "datenklasse": "kundendaten",
+    "kunde": ""
+   },
+   "herkunft": {
+    "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+    "pfad": "a.md",
+    "quelle": "offen",
+    "repo": "/home/person-a/tagebuch"
+   }
+  }
+ ],
+ "ok": true
+}

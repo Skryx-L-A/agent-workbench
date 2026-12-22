@@ -172,6 +172,8 @@ fn version_gut(s: &str) -> bool {
 
 fn pfad_gut(p: &str, plattform: &str) -> bool {
     let mac = plattform == "macos-arm64";
+    // Ubuntu: `@` is allowed because the name of a systemd template unit carries it (werkbank-nutzer@.service).
+    let linux = plattform == PLATTFORM;
     let eigene: Vec<&str> = if PLATTFORMEN.contains(&plattform) {
         vec![
             ORTE[PLATTFORMEN
@@ -193,7 +195,7 @@ fn pfad_gut(p: &str, plattform: &str) -> bool {
                 } else {
                     c.is_ascii_lowercase()
                 };
-                buchstabe || c.is_ascii_digit() || b"._-".contains(&c)
+                buchstabe || c.is_ascii_digit() || b"._-".contains(&c) || (linux && c == b'@')
             })
             && seg != "."
             && seg != ".."

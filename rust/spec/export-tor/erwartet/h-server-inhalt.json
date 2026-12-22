@@ -1,0 +1,115 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "erlaubt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "agentendatei",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "sperrliste",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "geheimnis",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.geheimnis",
+   "funde": [
+    {
+     "stufe": "et.geheimnis",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/config.rs",
+     "zeile": 1,
+     "art": "token-praefix",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "agentendatei-und-sperrliste",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "am-server-schon",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "nicht-eingetragen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/x",
+     "entscheidung": "abgelehnt",
+     "code": "et.ziel_nicht_eingetragen"
+    }
+   ]
+  }
+ ],
+ "gemessen": [
+  "Jeder abgelehnte Schritt laesst die Refs des Servers unveraendert; ein erlaubter setzt den Zweig auf den Kopf",
+  "am-server-schon: ein Commit, den ein Ref des Servers schon erreicht, zaehlt nicht als neu",
+  "nicht-eingetragen: das Ziel der Zuordnung steht nicht in push_tor.zielrepos; der Server lehnt ab (ein Repo mit dem Hook ist immer erfasst). alt: nicht_eingetragen, rc 0"
+ ]
+}

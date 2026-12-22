@@ -1,0 +1,43 @@
+{
+ "beschreibung": "Auch ein Name allein vor @ im Server eines Index.",
+ "form": "anmeldung",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "index": {
+    "art": "vektorindex",
+    "bereiche": {
+     "handbuecher": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "vertraulich",
+    "ort": {
+     "server": "https://leser@index.example.org"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q2"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

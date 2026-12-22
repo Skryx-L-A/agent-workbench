@@ -1,0 +1,23 @@
+{
+ "einheit": {
+  "datenklasse": "intern",
+  "kunde": null
+ },
+ "herkunft": {
+  "art": "vektorindex",
+  "bereich": "handbuecher",
+  "fundstelle": {
+   "dokument": "handbuch-a",
+   "punkt": "p-17",
+   "sammlung": "handbuecher"
+  },
+  "quelle": "index"
+ },
+ "ok": true,
+ "qualitaet": {
+  "befunde": [
+   "veraltet"
+  ],
+  "klasse": "veraltet"
+ }
+}

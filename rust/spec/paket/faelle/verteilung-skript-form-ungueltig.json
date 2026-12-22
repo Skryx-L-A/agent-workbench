@@ -1,0 +1,23 @@
+{
+ "beschreibung": "die Antwort hat eine ungültige Form (Leerzeichen und Großbuchstaben): keine Zuordnung",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "Anna Muster",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

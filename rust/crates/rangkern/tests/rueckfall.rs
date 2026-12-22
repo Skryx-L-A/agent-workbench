@@ -240,6 +240,9 @@ impl Welt {
             p("protokoll"),
             "--index-db".to_owned(),
             p("aux/index.db"),
+            // the session of the customer: its blocked note stays in the corpus (contract 4, "Kunde der Sitzung")
+            "--kunde".to_owned(),
+            "k-nord".to_owned(),
         ];
         args.extend(extra.iter().map(|s| (*s).to_owned()));
         let mut kind = Command::new(BIN)

@@ -1,0 +1,58 @@
+{
+ "anfrage": {
+  "pfad": "a.md"
+ },
+ "beschreibung": "Ein lokaler Klon, den die Admins nicht nennen: die strengste Untergrenze aller git-Orte gilt.",
+ "form": "einstufen",
+ "quelle": "x",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "x": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "/home/person-a/werkzeug",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q14"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "untergrenzen": {
+  "orte": [
+   {
+    "datenklasse": "oeffentlich",
+    "ort": "https://git.example.org/team/offen",
+    "zugang": "git"
+   },
+   {
+    "datenklasse": "vertraulich",
+    "ort": "https://git.example.org/team/werkzeug",
+    "zugang": "git"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

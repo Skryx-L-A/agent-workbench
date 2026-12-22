@@ -7,7 +7,9 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 
-use rustix::fs::{AtFlags, FileType, Mode, OFlags, fstat, mkdirat, openat, statat};
+use rustix::fs::{
+    AtFlags, FileType, Mode, OFlags, RenameFlags, fstat, mkdirat, openat, renameat_with, statat,
+};
 use rustix::io::Errno;
 
 use crate::ablage::{self, Ablage};
@@ -335,15 +337,31 @@ pub fn kette_pruefen(halter: &Path, uid: u32) -> Result<PathBuf, Startfehler> {
 /// Step 4: the folder `wb-halter` (0700, own, no link; made if missing) and the socket `halter.sock` (0600), made
 /// exclusively. If something lies at the path already, nothing is changed, with one exception (section 2.3, finding F2):
 /// a socket of the own uid that refuses a connection (`ECONNREFUSED`, the rest of a holder ended by `SIGKILL` or the OOM
-/// killer) is removed relative to the folder, only while device and inode are still the ones looked at; then the start
-/// goes on. A living holder (the connection succeeds) and every other entry stay and give 74. The new socket gets its tag
-/// in `halter.sock.id` ([`socket_kennzeichnen`]).
+/// killer) is moved aside under a random name ([`BEISEITE`]) and removed there, relative to the folder, only while device
+/// and inode of the moved entry are still the ones looked at (Entscheid des Orchestrators, 18.12.2026); then the start goes
+/// on. Anything else moved aside goes back under `halter.sock` without replacing an entry there, and the start gives 74. A
+/// living holder (the connection succeeds) and every other entry stay and give 74. The new socket gets its tag in
+/// `halter.sock.id` ([`socket_kennzeichnen`]).
 ///
 /// # Errors
 /// [`Startfehler::PipeBelegt`]; [`Startfehler::Intern`] if the mode, the look at the socket or its tag fails.
 pub fn endpunkt(
     laufzeit: &Path,
     uid: u32,
+) -> Result<(UnixListener, PathBuf, Socketkennung, OwnedFd), Startfehler> {
+    endpunkt_mit(laufzeit, uid, |_, _| {})
+}
+
+/// [`endpunkt`] with the seam of the tests: `zwischen` is called with the folder and the random name after the check of a
+/// dead socket moved aside and before it is removed or put back; never if nothing lies at the path. [`endpunkt`] passes a
+/// call that does nothing.
+///
+/// # Errors
+/// As [`endpunkt`].
+pub fn endpunkt_mit(
+    laufzeit: &Path,
+    uid: u32,
+    zwischen: impl FnOnce(&OwnedFd, &str),
 ) -> Result<(UnixListener, PathBuf, Socketkennung, OwnedFd), Startfehler> {
     let rt = openat(
         rustix::fs::CWD,
@@ -378,14 +396,22 @@ pub fn endpunkt(
         if !toter_eigener_socket(&alt, uid, &socket) {
             return Err(Startfehler::PipeBelegt);
         }
-        // still the same dead socket: remove it relative to the folder, never by following a path
-        let jetzt = statat(&ordner_fd, "halter.sock", AtFlags::SYMLINK_NOFOLLOW)
-            .map_err(|_| Startfehler::PipeBelegt)?;
-        if crate::suche::geraet_inode(&jetzt) != crate::suche::geraet_inode(&alt) {
+        // still the same dead socket, moved aside: remove it there relative to the folder, never by following a path
+        let paar = crate::suche::geraet_inode(&alt);
+        let pruefen = |o: &OwnedFd, n: &str| {
+            if statat(o, n, AtFlags::SYMLINK_NOFOLLOW)
+                .ok()
+                .map(|m| crate::suche::geraet_inode(&m))
+                == Some(paar)
+            {
+                Entfernen::Entfernt
+            } else {
+                Entfernen::AndererSocket
+            }
+        };
+        if beiseite_entfernen(&ordner_fd, pruefen, zwischen) != Entfernen::Entfernt {
             return Err(Startfehler::PipeBelegt);
         }
-        rustix::fs::unlinkat(&ordner_fd, "halter.sock", AtFlags::empty())
-            .map_err(|_| Startfehler::PipeBelegt)?;
     }
     // the folder is 0700: between bind and chmod nobody else reaches the socket
     let hoerer = UnixListener::bind(&socket).map_err(|_| Startfehler::PipeBelegt)?;
@@ -455,6 +481,14 @@ pub const KENNUNG_DATEI: &str = "halter.sock.id";
 pub const FREMD_ZEILE: &str =
     "halter.socket_fremd: Socket nicht entfernt, Kennung fehlt oder weicht ab";
 
+/// The start of the name under which the end moves the entry `halter.sock` aside before it looks at it: this text and 32
+/// random small hex digits (Entscheid des Orchestrators, 18.12.2026).
+pub const BEISEITE: &str = "halter.sock.weg.";
+
+/// The start of the line when the end could not put a foreign entry back because `halter.sock` is taken again; the name
+/// under which the entry stays follows after a space.
+pub const VERLEGT_ZEILE: &str = "halter.socket_verlegt: fremder Eintrag nicht zurueckgelegt, halter.sock ist neu belegt; er liegt unter";
+
 /// What the end compares before it removes the socket (Entscheid des Orchestrators, 17.12.2026): device and inode, and the
 /// tag in [`KENNUNG_DATEI`]. Device and inode alone are not enough: a file system like ext4 gives a freed inode number to
 /// the next file at once, so a socket bound again at the path by another program can carry the same pair.
@@ -467,16 +501,35 @@ pub struct Socketkennung {
 }
 
 /// What [`socket_entfernen`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entfernen {
     /// The own socket and its tag are removed.
     Entfernt,
-    /// No socket lies at the path.
+    /// No entry lies at the path.
     Fehlt,
-    /// Another device or inode: another socket, it stays.
+    /// Another device or inode: another entry, it is put back and stays.
     AndererSocket,
-    /// Same device and inode, but the tag is missing or another one: it stays, and [`Socketweg`] writes [`FREMD_ZEILE`].
+    /// Same device and inode, but the tag is missing or another one: it is put back and stays, and [`Socketweg`] writes
+    /// [`FREMD_ZEILE`].
     AndereKennung,
+    /// A foreign entry could not be put back, because `halter.sock` was taken again meanwhile: it stays under this name
+    /// (it starts with [`BEISEITE`]), and [`Socketweg`] writes [`VERLEGT_ZEILE`] with the name.
+    Verlegt(String),
+    /// The entry could not be moved aside (no random value, or the move failed with another error than a missing entry):
+    /// nothing is changed.
+    Belassen,
+}
+
+/// 16 random bytes from `/dev/urandom` as 32 small hex digits.
+fn zufall_hex() -> std::io::Result<String> {
+    use std::io::Read;
+    let mut roh = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut roh)?;
+    Ok(roh.iter().fold(String::with_capacity(32), |mut t, b| {
+        use std::fmt::Write as _;
+        let _ = write!(t, "{b:02x}");
+        t
+    }))
 }
 
 /// Gives the socket `halter.sock` in `ordner` its tag: a new random value in [`KENNUNG_DATEI`] (0600, made or emptied, never
@@ -486,15 +539,9 @@ pub enum Entfernen {
 /// # Errors
 /// The look at the socket, the random source or the write failed.
 pub fn socket_kennzeichnen(ordner: &OwnedFd) -> std::io::Result<Socketkennung> {
-    use std::io::{Read, Write};
+    use std::io::Write;
     let m = statat(ordner, "halter.sock", AtFlags::SYMLINK_NOFOLLOW)?;
-    let mut roh = [0u8; 16];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut roh)?;
-    let kennung = roh.iter().fold(String::with_capacity(32), |mut t, b| {
-        use std::fmt::Write as _;
-        let _ = write!(t, "{b:02x}");
-        t
-    });
+    let kennung = zufall_hex()?;
     let fd = openat(
         ordner,
         KENNUNG_DATEI,
@@ -532,28 +579,81 @@ fn kennung_lesen(ordner: &OwnedFd) -> Option<String> {
     Some(text)
 }
 
-/// Removes the own socket at the end, relative to the folder `wb-halter`, and only if device and inode are still the own
-/// ones and [`KENNUNG_DATEI`] still holds the own tag; then the file of the tag goes too.
+/// Removes the own socket at the end, relative to the folder `wb-halter` (Entscheid des Orchestrators, 18.12.2026): first
+/// the entry `halter.sock` is moved aside atomically under a new random name ([`BEISEITE`]), then that moved entry is
+/// checked, and only the moved entry is removed, if device and inode are the own ones and [`KENNUNG_DATEI`] still holds the
+/// own tag; then the file of the tag goes too. Anything else is put back under `halter.sock` without replacing an entry
+/// there; if the name is taken again, it stays under the random name ([`Entfernen::Verlegt`]). An entry bound at
+/// `halter.sock` between the check and the removal is never removed.
 #[must_use]
 pub fn socket_entfernen(ordner: &OwnedFd, id: &Socketkennung) -> Entfernen {
-    let Ok(m) = statat(ordner, "halter.sock", AtFlags::SYMLINK_NOFOLLOW) else {
-        return Entfernen::Fehlt;
+    socket_entfernen_mit(ordner, id, |_, _| {})
+}
+
+/// [`socket_entfernen`] with the seam of the tests: `zwischen` is called once with the folder and the random name, after
+/// the check of the moved entry and before it is removed or put back. [`socket_entfernen`] passes a call that does nothing.
+#[must_use]
+pub fn socket_entfernen_mit(
+    ordner: &OwnedFd,
+    id: &Socketkennung,
+    zwischen: impl FnOnce(&OwnedFd, &str),
+) -> Entfernen {
+    let pruefen = |o: &OwnedFd, n: &str| {
+        let paar = statat(o, n, AtFlags::SYMLINK_NOFOLLOW)
+            .ok()
+            .map(|m| crate::suche::geraet_inode(&m));
+        if paar != Some(id.geraet_inode) {
+            Entfernen::AndererSocket
+        } else if kennung_lesen(o).as_deref() != Some(id.kennung.as_str()) {
+            Entfernen::AndereKennung
+        } else {
+            Entfernen::Entfernt
+        }
     };
-    if crate::suche::geraet_inode(&m) != id.geraet_inode {
-        return Entfernen::AndererSocket;
+    let ergebnis = beiseite_entfernen(ordner, pruefen, zwischen);
+    if ergebnis == Entfernen::Entfernt {
+        let _ = rustix::fs::unlinkat(ordner, KENNUNG_DATEI, AtFlags::empty());
     }
-    if kennung_lesen(ordner).as_deref() != Some(id.kennung.as_str()) {
-        return Entfernen::AndereKennung;
+    ergebnis
+}
+
+/// The common way of [`socket_entfernen`] and [`endpunkt`] (Entscheid des Orchestrators, 18.12.2026): moves `halter.sock`
+/// in `ordner` aside under a new random name ([`BEISEITE`]) without replacing an entry, lets `pruefen` judge the moved
+/// entry by folder and name, calls `zwischen` (the seam of the tests), and removes the moved entry only if `pruefen` said
+/// [`Entfernen::Entfernt`]. Anything else goes back under `halter.sock` without replacing an entry there; if the name is
+/// taken again, the entry stays under the random name ([`Entfernen::Verlegt`]).
+fn beiseite_entfernen(
+    ordner: &OwnedFd,
+    pruefen: impl FnOnce(&OwnedFd, &str) -> Entfernen,
+    zwischen: impl FnOnce(&OwnedFd, &str),
+) -> Entfernen {
+    let Ok(zufall) = zufall_hex() else {
+        return Entfernen::Belassen;
+    };
+    let beiseite = format!("{BEISEITE}{zufall}");
+    let flags = RenameFlags::NOREPLACE;
+    match renameat_with(ordner, "halter.sock", ordner, beiseite.as_str(), flags) {
+        Ok(()) => {}
+        Err(Errno::NOENT) => return Entfernen::Fehlt,
+        Err(_) => return Entfernen::Belassen,
     }
-    let _ = rustix::fs::unlinkat(ordner, "halter.sock", AtFlags::empty());
-    let _ = rustix::fs::unlinkat(ordner, KENNUNG_DATEI, AtFlags::empty());
-    Entfernen::Entfernt
+    let ergebnis = pruefen(ordner, beiseite.as_str());
+    zwischen(ordner, beiseite.as_str());
+    if ergebnis == Entfernen::Entfernt {
+        let _ = rustix::fs::unlinkat(ordner, beiseite.as_str(), AtFlags::empty());
+        return ergebnis;
+    }
+    match renameat_with(ordner, beiseite.as_str(), ordner, "halter.sock", flags) {
+        Ok(()) | Err(Errno::NOENT) => ergebnis,
+        Err(_) => Entfernen::Verlegt(beiseite),
+    }
 }
 
 /// The guard of the own socket (Entscheid des Orchestrators, 03.12.2026): dropped, it removes the socket once with
 /// [`socket_entfernen`], also while a panic unwinds. It owns the folder `wb-halter` (`ordner`) and keeps device, inode and
 /// tag of the socket (`id`). If the socket keeps the own device and inode but not the own tag, it stays, and the guard
-/// writes [`FREMD_ZEILE`] on the error output (Entscheid des Orchestrators, 17.12.2026).
+/// writes [`FREMD_ZEILE`] on the error output (Entscheid des Orchestrators, 17.12.2026). If a foreign entry stays under the
+/// random name, the guard writes [`VERLEGT_ZEILE`] and the name (Entscheid des Orchestrators, 18.12.2026).
 #[derive(Debug)]
 pub struct Socketweg {
     ordner: OwnedFd,
@@ -568,12 +668,25 @@ impl Socketweg {
     }
 }
 
+/// The line the guard writes on the error output after [`socket_entfernen`]: [`FREMD_ZEILE`] for
+/// [`Entfernen::AndereKennung`], [`VERLEGT_ZEILE`] and the name for [`Entfernen::Verlegt`], no line for every other result.
+#[must_use]
+pub fn ende_zeile(e: &Entfernen) -> Option<String> {
+    match e {
+        Entfernen::AndereKennung => Some(FREMD_ZEILE.to_owned()),
+        Entfernen::Verlegt(name) => Some(format!("{VERLEGT_ZEILE} {name}")),
+        Entfernen::Entfernt | Entfernen::Fehlt | Entfernen::AndererSocket | Entfernen::Belassen => {
+            None
+        }
+    }
+}
+
 impl Drop for Socketweg {
     fn drop(&mut self) {
-        if socket_entfernen(&self.ordner, &self.id) == Entfernen::AndereKennung {
-            use std::io::Write;
+        use std::io::Write;
+        if let Some(zeile) = ende_zeile(&socket_entfernen(&self.ordner, &self.id)) {
             let mut e = std::io::stderr();
-            let _ = writeln!(e, "{FREMD_ZEILE}");
+            let _ = writeln!(e, "{zeile}");
             let _ = e.flush();
         }
     }

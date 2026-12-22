@@ -15,8 +15,8 @@
   "felder": ["budgets", "warnungen"],
   "stdout": {
    "budgets": [
-    {"grenze": "10", "kunde": null, "monat": "2026-11", "projekt": "p-eins", "summe": "6", "ueberschritten": false},
-    {"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "6", "ueberschritten": false}
+    {"grenze": "10", "kunde": null, "monat": "2026-11", "projekt": "p-eins", "summe": "6", "ueberschritten": false, "status": "nicht_ueberschritten", "untergrenze": "6", "verbrauch_fehlt": 0, "preis_fehlt": 0},
+    {"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "6", "ueberschritten": false, "status": "nicht_ueberschritten", "untergrenze": "6", "verbrauch_fehlt": 0, "preis_fehlt": 0}
    ],
    "warnungen": []
   },

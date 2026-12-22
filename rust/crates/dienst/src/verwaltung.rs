@@ -61,11 +61,17 @@ pub(crate) struct Angaben {
     pub(crate) weckfehler: Option<crate::ruhe::Weckfehler>,
     /// The viewer of a waking that waits for the end of the child (DI-R5 point 2).
     pub(crate) wecken: Option<u64>,
+    /// Why the waking was asked for (DI-R5 point 1); kept until the fold, where the line `sitzung.gefaltet` names it. `None` for a
+    /// waking the service no longer knows the reason of (from before a restart).
+    pub(crate) weckgrund: Option<crate::ruhe::Weckgrund>,
     /// `lauf` sent the line `laeuft` (kept at the end of the child, when the report path goes).
     pub(crate) lief: bool,
     /// The identifier of the stand of a loss that the last refused `Loeschen` offered (decision of the orchestrator, 15.12.2026); only a
     /// `Loeschen` that names it in `verlust` accepts the loss. Kept in memory only: after a restart of the service the offer is gone.
     pub(crate) verlust: Option<String>,
+    /// The zone of the route at the start, `{name, praefix}` (Nachtrag "Routenlage (A46, A129)"); `None` without one. Kept in
+    /// memory only: an entry of the Bestand after a restart has none.
+    pub(crate) zone: Option<Value>,
 }
 
 /// `true` for a text in the form of an identifier of contract 2: `^[a-z0-9][a-z0-9._-]{0,63}$`.
@@ -159,6 +165,10 @@ impl Sitzung {
         // Nachtrag "Modellwahl beim Start", point 3: only an entry whose start took the fallback has the field
         if let Some(h) = a.modellwahl {
             x["modellwahl"] = h.feld();
+        }
+        // Nachtrag "Routenlage (A46, A129)": only an entry whose route had a zone at the start has the field
+        if let Some(z) = &a.zone {
+            x["zone"] = z.clone();
         }
         // Nachtrag 08.12.2026, DI-R8 point 1
         self.ruhe_felder(x);

@@ -8,14 +8,82 @@
 # refuse (step 2a) is the code 19 as a journal line only: that harness is not entered and the installation goes on.
 # The exit code is 0 for every other case.
 
-# The answer of the question werkbank/ca_zulassung comes from debconf (file `config`, contract "Zulassung der CA"). The confmodule is sourced first:
-# it restarts the script once under the frontend, and it moves stdout of the script to stderr (the messages below stay visible).
-[ -e /usr/share/debconf/confmodule ] && . /usr/share/debconf/confmodule
-
 log() {
     logger -t werkbank-installation "$1" 2>/dev/null || true
     return 0
 }
+
+# The fixed journal line of a run that has to wait for the lock (used inside the block below; the setup script has its own text).
+SPERRE_ZEILE="werkbank: Sperre der Einrichtung belegt, wartet"
+# --- sperre begin
+# The lock of the setup: postinst, werkbank-nutzer-einrichten and werkbank-ca-zulassung take the same file, so only one of them writes at a time (contract
+# "Verteilung ohne Handarbeit", V3). The file lies in a folder that only root may enter (root:root 0700, decision of the orchestrator, 22.12.2026; alt:
+# /run/lock/werkbank-einrichten.lock, in a folder where every account may create names: a foreign folder of that name ended the script, and a foreign
+# reader could hold the lock). /run is empty after every boot, so each user of the lock makes the folder itself. Nothing ever deletes the file: a second
+# file under the same name would allow two holders.
+# sperre_nehmen <seconds> opens the file on file descriptor 9 (append, never truncate) and waits for the lock at most that long: 0 taken (also when flock
+# is missing), 1 not taken. The process keeps the lock until it ends or calls `flock -u 9`. `command exec` and not `exec`: a failed redirection of the
+# special builtin ends the whole script under dash, and `|| ...` never runs.
+SPERRE_ORDNER=/run/werkbank-einrichtung
+SPERRE=$SPERRE_ORDNER/sperre
+WARTE=120
+sperre_oeffnen() {
+    sn_umask=$(umask)
+    umask 077
+    sn_rc=1
+    mkdir -m 0700 "$SPERRE_ORDNER" 2>/dev/null || true
+    if [ ! -L "$SPERRE_ORDNER" ] && [ -d "$SPERRE_ORDNER" ] && [ "$(stat -c '%u:%g:%a' "$SPERRE_ORDNER" 2>/dev/null)" = 0:0:700 ]; then
+        command exec 9>>"$SPERRE" && sn_rc=0
+    fi
+    umask "$sn_umask"
+    return "$sn_rc"
+}
+sperre_nehmen() {
+    command -v flock >/dev/null 2>&1 || return 0
+    if ! sperre_oeffnen; then
+        log "werkbank: Ordner der Sperre /run/werkbank-einrichtung nicht sicher oder nicht nutzbar"
+        return 1
+    fi
+    flock -n 9 && return 0
+    # The lock is held by the other side: one fixed line says that this run waits (proof of the serialisation, contract "Verteilung ohne Handarbeit", V3).
+    log "$SPERRE_ZEILE"
+    flock -w "$1" 9
+}
+# --- sperre end
+
+# --- alte-sperre begin
+# An upgrade from a package whose werkbank-nutzer-einrichten still takes /run/lock/werkbank-einrichten.lock (decision of the orchestrator, 22.12.2026): such a
+# run may still work while this postinst loads the confmodule, and a locked debconf database would end this script with 1. So this run takes the old lock as
+# well, on file descriptor 8, for at most ALTE_WARTE seconds. It is a help and never a condition: every failure is ignored. The old file lies in a folder
+# where every account may create names, so it counts only as a plain file of root (nobody else can swap that one, the folder is sticky); a fifo, a link, a
+# folder or a file of another account is left alone, and nothing is created there. It is opened for reading, which is enough for flock.
+ALTE_SPERRE=/run/lock/werkbank-einrichten.lock
+ALTE_WARTE=10
+alte_sperre_nehmen() {
+    command -v flock >/dev/null 2>&1 || return 0
+    [ "$(stat -c '%u' "$ALTE_SPERRE" 2>/dev/null)" = 0 ] || return 0
+    [ ! -L "$ALTE_SPERRE" ] && [ -f "$ALTE_SPERRE" ] || return 0
+    command exec 8<"$ALTE_SPERRE" || return 0
+    flock -w "$ALTE_WARTE" 8 || true
+    return 0
+}
+# --- alte-sperre end
+
+# The lock of the setup comes before the confmodule (decision of the orchestrator, 21.12.2026; alt: after the answer was read): the confmodule loads the debconf
+# database, and `werkbank-nutzer-einrichten` holds it while it reads the answer and while `dpkg-reconfigure` runs. A `postinst` that started at the same moment found
+# it locked and ended with 1, which left the package half configured (measured in the VM). Both sides take the same lock first, so one waits for the other. The
+# run under `dpkg-reconfigure` of the setup (WERKBANK_EINRICHTUNG=1) holds the lock already. The confmodule starts this script a second time under the
+# frontend: WERKBANK_SPERRE (1 taken, 0 not taken after the wait) keeps the second start from waiting again; the file descriptor 9 stays open over `exec`.
+if [ "${1:-}" = configure ] && [ "${WERKBANK_EINRICHTUNG:-}" != 1 ] && [ -z "${WERKBANK_SPERRE:-}" ]; then
+    if sperre_nehmen "$WARTE"; then WERKBANK_SPERRE=1; else WERKBANK_SPERRE=0; fi
+    export WERKBANK_SPERRE
+    # only an upgrade can meet a script of the earlier package
+    [ -z "${2:-}" ] || alte_sperre_nehmen
+fi
+
+# The answer of the question werkbank/ca_zulassung comes from debconf (file `config`, contract "Zulassung der CA"). The confmodule is sourced first:
+# it restarts the script once under the frontend, and it moves stdout of the script to stderr (the messages below stay visible).
+[ -e /usr/share/debconf/confmodule ] && . /usr/share/debconf/confmodule
 
 fail() {
     echo "werkbank-einschluss: $2 (Code $1)" >&2
@@ -32,16 +100,90 @@ VORLAGE=/usr/share/werkbank/probelauf
 # The command of the admin for the gateway of the route lokal (step 2d).
 GATEWAY=/usr/bin/werkbank-gateway
 # The holder (addendum holder) comes after the bridge; step 4b restarts the units in this order.
-EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service"
+EINHEITEN="werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service"
 
-# Step 1: the user is the one who called sudo.
+
+# --- zuordnung begin
+# zuordnung <answer>: decides from the debconf answer werkbank/nutzer which account is the person (contract "Verteilung ohne Handarbeit", V1 and V2).
+# It sets ZU_STAND to `keine-zuordnung` (no answer, a name of an invalid form: the form is `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$`, an account of a
+# directory service is `first.last`, possibly with the domain (decision of the orchestrator, 18.12.2026); or root; or the uid 0), `wartet` (the account is not resolvable by getent passwd, or its home is no absolute folder that exists) or
+# `bereit`; with `bereit` also ZU_NAME and ZU_UID. There is no check of the uid range, the shell or the form of the account: only the IT assigns.
+# The variables carry the prefix zu_ (sh has no `local`).
+ZU_STAND="" ZU_NAME="" ZU_UID=""
+zuordnung() {
+    ZU_STAND=keine-zuordnung ZU_NAME="" ZU_UID=""
+    zu_name=${1:-}
+    case "$zu_name" in
+        "" | root) return 0 ;;
+        *[!a-z0-9._@-]*) return 0 ;;
+        [a-z_]*) ;;
+        *) return 0 ;;
+    esac
+    zu_lokal=${zu_name%%@*}
+    [ "${#zu_lokal}" -le 64 ] || return 0
+    case "$zu_name" in
+        *@*)
+            zu_dom=${zu_name#*@}
+            case "$zu_dom" in "" | *@* | *[!a-z0-9.-]*) return 0 ;; esac
+            [ "${#zu_dom}" -le 190 ] || return 0
+            ;;
+    esac
+    zu_pw=$(getent passwd "$zu_name" 2>/dev/null | head -n 1)
+    if [ "${zu_pw%%:*}" != "$zu_name" ]; then
+        ZU_STAND=wartet
+        return 0
+    fi
+    zu_rest=${zu_pw#*:*:}
+    zu_uid=${zu_rest%%:*}
+    zu_rest=${zu_rest#*:*:*:}
+    zu_heim=${zu_rest%%:*}
+    case "$zu_uid" in
+        "" | *[!0-9]* | 0) return 0 ;;
+    esac
+    case "$zu_heim" in
+        /*) [ -d "$zu_heim" ] || { ZU_STAND=wartet; return 0; } ;;
+        *) ZU_STAND=wartet; return 0 ;;
+    esac
+    ZU_STAND=bereit ZU_NAME=$zu_name ZU_UID=$zu_uid
+    return 0
+}
+# --- zuordnung end
+
+# Step 1: the user (contract "Verteilung ohne Handarbeit", V1 to V3; decision of the orchestrator, 18.12.2026; alt: SUDO_USER, then the answer, then the
+# first login of a human account). The person comes only from the debconf answer werkbank/nutzer, which the IT sets before the installation
+# (`echo 'werkbank werkbank/nutzer string <account>' | sudo debconf-set-selections`, or a preseed line). SUDO_USER is no source. Without an answer nobody is
+# set up (one fixed line, exit 0); an account that is not resolvable yet or has no home folder waits (one fixed line, exit 0): werkbank-nutzer-einrichten
+# sets it up at its first login. The steps for the person run under the lock of the setup, except when werkbank-nutzer-einrichten calls this script
+# (WERKBANK_EINRICHTUNG=1): it holds the lock already.
 nutzer=""
-case "${SUDO_USER:-}" in
-    "" | root) ;;
-    *[!a-z0-9_-]*) ;;
-    [a-z_]*) nutzer="$SUDO_USER" ;;
+# --- nachholen begin
+# nachholen_vermerken <uid>: the note `<uid>.nachholen` next to the mark of the person says that this run left the person out. The mark of an earlier run would
+# else end the next login with `Person steht schon fest`, and nothing would bring the files of the person to this version (decision of the orchestrator,
+# 22.12.2026; alt: no note). werkbank-nutzer-einrichten sees the note and runs the whole setup again; marke_schreiben (step 4a2) removes it.
+nachholen_vermerken() {
+    nv_ordner=$DATEN/eingerichtet
+    if [ ! -L "$DATEN" ] && install -d -m 0755 -o root -g root "$nv_ordner" 2>/dev/null \
+        && nv_tmp=$(mktemp "$nv_ordner/.nachholen.XXXXXX" 2>/dev/null); then
+        chmod 0644 "$nv_tmp" && mv -f "$nv_tmp" "$nv_ordner/$1.nachholen" && return 0
+        rm -f "$nv_tmp"
+    fi
+    log "werkbank: Einrichtung der Person ausgelassen, Vermerk zum Nachholen nicht geschrieben"
+    return 0
+}
+# --- nachholen end
+zuordnung_antwort=""
+if command -v db_get >/dev/null 2>&1 && db_get werkbank/nutzer >/dev/null 2>&1; then
+    zuordnung_antwort=$RET
+fi
+zuordnung "$zuordnung_antwort"
+case "$ZU_STAND" in
+    bereit) nutzer=$ZU_NAME ;;
+    wartet) log "werkbank: wartet auf das zugeordnete Konto" ;;
+    *) log "werkbank: keine Zuordnung" ;;
 esac
-if [ -n "$nutzer" ] && ! getent passwd "$nutzer" >/dev/null 2>&1; then
+if [ -n "$nutzer" ] && [ "${WERKBANK_EINRICHTUNG:-}" != 1 ] && [ "${WERKBANK_SPERRE:-}" != 1 ]; then
+    log "werkbank: Sperre der Einrichtung belegt, naechste Anmeldung"
+    nachholen_vermerken "$ZU_UID"
     nutzer=""
 fi
 gruppe=""
@@ -95,19 +237,20 @@ if [ -n "$nutzer" ]; then
     sitzungsordner
 fi
 
-# Step 1b (addendum "Rolle aus der Gruppe"): the system group wb-bruecke and the setgid role program of the bridge. The holder takes the
-# role of a peer from its effective gid (contract rust/spec/halter, 2.3 and 2.3a). A missing group is made with `addgroup --system`, and the
-# mark $DATEN/rollengruppe-angelegt (root:root 0644) says that purge may remove it again. An existing group is taken only in this form: one
-# entry, gid 100 to 999, no member, password field x, !, * or empty, and the primary group of no account; else nothing changes and the
-# journal gets code 25. Then dpkg-statoverride sets /usr/lib/werkbank/werkbank-modellweg to root:wb-bruecke 2755 (the archive stays
-# root:root 0755); a failure is code 26. Neither stops the installation, and no account ever becomes a member of the group.
+# Step 1b (addendum "Rolle aus der Gruppe"): the system groups wb-bruecke and wb-hub and the setgid role programs of the bridge and of the MCP
+# hub. The holder takes the role of a peer from its effective gid (contract rust/spec/halter, 2.3 and 2.3a). A missing group is made with
+# `addgroup --system`, and a mark under $DATEN (root:root 0644) says that purge may remove it again: $DATEN/rollengruppe-angelegt for
+# wb-bruecke (unchanged for installed machines) and $DATEN/rollengruppe-wb-hub-angelegt for wb-hub. An existing group is taken only in this
+# form: one entry, gid 100 to 999, no member, password field x, !, * or empty, and the primary group of no account; else nothing changes and
+# the journal gets code 25. Then dpkg-statoverride sets the role program (/usr/lib/werkbank/werkbank-modellweg for wb-bruecke,
+# /usr/lib/werkbank/werkbank-mcp-hub for wb-hub) to root:<group> 2755 (the archive stays root:root 0755); a failure is code 26. Neither
+# stops the installation, and no account ever becomes a member of a group. The function takes group, program and mark as parameters; without
+# parameters it is the bridge.
 # --- rollengruppe begin
-ROLLENGRUPPE=wb-bruecke
-ROLLENPROGRAMM=/usr/lib/werkbank/werkbank-modellweg
 GROUP_DATEI=/etc/group
 PASSWD_DATEI=/etc/passwd
 
-# rg_form: succeeds when the group has exactly the form above
+# rg_form: succeeds when the group $ROLLENGRUPPE has exactly the form above
 rg_form() {
     [ "$(grep -c "^$ROLLENGRUPPE:" "$GROUP_DATEI" 2>/dev/null)" = 1 ] || return 1
     rg_zeile=$(grep "^$ROLLENGRUPPE:" "$GROUP_DATEI")
@@ -133,15 +276,26 @@ rg_statoverride() {
     dpkg-statoverride --update --add root "$ROLLENGRUPPE" 2755 "$ROLLENPROGRAMM" >/dev/null 2>&1
 }
 
+# rollengruppe [<group> <program> <mark>]
 rollengruppe() {
+    ROLLENGRUPPE=${1:-wb-bruecke}
+    ROLLENPROGRAMM=${2:-/usr/lib/werkbank/werkbank-modellweg}
+    rg_marke=${3:-rollengruppe-angelegt}
     if ! grep -q "^$ROLLENGRUPPE:" "$GROUP_DATEI" 2>/dev/null; then
-        addgroup --system "$ROLLENGRUPPE" >/dev/null 2>&1 || { log "werkbank: Rollengruppe wb-bruecke abgelehnt, Code 25"; return 0; }
+        # The mark comes before the group (decision of the orchestrator, 21.12.2026; alt: after it): a run that is killed between the two calls leaves
+        # a mark without a group, and the next run makes the group; the other order left a group without a mark, which `purge` would never remove.
+        rg_markiert=""
         if install -d -m 0755 -o root -g root "$DATEN"; then
-            printf '%s\n' "$ROLLENGRUPPE" >"$DATEN/rollengruppe-angelegt" && chmod 0644 "$DATEN/rollengruppe-angelegt"
+            printf '%s\n' "$ROLLENGRUPPE" >"$DATEN/$rg_marke" && chmod 0644 "$DATEN/$rg_marke" && rg_markiert=1
+        fi
+        if ! addgroup --system "$ROLLENGRUPPE" >/dev/null 2>&1; then
+            [ -z "$rg_markiert" ] || rm -f "$DATEN/$rg_marke"
+            log "werkbank: Rollengruppe $ROLLENGRUPPE abgelehnt, Code 25"
+            return 0
         fi
     fi
     if ! rg_form; then
-        log "werkbank: Rollengruppe wb-bruecke abgelehnt, Code 25"
+        log "werkbank: Rollengruppe $ROLLENGRUPPE abgelehnt, Code 25"
         return 0
     fi
     rg_statoverride || log "werkbank: Rollenprogramm nicht gesetzt, Code 26"
@@ -149,6 +303,7 @@ rollengruppe() {
 }
 # --- rollengruppe end
 rollengruppe
+rollengruppe wb-hub /usr/lib/werkbank/werkbank-mcp-hub rollengruppe-wb-hub-angelegt
 
 # The step of the package (contract part A2): `bau.py stufen --schritt 2` writes SCHRITT=2 into the staged copy of this line.
 SCHRITT=1
@@ -158,7 +313,7 @@ SCHRITT=1
 # the fixed code 22: postinst removes setgid (mode 0755) and writes the journal line. It never goes on silently, and it never stops the
 # installation (decision 7); without its group the role program has no role.
 # --- setgid begin
-SETGID_LISTE="/usr/lib/werkbank/werkbank-modellweg:wb-bruecke"
+SETGID_LISTE="/usr/lib/werkbank/werkbank-modellweg:wb-bruecke /usr/lib/werkbank/werkbank-mcp-hub:wb-hub"
 
 setgid_pruefen() {
     [ "$SCHRITT" = 2 ] || return 0
@@ -198,8 +353,6 @@ nutzerordner() {
 }
 if [ -n "$nutzer" ]; then
     nutzerordner || log "werkbank: Nutzerordner konnte nicht angelegt werden"
-else
-    log "werkbank: kein sudo-Nutzer, Nutzerordner nicht angelegt"
 fi
 
 # Step 2 (end): $DATEN/<user>/dienst (the user, 0700) holds the list of the sessions of the core service (`lauf.bestand` of kern.json is $DATEN/<user>/dienst/bestand.json;
@@ -795,6 +948,9 @@ if [ -n "$nutzer" ]; then
 fi
 
 # Step 2h (home levels of the store of the holder; decision of the orchestrator, 05.12.2026; contract "Skripte des Pakets", postinst, "Heimordner"):
+# the third level `.local/state/werkbank` (parent of the pins of the MCP hub, `lauf.mcp_hub.stand` of kern.json; decision of the orchestrator, 18.12.2026)
+# is made the same way and marked with the word `werkbank`; where it cannot be ensured (a link, a file or a foreign owner at a level, or a mkdir that
+# fails), nothing is changed and one fixed journal line says so.
 # before anything starts the holder (step 4b), the levels `.local` and `.local/state` in the home of the user of step 1 are made when they
 # are missing, as the user (setpriv with uid, gid and cleared groups), with mkdir 0700, never following a link: a link or a file at the place
 # makes nothing and marks nothing. Only a level whose mkdir ended with 0 gets one line in the mark $DATEN/heim-angelegt (root:root 0644):
@@ -805,7 +961,7 @@ HEIM_MARKE=$DATEN/heim-angelegt
 HEIM_ANLEGEN='cd -P -- "$1" 2>/dev/null || exit 0
 umask 077
 neu=""
-for e in .local state; do
+for e in .local state werkbank; do
     if [ ! -e "$e" ] && [ ! -L "$e" ]; then
         if mkdir -m 0700 -- "$e" 2>/dev/null; then
             neu="$neu ${e#.}"
@@ -814,14 +970,20 @@ for e in .local state; do
         fi
     fi
     { [ -d "$e" ] && [ ! -L "$e" ] && [ -O "$e" ] && cd -P -- "$e" 2>/dev/null; } || break
-    if [ "$e" = state ]; then
+    if [ "$e" = werkbank ]; then
         for w in $neu; do printf "%s\n" "$w"; done
         exit 0
     fi
 done
+if [ "$e" = werkbank ]; then
+    for w in $neu; do printf "%s\n" "$w"; done
+    printf "fremd\n"
+    exit 0
+fi
 cd -P -- "$1" 2>/dev/null || exit 0
 case " $neu " in *" state "*) [ -d .local ] && [ ! -L .local ] && (cd -P -- .local && rmdir -- state) 2>/dev/null ;; esac
 case " $neu " in *" local "*) rmdir -- .local 2>/dev/null ;; esac
+printf "fremd\n"
 exit 0'
 
 heim_anlegen() {
@@ -840,7 +1002,11 @@ heim_anlegen() {
     fi
     ha_neu=$(setpriv --reuid="$ha_uid" --regid="$ha_gid" --clear-groups -- /bin/sh -c "$HEIM_ANLEGEN" sh "$ha_heim" 2>/dev/null) || ha_neu=""
     for ha_w in $ha_neu; do
-        case "$ha_w" in local | state) ;; *) continue ;; esac
+        case "$ha_w" in
+            local | state | werkbank) ;;
+            fremd) log "werkbank: Heimordner fuer den Stand des Hubs nicht angelegt"; continue ;;
+            *) continue ;;
+        esac
         grep -qxF -- "$nutzer $ha_w" "$HEIM_MARKE" 2>/dev/null && continue
         printf '%s %s\n' "$nutzer" "$ha_w" >>"$HEIM_MARKE" || log "werkbank: Marke der Heimordner nicht geschrieben"
     done
@@ -1017,7 +1183,20 @@ dk_kern_text() {
     printf '"lokal":{"kanal":"fenster"},'
     printf '"lauf":{"programm":"/usr/lib/werkbank/werkbank-lauf","env":{"TERM":"xterm-256color"},"groesse":[%s,%s],"einstellungen":"%s/%s/einstellungen.json","sitzungen":"%s/s/%s",' "$DK_SPALTEN" "$DK_ZEILEN" "$DATEN" "$nutzer" "$DATEN" "$uid"
     printf '"marker_datei":"%s/werkbank-probelauf/marker.json","marker_ordner":"%s/z/%s","ziellisten":"%s/%s/sitzungen","laufzeit":"%s/l/%s","bestand":"%s/%s/dienst/bestand.json","gespraeche":"%s/%s/gespraeche","agenten":"%s/%s"' "$run" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$nutzer" "$AGENTEN" "$nutzer"
+    # The company default of step 2e, the socket of its write helper (contract dienst, DI-E1 point 2) and the folder of the chain, the value of `protokoll` of
+    # lauf.json (DI-P3 point 6; step 2 makes it, 0700, for the user). Without the first the core has no company default and no admin; without the folder the
+    # default does not count. Fixed values, no admin fields: every installation writes them again, so an update adds them to an old file.
+    printf ',"firmenvorgabe":"/etc/werkbank/vorgabe/firmenvorgabe.json","vorgabe_helfer":"/run/werkbank-vorgabe/vorgabe.sock","protokoll":"%s/%s/protokoll"' "$DATEN" "$nutzer"
     [ -z "$DK_HEIM" ] || printf ',"modellwahl":{"heim":"%s"}' "$DK_HEIM"
+    # `lauf.mcp_hub` (contract dienst, "Nachtrag 18.12.2026: MCP-Hub je Sitzung"): the folder of the hubs under the runtime folder of the account, the pins in the home of
+    # the account (`.local/state/werkbank` is made by step 2h), the configuration of the holder. Without a valid home the key is missing: no session gets a hub.
+    [ -z "$DK_HEIM" ] || printf ',"mcp_hub":{"ordner":"%s/werkbank/hub","stand":"%s/.local/state/werkbank/hub-stand","halter":"/etc/werkbank/halter.json"}' "$run" "$DK_HEIM"
+    # `lauf.stelle` (contract dienst, section "Stelle"; contract stelle, section 22; Entscheid des Orchestrators, 19.12.2026): the folder of the decision point of the
+    # person, its account and the proof of the person (`nachweis`: the key h1 of the person and `konten` `eigenes`, the form of the account is the own one under Unix).
+    # Only when the point is set up (its install configuration of step 2b' exists as a plain file) and the home is valid; else the key is missing and no session gets a hub.
+    if [ -n "$DK_HEIM" ] && [ -f "$ETCW/stelle/$uid.json" ] && [ ! -L "$ETCW/stelle/$uid.json" ]; then
+        printf ',"stelle":{"ordner":"%s/werkbank-stelle","erwartet":{"uid":%s},"nachweis":{"schluessel":"%s/.local/state/werkbank/stelle/h1.schluessel","konten":"eigenes"}}' "$run" "$uid" "$DK_HEIM"
+    fi
     dk_schutz_text
     printf '},'
     printf '"anfang":{"personen":{"%s":{"art":"mensch","rolle":"nutzer"}},"sitzungen":[]}}\n' "$nutzer"
@@ -1044,6 +1223,7 @@ dienst_json() {
     uid=$(id -u "$nutzer" 2>/dev/null) || return 0
     case "$uid" in "" | *[!0-9]*) return 0 ;; esac
     dk_heim_lesen
+    stelle_einrichten
     dk_schreiben kern.json || return 1
     dk_schreiben bruecke.json || return 1
 }
@@ -1055,6 +1235,121 @@ kern_schutz_json() {
     dk_schreiben kern.json
 }
 # --- dienst.json end
+
+# Step 2b' (the decision point of the person; contract rust/spec/stelle, section 22, and rust/spec/paket, "Stelle"; Entscheid des Orchestrators, 19.12.2026): the decision
+# point runs as a user service of the person (no account, no group of its own). Before kern.json is written (`dienst_json` calls this step) the person gets
+#   - the folder `<home>/.local/state/werkbank/stelle` (0700, made as the person, never over a link or a foreign owner) and in it the two key files
+#     `h1.schluessel` and `schein.schluessel`: 32 random bytes each from /dev/urandom, written as the person with umask 077 (mode 0600 at creation, never changed
+#     afterwards), only when the file is missing (an existing file stays as it is); the keys are in no package, no log and no argument. Also the two
+#     folders `protokoll` (the chain) and `personen` (the store of the persons), 0700, made as the person: the program opens them and makes none itself
+#     (measured: without them it ends with 78, `speicher_unsicher`); it fills them;
+#   - the install configuration /etc/werkbank/stelle/<uid>.json (root:root 0644, folder root:root 0755) in the closed form of the program; it is written on every run
+#     (the form is fixed, so an update replaces it with the same text). It names the settings file of the person (`lauf.einstellungen`) and the default of the firm.
+#     `vorgabe` is /etc/werkbank/stelle/vorgabe.json, a file of the admins that the package never writes: without it the decision point starts and refuses
+#     `worker.anfordern` with `stelle.vorgabe_fehlt`.
+# Where the folder or a key cannot be ensured (no valid home, no setpriv, a link, a foreign owner, another mode or size at an existing key) nothing is written
+# to /etc and one fixed journal line says so: no install configuration, so no `lauf.stelle`, and the unit stays skipped by its condition.
+# --- stelle begin
+STELLE_ORDNER=$ETCW/stelle
+STELLE_SCHLUESSEL='umask 077
+cd -P -- "$1" 2>/dev/null || exit 0
+for e in .local state werkbank; do
+    { [ -d "$e" ] && [ ! -L "$e" ] && [ -O "$e" ] && cd -P -- "$e" 2>/dev/null; } || exit 0
+done
+if [ ! -e stelle ] && [ ! -L stelle ]; then
+    mkdir -m 0700 -- stelle 2>/dev/null || exit 0
+fi
+{ [ -d stelle ] && [ ! -L stelle ] && [ -O stelle ] && cd -P -- stelle 2>/dev/null; } || exit 0
+for d in protokoll personen; do
+    if [ ! -e "$d" ] && [ ! -L "$d" ]; then
+        mkdir -m 0700 -- "$d" 2>/dev/null || exit 0
+    fi
+    { [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] && [ -n "$(find "$d" -prune -perm 0700 2>/dev/null)" ]; } || exit 0
+done
+for k in h1 schein; do
+    f=$k.schluessel
+    if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+        t=.$f.neu.$$
+        rm -f -- "$t"
+        if ( set -C; head -c 32 /dev/urandom >"$t" ) 2>/dev/null && [ "$(wc -c <"$t" | tr -d " ")" = 32 ]; then
+            ln -- "$t" "$f" 2>/dev/null
+        fi
+        rm -f -- "$t"
+    fi
+    { [ -f "$f" ] && [ ! -L "$f" ] && [ -O "$f" ] && [ -n "$(find "$f" -prune -perm 0600 2>/dev/null)" ] && [ "$(wc -c <"$f" | tr -d " ")" = 32 ]; } || exit 0
+done
+printf "ok\n"'
+
+# stelle_text: the install configuration of the decision point of the person (all keys of the closed form; `brain_mensch`, `konsole` and `schluessel_h1_bm` stay out)
+stelle_text() {
+    st_s="$DK_HEIM/.local/state/werkbank/stelle"
+    printf '{"fassung":1,"ordner":"/run/user/%s/werkbank-stelle",' "$uid"
+    printf '"erlaubt":{"kern":[{"uid":%s}],"hub":[{"uid":%s}],"mensch":[{"uid":%s}]},' "$uid" "$uid" "$uid"
+    printf '"einstellungen":"%s/%s/einstellungen.json",' "$DATEN" "$nutzer"
+    printf '"schluessel_h1":"%s/h1.schluessel","schluessel_schein":"%s/schein.schluessel","protokoll":"%s/protokoll","personenbezug":"%s/personen",' "$st_s" "$st_s" "$st_s" "$st_s"
+    printf '"vorgabe":"/etc/werkbank/stelle/vorgabe.json","firmenvorgabe":"/etc/werkbank/vorgabe/firmenvorgabe.json"}\n'
+}
+
+# stelle_einrichten: sets up the decision point for $nutzer ($uid and DK_HEIM are set by dienst_json); always succeeds
+stelle_einrichten() {
+    if [ -z "$DK_HEIM" ]; then
+        log "werkbank: Stelle nicht eingerichtet, kein gueltiges Heim"
+        return 0
+    fi
+    if ! command -v setpriv >/dev/null 2>&1; then
+        log "werkbank: Stelle nicht eingerichtet, setpriv fehlt"
+        return 0
+    fi
+    se_gid=$(id -g "$nutzer" 2>/dev/null) || se_gid=""
+    case "$se_gid" in "" | *[!0-9]*) log "werkbank: Stelle nicht eingerichtet, keine gid"; return 0 ;; esac
+    se_ok=$(setpriv --reuid="$uid" --regid="$se_gid" --clear-groups -- /bin/sh -c "$STELLE_SCHLUESSEL" sh "$DK_HEIM" 2>/dev/null) || se_ok=""
+    if [ "$se_ok" != ok ]; then
+        log "werkbank: Stelle nicht eingerichtet, Ordner oder Schluessel nicht angelegt"
+        return 0
+    fi
+    se_tmp=""
+    if install -d -m 0755 -o root -g root "$ETCW" "$STELLE_ORDNER" && se_tmp=$(mktemp "$STELLE_ORDNER/.$uid.json.XXXXXX") \
+        && stelle_text >"$se_tmp" && chmod 0644 "$se_tmp" && chown root:root "$se_tmp" && mv -f "$se_tmp" "$STELLE_ORDNER/$uid.json"; then
+        return 0
+    fi
+    [ -z "$se_tmp" ] || rm -f "$se_tmp"
+    log "werkbank: Konfiguration der Stelle nicht geschrieben"
+    return 0
+}
+
+# stelle_kid: the public Schein key of the person goes into halter.json under `kids` (contract stelle, section 22.2; step 2c calls it right after it wrote halter.json).
+# The program prints one line {"kid":"stelle-mcp-<16 hex>","oeffentlich":"<Base64>"} and reads the seed itself, as the person; the seed never leaves the file. The line
+# is checked in its form, the entry is merged into the file atomically (root:root 0644). Without the install configuration nothing happens; every failure gives one
+# journal line and leaves halter.json as it was (the holder then lists no key: no Schein is accepted, fail closed).
+STELLE_PROGRAMM=/usr/lib/werkbank/werkbank-stelle
+STELLE_KID_PY='import json, re, sys
+z = json.loads(sys.argv[2])
+if set(z) != {"kid", "oeffentlich"} or not isinstance(z["kid"], str) or not isinstance(z["oeffentlich"], str):
+    sys.exit(1)
+if not re.fullmatch(r"stelle-mcp-[0-9a-f]{16}", z["kid"]) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", z["oeffentlich"]):
+    sys.exit(1)
+h = json.load(open(sys.argv[1], encoding="utf-8"))
+h.setdefault("kids", {})[z["kid"]] = z["oeffentlich"]
+sys.stdout.write(json.dumps(h, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n")'
+
+stelle_kid() {
+    sk_uid=$(id -u "$nutzer" 2>/dev/null) || return 0
+    case "$sk_uid" in "" | *[!0-9]*) return 0 ;; esac
+    [ -n "$DK_HEIM" ] && [ -f "$ETCW/stelle/$sk_uid.json" ] && [ ! -L "$ETCW/stelle/$sk_uid.json" ] && [ -f "$ETCW/halter.json" ] || return 0
+    sk_gid=$(id -g "$nutzer" 2>/dev/null) || sk_gid=""
+    case "$sk_gid" in "" | *[!0-9]*) return 0 ;; esac
+    sk_zeile=$(setpriv --reuid="$sk_uid" --regid="$sk_gid" --clear-groups -- "$STELLE_PROGRAMM" --schein-oeffentlich "$DK_HEIM/.local/state/werkbank/stelle/schein.schluessel" 2>/dev/null) || sk_zeile=""
+    if [ -n "$sk_zeile" ] && sk_tmp=$(mktemp "$ETCW/.halter.json.XXXXXX"); then
+        if python3 -I -c "$STELLE_KID_PY" "$ETCW/halter.json" "$sk_zeile" >"$sk_tmp" 2>/dev/null && chmod 0644 "$sk_tmp" && chown root:root "$sk_tmp" \
+            && mv -f "$sk_tmp" "$ETCW/halter.json"; then
+            return 0
+        fi
+        rm -f "$sk_tmp"
+    fi
+    log "werkbank: Schluessel der Stelle nicht in halter.json eingetragen"
+    return 0
+}
+# --- stelle end
 if [ -n "$nutzer" ]; then
     dienst_json || log "werkbank: kern.json oder bruecke.json nicht geschrieben"
 fi
@@ -1092,7 +1387,24 @@ for route in vorlage.get("routen", []):
         schalter = [r for r in ("GET /models", "POST /chat/completions") if r in regeln] if host in modell_hosts else []
         if schalter:
             ziele[host]["erststart_antwortform"] = schalter
-wert = {"fassung": 1, "konten": {sys.argv[2]: {"person": None}}, "rollen": {"bruecke": "wb-bruecke"}, "ziele": ziele, "server": {}, "kids": {}}
+# the gateway of the firm (decision of the orchestrator, 18.12.2026): the https ziel of the route lokal of /etc/werkbank/vorgabe.json
+# (argument 3, only when the file exists) gives one target named by its host, key anmeldung.gateway; no https ziel, no target
+if len(sys.argv) > 3:
+    try:
+        vorgabe = json.load(open(sys.argv[3], encoding="utf-8"))
+    except (OSError, ValueError):
+        vorgabe = None
+    lokal = [r for r in (vorgabe.get("routen", []) if isinstance(vorgabe, dict) and isinstance(vorgabe.get("routen", []), list) else [])
+             if isinstance(r, dict) and r.get("schluessel") == "lokal"]
+    treffer = re.match(r"^https://([^:/]+):([1-9][0-9]{0,4})((?:/[A-Za-z0-9._~-]+)*)/v1$", lokal[0].get("ziel") if lokal and isinstance(lokal[0].get("ziel"), str) else "")
+    if treffer:
+        host, port, praefix = treffer.group(1), int(treffer.group(2)), treffer.group(3)
+        if not kennung.match(host) or host in ziele or port > 65535 or any(t in (".", "..") for t in praefix.split("/")):
+            weg += 1
+        else:
+            ziele[host] = {"host": host, "port": port, "tls": True, "praefix": praefix, "kopf": "authorization", "vorsatz": "Bearer ",
+                       "schluessel": "anmeldung.gateway", "pfade": ["GET /v1/models", "POST /v1/chat/completions"]}
+wert = {"fassung": 1, "konten": {sys.argv[2]: {"person": None}}, "rollen": {"bruecke": "wb-bruecke", "hub": "wb-hub"}, "ziele": ziele, "server": {}, "kids": {}}
 sys.stdout.write(json.dumps(wert, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n")
 sys.stderr.write(str(weg))'
 
@@ -1102,7 +1414,10 @@ halter_json() {
     [ -f "$VORLAGE/erststart.json" ] || return 1
     install -d -m 0755 -o root -g root "$ETCW" || return 1
     hj_tmp=$(mktemp "$ETCW/.halter.json.XXXXXX") || return 1
-    hj_weg=$(python3 -I -c "$HALTER_PY" "$VORLAGE/erststart.json" "$hj_uid" 2>&1 >"$hj_tmp") || { rm -f "$hj_tmp"; return 1; }
+    # the default of the firm, when it exists already (not at the first install: step 2d follows step 2c; `werkbank-gateway setzen` adds the target then)
+    hj_vg=""
+    if [ -f "$ETCW/vorgabe.json" ] && [ ! -L "$ETCW/vorgabe.json" ]; then hj_vg="$ETCW/vorgabe.json"; fi
+    hj_weg=$(python3 -I -c "$HALTER_PY" "$VORLAGE/erststart.json" "$hj_uid" ${hj_vg:+"$hj_vg"} 2>&1 >"$hj_tmp") || { rm -f "$hj_tmp"; return 1; }
     case "$hj_weg" in
         0) ;;
         *[!0-9]*) rm -f "$hj_tmp"; return 1 ;;
@@ -1120,8 +1435,10 @@ halter_json() {
 halter_fuer=""
 if [ -n "$nutzer" ]; then
     if halter_json; then ss_halter; halter_fuer=$nutzer; else log "werkbank: halter.json nicht geschrieben"; fi
-else
-    log "werkbank: kein sudo-Nutzer, halter.json nicht geschrieben"
+fi
+# the public key of the person for the Schein goes into the file just written (see stelle_kid)
+if [ -n "$nutzer" ] && [ -n "$halter_fuer" ]; then
+    stelle_kid
 fi
 
 # Step 2d (addendum "Vorgabe der Firma"): /etc/werkbank/vorgabe.json, the default of the firm for the network targets of the
@@ -1180,8 +1497,11 @@ altmodell "${2:-}"
 # then its socket. Never stops the installation; a deviation is one fixed journal line without path and without name.
 #   1. /etc/werkbank/vorgabe: made with mode 0700, owner werkbank-vorgabe, then 0755; an existing one must be a folder (no link) of
 #      werkbank-vorgabe with 0755, else nothing changes and the journal gets code 26.
-#   2. firmenvorgabe.json only when lstat says ENOENT: the installing account (SUDO_USER, uid from `id -u`, name from `getent passwd
-#      <uid>`; never uid 0, only the account form of H4) as the only admin. No account: no file, code 28. An existing entry in any form
+#   2. firmenvorgabe.json only when lstat says ENOENT, from exactly the template (the fixed pairs of the first-start profile are released
+#      in `werte.modellfreigabe`, decision of the orchestrator, 18.12.2026): the installing account (SUDO_USER, uid from `id -u`, name from `getent passwd
+#      <uid>`; never uid 0, only the account form of H4) as the only admin; the debconf answer werkbank/admin, when there is one, comes first (decision of
+#      the orchestrator, 19.12.2026): it must be an account of passwd of the form of H4, not root, not uid 0, else no file and code 32 (no fall back
+#      to SUDO_USER: the answer is an explicit decision of the IT). No account: no file, code 28, with the way out in the line. An existing entry in any form
 #      stays byte for byte; its content is never read. The file comes atomically relative to the open folder (O_EXCL|O_NOFOLLOW, fsync,
 #      fchown, fchmod 0644, compare) and reaches its name without overwriting (link, then unlink of the temporary name); an error leaves
 #      no temporary file and gives code 26.
@@ -1218,7 +1538,7 @@ try:
         v = json.load(f)
 except (OSError, ValueError):
     sys.exit(26)
-if v != {"admins": [], "leseklassen": []}:
+if v != {"admins": [], "leseklassen": [], "werte": {"modellfreigabe": [{"anbieter": "wb-lokal", "freigegeben": True, "modell": "qwen3:8b"}]}}:
     sys.exit(26)
 daten = (json.dumps(dict(v, admins=[konto]), ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8")
 temp = ".firmenvorgabe.json." + secrets.token_hex(8) + ".neu"
@@ -1250,15 +1570,44 @@ except OSError:
     sys.exit(26)
 sys.exit(0)'
 
+# vg_form: the account form of H4 (`name` or `name@domain`, same as the account names of the person and of `ist_konto` in the rules of the company)
+# for $vg_k; empties $vg_k and returns 1 when it does not hold.
+vg_form() {
+    case "$vg_k" in
+        "" | *[!a-z0-9._@-]* | [!a-z_]*) vg_k=""; return 1 ;;
+    esac
+    vg_lokal=${vg_k%%@*}
+    [ "${#vg_lokal}" -le 64 ] || { vg_k=""; return 1; }
+    case "$vg_k" in
+        *@*)
+            vg_dom=${vg_k#*@}
+            case "$vg_dom" in "" | *@* | *[!a-z0-9.-]*) vg_k=""; return 1 ;; esac
+            [ "${#vg_dom}" -le 190 ] || { vg_k=""; return 1; }
+            ;;
+    esac
+    case "$vg_k" in root) vg_k=""; return 1 ;; esac
+    return 0
+}
+
+# vg_konto: 0 with $vg_k, 1 without an account (no answer, no account from sudo), 2 for an answer that is no account (form, not in passwd, uid 0).
+# The answer of werkbank/admin (VG_ANTWORT, set by the caller from debconf) comes before SUDO_USER; an invalid answer does not fall back.
 vg_konto() {
     vg_k=""
+    if [ -n "${VG_ANTWORT:-}" ]; then
+        vg_k=$VG_ANTWORT
+        vg_form || return 2
+        vg_pw=$(getent passwd "$vg_k" 2>/dev/null | head -n 1)
+        [ "${vg_pw%%:*}" = "$vg_k" ] || { vg_k=""; return 2; }
+        vg_rest=${vg_pw#*:*:}
+        vg_kuid=${vg_rest%%:*}
+        case "$vg_kuid" in "" | *[!0-9]* | 0) vg_k=""; return 2 ;; esac
+        return 0
+    fi
     case "${SUDO_USER:-}" in "") return 1 ;; esac
     vg_kuid=$(id -u "$SUDO_USER" 2>/dev/null) || return 1
     case "$vg_kuid" in "" | *[!0-9]* | 0) return 1 ;; esac
     vg_k=$(getent passwd "$vg_kuid" 2>/dev/null | head -n 1 | cut -d: -f1)
-    case "$vg_k" in
-        "" | *[!a-z0-9_-]* | [!a-z_]*) vg_k=""; return 1 ;;
-    esac
+    vg_form || return 1
     return 0
 }
 
@@ -1281,13 +1630,23 @@ firmenvorgabe() {
     if [ -e "$VG_ORDNER/firmenvorgabe.json" ] || [ -L "$VG_ORDNER/firmenvorgabe.json" ]; then
         return 0
     fi
-    if ! vg_konto; then
-        log "werkbank: Firmenvorgabe nicht angelegt, kein Konto aus sudo, Code 28"
-        return 0
-    fi
+    vg_rc=0
+    vg_konto || vg_rc=$?
+    case $vg_rc in
+        0) ;;
+        2)
+            log "werkbank: Firmenvorgabe nicht angelegt, Antwort werkbank/admin ist kein Konto dieses Rechners, Code 32"
+            return 0
+            ;;
+        *)
+            log "werkbank: Firmenvorgabe nicht angelegt, kein Konto aus sudo, Code 28, Ausweg: sudo dpkg-reconfigure werkbank oder Preseed-Zeile werkbank/admin"
+            return 0
+            ;;
+    esac
     python3 -I -c "$VG_PY" "$VG_ORDNER" "$VG_VORLAGE" "$vg_k" "$vg_uid" "$vg_gid" 2>/dev/null
     case $? in
-        0 | 3) ;;
+        0) VG_NEU=1 ;;
+        3) ;;
         *) log "werkbank: Ordner der Firmenvorgabe in fremder Form, Code 26" ;;
     esac
     return 0
@@ -1300,6 +1659,12 @@ vorgabe_einheiten() {
     return 0
 }
 # --- firmenvorgabe end
+# The answer of the IT (preseed or dpkg-reconfigure); an environment variable of the same name never counts: it is set here every time.
+VG_NEU=""
+VG_ANTWORT=""
+if command -v db_get >/dev/null 2>&1 && db_get werkbank/admin >/dev/null 2>&1; then
+    VG_ANTWORT=$RET
+fi
 firmenvorgabe
 vorgabe_einheiten
 
@@ -1365,7 +1730,7 @@ rm -f /etc/systemd/user/default.target.wants/werkbank-modellweg.service /usr/lib
 # --- nutzerliste begin
 # nutzer_liste: the users with a running user manager (decision of the orchestrator, 28.11.2026; contract "Skripte des Pakets"). The list comes from
 # `loginctl list-users` (columns uid and name); a user counts only when `user@<uid>.service` is active, the uid 0 never. Each name gets the check that SUDO_USER
-# gets (not root, only a-z, 0-9, `_` and `-`, starts with a-z or `_`, at most 32 bytes) and must be in passwd with that uid. NL_GUT holds the
+# gets (not root, the form `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` of the person, decision of the orchestrator, 18.12.2026) and must be in passwd with that uid. NL_GUT holds the
 # names that pass (each once, in the order of loginctl); NL_AUS holds one word per user that fails: the uid (only with a running manager),
 # or `-` when the uid is not a number. No name is guessed and no name of NL_AUS is printed. The variables carry the prefix nl_ (sh has no `local`).
 nutzer_liste() {
@@ -1393,9 +1758,22 @@ nutzer_liste() {
         nl_gut=""
         case "$nl_name" in
             "" | root) ;;
-            *[!a-z0-9_-]*) ;;
-            [a-z_]*) [ "${#nl_name}" -le 32 ] && nl_gut=1 ;;
+            *[!a-z0-9._@-]*) ;;
+            [a-z_]*) nl_gut=1 ;;
         esac
+        if [ -n "$nl_gut" ]; then
+            nl_lokal=${nl_name%%@*}
+            [ "${#nl_lokal}" -le 64 ] || nl_gut=""
+        fi
+        if [ -n "$nl_gut" ]; then
+            case "$nl_name" in
+                *@*)
+                    nl_dom=${nl_name#*@}
+                    case "$nl_dom" in "" | *@* | *[!a-z0-9.-]*) nl_gut="" ;; esac
+                    [ "${#nl_dom}" -le 190 ] || nl_gut=""
+                    ;;
+            esac
+        fi
         if [ -n "$nl_gut" ]; then
             nl_pw=$(getent passwd "$nl_name" 2>/dev/null) || nl_pw=""
             nl_rest=${nl_pw#*:*:}
@@ -1416,6 +1794,33 @@ nutzer_liste() {
 }
 # --- nutzerliste end
 
+# Step 4a2 (the mark of the setup of the person; contract "Verteilung ohne Handarbeit", V3; it stands before step 4b since the three units of the person start only
+# with the mark, decision of the orchestrator, 18.12.2026; alt: the mark was the last step): the mark /var/lib/werkbank/eingerichtet/<uid>, written
+# atomically (temporary file in the same folder, then rename) and only when the files of the person are there: lauf.json names the person and the folder
+# of the person exists. Without the mark the next login (werkbank-nutzer-einrichten) runs every step again; each step can be repeated.
+marke_neu=""
+marke_schreiben() {
+    [ -n "$nutzer" ] || return 0
+    mk_uid=$(id -u "$nutzer" 2>/dev/null) || return 0
+    mk_da=""
+    [ -f "$DATEN/eingerichtet/$mk_uid" ] && [ ! -L "$DATEN/eingerichtet/$mk_uid" ] && mk_da=1
+    if [ -f "$ETCW/lauf.json" ] && [ ! -L "$ETCW/lauf.json" ] && [ -d "$DATEN/$nutzer" ] \
+        && grep -qF "\"zustand\":\"$DATEN/$nutzer\"" "$ETCW/lauf.json" 2>/dev/null; then
+        install -d -m 0755 -o root -g root "$DATEN/eingerichtet" || return 0
+        mk_tmp=$(mktemp "$DATEN/eingerichtet/.marke.XXXXXX") || return 0
+        if printf '%s\n' "$nutzer" >"$mk_tmp" && chmod 0644 "$mk_tmp" && chown root:root "$mk_tmp" && mv -f "$mk_tmp" "$DATEN/eingerichtet/$mk_uid"; then
+            [ -n "$mk_da" ] || marke_neu=1
+            # every step for the person ran in this version: the note of a run that left the person out is done
+            rm -f "$DATEN/eingerichtet/$mk_uid.nachholen"
+            return 0
+        fi
+        rm -f "$mk_tmp"
+    fi
+    log "werkbank: Einrichtung unvollstaendig, keine Marke"
+    return 0
+}
+marke_schreiben
+
 # --- neustart begin
 # Step 4b: (the principle is a decision of the operator, 28.11.2026 ("Ja, immer Neustart"); the rules of the step are decisions of the orchestrator, 28.11.2026; contract "Skripte des Pakets", "Upgrade und laufende Dienste"): after an upgrade or a
 # reinstall the units of the package that run for a user with a running user manager (nutzer_liste) restart with `try-restart`, one call per
@@ -1426,7 +1831,7 @@ nutzer_liste() {
 # Before that, each user of nutzer_liste gets one `daemon-reload` of the user manager (decision of the orchestrator, 28.11.2026).
 # The note /run/werkbank-paket-neustart comes only from the prerm of an earlier package (it stopped the units of SUDO_USER and noted the ones
 # that ran): for the user of the note, if that user passes nutzer_liste, exactly the noted units of the three start again; the note is removed in
-# every case. `dpkg-reconfigure` (DEBCONF_RECONFIGURE=1) replaces no file and restarts nothing.
+# every case. `dpkg-reconfigure` (DEBCONF_RECONFIGURE=1) replaces no file and restarts nothing, except the call of the first-login setup (WERKBANK_EINRICHTUNG=1, see below).
 # First install (project decision, 29.11.2026; contract "Start der Dienste ohne Neuanmeldung"): `postinst configure` without an earlier
 # version. Then the holder of the user of halter.json (halter_fuer) starts once with `start` when that user has a running user manager and
 # the unit neither runs nor failed: `systemctl --global enable` reaches a running manager only at its next start, and werkbank-anmelden
@@ -1436,12 +1841,30 @@ NEUSTART=/run/werkbank-paket-neustart
 EINHEITEN_ORDNER=/usr/lib/systemd/user
 erstinstallation=""
 [ -z "${2:-}" ] && erstinstallation=1
+# The setup at the first login (werkbank-nutzer-einrichten, contract "Verteilung ohne Handarbeit", V2) runs this script as `dpkg-reconfigure` with
+# WERKBANK_EINRICHTUNG=1. It is the first start of the person, so the holder starts as after a first install, and step 4b runs although the
+# call is a reconfigure: the user manager of the person runs then.
+einrichtung=""
+[ "${WERKBANK_EINRICHTUNG:-}" = 1 ] && [ -n "$nutzer" ] && einrichtung=1 && erstinstallation=1
+# ns_laeuft <user> <unit>: succeeds when the unit is `active` and its main process is not the one from before the restart (`<unit>=<pid>` in ns_alt). The
+# process is asked first: a unit whose old process still ends can answer `active` once more (decision of the orchestrator, 22.12.2026; alt: only `active`).
+ns_alt=""
+ns_laeuft() {
+    ns_pid=$(systemctl --user --machine="$1@" show -p MainPID --value "$2" 2>/dev/null) || ns_pid=""
+    case " $ns_alt " in *" $2=$ns_pid "*) return 1 ;; esac
+    systemctl --user --machine="$1@" is-active --quiet "$2" >/dev/null 2>&1
+}
+# ns_melden <user> <unit>: the two lines for a unit that does not run after its restart
+ns_melden() {
+    echo "werkbank: Einheit $2 von $1 laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status $2"
+    log "werkbank: Einheit nicht neu gestartet"
+}
 notiz=""
 if [ -f "$NEUSTART" ] && [ ! -L "$NEUSTART" ]; then
     notiz=$(head -n 1 "$NEUSTART" 2>/dev/null) || notiz=""
 fi
 rm -f "$NEUSTART" 2>/dev/null || true
-if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; then
+if { [ "${DEBCONF_RECONFIGURE:-}" != 1 ] || [ -n "$einrichtung" ] || [ -n "$marke_neu" ]; } && command -v systemctl >/dev/null 2>&1; then
     nutzer_liste
     for u in $NL_AUS; do
         if [ "$u" = - ]; then
@@ -1452,7 +1875,16 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
         log "werkbank: Nutzer uebersprungen"
     done
     notiz_nutzer=${notiz%% *}
+    # the budget of the check after the starts, in steps of 0.5 s (10 s), for the whole run of this step
+    frist_rest=20
     for n in $NL_GUT; do
+        # Only an account that is set up (decision of the orchestrator, 18.12.2026): the three units skip every other account by the condition on the
+        # mark, so there is nothing to restart and nothing to name. Under `dpkg-reconfigure` only the person is handled.
+        n_uid=$(id -u "$n" 2>/dev/null) || continue
+        [ -f "$DATEN/eingerichtet/$n_uid" ] && [ ! -L "$DATEN/eingerichtet/$n_uid" ] || continue
+        if [ "${DEBCONF_RECONFIGURE:-}" = 1 ] && [ "$n" != "$nutzer" ]; then
+            continue
+        fi
         # The user manager reads the units again before any restart or start (decision of the orchestrator, 28.11.2026): an upgrade that changes a
         # unit restarts it with the new definition. A failure names the user with the uid; the restart still runs, the installation goes on.
         if ! systemctl --user --machine="$n@" daemon-reload >/dev/null 2>&1; then
@@ -1492,11 +1924,40 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
                 *) erst=wb-halter.service ;;
             esac
         fi
-        [ -n "$liste$kaputt$erst" ] || continue
+        # The mark of the person is new (the setup at the first login, a first install with a running user manager, or an install after a remove;
+        # contract "Verteilung ohne Handarbeit", V2): the units were skipped by their condition while the mark was missing. They are inactive,
+        # which no list above catches. So every unit of the person that is in no list starts, in the order of EINHEITEN.
+        # The same holds for a run without an earlier version (a first install, or the setup of the first login) even when the mark is not new
+        # (decision of the orchestrator, 21.12.2026; alt: only a new mark): an earlier run of this script ended after step 4a2 and before this step
+        # (power loss, kill), `dpkg --configure -a` runs it again with the mark in place, and the units of the person would stay off until the next
+        # start of the user manager. A package that was never configured has no unit that a user stopped by hand.
+        einr=""
+        if { [ -n "$marke_neu" ] || [ -n "$erstinstallation" ]; } && [ "$n" = "$nutzer" ]; then
+            for e in $EINHEITEN; do
+                [ -f "$EINHEITEN_ORDNER/$e" ] || continue
+                case " $liste $kaputt $erst " in
+                    *" $e "*) ;;
+                    *) einr="$einr $e" ;;
+                esac
+            done
+        fi
+        [ -n "$liste$kaputt$erst$einr" ] || continue
+        # The main process of each unit before its restart. `start` (the old note) leaves a running unit as it is, so it has nothing to compare.
+        ns_alt="" genannt=""
+        if [ "$art" = try-restart ]; then
+            for e in $liste; do
+                ns_pid=$(systemctl --user --machine="$n@" show -p MainPID --value "$e" 2>/dev/null) || ns_pid=""
+                case "$ns_pid" in "" | 0 | *[!0-9]*) ;; *) ns_alt="$ns_alt $e=$ns_pid" ;; esac
+            done
+        fi
         if [ -n "$liste" ]; then
             echo "werkbank: Neustart der Dienste von $n:$liste; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
+            # The count of the start limit of core and bridge is cleared first (decision of the orchestrator, 21.12.2026; alt: no call): the
+            # restart below is a start, and after three crashes within 60 s it would be the fourth. Both units are named, because the bridge keeps its own
+            # count. Measured in a throwaway VM: without the call the core stays failed and the bridge inactive, and `apt` ends with 0.
+            systemctl --user --machine="$n@" reset-failed werkbank-kern.service werkbank-bruecke.service >/dev/null 2>&1 || true
             # shellcheck disable=SC2086
-            systemctl --user --machine="$n@" "$art" $liste >/dev/null 2>&1 || true
+            systemctl --user --machine="$n@" --no-block "$art" $liste >/dev/null 2>&1 || true
         fi
         if [ -n "$kaputt" ]; then
             # A failed unit starts again after the upgrade (decision of the orchestrator, 28.11.2026): `try-restart` never starts it, so
@@ -1505,21 +1966,61 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
             # shellcheck disable=SC2086
             systemctl --user --machine="$n@" reset-failed $kaputt >/dev/null 2>&1 || true
             # shellcheck disable=SC2086
-            systemctl --user --machine="$n@" start $kaputt >/dev/null 2>&1 || true
+            systemctl --user --machine="$n@" --no-block start $kaputt >/dev/null 2>&1 || true
         fi
         if [ -n "$erst" ]; then
             echo "werkbank: Start des Halters von $n nach der Erstinstallation: $erst"
-            systemctl --user --machine="$n@" start "$erst" >/dev/null 2>&1 || true
+            systemctl --user --machine="$n@" --no-block start "$erst" >/dev/null 2>&1 || true
         fi
-        for e in $liste $kaputt $erst; do
-            if ! systemctl --user --machine="$n@" is-active --quiet "$e" >/dev/null 2>&1; then
-                echo "werkbank: Einheit $e von $n laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status $e"
-                log "werkbank: Einheit nicht neu gestartet"
-            fi
+        if [ -n "$einr" ]; then
+            echo "werkbank: Start der Dienste von $n nach der Einrichtung:$einr"
+            # shellcheck disable=SC2086
+            systemctl --user --machine="$n@" --no-block start $einr >/dev/null 2>&1 || true
+        fi
+        # Every start above is `--no-block` (decision of the orchestrator, 21.12.2026; alt: the call waited for the job): the check waits instead, in steps of
+        # 0.5 s, until the unit is `active`; `activating` counts as not yet finished. The 10 s are one budget for the whole run of step 4b (all units of all
+        # users), so `postinst` never hangs longer than that. When the budget is used up, each further unit is asked once.
+        # A unit counts only with a new main process, and after the wait every unit is asked once more (decision of the orchestrator, 22.12.2026; alt: one
+        # `active` was enough): systemd stops the decision point only when bridge and core have ended, so its first answer can come from the old process, and
+        # a new process of a `Type=simple` unit is `active` for a moment even when it ends at once.
+        for e in $liste $kaputt $erst $einr; do
+            until ns_laeuft "$n" "$e"; do
+                if [ "$frist_rest" -gt 0 ]; then
+                    frist_rest=$((frist_rest - 1))
+                    sleep 0.5
+                    continue
+                fi
+                ns_melden "$n" "$e"
+                genannt="$genannt $e"
+                break
+            done
+        done
+        for e in $liste $kaputt $erst $einr; do
+            case " $genannt " in *" $e "*) continue ;; esac
+            ns_laeuft "$n" "$e" || ns_melden "$n" "$e"
         done
     done
 fi
 # --- neustart end
+
+# --- vorgabe-neustart begin
+# The decision point reads the company rules file only at its start (measured). A `dpkg-reconfigure` that made the file in this run (VG_NEU, set by
+# `firmenvorgabe`) would leave a running decision point of the person that still refuses every session (decision of the orchestrator, 19.12.2026). So
+# the unit of the person restarts once, only when it runs and the person is set up. No session can run then: without the file every start was refused.
+# At a first install and at an upgrade the units start or restart anyway (step 4a2 and 4b).
+vorgabe_neustart() {
+    [ -n "${VG_NEU:-}" ] && [ "${DEBCONF_RECONFIGURE:-}" = 1 ] && [ -n "$nutzer" ] || return 0
+    command -v systemctl >/dev/null 2>&1 || return 0
+    vn_uid=$(id -u "$nutzer" 2>/dev/null) || return 0
+    [ -f "$DATEN/eingerichtet/$vn_uid" ] && [ ! -L "$DATEN/eingerichtet/$vn_uid" ] || return 0
+    systemctl --user --machine="$nutzer@" is-active --quiet werkbank-stelle.service >/dev/null 2>&1 || return 0
+    echo "werkbank: Neustart der Stelle von $nutzer, die Firmenvorgabe ist neu"
+    systemctl --user --machine="$nutzer@" try-restart werkbank-stelle.service >/dev/null 2>&1 || log "werkbank: Stelle nicht neu gestartet"
+    return 0
+}
+vorgabe_neustart
+# --- vorgabe-neustart end
+
 
 # Step 5: the check command writes its lines to the journal; its exit code does not count. The channel of debconf is closed first, so
 # no child process inherits it.

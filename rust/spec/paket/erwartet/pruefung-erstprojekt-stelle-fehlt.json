@@ -1,0 +1,11 @@
+{
+ "rc": 20,
+ "strom": "stdout",
+ "zeilen": [
+  "pruef.halter_noch_nicht_anwendbar: Noch kein Projekt; der Dienst wb-halter laeuft mit der Startkonfiguration.",
+  "pruef.wfp_noch_nicht_anwendbar: Noch kein Agentencontainer; die Sperren prueft diese Pruefung ab dem ersten Projekt.",
+  "pruef.einstellungen_noch_nicht_anwendbar: Noch kein Projekt; die Einstellungsdatei prueft diese Pruefung ab dem ersten Projekt.",
+  "pruef.vault_noch_nicht_anwendbar: Noch kein Projekt; den Vault-Ordner prueft diese Pruefung ab dem ersten Projekt.",
+  "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten"
+ ]
+}

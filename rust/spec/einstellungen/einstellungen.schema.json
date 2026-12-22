@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "werkbank:einstellungen/fassung-1-bis-3",
  "title": "Einstellungsdatei, Fassung 1 bis 3",
- "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen, herabstufen, rollen, gruppen und llm_sortierung, der Schalter ziel_oeffentlich an einer lokalen Route und der Schalter protokoll_pfad_voll an jeder Route, der Block schreiben und die Liste orte (Nachtrag 03.12.2026, herabstufen 04.12.2026, protokoll_pfad_voll 10.12.2026, rollen und gruppen 16.12.2026, schreiben und orte 17.12.2026, llm_sortierung 18.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, ein admin in rollen, Mitglieder je Gruppe einmalig, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
+ "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen, herabstufen, rollen, gruppen llm_sortierung, strenge_klassen und geteilte_raeume, der Schalter ziel_oeffentlich an einer lokalen Route und der Schalter protokoll_pfad_voll an jeder Route, der Block schreiben und die Liste orte (Nachtrag 03.12.2026, herabstufen 04.12.2026, protokoll_pfad_voll 10.12.2026, rollen und gruppen 16.12.2026, schreiben und orte 17.12.2026, llm_sortierung 18.12.2026, strenge_klassen 18.12.2026, geteilte_raeume 21.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, ein admin in rollen, Mitglieder je Gruppe einmalig, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -111,6 +111,12 @@
   },
   "llm_sortierung": {
    "$ref": "#/$defs/llm_sortierung"
+  },
+  "strenge_klassen": {
+   "$ref": "#/$defs/strenge_klassen"
+  },
+  "geteilte_raeume": {
+   "$ref": "#/$defs/geteilte_raeume"
   }
  },
  "$defs": {
@@ -471,7 +477,7 @@
    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
   },
   "mcp_server": {
-   "description": "Zuordnung der Werkzeuge eines MCP-Servers für die Entscheidungsstelle (Vertrag 6, Abschnitt 2). Nicht im Schema: kein Name zugleich in lesen und schreiben (einst.mcp_doppelt).",
+   "description": "Zuordnung der Werkzeuge eines MCP-Servers für die Entscheidungsstelle (Vertrag 6, Abschnitt 2). Nicht im Schema: kein Name in mehr als einer der Listen lesen, schreiben und umkehrbar (einst.mcp_doppelt); review_by ist ein gueltiger Kalendertag ab 1970 (einst.datum_form).",
    "type": "object",
    "additionalProperties": false,
    "required": [
@@ -495,6 +501,14 @@
       "$ref": "#/$defs/werkzeugname"
      }
     },
+    "umkehrbar": {
+     "type": "array",
+     "maxItems": 256,
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/werkzeugname"
+     }
+    },
     "freigabe": {
      "type": "boolean"
     },
@@ -507,6 +521,13 @@
      "type": "integer",
      "minimum": 1,
      "maximum": 86400000
+    },
+    "review_by": {
+     "type": "string",
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "inventar_freigegeben": {
+     "type": "boolean"
     }
    }
   },
@@ -788,6 +809,19 @@
      "type": "integer",
      "minimum": 500,
      "maximum": 60000
+    }
+   }
+  },
+  "geteilte_raeume": {
+   "description": "Firmenoption geteilte Räume (Fassung 3, Nachtrag 21.12.2026, F8): der wirksame Wert der Option, ob braind das Teilen in einen geteilten Raum erlaubt (Vertrag braind, Abschnitt 18.1). Genau der Schlüssel an, ein Wahrheitswert; null ist nie gültig. Fehlt das Feld, gilt an false.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "an"
+   ],
+   "properties": {
+    "an": {
+     "type": "boolean"
     }
    }
   },
@@ -1158,6 +1192,15 @@
      }
     }
    }
+  },
+  "strenge_klassen": {
+   "description": "Strenge Klassen (Fassung 3, Nachtrag 18.12.2026, getrennte höchste Klasse): Klassen aus klassen, die eine Einheit nur auf eine Route genau dieser Klasse lassen (Regel D17 des Datentors). 0 bis 16 Klassen ohne Doppel. Eine Route einer strengen Klasse ist lokal, und ihr Ziel ist nicht der Arbeitsplatz selbst (Stufe 48). Fehlt das Feld, ist die Liste leer.",
+   "type": "array",
+   "maxItems": 16,
+   "uniqueItems": true,
+   "items": {
+    "$ref": "#/$defs/kennung"
+   }
   }
  },
  "allOf": [
@@ -1185,7 +1228,9 @@
      "gruppen": false,
      "schreiben": false,
      "orte": false,
-     "llm_sortierung": false
+     "llm_sortierung": false,
+     "strenge_klassen": false,
+     "geteilte_raeume": false
     }
    }
   },
@@ -1240,7 +1285,9 @@
      "gruppen": false,
      "schreiben": false,
      "orte": false,
-     "llm_sortierung": false
+     "llm_sortierung": false,
+     "strenge_klassen": false,
+     "geteilte_raeume": false
     }
    }
   }

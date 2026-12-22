@@ -21,7 +21,7 @@
      },
      {
       "klasse": "kundendaten",
-      "herkunft": "kunde",
+      "herkunft": "eigen",
       "senkung": {
        "grund": "aus",
        "vorschlag": null

@@ -222,6 +222,21 @@ impl Ziel {
         }
     }
 
+    /// Whether a key file may go to this target (section 5.2, addendum of 18.12.2026): always under `http` (the
+    /// loopback route), under `https` only where the holder way does not exist (`halterweg` false: Windows and macOS)
+    /// or the host names the loopback, `localhost` or an address of `127.0.0.0/8`. There the key does not leave the
+    /// machine, the same rule as the loopback route.
+    #[must_use]
+    pub fn datei_erlaubt(&self, halterweg: bool) -> bool {
+        !self.tls
+            || !halterweg
+            || self.host == "localhost"
+            || self
+                .host
+                .parse::<Ipv4Addr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+
     /// The loopback address of an `http` target (no resolution).
     fn loopback(&self) -> Option<IpAddr> {
         match self.host.as_str() {
@@ -348,10 +363,22 @@ pub struct Verbindung {
     pub lesefrist: Box<dyn Fn(Option<Duration>) + Send + Sync>,
 }
 
-/// Opens a connection to the target. `None` is `mw.ziel_nicht_erreichbar`.
+/// Why a connection to the target failed (contract 8, section 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zielfehler {
+    /// No address, no connection, a deadline or a handshake that broke off: `mw.ziel_nicht_erreichbar`.
+    NichtErreichbar,
+    /// The check of the certificate failed: `mw.ziel_tls` in mode 1.
+    Tls(crate::tls::TlsArt),
+}
+
+/// Opens a connection to the target.
 pub trait Verbinder: Send + Sync {
     /// One new connection for one request.
-    fn verbinde(&self) -> Option<Verbindung>;
+    ///
+    /// # Errors
+    /// Why the connection failed.
+    fn verbinde(&self) -> Result<Verbindung, Zielfehler>;
 
     /// Whether the target has addresses (stage 6 of mode 2 at the CONNECT). A connector made from resolved addresses
     /// always has them.
@@ -417,8 +444,8 @@ impl SpaeterVerbinder {
 }
 
 impl Verbinder for SpaeterVerbinder {
-    fn verbinde(&self) -> Option<Verbindung> {
-        self.netz()?.verbinde()
+    fn verbinde(&self) -> Result<Verbindung, Zielfehler> {
+        self.netz().ok_or(Zielfehler::NichtErreichbar)?.verbinde()
     }
 
     fn erreichbar(&self) -> bool {
@@ -491,7 +518,8 @@ impl NetzVerbinder {
 }
 
 impl Verbinder for NetzVerbinder {
-    fn verbinde(&self) -> Option<Verbindung> {
+    fn verbinde(&self) -> Result<Verbindung, Zielfehler> {
+        let weg = Zielfehler::NichtErreichbar;
         let ende = Instant::now() + self.fristen.verbinden;
         let rest = || {
             ende.checked_duration_since(Instant::now())
@@ -500,20 +528,23 @@ impl Verbinder for NetzVerbinder {
         let tcp = self
             .adressen
             .iter()
-            .find_map(|adresse| TcpStream::connect_timeout(adresse, rest()?).ok())?;
+            .find_map(|adresse| TcpStream::connect_timeout(adresse, rest()?).ok())
+            .ok_or(weg)?;
         let tcp = Zielsockel::neu(tcp);
-        let frist = rest()?;
-        tcp.lesefrist(Some(frist)).ok()?;
-        tcp.schreibfrist(Some(frist)).ok()?;
-        let griff = tcp.try_clone().ok()?;
-        let fristgriff = tcp.try_clone().ok()?;
+        let frist = rest().ok_or(weg)?;
+        tcp.lesefrist(Some(frist)).map_err(|_| weg)?;
+        tcp.schreibfrist(Some(frist)).map_err(|_| weg)?;
+        let griff = tcp.try_clone().map_err(|_| weg)?;
+        let fristgriff = tcp.try_clone().map_err(|_| weg)?;
         let strom: Box<dyn LeseSchreib> = match &self.tls {
-            Some(tls) => tls.umhuellen(tcp, &self.host).ok()?,
+            Some(tls) => tls.umhuellen(tcp, &self.host)?,
             None => Box::new(tcp),
         };
-        griff.lesefrist(Some(self.fristen.kopf)).ok()?;
-        griff.schreibfrist(Some(self.fristen.kopf)).ok()?;
-        Some(Verbindung {
+        griff.lesefrist(Some(self.fristen.kopf)).map_err(|_| weg)?;
+        griff
+            .schreibfrist(Some(self.fristen.kopf))
+            .map_err(|_| weg)?;
+        Ok(Verbindung {
             strom,
             abreissen: Box::new(move || {
                 let _ = griff.s.shutdown(Shutdown::Both);
@@ -752,6 +783,34 @@ mod tests {
         assert!(!praefix_ok("/a/v1/"));
         assert!(!praefix_ok("/a b/v1"));
         assert!(!praefix_ok("/xv1"));
+    }
+
+    /// Section 5.2, addendum of 18.12.2026: with the holder way a key file reaches an `https` target only on the
+    /// loopback; without it (Windows, macOS) and under `http` always.
+    #[test]
+    fn a_key_file_reaches_https_only_on_the_loopback_where_the_holder_way_exists() {
+        let z = |s: &str| Ziel::lies(s).expect("valid");
+        for gut in [
+            "https://localhost/v1",
+            "https://localhost:8443/v1",
+            "https://127.0.0.1:8443/v1",
+            "https://127.9.8.7/v1",
+            "http://127.0.0.1:11434/v1",
+            "http://[::1]:5/v1",
+        ] {
+            assert!(z(gut).datei_erlaubt(true), "{gut}");
+            assert!(z(gut).datei_erlaubt(false), "{gut}");
+        }
+        for nein in [
+            "https://gateway.firma.example:8443/v1",
+            "https://localhost.firma.example/v1",
+            "https://128.0.0.1/v1",
+            "https://10.20.30.40/v1",
+            "https://127.0.0.1.firma.example/v1",
+        ] {
+            assert!(!z(nein).datei_erlaubt(true), "{nein}");
+            assert!(z(nein).datei_erlaubt(false), "{nein}");
+        }
     }
 
     #[test]

@@ -36,12 +36,12 @@ use std::process::Command;
 
 use crate::beschreibung::{
     Beschreibung, CLAUDE_UMGEBUNG, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
-    GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER,
-    HARNESS_CLAUDE, HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KONFIG_MASKE_MODUS, LOKAL_PORT,
-    OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_GITIGNORE,
-    OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE,
-    OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT,
-    WURZEL_HARNESS, gespraech_ort, konfig_masken, opencode_ordner,
+    GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MCP_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET,
+    GAST_WEITER, HARNESS_CLAUDE, HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KONFIG_MASKE_MODUS,
+    LOKAL_PORT, OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER,
+    OPENCODE_KONFIG_GITIGNORE, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER,
+    OPENCODE_PURE, OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD,
+    PI_UMGEBUNG, WEITER_PORT, WURZEL_HARNESS, gespraech_ort, konfig_masken, opencode_ordner,
 };
 use crate::fehler::Fehler;
 use crate::pfad::{gast_pfad, innerhalb, normal, ueberlappt};
@@ -457,6 +457,9 @@ fn felder_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     if b.gate_socket.as_deref().is_some_and(|p| !normal(p)) {
         return Err(ungueltig("gate_socket"));
     }
+    if b.mcp_socket.as_deref().is_some_and(|p| !normal(p)) {
+        return Err(ungueltig("mcp_socket"));
+    }
     if let Some(w) = &b.lokal_weiter {
         if b.modell_socket.is_none() {
             return Err(ungueltig("lokal_weiter without modell_socket"));
@@ -545,6 +548,7 @@ fn verbote_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     quellen.extend(b.modell_socket.as_deref());
     quellen.extend(b.anfordern_socket.as_deref());
     quellen.extend(b.gate_socket.as_deref());
+    quellen.extend(b.mcp_socket.as_deref());
     quellen.extend(b.lokal_weiter.as_deref());
     quellen.extend(b.dateien.iter().map(|d| d.quelle.as_path()));
     quellen.extend(b.daten.iter().map(|d| d.quelle.as_path()));
@@ -576,6 +580,7 @@ fn verbote_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
         .chain(b.modell_socket.as_deref())
         .chain(b.anfordern_socket.as_deref())
         .chain(b.gate_socket.as_deref())
+        .chain(b.mcp_socket.as_deref())
         .chain(b.cloud.iter().map(|c| c.weiterreicher.as_path()))
         .collect();
     if sockel
@@ -1029,6 +1034,9 @@ fn nur_lesend_binden(k: &mut Vec<String>, b: &Beschreibung) {
     }
     if let Some(gate) = &b.gate_socket {
         zeichen(k, &["--ro-bind", &text(gate), GAST_GATE_SOCKET]);
+    }
+    if let Some(mcp) = &b.mcp_socket {
+        zeichen(k, &["--ro-bind", &text(mcp), GAST_MCP_SOCKET]);
     }
     if let Some(weiter) = &b.lokal_weiter {
         zeichen(k, &["--ro-bind", &text(weiter), GAST_WEITER]);

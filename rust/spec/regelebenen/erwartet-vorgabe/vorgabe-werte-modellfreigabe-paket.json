@@ -1,0 +1,30 @@
+{
+ "name": "vorgabe-werte-modellfreigabe-paket",
+ "code": null,
+ "admins": [
+  "ps_00000000000000000000000000000b01"
+ ],
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000,
+  "modellfreigabe": [
+   {
+    "anbieter": "wb-lokal",
+    "freigegeben": true,
+    "modell": "qwen3:8b"
+   }
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000c01",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

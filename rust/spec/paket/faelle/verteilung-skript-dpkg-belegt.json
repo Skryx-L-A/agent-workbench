@@ -1,0 +1,23 @@
+{
+ "beschreibung": "dpkg ist bis zum Ende der Wartezeit belegt (ein laufendes `apt`): Exit 75",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "belegt",
+ "debconf": "frei",
+ "sudo_user": null
+}

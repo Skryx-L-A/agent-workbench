@@ -1,0 +1,13 @@
+{
+ "befunde": [
+  "kopf-niedriger"
+ ],
+ "bereich": "projekte/garten",
+ "einheit": {
+  "datenklasse": "vertraulich",
+  "kunde": null
+ },
+ "herkunft": "regeldatei",
+ "ok": true,
+ "schreiben": false
+}

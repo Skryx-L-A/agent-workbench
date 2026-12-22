@@ -1,0 +1,7 @@
+[Unit]
+Description=werkbank MCP-Hub der Sitzung %i, Steckdose
+
+[Socket]
+ListenStream=%t/werkbank/hub/%i/mcp.sock
+Accept=no
+SocketMode=0600

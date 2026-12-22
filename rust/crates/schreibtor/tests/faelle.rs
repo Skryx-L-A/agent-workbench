@@ -91,7 +91,7 @@ fn der_satz_ist_vollstaendig() {
                 .len()
         })
         .sum();
-    assert_eq!(anfragen, 213);
+    assert_eq!(anfragen, 215); // two new answers of `s2-mensch-senkt-bestand` (addendum of 18.12.2026; before: 213)
     for n in &namen {
         let exit = erwartet(n)["exit"].as_i64().expect("exit is a number");
         assert_eq!(exit, if n.starts_with("u-") { 2 } else { 0 }, "{n}");

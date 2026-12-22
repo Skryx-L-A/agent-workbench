@@ -221,8 +221,12 @@ pub fn einrichten(
     platz::vorbereiten(orte.zustand, orte.kind).map_err(person)?;
     let git = git_der_person(repo).ok_or_else(|| person(PersonGrund::ConfigDatei))?;
     let zustimmung = git_person::pruefen(&git, &hookordner).map_err(person)?;
-    platz::einrichtung_pruefen(orte.kind, &hookordner, repo, &konto, orte.container)
-        .map_err(person)?;
+    platz::einrichtung_pruefen(orte.kind, &hookordner, repo, &konto, orte.container).map_err(
+        |a| match a.befund {
+            Some(befund) => person(a.grund).mit_befund(&befund),
+            None => person(a.grund),
+        },
+    )?;
     git_person::objekte_pruefen(&git).map_err(person)?;
     ort_pruefen(arbeitsordner, &git).map_err(person)?;
     // before the tree: git ends already there with a value of `core.autocrlf` it does not know
@@ -597,6 +601,39 @@ fn ordner_leeren(ordner: &Path) {
             Ok(t) if t.is_dir() => fs::remove_dir_all(&pfad),
             _ => fs::remove_file(&pfad),
         };
+    }
+}
+
+/// A refusal of `einrichtung-pruefen`: the reason, and for [`PersonGrund::Einrichtung`] what the helper said, as a finding for
+/// the line `lauf.git_befund` ([`Fehler::mit_befund`]). The reason alone is the code of the answer; the finding is only for
+/// the human, so a red run shows why.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Abweisung {
+    pub(crate) grund: PersonGrund,
+    pub(crate) befund: Option<String>,
+}
+
+impl Abweisung {
+    /// The helper did not answer: it did not start, or its paths have no form for it. `ursache` is a fixed word and the error of
+    /// the system without a path. Under Windows the gate runs in this process, so there is no start that can fail.
+    #[cfg(unix)]
+    pub(crate) fn ohne_antwort(ursache: &str) -> Self {
+        Self {
+            grund: PersonGrund::Einrichtung,
+            befund: Some(ursache.to_owned()),
+        }
+    }
+
+    /// The helper ended with `ende` (`rc=<code>` or `signal=<number>`) and `stderr`: the reason of its first line, and for no
+    /// code of the gate the beginning of what it wrote.
+    pub(crate) fn nach_ende(ende: &str, stderr: &[u8]) -> Self {
+        let grund = tor_grund(stderr);
+        let befund = (grund == PersonGrund::Einrichtung).then(|| {
+            // more than the finding keeps would only be cut again
+            let kopf = &stderr[..stderr.len().min(4 * crate::fehler::BEFUND_MAX)];
+            format!("{ende}: {}", String::from_utf8_lossy(kopf))
+        });
+        Self { grund, befund }
     }
 }
 

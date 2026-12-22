@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Dieselbe Überschrift kommt später wieder: gleicher Pfad.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "Vorwort vor allem.\n\n# Frist\n\nAnfang der Frist.\n\n## Beginn\n\nDer Beginn.\n\n```\n# kein Titel\n```\n\nNach dem Code.\n\n## Ende\n\nDas Ende.\n\n# Frist\n\nZweite Frist.\n",
+ "versatz": 139,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

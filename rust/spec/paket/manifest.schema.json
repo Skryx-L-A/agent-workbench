@@ -35,8 +35,8 @@
  },
  "$defs": {
   "pfad": {
-   "description": "Relativ zum Produktordner, Trenner `/`, Kleinbuchstaben (nur unter macOS auch Großbuchstaben, weil `/Library` so heißt; das prüft die Referenz, nicht das Schema). Die Segmentregeln (nicht `.`, nicht `..`, kein Punkt am Ende, kein reservierter Windows-Name, höchstens 200 Zeichen, nicht `manifest.json`) prüft die Referenz, nicht das Schema.",
-   "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200
+   "description": "Relativ zum Produktordner, Trenner `/`, Kleinbuchstaben (nur unter macOS auch Großbuchstaben, weil `/Library` so heißt, nur unter Ubuntu auch `@`, weil eine systemd-Vorlageneinheit es im Namen trägt; das prüft die Referenz, nicht das Schema). Die Segmentregeln (nicht `.`, nicht `..`, kein Punkt am Ende, kein reservierter Windows-Name, höchstens 200 Zeichen, nicht `manifest.json`) prüft die Referenz, nicht das Schema.",
+   "type": "string", "pattern": "^[A-Za-z0-9._@-]+(/[A-Za-z0-9._@-]+)*$", "maxLength": 200
   }
  }
 }

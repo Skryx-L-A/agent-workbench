@@ -9,6 +9,8 @@
 pub mod fehler;
 pub mod form;
 #[cfg(unix)]
+pub mod gateway;
+#[cfg(unix)]
 pub mod gruppe;
 pub mod halterweg;
 #[cfg(unix)]

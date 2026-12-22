@@ -1,7 +1,7 @@
 {
  "aufrufe": [
   "wb daemon-reload",
-  "wb start wb-halter.service"
+  "wb --no-block start wb-halter.service"
  ],
  "ausgabe": [
   "werkbank: Start des Halters von wb nach der Erstinstallation: wb-halter.service"

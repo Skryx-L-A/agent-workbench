@@ -1,0 +1,25 @@
+{
+ "ausgelassen": {},
+ "dokumente": [
+  {
+   "befunde": [],
+   "bereich": null,
+   "datenklasse_herkunft": "untergrenze",
+   "einheit": {
+    "datenklasse": "vertraulich",
+    "kunde": null
+   },
+   "herkunft": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "pfad": "a.md",
+    "quelle": "code",
+    "repo": "https://git.example.org/team/werkzeug",
+    "zeilen": [
+     1,
+     3
+    ]
+   }
+  }
+ ],
+ "ok": true
+}

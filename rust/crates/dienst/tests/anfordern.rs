@@ -1402,3 +1402,39 @@ fn ohne_zeile_bis_zur_frist_endet_der_worker_und_eine_spaete_zeile_aendert_nicht
     std::fs::write(weg.0.join("weiter-s-1"), "").expect("weiter");
     ende(prozess, &weg);
 }
+
+/// Nachtrag 22.12.2026 of the route state, point 4 (rot vor grün): a route blocked while its start waits for the authority refuses
+/// that start with the code of a blocked route, although the authority admits it; no child, no folder of the session. The next start
+/// after the block is gone goes on.
+#[test]
+fn eine_sperre_waehrend_der_frage_an_die_stelle_haelt_den_start_auf() {
+    let weg = Wegwerf::neu("anf-sperre");
+    let datei = weg.0.join("routenlage.json");
+    let lage = |status: &str| {
+        json!({"fassung": 1, "routen_status": [{"route": "cloud-beispiel", "status": status, "grund": "Test"}]})
+            .to_string()
+    };
+    let (frei, gesperrt) = (lage("frei"), lage("gesperrt"));
+    std::fs::write(&datei, &frei).expect("route state");
+    let (prozess, mut p, stelle) =
+        dienst_mit(&weg, true, &json!({"routenlage": datei.to_string_lossy()}));
+    let stelle = stelle.expect("stand-in");
+    let ziel = datei.clone();
+    stelle.regel(move |r| {
+        if r["vorgang"] == "sitzung.starten" {
+            std::fs::write(&ziel, &gesperrt).expect("route state");
+        }
+        gute_stelle(r)
+    });
+    let start = orchestrator("cloud-beispiel", &json!(null));
+    let a = starten(&mut p, &start, &json!({})).expect_err("blocked meanwhile");
+    assert_eq!(stelle.vorgaenge("sitzung.starten").len(), 1);
+    assert_eq!(a["code"], "route_gesperrt");
+    assert_eq!(a["text"], "Route cloud-beispiel ist gesperrt: Test");
+    let ordner = weg.socket().parent().expect("folder").join("s-1");
+    assert!(!ordner.exists() && !weg.0.join("verbunden-s-1").exists());
+    std::fs::write(&datei, &frei).expect("route state");
+    stelle.regel(gute_stelle);
+    starten(&mut p, &start, &json!({})).expect("open again");
+    ende(prozess, &weg);
+}

@@ -312,5 +312,5 @@ fn every_code_of_the_contract_has_a_case() {
         .collect();
     codes.sort();
     codes.dedup();
-    assert_eq!(codes.len(), 11, "{codes:?}");
+    assert_eq!(codes.len(), 12, "{codes:?}");
 }

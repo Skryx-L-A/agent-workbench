@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-grenze-der-sitzung",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "firma",
+  "schluessel": "sitzung.harness",
+  "grund": "ebenen.ausser_grenze"
+ }
+}

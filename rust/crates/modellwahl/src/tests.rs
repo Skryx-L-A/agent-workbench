@@ -780,8 +780,8 @@ mod datei_regel {
 
     use super::*;
     use crate::datei::{
-        DATEI_MAX, copilot_lesen, copilot_pfad, datei, datei_gilt, ordner_gilt, route_ziele,
-        ziel_gilt,
+        DATEI_MAX, copilot_lesen, copilot_pfad, datei, datei_gilt, gateway_datei, ordner_gilt,
+        route_ziele, ziel_gilt,
     };
 
     /// The one bound target of the route `cloud-beispiel` of [`EINST`].
@@ -832,6 +832,52 @@ mod datei_regel {
         );
         assert_eq!(datei("copilot").as_deref(), Some("copilot-copilot.json"));
         assert_eq!(copilot_pfad(Path::new("/heim/beispiel"), "../x"), None);
+    }
+
+    /// The gateway of the company (section 3, "Gateway über den Halter", 18.12.2026): for a route with an `https` target the
+    /// reader takes the list `pi-<host>.json` of the holder, for `pi` and `opencode` alike, and never measures. Counter-checks:
+    /// a list of `copilot` under that name, a list from `GET /api/tags` and a missing file are "nicht geprueft".
+    #[test]
+    fn the_gateway_takes_the_list_of_the_holder() {
+        let einst = einstellungen::lesen(
+            br#"{"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+ "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}, "routen": [
+ {"schluessel": "lokal", "art": "lokal", "klasse": "kundendaten",
+  "ziel": "https://gateway.firma.example:8443/v1", "modell": "lokal-beispiel/modell-a", "netzziele": []}]}"#,
+        )
+        .expect("settings");
+        let route = einst.route("lokal").expect("route");
+        let h = heim("gateway");
+        let ordner = copilot_pfad(&h, "x")
+            .expect("name")
+            .parent()
+            .expect("folder")
+            .to_path_buf();
+        std::fs::create_dir_all(&ordner).expect("folder");
+        modus(&ordner, 0o700);
+        let datei = ordner.join(gateway_datei("gateway.firma.example").expect("name"));
+        let lies = |harness: &str| liste_fuer(harness, route, &h, uid(), None, 0);
+        assert!(lies("pi").is_none(), "missing");
+        let modell = "{\"modell\":\"lokal-beispiel/modell-a\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":null}";
+        let gut = liste_text("pi", 5, modell).replace("lokal-api-tags", "lokal-v1-models");
+        for (inhalt, gilt) in [
+            (gut.clone(), true),
+            (liste_text("pi", 5, modell), false),
+            (liste_text("copilot", 5, LUNA), false),
+        ] {
+            std::fs::write(&datei, &inhalt).expect("write");
+            modus(&datei, 0o600);
+            for harness in ["pi", "opencode"] {
+                let l = lies(harness);
+                assert_eq!(l.is_some(), gilt, "{harness} {inhalt}");
+                if let Some(l) = l {
+                    assert_eq!(l.harness, harness);
+                    assert!(l.eintrag("lokal-beispiel/modell-a").is_some());
+                }
+            }
+        }
+        assert_eq!(gateway_datei("../x"), None);
+        let _ = std::fs::remove_dir_all(&h);
     }
 
     #[test]

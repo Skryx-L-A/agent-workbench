@@ -15,11 +15,16 @@
 //! - [`gate::regeldatei`]: the loader builds the rule file of the gate (contract `gate`, section 5.4) from the levels (15.15).
 //! - [`kosten::preis`]: the start of a run reads the price per route and model from the level `firma` (15.16, A85).
 //! - [`modellklassen::wirksam`]: the data gate reads the classes per provider and model over the levels (15.20, A194).
+//! - [`modellfreigabe::wirksam`]: the reader of the model list reads the release of models per provider and model over the
+//!   levels (15.25, A196 a).
 //! - [`auswertung::kosten`]: the evaluation command reads the switch, the budgets and the customer of each project of the level
 //!   `firma` for the cost evaluation (15.18, A86).
 //! - [`pflichten::datei`]: the loader builds the duty file of the operator (A77, A78) from the level `firma` and the settings
 //!   file (15.19.2).
 //! - [`inventar::inventar`]: the inventory of routes, models, harnesses and MCP servers with its export (A94, 15.19.3).
+//! - [`identitaet`]: groups and roles from the identity service of the company (15.23, A211): the file `identitaet.json`, the
+//!   mapping in the company default and its effect on the [`Stand`].
+//! - [`vorschau::vorschau`]: the preview of a candidate version against the active state, without activating it (15.28, A216).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
 pub mod ansicht;
@@ -28,13 +33,17 @@ pub mod einstellung;
 pub mod einstellungsdatei;
 pub mod frist;
 pub mod gate;
+pub mod identitaet;
 pub mod inventar;
 pub mod json;
 pub mod katalog;
 pub mod kosten;
+pub mod modellfreigabe;
 pub mod modellklassen;
 pub mod pflichten;
+pub mod routenfreigaben;
 pub mod vorgabe;
+pub mod vorschau;
 
 pub use einstellung::{
     Code, Einstellungen, Grund, Pruefung, Sichteintrag, Stand, Werte, Zeile, setzen, sicht,

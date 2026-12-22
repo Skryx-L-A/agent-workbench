@@ -12,6 +12,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+mod userns;
+pub use userns::userns_voraussetzung;
+
 use einschluss::{
     Beschreibung, COPILOT_PLATZHALTER, Cloud, GAST_WEITER, GitOrdner, Profil, System, Umgebung,
     Verteilung, Zustand,
@@ -92,6 +95,14 @@ impl Drop for Such {
     }
 }
 
+/// The harness of the case "a program without a shell" (`Welt::kind_start`): a program that starts the stand-in directly
+/// with the probe, as a harness starts a server of a project file (MCP, language server, formatter), without a shell, and
+/// passes its answer line on. `argv[1]` is the stand-in, the rest is the probe.
+pub const KIND_PY: &str = "import subprocess, sys\n\
+r = subprocess.run([sys.argv[1], 'harness'] + sys.argv[2:], capture_output=True, text=True)\n\
+sys.stdout.write(r.stdout)\n\
+sys.exit(r.returncode)\n";
+
 /// The throw-away world.
 pub struct Welt {
     pub wurzel: PathBuf,
@@ -109,6 +120,8 @@ pub struct Welt {
     pub such: Such,
     pub nachbar: Such,
     pub cloud: Option<CloudWelt>,
+    /// `true`: [`Welt::mit_probe`] lets the probe run in a child that its harness starts without a shell ([`KIND_PY`]).
+    pub kind_start: std::cell::Cell<bool>,
 }
 
 /// What the cloud exit adds to the throw-away world: the stand-in relay outside, a bundle file, a stand-in key of the
@@ -206,6 +219,7 @@ impl Welt {
             such,
             nachbar,
             cloud: None,
+            kind_start: std::cell::Cell::new(false),
         }
     }
 
@@ -307,6 +321,7 @@ impl Welt {
             modell_socket: None,
             anfordern_socket: None,
             gate_socket: None,
+            mcp_socket: None,
             lokal_weiter: None,
             dateien: Vec::new(),
             daten: Vec::new(),
@@ -382,8 +397,13 @@ impl Welt {
                 + 1;
         }
         let mut neu: Vec<String> = args[..=naht].to_vec();
+        if self.kind_start.get() {
+            neu.extend(["/usr/bin/python3", "-c", KIND_PY].map(str::to_owned));
+        }
         neu.push(self.attrappe_gast());
-        neu.push("harness".to_owned());
+        if !self.kind_start.get() {
+            neu.push("harness".to_owned());
+        }
         neu.extend(probe.iter().map(|p| (*p).to_owned()));
         neu
     }
@@ -395,6 +415,7 @@ impl Welt {
     }
 
     pub fn probe_env(&self, args: &[String], probe: &[&str], env: &[(&str, &str)]) -> String {
+        userns_voraussetzung();
         let mut c = Command::new("/usr/bin/bwrap");
         c.args(self.mit_probe(args, probe))
             .env_clear()

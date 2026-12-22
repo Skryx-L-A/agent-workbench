@@ -1365,8 +1365,20 @@ fn kopf_websocket_von_harness_cases() {
             (&Value::from("weitergereicht"), &Value::from(101)),
             "{name}"
         );
-        // The stream ended on the side of the harness, so the model path sent `strom.ende` with its `id`.
-        let letzte = a.halter.empfangen();
+        // The stream ended on the side of the harness, so the model path sent `strom.ende` with its `id`. The thread
+        // of the service may be done before the stand-in has read that line: when the harness ends without a
+        // `close_notify` the bridge sends the line and ends at once, it does not wait for the `ende` of the holder.
+        // So the test waits for the line instead of reading the lines once.
+        let frist = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let letzte = loop {
+            let l = a.halter.empfangen();
+            if l.last().is_some_and(|z| z.contains("strom.ende"))
+                || std::time::Instant::now() >= frist
+            {
+                break l;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
         assert!(
             letzte.last().expect("line").contains("strom.ende"),
             "{name}: {letzte:?}"
@@ -2067,4 +2079,65 @@ fn a_harness_gone_with_waiting_parts_ends_with_strom_ende() {
     drop(t);
     faden_endet(faden, name);
     endet_mit_strom_ende(&a, name);
+}
+
+/// The target list of the test account for the outside test of contract 8, part E (addendum of 18.12.2026): the model host
+/// of the plan and the user endpoint, both bound to the holder; no telemetry target and no other host.
+const BUSINESS_LISTE: &str = r#"{"fassung":1,"ca_zulassung":"zugelassen","ziele":[
+ {"name":"github-api","host":"api.github.com","port":443,"halter_ziel":"api.github.com",
+  "regeln":[{"methode":"GET","pfad":"/copilot_internal/user"}],"upgrade":"durchreichen"},
+ {"name":"copilot-plan","host":"api.business.githubcopilot.com","port":443,"halter_ziel":"api.business.githubcopilot.com",
+  "regeln":[{"methode":"GET","pfad":"/models"},{"methode":"POST","pfad":"/chat/completions"}],"upgrade":"durchreichen"}]}"#;
+
+/// Outside test of the test account on the loopback, without a real account (contract 8, part E, E6): with the device
+/// login at the stand-in holder the allowed model request goes through as one line to the holder; without a login it ends
+/// with `mw.halter_kein_schluessel`; telemetry at the model host, the telemetry host and a foreign host (the way a session
+/// share would take) are refused and never reach the holder.
+#[test]
+fn copilot_business_lets_the_model_request_through_and_blocks_every_other_exit() {
+    let erlaubt = b"POST /chat/completions HTTP/1.1\r\nHost: api.business.githubcopilot.com\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+    let a = aufbau_mit_halter(BUSINESS_LISTE, halter_antwort(200, "{}", None));
+    let ant = im_tunnel(&a, "copilot-plan", erlaubt);
+    assert_eq!(
+        (ant.status, ant.koerper.as_slice()),
+        (200, b"{}".as_slice())
+    );
+    assert_eq!(a.halter.empfangen().len(), 1);
+
+    let ohne_anmeldung = vec![
+        r#"{"art":"ende","code":"halter.kein_schluessel","fassung":1,"grund":"Grund","id":<ID>,"ok":false}"#
+            .to_owned(),
+    ];
+    let a = aufbau_mit_halter(BUSINESS_LISTE, ohne_anmeldung);
+    let ant = im_tunnel(&a, "copilot-plan", erlaubt);
+    assert_eq!(ant.status, 503);
+    assert!(
+        String::from_utf8_lossy(&ant.koerper).contains("mw.halter_kein_schluessel"),
+        "{ant:?}"
+    );
+
+    let a = aufbau_mit_halter(BUSINESS_LISTE, halter_antwort(200, "{}", None));
+    let ant = im_tunnel(
+        &a,
+        "copilot-plan",
+        b"POST /telemetry HTTP/1.1\r\nHost: api.business.githubcopilot.com\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
+    );
+    assert_eq!(ant.status, 403, "{ant:?}");
+    assert!(String::from_utf8_lossy(&ant.koerper).contains("mw.pfad_nicht_erlaubt"));
+    assert_eq!(a.halter.empfangen(), Vec::<String>::new());
+
+    for host in ["telemetry.business.githubcopilot.com", "uploads.github.com"] {
+        let a = aufbau_mit_halter(BUSINESS_LISTE, halter_antwort(200, "{}", None));
+        let (mut h, faden) = a.verbinden();
+        let antwort = Aufbau::connect(
+            &mut h,
+            format!("CONNECT {host}:443 HTTP/1.1\r\n\r\n").as_bytes(),
+        );
+        drop(h);
+        faden.join().expect("thread");
+        let text = String::from_utf8_lossy(&antwort);
+        assert!(text.starts_with("HTTP/1.1 403 "), "{host}: {text}");
+        assert!(text.contains("mw.ziel_nicht_erlaubt"), "{host}: {text}");
+        assert!(a.halter.empfangen().is_empty(), "{host}");
+    }
 }

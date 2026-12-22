@@ -172,6 +172,7 @@ fn abgelehnt(welt: &Welt, text: &str, code: i32, was: &str) {
 
 #[test]
 fn selbsttest_runs_the_fixed_enclosure() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let (status, aus, fehler) = starter(&welt, &["selbsttest"], &Fd3::Keine, &[]);
     assert_eq!((status, aus.as_str(), fehler.as_str()), (Some(0), "", ""));
@@ -203,6 +204,7 @@ fn every_foreign_call_ends_with_2_and_the_fixed_line() {
 
 #[test]
 fn start_runs_the_harness_inside_the_enclosure() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let (status, aus, fehler) = starter(
         &welt,
@@ -220,6 +222,7 @@ fn start_runs_the_harness_inside_the_enclosure() {
 
 #[test]
 fn the_harness_gets_only_its_variables_whatever_the_caller_sets() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let (status, aus, _) = starter(
         &welt,
@@ -239,6 +242,7 @@ fn the_harness_gets_only_its_variables_whatever_the_caller_sets() {
 
 #[test]
 fn descriptor_3_holds_nothing_in_the_harness() {
+    gemeinsam::userns_voraussetzung();
     // `bwrap` passes descriptor 3 on (measured): the starter takes a pipe only, and a pipe read to its end holds no text
     let welt = Welt::neu();
     let mut b = welt.beschreibung();
@@ -339,6 +343,7 @@ fn start_mit_marke(welt: &Welt, text: &str, fd8: &Fd8) -> (Option<i32>, String, 
 /// the key the harness gets neither variable.
 #[test]
 fn the_channel_of_the_mark_must_be_a_pipe_on_descriptor_8() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let mut b = welt.beschreibung();
     b.harness = "pi".to_owned();
@@ -425,6 +430,7 @@ fn start_mit_leine(welt: &Welt, text: &str, leine: &str) -> (Option<i32>, String
 
 #[test]
 fn the_harness_starts_only_while_the_lifeline_lives_and_never_holds_it() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let mut b = welt.beschreibung();
     b.programmordner.clear();
@@ -466,6 +472,7 @@ fn the_harness_starts_only_while_the_lifeline_lives_and_never_holds_it() {
 
 #[test]
 fn bwrap_is_taken_from_the_fixed_path_never_from_a_search_path() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let falsch = welt.wurzel.join("falsch");
     fs::create_dir_all(&falsch).expect("folder");
@@ -566,6 +573,7 @@ fn a_pipe_that_never_ends_is_given_up_after_the_time_limit() {
 #[test]
 #[allow(clippy::too_many_lines)] // one world, one case per check
 fn every_check_of_the_crate_is_run_by_the_starter() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let b = welt.beschreibung();
     let heim = welt.heim.to_string_lossy().into_owned();
@@ -723,6 +731,7 @@ fn every_check_of_the_crate_is_run_by_the_starter() {
 
 #[test]
 fn selbsttest_fails_where_the_enclosure_cannot_be_built() {
+    gemeinsam::userns_voraussetzung();
     // inside an enclosure that forbids further user namespaces the inner `bwrap` cannot start: the self test must say so
     let welt = Welt::neu();
     let mut c = Command::new("/usr/bin/bwrap");
@@ -790,6 +799,7 @@ fn vorentpacken_welt(welt: &Welt) -> (einschluss::Vorentpacken, std::path::PathB
 
 #[test]
 fn vorentpacken_runs_the_program_with_version_and_writes_only_the_cache_folder() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let (v, cache) = vorentpacken_welt(&welt);
     let text = einschluss::vorentpacken_schreiben(&v);
@@ -886,6 +896,7 @@ fn fortsetzen_text(welt: &Welt, n: usize, probe: &[&str]) -> String {
 
 #[test]
 fn a_setting_left_by_the_predecessor_has_no_effect_when_the_session_continues() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let ordner = |p: &std::path::Path| {
         fs::create_dir_all(p).expect("folder");
@@ -980,6 +991,7 @@ fn a_setting_left_by_the_predecessor_has_no_effect_when_the_session_continues() 
 /// nor `.pi` nor the file of the installation (`EBUSY`), so no folder of its own takes their place.
 #[test]
 fn the_agent_cannot_rename_the_folders_above_the_files_of_pi() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     for (p, modus) in [
         (welt.wurzel.join("gespraech"), 0o700),
@@ -1010,6 +1022,7 @@ fn the_agent_cannot_rename_the_folders_above_the_files_of_pi() {
 /// folder itself a read-only mount, so the agent can rename neither of them and put its own programs at the place.
 #[test]
 fn the_agent_cannot_rename_the_folders_above_a_tool_folder_below_the_home() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let werkzeug = welt.heim.join(".local/bin");
     fs::create_dir_all(&werkzeug).expect("tool folder");
@@ -1092,6 +1105,7 @@ fn zeile<'a>(aus: &'a str, name: &str) -> Vec<&'a str> {
 
 #[test]
 fn copilot_runs_as_uid_0_without_any_capability_and_its_policy_comes_from_a_descriptor() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let quelle = installation(&welt, "copilot.json", "{\"version\": 1}\n");
     let skript = format!(
@@ -1149,6 +1163,7 @@ fn copilot_runs_as_uid_0_without_any_capability_and_its_policy_comes_from_a_desc
 
 #[test]
 fn copilot_gets_its_managed_settings_read_only_beside_its_policy() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let policy = installation(&welt, "copilot.json", "{\"version\": 1}\n");
     let verwaltet = installation(
@@ -1203,6 +1218,7 @@ fn copilot_gets_its_managed_settings_read_only_beside_its_policy() {
 
 #[test]
 fn a_file_of_the_host_root_stays_read_only_for_uid_0_inside() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     // `/usr/bin/env` belongs to root on the host: inside it is a file of an unmapped user
     let skript = "f=/usr/bin/env; stat -c 'besitzer %u:%g' \"$f\"; head -c 1 \"$f\" >/dev/null && echo 'liest ja'; \
@@ -1221,6 +1237,7 @@ fn a_file_of_the_host_root_stays_read_only_for_uid_0_inside() {
 
 #[test]
 fn a_setuid_file_raises_nothing_inside() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     // a copy of `grep` of the own user with the setuid bit: inside it belongs to uid 0 in the profile of copilot
     let programm = welt.arbeit.join("grep-s");
@@ -1254,6 +1271,7 @@ fn a_setuid_file_raises_nothing_inside() {
 
 #[test]
 fn only_the_home_tmp_the_working_and_the_state_folder_are_writable() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let heim = welt.heim_text();
     let arbeit = welt.arbeit.display().to_string();
@@ -1291,6 +1309,7 @@ fn only_the_home_tmp_the_working_and_the_state_folder_are_writable() {
 /// and what opencode writes there lies on the disk in the state folder.
 #[test]
 fn the_agent_cannot_rename_the_folders_above_the_programs_of_opencode() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let skript = "c=\"$HOME/.opencode-sitzung/cache\"; \
          for o in \"$c/opencode\" \"$c\"; do mv \"$o\" \"$o-alt\" 2>&1 | grep -c 'Device or resource busy'; done; \
@@ -1307,6 +1326,7 @@ fn the_agent_cannot_rename_the_folders_above_the_programs_of_opencode() {
 
 #[test]
 fn opencode_with_its_configuration_runs_without_pure_and_with_the_switch_of_the_working_folder() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let quelle = installation(&welt, "opencode.json", "{\"plugin\": []}\n");
     let daten = vec![einschluss::Daten {
@@ -1380,6 +1400,7 @@ fn a_data_file_that_is_a_link_writable_for_others_or_missing_ends_the_start_with
 /// the host is never visible. Without the field there is no `/run/brain/gate.sock`.
 #[test]
 fn the_socket_of_the_gate_stands_fixed_at_its_guest_path_and_only_with_the_field() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let dienst = welt.wurzel.join("dienst");
     fs::create_dir_all(&dienst).expect("folder");
@@ -1434,6 +1455,7 @@ fn the_socket_of_the_gate_stands_fixed_at_its_guest_path_and_only_with_the_field
 /// `bwrap`, and so do missing objects of the person; the starter never makes them.
 #[test]
 fn a_real_repository_of_the_agent_starts_and_a_broken_one_ends_with_5() {
+    gemeinsam::userns_voraussetzung();
     let welt = Welt::neu();
     let g = welt.git_anlegen();
     let mut b = welt.beschreibung_git(&g);

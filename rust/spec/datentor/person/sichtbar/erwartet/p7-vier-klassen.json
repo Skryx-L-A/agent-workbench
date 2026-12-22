@@ -38,6 +38,13 @@
     "leseklasse": "s1"
    },
    {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "s3",
+    "meldung": "frei",
+    "leseklasse": "s1"
+   },
+   {
     "darf": false,
     "grund": "klasse-ueber-person",
     "klasse": "s0",

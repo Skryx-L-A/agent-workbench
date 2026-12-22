@@ -1,0 +1,63 @@
+{
+ "beschreibung": "Mit Auswahl nur Dateien darin.",
+ "form": "gitrepo",
+ "quelle": "code",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "nur": [
+     "src"
+    ],
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q23"
+ ],
+ "richtung": "gut",
+ "stand": {
+  "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "dateien": [
+   {
+    "groesse": 100,
+    "rel": "src/a.rs",
+    "zeilen": 3
+   },
+   {
+    "groesse": 100,
+    "rel": "texte/b.md",
+    "zeilen": 3
+   },
+   {
+    "groesse": 100,
+    "rel": "srcx/c.rs",
+    "zeilen": 3
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

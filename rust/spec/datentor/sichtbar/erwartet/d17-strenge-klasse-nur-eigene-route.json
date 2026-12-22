@@ -1,0 +1,49 @@
+{
+ "exit": 0,
+ "ausgabe": {
+  "antworten": [
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "streng",
+    "meldung": "frei"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-nur-eigene-route",
+    "klasse": "streng",
+    "meldung": "Klasse der Einheit darf nur auf eine Route ihrer Klasse, nicht auf Route l-kd"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-nur-eigene-route",
+    "klasse": "streng",
+    "meldung": "Klasse der Einheit darf nur auf eine Route ihrer Klasse, nicht auf Route l-kd"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-ueber-route",
+    "klasse": "streng",
+    "meldung": "Klasse der Einheit liegt über Route l-intern"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "intern",
+    "meldung": "frei"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "intern",
+    "meldung": "frei"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-ueber-route",
+    "klasse": "kundendaten",
+    "meldung": "Klasse der Einheit liegt über Route l-streng"
+   }
+  ]
+ }
+}

@@ -15,6 +15,7 @@ use std::io::Write as _;
 use serde_json::{Map, Value, json};
 
 use crate::dienst::Dienst;
+use crate::faltungszeile::{self, Faltung};
 use crate::meldung::Meldeweg;
 use crate::sitzung::Sitzung;
 use crate::starten::{Abgelehnt, text_zu};
@@ -48,6 +49,29 @@ impl Ruhe {
             "pausiert" => Some(Ruhe::Pausiert),
             "aus" => Some(Ruhe::Aus),
             _ => None,
+        }
+    }
+}
+
+/// Why a resting session is woken (DI-R5 point 1): the event `Wecken`, a direct message, or `Fortsetzen`. The line `sitzung.gefaltet`
+/// names it (contract 5, section 6.19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Weckgrund {
+    /// The click on the line of a paused session (DI-R4).
+    Wecken,
+    /// A direct message for a paused session (DI-R7 point 3).
+    Nachricht,
+    /// `Fortsetzen` of a paused or switched off session (DI-L3 point 2).
+    Fortsetzen,
+}
+
+impl Weckgrund {
+    /// The word of the field `grund` of the line.
+    pub(crate) fn wort(self) -> &'static str {
+        match self {
+            Weckgrund::Wecken => "wecken",
+            Weckgrund::Nachricht => "nachricht",
+            Weckgrund::Fortsetzen => "fortsetzen",
         }
     }
 }
@@ -319,7 +343,9 @@ impl Dienst {
             return self.start_ablehnen(nr, &weck_ablehnung(g));
         }
         if !self.weckt_schon(k) {
-            self.sitzungen[k].angaben.wecken = Some(nr);
+            let a = &mut self.sitzungen[k].angaben;
+            a.wecken = Some(nr);
+            a.weckgrund = Some(Weckgrund::Wecken);
         }
     }
 
@@ -336,7 +362,9 @@ impl Dienst {
         if let Some(g) = grund {
             return self.start_ablehnen(nr, &Abgelehnt::fest(g));
         }
-        self.sitzungen[k].angaben.wecken = Some(nr);
+        let a = &mut self.sitzungen[k].angaben;
+        a.wecken = Some(nr);
+        a.weckgrund = Some(Weckgrund::Fortsetzen);
     }
 
     /// `Beenden` of a resting session (DI-R6 point 1): it becomes `beendet`; a waiting waking and the inbox go. While a waking runs:
@@ -356,6 +384,7 @@ impl Dienst {
         a.ruhe = None;
         a.eingang = 0;
         a.wecken = None;
+        a.weckgrund = None;
         a.weckfehler = None;
         a.ende = Some(EndeArt::Beenden);
         a.beendet_von_uns = true;
@@ -394,6 +423,7 @@ impl Dienst {
         a.eingang += 1;
         if wecken {
             a.wecken = Some(nr);
+            a.weckgrund = Some(Weckgrund::Nachricht);
         }
         self.liste_und_agenten();
     }
@@ -482,12 +512,15 @@ impl Dienst {
     }
 
     /// DI-R5 point 5: S takes the place and the name of P, the workers and the continuations of P point to S, the inbox of P counts as
-    /// handed over, and P goes like after `Loeschen` without its conversation. One line on stderr names the two identifiers.
+    /// handed over, and P goes like after `Loeschen` without its conversation. One line on stderr names the two identifiers; with
+    /// `lauf.protokoll` the line `sitzung.gefaltet` goes into the chain as well (contract 5, section 6.19).
     fn falten(&mut self, p: &str, s: &str) {
         let Some(stelle) = self.finde(p) else {
             return;
         };
         let name = self.sitzungen[stelle].angaben.name.clone();
+        let grund = self.sitzungen[stelle].angaben.weckgrund;
+        let eingang = self.sitzungen[stelle].angaben.eingang;
         for x in &mut self.sitzungen {
             let a = &mut x.angaben;
             if a.orchestrator.as_deref() == Some(p) {
@@ -504,8 +537,42 @@ impl Dienst {
         let mut neu = self.sitzungen.remove(k);
         neu.angaben.name = name;
         neu.angaben.eingang = 0;
-        self.sitzungen.insert(stelle.min(self.sitzungen.len()), neu);
+        let ort = stelle.min(self.sitzungen.len());
+        self.sitzungen.insert(ort, neu);
         let _ = writeln!(std::io::stderr(), "wb-dienst: gefaltet {p} {s}");
+        // the place the viewers see: the sessions before S that the list shows (it holds no session without an identifier, none that
+        // P26 dropped and none that is still hidden)
+        let platz = self.sitzungen[..ort]
+            .iter()
+            .filter(|x| {
+                x.sid
+                    .as_ref()
+                    .is_some_and(|sid| !self.entfernt.contains(sid))
+                    && !self.verborgen(x)
+            })
+            .count();
+        self.faltung_protokollieren(&Faltung {
+            alt: p,
+            neu: s,
+            grund,
+            platz,
+            eingang,
+        });
+    }
+
+    /// Writes the line `sitzung.gefaltet` into the chain of `lauf.protokoll`, when the run has one. The fold does not wait for the line:
+    /// it only changes names and places, grants nothing, and a failed fold would leave the successor out of the list for good. A line
+    /// that cannot be written leaves one more line on stderr with the code (contract, Nachtrag 21.12.2026).
+    fn faltung_protokollieren(&self, faltung: &Faltung<'_>) {
+        let Some(ordner) = self.cfg.lauf.as_ref().and_then(|l| l.protokoll.as_deref()) else {
+            return;
+        };
+        if let Err(code) = faltungszeile::schreiben(ordner, faltung, crate::stelle::wanduhr_ms()) {
+            let _ = writeln!(
+                std::io::stderr(),
+                "wb-dienst: sitzung.gefaltet nicht geschrieben: {code}"
+            );
+        }
     }
 
     /// A start for a waking of `sid` waits for its measurement or for the authority (DI-R5 point 3).

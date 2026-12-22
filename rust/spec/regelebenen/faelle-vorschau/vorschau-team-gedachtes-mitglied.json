@@ -1,0 +1,74 @@
+{
+ "name": "vorschau-team-gedachtes-mitglied",
+ "anforderungen": [
+  "A216",
+  "A26"
+ ],
+ "beschreibung": "ein Team ist ein gedachtes Mitglied der Gruppe: es sieht Firma und Gruppe, nie den Wert einer Person",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {
+    "g-eins": {
+     "terminal.schriftgroesse": 20
+    }
+   },
+   "nutzer": {
+    "ps_00000000000000000000000000000c09": {
+     "terminal.schriftgroesse": 30
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "team": "g-eins"
+  },
+  {
+   "team": "g-zwei"
+  }
+ ]
+}

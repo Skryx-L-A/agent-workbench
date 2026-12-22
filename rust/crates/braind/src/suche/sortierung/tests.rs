@@ -335,6 +335,33 @@ fn the_switch_an_false_is_off_and_true_is_on() {
 
 // --- the gate of the route -----------------------------------------------------------------------------------------------
 
+/// A note whose front matter the search cannot read comes with the empty class and the empty customer, if it comes at all: it is
+/// no hit, no candidate of the route and no successor, neither in the browser nor in a chat.
+#[test]
+fn a_note_with_the_empty_class_is_no_hit_no_candidate_and_no_successor() {
+    let l = lage_mit(Some(wahl(30, 2000)));
+    let mut fremd = crate::suche::testhilfe::roh("r-eins", "a/MARKE-KOPF.md", Some(""), Some(""));
+    fremd.titel = "Titel MARKE-KOPF".to_owned();
+    fremd.auszug = "Auszug MARKE-KOPF".to_owned();
+    let mut alt = eigen("a/eins.md");
+    alt.abgeloest_durch = vec![crate::suche::einheit_von(&fremd)];
+    let route = AttrappeRoute::neu(Verhalten::Text("2,1"));
+    let s = stufen(&l, vec![alt, fremd, eigen("a/zwei.md")], &route);
+    for weise in [
+        Weise::Lesen,
+        Weise::Chat {
+            route: "lokal-l".to_owned(),
+            kunde: None,
+        },
+    ] {
+        let a = suchen(&l, &s, &weise);
+        assert_eq!(a.treffer.len(), 2, "{weise:?}");
+        assert!(!format!("{a:?}").contains("MARKE-KOPF"), "{weise:?}: {a:?}");
+    }
+    assert!(route.aufrufe() > 0, "the own notes go to the route");
+    assert!(!route.alles().contains("MARKE-KOPF"));
+}
+
 #[test]
 fn a_note_above_the_class_of_the_route_keeps_its_place_and_is_never_sent() {
     let l = lage_mit(Some(wahl(30, 2000)));

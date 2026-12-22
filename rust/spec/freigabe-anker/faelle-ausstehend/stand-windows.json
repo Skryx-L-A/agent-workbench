@@ -1,0 +1,17 @@
+{
+ "beschreibung": "Unter Windows liest der Dienst die Kette des Ausrollers aus rueckmeldung\\protokoll (Besitzer SYSTEM, NT SERVICE\\wb-anker Lesen) wie unter Linux.",
+ "abschnitt": "8.6",
+ "plattform": "windows",
+ "lage": {
+  "kette": "eine Zeile kern.ausgerollt eines gehaltenen Scheins",
+  "rueckmeldung": "derselbe Stand"
+ },
+ "erwartet": {
+  "belegt": true
+ },
+ "heute": {
+  "belegt": false,
+  "befund": "keiner",
+  "grund": "unter Windows endet jedes Programm des Ankers mit anker.intern (Abschnitt 16)"
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "befunde": [
+  "kopf-unbekannt"
+ ],
+ "bereich": null,
+ "einheit": {
+  "datenklasse": "kundendaten",
+  "kunde": ""
+ },
+ "herkunft": "kopf",
+ "ok": true,
+ "schreiben": false
+}

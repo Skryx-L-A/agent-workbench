@@ -1,0 +1,16 @@
+{
+ "name": "identitaet-unterstrich",
+ "code": null,
+ "identitaet": null,
+ "admins": [],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [],
+  "g-team-b": []
+ },
+ "zeilen": [],
+ "schritte": [],
+ "freigaben": []
+}

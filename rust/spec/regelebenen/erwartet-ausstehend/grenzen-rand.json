@@ -1,0 +1,20 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {
+   "markdown-vault": {
+    "datei_max": 1024
+   },
+   "planung": {
+    "datei_max": 16777216
+   }
+  },
+  "orte": [
+   {
+    "zugang": "versionsverwaltung",
+    "ort": "https://dokumente.example.org/ablage",
+    "datei_max": 1024
+   }
+  ]
+ }
+}

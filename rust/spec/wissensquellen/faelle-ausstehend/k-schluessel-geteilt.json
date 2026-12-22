@@ -1,0 +1,63 @@
+{
+ "beschreibung": "Ein Schlüssel für zwei Quellen ist nicht erlaubt: ein Schlüssel je Quelle.",
+ "form": "klon",
+ "halter": {
+  "code": "schluessel-1",
+  "notizen": "schluessel-1"
+ },
+ "klon": {
+  "vorhanden": false
+ },
+ "quelle": "code",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "notizen": {
+    "art": "markdown-vault",
+    "ort": {
+     "repo": "https://git.example.org/person-a/notizen.git",
+     "zweig": "main"
+    },
+    "regeldatei": "/srv/regeln/notizen.json"
+   },
+   "tagebuch": {
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q22"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

@@ -66,6 +66,7 @@ fn sitzung(ordner: &Path, route: &str, dienst: Option<Dienst>) -> Sitzung {
         protokoll: ordner.join("protokoll"),
         zaehlung: None,
         peer: Peerpruefung::ohne_pruefung(),
+        kunde: dienst.as_ref().and_then(|d| d.kunde.clone()),
         dienst,
     }
 }
@@ -183,8 +184,11 @@ fn a_note_of_another_customer_is_missing_although_the_route_allows_both() {
         "kunden/qkx63-zahl.md",
         &["datenklasse: \"intern\"", "kunde: 7"],
     );
-    // Without the service mode the gate lets the note of k-b through on `lokal`: the corpus alone takes it out.
-    let ohne = antwort(&sitzung(&ordner, "lokal", None), false);
+    // The gate lets the note of k-b through on `lokal`: a session for k-b without the service mode finds it, so the corpus
+    // alone takes it out below (before stage 3a: a session without any customer found it).
+    let mut fuer_b = sitzung(&ordner, "lokal", None);
+    fuer_b.kunde = Some("k-b".to_owned());
+    let ohne = antwort(&fuer_b, false);
     assert!(rels(&ohne).contains(&"kunden/b/qkx61-abnahme.md".to_owned()));
     let vorher = zeilen(&ordner);
     for braind in [true, false] {
@@ -209,6 +213,96 @@ fn a_note_of_another_customer_is_missing_although_the_route_allows_both() {
     // Without `--kunde` no note with a customer is in the corpus.
     let ohne_kunde = antwort(&sitzung(&ordner, "lokal", Some(dienst(None))), true);
     assert_eq!(rels(&ohne_kunde), ["allgemein/aushang.md"]);
+    let _ = fs::remove_dir_all(&ordner);
+}
+
+/// A note of `k-a` whose front matter starts behind byte order marks or cannot be read, in the stage of `k-b`, without a
+/// customer and in a plain session of `k-b`: no title, no path, no excerpt, no successor, no count and no log line. The
+/// `vorgabestufe` is `intern`, so a note that lost its front matter would pass the gate.
+#[test]
+fn a_note_with_a_front_matter_that_is_hard_to_read_is_in_no_foreign_corpus() {
+    let ordner = ordner("kopf");
+    let felder = "title: \"qkx66\"\ndatenklasse: \"intern\"\nkunde: \"k-a\"";
+    let koerper = format!("qkx66. Der {WORT} gilt hier. {WORT}.");
+    let formen = [
+        (
+            "qkx66-bom",
+            format!("\u{feff}---\n{felder}\n---\n\n{koerper}\n"),
+        ),
+        (
+            "qkx66-bom-mehrfach",
+            format!("\u{feff}\u{feff}\n\n---\n{felder}\n---\n\n{koerper}\n"),
+        ),
+        (
+            "qkx66-bom-nach-leerzeile",
+            format!("\n\u{feff}---\n{felder}\n---\n\n{koerper}\n"),
+        ),
+        ("qkx66-offen", format!("---\n{felder}\n{koerper}\n")),
+        (
+            "qkx66-ohne-feldzeile",
+            format!("---\n{koerper}\n{felder}\n---\n\n{koerper}\n"),
+        ),
+    ];
+    for (name, text) in &formen {
+        let pfad = ordner.join(format!("vault/kunden/a/{name}.md"));
+        fs::create_dir_all(pfad.parent().expect("parent")).expect("folder");
+        fs::write(pfad, text).expect("note");
+    }
+    let nachfolger: Vec<String> = formen
+        .iter()
+        .map(|(name, _)| format!("\"[[{name}]]\""))
+        .collect();
+    notiz(
+        &ordner,
+        "allgemein/aushang.md",
+        &[
+            "datenklasse: \"intern\"",
+            "status: \"superseded\"",
+            &format!("superseded-by: [{}]", nachfolger.join(", ")),
+        ],
+    );
+    let mit_stufe_intern = |kunde: Option<&str>, als_dienst: bool| {
+        let mut s = sitzung(&ordner, "lokal", None);
+        let datei = ordner.join("einst-intern.json");
+        let text = EINST.replace(
+            "\"vorgabestufe\":\"kundendaten\"",
+            "\"vorgabestufe\":\"intern\"",
+        );
+        fs::write(&datei, text).expect("settings");
+        let einst = einst::lesen_datei(&datei).expect("settings are read");
+        s.tor = Tor::new(einst.vorgabe, "lokal".to_owned());
+        s.kunde = kunde.map(str::to_owned);
+        s.dienst = als_dienst.then(|| Dienst {
+            kunde: kunde.map(str::to_owned),
+            vorgabestufe: "intern".to_owned(),
+        });
+        s
+    };
+    for (kunde, als_dienst) in [
+        (Some("k-b"), true),
+        (None, true),
+        (Some("k-b"), false),
+        (None, false),
+    ] {
+        let a = antwort(&mit_stufe_intern(kunde, als_dienst), als_dienst);
+        let wo = format!("customer {kunde:?}, service {als_dienst}: {a}");
+        assert!(!a.to_string().contains("qkx66"), "{wo}");
+        assert_eq!(rels(&a), ["allgemein/aushang.md"], "{wo}");
+        assert_eq!(a["gesperrt"], 0, "{wo}");
+    }
+    assert_eq!(zeilen(&ordner), 0, "no log line");
+    // The own customer finds the note behind the byte order marks, with its class and its customer.
+    let eigen = antwort(&mit_stufe_intern(Some("k-a"), true), true);
+    let bom = treffer(&eigen, "kunden/a/qkx66-bom.md");
+    assert_eq!(
+        (&bom["klasse"], &bom["kunde"]),
+        (&json!("intern"), &json!("k-a"))
+    );
+    assert!(
+        !rels(&eigen)
+            .iter()
+            .any(|r| r.contains("offen") || r.contains("feldzeile"))
+    );
     let _ = fs::remove_dir_all(&ordner);
 }
 

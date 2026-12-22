@@ -59,10 +59,11 @@ pub enum ArtOptionen {
 }
 
 /// The option names of every mode.
-const ALLE_OPTIONEN: [&str; 6] = [
+const ALLE_OPTIONEN: [&str; 7] = [
     openai_lokal::OPTIONEN[0],
     openai_lokal::OPTIONEN[1],
     openai_lokal::OPTIONEN[2],
+    openai_lokal::OPTIONEN[3],
     kopf_einsetzen::OPTIONEN[0],
     kopf_einsetzen::OPTIONEN[1],
     kopf_einsetzen::OPTIONEN[2],
@@ -102,7 +103,7 @@ pub(crate) trait Regeln: Send + Sync {
         kopf: &Anfragekopf,
         koerper: &[u8],
         ziel: &Ziel,
-        schluessel: &Schluessel,
+        schluessel: Option<&Schluessel>,
     ) -> Vec<u8>;
     /// A counter of the tokens of one answer.
     fn zaehler(&self) -> Zaehler;

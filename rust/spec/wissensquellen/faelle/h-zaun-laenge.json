@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Ein kürzerer Zaun schließt den längeren nicht: die Überschrift darin zählt nicht.",
+ "form": "ueberschrift",
+ "regel": [
+  "Q24"
+ ],
+ "richtung": "gut",
+ "text": "# A\n\n````\n```\n# B\n```\nText im Code.\n````\n\n# C\n\nDanach.\n",
+ "versatz": 22,
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

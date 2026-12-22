@@ -1,0 +1,6 @@
+{
+ "beschreibung": "ohne die Bedingung startete der Halter auch für ein Konto ohne Einrichtung und scheiterte dort",
+ "form": "kerneinheit",
+ "einheit": "halter",
+ "text": "[Unit]\nDescription=Werkbank holder of the keys\n\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-halter\nUMask=0077\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"
+}

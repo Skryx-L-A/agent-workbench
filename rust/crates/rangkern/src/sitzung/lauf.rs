@@ -262,7 +262,7 @@ pub fn starten<O: Write, E: Write>(konfig: Konfig, out: &mut O, err: &mut E) -> 
     }
     .with_embedder(konfig.embedder);
     let dienst = konfig.dienst.then_some(Dienst {
-        kunde: konfig.kunde,
+        kunde: konfig.kunde.clone(),
         vorgabestufe: einst.vorgabestufe,
     });
     let sitzung = Arc::new(Sitzung {
@@ -274,6 +274,7 @@ pub fn starten<O: Write, E: Write>(konfig: Konfig, out: &mut O, err: &mut E) -> 
         zaehlung,
         peer: Peerpruefung::eigene(),
         dienst,
+        kunde: konfig.kunde,
     });
     // The starter may start the harness only after this line. A closed pipe leaves nobody to tell.
     let _ = out.write_all(BEREIT).and_then(|()| out.flush());
@@ -455,6 +456,7 @@ mod tests {
             zaehlung: None,
             peer,
             dienst: None,
+            kunde: None,
         }
     }
 

@@ -58,6 +58,8 @@ struct Sitzung {
     eingang: u32,
     /// The field `fortsetzung_von` of the list.
     fortsetzung_von: Option<String>,
+    /// The field `zone` of the list (`{name, praefix}`, gap L14, A129); `None`: no field.
+    zone: Option<Value>,
 }
 
 /// One worker of the mock-up (L1).
@@ -92,6 +94,9 @@ pub struct Stand {
     routen: Option<Value>,
     /// Whether `Starten` stays without an answer, as when the answer is lost on the way.
     start_ohne_antwort: bool,
+    /// The refusal of a start over a route (gap L14, A46, A129): route and payload of the frame `Ablehnung`, as the service
+    /// would send it.
+    route_ablehnungen: Vec<(String, Value)>,
 }
 
 /// A handle on the state of a mock-up (for the runner and the pictures).
@@ -126,6 +131,7 @@ fn sitzung(
         ruhe: None,
         eingang: 0,
         fortsetzung_von: None,
+        zone: None,
     }
 }
 
@@ -385,6 +391,7 @@ impl Attrappe {
             einstellungen,
             routen: None,
             start_ohne_antwort: false,
+            route_ablehnungen: Vec::new(),
         };
         let griff = Rc::new(RefCell::new(stand));
         {
@@ -443,6 +450,10 @@ impl Stand {
                 // a field of today's contract `dienst` (addendum „Modellwahl beim Start“, point 5), in both forms
                 if let Some(m) = &s.modellwahl {
                     x["modellwahl"] = m.clone();
+                }
+                // the zone of the route (contract `dienst`, Nachtrag "Routenlage"), in both forms
+                if let Some(z) = &s.zone {
+                    x["zone"] = z.clone();
                 }
                 if ziel {
                     x["name"] = json!(s.name);
@@ -734,7 +745,37 @@ impl Stand {
             "Starten" => {
                 let n = self.sitzungen.len() + 1;
                 let id = format!("s-{n}");
-                let feld = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+                // the form of the service (contract `dienst`, `starten_form`): the start structure under `start`, the identifier
+                // beside `art`, no other key on the top level; a flat start is refused with `start_form`
+                let erlaubt = [
+                    "art",
+                    "start",
+                    "t",
+                    "betrachter",
+                    "orchestrator",
+                    "rolle",
+                    "kennung",
+                ];
+                let start = e.get("start").filter(|v| v.is_object());
+                let form_gut = start.is_some()
+                    && e.as_object()
+                        .is_some_and(|o| o.keys().all(|k| erlaubt.contains(&k.as_str())));
+                if !form_gut {
+                    self.ausgang.push_back(Rahmen {
+                        art: ABLEHNUNG,
+                        nutz: json!({"code": "start_form", "text": "Start hat falsche Form"})
+                            .to_string()
+                            .into_bytes(),
+                    });
+                    return;
+                }
+                let feld = |k: &str| {
+                    start
+                        .and_then(|s| s.get(k))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned()
+                };
                 // without `kennung` the service refuses before every stage (contract `dienst`, Nachtrag "Die Start-Kennung ist
                 // Pflicht", points 1 and 2)
                 if e.get("kennung").and_then(Value::as_str).is_none() {
@@ -756,6 +797,23 @@ impl Stand {
                     });
                     return;
                 }
+                // A46, A129: a start over a route the situation refuses gets the refusal of the service, and nothing starts
+                let route = feld("route");
+                if let Some((_, nutz)) = self.route_ablehnungen.iter().find(|(r, _)| *r == route) {
+                    self.ausgang.push_back(Rahmen {
+                        art: ABLEHNUNG,
+                        nutz: nutz.to_string().into_bytes(),
+                    });
+                    return;
+                }
+                let zone = self
+                    .routen
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .and_then(|l| l.iter().find(|x| x["schluessel"] == route.as_str()))
+                    .and_then(|x| x.get("zone"))
+                    .filter(|z| !z.is_null())
+                    .cloned();
                 let projekt = ordner.rsplit('/').next().unwrap_or("").to_owned();
                 let mut neu = sitzung(
                     &id,
@@ -767,6 +825,7 @@ impl Stand {
                     30,
                 );
                 neu.ordner = ordner;
+                neu.zone = zone;
                 self.sitzungen.push(neu);
                 self.liste();
                 self.nachricht(&json!({"art": "Gestartet", "sitzung": id}));
@@ -989,6 +1048,25 @@ impl Stand {
         self.startwahl();
     }
 
+    /// Routes and zones (gap L14, A46, A129): `Startwahl` carries these routes with `status`, `grund`, `zone` and
+    /// `waehlbar` as they are; a start over a route of `ablehnungen` gets that payload of `Ablehnung`; the sessions of `zonen`
+    /// get the field `zone` in the list.
+    pub fn routenlage(
+        &mut self,
+        routen: Value,
+        ablehnungen: Vec<(String, Value)>,
+        zonen: &[(&str, Value)],
+    ) {
+        self.route_ablehnungen = ablehnungen;
+        for (id, z) in zonen {
+            if let Some(x) = self.sitzung_mut(id) {
+                x.zone = Some(z.clone());
+            }
+        }
+        self.liste();
+        self.startwahl_routen(routen);
+    }
+
     /// Ends every session (B34 after a new list).
     pub fn alle_beenden(&mut self) {
         for s in &mut self.sitzungen {
@@ -1113,7 +1191,7 @@ mod tests {
         let (mut a, _griff) = Attrappe::neu(Form::Ziel);
         a.abholen();
         let vorher = a.stand.borrow().sitzungen.len();
-        a.senden(&json!({"art": "Starten", "arbeitsordner": "/heim/beispiel/eins"}));
+        a.senden(&json!({"art": "Starten", "start": {"arbeitsordner": "/heim/beispiel/eins"}}));
         let ohne = ablehnungen(&mut a);
         assert_eq!(ohne.len(), 1, "{ohne:?}");
         let j: Value = serde_json::from_str(&ohne[0]).expect("json");
@@ -1122,10 +1200,28 @@ mod tests {
             json!({"code": "kennung_fehlt", "text": "Start ohne Kennung"})
         );
         assert_eq!(a.stand.borrow().sitzungen.len(), vorher, "keine Sitzung");
-        a.senden(&json!({"art": "Starten", "arbeitsordner": "", "kennung": "0123456789abcdef0123456789abcdef"}));
+        a.senden(&json!({"art": "Starten", "start": {"arbeitsordner": ""}, "kennung": "0123456789abcdef0123456789abcdef"}));
         let leer = ablehnungen(&mut a);
         assert_eq!(leer.len(), 1, "{leer:?}");
         assert!(leer[0].contains("start.arbeitsordner_fehlt"), "{leer:?}");
+    }
+
+    /// Contract `dienst`, `starten_form`: the start structure goes under `start`; a flat start (the structure beside `art` and
+    /// `kennung`) is refused with `start_form` and no session comes.
+    #[test]
+    fn a_flat_start_is_refused_with_the_form_error() {
+        let (mut a, _griff) = Attrappe::neu(Form::Ziel);
+        a.abholen();
+        let vorher = a.stand.borrow().sitzungen.len();
+        a.senden(&json!({"art": "Starten", "arbeitsordner": "/heim/beispiel/eins", "kennung": "0123456789abcdef0123456789abcdef"}));
+        let flach = ablehnungen(&mut a);
+        assert_eq!(flach.len(), 1, "{flach:?}");
+        let j: Value = serde_json::from_str(&flach[0]).expect("json");
+        assert_eq!(
+            j,
+            json!({"code": "start_form", "text": "Start hat falsche Form"})
+        );
+        assert_eq!(a.stand.borrow().sitzungen.len(), vorher, "keine Sitzung");
     }
 
     /// R-L6 point 1: without `entscheidung` nothing is released; with it the request leaves the list and enters the history.

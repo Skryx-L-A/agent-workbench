@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use anker::ausroller::{self, Aufruf, ScheinDatei};
 use anker::client;
-use anker::dienst::{self, Eingang, Peer, Umgebung};
+use anker::dienst::{self, Eingang, Liegend, Peer, Umgebung};
 use anker::json::{kanon, sha_wert};
 use anker::nachweis::{Behauptung, Geraetepruefung, WebAuthnEd25519, aus_hex};
 use anker::orte::{self, System, Wert};
@@ -496,6 +496,13 @@ impl Eingang for Attrappe {
     fn nonce(&mut self, zaehler: u64) -> String {
         format!("{zaehler:032x}")
     }
+
+    fn liegender_schein(&self) -> Liegend {
+        self.lage
+            .pointer("/schein/inhalt/daten/kennung")
+            .and_then(Value::as_str)
+            .map_or(Liegend::Keiner, |k| Liegend::Schein(k.to_owned()))
+    }
 }
 
 /// The fixed environment of section 4, as the contract writes it.
@@ -574,6 +581,7 @@ pub fn rechne(fall: &Value, krypto: Krypto) -> (Value, Option<Value>) {
                 geraete: krypto.geraete(),
                 signierer: &signierer,
                 eingang: &mut platt,
+                stand_belegt: true,
             };
             let erg = dienst::bearbeite(&mut u, &mut z, &peer, &zeile);
             let mut antwort = erg.antwort.clone();

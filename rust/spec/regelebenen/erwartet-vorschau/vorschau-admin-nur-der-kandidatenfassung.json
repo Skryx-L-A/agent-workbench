@@ -1,0 +1,6 @@
+{
+ "name": "vorschau-admin-nur-der-kandidatenfassung",
+ "fehler": {
+  "code": "vorschau.nicht_befugt"
+ }
+}

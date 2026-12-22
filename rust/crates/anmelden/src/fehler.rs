@@ -3,7 +3,7 @@
 /// Every way the command can end without a stored key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fehler {
-    /// The arguments are not `copilot [--uebernehmen] [--neu]`.
+    /// The arguments are not `copilot [--uebernehmen] [--neu]` or `gateway [--neu]`.
     Aufruf,
     /// No executable `copilot` in the PATH.
     CliFehlt,
@@ -40,6 +40,8 @@ pub enum Fehler {
     /// Windows only (contract 9, section 3d): the holder answered `schluessel.vorhanden` or `anmeldung.uebergeben` with a code, or
     /// the exchange broke off.
     HalterAbgelehnt,
+    /// `gateway`: the value on stdin is not exactly one line of 1 to 4096 characters `\x21` to `\x7e` (contract 9, note on the gateway).
+    GatewayForm,
 }
 
 /// The exit code of a start that cannot shield the memory of the process from core images (default of the Werkbank, 21.11.2026).
@@ -67,11 +69,12 @@ impl Fehler {
             Fehler::Abschirmung => "anmelden.abschirmung",
             Fehler::HalterFehlt => "anmelden.halter_fehlt",
             Fehler::HalterAbgelehnt => "anmelden.halter_abgelehnt",
+            Fehler::GatewayForm => "anmelden.gateway_form",
         }
     }
 
     /// The exit code: 64 for a wrong call, 5 for a missing protection against a core image (default of the Werkbank), 10 to 21 for the
-    /// others (18: a left-over that cannot be deleted; 19 to 21: the source of `--uebernehmen`; 22 and 23: the holder under Windows), 128 + signal number for a signal.
+    /// others (18: a left-over that cannot be deleted; 19 to 21: the source of `--uebernehmen`; 22 and 23: the holder under Windows; 65: the value of `gateway` has a wrong form), 128 + signal number for a signal.
     #[must_use]
     pub fn exit(self) -> u8 {
         match self {
@@ -92,6 +95,7 @@ impl Fehler {
             Fehler::Abschirmung => EXIT_ABSCHIRMUNG,
             Fehler::HalterFehlt => 22,
             Fehler::HalterAbgelehnt => 23,
+            Fehler::GatewayForm => 65,
         }
     }
 
@@ -99,7 +103,9 @@ impl Fehler {
     #[must_use]
     pub fn satz(self) -> &'static str {
         match self {
-            Fehler::Aufruf => "Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu]",
+            Fehler::Aufruf => {
+                "Aufruf: werkbank-anmelden copilot [--uebernehmen] [--neu] | gateway [--neu]"
+            }
             Fehler::CliFehlt => "Die Copilot CLI wurde nicht gefunden.",
             Fehler::LoginAbgebrochen => "Die Anmeldung wurde nicht abgeschlossen.",
             Fehler::KeinToken => "Die Anmeldung hat kein Token geliefert.",
@@ -124,6 +130,7 @@ impl Fehler {
             Fehler::Abschirmung => "Der Schutz vor einem Kernabbild ist nicht setzbar.",
             Fehler::HalterFehlt => "Der Halter ist nicht erreichbar.",
             Fehler::HalterAbgelehnt => "Der Halter hat die Anmeldung nicht angenommen.",
+            Fehler::GatewayForm => "Schluessel des Gateways hat falsche Form",
         }
     }
 

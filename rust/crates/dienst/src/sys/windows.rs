@@ -12867,6 +12867,7 @@ mod stelle_nachweis_tests {
             konten: [("sid-s-1-5-18".to_owned(), PS.to_owned())]
                 .into_iter()
                 .collect(),
+            eigenes: false,
         };
         let offen = Offen {
             anfrage: "mf-1795179540000-1".to_owned(),

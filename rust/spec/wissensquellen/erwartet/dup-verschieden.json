@@ -1,0 +1,36 @@
+{
+ "hinweise": [],
+ "ok": true,
+ "stuecke": [
+  {
+   "aktion": null,
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "qualitaet": null,
+   "quelle": "notizen",
+   "stueck": 0
+  },
+  {
+   "aktion": null,
+   "einheit": {
+    "datenklasse": "oeffentlich",
+    "kunde": null
+   },
+   "qualitaet": null,
+   "quelle": "wiki",
+   "stueck": 1
+  },
+  {
+   "aktion": null,
+   "einheit": {
+    "datenklasse": "intern",
+    "kunde": null
+   },
+   "qualitaet": null,
+   "quelle": "code",
+   "stueck": 2
+  }
+ ]
+}

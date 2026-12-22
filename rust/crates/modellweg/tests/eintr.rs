@@ -169,7 +169,7 @@ fn ein_signal_beendet_den_tls_handschlag_nicht() {
         FRISTEN,
     );
     let leser = thread::spawn(move || {
-        let fehler = verbinder.verbinde().is_none();
+        let fehler = verbinder.verbinde().is_err();
         (fehler, zu.load(Ordering::SeqCst))
     });
     thread::sleep(WARTEN);

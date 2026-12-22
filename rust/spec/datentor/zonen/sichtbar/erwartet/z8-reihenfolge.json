@@ -135,8 +135,19 @@
    {
     "darf": false,
     "grund": "kunde-ohne-eintrag",
-    "klasse": "kundendaten",
+    "klasse": "intern",
     "meldung": "Kunde ohne Eintrag in der Kundenvorgabe",
+    "protokoll": {
+     "zone": "local",
+     "grund": null,
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": false,
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse",
     "protokoll": {
      "zone": "local",
      "grund": null,

@@ -1,0 +1,15 @@
+{
+ "beschreibung": "die Firmenvorgabe ist schon da: sie bleibt, auch mit gültiger Antwort, ohne Journalzeile",
+ "form": "erstadmin",
+ "antwort": "anna",
+ "sudo_user": null,
+ "eintrag": "datei",
+ "konten": {
+  "anna": 1001,
+  "bert": 1002,
+  "root": 0,
+  "toor": 0,
+  "max.muster": 1003,
+  "max.muster@firma.example": 1004
+ }
+}

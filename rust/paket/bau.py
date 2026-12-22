@@ -14,6 +14,10 @@ Subcommands:
   deb-setgid --rust DIR --stufe DIR --deb FILE   step 7a: owner root, group name, gid and 2755 of each setgid file into data.tar
   deb-tor  --rust DIR --deb FILE [--schritt 1|2] step 7b, the gate after dpkg-deb: every header of data.tar; exit 65 if red
   fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
+  vorgaben --rust DIR --stufe DIR                     A163: every file and path of the staged tree against the patterns of the export (replacement table and
+                                             exclusion list of the machine); exit 65 `paket.vorgaben_fund` with file, line or +offset and kind, never
+                                             the value; exit 70 `paket.vorgaben_quelle` when a source is missing (fail closed). `stufen`,
+                                             `stufen-windows` and `msi` run it themselves
   lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
   crt      FILE ...                          check every Windows program by the rules of its target (PROGRAMM_ZIELE of kreuzbau-crates.py, by the file
                                              name): msvc imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows, gnu only DLLs
@@ -138,11 +142,47 @@ def statisch_pruefen(ref, stufe, baum):
 
 def kern_einheit_pruefen(ref, stufe, baum):
     """Contract step 4 (core unit): the staged unit of the core service carries no NoNewPrivileges and no option that implies it
-    (`paket.kern_einheit_nonewprivs`): the profile change of the starter to bwrap would be refused and no session would start."""
+    (`paket.kern_einheit_nonewprivs`): the profile change of the starter to bwrap would be refused and no session would start.
+    The units of the core, the bridge and the holder carry the condition on the mark of the setup (`paket.einheit_bedingung`).
+    The core unit wants the decision point and starts after it (`paket.kern_einheit_stelle`). The unit of the decision point carries no option that needs
+    a mount namespace (`paket.stelle_einheit_namensraum`), restarts only after a crash (`paket.stelle_einheit_neustart`) and has three conditions
+    (`paket.einheit_bedingung`).
+    The unit of the bridge follows a restart of the core (`paket.bruecke_einheit_neustart`). The template unit of the MCP hub carries no such option
+    either (`paket.hub_einheit_nonewprivs`): under NoNewPrivileges the setgid bit of the role program would not work."""
     for rel in baum:
+        if rel == ref.BRUECKE_EINHEIT:
+            code = ref.kern_einheit_code({"text": lesen(os.path.join(stufe, rel)), "einheit": "bruecke"})
+            if code == "einheit_bedingung":
+                fehler("paket.einheit_bedingung", "Einheit hat die Bedingung auf die Marke der Einrichtung nicht", [rel])
+            elif code:
+                fehler("paket.bruecke_einheit_neustart", "Bruecken-Einheit folgt dem Neustart des Kerns nicht wie festgelegt", [rel])
+            continue
+        if rel == ref.HALTER_EINHEIT:
+            if ref.kern_einheit_code({"text": lesen(os.path.join(stufe, rel)), "einheit": "halter"}):
+                fehler("paket.einheit_bedingung", "Einheit hat die Bedingung auf die Marke der Einrichtung nicht", [rel])
+            continue
+        if rel == ref.HUB_EINHEIT:
+            if ref.kern_einheit_code({"text": lesen(os.path.join(stufe, rel)), "einheit": "hub"}):
+                fehler("paket.hub_einheit_nonewprivs", "Hub-Einheit setzt NoNewPrivileges oder eine Option, die es nach sich zieht", [rel])
+            continue
+        if rel == ref.STELLE_EINHEIT:
+            code = ref.kern_einheit_code({"text": lesen(os.path.join(stufe, rel)), "einheit": "stelle"})
+            if code == "stelle_einheit_namensraum":
+                fehler("paket.stelle_einheit_namensraum", "Stellen-Einheit setzt eine Option, die einen Einhaengeraum braucht", [rel])
+            elif code == "stelle_einheit_neustart":
+                fehler("paket.stelle_einheit_neustart", "Stellen-Einheit startet nicht nur nach einem Abbruch neu wie festgelegt", [rel])
+            elif code:
+                fehler("paket.einheit_bedingung", "Einheit hat die Bedingung auf die Marke der Einrichtung nicht", [rel])
+            continue
         if rel == ref.KERN_EINHEIT:
             code = ref.kern_einheit_code({"text": lesen(os.path.join(stufe, rel))})
-            if code:
+            if code == "kern_einheit_stelle":
+                fehler("paket.kern_einheit_stelle", "Kern-Einheit wartet nicht auf die Stelle (Wants und After fehlen)", [rel])
+            elif code == "kern_einheit_neustart":
+                fehler(f"paket.{code}", "Kern-Einheit startet nach einem Abbruch nicht neu wie festgelegt", [rel])
+            elif code == "einheit_bedingung":
+                fehler("paket.einheit_bedingung", "Einheit hat die Bedingung auf die Marke der Einrichtung nicht", [rel])
+            elif code:
                 fehler(f"paket.{code}", "Kern-Einheit setzt NoNewPrivileges oder eine Option, die es nach sich zieht", [rel])
 
 
@@ -280,11 +320,75 @@ def stueckliste(rust, crates):
     return [(n, v, l, h) for (n, v), (l, h) in sorted(sammlung.items(), key=lambda kv: (kv[0][0].encode(), kv[0][1].encode()))]
 
 
-def sbom_schreiben(zeilen, version):
+FREMD_TYP = {"programm": "application", "dienst": "application"}
+FREMD_TYP_SONST = "file"
+
+
+def fremd_ausdruck(ausdruecke):
+    """Several SPDX expressions as one: each once, in their order, joined with AND; an expression with OR stands in brackets."""
+    einmal = list(dict.fromkeys(ausdruecke))
+    return " AND ".join(f"({x})" if " OR " in x and len(einmal) > 1 else x for x in einmal)
+
+
+def fremd_komponenten(rust, plattform, positiv):
+    """The delivered foreign files of the lines `fremd:<name>:<version>:<sha256>` of `positiv` ((art, ziel, quelle) each) as components
+    of the SBOM: a sorted list of (type, name, version, sha256, licence). The licence comes from the register of the platform
+    (fremd-verzeichnis.txt and fremd-crates.txt): for a program the expressions of its parts and crates, for a licence text the
+    expressions of the parts that name it, or of the crates whose collected text it is. Each must pass the licence list
+    rust/paket/fremd-lizenzen.txt. A file without a licence, or with one the list does not allow, ends the build with exit 65 and
+    paket.stueckliste_fremd_lizenz: a component never stands with an empty licence."""
+    fremde = []
+    for art, _, q in positiv:
+        m = FREMD_QUELLE.match(q)
+        if q.startswith("fremd:"):
+            if not m:
+                fehler("paket.stueckliste_fremd_form", "a line fremd: has the wrong form", [q])
+            fremde.append((art, m.group(1), m.group(2), m.group(3)))
+    if not fremde:
+        return []
+    kern = os.path.join(rust, "paket", plattform)
+    liste, _ = fremd_liste_lesen(fremd_lesen_datei(os.path.join(rust, "paket", "fremd-lizenzen.txt")) or "")
+    je_programm, je_text, sammeltext, crates = {}, {}, {}, {}
+    for f in fremd_zeilen(fremd_lesen_datei(os.path.join(kern, "fremd-verzeichnis.txt")) or ""):
+        if f[0] == "T" and len(f) == 7:
+            je_programm.setdefault(f[1], []).append(f[4])
+            for text in f[5].split(","):
+                je_text.setdefault(text, []).append(f[4])
+        elif f[0] == "P" and len(f) >= 3:
+            for kv in f[3:]:
+                if kv.startswith("crates="):
+                    sammeltext[kv[len("crates="):]] = f[1]
+    for f in fremd_zeilen(fremd_lesen_datei(os.path.join(kern, "fremd-crates.txt")) or ""):
+        if f[0] == "C" and len(f) == 6:
+            crates.setdefault(f[1], []).append(f[4])
+    aus = []
+    for art, n, v, sha in fremde:
+        if art in FREMD_TYP:
+            teile = je_programm.get(n, []) + crates.get(n, [])
+        else:
+            teile = je_text.get(n, []) + crates.get(sammeltext.get(n), [])
+        lizenz = fremd_ausdruck(teile)
+        try:
+            gut = bool(lizenz) and spdx_urteil(spdx_lesen(lizenz), liste, True)[0]
+        except ValueError:
+            gut = False
+        if not gut:
+            fehler("paket.stueckliste_fremd_lizenz", "a delivered foreign file has no licence the licence list allows",
+                   [f"{n} {v}: {lizenz or '-'}"])
+        aus.append((FREMD_TYP.get(art, FREMD_TYP_SONST), n, v, sha, lizenz))
+    return sorted(aus, key=lambda k: (k[1].encode(), k[2].encode()))
+
+
+def sbom_schreiben(zeilen, version, fremde=()):
+    """The SBOM: the registry libraries of `zeilen` (purl pkg:cargo) and then the delivered foreign files of `fremde`
+    (fremd_komponenten; purl pkg:generic, with their sha256)."""
     komponenten = [{
         "type": "library", "name": n, "version": v, "licenses": [{"expression": l}],
         "purl": f"pkg:cargo/{n}@{v}",
-    } for n, v, l, _ in zeilen]
+    } for n, v, l, _ in zeilen] + [{
+        "type": t, "name": n, "version": v, "hashes": [{"alg": "SHA-256", "content": sha}], "licenses": [{"expression": l}],
+        "purl": f"pkg:generic/{n}@{v}",
+    } for t, n, v, sha, l in fremde]
     doc = {
         "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
         "metadata": {"component": {"type": "application", "name": "werkbank", "version": version}},
@@ -299,6 +403,21 @@ def sha256_datei(pfad):
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def md5sums_text(stufe):
+    """The text of `DEBIAN/md5sums` (Debian policy): one line `<md5>  <path>` for every file of the staged tree, the path relative to the
+    root without a leading `/`, sorted by path. Not in it: `DEBIAN/`, folders and links (VERWEISE)."""
+    eintraege = []
+    for wurzel, _, dateien in os.walk(stufe):
+        for name in dateien:
+            pfad = os.path.join(wurzel, name)
+            rel = os.path.relpath(pfad, stufe).replace(os.sep, "/")
+            if rel.startswith("DEBIAN/") or os.path.islink(pfad):
+                continue
+            with open(pfad, "rb") as f:
+                eintraege.append((rel, hashlib.md5(f.read(), usedforsecurity=False).hexdigest()))
+    return "".join(f"{md5}  {rel}\n" for rel, md5 in sorted(eintraege))
 
 
 def elf_dateien(stufe, dateien):
@@ -359,6 +478,7 @@ def merkmale_des_baus(a, ref):
 
 def befehl_stufen(a):
     ref = referenz_laden(a.rust)
+    vorgaben = vorgaben_muster_laden(ref)  # fail closed before anything is staged (A163)
     merkmale = merkmale_des_baus(a, ref)
     ordner = os.path.join(a.rust, "paket", PLATTFORM)
     liste_text = lesen(os.path.join(ordner, "lieferumfang.txt"))
@@ -408,7 +528,7 @@ def befehl_stufen(a):
     if not zeilen:
         fehler("paket.stueckliste_form", "the bill of materials is empty")
     deb_ver = deb_version(a.version, a.geruest)
-    sbom = sbom_schreiben(zeilen, a.version)
+    sbom = sbom_schreiben(zeilen, a.version, fremd_komponenten(a.rust, PLATTFORM, behalten))
     tsv = "".join(f"{n}\t{v}\t{l}\t{h}\n" for n, v, l, h in zeilen)
     code = ref.stueckliste_code({"text": tsv, "im_paket": [{"name": n, "version": v} for n, v, _, _ in zeilen]})
     if code:
@@ -509,9 +629,14 @@ def befehl_stufen(a):
                 f.write(text.replace(SCHRITT_ZEILE, SCHRITT_ZEILE.replace("1", "2")))
     shutil.copyfile(os.path.join(ordner, "templates"), os.path.join(debian, "templates"))
     os.chmod(os.path.join(debian, "templates"), 0o644)
+    # A163: nothing private in a file or a path of the finished tree (programs, text, maintainer scripts); a red tree is removed
+    vorgaben_erzwingen(ref, a.stufe, vorgaben, stufe_entfernen=True)
 
     # The links of VERWEISE come after the manifest (they are no files of it) and before stage 9.
     verweise = verweise_setzen(a.stufe, baum)
+    # DEBIAN/md5sums comes after the last change of the tree's files (the links) and before dpkg-deb; stage 9 sets its mode to 0644.
+    with open(os.path.join(debian, "md5sums"), "w", encoding="utf-8") as f:
+        f.write(md5sums_text(a.stufe))
     # Stage 9: the modes of the tree are fixed here, whatever the umask of the builder was; then they are checked.
     modi_setzen(a.stufe, arten, ref.SETGID_LISTE if a.schritt == 2 else ())
     modi_pruefen(ref, a.stufe, a.schritt)
@@ -1981,6 +2106,37 @@ def pe_ladeflag(roh):
         raise ValueError(str(e)) from e
 
 
+# Data directory 10 (load config) of every Windows program (contract rust/spec/paket, part B, "Prüfung der Ladeflagge", addendum
+# 18.12.2026): either RVA and size are both 0 (no load config; crt_ladeflag_fehlt follows), or the RVA lies in a section and the size is
+# the expected one. For gnu that is the size of the structure of winsys (`winsys::ladeconfig::GROESSE`,
+# rust/crates/winsys/src/sys/ladeconfig.rs), which GNU ld copies from the field Size of the symbol _load_config_used. For msvc the link
+# editor writes it (measured 0x140 on 02.12.2026, not fixed by our code); there the size must not be 0. GNU ld writes RVA 0 - ImageBase
+# (0xC0000000 at ImageBase 0x140000000) and size 0 when the symbol stands but --gc-sections dropped its section; the loader of Windows
+# refuses such a file with error 193.
+LADECONFIG_GROESSE_GNU = 0x140
+
+
+def pe_ladeverzeichnis(roh, ziel):
+    """None if data directory 10 of a PE32+ file has a valid form for `ziel` (see above), else the reason as text; ValueError if the
+    file is no well-formed PE32+."""
+    opt, n_verz, abschnitte = pe_kopf(roh)
+    if n_verz <= 10:
+        return None
+    try:
+        rva, groesse = struct.unpack_from("<II", roh, opt + 112 + 8 * 10)
+    except struct.error as e:
+        raise ValueError(str(e)) from e
+    if not rva and not groesse:
+        return None
+    if not any(va <= rva < va + max(v_groesse, roh_groesse) for va, v_groesse, _, roh_groesse in abschnitte):
+        return f"Datenverzeichnis 10: RVA {rva:#x} liegt in keinem Abschnitt (Groesse {groesse:#x})"
+    if ziel == ZIEL_GNU and groesse != LADECONFIG_GROESSE_GNU:
+        return f"Datenverzeichnis 10: Groesse {groesse:#x} statt {LADECONFIG_GROESSE_GNU:#x} (RVA {rva:#x})"
+    if not groesse:
+        return f"Datenverzeichnis 10: Groesse 0 (RVA {rva:#x})"
+    return None
+
+
 def pe_merkmale(roh):
     """DllCharacteristics of a PE32+ file (optional header, offset 70); ValueError if the file is no well-formed PE32+."""
     opt = pe_kopf(roh)[0]
@@ -1998,7 +2154,8 @@ def pe_merkmale_probleme(pfad, merkmale):
 def crt_pruefen(pfade, programme=None):
     """Problems of the C runtime of the programs `pfade`. The target of each file comes from PROGRAMM_ZIELE (programm_ziel) by its
     program: `programme[i]` if given (the MSI build passes the program of the positive list), else the file name without `.exe`.
-    Codes: crt_pe_form (no readable PE32+), crt_ziel_unbekannt (the table names a target other than msvc and gnu, or cannot be read),
+    Codes: crt_pe_form (no readable PE32+, or data directory 10 neither empty nor in a section with the expected size,
+    pe_ladeverzeichnis), crt_ziel_unbekannt (the table names a target other than msvc and gnu, or cannot be read),
     for msvc crt_ohne_vcruntime (VCRUNTIME140.dll is not imported, so the runtime is bound statically), for gnu crt_ziel_falsch (a DLL of
     the merge module: the file is a build for msvc), crt_gnu_laufzeit (a DLL of the runtime of GCC, for both targets), crt_fremd_dll (a
     DLL neither of Windows nor, for msvc, of the merge module), crt_ladeflag_fehlt (no load config directory), crt_ladeflag_kurz (the
@@ -2019,6 +2176,11 @@ def crt_pruefen(pfade, programme=None):
             with open(pfad, "rb") as f:
                 roh = f.read()
             namen = pe_importe(roh)
+            verzeichnis = pe_ladeverzeichnis(roh, ziel)
+            if verzeichnis is not None:
+                probleme.append(("crt_pe_form", "Load Config Directory hat eine kaputte Form (der Lader lehnt ab, Fehler 193)",
+                                 f"{pfad}: Programm {programm}: {verzeichnis}"))
+                continue
             ladeflag = pe_ladeflag(roh)
             merkmale = pe_merkmale(roh)
         except (OSError, ValueError) as e:
@@ -2187,30 +2349,47 @@ INSTALLORDNER = "agent-workbench"
 ORDNER_RECHTE = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)"
 ORDNER_RECHTE_SCHLUESSEL = "ordnerrechte:installfolder"
 
-# A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction); an upgrade and every
-# later action of an installed product go on (decision of the orchestrator, 01.12.2026). This early check uses only standard actions:
-# AppSearch with a DirectorySearch (table DrLocator) and a LaunchCondition. It stays beside `--einrichten --erst`, which stops on an
-# existing level itself (decision of the orchestrator, 02.12.2026, point 2). WIX_UPGRADE_DETECTED is the ActionProperty that WiX 5 writes
-# for MajorUpgrade (measured from the table Upgrade of the MSI).
+# A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction), unless the level carries
+# the mark of a kept level, the folder `daten-behalten` that `wb-plattform --entfernen` leaves in an own level that stays after a removal
+# without PURGE (decision of the orchestrator, 18.12.2026, point 1); an upgrade and every later action of an installed product go on
+# (decision of the orchestrator, 01.12.2026). This early check uses only standard actions: AppSearch with two DirectorySearch (table
+# DrLocator) and a LaunchCondition. A search sees only that a folder of that name exists, not its owner, its list or a junction on the
+# way; `--einrichten --erst` checks an existing level fully before it does anything (owner, list, not redirected, the mark with its list,
+# every place of the contract) and stops with 71 otherwise, so the installation rolls back (contract windows-einschluss, "Einrichtung
+# durch den Installer"). WIX_UPGRADE_DETECTED is the ActionProperty that WiX 5 writes for MajorUpgrade (measured from the table Upgrade of
+# the MSI). alt: one search; every existing level stopped the first installation, `--einrichten --erst` with 73.
 EBENE_EIGENSCHAFT = "EBENE_VORHANDEN"
 EBENE_SUCHE = "EbeneSuche"
 EBENE_SUCHPFAD = f"[CommonAppDataFolder]{INSTALLORDNER}"
+# The mark of a kept level: the same name as BEHALTEN in rust/crates/plattform/src/einrichten.rs.
+EBENE_MARKE = "daten-behalten"
+EBENE_MARKE_EIGENSCHAFT = "EBENE_BEHALTEN"
+EBENE_MARKE_SUCHE = "EbeneBehaltenSuche"
+EBENE_MARKE_SUCHPFAD = f"[CommonAppDataFolder]{INSTALLORDNER}\\{EBENE_MARKE}"
 UPGRADE_EIGENSCHAFT = "WIX_UPGRADE_DETECTED"
 # A major upgrade removes the old product only after the new one is installed (decision of the orchestrator, 04.12.2026, U1): with the
 # default of WiX (RemoveExistingProducts after InstallValidate) the removal of the old product takes the C runtime of the merge module out
 # of the system folder, the new product had already decided not to install it, and its wb-plattform.exe ends with 0xC0000135 in the
 # custom action of the upgrade (measured in the Windows VM, 04.12.2026, upgrade 1603). The gate checks the place (msi_upgrade_folge).
 UPGRADE_FOLGE = "afterInstallExecute"
-EBENE_BEDINGUNG = f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT {EBENE_EIGENSCHAFT}"
-# The sentence names the data of an earlier installation and the switch PURGE=1 (decision of the orchestrator, 03.12.2026, point 3).
-# PURGE=1 works only while the product is installed: after msiexec /x without PURGE the product is gone and a second msiexec /x finds
-# nothing, so the sentence names PURGE=1 for the uninstall and the removal by hand after it (decision of the orchestrator, 03.12.2026).
-# alt: "Der Ordner %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Ein Administrator
-# entfernt sie mit msiexec /x <Paket> PURGE=1 oder prueft und entfernt den Ordner selbst; dann neu installieren." Older alt: "Der Ordner
-# %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; dann neu installieren."
-EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon und enthaelt Daten einer frueheren Installation. Wer beim "
-                 "Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer Deinstallation ohne PURGE "
-                 "prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.")
+EBENE_BEDINGUNG = f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT {EBENE_EIGENSCHAFT} OR {EBENE_MARKE_EIGENSCHAFT}"
+# The sentence for a level without the mark (decision of the orchestrator, 18.12.2026, point 2): the steps with which an administrator
+# removes it, or PURGE=1 before the uninstall. The steps are those that removed such a level in the Windows VM (18.12.2026: takeown /r
+# /d Y, icacls /reset /t /c /q, then the delete), with the links inside taken out first, so that takeown and icacls follow none; the
+# folders of the services belong to their SIDs and give the administrators no entry, so a plain delete fails. `/d J` is the answer of a
+# German Windows (hergeleitet, not measured). No quotes: %ProgramData% has no space in the standard place. alt: "Der Ordner
+# %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Wer beim Deinstallieren PURGE=1 setzt
+# (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer Deinstallation ohne PURGE prueft und entfernt ein Administrator den Ordner
+# selbst und installiert dann neu." Older alt (03.12.2026): "... Ein Administrator entfernt sie mit msiexec /x <Paket> PURGE=1 oder prueft
+# und entfernt den Ordner selbst; dann neu installieren." Oldest alt: "Der Ordner %ProgramData%\agent-workbench besteht schon. Ein
+# Administrator prueft und entfernt ihn; dann neu installieren."
+EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon und ist keine behaltene Ebene dieses Pakets (es fehlt die "
+                 f"Marke {EBENE_MARKE}, die eine Deinstallation ohne PURGE hinterlaesst). Ein Administrator prueft den Inhalt und entfernt "
+                 "den Ordner in einer Eingabeaufforderung als Administrator: 1. Verweise darin, die dir /al /s "
+                 f"%ProgramData%\\{INSTALLORDNER} zeigt, je mit rmdir <Verweis> entfernen; 2. takeown /f "
+                 f"%ProgramData%\\{INSTALLORDNER} /r /d Y (deutsches Windows: /d J); 3. icacls %ProgramData%\\{INSTALLORDNER} /reset /t "
+                 f"/c /q; 4. rmdir /s /q %ProgramData%\\{INSTALLORDNER}; dann neu installieren. Solange das Produkt installiert ist, "
+                 "entfernt msiexec /x <Paket> PURGE=1 den Ordner mit.")
 # A first installation stops if the product folder exists already, empty or not (decision of the orchestrator, 05.12.2026, OPEN
 # 05.12.b point 1): who creates the folder before stays its owner. A first installation is one without the own product (Installed)
 # and without an older one (WIX_UPGRADE_DETECTED from the UpgradeCode); an upgrade and a repair go on. Standard actions only: two
@@ -2356,7 +2535,9 @@ KOMPONENTE_64BIT = 256
 # program) + 0x400 (deferred) + 0x800 (no impersonation); an exit other than 0 stops the installation. Both lie after InstallServices and
 # before StartServices, and their conditions never hold together (decision of the orchestrator, 02.12.2026, points 1, 2 and 4):
 # - `--einrichten --erst` only on a first installation: it creates the level and its folders with their descriptor, then does what
-#   `--einrichten` does. No row of the MSI writes below %ProgramData%, so the level stands before anything is written into it.
+#   `--einrichten` does. No row of the MSI writes below %ProgramData%, so the level stands before anything is written into it. An
+#   existing level with the mark of a kept level (EBENE_MARKE) it takes over after its full check, keeping the data, and makes the
+#   missing folders; every other existing level is 71 (decision of the orchestrator, 18.12.2026; alt: 73 for every existing level).
 # - `--einrichten` on an upgrade, a repair and a change, never on the removal: it only checks the existing level (a deviation is a code
 #   and stops), creates halter.json if it is missing and sets the frame of each service (contract windows-einschluss, "Dienstrahmen").
 # alt: one action `--einrichten` with the condition NOT REMOVE~="ALL". No library in Binary: the allowed names of Binary are none (Z12).
@@ -2460,8 +2641,11 @@ VORSTART_VOR = "InstallFinalize"
 #   alone, and the folders below keep the entries of the drive as a protected copy (Authenticated Users may change the programs).
 #   The action sets the list of the folder and of every entry below it by handle, checks the tree, and checks every file of
 #   manifest.json, whose sha256 it gets as its third argument from this build (the chain MSI -> manifest.json -> files; a user could
-#   change manifest.json under the older version, and the installer does not replace a changed unversioned file). Return checked:
-#   a deviation stops the upgrade with its rollback. Repair runs none of the four.
+#   change manifest.json under the older version, and the installer does not replace a changed unversioned file). Below bin\ and lib\
+#   it allows no entry manifest.json does not name (decision of the orchestrator, 18.12.2026, point 3): a library put there under the
+#   older version stops the upgrade with 71 on both ways of ERSATZWEGE, since REINSTALLMODE=amus writes only the files of the MSI. A
+#   version that drops a file of bin\ or lib\ must remove it before InstallFiles (a RemoveFile row), or its upgrade stops. Return
+#   checked: a deviation stops the upgrade with its rollback. Repair runs none of the four.
 ORDNER_PROGRAMM = "WbOrdner"
 # Z12: the one allowed name of the table Binary is this program (decision of the orchestrator, 05.12.2026). alt: none.
 BINARY_ERLAUBT = (ORDNER_PROGRAMM,)
@@ -2664,6 +2848,9 @@ def wxs_text(version, dateien, localdumps, *, manifest_sha256, ersatzweg=ERSATZW
         f"    <Property Id=\"{EBENE_EIGENSCHAFT}\">",
         f"      <DirectorySearch Id=\"{EBENE_SUCHE}\" Path={quoteattr(EBENE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
         "    </Property>",
+        f"    <Property Id=\"{EBENE_MARKE_EIGENSCHAFT}\">",
+        f"      <DirectorySearch Id=\"{EBENE_MARKE_SUCHE}\" Path={quoteattr(EBENE_MARKE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
+        "    </Property>",
         f"    <Launch Condition={quoteattr(EBENE_BEDINGUNG)} Message={quoteattr(EBENE_MELDUNG)} />",
     ]
     for eigenschaft, suche, pfad in ORDNER_SUCHEN:
@@ -2797,6 +2984,7 @@ def befehl_stufen_windows(a):
     Entscheid des Orchestrators, 12.12.2026), before the manifest. A problem gives exit 65 with paket.<code> and removes the stage, so
     no green stage stays behind (the authz.dll of the VM showed up only in the MSI build)."""
     ref = referenz_laden(a.rust)
+    vorgaben = vorgaben_muster_laden(ref)  # fail closed before anything is staged (A163)
     merkmale = []
     if a.geruest:
         merkmale = ["geruest"]
@@ -2858,6 +3046,7 @@ def befehl_stufen_windows(a):
     zeilen = stueckliste(a.rust, crates)
     if not zeilen:
         fehler("paket.stueckliste_form", "the bill of materials is empty")
+    fremde = fremd_komponenten(a.rust, WINDOWS, [(art, ziel, q) for art, ziel, q, _ in behalten])
     shutil.rmtree(a.stufe, ignore_errors=True)
     os.makedirs(a.stufe)
     for art, ziel, q, quelle in behalten:
@@ -2865,7 +3054,7 @@ def befehl_stufen_windows(a):
         os.makedirs(os.path.dirname(ziel_pfad), exist_ok=True)
         if q == "erzeugt:sbom":
             with open(ziel_pfad, "wb") as f:
-                f.write(sbom_schreiben(zeilen, a.version))
+                f.write(sbom_schreiben(zeilen, a.version, fremde))
         else:
             shutil.copyfile(quelle, ziel_pfad)
             if q.startswith("fremd:") and sha256_datei(ziel_pfad) != q.split(":")[3]:
@@ -2879,6 +3068,8 @@ def befehl_stufen_windows(a):
     if probleme:
         shutil.rmtree(a.stufe, ignore_errors=True)
         fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
+    # A163: nothing private in a file or a path of the stage (the strings of the programs in both forms); a red stage is removed
+    vorgaben_erzwingen(ref, a.stufe, vorgaben, stufe_entfernen=True)
     arten = {ziel: art for art, ziel, _, _ in behalten}
     baum = baum_dateien(a.stufe)
     manifest = {
@@ -3059,6 +3250,7 @@ def befehl_msi(a):
     if probleme:
         fehler(f"paket.{probleme[0][0]}", "Merge Module weicht von merge-module.txt ab", [probleme[0][1]], 70)
     dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
+    vorgaben_erzwingen(ref, a.stufe)  # A163 again on the stage that WiX packs (the stage may be older than this call)
     paare = lieferprogramme_mit_namen(a.rust, a.stufe, dateien)
     programme = [p for p, _ in paare]
     for probleme in (crt_pruefen(programme, [n for _, n in paare]), attrappe_pruefen(programme), ordnerprogramm_pruefen(a.ordnerprogramm)):
@@ -3391,15 +3583,19 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps, m
         probleme.append(("msi_ordnerrechte", f"CreateFolder {len(eigene_ordner)}, MsiLockPermissionsEx {len(eigene_listen)} "
                                              f"(Soll je 1, INSTALLFOLDER, {ORDNER_RECHTE})"))
     # a first installation stops on an existing level and on an existing product folder (AppSearch, DrLocator, LaunchCondition); the
-    # merge module brings its own rows. alt: only the search of the level (one own row in AppSearch and in DrLocator).
+    # merge module brings its own rows; the search of the level and of the mark of a kept level (decision of the orchestrator,
+    # 18.12.2026) count as one finding. alt: only the search of the level (one own row in AppSearch and in DrLocator); then without the
+    # search of the mark.
     eigen = [a for a in tab["AppSearch"] if not (endung and a.get("Property", "").lower().endswith(endung))]
-    such = [d for d in tab["DrLocator"] if d.get("Signature_") == EBENE_SUCHE]
     if sorted((a.get("Property"), a.get("Signature_")) for a in eigen) != sorted(
-            [(EBENE_EIGENSCHAFT, EBENE_SUCHE)] + [(e, s) for e, s, _ in ORDNER_SUCHEN]):
+            [(EBENE_EIGENSCHAFT, EBENE_SUCHE), (EBENE_MARKE_EIGENSCHAFT, EBENE_MARKE_SUCHE)] + [(e, s) for e, s, _ in ORDNER_SUCHEN]):
         probleme.append(("msi_ebene_suche", f"AppSearch {[(a.get('Property'), a.get('Signature_')) for a in eigen]}"))
-    if (len(tab["DrLocator"]) != 1 + len(ORDNER_SUCHEN) or len(such) != 1 or such[0].get("Parent") != ""
-            or such[0].get("Path") != EBENE_SUCHPFAD or such[0].get("Depth") not in ("", "0")):
-        probleme.append(("msi_ebene_suche", f"DrLocator {tab['DrLocator']}"))
+    for suche, pfad in ((EBENE_SUCHE, EBENE_SUCHPFAD), (EBENE_MARKE_SUCHE, EBENE_MARKE_SUCHPFAD)):
+        such = [d for d in tab["DrLocator"] if d.get("Signature_") == suche]
+        if (len(tab["DrLocator"]) != 2 + len(ORDNER_SUCHEN) or len(such) != 1 or such[0].get("Parent") != ""
+                or such[0].get("Path") != pfad or such[0].get("Depth") not in ("", "0")):
+            probleme.append(("msi_ebene_suche", f"DrLocator {tab['DrLocator']}"))
+            break
     for _, suche, pfad in ORDNER_SUCHEN:
         zeilen_suche = [d for d in tab["DrLocator"] if d.get("Signature_") == suche]
         if (len(zeilen_suche) != 1 or zeilen_suche[0].get("Parent") != "" or zeilen_suche[0].get("Path") != pfad
@@ -3459,6 +3655,93 @@ def befehl_msi_tor(a):
     return 0
 
 
+# ---- No private defaults in the delivered code (requirement A163; contract rust/spec/paket, section "Keine privaten Vorgaben im Paket") ----
+# The export of the repository (publish/baue-repo.sh, gates 2, 3 and 27) searches the tree for the tokens of the manufacturer. The package
+# is a second way out: the programs and files staged here never pass that export. This check reads the SAME two files as the export gate,
+# from the same place, and searches every file of the staged tree (text by line, programs by byte offset in the plain and the UTF-16LE form
+# of their strings) and every path:
+#   * the replacement table (WB_DEPERSONALIZE_RULES, else $XDG_CONFIG_HOME/agent-workbench/depersonalize.rules, else
+#     ~/.config/agent-workbench/depersonalize.rules): the needles are derived exactly as baue-repo.sh derives NADEL (referenz.py, vorgaben_nadeln; a
+#     test compares the two derivations), the [keep] lines mask text the translator leaves on purpose;
+#   * the exclusion list of the machine (agent-workbench/abgleich-sperrliste next to it): one fixed string per line, case-insensitive,
+#     required to exist, to be non-empty and to hold no blank line (the preconditions of the export for the scope `produkt`).
+# Neither file lives in the repository and neither may reach the package. A missing, unreadable or empty source is red (exit 70,
+# `paket.vorgaben_quelle`), never green. A find is red (exit 65, `paket.vorgaben_fund`): the message names the file of the package, the line
+# or the byte offset and the kind of the pattern (`tabelle:Z<line of the table>`, `sperrliste:Z<line of the list>`), never the found value;
+# a path in the message has its hits masked as `<muster>`. The matching itself lives in rust/spec/paket/referenz.py (the visible cases of the
+# contract run the same code); this file reads the two sources and the tree and writes the message.
+VORGABEN_TABELLE_ENV = "WB_DEPERSONALIZE_RULES"
+
+
+def vorgaben_konfig_ordner():
+    basis = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(basis, "agent-workbench")
+
+
+def vorgaben_tabelle_pfad():
+    return os.environ.get(VORGABEN_TABELLE_ENV) or os.path.join(vorgaben_konfig_ordner(), "depersonalize.rules")
+
+
+def vorgaben_sperrliste_pfad():
+    return os.path.join(vorgaben_konfig_ordner(), "abgleich-sperrliste")
+
+
+def vorgaben_text_lesen(pfad):
+    """The text of one source, or None when it is missing or unreadable (the reference then reports `vorgaben_quelle`)."""
+    try:
+        with open(pfad, "rb") as f:
+            return f.read().decode("utf-8")
+    except (OSError, UnicodeError):
+        return None
+
+
+def vorgaben_muster_laden(ref):
+    """Reads both sources; red (exit 70, `paket.vorgaben_quelle`) when one is missing, unreadable, empty or malformed. The message names the
+    source, never its path or content."""
+    try:
+        return ref.vorgaben_lage(vorgaben_text_lesen(vorgaben_tabelle_pfad()), vorgaben_text_lesen(vorgaben_sperrliste_pfad()))
+    except ValueError as e:
+        fehler("paket.vorgaben_quelle", f"the source of the patterns is not usable, so the package cannot be checked: {e}", [], 70)
+
+
+def vorgaben_eintraege(stufe):
+    """Every folder (bytes `None`) and file of the staged tree as `(path in the package, bytes)`; the target of a link counts as its content.
+    A file that cannot be read is no clean file: exit 70 `paket.vorgaben_lesen`."""
+    for ordner, unter, dateien in os.walk(stufe):
+        unter.sort()
+        for name in sorted(unter):
+            yield os.path.relpath(os.path.join(ordner, name), stufe).replace(os.sep, "/"), None
+        for name in sorted(dateien):
+            pfad = os.path.join(ordner, name)
+            rel = os.path.relpath(pfad, stufe).replace(os.sep, "/")
+            try:
+                if os.path.islink(pfad):
+                    roh = os.readlink(pfad).encode("utf-8", "surrogateescape")
+                else:
+                    with open(pfad, "rb") as f:
+                        roh = f.read()
+            except OSError:
+                fehler("paket.vorgaben_lesen", "a file of the package could not be read, so it was not checked", [rel], 70)
+            yield rel, roh
+
+
+def vorgaben_erzwingen(ref, stufe, lage=None, stufe_entfernen=False):
+    """The step of the build: exit 65 `paket.vorgaben_fund` with `<file>: <line or +offset>: <kind of the pattern>` for each find; the
+    message never holds a found value (a hit in a path is masked)."""
+    probleme = ref.vorgaben_probleme(vorgaben_eintraege(stufe), lage or vorgaben_muster_laden(ref))
+    if probleme:
+        if stufe_entfernen:
+            shutil.rmtree(stufe, ignore_errors=True)
+        fehler("paket.vorgaben_fund", f"the package holds {len(probleme)} private default(s) of the manufacturer (requirement A163)",
+               [f"{p}: {ort}: {art}" for p, ort, art in probleme])
+
+
+def befehl_vorgaben(a):
+    vorgaben_erzwingen(referenz_laden(a.rust), a.stufe)
+    print("vorgaben: gruen")
+    return 0
+
+
 def befehl_fremd(a):
     probleme = fremd_pruefen(a.rust, a.plattform)
     if probleme:
@@ -3478,6 +3761,9 @@ def main():
     fr = s.add_parser("fremd")
     fr.add_argument("--rust", required=True)
     fr.add_argument("--plattform", default="windows-x64")
+    vo = s.add_parser("vorgaben")
+    vo.add_argument("--rust", required=True)
+    vo.add_argument("--stufe", required=True)
     ll = s.add_parser("lieferliste")
     ll.add_argument("--rust", required=True)
     ll.add_argument("--plattform", default="windows-x64")
@@ -3558,6 +3844,8 @@ def main():
         return 0
     if a.cmd == "fremd":
         return befehl_fremd(a)
+    if a.cmd == "vorgaben":
+        return befehl_vorgaben(a)
     if a.cmd == "lieferliste":
         return befehl_lieferliste(a)
     if a.cmd == "crt":

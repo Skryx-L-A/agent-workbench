@@ -257,7 +257,8 @@ fn im_lauf(welt: &Welt, args: &[String], aufruf: &str) -> Messung {
     Messung { code, zeile }
 }
 
-/// The same call outside the enclosure: the control that the way works there.
+/// The same call outside the enclosure: the control that the way works there. The `/dev/pts` there is the one of the whole
+/// host, so the numbers of the line also hold what other processes make and end meanwhile; the code does not depend on it.
 fn ausserhalb(aufruf: &str) -> Messung {
     let mut c = Command::new(ATTRAPPE);
     c.arg(aufruf).env_clear();
@@ -579,6 +580,36 @@ impl Drop for WirtsTerminal {
         let _ = self.kind.kill();
         let _ = self.kind.wait();
     }
+}
+
+/// Outside the enclosure the folder of the terminals belongs to the whole host. Terminals that end while a way runs (here
+/// one every two milliseconds, elsewhere those of any other process) must not hide the terminal the way made.
+#[test]
+fn terminals_of_the_host_that_end_meanwhile_do_not_hide_the_own_one_outside() {
+    let mut gemessen = 0;
+    for aufruf in WEGE {
+        let fremde: Vec<WirtsTerminal> = (0..24).map(|_| WirtsTerminal::anlegen()).collect();
+        let m = std::thread::scope(|s| {
+            s.spawn(move || {
+                for terminal in fremde {
+                    drop(terminal);
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            });
+            ausserhalb(aufruf)
+        });
+        report(&format!("outside, others end: {aufruf}: {m:?}"));
+        if m.code == Some(i32::from(CODE_FEHLT)) {
+            continue;
+        }
+        gemessen += 1;
+        assert_eq!(
+            m.code,
+            Some(i32::from(CODE_ERLAUBT)),
+            "{aufruf} outside: {m:?}"
+        );
+    }
+    assert!(gemessen > 0, "no way could be measured");
 }
 
 /// The case: the enclosure lists no terminal at all, though the host holds one.

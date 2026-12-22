@@ -45,7 +45,7 @@ Eine Zeile steht je Antwort und je Gruppe aus Klasse, Kunde und Grund; `anzahl` 
 |---|---|---|
 | `kanonisch(&Value) -> Result<String>` | Bytes nach RFC 8785 (Schlüssel nach UTF-16-Codeeinheiten, Zahlen wie ECMAScript `Number.prototype.toString`) | `nicht_endlich` für eine Zahl, die kein endlicher Double ist |
 | `zeit_text(ms: i64) -> Result<String>` | `JJJJ-MM-TTThh:mm:ss.mmmZ` | `zeit_ungueltig` außerhalb von 1970-01-01 bis 9999-12-31 |
-| `abschnitt(quelle, ms) -> Result<String>` | `<quelle>-<JJJJ-MM>.jsonl` | `feld_ungueltig:quelle`, wenn `quelle` nicht `gateway`, `stelle`, `brain`, `halter`, `ordnermarke`, `vorgabe`, `anker` oder `ausrollen` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; `anker` und `ausrollen` seit 08.12.2026, Abschnitt 6.11; alt: ohne `anker` und `ausrollen`, davor ohne `vorgabe`) ist; `zeit_ungueltig` |
+| `abschnitt(quelle, ms) -> Result<String>` | `<quelle>-<JJJJ-MM>.jsonl` | `feld_ungueltig:quelle`, wenn `quelle` nicht `gateway`, `stelle`, `brain`, `halter`, `ordnermarke`, `vorgabe`, `anker` oder `ausrollen` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; `anker` und `ausrollen` seit 08.12.2026, Abschnitt 6.11; `kosten` seit 16.12.2026, Abschnitt 6.13; `admin` seit 18.12.2026, Abschnitt 6.16; `sitzung` seit 21.12.2026, Abschnitt 6.19; alt: ohne `sitzung`, davor ohne `anker` und `ausrollen`, davor ohne `vorgabe`) ist; `zeit_ungueltig` |
 | `zeile_gesperrt(&Gesperrt, vorher) -> Result<String>` | die Zeile ohne LF | `feld_ungueltig:<feld>` für den ersten falschen Wert in der Reihenfolge `route`, `klasse`, `kunde`, `sitzung`, `grund`, `anzahl`, `vorher`; danach `zeit_ungueltig` |
 | `anhaengen_gesperrt(datei, &Gesperrt) -> Result<String>` | hängt Zeile und LF an und gibt den sha256 der Zeile zurück | wie `zeile_gesperrt`; `letzte_zeile_unvollstaendig`; `ein_ausgabe` |
 
@@ -117,9 +117,9 @@ die hier fehlt, bekommt `form_falsch`.
 
 | Gruppe | Arten |
 |---|---|
-| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8; `aufrufer` mit den Arten der Fassung 2 seit 16.12.2026), `lauf.harness` (6.9, seit 03.12.2026; alt: angemeldet), `regel.geaendert` und `regel.abgelehnt` (6.6, seit 03.12.2026; alt: angemeldet), `kern.bestaetigt`, `kern.ausgerollt` und `kern.abgelehnt` (6.11, seit 08.12.2026; alt: nicht im Register), `entwurf.abgenommen` (6.12, seit 08.12.2026), `braind.zugriff` (6.15, seit 16.12.2026) |
-| angemeldet, Form noch nicht geprüft | `vorgabe.geladen` und `vorgabe.abgelehnt` (6.10, seit 04.12.2026), `kosten.budget_ueberschritten` (6.13, seit 16.12.2026); alt: „`vorgabe.geladen` und `vorgabe.abgelehnt` (6.10, seit 04.12.2026); alt: „keine (seit 03.12.2026; alt: `regel.geaendert` und `regel.abgelehnt`)““ |
-| in anderen Verträgen festgelegt, Form hier nicht geprüft | `hersteller.zugang`, `hersteller.zugriff`, `pflicht.aenderung`, `protokoll.einsicht`, `vorgang.gedrosselt` (Vertrag 6 Fassung 2), `modell.aufruf` und `sitzung.abgemeldet` (Vertrag 7, Gateway), `fall.freitext` (Vertrag 9, Personenbezug), `mcp.schein_abgelehnt` und `halter.leck_gesperrt` (Vertrag Halter; `halter.leck_gesperrt` Nachtrag 25.11.2026, Treffer der Leck-Sperre; `halter.pfad_verboten` Nachtrag 25.11.2026, abgelehnter Pfad außerhalb der Regeln; `halter.anmeldung_uebergeben` Nachtrag 01.12.2026, Übergabe einer Anmeldung an den Halter unter Windows, Entscheid des Orchestrators), `wissen.geschrieben` und `wissen.schreiben.abgelehnt` (Vertrag Schreibtor), `klasse.erlaubt` und `lauf.melden` (Audit-Arten der Hülle im Übergang 1s nach 2, `the previous implementation`); `rueckspiel.uebernommen`, `rueckspiel.abgelehnt` und `sicherung.quarantaene` (Vertrag `sicherung`, Abschnitte 10.3 und 20; Entscheid des Orchestrators, 17.12.2026; alt: ohne diese drei Arten) |
+| geschlossene Form, hier geprüft | `hersteller.zugang`, `hersteller.zugriff` und `pflicht.aenderung` (6.18, seit 21.12.2026; alt: in der Gruppe „in anderen Verträgen festgelegt“), `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8; `aufrufer` mit den Arten der Fassung 2 seit 16.12.2026), `lauf.harness` (6.9, seit 03.12.2026; alt: angemeldet), `regel.geaendert` und `regel.abgelehnt` (6.6, seit 03.12.2026; alt: angemeldet), `kern.bestaetigt`, `kern.ausgerollt` und `kern.abgelehnt` (6.11, seit 08.12.2026; alt: nicht im Register), `entwurf.abgenommen` (6.12, seit 08.12.2026), `braind.zugriff` (6.15, seit 16.12.2026), `uebergang` (6.17, seit 21.12.2026), `sitzung.gefaltet` (6.19, seit 21.12.2026; alt: nicht im Register) |
+| angemeldet, Form noch nicht geprüft | `vorgabe.geladen` und `vorgabe.abgelehnt` (6.10, seit 04.12.2026), `kosten.budget_ueberschritten` (6.13, seit 16.12.2026), `admin.notfall` (6.16, seit 18.12.2026); alt: „`vorgabe.geladen` und `vorgabe.abgelehnt` (6.10, seit 04.12.2026); alt: „keine (seit 03.12.2026; alt: `regel.geaendert` und `regel.abgelehnt`)““ |
+| in anderen Verträgen festgelegt, Form hier nicht geprüft | `protokoll.einsicht`, `vorgang.gedrosselt` (Vertrag 6 Fassung 2), `modell.aufruf` und `sitzung.abgemeldet` (Vertrag 7, Gateway), `fall.freitext` (Vertrag 9, Personenbezug), `mcp.schein_abgelehnt` und `halter.leck_gesperrt` (Vertrag Halter; `halter.leck_gesperrt` Nachtrag 25.11.2026, Treffer der Leck-Sperre; `halter.pfad_verboten` Nachtrag 25.11.2026, abgelehnter Pfad außerhalb der Regeln; `halter.anmeldung_uebergeben` Nachtrag 01.12.2026, Übergabe einer Anmeldung an den Halter unter Windows, Entscheid des Orchestrators), `wissen.geschrieben` und `wissen.schreiben.abgelehnt` (Vertrag Schreibtor), `klasse.erlaubt` und `lauf.melden` (Audit-Arten der Hülle im Übergang 1s nach 2, `the previous implementation`); `rueckspiel.uebernommen`, `rueckspiel.abgelehnt` und `sicherung.quarantaene` (Vertrag `sicherung`, Abschnitte 10.3 und 20; Entscheid des Orchestrators, 17.12.2026; alt: ohne diese drei Arten) |
 
 Die zweite Gruppe enthält seit dem 04.12.2026 die beiden Arten aus 6.10 (alt: „Die zweite Gruppe ist leer.“). Eine neue Art steht dort, bis ihr Schreiber gebaut ist; bis dahin prüfte
 der Befehl ihre Zeilen nur als Kettenglieder. Die dritte Gruppe prüft dieser Vertrag nicht auf ihre Form: Ihre Form
@@ -675,11 +675,11 @@ Alle vier Arten schreibt die Stelle in die Kette der Quelle `stelle`; jede ist F
 | Feld | Wert |
 |---|---|
 | `aktionsname` | genau `vorgang.abgelehnt` |
-| `anfrage` | Anfragekennung wie oben oder `null` |
-| `aufrufer` | `kern`, `hub`, `mensch`, `agent`, `takt` oder `unbekannt` (Vertrag 6, Abschnitt 3), seit dem 16.12.2026 auch `brain`, `brain_mensch` und `hersteller` (Vertrag 6, Fassung 2, Abschnitt 3; Nachtrag `rust/spec/stelle/fassung2/pseudonym/README.md`). alt: nur die sechs Arten von Fassung 1 |
+| `anfrage` | Anfragekennung wie oben, seit dem 18.12.2026 auch eine Antragskennung der Einsicht `^an-[0-9]{1,15}-[1-9][0-9]{0,9}$` (Vertrag 6, Fassung 2, Abschnitt 7), oder `null`. alt: nur die Anfragekennung oder `null` |
+| `aufrufer` | `kern`, `hub`, `mensch`, `agent`, `takt` oder `unbekannt` (Vertrag 6, Abschnitt 3), seit dem 16.12.2026 auch `brain`, `brain_mensch` und `hersteller` (Vertrag 6, Fassung 2, Abschnitt 3; Nachtrag `rust/spec/stelle/fassung2/pseudonym/README.md`), seit dem 18.12.2026 auch `konsole` (Vertrag 6, Fassung 2, Abschnitt 15). alt: nur die sechs Arten von Fassung 1; bis 18.12.2026 ohne `konsole` |
 | `ergebnis` | genau `abgelehnt` |
 | `grund` | Code der Ablehnung in Schlüsselform |
-| `vorgang` | `mcp.anfragen`, `mcp.entscheiden`, `mcp.einloesen`, `mcp.offene`, `mcp.stand`, `ablauf.pruefen`, `person.pseudonym`, `worker.anfordern` oder `entwurf.abnehmen` (Vertrag 6, Abschnitte 4, 14 und 16; `person.pseudonym` und `worker.anfordern` seit dem Nachtrag vom 27.11.2026, `entwurf.abnehmen` seit dem 08.12.2026). Der Name `sitzung.starten` steht hier nie: Eine abgelehnte Startanfrage heißt `sitzung.abgelehnt` |
+| `vorgang` | `mcp.anfragen`, `mcp.entscheiden`, `mcp.einloesen`, `mcp.offene`, `mcp.stand`, `ablauf.pruefen`, `person.pseudonym`, `worker.anfordern` oder `entwurf.abnehmen` (Vertrag 6, Abschnitte 4, 14 und 16; `person.pseudonym` und `worker.anfordern` seit dem Nachtrag vom 27.11.2026, `entwurf.abnehmen` seit dem 08.12.2026), seit dem 18.12.2026 auch `einsicht.anfragen`, `antrag.bestaetigen`, `antrag.ergebnis` und `antrag.offene` (Vertrag 6, Fassung 2, Abschnitt 4.6). alt: ohne die vier Vorgänge der Einsicht. Der Name `sitzung.starten` steht hier nie: Eine abgelehnte Startanfrage heißt `sitzung.abgelehnt` |
 
 - **Geschlossene Form.** Genau die genannten Felder je Art, kein weiteres. Ein Zusatzfeld lehnt der Prüfer ab, auch `vorschau`, `argumente`, ein Feld mit einem Personennamen und ein Feld mit einem Pfad (A12, A104). Ein fehlendes Feld lehnt er ebenso ab. Die Zeile nennt kein Argument, keine Vorschau, keinen Namen und keinen Pfad; die Person steht nur als Pseudonym, ein Argument nur als `digest` (Vertrag 6, Abschnitt 7).
 - **Kopplungen, die der Prüfer prüft.** `ergebnis` folgt aus `aktionsname` bei den drei Arten mit festem Ergebnis. Bei `mcp.schreibaufruf` sind `entscheidend` und `zeit_entscheidung` beide gesetzt oder beide `null`; `eingeloest` und `abgelehnt` tragen einen Entscheidenden, `ohne_freigabe` trägt keinen, seit dem 17.12.2026 außer der Person selbst zur Zeit der Anfrage beim Server `brain` (Nachtrag oben; alt: nie einen), und `abgelaufen` darf beides sein (Vertrag 6, Abschnitt 7.1). Bei den Sitzungszeilen ist `grund` genau dann `null`, wenn die Sitzung gestartet ist.
@@ -695,6 +695,25 @@ Code: `AUFRUFER_STELLE` in `rust/crates/formate/src/kette/pruefen.rs`, Unit-Test
 **Sichtbare Fälle** in `faelle/pruefe.json`, angehängt hinter die bestehenden Fälle (die alten Fälle bleiben Byte für Byte gleich): je eine gültige Ablehnung von `brain_mensch` (an der Grenze der Pseudonyme, mit ungültiger Eingabe, mit Anfragekennung), von `brain` und von `hersteller`; die Nachbarnamen `brain-mensch`, `Brain_mensch`, `brainmensch`, `braind`, `hersteller.zugang` und `bm-anna` (`form_falsch`); ein Zusatzfeld `kennung` (`form_falsch`); eine Kette aus Ablehnungen von `kern`, `brain_mensch` und `hersteller` (grün) und dieselbe Kette mit von Hand geändertem Aufrufer in Zeile 2 (`kette_gebrochen`).
 **Mutant des Modells** (zur Gegenprobe; `STELLE_MUTANT=S4 node bau-faelle.mjs` bricht ab, ohne die Variable bleibt die Ausgabe gleich): S4 kennt in `aufrufer` nur die sechs Arten von Fassung 1.
 **Nachtrag 17.12.2026: die Mutanten S1 bis S8 im Tor** (Entscheid des Orchestrators, 17.12.2026; alt: Gegenprobe von Hand). `gegenprobe.sh` startet den Erzeuger in einer Kopie unter `mktemp` einmal ohne Mutant und einmal je Mutant, den es in `bau-faelle.mjs` findet. Ohne Mutant muss der Lauf mit 0 enden. Jeder Mutant muss den Erzeuger an einem sichtbaren Fall anhalten, mit Exit ungleich 0 und einer Zeile `Error: … Absicht …`. Fehlt einer von S1 bis S8 im Modell, ist das rot. `gates.sh vertraege` ruft das Skript als Schritt `gegenprobe` auf, wie für jeden Vertrag mit einer `gegenprobe.sh`.
+
+**Nachtrag 18.12.2026: die Einsicht in `vorgang.abgelehnt`.** Vertrag 6, Fassung 2, Abschnitte 4.6 und 15, führt die Art `konsole` und die vier Vorgänge `einsicht.anfragen`, `antrag.bestaetigen`, `antrag.ergebnis` und `antrag.offene` ein. Eine Ablehnung dieser Vorgänge oder dieser Art braucht eine gültige Zeile, sonst schreibt die Stelle keine und antwortet `stelle.protokoll_fehler` statt mit dem Code der Ablehnung. Darum nennt `aufrufer` auch `konsole`, `vorgang` auch die vier Vorgänge, und `anfrage` trägt auch die Antragskennung `an-…` (Vertrag 6, Fassung 2, Abschnitt 7: die Kennung `mf-` oder `an-` der Eingabe). Die Form bleibt sonst gleich: neun Felder, `aufrufer` und `vorgang` nur aus den geschlossenen Listen, kein Name einer Person.
+Code: `AUFRUFER_STELLE` und `VORGAENGE_STELLE` in `rust/crates/formate/src/kette/pruefen.rs`, Unit-Test `die_ablehnung_nennt_auch_die_einsicht`.
+**Sichtbare Fälle** in `faelle/pruefe.json`, angehängt hinter die bestehenden Fälle (die alten Fälle bleiben Byte für Byte gleich): gültige Ablehnungen von `konsole` und `brain_mensch` bei jedem Vorgang der Einsicht, mit und ohne Antragskennung, und von `konsole` bei `mcp.stand` mit Anfragekennung; die Nachbarformen `Konsole`, `konsole.`, `stelle-konsole` in `aufrufer`, `einsicht.export`, `antrag.anfragen`, `protokoll.einsicht` in `vorgang` und `an-1795179540000-0`, `an-x-1`, `an-1795179540000`, `aq-1795179540000-1` in `anfrage` (`form_falsch`); eine Kette aus drei Ablehnungen der Einsicht (grün) und dieselbe Kette mit von Hand geändertem Vorgang in Zeile 2 (`kette_gebrochen`).
+**Mutanten des Modells** (zur Gegenprobe; `STELLE_MUTANT=S9`, `S10` oder `S11` bricht `node bau-faelle.mjs` ab, ohne die Variable bleibt die Ausgabe gleich): S9 kennt `konsole` nicht, S10 kennt die Vorgänge der Einsicht nicht, S11 nimmt in `anfrage` nur `mf-`.
+
+**Nachtrag 21.12.2026: Pflicht und Herstellerzugang in `vorgang.abgelehnt`.** Vertrag 6, Fassung 2, Abschnitte 4.1 und 4.5, führt die
+Vorgänge `pflicht.aendern`, `hersteller.gewaehren`, `hersteller.beenden` und `hersteller.zugriff` ein (gebaut im Kern der Stelle,
+Vertrag 6, Abschnitt 23). Eine Ablehnung braucht eine gültige Zeile, sonst schreibt die Stelle keine und antwortet
+`stelle.protokoll_fehler` statt mit dem Code der Ablehnung. Darum nennt `vorgang` auch diese vier Vorgänge, und `anfrage` trägt auch
+die Zugangskennung `^hz-[0-9]{1,15}-[1-9][0-9]{0,9}$` (Vertrag 6, Fassung 2, Abschnitt 7: die Kennung `zugang` der Eingabe). Die Form
+bleibt sonst gleich: neun Felder, `aufrufer` und `vorgang` nur aus den geschlossenen Listen.
+Code: `VORGAENGE_STELLE` und `vorgang_form` in `rust/crates/formate/src/kette/pruefen.rs`, Unit-Test
+`die_ablehnung_nennt_herstellerzugang_und_pflicht`. Die Zeilen dieser Vorgänge selbst stehen in Abschnitt 6.18.
+**Sichtbare Fälle** in `faelle/pruefe.json`, angehängt hinter die bestehenden Fälle (die alten Fälle bleiben Byte für Byte gleich):
+gültige Ablehnungen bei jedem der vier Vorgänge, mit und ohne Zugangskennung; die Nachbarformen `hz-1795179540000-0`, `hz-x-1`,
+`hz-1795179540000`, `hy-1795179540000-1` in `anfrage` und `hersteller.zugang`, `pflicht.aenderung`, `hersteller.entziehen` in
+`vorgang` (`form_falsch`).
+**Mutanten des Modells:** S12 kennt die vier Vorgänge nicht, S13 nimmt in `anfrage` kein `hz-`.
 
 ### 6.9 Die Zeile „Übergabe an den Harness“
 
@@ -958,6 +977,199 @@ bleibt die Ausgabe gleich): Z1 nimmt ein zusätzliches Feld an, Z2 prüft die Ko
 nimmt bei `abgelehnt` eine `anzahl` über 0 an, Z4 nimmt jeden Schlüssel als `weg` an. Dazu die Unit-Tests in
 `zugriffzeile.rs`.
 
+### 6.16 Die Zeile „Admin im Notfall“
+
+Stand 18.12.2026 (Nachtrag; Vertrag Regelebenen, Abschnitt 15.23.4, Regel 7). Verlangt die Firmenvorgabe die Datei des
+Identitätsdienstes (Feld `identitaet`), gilt die Kontenliste der Admins (Vertrag Regelebenen, Abschnitt 15.2) nur noch als
+Notfall: wenn die Datei fehlt, abgelaufen oder ungültig ist. Jede Nutzung eines Rechts über diese Liste steht in der Kette.
+Anforderungen: A102 (Kette), A104 (kein Name, kein Konto, kein Pfad in der Zeile), A177 (Admins der Firma).
+
+```
+{"aktionsname":"admin.notfall","ergebnis":"erlaubt","fassung":2,"grund":"identitaet.fehlt","vorher":"<64 hex>","wer":"ps_<32 hex>","zeit":"2026-12-18T21:00:00.000Z"}
+```
+
+| Feld | Wert |
+|---|---|
+| `aktionsname` | genau `admin.notfall` |
+| `ergebnis` | genau `erlaubt`: Die Zeile steht vor der Wirkung des Rechts |
+| `fassung` | genau `2` |
+| `grund` | der Code der Datei des Identitätsdienstes: `identitaet.fehlt`, `identitaet.abgelaufen` oder `identitaet.ungueltig` (Vertrag Regelebenen, Abschnitt 15.23.5) |
+| `wer` | das Pseudonym der Person (`ps_` und 32 Zeichen hex klein), nie der Name des Kontos (A104; Vertrag Regelebenen, Abschnitt 15.23.4, Regel 4) |
+| `vorher`, `zeit` | wie in Abschnitt 1 |
+
+- **Geschlossene Form.** Genau diese sieben Felder, kein weiteres.
+- **Wer schreibt wann.** Der Dienst (Vertrag `dienst`, Nachtrag 18.12.2026) schreibt die Zeile, bevor er ein Recht über die
+  Kontenliste im Notfall gibt: vor einer Änderung (`EinstellungSetzen`), für die die Person das Admin-Recht braucht, und vor der
+  Sicht eines Admins (`Einstellungen` mit `admin: true`). Ohne Admin-Recht entsteht keine Zeile.
+- **Fail closed.** Kann der Dienst die Zeile nicht schreiben oder die Kette nicht lesen, gibt er das Recht nicht: Die Person gilt
+  für diesen Schritt nicht als Admin.
+- **Quelle.** Eine eigene Quelle `admin` im Protokollordner des Dienstes (`lauf.protokoll`), Dateien `admin-<JJJJ-MM>.jsonl`,
+  Monate und Anker nach Abschnitt 5. Grund: In der Quelle `vorgabe` stehen nur die zwei Arten aus 6.10 (dort „Quelle“).
+
+**Bibliothek und Prüfen.** Die Art steht im Register (Abschnitt 3) in der Gruppe „angemeldet, Form noch nicht geprüft“, die Quelle
+`admin` in `quelle_ok` von `rust/crates/formate/src/kette.rs`. Eine Formprüfung mit Fällen in `faelle/pruefe.json` folgt.
+
+### 6.17 Die Zeile „Übergang des Altbestands“
+
+Stand 21.12.2026 (Nachtrag; Vertrag `uebergang`, Abschnitte 7 und 9). Der Befehl `uebergang` schreibt je Schritt, den er ausführt,
+eine Zeile: `apply` und `rollback`. Der Vertrag `uebergang` legt Schritt, Lauf, Hashes und Zähler fest; dieser Abschnitt legt fest,
+was der Prüfer der Kette von der Zeile verlangt. Anforderungen: A102 (Kette), A104 (kein Pfad, Titel, Text, Ordner oder Kunde in der
+Zeile), A54 bis A57 (Übergang, Prüfbefehl, Rückweg).
+
+```
+{"aktionsname":"uebergang","befunde":0,"bericht_sha256":"<64 hex>","einheiten":3,"ergebnis":"fertig","fassung":2,"klassen_sha256":"<64 hex>","lauf":1,"regeln_sha256":"<64 hex>","schritt":"apply","stand_sha256":"<64 hex>","vorher":"<64 hex>","zeit":"2026-12-21T00:00:00.000Z"}
+```
+
+| Feld | Wert |
+|---|---|
+| `aktionsname` | genau `uebergang` (im Vertrag `uebergang`, Abschnitt 7, heißt dieses Feld `art`) |
+| `schritt` | `apply` oder `rollback` |
+| `ergebnis` | `fertig`, genau dann wenn `schritt` `apply` ist; `zurueckgerollt`, genau dann wenn `schritt` `rollback` ist (die Laufzustände des Journals, Vertrag `uebergang`, Abschnitt 3.6) |
+| `lauf` | ganze Zahl von 1 bis 4294967295: die Nummer des Laufs im Journal |
+| `klassen_sha256`, `regeln_sha256`, `stand_sha256` | Hash (64 Zeichen, Kleinbuchstaben hex) der Klassendatei, der Regeldatei und des Klassenstands; `null`, wenn der Schritt keine Datei dieser Art hat |
+| `bericht_sha256` | Hash (64 Zeichen, Kleinbuchstaben hex) des Berichts des Schritts |
+| `einheiten` | ganze Zahl von 0 bis 4294967295: die Zahl der Einheiten des Laufs |
+| `befunde` | ganze Zahl von 0 bis 4294967295: die Zahl der Befunde des Laufs |
+| `fassung` | genau `2` |
+| `vorher`, `zeit` | wie in Abschnitt 1 |
+
+- **Geschlossene Form.** Genau diese dreizehn Felder, kein weiteres. Die Zeile nennt keinen Notizpfad, keinen Ordner, keinen Kunden und
+  keinen Titel; die Ordner der Klassendatei stehen nur im Bericht des Schritts, nicht in der Zeile.
+- **Kopplung.** `ergebnis` folgt aus `schritt`. Die übrigen Werte prüft der Prüfer nur nach Form. Ob ein Hash zum Lauf passt, prüft der
+  Prüfbefehl des Vertrags `uebergang` (Abschnitt 5.3), nicht dieser Abschnitt.
+- **Feld `ergebnis`.** Jede Zeile der Fassung 2 trägt ein Textfeld `ergebnis` (Abschnitt 1). Der Vertrag `uebergang` nennt es noch nicht;
+  der Schreiber setzt es nach der Tabelle oben.
+- **Quelle offen.** Dieser Abschnitt nennt keine Quelle und keinen Ordner. Der Vertrag `uebergang` legt sie fest, wenn der Schreiber
+  ins Protokoll gebaut wird (Vertrag `uebergang`, Abschnitt 9). Bis dahin schreibt das Programm die Zeile nur ins Journal. Die Fälle in
+  `faelle/pruefe.json` nehmen die Quelle `brain` nur als Behälter; sie sagen nichts über die Quelle.
+
+**Bibliothek und Prüfen.** Die Art steht im Register (Abschnitt 3) in der Gruppe „geschlossene Form, hier geprüft“. `kette pruefe` und
+`kette pruefe-quelle` prüfen sie nach dem Schritt „`aktionsname` ist `ausgabe.gesperrt`“ in dieser Form (`uebergang_form` in
+`rust/crates/formate/src/kette/uebergangszeile.rs`). Weicht die Zeile ab oder ist sie nicht Fassung 2, gilt `form_falsch`.
+
+**Sichtbare Fälle** in `faelle/pruefe.json` (Erzeuger `bau-faelle.mjs`, Modell `geschlossenUebergang`), angehängt hinter die bestehenden
+Fälle: vier gültige Zeilen (apply mit drei Hashes, rollback ohne Klassenhashes, beide Zähler und `lauf` an der Grenze, Befunde und ein
+Klassenhash `null`); je eine Zeile ohne Feld für jedes der neun Felder außer `fassung`, `vorher` und `zeit`; Zusatzfelder `pfad`, `titel`,
+`ordner`, `notiz`; `schritt` außerhalb der Liste und `null`; `lauf` 0, über der Grenze, gebrochen und als Text; Zähler negativ, gebrochen
+und als Text; `bericht_sha256` `null` und in Großbuchstaben; ein Klassenhash mit fünf Zeichen; die Nachbarform `uebergang.apply`;
+`fassung` 3; `ergebnis` `ok`, `fertig` beim Rückweg und `zurueckgerollt` beim Anwenden; eine Kette aus drei Zeilen (grün) und dieselbe
+Kette mit einer geänderten Zeile (`kette_gebrochen` in Zeile 3). Mutanten des Modells sind nicht angelegt.
+
+### 6.18 Die Zeilen „Herstellerzugang“, „Herstellerzugriff“ und „Pflichtänderung“
+
+Stand 21.12.2026 (Nachtrag). Vertrag 6, Fassung 2, Abschnitte 4.1 und 4.5, legt die drei Arten fest; der Schreiber steht im Crate
+`stelle` (`src/zeile.rs`), gebaut nach Vertrag 6, Abschnitt 23. Dieser Abschnitt legt nur fest, **was der Prüfer der Kette von ihnen
+verlangt**, wie Abschnitt 6.8 für die übrigen Arten der Stelle. Bis zum 21.12.2026 standen sie im Register in der Gruppe „in anderen
+Verträgen festgelegt“ und wurden in jeder Form angenommen. Alle drei schreibt die Stelle in die Kette der Quelle `stelle`; jede ist
+Fassung 2 und trägt `fassung`, `vorher` und `zeit` wie in Abschnitt 1. Anforderungen: A09, A11, A102, A104.
+
+```
+{"aktionsname":"hersteller.zugang","bis":"2026-11-20T14:00:00.000Z","ergebnis":"gewaehrt","fall":"befristet","fassung":2,"person":"ps_00000000000000000000000000000b01","vorher":"<64 hex>","zeit":"2026-11-20T13:00:00.000Z","zugang":"hz-1795179540000-1"}
+{"aktionsname":"hersteller.zugriff","ergebnis":"erlaubt","fassung":2,"vorher":"<64 hex>","zeit":"2026-11-20T13:00:01.000Z","zugang":"hz-1795179540000-1"}
+{"aktionsname":"pflicht.aenderung","antrag":"an-1795179540000-1","ergebnis":"antrag","fassung":2,"person":"ps_00000000000000000000000000000b01","pflicht":"vier_augen","vorher":"<64 hex>","wert":false,"zeit":"2026-11-20T13:00:02.000Z","zweiter":null}
+```
+
+**`hersteller.zugang`, neun Felder:** `aktionsname`, `bis`, `ergebnis`, `fall`, `fassung`, `person`, `vorher`, `zeit`, `zugang`.
+
+| Feld | Wert |
+|---|---|
+| `bis` | das Ende des Zugangs als Zeit im Muster aus Abschnitt 1, oder `null` ohne Ende |
+| `ergebnis` | `gewaehrt`, `beendet` oder `abgelaufen` |
+| `fall` | `befristet` genau dann, wenn `bis` eine Zeit ist; `dauerhaft` genau dann, wenn `bis` `null` ist |
+| `person` | das Pseudonym der handelnden Person; `null` genau bei `abgelaufen` (die Uhr beendet den Zugang, keine Person) |
+| `zugang` | Zugangskennung `^hz-[0-9]{1,15}-[1-9][0-9]{0,9}$` |
+
+Nur ein befristeter Zugang läuft ab: `abgelaufen` mit `bis` `null` ist `form_falsch`.
+
+**`hersteller.zugriff`, sechs Felder:** `aktionsname`, `ergebnis` (genau `erlaubt`; ein abgelehnter Zugriff ist `vorgang.abgelehnt`),
+`fassung`, `vorher`, `zeit`, `zugang` (Zugangskennung wie oben).
+
+**`pflicht.aenderung`, zehn Felder:** `aktionsname`, `antrag`, `ergebnis`, `fassung`, `person`, `pflicht`, `vorher`, `wert`, `zeit`,
+`zweiter`.
+
+| Feld | Wert |
+|---|---|
+| `antrag` | Antragskennung `^an-[0-9]{1,15}-[1-9][0-9]{0,9}$`, nie `null`: Die Zeile steht nur für einen Antrag |
+| `ergebnis` | `antrag` (eine Person will lockern) oder `abgelaufen` (der Antrag lief ohne zweite Person ab) |
+| `person` | das Pseudonym der antragstellenden Person |
+| `pflicht` | Schlüssel wie in Abschnitt 1 |
+| `wert` | Wahrheitswert |
+| `zweiter` | `null` oder ein Pseudonym, nie die antragstellende Person |
+
+Die wirksame Änderung einer Pflicht ist die Zeile `regel.geaendert` (Abschnitt 6.6) mit `ebene` `firma`; dort stehen `antrag` und
+`zweiter` zusammen, und die zweite Person ist nie die handelnde.
+
+- **Geschlossene Form.** Genau die genannten Felder je Art, kein weiteres; ein fehlendes Feld lehnt der Prüfer ebenso ab. Die Zeilen
+  nennen keinen Namen, kein Konto und keinen Pfad, eine Person nur als Pseudonym.
+- **Prüfen.** `kette pruefe` und `kette pruefe-quelle` prüfen diese Formen wie die Arten aus Abschnitt 6.8: Weicht eine Zeile ab
+  oder ist sie nicht Fassung 2, gilt `form_falsch`. `anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile ab.
+- **Was der Prüfer nicht prüft.** Dass ein Zugriff in die Frist eines gewährten Zugangs fällt, dass nur ein Zugang aktiv ist und dass
+  auf einen Antrag eine Änderung folgt. Das prüft der Schreiber nach Vertrag 6; dieser Prüfer prüft die Form.
+
+Code: `rust/crates/formate/src/kette/zugangzeilen.rs` mit Unit-Tests je Art (gültig, mit Zusatzfeld, mit fehlendem Feld, Kopplungen).
+**Sichtbare Fälle** in `faelle/pruefe.json`, angehängt (die alten Fälle bleiben Byte für Byte gleich): je Art ein gültiger Fall, ein
+Fall mit Zusatzfeld `vorschau`, einer mit fehlendem Feld und einer in der freien Form von vor dem Bau (`form_falsch`); die
+Kopplungen von `fall`, `bis`, `ergebnis` und `person`; `zweiter` gleich `person`; eine Kette aus allen Arten (grün) und dieselbe
+Kette mit von Hand geänderter Kennung in Zeile 2 (`kette_gebrochen`).
+**Mutanten des Modells:** S14 lässt beim abgelaufenen Zugang eine Person zu, S15 lässt in `pflicht.aenderung` als zweite Person die
+erste zu.
+
+### 6.19 Die Zeile „Sitzung gefaltet“
+
+Stand 21.12.2026 (Nachtrag; Vertrag `dienst`, Nachtrag 08.12.2026, DI-R5 Punkt 5, und Nachtrag 21.12.2026; Team-Punkt „Protokollzeile der
+Faltung“). Eine pausierte oder ausgeschaltete Sitzung P wacht auf: Der Dienst startet eine Nachfolgerin S, und sobald S die Zeile
+`laeuft` gemeldet hat, faltet er P in S. S steht dann an der Stelle von P in der Liste, P verschwindet. Bisher stand davon nur eine feste
+Zeile im Journal des Dienstes (`wb-dienst: gefaltet <alt> <neu>`, stderr). Die Zeile `sitzung.gefaltet` hält dieselbe Tatsache in der Kette
+fest, damit eine spätere Prüfung die Verbindung beider Kennungen auch dann belegen kann, wenn das Journal fehlt. Anforderungen: A102
+(Kette), A104 (keine Nachricht, kein Name, kein Pfad in der Zeile).
+
+```
+{"aktionsname":"sitzung.gefaltet","alt":"s-1","eingang":2,"ergebnis":"gefaltet","fassung":2,"grund":"wecken","neu":"s-3","platz":0,"vorher":"<64 hex>","zeit":"2026-12-21T00:00:00.000Z"}
+```
+
+| Feld | Wert |
+|---|---|
+| `aktionsname` | genau `sitzung.gefaltet` |
+| `ergebnis` | genau `gefaltet` |
+| `alt` | Kennung der Sitzung P, die verschwindet, Schlüsselform wie in Abschnitt 1 |
+| `neu` | Kennung der Sitzung S, die an ihre Stelle tritt, Schlüsselform; nie gleich `alt` |
+| `grund` | warum P geweckt wurde: `wecken` (das Ereignis `Wecken`, ein Klick auf die Zeile einer pausierten Sitzung, DI-R4), `nachricht` (eine direkte Nachricht an eine pausierte Sitzung, DI-R7 Punkt 3), `fortsetzen` (das Ereignis `Fortsetzen` einer pausierten oder ausgeschalteten Sitzung, DI-L3 Punkt 2) oder `unbekannt` (der Dienst weiß den Grund nicht mehr, etwa weil das Aufwachen vor einem Neustart des Dienstes begann) |
+| `platz` | die Stelle von S in der Liste, die die Betrachter sehen, von 0 an gezählt: die Zahl der Sitzungen vor S, die diese Liste zeigt; ganze Zahl von 0 bis 4294967295 |
+| `eingang` | die Zahl der Nachrichten, die auf P warteten und mit der Faltung an S übergehen (DI-R7 Punkt 5), ganze Zahl von 0 bis 999; nie ein Text einer Nachricht |
+| `fassung` | genau `2` |
+| `vorher`, `zeit` | wie in Abschnitt 1 |
+
+- **Geschlossene Form.** Genau diese zehn Felder, kein weiteres. Die Zeile nennt keinen Text einer Nachricht, keinen Namen der Sitzung (den
+  Namen von P erbt S, er steht nicht in der Kette), keinen Ordner, keinen Pfad und keine Person (A104, A12).
+- **Kopplungen.** `alt` und `neu` sind zwei verschiedene Kennungen. Alle übrigen Werte prüft der Prüfer nur nach Form. Ob `neu` je gestartet
+  wurde oder `alt` je pausierte, prüft er nicht; das prüft der Dienst nach seinem Vertrag.
+- **Wer schreibt wann.** Der Dienst schreibt die Zeile, wenn er faltet, nach dem Umstellen von Liste und Bestand und neben der Zeile im
+  Journal (DI-R5 Punkt 5): je Faltung genau eine Zeile; ohne Faltung keine. `Pausieren`, `Abschalten` und `Wecken` schreiben keine Zeile.
+- **Quelle.** Eine eigene Quelle `sitzung` im Protokollordner des Dienstes (`lauf.protokoll`, derselbe Schlüssel wie bei `vorgabe`, `kosten`
+  und `admin`; kein neuer Schlüssel `lauf.kette`), Dateien `sitzung-<JJJJ-MM>.jsonl`, Monate und Anker nach Abschnitt 5. Grund: Die Quelle
+  `stelle` gehört der Entscheidungsstelle (6.8, ihr eigener Ordner), die Quelle `vorgabe` trägt nur die zwei Arten aus 6.10.
+- **Fehlt der Ordner oder scheitert das Schreiben.** Der Dienst faltet trotzdem, denn die Faltung ändert nur Namen und Plätze und gibt kein
+  Recht; hielte er sie an, bliebe S für immer außerhalb der Liste. Er schreibt dann auf stderr eine zweite Zeile
+  `wb-dienst: sitzung.gefaltet nicht geschrieben: <code>` mit dem festen Code von `formate`. Ohne `lauf.protokoll` entsteht keine Zeile in der
+  Kette; die Zeile im Journal bleibt.
+
+**Bibliothek und Prüfen.** Die Art steht im Register (Abschnitt 3) in der Gruppe „geschlossene Form, hier geprüft“, die Quelle `sitzung` in
+`quelle_ok` von `rust/crates/formate/src/kette.rs`. `kette pruefe` und `kette pruefe-quelle` prüfen die Form nach dem Schritt
+„`aktionsname` ist `ausgabe.gesperrt`“ aus Abschnitt 3 (`gefaltet_form` in `rust/crates/formate/src/kette/faltungszeile.rs`); weicht die
+Zeile ab oder ist sie nicht Fassung 2, gilt `form_falsch`. `anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile ab.
+Code im Dienst: `rust/crates/dienst/src/faltungszeile.rs` (die Felder) und `falten` in `rust/crates/dienst/src/ruhe.rs` (der Zeitpunkt).
+
+**Sichtbare Fälle** in `faelle/pruefe.json` (Erzeuger `bau-faelle.mjs`, Modell `geschlossenFaltung`), angehängt hinter die bestehenden
+Fälle (die alten Fälle bleiben Byte für Byte gleich; die Quelle `brain` ist nur der Behälter): je ein gültiger Fall für jeden der vier
+Gründe, einer mit `platz` und `eingang` an den Grenzen und einer mit Nullen; je eine Zeile ohne Feld für jedes der neun Felder außer
+`aktionsname`, `fassung`, `vorher` und `zeit`, dazu ohne `aktionsname` und ohne `fassung`; Zusatzfelder `nachricht`, `text`, `pfad`, `name`,
+`vorschau`; `alt` gleich `neu`; `alt` und `neu` als Text mit Großbuchstaben, leer, als Pfad und als Zahl; `grund` außerhalb der Liste, `null`
+und mit Großbuchstaben; `platz` negativ, gebrochen, als Text und über der Grenze; `eingang` 1000, negativ, gebrochen und als Text;
+`ergebnis` `ok` und `gefaltet ` mit Leerzeichen; `fassung` 1 und 3; die Nachbarformen `sitzung.falten` und `sitzung.gefaltet.x`; eine
+Kette aus drei Zeilen (grün) und dieselbe Kette mit von Hand geänderter Kennung in Zeile 2 (`kette_gebrochen` in Zeile 3).
+**Mutanten des Modells** (zur Gegenprobe, `STELLE_MUTANT`): S16 nimmt `alt` gleich `neu` an, S17 nimmt in `eingang` auch 1000, S18 kennt
+den Grund `unbekannt` nicht, S19 nimmt ein Zusatzfeld an.
+
 ## 7. Nicht in diesem Vertrag (folgt nach der Vorführung)
 
 - Die Zeilenarten der Entscheidungsstelle stehen seit dem 23.11.2026 in Abschnitt 6.8 und sind nicht mehr offen; die Zeile für das Zeigen einer Marke (`werkbank-ordnermarke zeigen`) ändert nichts und hat keine Zeile; Monate der Fassungen 1g und 1s werden nicht geschrieben.
@@ -966,7 +1178,7 @@ nimmt bei `abgelehnt` eine `anzahl` über 0 an, Z4 nimmt jeden Schlüssel als `w
 - Lückenglied `audit.luecke` (A102): gehört zu Vertrag 5, nach der Vorführung, zusammen mit dem Gateway (Projektentscheid, 20.11.2026).
 - alt: „Pflege der Aufbewahrung, also das Löschen ganzer Monatsdateien nach `protokoll.aufbewahrung_tage` (Vorgabe 365; Feld des Vertrags Regelebenen, Block `protokoll`, nicht von Vertrag 2; nur die Firma setzt es, Befund B10): gehört zu Vertrag 5, nach der Vorführung (Projektentscheid, 20.11.2026).“ Seit 17.12.2026 steht sie in Abschnitt 5.8.
 - Auskunft und Löschen je Person (A12): Vertrag 9; weitere Zeilenarten.
-- Zeilenart `sitzung.gefaltet` für das Aufwachen einer pausierten oder ausgeschalteten Sitzung (E10, E11; Vertrag `dienst`, Nachtrag 08.12.2026, DI-R5 Punkt 5): OPEN mit eigener Spur, mit der Zeilenart in `formate::kette`, dem Schlüssel `lauf.kette` der Startdatei des Dienstes und der Abhängigkeit `formate` im Dienst (Projektentscheid, 08.12.2026). Bis dahin schreibt der Dienst die feste Zeile `wb-dienst: gefaltet <alt> <neu>` in sein Journal. Seit dem Nachtrag 04.12.2026 des Vertrags `dienst` nennt `lauf.protokoll` den Ordner der Kette (DI-P3 Punkt 1), und `formate` ist schon eine Abhängigkeit des Dienstes; die Spur klärt, ob sie diesen Schlüssel statt eines neuen `lauf.kette` nimmt und in welche Quelle die Zeile kommt (die Quelle `vorgabe` trägt nur `vorgabe.geladen` und `vorgabe.abgelehnt`).
+- Zeilenart `sitzung.gefaltet` für das Aufwachen einer pausierten oder ausgeschalteten Sitzung (E10, E11; Vertrag `dienst`, Nachtrag 08.12.2026, DI-R5 Punkt 5): seit dem 21.12.2026 in Abschnitt 6.19 festgelegt und im Dienst gebaut (Entscheid: Schlüssel `lauf.protokoll` statt eines neuen `lauf.kette`, Quelle `sitzung`). alt: OPEN mit eigener Spur; bis dahin schrieb der Dienst die feste Zeile `wb-dienst: gefaltet <alt> <neu>` nur in sein Journal.
 - Eine Sperre über Rechner hinweg (Netzlaufwerk); die Sperre gilt für Prozesse auf einem Rechner.
 - Rechte der neuen Datei unter Windows; neu kanonisieren der Fassungen 1g und 1s; Zeilen der Fassung 1g mit einsamen Surrogaten (das alte Gateway schreibt sie als `\udxxx`).
 

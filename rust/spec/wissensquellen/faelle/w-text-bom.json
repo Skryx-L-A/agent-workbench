@@ -1,0 +1,50 @@
+{
+ "beschreibung": "Ein BOM vor dem Kopf ändert nichts: Datenklasse und Kunde gelten.",
+ "form": "vault",
+ "quelle": "offen",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "offen": {
+    "art": "markdown-vault",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q12"
+ ],
+ "regeldateien": {},
+ "richtung": "gut",
+ "stand": {
+  "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+  "dateien": [
+   {
+    "rel": "a.md",
+    "text": "﻿---\ndatenklasse: kundendaten\nkunde: k-brot\n---\nText\n"
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

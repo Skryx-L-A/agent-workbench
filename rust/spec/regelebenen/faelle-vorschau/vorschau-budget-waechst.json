@@ -1,0 +1,105 @@
+{
+ "name": "vorschau-budget-waechst",
+ "anforderungen": [
+  "A216",
+  "A86"
+ ],
+ "beschreibung": "ein Budget, das wegfällt oder wächst, lockert; ein kleineres strenger",
+ "aktiv": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.preise": {
+     "waehrung": "EUR",
+     "einheit": 2,
+     "routen": {}
+    },
+    "kosten.budgets": [
+     {
+      "projekt": "p-eins",
+      "grenze": 500
+     },
+     {
+      "projekt": "p-zwei",
+      "grenze": 500
+     },
+     {
+      "projekt": "p-drei",
+      "grenze": 500
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "kandidat": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.preise": {
+     "waehrung": "EUR",
+     "einheit": 2,
+     "routen": {}
+    },
+    "kosten.budgets": [
+     {
+      "projekt": "p-zwei",
+      "grenze": 900
+     },
+     {
+      "projekt": "p-drei",
+      "grenze": 100
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000b01",
+ "bereich": "firma",
+ "kontexte": [
+  {
+   "projekt": "p-eins"
+  },
+  {
+   "projekt": "p-zwei"
+  },
+  {
+   "projekt": "p-drei"
+  }
+ ]
+}

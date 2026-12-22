@@ -199,6 +199,16 @@
     "nutzer": "p-kd"
    },
    "lesen": true
+  },
+  {
+   "einheit": {
+    "klasse": null
+   },
+   "kunde": "k-1",
+   "kontext": {
+    "nutzer": "p-kd"
+   },
+   "lesen": true
   }
  ]
 }

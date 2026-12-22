@@ -1,0 +1,40 @@
+{
+ "name": "grenzen-ort-ohne-datei-max",
+ "anforderungen": [
+  "Q23"
+ ],
+ "beschreibung": "ein Ort ohne datei_max: ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "wissensquellen.grenzen": {
+     "orte": [
+      {
+       "zugang": "git",
+       "ort": "https://git.example.org/team/werkzeug"
+      }
+     ]
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

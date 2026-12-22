@@ -1,0 +1,30 @@
+{
+ "name": "vorschau-person-wechselt-die-gruppe",
+ "bericht": {
+  "aktiv": "6a6c9e4d7d6851add42184053c0463e860b7afbfa22b824c148056480901731a",
+  "kandidat": "5bd6410f2862a1bc3b2157b4c0ecb5970a2cbb66af607dd2bd76c733930893de",
+  "nicht_einsehbar": 0,
+  "kontexte": [
+   {
+    "kontext": {
+     "person": "ps_00000000000000000000000000000c01"
+    },
+    "aenderungen": [
+     {
+      "schluessel": "terminal.schriftgroesse",
+      "vorher": {
+       "wert": 15,
+       "herkunft": "gruppe g-eins"
+      },
+      "nachher": {
+       "wert": 13,
+       "herkunft": "firma"
+      },
+      "wirkung": "geaendert",
+      "regel": "frei"
+     }
+    ]
+   }
+  ]
+ }
+}

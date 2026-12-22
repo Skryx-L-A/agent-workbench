@@ -1,0 +1,23 @@
+{
+ "beschreibung": "frische Installation, vollstaendiges Paket, noch kein Projekt: rc 20 mit vier Hinweisen, nie 0",
+ "form": "pruefung",
+ "aufruf": [],
+ "lage": {
+  "plattform": "windows",
+  "konten": 1,
+  "halter": "noch_nicht_anwendbar",
+  "wfp": "noch_nicht_anwendbar",
+  "einstellungen": {
+   "zustand": "noch_nicht_anwendbar"
+  },
+  "vault": "noch_nicht_anwendbar",
+  "paketstand": {
+   "manifest": "ok",
+   "bau": "auslieferung",
+   "version": "gleich",
+   "dateien": []
+  },
+  "laufzeit": "ok",
+  "stelle": "ok"
+ }
+}

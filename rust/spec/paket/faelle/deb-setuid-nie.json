@@ -40,6 +40,15 @@
    "datei": true
   },
   {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "modus": "2755",
+   "uid": 0,
+   "gid": 65533,
+   "uname": "root",
+   "gname": "wb-hub",
+   "datei": true
+  },
+  {
    "pfad": "usr/lib/werkbank/x",
    "modus": "4755",
    "uid": 0,

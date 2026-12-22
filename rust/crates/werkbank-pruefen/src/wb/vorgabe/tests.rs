@@ -84,7 +84,7 @@ impl Attrappe {
             installation: Err(Ende::OrtFremd),
             dateien,
             firma: Ok(Some(
-                serde_json::json!({"admins": ["alice"], "werte": {"effort.grenzen": []}}),
+                serde_json::json!({"admins": ["admin-beispiel"], "werte": {"effort.grenzen": []}}),
             )),
             gelesen: RefCell::new(Vec::new()),
             gemeldet: RefCell::new(Vec::new()),
@@ -371,7 +371,7 @@ fn a_wrong_call_ends_with_64() {
     }
     // under Linux the files are of the machine: no account
     let l = Attrappe::linux();
-    assert_eq!(rufe(&["pruefen", "alice"], &l).rc, 64);
+    assert_eq!(rufe(&["pruefen", "admin-beispiel"], &l).rc, 64);
     assert!(l.gelesen.borrow().is_empty(), "nothing is read");
 }
 
@@ -660,7 +660,7 @@ fn zeigen_prints_the_values_in_a_fixed_order_and_hides_secrets_and_accounts() {
     assert!(z.iter().any(|x| x.starts_with("vorgabe.")), "{z:?}");
     assert!(
         !z.iter()
-            .any(|x| x.contains("alice") || x.contains("anmeldung.copilot")),
+            .any(|x| x.contains("admin-beispiel") || x.contains("anmeldung.copilot")),
         "{z:?}"
     );
     // fixed order: the files in the order of the list

@@ -3902,10 +3902,11 @@ fn opencode() -> Vec<u8> {
     start_win("opencode", "qwen3:8b", "lokal-beispiel")
 }
 
-/// The call of the search process of a start of the test: the pipe from the randomness of the stand-in, the SID of step 6d.
+/// The call of the search process of a start of the test: the pipe from the randomness of the stand-in, the SID of step 6d,
+/// and the customer of the start (`k-beispiel` on the local route, see `kunde_der_route`).
 fn such_ruf() -> String {
     format!(
-        r"hilfe {RANGKERN} sitzung C:\heim\beispiel\vault --socket \\.\pipe\wb-such-{} --route lokal-beispiel --sitzung s-1 --einstellungen {EINST_PFAD} --protokoll C:\heim\beispiel\AppData\Local\agent-workbench\protokoll --paket-sid {AC_SID} ordner=zu",
+        r"hilfe {RANGKERN} sitzung C:\heim\beispiel\vault --socket \\.\pipe\wb-such-{} --route lokal-beispiel --sitzung s-1 --einstellungen {EINST_PFAD} --protokoll C:\heim\beispiel\AppData\Local\agent-workbench\protokoll --paket-sid {AC_SID} --kunde k-beispiel ordner=zu",
         "a".repeat(32)
     )
 }
@@ -4245,7 +4246,11 @@ fn every_refusal_of_steps_7a_to_8_has_its_code_and_ends_the_helpers() {
     );
     // 7b of a cloud route: every fault of the exit is 69; the exit ends with its job, the session folder goes, and no model path
     // of another mode starts (no fallback); the key is in no file
-    let such_cloud = such_ruf().replace("lokal-beispiel", "cloud-beispiel");
+    // a start without a customer calls the search process without `--kunde`
+    assert!(such_ruf().contains(" --kunde k-beispiel"));
+    let such_cloud = such_ruf()
+        .replace("lokal-beispiel", "cloud-beispiel")
+        .replace(" --kunde k-beispiel", "");
     let vor_dem_zertifikat = [
         such_cloud.clone(),
         format!("eintraege {SITZUNGEN}"),

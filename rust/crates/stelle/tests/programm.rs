@@ -47,3 +47,47 @@ fn ohne_lesbare_konfiguration_startet_die_stelle_nicht() {
         )
     );
 }
+
+/// `--schein-oeffentlich` (section 21): the kid and the public key of the seed of the slip key, one line, the seed never on
+/// stdout; a file that is not the caller's 0600 file of 32 bytes is 78 `schluessel_fehlt`.
+#[test]
+fn der_oeffentliche_schein_schluessel_kommt_aus_dem_samen() {
+    use std::os::unix::fs::PermissionsExt;
+    let ordner =
+        std::env::temp_dir().join(format!("stelle-schein-oeffentlich-{}", std::process::id()));
+    std::fs::create_dir_all(&ordner).expect("folder");
+    let datei = ordner.join("schein.schluessel");
+    std::fs::write(&datei, [7u8; 32]).expect("seed");
+    std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
+    let pfad = datei.to_str().expect("path");
+    let erwartet = stelle::Scheinschluessel::neu([7; 32], [0; 32]);
+    let (code, aus, fehl) = lauf(&["--schein-oeffentlich", pfad]);
+    assert_eq!(
+        (code, aus, fehl),
+        (
+            Some(0),
+            format!(
+                "{{\"kid\":\"{}\",\"oeffentlich\":\"{}\"}}\n",
+                erwartet.kid(),
+                erwartet.oeffentlich_b64()
+            ),
+            String::new()
+        )
+    );
+    assert!(erwartet.kid().starts_with("stelle-mcp-"));
+    std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o640)).expect("mode");
+    let falsch = (
+        Some(78),
+        String::new(),
+        "werkbank-stelle: schluessel_fehlt\n".to_owned(),
+    );
+    assert_eq!(lauf(&["--schein-oeffentlich", pfad]), falsch);
+    std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
+    std::fs::write(&datei, [7u8; 31]).expect("short");
+    assert_eq!(lauf(&["--schein-oeffentlich", pfad]), falsch);
+    assert_eq!(
+        lauf(&["--schein-oeffentlich", "/nicht/da/schein.schluessel"]),
+        falsch
+    );
+    std::fs::remove_dir_all(&ordner).expect("clean");
+}

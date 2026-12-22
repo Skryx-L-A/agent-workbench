@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::EXIT_CONFIG;
 use super::anfrage::{self, Op};
-use super::braind::Dienst;
+use super::braind::{Dienst, Korpus};
 use super::einst::{self, Einstellungen};
 #[cfg(windows)]
 use super::konfig::Vektoren;
@@ -48,6 +48,9 @@ pub(crate) struct Sitzung {
     /// `--dienst` is a usage error.
     #[cfg(unix)]
     pub(crate) dienst: Option<Dienst>,
+    /// The customer of the session (`--kunde`), none without one. Its [`Korpus`] filters every list before the gate: a
+    /// note of another customer never shows (contract 4, "Kunde der Sitzung", addendum of 18.12.2026).
+    pub(crate) kunde: Option<String>,
 }
 
 /// The most connections the process serves at the same time. A fixed number, no option: a further connection is accepted
@@ -97,7 +100,8 @@ pub(crate) fn vor_dem_kanal<E: Write>(konfig: &Konfig, err: &mut E) -> Result<Ei
         let _ = writeln!(err, "rangkern sitzung: the route is not in the settings");
         return Err(EXIT_CONFIG);
     }
-    // The customer of the corpus (service mode): only a customer of the settings (addendum "Anfrage des Dienstes").
+    // The customer of the session and of its corpus: only a customer of the settings (addendum "Anfrage des Dienstes";
+    // contract 4, "Kunde der Sitzung").
     if let Some(kunde) = &konfig.kunde
         && !einst.kunden.contains(kunde)
     {
@@ -137,6 +141,7 @@ pub(crate) fn sitzung_bauen(
         kennung: konfig.sitzung,
         protokoll: konfig.protokoll,
         zaehlung,
+        kunde: konfig.kunde,
     }
 }
 
@@ -276,15 +281,13 @@ impl Sitzung {
             Err(_) => (json!({"error": "unreadable"}), Vec::new(), None),
             Ok((mut liste, fallback, ausfall)) => {
                 let notes: HashMap<_, _> = server.notes_by_rel();
-                let mut paare = contradiction_pairs(server.root());
-                if let Some(dienst) = dienst {
-                    liste = dienst.liste(liste, &notes);
-                    paare = dienst.paare(paare, &notes);
-                }
+                let korpus = Korpus {
+                    kunde: self.kunde.as_deref(),
+                };
+                liste = korpus.liste(liste, &notes);
+                let paare = korpus.paare(contradiction_pairs(server.root()), &notes);
                 let mut durch = self.tor.durchlassen(liste, k, &notes, &paare);
-                if let Some(dienst) = dienst {
-                    dienst.nachfolger_kuerzen(&mut durch.hits, &notes);
-                }
+                korpus.nachfolger_kuerzen(&mut durch.hits, &notes);
                 let hits: Vec<Value> = match dienst.filter(|_| braind) {
                     Some(dienst) => {
                         let manifest = Manifest::load(server.root());
@@ -421,6 +424,7 @@ mod tests {
             peer: super::super::lauf::Peerpruefung::ohne_pruefung(),
             #[cfg(unix)]
             dienst: None,
+            kunde: None,
         }
     }
 

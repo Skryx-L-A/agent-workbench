@@ -10,7 +10,11 @@ use crate::ebenen::{Auftrag, Ebenen, Ergebnis, FELDER, Quelle, Rueck, Schritt};
 impl Dienst {
     /// The message `Einstellungen` of version 2 for viewer `nr` (15.10), with `t` like every message of the service.
     pub(crate) fn einstellungen_nachricht(&mut self, nr: u64) -> Value {
+        self.identitaet_auffrischen();
         let wer = self.betrachter.get(&nr).and_then(|b| b.pseudonym.clone());
+        // `regelebenen` 15.23.4 rule 7: the view of an admin through the list in an emergency only after the line `admin.notfall`
+        self.ebenen
+            .notfall_nutzen(wer.as_deref(), crate::stelle::wanduhr_ms());
         let mut m = self.ebenen.nachricht(wer.as_deref());
         m["t"] = json!(self.jetzt());
         m
@@ -33,6 +37,7 @@ impl Dienst {
         if !form {
             return self.ablehnen(nr, &json!({"grund": "ereignis_ungueltig"}));
         }
+        self.identitaet_auffrischen();
         if Ebenen::schreibweg(objekt) {
             self.ebenen_warten.push_back((nr, objekt.clone()));
             return self.ebenen_weiter();
@@ -53,6 +58,9 @@ impl Dienst {
             };
             let wer = self.betrachter.get(&nr).and_then(|b| b.pseudonym.clone());
             let gesperrt = self.ebenen.vorgabe.as_ref().is_some_and(|v| v.gesperrt);
+            // rule 7: a change of the writing way always needs the right of an admin; in an emergency its line comes first
+            self.ebenen
+                .notfall_nutzen(wer.as_deref(), crate::stelle::wanduhr_ms());
             if self.ebenen.ist_admin(wer.as_deref()) && !gesperrt {
                 if let Some(f) = &self.vorgabe_faden
                     && f.auftrag(Auftrag::Zuordnen { nr, ereignis: e })

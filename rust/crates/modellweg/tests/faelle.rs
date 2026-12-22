@@ -36,7 +36,7 @@ use modellweg::kosten::{Kosten, Preis};
 use modellweg::pfad::{pfad_feld, pfad_feld_ok};
 use modellweg::protokoll::{Modellweg, anhaengen_modellweg, zeile_modellweg};
 use modellweg::schluessel::{self, Schluesselfehler};
-use modellweg::ziel::{Verbinder, Verbindung, Ziel};
+use modellweg::ziel::{Verbinder, Verbindung, Ziel, Zielfehler};
 use serde_json::Value;
 
 fn args(v: &Value) -> Vec<OsString> {
@@ -983,9 +983,12 @@ struct Folge {
 }
 
 impl Verbinder for Folge {
-    fn verbinde(&self) -> Option<Verbindung> {
+    fn verbinde(&self) -> Result<Verbindung, Zielfehler> {
         let n = self.naechste.fetch_add(1, Ordering::SeqCst);
-        self.skripte.get(n)?.verbinde()
+        self.skripte
+            .get(n)
+            .ok_or(Zielfehler::NichtErreichbar)?
+            .verbinde()
     }
 }
 
@@ -1056,12 +1059,14 @@ fn kosten_ketten_dienst() {
                         ziel: Ziel::lies("https://modelle.firma.beispiel.invalid/v1")
                             .expect("target"),
                         modell: gemeinsam::MODELL.to_owned(),
-                        schluessel_datei: datei.clone(),
+                        schluessel_datei: Some(datei.clone()),
+                        halter_ziel: None,
                     },
                     sitzung: (*s).to_owned(),
                     route: "lokal-beispiel".to_owned(),
                     protokoll: w.protokoll(),
-                    schluessel,
+                    schluessel: Some(schluessel),
+                    halter: None,
                     probelauf: None,
                     pfad_voll: false,
                     schein: None,

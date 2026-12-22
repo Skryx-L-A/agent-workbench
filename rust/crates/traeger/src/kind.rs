@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io::Read;
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -74,6 +74,13 @@ enum Stueck {
     Daten(Vec<u8>),
     Ende,
 }
+
+/// The most pieces of output (each at most 4096 bytes, so at most 256 KiB) that wait between the reading thread and [`Kind::lies`].
+const STUECKE_MAX: usize = 64;
+
+/// How long the drop of a session waits for a killed child to end while it reads the output queue empty (a bound against a child that
+/// cannot be ended; a killed child ends in milliseconds).
+const DROP_FRIST: Duration = Duration::from_secs(10);
 
 /// Only one `openpty` runs at a time. On macOS the call fails with an unknown error when several threads make it at once
 /// (14 sessions started together lost about a third of the runs); sessions of one service start from several threads.
@@ -177,7 +184,10 @@ impl Kind {
             let schlange = Arc::clone(&schlange);
             std::thread::spawn(move || schlange.schreiben(&mut schreiber));
         }
-        let (sender, empfaenger) = channel::<Stueck>();
+        // The queue between the reading thread and `lies` has a limit: when nobody calls `lies`, the thread waits in `send`, the PTY
+        // fills and the child waits in its `write`, as with any terminal. Without the limit the memory followed the speed of the
+        // child (measured 21.12.2026: 197 MiB in 3 s of unread output; test `tests/last.rs`).
+        let (sender, empfaenger) = sync_channel::<Stueck>(STUECKE_MAX);
         let faden = std::thread::spawn(move || {
             if let Some(pause) = verzoegerung {
                 std::thread::sleep(pause);
@@ -550,7 +560,20 @@ impl Drop for Kind {
             }
         } else {
             let _ = self.prozess.kill();
-            let _ = self.prozess.wait();
+            // A killed child that waits in a `write` to a full PTY does not end under macOS until the output drains, and the reading
+            // thread (limit of the queue, see `STUECKE_MAX`) waits for room in the queue: a plain `wait` would wait for ever. So the
+            // queue is read empty while the child is collected, at most `DROP_FRIST`; after that the child is left (not collected).
+            self.slave = None;
+            let frist = Instant::now() + DROP_FRIST;
+            loop {
+                match self.prozess.try_wait() {
+                    Ok(None) if Instant::now() < frist => {
+                        while self.empfaenger.try_recv().is_ok() {}
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    _ => break,
+                }
+            }
         }
     }
 }
@@ -559,6 +582,8 @@ impl Drop for Kind {
 mod tests {
     #[cfg(unix)]
     use super::*;
+    #[cfg(unix)]
+    use std::sync::mpsc::channel;
 
     #[cfg(unix)]
     fn start(argv: &[&str]) -> Start {

@@ -1,0 +1,28 @@
+{
+ "name": "budget-status-kunde-monate",
+ "anforderungen": ["A218", "A86"],
+ "beschreibung": "A218: der Status gilt je Budget und Monat. Kundenbudget 50 fuer k-eins (p-eins und p-zwei gehoeren dazu, p-drei hat keinen Kunden). November: 20 und 30, vollstaendig, genau auf der Grenze: nicht_ueberschritten. Dezember: 10 und ein Aufruf von p-zwei ohne Preis: stand_unvollstaendig mit preis_fehlt 1. Die Zeile von p-drei ohne Tokenzahlen und ohne Preis zaehlt zu keinem Kundenbudget, also nicht als Luecke von k-eins. Keine Warnung.",
+ "einstellung": {"an": true, "budgets": [{"kunde": "k-eins", "grenze": 50}], "kunden": {"p-eins": "k-eins", "p-zwei": "k-eins"}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-11.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-11-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "token_ein": 100, "token_aus": 20, "kosten": 20, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-11.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-11-01T00:00:02.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "token_ein": 100, "token_aus": 20, "kosten": 30, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "token_ein": 100, "token_aus": 20, "kosten": 10, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "token_ein": 70, "token_aus": 8, "kosten": null, "waehrung": null, "einheit": null}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 3, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:03.000Z", "sitzung": "s-3", "projekt": "p-drei", "route": "cloud-beispiel", "kosten": null, "waehrung": null, "einheit": null}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-11", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["budgets", "warnungen"],
+  "stdout": {
+   "budgets": [
+    {"grenze": "50", "kunde": "k-eins", "monat": "2026-11", "preis_fehlt": 0, "projekt": null, "status": "nicht_ueberschritten", "summe": "50", "ueberschritten": false, "untergrenze": "50", "verbrauch_fehlt": 0},
+    {"grenze": "50", "kunde": "k-eins", "monat": "2026-12", "preis_fehlt": 1, "projekt": null, "status": "stand_unvollstaendig", "summe": "10", "ueberschritten": false, "untergrenze": "10", "verbrauch_fehlt": 0}
+   ],
+   "warnungen": []
+  },
+  "export": null
+ }
+}

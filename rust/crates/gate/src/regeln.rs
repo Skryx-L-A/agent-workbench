@@ -12,6 +12,11 @@ pub const DATEI_GRENZE: usize = 1 << 20;
 /// measured name (section 5.4). A rules file may list it as well.
 pub const EIGENER_SERVER: &str = "such-mcp";
 
+/// The MCP hub of the session (contract `mcp-hub`, the one entry `werkbank` of every MCP file). The fixed default lets its
+/// tools through for pi and opencode like those of [`EIGENER_SERVER`]; every call still goes through the hub, the decision
+/// point and the key holder. copilot waits for a measured name (section 5.4).
+pub const HUB_SERVER: &str = "werkbank";
+
 const EINTRAEGE: usize = 256;
 const EINTRAG_BYTES: usize = 256;
 const SERVER: usize = 64;

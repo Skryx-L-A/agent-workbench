@@ -59,7 +59,8 @@ Der alte Stack sind die Programme unter `app/` und `shell/` dieses Repos. Die Li
 1. Jeder Eintrag der obersten Ebene von `shell/`, der eine ausführbare Datei ist oder auf `.sh` oder `.py` endet. Von einer Datei mit Endung zählt der volle Name und der Name ohne Endung.
 2. Jeder Name unter `bin` in `the previous implementation`, falls vorhanden.
 3. Es bleiben nur Namen mit einem Bindestrich oder Unterstrich. Ein Name aus einem einzigen Wort ist zugleich ein allgemeines Wort oder ein Begriff des Produkts und ergäbe Fehltreffer.
-4. Ein Name, der zugleich ein Programm oder Crate des Produkts ist (`name` eines Pakets oder eines `[[bin]]` unter `rust/crates/*/Cargo.toml`), fällt heraus.
+4. Ein Name, der zugleich ein Programm, Crate oder Windows-Dienst des Produkts ist, fällt heraus: `name` eines Pakets oder eines `[[bin]]` unter `rust/crates/*/Cargo.toml` und jeder Name der Konstante `DIENSTE` in `rust/crates/plattform/src/einrichten.rs` (seit dem 18.12.2026; Grund: Der Dienst `wb-stelle` des Produkts trägt denselben Namen wie ein Programm des alten Stacks). alt: nur die Namen der Pakete und Programme.
+5. Ein Name, der zugleich eine Rollengruppe des Pakets ist, fällt heraus (Entscheid des Orchestrators, 21.12.2026). Die Rollengruppen liest der Prüfer aus den Quellen des Pakets, nicht aus einer Liste im Prüfer: die Vorgabe `ROLLENGRUPPE=${1:-<name>}` und die Aufrufe `rollengruppe <name> …` in `rust/paket/ubuntu-26.04-x64/postinst` sowie die Liste `SN_ROLLEN="<name> …"` in `rust/paket/ubuntu-26.04-x64/preinst`. Das sind die Gruppen, die der Paketvertrag (`rust/spec/paket/README.md`, Abschnitt „Rollengruppe und Rollenprogramm“) nennt und `postinst` anlegt. Grund: Der Name `wb-hub` der Rollengruppe des MCP-Hubs ist zugleich ein Befehl unter `shell/`. Die Gruppe wird nicht umbenannt; ein Name, der nur unter `shell/` steht und in keiner dieser Quellen, bleibt ein Befund.
 
 Ein Treffer ist der Name als ganzes Wort, mit Groß- und Kleinschreibung. Davor steht kein Zeichen aus `[A-Za-z0-9_./-]`. Dahinter steht kein Zeichen aus `[A-Za-z0-9_-]` und kein Punkt mit einem Buchstaben oder einer Ziffer dahinter. Gesucht wird im ganzen Text, auch in Codeblöcken.
 
@@ -116,9 +117,11 @@ Jeder Fall ist eine Datei `faelle/<name>.json`, mit dem erwarteten Ergebnis in `
 {"exit": 1, "ausgabe": ["<Zeile>", "..."]}
 ```
 
+Statt `alte_namen` darf ein Fall `wurzel` tragen: einen Scheinbaum als Objekt `{"<Pfad>": "<Text>"}`, etwa `shell/<name>` (ausführbar angelegt) und `rust/paket/ubuntu-26.04-x64/postinst`. Die alten Namen bildet dann `pruefen.py alte-namen` über diesen Baum (Abschnitt 4). Ein Fall darf dazu `stapel` tragen: den Ordner der Programme des alten Stacks im Scheinbaum (Vorgabe `shell`); die Fälle nennen einen neutralen Ordner. Der Befehl `alte-namen` hat keinen solchen Parameter und liest immer die Vorgabe, auch keine Umgebungsvariable.
+
 Ohne Argument baut der Prüfer jeden Fall in einem eigenen temporären Ordner auf, ruft `pruefe` auf und vergleicht Exitcode und Ausgabe Zeile für Zeile. Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/` und umgekehrt. Er endet mit 0, wenn jeder Fall gleich ist. Die Fälle nennen nur erfundene Namen, nie einen Namen aus `shell/`. Die Stände sind erfundene Hexfolgen, kein Commit des Repos.
 
-Die Gegenprobe: `pruefen.py` kennt die Umgebungsvariable `UNTERLAGEN_MUTANT` (nur zur Gegenprobe). `U1` übersieht Aussagen ohne Kennung, `U2` nimmt `nicht_gelaufen` als grün, `U3` prüft den Commit der Zeilen nicht, `U4` findet keinen alten Namen in Codeblöcken. Jede Mutante macht mindestens einen Fall rot.
+Die Gegenprobe: `pruefen.py` kennt die Umgebungsvariable `UNTERLAGEN_MUTANT` (nur zur Gegenprobe). `U1` übersieht Aussagen ohne Kennung, `U2` nimmt `nicht_gelaufen` als grün, `U3` prüft den Commit der Zeilen nicht, `U4` findet keinen alten Namen in Codeblöcken, `U5` nimmt keine Rollengruppe des Pakets aus (Abschnitt 4, Regel 5). Jede Mutante macht mindestens einen Fall rot.
 
 ## 8. Was dieser Vertrag nicht regelt
 
@@ -130,3 +133,9 @@ Die Gegenprobe: `pruefen.py` kennt die Umgebungsvariable `UNTERLAGEN_MUTANT` (nu
 
 - **OPEN 1:** Der Paketbau (`rust/paket/bau.py`) ruft `pruefe` mit der Ergebnisdatei des Stands auf und liefert die Texte aus. Das gehört zum Paketbau und folgt als eigener Schritt.
 - **OPEN 2:** Der Abnahmelauf schreibt `aussentests.tsv` in seinen Laufordner. Bis dahin trägt der Orchestrator sie ein.
+
+<!-- vom Bauvorgang angefuegt -->
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `wb-hub` `wb-stelle`.
+> Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
+> sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
+> *Named here, not shipped here.*

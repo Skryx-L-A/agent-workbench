@@ -1,0 +1,27 @@
+{
+ "bereit": [
+  "wiki"
+ ],
+ "quellen": {
+  "code": {
+   "schreiben": false,
+   "status": "nicht-erreichbar"
+  },
+  "index": {
+   "schreiben": false,
+   "status": "keine-leserechte"
+  },
+  "portal": {
+   "schreiben": false,
+   "status": "aus"
+  },
+  "tickets": {
+   "schreiben": false,
+   "status": "server-unbekannt"
+  },
+  "wiki": {
+   "schreiben": false,
+   "status": "bereit"
+  }
+ }
+}

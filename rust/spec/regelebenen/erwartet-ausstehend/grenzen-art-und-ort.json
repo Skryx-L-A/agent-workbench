@@ -1,0 +1,17 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {
+   "git-repo": {
+    "datei_max": 4096
+   }
+  },
+  "orte": [
+   {
+    "zugang": "git",
+    "ort": "https://git.example.org/team/werkzeug",
+    "datei_max": 8192
+   }
+  ]
+ }
+}

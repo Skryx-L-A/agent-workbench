@@ -1,0 +1,23 @@
+{
+ "beschreibung": "ein anderes Konto meldet sich an, die Person hat einen Namen mit Punkt: nichts wird eingerichtet",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "max.muster",
+ "konten": {
+  "max.muster": {
+   "uid": 1001,
+   "heim": true
+  },
+  "erika.beispiel": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1002,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

@@ -1,5 +1,5 @@
 {
- "beschreibung": "Schritt II: der Modellweg trägt 2755, root, wb-bruecke und gid 65533; alles andere root/root",
+ "beschreibung": "Schritt II: der Modellweg trägt 2755, root, wb-bruecke und gid 65533, der Hub 2755 und wb-hub; alles andere root/root",
  "form": "deb",
  "schritt": 2,
  "eintraege": [
@@ -37,6 +37,15 @@
    "gid": 65533,
    "uname": "root",
    "gname": "wb-bruecke",
+   "datei": true
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-mcp-hub",
+   "modus": "2755",
+   "uid": 0,
+   "gid": 65533,
+   "uname": "root",
+   "gname": "wb-hub",
    "datei": true
   }
  ]

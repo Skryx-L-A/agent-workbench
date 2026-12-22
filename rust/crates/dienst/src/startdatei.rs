@@ -130,6 +130,12 @@ pub struct Lauf {
     /// the service makes `<agenten>/<name>`, the empty working folder of an agent in a repository of the person (Unix). Without it a start
     /// that needs such a folder is refused (`git_agentenordner`).
     pub agenten: Option<String>,
+    /// The file of the route state and the zones (optional, absolute path, Nachtrag "Routenlage (A46, A129)"): read at every
+    /// `Startwahl` and every `Starten` (`routenlage.rs`). Without it every route is open, has no zone, and `Startwahl` stays as before.
+    pub routenlage: Option<String>,
+    /// The places of the MCP hub of a session (optional, Nachtrag 18.12.2026 "MCP-Hub je Sitzung", point 1): without it no session gets
+    /// a hub and no MCP tool.
+    pub mcp_hub: Option<crate::mcp_hub::HubOrt>,
 }
 
 /// What the start file says, checked.
@@ -562,6 +568,8 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "laufkonfig",
                 "agenten",
                 "gate_kanal",
+                "routenlage",
+                "mcp_hub",
             ]
             .contains(&k.as_str())
             // Nachtrag "Modellwahl beim Start", point 2: a shorter deadline in the test build only
@@ -584,6 +592,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let bestand = lauf_pfad_wahl(karte, "bestand")?;
     let gespraeche = lauf_pfad_wahl(karte, "gespraeche")?;
     let agenten = lauf_pfad_wahl(karte, "agenten")?;
+    let routenlage = lauf_pfad_wahl(karte, "routenlage")?;
     let laufkonfig = lauf_pfad_wahl(karte, "laufkonfig")?;
     if laufkonfig.is_some() && !pruefmodus {
         return ungueltig("lauf.laufkonfig nur im Pruefmodus");
@@ -643,6 +652,29 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
             _ => return ungueltig("lauf.start_frist_ms"),
         },
     };
+    let mcp_hub = match karte.get("mcp_hub") {
+        None => None,
+        Some(Value::Object(m))
+            if m.len() == 3
+                && ["ordner", "stand", "halter"]
+                    .iter()
+                    .all(|k| m.contains_key(*k)) =>
+        {
+            match (
+                lauf_pfad(m.get("ordner")),
+                lauf_pfad(m.get("stand")),
+                lauf_pfad(m.get("halter")),
+            ) {
+                (Some(ordner), Some(stand), Some(halter)) => Some(crate::mcp_hub::HubOrt {
+                    ordner: ordner.into(),
+                    stand: stand.into(),
+                    halter: halter.into(),
+                }),
+                _ => return ungueltig("lauf.mcp_hub"),
+            }
+        }
+        Some(_) => return ungueltig("lauf.mcp_hub"),
+    };
     let modellwahl_heim = match karte.get("modellwahl") {
         None => None,
         Some(Value::Object(m)) if m.len() == 1 => match lauf_pfad(m.get("heim")) {
@@ -681,6 +713,8 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         start_kennungen_frist_ms,
         laufkonfig,
         agenten,
+        routenlage,
+        mcp_hub,
     })
 }
 
@@ -1781,6 +1815,57 @@ mod tests {
     }
 
     /// Section 22 point 1: `lauf.gate_kanal` is `true` or `false`, missing is `false`; every other value is exit code 2 with the line of
+    /// Nachtrag "MCP-Hub je Sitzung", point 1: `lauf.mcp_hub` is optional and exactly three absolute paths; every other form is exit
+    /// code 2 with `lauf.mcp_hub`.
+    #[test]
+    fn lauf_mcp_hub_genau_drei_absolute_pfade() {
+        let mit_hub = |wert: Option<Value>| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                if let Some(w) = wert {
+                    l["mcp_hub"] = w;
+                }
+                o.insert("lauf".into(), l);
+            })
+        };
+        let lauf = |s: &Startdatei| s.lauf.clone().expect("lauf");
+        assert_eq!(lauf(&mit_hub(None).expect("ok")).mcp_hub, None);
+        let gut = json!({"ordner": "/run/user/1000/werkbank/hub", "stand": "/h/.local/state/werkbank/hub-stand", "halter": "/etc/werkbank/halter.json"});
+        assert_eq!(
+            lauf(&mit_hub(Some(gut.clone())).expect("ok")).mcp_hub,
+            Some(crate::mcp_hub::HubOrt {
+                ordner: "/run/user/1000/werkbank/hub".into(),
+                stand: "/h/.local/state/werkbank/hub-stand".into(),
+                halter: "/etc/werkbank/halter.json".into(),
+            })
+        );
+        let mut extra = gut.clone();
+        extra["mehr"] = json!("/x");
+        let mut ohne = gut.clone();
+        ohne.as_object_mut().expect("object").remove("halter");
+        let mut relativ = gut.clone();
+        relativ["stand"] = json!("stand");
+        let mut zahl = gut;
+        zahl["ordner"] = json!(1);
+        for schlecht in [
+            extra,
+            ohne,
+            relativ,
+            zahl,
+            json!(true),
+            json!(null),
+            json!({}),
+        ] {
+            match mit_hub(Some(schlecht.clone())) {
+                Err(f) => {
+                    assert_eq!(f.code, 2, "{schlecht}");
+                    assert_eq!(f.text, "Startdatei ungueltig: lauf.mcp_hub", "{schlecht}");
+                }
+                Ok(_) => panic!("accepted {schlecht}"),
+            }
+        }
+    }
+
     /// the contract. Without `lauf` there is no switch.
     #[test]
     fn lauf_gate_kanal_nur_wahrheitswert_und_fehlt_als_false() {
@@ -2378,6 +2463,37 @@ mod tests {
             json!(null),
         ] {
             assert!(mit_frist(Some(schlecht.clone())).is_err(), "{schlecht}");
+        }
+    }
+
+    /// Nachtrag "Routenlage (A46, A129)": `lauf.routenlage` is optional and an absolute path.
+    #[test]
+    fn routenlage_ist_wahlweise_ein_absoluter_pfad() {
+        let mit = |w: Option<Value>| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                if let Some(w) = &w {
+                    l["routenlage"] = w.clone();
+                }
+                o.insert("lauf".into(), l);
+            })
+        };
+        assert_eq!(mit(None).expect("ok").lauf.expect("lauf").routenlage, None);
+        let l = mit(Some(json!("/etc/werkbank/routenlage.json")))
+            .expect("ok")
+            .lauf
+            .expect("lauf");
+        assert_eq!(
+            l.routenlage.as_deref(),
+            Some("/etc/werkbank/routenlage.json")
+        );
+        for schlecht in [
+            json!("routenlage.json"),
+            json!(1),
+            json!(null),
+            json!({"pfad": "/r"}),
+        ] {
+            assert!(mit(Some(schlecht.clone())).is_err(), "{schlecht}");
         }
     }
 

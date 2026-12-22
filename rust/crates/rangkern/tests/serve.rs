@@ -487,7 +487,8 @@ fn wrong_usage_is_exit_2_without_output() {
 /// The program that observes a shielded `serve` (rule of the contract `dienst`, section 16, point 6; decision of 21.11.2026): `serve` starts
 /// as `unshare -Ur -- setpriv --bounding-set=-all --inh-caps=-all -- rangkern serve ...`. `unshare` and `setpriv` replace each other
 /// by `exec`, so the pid stays the pid of `serve`; this test owns the user namespace and may read the descriptor table. A missing
-/// `unshare` or `setpriv`, or a user namespace that is not allowed, is a failure of the test with its reason, never a skip.
+/// `unshare` or `setpriv`, or a user namespace that is not allowed (fixed diagnosis of `userns_voraussetzung`), is a failure
+/// of the test with its reason, never a skip.
 #[cfg(target_os = "linux")]
 fn observer_prefix() -> &'static [String] {
     static PREFIX: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -510,6 +511,7 @@ fn observer_prefix() -> &'static [String] {
             "--inh-caps=-all".to_string(),
             "--".to_string(),
         ];
+        userns_voraussetzung();
         let probe = Command::new(&prefix[0])
             .args(&prefix[1..])
             .arg("true")
@@ -517,11 +519,59 @@ fn observer_prefix() -> &'static [String] {
             .expect("the observer prefix starts");
         assert!(
             probe.status.success(),
-            "user namespace not allowed (`unshare -Ur`): {}",
+            "the observer prefix does not run (`unshare -Ur -- setpriv`): {}",
             String::from_utf8_lossy(&probe.stderr).trim()
         );
         prefix
     })
+}
+
+/// The probe of the precondition: the `unshare` switches of the observer prefix, with a program that only ends.
+#[cfg(target_os = "linux")]
+const USERNS_PROBE: [&str; 2] = ["-Ur", "true"];
+
+/// Precondition of the observed cases, probed once per test process over the path of the cases (`unshare -Ur`). Without
+/// it the test is red with the diagnosis below, never green and never skipped: a refused namespace says nothing about
+/// `rangkern`. The same text stands in the other crates whose tests need a user namespace.
+#[cfg(target_os = "linux")]
+fn userns_voraussetzung() {
+    static ERGEBNIS: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    let ergebnis = ERGEBNIS.get_or_init(|| {
+        let probe = format!("unshare {}", USERNS_PROBE.join(" "));
+        let fehler = match Command::new("unshare")
+            .args(USERNS_PROBE)
+            .stdin(Stdio::null())
+            .output()
+        {
+            Ok(aus) if aus.status.success() => return Ok(()),
+            Ok(aus) => {
+                let text = String::from_utf8_lossy(&aus.stderr).into_owned();
+                if text.trim().is_empty() {
+                    aus.status.to_string()
+                } else {
+                    text
+                }
+            }
+            Err(e) => e.to_string(),
+        };
+        let zeile: String = fehler
+            .lines()
+            .find(|z| !z.trim().is_empty())
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(200)
+            .collect();
+        Err(format!(
+            "userns prerequisite missing: {probe} failed: {zeile}\n\
+             on Ubuntu with AppArmor (kernel.apparmor_restrict_unprivileged_userns=1) load the test profile with \
+             rust/tools/userns-testprofil.sh laden (as root) or allow user namespaces for the test runner; this is not \
+             a finding of the product"
+        ))
+    });
+    if let Err(diagnose) = ergebnis {
+        panic!("{diagnose}");
+    }
 }
 
 /// A stable vault of 30 notes with a small vector file, and the request of the long runs.

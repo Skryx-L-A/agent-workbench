@@ -231,6 +231,7 @@ pub fn vorgabe_lesen(wert: &Value) -> Result<Vorgabe, String> {
             "kunden",
             "kundendaten_an_cloud",
             "modellklassen",
+            "strenge_klassen",
         ],
         "vorgabe",
     )?;
@@ -258,8 +259,13 @@ pub fn vorgabe_lesen(wert: &Value) -> Result<Vorgabe, String> {
             .map(modellklassen_lesen)
             .collect::<Result<Vec<_>, _>>()?,
     };
+    let strenge = match v.get("strenge_klassen") {
+        None => Vec::new(),
+        Some(s) => texte(s, "strenge_klassen")?,
+    };
     Vorgabe::neu(klassen, stufe, routen, kunden, freigaben)
         .and_then(|v| v.mit_modellklassen(modellklassen))
+        .and_then(|v| v.mit_strengen_klassen(&strenge))
         .map_err(|e| format!("vorgabe: {e}"))
 }
 

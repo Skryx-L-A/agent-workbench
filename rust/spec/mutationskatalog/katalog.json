@@ -199,16 +199,16 @@
       "anforderung": "A105",
       "datei": "rust/crates/stelle/src/kern.rs",
       "funktion": "anfragen",
-      "anker": "if !server.freigabe {",
-      "mutant": "Die Bedingung wird zu `if server.freigabe`: ein Server ohne Freigabe-Option bekommt eine offene Anfrage, einer mit Option wird abgewiesen.",
-      "roter_test": "stelle: alle_sichtbaren_faelle (Fall server-ohne-freigabe-option.json)"
+      "anker": "if klasse == Klasse::Umkehrbar {",
+      "mutant": "Die Bedingung wird zu `if klasse != Klasse::Umkehrbar`: ein unumkehrbarer Aufruf laeuft ohne Menschen, ein umkehrbarer wartet.",
+      "roter_test": "stelle: alle_sichtbaren_faelle (Fall server-ohne-freigabe-option.json), unumkehrbar_wartet_auch_mit_der_option_aus_auf_einen_menschen"
     },
     {
       "id": "K15",
       "regel": "R-HERKUNFT",
       "anforderung": "A92",
       "datei": "rust/crates/stelle/src/kern.rs",
-      "funktion": "entscheide_mit",
+      "funktion": "entscheide_mit_als",
       "anker": "if !vorgang.zugelassen(ereignis.aufrufer) {",
       "mutant": "Der Block wird entfernt: der Hub darf entscheiden, und ein Agent erteilt sich die Freigabe selbst.",
       "roter_test": "stelle: alle_sichtbaren_faelle (Faelle mit Code stelle.aufrufer_nicht_erlaubt)"

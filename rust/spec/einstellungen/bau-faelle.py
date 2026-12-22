@@ -641,6 +641,31 @@ fall("mcp-doppelt", "derselbe Name in lesen und schreiben", mcp(server(lesen=["x
      "einst.mcp_doppelt")
 fall("mcp-doppelt-in-zweitem-server", "Doppel in einem späteren Server",
      mcp({"a": {"lesen": [], "schreiben": []}, "b": {"lesen": ["x"], "schreiben": ["y", "x"]}}), "einst.mcp_doppelt")
+# Nachtrag 18.12.2026: umkehrbar (dritte Liste) und review_by (Pruefdatum, Stufe 48 einst.datum_form)
+fall("gueltig-mcp-umkehrbar-pruefdatum", "umkehrbar und review_by: drei getrennte Listen, Datum als Kalendertag",
+     mcp(server(lesen=["get"], schreiben=["loeschen"], umkehrbar=["anlegen"], review_by="2027-12-31")))
+fall("gueltig-mcp-pruefdatum-grenzen", "review_by 1970-01-01 und ein Schalttag sind gueltig",
+     mcp({"a": {"lesen": [], "schreiben": [], "review_by": "1970-01-01"}, "b": {"lesen": [], "schreiben": [], "review_by": "2028-02-29"}}))
+fall("mcp-doppelt-umkehrbar-lesen", "derselbe Name in lesen und umkehrbar", mcp(server(lesen=["x"], umkehrbar=["x"])),
+     "einst.mcp_doppelt")
+fall("mcp-doppelt-umkehrbar-schreiben", "derselbe Name in schreiben und umkehrbar", mcp(server(schreiben=["x"], umkehrbar=["x"])),
+     "einst.mcp_doppelt")
+fall("mcp-umkehrbar-doppelt-in-liste", "derselbe Name zweimal in umkehrbar", mcp(server(umkehrbar=["x", "x"])),
+     "einst.kennung_doppelt")
+fall("mcp-umkehrbar-text", "umkehrbar als Text", mcp(server(umkehrbar="x")), "einst.typ_falsch")
+fall("gueltig-mcp-inventar-freigegeben", "inventar_freigegeben true", mcp(server(inventar_freigegeben=True)))
+fall("mcp-inventar-freigegeben-text", "inventar_freigegeben als Text", mcp(server(inventar_freigegeben="true")), "einst.typ_falsch")
+fall("mcp-pruefdatum-zahl", "review_by als Zahl", mcp(server(review_by=20271231)), "einst.typ_falsch")
+for kurz, wert, warum in [("kurz", "2027-1-31", "Monat einstellig"), ("kein-schalttag", "2027-02-29", "29. Februar ohne Schaltjahr"),
+                          ("jahrhundert", "2100-02-29", "2100 ist kein Schaltjahr"), ("vor-1970", "1969-12-31", "vor 1970"),
+                          ("monat-13", "2027-13-01", "Monat 13"), ("tag-31", "2027-04-31", "31. April"),
+                          ("schraeg", "2027/01/31", "Schraegstrich"), ("leer", "", "leer")]:
+    fall(f"mcp-pruefdatum-{kurz}", f"review_by: {warum}", mcp(server(review_by=wert)), "einst.datum_form")
+fall("mcp-typ-vor-pruefdatum", "ein falscher Typ geht dem Pruefdatum vor (6 vor 48)",
+     mcp({"a": {"lesen": [], "schreiben": [], "review_by": "2027-02-30"}, "b": {"lesen": [], "schreiben": [], "freigabe": "x"}}),
+     "einst.typ_falsch")
+fall("mcp-doppelt-vor-pruefdatum", "mcp_doppelt geht dem Pruefdatum vor (33 vor 48)",
+     mcp(server(lesen=["x"], umkehrbar=["x"], review_by="2027-02-30")), "einst.mcp_doppelt")
 fall("mcp-frist-vor-doppelt", "frist_bereich geht vor mcp_doppelt (Stufe 32 vor 33)",
      mcp(server(lesen=["x"], schreiben=["x"], frist_ms=0)), "einst.frist_bereich")
 fall("mcp-typ-vor-frist", "falscher Typ geht vor Frist außerhalb des Bereichs",
@@ -1054,6 +1079,8 @@ def fassung3_code(datei):
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Preis und Kostenauswertung: in keiner Fassung
     if "modellklassen" in datei:
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Datenklassen je Modell: in keiner Fassung
+    if "modellfreigabe" in datei or any("modellfreigabe" in r for r in routen):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3, Freigabe je Modell: in keiner Fassung
     if not drei and ("leseklassen" in datei or "rollen" in datei or "gruppen" in datei
                      or any("ziel_oeffentlich" in r or "protokoll_pfad_voll" in r for r in routen)):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
@@ -1066,12 +1093,19 @@ def fassung3_code(datei):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
     if isinstance(hs, dict) and set(hs) - {"an"}:
         return "einst.schluessel_unbekannt"                                            # Stufe 3
+    gr = datei.get("geteilte_raeume")
+    if not drei and "geteilte_raeume" in datei:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    if isinstance(gr, dict) and set(gr) - {"an"}:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3, geteilte_raeume
     if isinstance(lks, list) and any(isinstance(e, dict) and set(e) - {"ebene", "wer", "klasse"} for e in lks):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
     if isinstance(lks, list) and any(isinstance(e, dict) and {"ebene", "wer", "klasse"} - set(e) for e in lks):
         return "einst.schluessel_fehlt"                                                # Stufe 5
     if isinstance(hs, dict) and "an" not in hs:
         return "einst.schluessel_fehlt"                                                # Stufe 5
+    if isinstance(gr, dict) and "an" not in gr:
+        return "einst.schluessel_fehlt"                                                # Stufe 5, geteilte_raeume
     if isinstance(grs, list) and any(isinstance(g, dict) and {"schluessel", "mitglieder"} - set(g) for g in grs):
         return "einst.schluessel_fehlt"                                                # Stufe 5, Eintrag von gruppen
     if drei and any("netzziele" not in r for r in routen):
@@ -1087,6 +1121,8 @@ def fassung3_code(datei):
         return "einst.typ_falsch"                                                      # Stufe 6, keine eigene Stufe
     if "herabstufen" in datei and (not isinstance(hs, dict) or not isinstance(hs["an"], bool)):
         return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
+    if "geteilte_raeume" in datei and (not isinstance(gr, dict) or not isinstance(gr["an"], bool)):
+        return "einst.typ_falsch"                                                      # Stufe 6 (auch null), geteilte_raeume
     rls = datei.get("rollen", {})
     if not isinstance(rls, dict) or any(not isinstance(v, list) or any(not isinstance(w, str) for w in v)
                                         for v in rls.values()):
@@ -1281,6 +1317,25 @@ fall3("herabstufen-feld-fremd", "herabstufen mit dem Schlüssel arten, den es hi
       hs({"an": True, "arten": []}), "einst.schluessel_unbekannt")
 
 
+# Feld geteilte_raeume (Nachtrag 21.12.2026, F8; Abschnitt „Fassung 3: Feld geteilte_raeume“): ein Objekt mit genau dem Schlüssel an,
+# Vorgabe aus wie herabstufen. Die Liste der Zielräume bleibt in der Konfiguration von braind (Vertrag braind, Abschnitt 18.1).
+def gr(wert, fassung=3):
+    """Datei mit dem Feld geteilte_raeume; der Wert steht wörtlich."""
+    return (f3 if fassung == 3 else f2)(lambda o: o.update(geteilte_raeume=wert))
+
+
+fall3("gueltig-geteilte-raeume-an", "Fassung 3 mit geteilte_raeume an: braind darf in einen geteilten Raum teilen", gr({"an": True}), None)
+fall3("gueltig-geteilte-raeume-aus", "Fassung 3 mit geteilte_raeume aus: Teilen in einen geteilten Raum ist abgelehnt",
+      gr({"an": False}), None)
+fall3("geteilte-raeume-fassung-2", "geteilte_raeume gibt es erst in Fassung 3", gr({"an": True}, fassung=2), "einst.schluessel_unbekannt")
+fall3("geteilte-raeume-null", "geteilte_raeume null", gr(None), "einst.typ_falsch")
+fall3("geteilte-raeume-an-text", "an als Text", gr({"an": "ja"}), "einst.typ_falsch")
+fall3("geteilte-raeume-an-null", "an als null", gr({"an": None}), "einst.typ_falsch")
+fall3("geteilte-raeume-ohne-an", "geteilte_raeume ohne den Schlüssel an", gr({}), "einst.schluessel_fehlt")
+fall3("geteilte-raeume-feld-fremd", "geteilte_raeume mit einem Schlüssel, den es hier nicht gibt (die Zielräume stehen in braind)",
+      gr({"an": True, "zielraeume": []}), "einst.schluessel_unbekannt")
+
+
 # Felder rollen und gruppen (Nachtrag 16.12.2026; Form wie rollen und gruppen in regelebenen, Abschnitt 3.1). Der Lader von regelebenen ist
 # der einzige Schreiber; diese Fälle prüfen nur die Form. Fehlt ein Feld, gibt es niemanden mit Rolle und keine Gruppe (fail closed).
 fall3("gueltig-rollen-admin", "ein Admin", rg({PS_A: ["admin"]}), None)
@@ -1455,6 +1510,23 @@ fall3("modellklassen-in-fassung-3", "modellklassen auf oberster Ebene einer Date
       "(Abschnitt „Datenklassen je Anbieter und Modell“)", f3(lambda o: o.update(modellklassen=list(_MK))), "einst.schluessel_unbekannt")
 fall3("modellklassen-in-fassung-2", "modellklassen auf oberster Ebene einer Datei der Fassung 2: es gibt kein Feld modellklassen "
       "(Abschnitt „Datenklassen je Anbieter und Modell“)", f2(lambda o: o.update(modellklassen=list(_MK))), "einst.schluessel_unbekannt")
+
+# Freigabe der Modelle je Anbieter und Modell (A196; Entscheid des Orchestrators, 18.12.2026): kein Feld in der Einstellungsdatei; die
+# Freigabe ist der Schlüssel modellfreigabe von regelebenen (README dort, Abschnitt 15.25). modellfreigabe auf oberster Ebene bleibt ein
+# unbekannter Schlüssel, in jeder Fassung (fail closed wie jeder fremde Schlüssel).
+_MF = [{"anbieter": "wb-lokal", "modell": "qwen3:8b", "freigegeben": True}]
+fall3("modellfreigabe-in-fassung-3", "modellfreigabe auf oberster Ebene einer Datei der Fassung 3: es gibt kein Feld modellfreigabe "
+      "(Abschnitt „Freigabe der Modelle je Anbieter und Modell“)", f3(lambda o: o.update(modellfreigabe=list(_MF))),
+      "einst.schluessel_unbekannt")
+fall3("modellfreigabe-in-fassung-2", "modellfreigabe auf oberster Ebene einer Datei der Fassung 2, etwa im Erststart-Profil: es gibt kein "
+      "Feld modellfreigabe (Abschnitt „Freigabe der Modelle je Anbieter und Modell“)", f2(lambda o: o.update(modellfreigabe=list(_MF))),
+      "einst.schluessel_unbekannt")
+fall3("modellfreigabe-in-fassung-1", "modellfreigabe auf oberster Ebene einer Datei der Fassung 1: es gibt kein Feld modellfreigabe "
+      "(Abschnitt „Freigabe der Modelle je Anbieter und Modell“)", mit(lambda o: o.update(modellfreigabe=list(_MF))),
+      "einst.schluessel_unbekannt")
+fall3("modellfreigabe-in-route", "modellfreigabe an der Route lokal einer Datei der Fassung 2: kein Feld einer Route "
+      "(Abschnitt „Freigabe der Modelle je Anbieter und Modell“)", f2(lambda o: o["routen"][1].update(modellfreigabe=list(_MF))),
+      "einst.schluessel_unbekannt")
 
 
 # Feld llm_sortierung (Nachtrag 18.12.2026, A138; Abschnitt „Fassung 3: Feld llm_sortierung“): die Option LLM-Sortierung der
@@ -1713,6 +1785,77 @@ fall_schreiben("schreiben-klasse-vor-vorbelegung", "eine unbekannte Klasse geht 
                sw({"vorbelegung_mensch": "immer", "regeln": [regel(klasse="geheim")]}), "einst.klasse_unbekannt")
 fall_schreiben("schreiben-vorbelegung-vor-ordner", "die Vorbelegung geht der Form des Ordners vor (46 vor 47)",
                sw({"vorbelegung_mensch": "immer"}, [ort(ordner="/a")]), "einst.vorbelegung_unbekannt")
+
+# Feld strenge_klassen (Fassung 3, Nachtrag 18.12.2026, getrennte höchste Klasse): Klassen, die eine Einheit nur auf eine Route genau
+# dieser Klasse lassen (Regel D17 des Datentors). Stufen 3, 6, 8, 9, 10, 12 und 49.
+def strenge_code(datei):
+    """Referenz der Stufen für strenge_klassen; die übrige Datei ist in diesen Fällen gültig."""
+    fz = datei.get("fassung")
+    drei = type(fz) is int and fz == 3
+    if "strenge_klassen" not in datei:
+        return fassung3_code(datei)
+    sk = datei["strenge_klassen"]
+    if not drei:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    if not isinstance(sk, list) or any(not isinstance(k, str) for k in sk):
+        return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
+    if len(sk) > 16:
+        return "einst.anzahl"                                                          # Stufe 8
+    if any(not KENNUNG_E.match(k) for k in sk):
+        return "einst.kennung_form"                                                    # Stufe 9
+    if len(sk) != len(set(sk)):
+        return "einst.kennung_doppelt"                                                 # Stufe 10
+    if any(k not in datei["klassen"] for k in sk):
+        return "einst.klasse_unbekannt"                                                # Stufe 12
+    for r in datei["routen"]:
+        if r["klasse"] not in sk:
+            continue
+        host = r.get("ziel", "").split("://", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].lower()
+        teile = host.split(".")
+        schleife = len(teile) == 4 and all(x.isdigit() and int(x) <= 255 for x in teile) and int(teile[0]) == 127
+        if r["art"] != "lokal" or "ziel" not in r or schleife or host == "localhost" or host.endswith(".localhost"):
+            return "einst.strenge_route"                                               # Stufe 49
+    return fassung3_code(datei)
+
+
+def fall_strenge(name, beschreibung, wert, soll, fassung=3, lokal_ziel="https://ki.firma.example:443/v1"):
+    """Datei mit dem Feld strenge_klassen; die lokale Route zeigt auf lokal_ziel (None lässt ihr Ziel wie in f2)."""
+    def aendern(o):
+        if lokal_ziel is not None:
+            o["routen"][1]["ziel"] = lokal_ziel
+        o["strenge_klassen"] = wert
+    obj = json.loads(text((f3 if fassung == 3 else f2)(aendern)))
+    if strenge_code(obj) != soll:
+        raise SystemExit(f"FEHLER {name}: Referenz {strenge_code(obj)!r}, Tabelle {soll!r}")
+    FAELLE.append((name, {"beschreibung": beschreibung, "text": text(obj)},
+                   {"gueltig": True} if soll is None else {"gueltig": False, "code": soll}))
+
+
+fall_strenge("gueltig-strenge-klassen", "Fassung 3 mit strenger Klasse kundendaten auf einer Route unter Firmenkontrolle",
+             ["kundendaten"], None)
+fall_strenge("gueltig-strenge-leer", "Fassung 3 mit leerer Liste strenge_klassen: wie ohne das Feld", [], None)
+fall_strenge("gueltig-strenge-ohne-route", "strenge Klasse ohne eigene Route: gültig, die Klasse geht dann auf keine Route",
+             ["oeffentlich"], None)
+fall_strenge("gueltig-strenge-privat", "strenge Route mit privater Adresse über https", ["kundendaten"], None,
+             lokal_ziel="https://10.0.0.5:443/v1")
+fall_strenge("strenge-fassung-2", "strenge_klassen gibt es erst in Fassung 3", ["kundendaten"], "einst.schluessel_unbekannt",
+             fassung=2)
+fall_strenge("strenge-null", "strenge_klassen null", None, "einst.typ_falsch")
+fall_strenge("strenge-text", "strenge_klassen als Text statt Liste", "kundendaten", "einst.typ_falsch")
+fall_strenge("strenge-zahl", "eine Zahl in strenge_klassen", [1], "einst.typ_falsch")
+fall_strenge("strenge-zu-viele", "17 Klassen in strenge_klassen (Stufe 8 vor Stufe 12)", [f"k{i}" for i in range(17)],
+             "einst.anzahl")
+fall_strenge("strenge-kennung-form", "Großbuchstabe in strenge_klassen", ["Kundendaten"], "einst.kennung_form")
+fall_strenge("strenge-doppelt", "dieselbe Klasse zweimal", ["kundendaten", "kundendaten"], "einst.kennung_doppelt")
+fall_strenge("strenge-klasse-unbekannt", "eine Klasse, die klassen nicht nennt", ["geheim"], "einst.klasse_unbekannt")
+fall_strenge("strenge-route-cloud", "die Cloud-Route trägt die strenge Klasse", ["intern"], "einst.strenge_route")
+fall_strenge("strenge-route-arbeitsplatz", "die strenge Route zeigt auf den Arbeitsplatz (http://127.0.0.1)", ["kundendaten"],
+             "einst.strenge_route", lokal_ziel=None)
+fall_strenge("strenge-route-localhost", "die strenge Route zeigt auf localhost", ["kundendaten"], "einst.strenge_route",
+             lokal_ziel="https://localhost:8443/v1")
+fall_strenge("strenge-route-schleife", "die strenge Route zeigt auf 127.0.0.2 über https", ["kundendaten"],
+             "einst.strenge_route", lokal_ziel="https://127.0.0.2:443/v1")
+
 
 def main():
     for teil in ("faelle-ausstehend", "erwartet-ausstehend"):

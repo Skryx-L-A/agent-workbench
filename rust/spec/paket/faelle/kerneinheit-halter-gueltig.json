@@ -1,0 +1,6 @@
+{
+ "beschreibung": "der Halter startet nur mit der Marke der Einrichtung",
+ "form": "kerneinheit",
+ "einheit": "halter",
+ "text": "[Unit]\nDescription=Werkbank holder of the keys\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\n\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-halter\nUMask=0077\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"
+}

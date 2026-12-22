@@ -231,8 +231,18 @@ fn vorbereiten_eins(
     fristen: Fristen,
     uhr: Uhr,
 ) -> Result<Bereit, Startfehler> {
-    let schluessel =
-        schluessel::lies(&optionen.schluessel_datei, eigene_uid).map_err(schluesselfehler)?;
+    // Step 3: the key file, or over the holder (section 5.2, addendum of 18.12.2026) the question `schluessel.vorhanden`
+    // for `--halter-ziel`, with the codes of section 5.1. The holder way only for an `https` target.
+    // Under Linux the holder way exists, so a key file reaches an `https` target only on the loopback; any other
+    // `https` target ends with `mw.aufruf` (fail closed). Under Windows and macOS a named rest limit of the contract.
+    let (schluessel, halter) = match (&optionen.schluessel_datei, &optionen.halter_ziel) {
+        (Some(datei), None) if optionen.ziel.datei_erlaubt(cfg!(target_os = "linux")) => (
+            Some(schluessel::lies(datei, eigene_uid).map_err(schluesselfehler)?),
+            None,
+        ),
+        (None, Some(name)) if optionen.ziel.tls => (None, Some(halter_eins(name, eigene_uid)?)),
+        _ => return Err(Startfehler::Aufruf),
+    };
     if !a.protokoll.is_dir() {
         return Err(Startfehler::ProtokollOrdner);
     }
@@ -258,6 +268,7 @@ fn vorbereiten_eins(
         route: a.route,
         protokoll: a.protokoll,
         schluessel,
+        halter,
         probelauf: zaehlung,
         pfad_voll: a.pfad_voll,
         // Under Linux and macOS the variable of the certificate has no effect (section 17a.3, point "Schein je Anfrage").
@@ -270,6 +281,27 @@ fn vorbereiten_eins(
         socket: a.socket,
         eigener_socket,
     })
+}
+
+/// Step 3 of mode 1 over the holder (section 5.2, addendum of 18.12.2026): the holder at his fixed endpoint answers
+/// `schluessel.vorhanden` for `name` with `true` before the deadline of the start, else the start ends with the code of
+/// section 5.1.
+#[cfg(target_os = "linux")]
+fn halter_eins(name: &str, eigene_uid: u32) -> Result<crate::dienst::Halterziel, Startfehler> {
+    let pfad = crate::halter::fester_pfad(eigene_uid);
+    let bis = std::time::Instant::now() + crate::halter::FRIST_START;
+    halter_bereit(&pfad, eigene_uid, &[name], bis)?;
+    Ok(crate::dienst::Halterziel {
+        pfad,
+        eigene_uid,
+        ziel: name.to_owned(),
+    })
+}
+
+/// The holder way of mode 1 is built only under Linux; the call refuses `--halter-ziel` elsewhere.
+#[cfg(not(target_os = "linux"))]
+fn halter_eins(_name: &str, _eigene_uid: u32) -> Result<crate::dienst::Halterziel, Startfehler> {
+    Err(Startfehler::Aufruf)
 }
 
 /// Step 3 of mode 2 (section 13.5): for every bound target in `ziele` the model path reaches the holder at his fixed

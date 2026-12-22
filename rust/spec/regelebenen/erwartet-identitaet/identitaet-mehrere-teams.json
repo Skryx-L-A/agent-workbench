@@ -1,0 +1,66 @@
+{
+ "name": "identitaet-mehrere-teams",
+ "code": null,
+ "identitaet": null,
+ "admins": [
+  "ps_00000000000000000000000000000d01"
+ ],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [
+   "ps_00000000000000000000000000000d02"
+  ],
+  "g-team-b": [
+   "ps_00000000000000000000000000000d02"
+  ]
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.rolle",
+   "wer": "ps_00000000000000000000000000000d01",
+   "alt": [],
+   "neu": [
+    "admin"
+   ]
+  }
+ ],
+ "schritte": [
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "nutzer",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000d02",
+    "neu": "b07f449ec716282af61e52cce8a068ab1f3d3d096c75f3f7fc0b1b6f27b9a915",
+    "pflicht": null,
+    "ziel": "ps_00000000000000000000000000000d02",
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": true,
+   "code": null,
+   "zeile": {
+    "aktionsname": "regel.geaendert",
+    "alt": null,
+    "antrag": null,
+    "code": null,
+    "ebene": "nutzer",
+    "ergebnis": "geaendert",
+    "handelnd": "ps_00000000000000000000000000000d01",
+    "neu": "b07f449ec716282af61e52cce8a068ab1f3d3d096c75f3f7fc0b1b6f27b9a915",
+    "pflicht": null,
+    "ziel": "ps_00000000000000000000000000000d01",
+    "zweiter": null
+   }
+  }
+ ],
+ "freigaben": []
+}

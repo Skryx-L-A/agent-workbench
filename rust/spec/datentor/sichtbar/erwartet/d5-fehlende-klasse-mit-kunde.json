@@ -3,40 +3,40 @@
  "ausgabe": {
   "antworten": [
    {
-    "darf": true,
-    "grund": "frei",
-    "klasse": "intern",
-    "meldung": "frei"
-   },
-   {
-    "darf": true,
-    "grund": "frei",
-    "klasse": "intern",
-    "meldung": "frei"
+    "darf": false,
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    },
    {
     "darf": false,
-    "grund": "klasse-ueber-route",
-    "klasse": "intern",
-    "meldung": "Klasse der Einheit liegt über Route c-oeff"
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    },
    {
     "darf": false,
-    "grund": "klasse-ueber-route",
-    "klasse": "kundendaten",
-    "meldung": "Klasse der Einheit liegt über Route l-intern"
-   },
-   {
-    "darf": true,
-    "grund": "frei",
-    "klasse": "kundendaten",
-    "meldung": "frei"
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    },
    {
     "darf": false,
-    "grund": "kunde-ohne-eintrag",
-    "klasse": "kundendaten",
-    "meldung": "Kunde ohne Eintrag in der Kundenvorgabe"
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
+   },
+   {
+    "darf": false,
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
+   },
+   {
+    "darf": false,
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    }
   ]
  }

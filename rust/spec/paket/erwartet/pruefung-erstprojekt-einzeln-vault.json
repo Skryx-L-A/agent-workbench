@@ -1,0 +1,8 @@
+{
+ "rc": 20,
+ "strom": "stdout",
+ "zeilen": [
+  "pruef.wfp_grenze: Ein einzelnes Projekt ohne jede Sperre erkennt diese Pruefung nicht.",
+  "pruef.vault_noch_nicht_anwendbar: Noch kein Projekt; den Vault-Ordner prueft diese Pruefung ab dem ersten Projekt."
+ ]
+}

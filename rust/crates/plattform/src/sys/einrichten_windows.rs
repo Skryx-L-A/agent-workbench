@@ -1556,6 +1556,26 @@ impl System for WinEinrichtung {
         Ok(Entfernt::Ja)
     }
 
+    /// The folder by its path as `ordner_entfernen` opens it (no reparse point, a folder, not redirected), with the right to
+    /// list it; the names come from its handle (`eintraege`), and the handle closes before the return.
+    fn namen_lesen(&mut self, pfad: &Path) -> Result<Vec<String>, Fehler> {
+        let f = match ordner_ohne_umweg(
+            pfad,
+            READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE,
+        ) {
+            Ok(f) => f,
+            Err(Fehler::Fehlt | Fehler::Os(einrichten::DATEI_FEHLT | einrichten::WEG_FEHLT)) => {
+                return Ok(Vec::new());
+            }
+            Err(e) => return Err(e),
+        };
+        Ok(eintraege(&f)?
+            .into_iter()
+            .filter(|(name, _)| einrichten::name_gut(name))
+            .filter_map(|(name, _)| String::from_utf16(&name).ok())
+            .collect())
+    }
+
     type Baum = WinBaum;
 
     fn baum_pruefen(

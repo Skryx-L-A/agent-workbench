@@ -2,7 +2,7 @@
 
 Der Vertrag legt fest, was in ein Firmen- oder Kundenrepo gelangen darf und wie das Produkt es vor Export und Push prüft. Er legt
 Eingaben, Prüfstufen, Codes, Ausgabe, Protokollzeile, Exitcodes und den Anschluss an das Gate fest. Das Crate `exporttor` setzt die
-Prüfstufen, das Programm, den Hook `pre-push` und die Startprüfung um; das Crate `gate` setzt das Modul `push` um. Alle Fälle liegen
+Prüfstufen, das Programm, den Hook `pre-push`, den Hook `pre-receive` am Git-Server (Abschnitt 13.8) und die Startprüfung um; das Crate `gate` setzt das Modul `push` um. Alle Fälle liegen
 in `faelle/` und `erwartet/` (Tests `tests/faelle.rs` im Crate `exporttor` und `tests/push.rs` im Crate `gate`). alt: Die Fälle für
 Hook, Modul `push` und Startprüfung lagen in `faelle-ausstehend/` und `erwartet-ausstehend/` und waren rot, bis der Anschluss gebaut
 war; danach waren diese Ordner leer. Seit dem 14.12.2026 hält `faelle-ausstehend/` den Fall `a83-echte-texte`, der wartet, bis die drei Zeilen gelöst
@@ -23,7 +23,7 @@ sind, die die Regeln trotz des Entscheids zu OPEN 9 weiter treffen. Der Prüfer 
   Aufruf ab (Abschnitt 13.2). Zweitens entscheidet der Hook `pre-push` aus einem Ordner des Produkts, den der Agent nicht schreiben
   kann (Abschnitt 13.3). Der Hook fängt auch Pushes außerhalb des Agenten.
 - **Identität und Trailer (E8).** Mit einer Liste der Firma prüft das Tor die Identität jedes neuen Commits (Autor und Committer) und
-  weist Trailer nach einer zweiten Liste ab (Team-Issue 7, Wunsch 3). Beide Listen sind leer, also aus, solange kein Admin sie füllt
+  weist Trailer nach einer zweiten Liste ab (Anwenderwunsch). Beide Listen sind leer, also aus, solange kein Admin sie füllt
   (Abschnitt 9.7). alt: Commit-Identität und Trailer standen nicht in diesem Vertrag; sie waren zurückgestellt (OPEN 18).
 - **Nicht in diesem Vertrag.** SVN als Ziel wird nicht gebaut (A84). Die Prüfung am Server im Endprodukt (A160) nutzt dieselbe
   Funktion; ihr Einbau ist nicht Teil dieser Fassung (OPEN 16). Die Konsole der Admins zeigt die Sperrliste, die Identitäten und die
@@ -45,8 +45,8 @@ sind, die die Regeln trotz des Entscheids zu OPEN 9 weiter treffen. Der Prüfer 
 | A152 | Das Push-Tor prüft je Projekt den Branchnamen gegen das Branchmodell und einen Ticket-Schlüssel am Anfang der Commit-Nachricht. Vorgabe „aus“. |
 | A160 | Der Admin pflegt je Produkt eine Liste gesperrter Zweige (Vorgabe: der Hauptzweig). Schreiben dorthin geht nur mit der Freigabe eines Menschen, je Freigabe genau ein Hash und ein Ziel. Kein Agentenweg umgeht es. |
 
-Dazu: Team-Issue 7 (Export und Push in Firmen- und Kundenrepos nur mit Produktinhalt; Wunsch 3: Commit-Identität und Trailer nach
-Firmen- und Kundenvorgabe, keine Agenten-Trailer als Standard), Plan des Neubaus, Abschnitt 11 (Issue 7) und
+Dazu: Anwenderwunsch (Export und Push in Firmen- und Kundenrepos nur mit Produktinhalt; Commit-Identität und Trailer nach
+Firmen- und Kundenvorgabe, keine Agenten-Trailer als Standard), Plan des Neubaus, Abschnitt 11 (Anwenderwunsch W7) und
 Abschnitt „Nach dem Pilot (Fragerunde 01.12.2026)“, Grundsätze 1, 4, 6 und 8 (Schnittstelle zuerst, Sicherheitsregeln einmal als
 Bibliothek, Gegenproben über Mutanten, keine Sicherheitsentscheidung aus der Umgebung).
 
@@ -167,8 +167,8 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 | `push_tor.zielrepos` | A84 | Liste ≤ 64 ohne Doppel. Eintrag in Normalform `<host>/<pfad>`: host klein nach der Hostform von Vertrag 8 (DNS-Name mit mindestens einem Punkt, keine IP-Adresse); pfad aus Segmenten `[A-Za-z0-9._-]+` mit `/`, ohne `.git`, ohne Schema, Nutzer und Port; höchstens 512 Byte ASCII. Zwei Einträge, die nach ASCII-Kleinschreibung gleich sind, lehnt der Lader ab (Fall `v-zielrepo-doppelt-gross-klein`; Schema allein sieht das nicht). alt: nur byte-gleiche Doppel (OPEN 13). | leer: Das Tor greift nirgends. | abgestimmt; Doppel ohne Groß- und Kleinschreibung: angenommen vom Eigentümer des Katalogs, 04.12.2026 |
 | `push_tor.repo_projekte` | A152, A160 | Objekt `{"<host>/<pfad>": "<projekt>"}`. Schlüssel in der Normalform von `zielrepos` (Doppel ohne Groß- und Kleinschreibung lehnt der Lader ab, Fall `v-repo-projekte-doppelt-gross-klein`), Wert ein Projektschlüssel wie in `push_tor.projekte`, höchstens 256 Einträge. Der Hook nutzt die Zuordnung, wenn keine Sitzung läuft (Abschnitt 13.3). Der Kunde folgt aus dem Projekt nach Vertrag 1 (Annahme T4). | `{}` | angenommen vom Eigentümer des Katalogs, 04.12.2026 (schließt OPEN 3) |
 | `export_tor.sperrliste` | A81 | Liste ≤ 1024 von `{"art": "name"\|"host"\|"kunde", "wert": "…"}`; wert 3 Zeichen bis 256 Byte UTF-8 ohne Steuerzeichen; ohne Doppel. Der Lader gibt die Liste nach `art`, dann `wert` sortiert zurück (Byte für Byte); `eintrag` der Funde zählt in dieser Reihenfolge (Abschnitt 6.3). **Vertraulich:** Kein Ausgang nennt einen Wert; die Konsole zeigt nur die Zahl je Art. alt: wert 1 bis 256 Byte (OPEN 12). | leer | abgestimmt; Untergrenze 3 Zeichen: angenommen vom Eigentümer des Katalogs, 04.12.2026 (schließt OPEN 12) |
-| `export_tor.identitaeten` | Team-Issue 7, Wunsch 3 | Liste ≤ 256 von `{"name": "<muster>", "mail": "<muster>"}` ohne Doppel; beide Felder Pflicht, sonst kein Feld. Muster: 1 bis 256 Zeichen ohne Steuerzeichen, ohne `<` und `>`; `*` steht für beliebig viele Zeichen (auch keins), jedes andere Zeichen für sich (Abschnitt 9.7). **Vertraulich** wie die Sperrliste (Personenbezug): Kein Ausgang nennt einen Wert; die Konsole zeigt nur die Zahl. | `[]`: Die Prüfung der Identität ist aus. | Vorschlag (E8) |
-| `export_tor.trailer_verboten` | Team-Issue 7, Wunsch 3 | Liste ≤ 64 von Trailer-Namen `^[A-Za-z][A-Za-z0-9-]{0,63}$`; zwei Namen, die nach ASCII-Kleinschreibung gleich sind, lehnt der Lader ab (Fall `v-trailer-doppelt-gross-klein`). Der Lader gibt die Liste sortiert zurück (Byte für Byte); `eintrag` der Funde zählt in dieser Reihenfolge (Abschnitt 6.3). Vertraulich wie die Sperrliste. | `[]`: Die Prüfung der Trailer ist aus. | Vorschlag (E8) |
+| `export_tor.identitaeten` | Anwenderwunsch | Liste ≤ 256 von `{"name": "<muster>", "mail": "<muster>"}` ohne Doppel; beide Felder Pflicht, sonst kein Feld. Muster: 1 bis 256 Zeichen ohne Steuerzeichen, ohne `<` und `>`; `*` steht für beliebig viele Zeichen (auch keins), jedes andere Zeichen für sich (Abschnitt 9.7). **Vertraulich** wie die Sperrliste (Personenbezug): Kein Ausgang nennt einen Wert; die Konsole zeigt nur die Zahl. | `[]`: Die Prüfung der Identität ist aus. | Vorschlag (E8) |
+| `export_tor.trailer_verboten` | Anwenderwunsch | Liste ≤ 64 von Trailer-Namen `^[A-Za-z][A-Za-z0-9-]{0,63}$`; zwei Namen, die nach ASCII-Kleinschreibung gleich sind, lehnt der Lader ab (Fall `v-trailer-doppelt-gross-klein`). Der Lader gibt die Liste sortiert zurück (Byte für Byte); `eintrag` der Funde zählt in dieser Reihenfolge (Abschnitt 6.3). Vertraulich wie die Sperrliste. | `[]`: Die Prüfung der Trailer ist aus. | Vorschlag (E8) |
 | `push_tor.gesperrte_zweige` | A160 | Liste ≤ 64 ohne Doppel. Eintrag `@hauptzweig` (der Zweig, auf den HEAD des Remotes zeigt) oder ein Zweigname ohne `refs/heads/`: 1 bis 255 Byte ASCII aus `[A-Za-z0-9._/-]`, kein `/` am Anfang oder Ende, kein `//`, kein `..`, kein Segment mit `.` am Anfang, nicht auf `.lock`. Eine leere Liste ist erlaubt. | `["@hauptzweig"]`. **Unterschied zu E1:** Die Vorgabe ist nicht „aus“, weil A160 den Hauptzweig als Vorgabe nennt. | angenommen vom Eigentümer des Katalogs, 04.12.2026; alt: Vorschlag dieses Vertrags |
 | `push_tor.projekte` | A152 | Objekt, Schlüssel = Projektschlüssel `^[a-z0-9][a-z0-9._-]{0,63}$`, höchstens 256. Wert `{"branchmodell": null \| "gitflow" \| {"muster": [...]}, "ticket": null \| {"muster": "<regex>"}}`. Nur die Ebene `firma` setzt den Schlüssel; eine Gruppe nie (schließt OPEN 2). alt: Frage, ob Gruppen ihn setzen dürfen. | fehlt: beide `null` (aus) | angenommen vom Eigentümer des Katalogs, 04.12.2026; alt: Vorschlag dieses Vertrags |
 | `….branchmodell.muster` | A152 | Liste 1 bis 64 ohne Doppel; Eintrag ein Zweigname wie oben oder `<präfix>/*` (`*` nur als ganzes letztes Segment; trifft ein oder mehr weitere Segmente), jedes von beiden auch mit `refs/` davor (nie `refs/heads/`), höchstens 255 Byte (Z1). `"gitflow"` steht für `["main", "develop", "feature/*", "release/*", "hotfix/*"]`. Vergleich byte-genau. alt: ohne `refs/`. | – | Vorschlag |
@@ -200,6 +200,7 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 | `wb-export-tor --version` | rc 0, stdout genau `wb-export-tor <a.b.c>` und LF |
 | `wb-export-tor pruefe --seite <push\|export> --optionen <pfad> [--pflichten <pfad>] [--verbraucht <pfad>]` | Entscheidung über die Eingabe auf stdin; Kern für Fälle, Hook und Server |
 | `wb-export-tor hook pre-push <remote-name> <remote-url>` | vom Hook `pre-push` aufgerufen; baut die Eingabe aus dem Repo (Abschnitt 13.3) |
+| `wb-export-tor hook pre-receive --optionen <pfad> [--pflichten <pfad>] [--verbraucht <pfad>] [--zuordnung <pfad>] [--freigaben <ordner>]` | vom Hook `pre-receive` auf dem Git-Server aufgerufen; baut die Eingabe je Ref aus dem Repo des Servers und entscheidet über den ganzen Push (Abschnitt 13.8) |
 | `wb-export-tor einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung> [--container <sid>]` | Startprüfung des Hookordners und des Repos (Abschnitt 13.4); `--container` gibt es nur unter Windows, dort ist es Pflicht |
 | `wb-export-tor push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` | Push eines Menschen aus dem Worktree eines Agenten (Abschnitt 13.6) |
 | `wb-export-tor einrichtung-umstellen --hookordner <pfad> --repo <pfad> [--hookpfad-setzen [--ohne-anker]]` | Einrichtungsschritt eines Menschen: Hookpfad und Zustimmung zu `refs/agenten/` in der `config` seines Repos (Abschnitt 13.7) |
@@ -326,6 +327,8 @@ eine zweite Zeile `wb-export-tor: <grund>` mit festem ASCII-Text; die Zeile mit 
 | `et.zweig_gesperrt` | Ablehnung | `Zweig gesperrt, Freigabe noetig` | 1 |
 | `et.freigabe_ungueltig` | Ablehnung | `Freigabe passt nicht` | 1 |
 | `et.freigabe_verbraucht` | Ablehnung | `Freigabe schon verbraucht` | 1 |
+| `et.kein_vorspulen` | Ablehnung (nur Hook `pre-receive`, 13.8) | `Push ersetzt Commits am Server, kein Vorspulen` | 1 |
+| `et.release_offen` | Ablehnung (nur Hook `pre-receive`, 13.8) | `Ein Release-Zweig besteht schon am Server` | 1 |
 | `et.zweig_modell` | Ablehnung | `Zweigname ausserhalb des Branchmodells` | 1 |
 | `et.ticket_fehlt` | Ablehnung | `Ticket-Schluessel fehlt` | 1 |
 | `et.agentendatei` | Ablehnung | `Agenten-Datei im Push` | 1 |
@@ -338,6 +341,7 @@ eine zweite Zeile `wb-export-tor: <grund>` mit festem ASCII-Text; die Zeile mit 
 | `et.entwurf_offen` | Ablehnung (nur Hook, Stufe 17) | `Entwurf offen, Arbeitsordner nicht abgenommen` | 1 |
 | `et.identitaet` | Ablehnung | `Commit-Identitaet nicht erlaubt` | 1 |
 | `et.trailer` | Ablehnung | `Trailer verboten` | 1 |
+| `et.jira_befehl` | Ablehnung (nur Hook `pre-receive`, 13.8) | `Jira-Befehl in einer Commit-Nachricht, eigene Freigabe noetig` | 1 |
 | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` | Startfehler | `Hook fehlt`, `Hookordner schreibbar`, `core.hooksPath falsch` | 1 |
 | `et.hook_ohne_endung` | Startfehler (nur unter Windows, Abschnitt 13.4) | `pre-push oder pre-commit ohne Endung im Hookordner, entfernen oder einrichtung-umstellen neu ausfuehren` | 1 (alt: 69) |
 | `et.hookleer` | Startfehler (nur unter Windows, Abschnitt 13.3, „Kein Hookordner unter Windows“) | `Kein Hookpfad ohne Hooks fuer git` | 1 |
@@ -1859,6 +1863,150 @@ wb-export-tor: Schritt: wb-export-tor einrichtung-umstellen --hookordner <hookor
 
 Der Rückgabewert ist dann 0; ob etwas fehlt, zeigen die Wörter der Antwort.
 
+### 13.8 Hook `pre-receive` am Git-Server (V; Entscheid des Vertragsinhabers, 18.12.2026)
+
+```
+wb-export-tor hook pre-receive --optionen <pfad> [--pflichten <pfad>] [--verbraucht <pfad>] [--zuordnung <pfad>]
+                               [--freigaben <ordner>]
+```
+
+Der Server entscheidet, ob ein Stand in ein Zielrepo darf (A160). Der Hook `pre-push` bleibt die frühe Warnung am Rechner des Nutzers.
+Ein Push ohne lokalen Hook wird am Server geprüft; die Entscheidung des Servers gilt unabhängig vom lokalen Hook. Den Hook
+`pre-receive` richtet die Firma auf ihrem Git-Server ein. Er ruft nur das Programm auf; ein Beispiel liegt in `server-pre-receive.sh`.
+Der Entwurf `server-tor-entwurf.md` beschreibt den Weg für die Firma.
+
+**Server (Anwenderrückmeldung).** Ein typischer Server ist eine selbst betriebene GitLab Community Edition. Die Push-Regeln von GitLab sind dort
+nicht verfügbar; das Tor läuft darum als Server-Hook `pre-receive`, zuerst je Repo, später global. Erstes Lieferziel ist Linux
+x86-64.
+
+**Aufruf.** Jede Option höchstens einmal, je mit genau einem Wert, in beliebiger Reihenfolge; sonst `et.aufruf` (Abschnitt 6.1).
+`--optionen` ist Pflicht. Das Programm liest nur diese Dateien, stdin, die Variable `GL_REPOSITORY` und die Push-Optionen (unten). Es
+läuft im Repo, das den Push empfängt; git setzt dafür das Arbeitsverzeichnis und die Variablen des Repos. Die neuen Objekte liegen
+noch in der Quarantäne von git; jeder git-Aufruf des Hooks behält darum die Variablen, die das Repo nennen (`GIT_DIR`,
+`GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES` und die übrigen aus 13.3). Sonst gilt das feste Netz jedes git-Aufrufs aus
+Abschnitt 13.3: dasselbe vertraute git, dieselbe feste Umgebung, kein Hook und kein Programm aus der Konfiguration.
+
+**Zuordnung nach Repo-ID.** `--zuordnung` nennt die zentral versionierte Liste der Firma, strenges JSON:
+`{"fassung": 1, "repos": [{"repo_id": "<id>", "url": "<url>", "projekt": <schlüssel>|null, "kunde": <schlüssel>|null}, …]}`.
+- `repo_id` ist die stabile GitLab-Repo-ID als Text aus 1 bis 20 Ziffern; jede ID steht höchstens einmal, höchstens 10 000 Einträge.
+- Der Hook findet seinen Eintrag über `GL_REPOSITORY`: GitLab setzt die Variable für Server-Hooks auf `project-<id>`. Die URL des
+  Pushs zählt nicht; die Zuordnung stammt nie aus dem Push.
+- `url` ist die Adresse des Repos in https- oder ssh-Form wie bei `push --url` (13.6) und wird `ziel.url`; sie dient dem Abgleich mit
+  `push_tor.zielrepos` und der Anzeige. `projekt` und `kunde` haben die Form eines Schlüssels des Katalogs. Mit `projekt` `null`
+  nimmt der Hook das Projekt aus `push_tor.repo_projekte` (wie 13.3).
+- Ohne `--zuordnung` gilt der einzige Eintrag von `push_tor.zielrepos` als Ziel, als `https://<eintrag>`, mit dem Projekt aus
+  `push_tor.repo_projekte` und ohne Kunde (ein Server mit einem einzigen Repo).
+- `et.vorgabe_ungueltig`, rc 66, für eine Liste, die fehlt oder eine andere Form hat, für einen Aufruf mit `--zuordnung` ohne
+  gültige `GL_REPOSITORY`, für eine ID ohne Eintrag und ohne `--zuordnung` für keinen oder mehr als einen Eintrag in
+  `push_tor.zielrepos` (fail closed: der Hook rät kein Ziel).
+- Entscheid des Vertragsinhabers, 18.12.2026, nach der Anwenderrückmeldung (Zuordnung): stabile Repo-ID statt URL. alt (derselbe
+  Tag): ein Objekt `{"url", "projekt", "kunde"}` je Repo.
+
+**Erfasste Repos.** Jedes Repo mit diesem Hook ist erfasst. Ein Ziel, das nicht in `push_tor.zielrepos` steht, ergibt
+`et.ziel_nicht_eingetragen`, rc 1, und der Server lehnt ab; ohne Projekt gilt `et.projekt_unbekannt` (Stufe 4). Nichts davon löst
+eine Annahme aus. Entscheid des Vertragsinhabers, 18.12.2026, nach dem Anwendereinwand zum Prüfumfang. alt (derselbe Tag): `nicht_eingetragen`, rc 0.
+
+**Eingabe je Ref.** stdin trägt die Zeilen `<alt> <neu> <ref>` von git, höchstens 64 MiB; jede andere Form ist `et.eingabe`. Der
+Hook baut je Zeile die Eingabe aus Abschnitt 6.2 wie der Hook `pre-push` (13.3) und gibt sie an den Kern `pruefe`:
+- `ziel.zweig`: `<ref>` ohne `refs/heads/`, ein anderer Ref mit vollem Namen (Z1). `ziel.hauptzweig`: der Zweig, auf den HEAD des
+  Server-Repos zeigt; ohne ihn gilt der gepushte Zweig als Hauptzweig (fail closed, wie 13.3).
+- `commits` (Ausgangsstand): die Commits, die `<neu>` erreicht und der Ausgangsstand des Refs nicht, von alt nach neu, mit roher
+  Identität und Nachricht. Der Ausgangsstand eines bestehenden Refs ist `<alt>`. Für einen neuen Ref (Branch oder Tag, `<alt>` ist der
+  Null-Hash) ist er der Hauptzweig des Servers vor dem Push; ohne Hauptzweig zählt jeder Commit. So prüft der Server je Zielref alle
+  neuen Inhalte, auch Commits, die ein anderer Ref des Servers schon hat, und jeden Zwischenstand (jeder Commit für sich, 13.3). Bringt
+  der Push keinen neuen Commit, steht der Kopf für den Push. Ein annotierter Tag steht wie in Abschnitt 6.2 (T1, D3) in der Eingabe.
+  Entscheid des Vertragsinhabers, 18.12.2026, nach dem Anwendereinwand zum Prüfumfang. alt (derselbe Tag): die Grenze waren
+  alle Refs des Servers.
+- `aenderungen`: der Unterschied der Bäume von jedem Grenzcommit zum Kopf mit vollem Inhalt; ohne Grenzcommit ist jede Datei des
+  Kopfes neu. Dazu je Fassung eines Pfades, die ein neuer Commit schrieb, eine weitere Eingabe (13.3, jeder Commit für sich).
+- Ein Löschpush (`<neu>` ist der Null-Hash) steht wie in Abschnitt 6.2 (K2) in der Eingabe: Er prüft nur Ziel und Zweigsperre. Ein
+  gesperrter Zweig braucht auch zum Löschen eine Freigabe. Ein Tag wird wie ein anderer Ref ohne Zweig geprüft; ein Tag, der auf einen
+  anderen Commit wechselt, ist kein Vorspulen (unten).
+- `freigabe`: die passende Freigabe dieses Refs (unten) in der Form aus Abschnitt 9.1, sonst `null`.
+
+**Freigabe aus der Freigabestelle.** Die Freigabe stammt nicht aus dem Agentenkontext und nicht aus dem Push. Eine getrennte
+Freigabestelle der Firma schreibt je Freigabe eine Datei `<ordner>/<kennung>.json`; `--freigaben` nennt den Ordner. Die Datei ist
+strenges JSON mit genau diesen Feldern:
+`{"kennung": "fg-…", "art": "push"|"jira", "repo_id": "<id>", "ref": "refs/…", "alt": "<hash>", "neu": "<hash>", "gueltig_bis": <zahl>}`.
+- Die Bindung gilt je Ref an das konkrete Repo und die vollständige Zustandsänderung: `repo_id`, der volle Name `ref`, der alte und
+  der neue Stand als volle Hashes (der Null-Hash für Anlegen und Löschen) und die Frist `gueltig_bis` in Sekunden seit 1970 (UTC).
+  Dieselben Namen nutzt der Git-Adapter (Abstimmung mit dem Git-Adapter, 18.12.2026).
+- Der Push nennt nur die Kennung: `git push -o wb-freigabe=<kennung>` für den Push eines gesperrten Refs, `git push -o
+  wb-jira-freigabe=<kennung>` für die Jira-Befehle eines Refs (unten). Die Push-Option ist ein Verweis und bescheinigt selbst keine
+  Zustimmung. Der Server muss Push-Optionen annehmen (`receive.advertisePushOptions=true`). Der Hook liest `GIT_PUSH_OPTION_COUNT` und
+  `GIT_PUSH_OPTION_<n>`; andere Optionen zählen nicht.
+- `et.eingabe` für eine Zahl, die keine ist oder über 100 liegt, eine fehlende Option, eine Kennung einer anderen Form (`fg-` und 1 bis
+  60 Zeichen aus `a-z`, `0-9`, `-`), eine Kennung, die zweimal steht, zwei Freigaben derselben Art für einen Ref, eine Freigabe ohne
+  `--verbraucht` oder ohne `--freigaben` (F1) und eine Liste `--verbraucht`, die nicht lesbar ist.
+- Eine Freigabe passt zu der Zeile mit demselben `ref`, `alt` und `neu`, wenn `art` wie genannt ist, `repo_id` die des Hooks ist und
+  die Frist nicht abgelaufen ist. Passt sie nicht, lehnt die Zeile ihres Refs mit `et.freigabe_ungueltig` ab. Fehlt die Datei, ist sie
+  nicht lesbar oder ändert der Push ihren Ref nicht, lehnt jede Zeile mit `et.freigabe_ungueltig` ab (Fehler und abgelaufene Fristen
+  sperren den Push).
+- Die passende Freigabe geht an den Kern wie in 9.1 (Kennung, `neu` als Hash, Ziel, Zweig) und hebt nur die Sperre dieses Refs auf. Den
+  Inhalt prüft der Kern trotzdem.
+- Verbrauch: Eine Kennung aus `--verbraucht` ergibt `et.freigabe_verbraucht`. Nimmt der Server den ganzen Satz an, trägt der Hook jede
+  genutzte Kennung vor dem Annehmen in `--verbraucht` ein (6.3, F3, mit Sperre der Datei, so auch bei parallelen Pushs). Ein
+  abgelehnter Satz verbraucht keine Freigabe; ein gescheiterter Push braucht eine neue.
+- Entscheid des Vertragsinhabers, 18.12.2026, nach der Anwenderrückmeldung (Freigabe). alt (derselbe Tag): die Freigabe aus
+  Abschnitt 9.1 als JSON in der Push-Option `wb-freigabe=<json>`, gebunden an Hash, Ziel und Zweig.
+
+**Stufen am Server.** Vor dem Kern prüft der Hook je Zeile in dieser Reihenfolge:
+1. Eine Freigabe, die nicht passt: `et.freigabe_ungueltig` (oben).
+2. Kein Vorspulen: Ein bestehender Zweig, dessen alter Commit vom neuen nicht erreicht wird, und ein bestehender Tag, der wechselt,
+   ergeben `et.kein_vorspulen`. Das gilt für jeden Zweig, nicht nur für gesperrte (alle erfassten Agentenzweige). Anlegen und
+   Löschen sind kein Ersetzen.
+3. Release-Zweige: Ein Schreiben auf `release/<name>` verlangt die Form `release/<X.Y.Z>` (drei Zahlen mit 1 bis 9 Ziffern, ohne
+   führende Null); sonst `et.zweig_modell`. Ein neuer Release-Zweig ergibt `et.release_offen`, wenn der Server vor dem Push schon einen
+   hat, den derselbe Push nicht löscht, oder wenn derselbe Push einen zweiten anlegt. git sperrt den Ref während des Pushs; zwei
+   parallele Anlagen sieht der zweite Hook erst, wenn der erste Push angenommen ist (hergeleitet; Prüfung im Testrepo der Firma offen).
+Dann die Stufen 4 bis 19 des Kerns (Abschnitt 8) mit Branchmodell (Stufe 6, `feature/<name>`, `hotfix/<version>` und die übrigen
+Muster des Projekts) und Ticket-Muster am Anfang jeder Commit-Nachricht (Stufe 7). Die Stufen, die nur der lokale Hook kennt, laufen
+nicht: `et.agentenref`, `et.entwurf_offen` und die Startprüfung. Danach:
+4. Jira-Befehle: Steht in der Nachricht eines neuen Commits ein Jira-Befehl (in einer Zeile ein Schlüssel `<A-Z><A-Z0-9_>+-<Zahl>`,
+   danach ein Wort `#<Buchstabe>…`, etwa `PRJ-1 #close`, `#comment`, `#time`), braucht der Ref eine eigene Freigabe der Art `jira`;
+   ohne sie `et.jira_befehl`. Eine Push-Freigabe ersetzt sie nicht.
+5. Ein nicht eingetragenes Ziel: `et.ziel_nicht_eingetragen` (oben).
+Die Codes stehen in Abschnitt 6.4; `et.kein_vorspulen` und `et.release_offen` stehen in der Reihenfolge nach
+`et.freigabe_verbraucht`, `et.jira_befehl` nach `et.trailer`.
+
+**Ein Push ist eine Einheit (T1, Entscheid des Vertragsinhabers, 18.12.2026).** Der Hook prüft jede Zeile von stdin und gibt genau
+eine Entscheidung für den ganzen Satz der Ref-Änderungen: alles oder nichts.
+- Je Ref gilt die Antwort wie in 13.3: die erste Ablehnung unter den Eingaben dieses Refs, sonst die Eingabe, die eine Freigabe
+  verbrauchte, sonst die letzte.
+- Lehnt ein Ref ab, lehnt der Satz ab. Die Antwort trägt dann Code, Grund und Funde des abgelehnten Refs mit der frühesten Stufe
+  (Reihenfolge der Codes); bei gleicher Stufe gilt der Ref, dessen Name in Bytes zuerst kommt. So hängt die Antwort nie von der
+  Reihenfolge der Zeilen ab.
+- Lehnt kein Ref ab, gilt die Antwort des Refs, der eine Freigabe verbrauchte, sonst die des ersten erlaubten Refs, sonst die des ersten
+  Refs; ohne Zeile `nicht_eingetragen`.
+- Kann der Hook eine Zeile nicht prüfen (Eingabe, Größe, git, interner Fehler), endet er mit dem Fehler der ersten solchen Zeile und
+  lehnt den Satz ab (fail closed).
+- Die Antwortzeile aus Abschnitt 6.3 trägt am Ende das Feld `refs`: je Ref ein Objekt `{"ref": "<voller Name>", "entscheidung": …,
+  "code": …, "commits": ["<hash>", …], "funde": [ … ]}`, nach Namen in Bytes sortiert. `commits` sind die Hashes der Commits der
+  Eingabe dieses Refs; das Feld `commit` eines Fundes zählt in diese Liste. Funde haben die Form aus 6.3 und nennen nie einen Wert.
+  Eine Antwort mit einem Fehlercode (rc 64 bis 70) trägt das Feld nicht.
+- Jede Freigabe gilt für genau einen Ref und wird nur verbraucht, wenn der ganze Satz angenommen wird. Ein zweiter gesperrter Ref im
+  selben Push braucht seine eigene Freigabe.
+- Grund: Anregung T1 der Firma, „Einen Push als Einheit prüfen“: Ein Push mit einem gültigen Zweig und einer verbotenen Änderung
+  an einem anderen ändert keine der Refs; der Prüfer liefert eine Gesamtentscheidung mit Ref, Commit und Grundcode je Befund. alt
+  (Stand vor diesem Entscheid, derselbe Tag): Die Antwort war die der ersten abgelehnten Zeile in der Reihenfolge von stdin, ohne `refs`.
+
+Ausgabe und Codes sind sonst die aus Abschnitt 6.3 und 6.4. git nimmt den Push nur mit rc 0 an; jeder andere rc lehnt den ganzen Push
+ab (`pre-receive` kennt nur Ja oder Nein).
+
+**Grenzen (hergeleitet).** Wer pushen darf, entscheidet der Git-Server; das Tor prüft den Inhalt, nicht die Person. Die Optionen, die
+Zuordnung, der Ordner der Freigaben und die Liste der verbrauchten Freigaben liegen auf dem Server und sind für Nutzer nicht
+schreibbar; das richtet die Firma ein. Eine Zeitgrenze setzt der Server; Vorschlag 60 Sekunden je Push. Die Abnahme der Firma
+(Testrepo mit synthetischen Daten, auch parallele Release-Anlagen) ist ein Vertragsreview auf ihrer Seite und steht aus.
+
+Fälle: `h-server-inhalt` (erlaubt, Agenten-Datei, Sperrliste, Geheimnis, schon am Server, nicht eingetragen), `h-server-freigabe`
+(gesperrter Zweig mit und ohne Freigabe, verbrauchte Freigabe, Freigabe ohne Liste, abgelaufene Frist, anderes Repo, anderer alter und
+neuer Stand, fremde Kennung, Freigabe als JSON statt Kennung), `h-server-refs` (neuer Zweig, Löschpush, mehrere Refs mit gemischtem
+Ergebnis, zwei abgelehnte Refs, andere Reihenfolge der Zeilen, Freigabe für den Satz), `h-server-zuordnung` (Zuordnung nach Repo-ID,
+ID ohne Eintrag, ohne `GL_REPOSITORY`, alte Form nach URL, ohne Zuordnung), `h-server-verlauf` (Vorspulen, kein Vorspulen, ein
+Release-Zweig, zweiter Release-Zweig, Release-Name ohne Version), `h-server-firmenregeln` (Branchmodell `feature/` und `hotfix/`,
+Ticket-Schlüssel am Commit-Anfang, Jira-Befehl mit und ohne eigene Freigabe). Ihre Schritte haben den Weg `server`: Ein Repo ohne
+Arbeitsbaum steht für den Server, sein Hook `pre-receive` ruft das gebaute Programm, und das Arbeitsrepo pusht ohne eigenen Hook.
+
 ## 14. Annahmen an den Vertrag gate
 
 | Nr | Annahme | Was gelten muss | Bestätigt durch |
@@ -2444,7 +2592,7 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
       Rahmen der Streuung der ersten Messung (60 MiB: 1285 bis 1929 ms). Nicht gemessen: Pushs über 256 MiB, Binärdateien, eine nicht leere
       Sperrliste (OPEN 30), viele Commits (OPEN 25), ein Ziel über das Netz.
     - Die Rohdaten der Läufe (`push-dauer.out`, `push-dauer-grenze.out`) liegen bei den Belegen des Auftrags, nicht im Repo.
-18. **Entschieden (E8, Entscheid des Orchestrators, 04.12.2026): Identität und Trailer (Team-Issue 7, Wunsch 3).** Aufgenommen als
+18. **Entschieden (E8, Entscheid des Orchestrators, 04.12.2026): Identität und Trailer (Anwenderwunsch).** Aufgenommen als
     Stufe 18 mit Vorgabe aus (Abschnitt 8 und 9.7); die Schlüssel `export_tor.identitaeten` und `export_tor.trailer_verboten` sind ein
     Vorschlag an den Katalog (Abschnitt 5). alt: zurückgestellt.
 19. **Register der Protokollzeilen** (Annahme P1) beim Eigentümer des Vertrags `protokollzeile`. `entwurf.abgenommen` steht dort seit

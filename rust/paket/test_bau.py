@@ -4,6 +4,7 @@
 Run: python3 -I rust/paket/test_bau.py
 It needs no dpkg and no cargo: the synthetic tree holds no ELF file, so `dpkg-shlibdeps` is not called.
 """
+import atexit
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ import re
 import struct
 import shlex
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -20,6 +22,19 @@ import unittest
 HIER = os.path.dirname(os.path.abspath(__file__))
 RUST = os.path.dirname(HIER)
 BAU = os.path.join(HIER, "bau.py")
+
+# A163: `stufen`, `stufen-windows` and `msi` read the replacement table and the exclusion list of the machine and are red without them
+# (bau.py, "No private defaults"). These tests run on synthetic trees, so the whole process gets one synthetic pair of files (patterns that
+# occur in no staged file); test_vorgaben.py holds the cases of the check itself.
+_VORGABEN_LAGE = tempfile.mkdtemp(prefix="wb-bau-vorgaben-lage-")
+os.makedirs(os.path.join(_VORGABEN_LAGE, "agent-workbench"))
+with open(os.path.join(_VORGABEN_LAGE, "agent-workbench", "depersonalize.rules"), "w", encoding="utf-8") as _f:
+    _f.write("[rules]\nzqxtestname\tthe user\n")
+with open(os.path.join(_VORGABEN_LAGE, "agent-workbench", "abgleich-sperrliste"), "w", encoding="utf-8") as _f:
+    _f.write("zqxsperrwert\n")
+os.environ["XDG_CONFIG_HOME"] = _VORGABEN_LAGE
+os.environ.pop("WB_DEPERSONALIZE_RULES", None)
+atexit.register(shutil.rmtree, _VORGABEN_LAGE, ignore_errors=True)
 PLATTFORM = "ubuntu-26.04-x64"
 PROFIL = os.path.join(HIER, PLATTFORM, "usr.lib.werkbank.werkbank-einschluss")
 
@@ -392,6 +407,26 @@ class Bau(unittest.TestCase):
         r = self.stufen("--geruest", "--bindir-statisch", statisch)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_mcp_shim_dynamisch_stoppt_den_bau_statisch_aus_dem_statischen_ordner_besteht(self):
+        # decision of the orchestrator, 18.12.2026: werkbank-mcp-shim runs in the enclosure like such-mcp; a dynamic build is refused in step 4
+        with open(os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write("programm usr/lib/werkbank/werkbank-mcp-shim bin:mcp-hub:werkbank-mcp-shim\n")
+        with open(os.path.join(self.rust, "sbom", "mcp-hub.cdx.json"), "w", encoding="ascii") as f:
+            json.dump(SBOM, f)
+        with open(os.path.join(self.bindir, "werkbank-mcp-shim"), "wb") as f:
+            f.write(elf(interp=True, needed=1))
+        r = self.stufen("--geruest")
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.programm_nicht_statisch"), r.stderr)
+        self.assertIn("usr/lib/werkbank/werkbank-mcp-shim", r.stderr)
+        statisch = os.path.join(self.wurzel, "statisch")
+        os.makedirs(statisch)
+        for name in ("werkbank-einschluss", "werkbank-mcp-shim"):
+            with open(os.path.join(statisch, name), "wb") as f:
+                f.write(elf())
+        shutil.rmtree(self.stufe, ignore_errors=True)
+        r = self.stufen("--geruest", "--bindir-statisch", statisch)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_gate_dynamisch_stoppt_den_bau_statisch_aus_dem_statischen_ordner_besteht(self):
         # contract paket, "Statischer Bau" (decision of the orchestrator, 10.12.2026): werkbank-gate runs as a hook of the agent; a dynamic
         # build would read LD_PRELOAD from the environment of the agent, so step 4 refuses it
@@ -440,6 +475,14 @@ class Bau(unittest.TestCase):
                 r = self.kern_einheit_stufen(lesen(os.path.join(HIER, PLATTFORM, "werkbank-kern.service")).replace("[Service]\n", "[Service]\n" + zusatz, 1))
                 self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.kern_einheit_nonewprivs"), r.stderr)
                 self.assertIn("usr/lib/systemd/user/werkbank-kern.service", r.stderr)
+
+    def test_kern_einheit_ohne_neustart_stoppt_den_bau(self):
+        echt = lesen(os.path.join(HIER, PLATTFORM, "werkbank-kern.service"))
+        for alt in ("Restart=on-failure\n", "StartLimitBurst=3\n", "Upholds=werkbank-bruecke.service\n"):
+            with self.subTest(ohne=alt):
+                shutil.rmtree(self.stufe, ignore_errors=True)
+                r = self.kern_einheit_stufen(echt.replace(alt, "", 1))
+                self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.kern_einheit_neustart"), r.stderr)
 
     def test_starter_kommt_aus_dem_statischen_ordner(self):
         statisch = os.path.join(self.wurzel, "statisch")
@@ -609,8 +652,9 @@ class Bau(unittest.TestCase):
         self.assertIn(("programm", "usr/lib/werkbank/werkbank-lauf", "bin:lauf:werkbank-lauf"), positiv)
         self.assertEqual(sorted(referenz.STATISCH),
                          ["usr/lib/werkbank/einschluss-weiter", "usr/lib/werkbank/such-mcp", "usr/lib/werkbank/werkbank-einschluss",
-                          "usr/lib/werkbank/werkbank-gate", "usr/lib/werkbank/werkbank-zelle"])
+                          "usr/lib/werkbank/werkbank-gate", "usr/lib/werkbank/werkbank-mcp-shim", "usr/lib/werkbank/werkbank-zelle"])
         self.assertIn(("programm", "usr/lib/werkbank/such-mcp", "bin:such-mcp:such-mcp"), positiv)
+        self.assertIn(("programm", "usr/lib/werkbank/werkbank-mcp-shim", "bin:mcp-hub:werkbank-mcp-shim"), positiv)
         self.assertIn(("programm", "usr/lib/werkbank/werkbank-gate", "bin:gate:wb-gate"), positiv)
         self.assertIn(("programm", "usr/lib/werkbank/werkbank-zelle", "bin:einschluss:werkbank-zelle"), positiv)
         self.assertIn("etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss", ziele)
@@ -1799,7 +1843,8 @@ class DienstJson(unittest.TestCase):
                 self.assertEqual(kern["laufzeit"], gelesen["laufzeit"])
                 self.assertEqual(kern["laufzeit"], f"/var/lib/werkbank/l/{uid}")
                 self.assertNotEqual(kern["ziellisten"], kern["sitzungen"])
-                self.assertEqual(sorted(kern), ["agenten", "bestand", "einstellungen", "env", "gespraeche", "groesse", "laufzeit", "marker_datei", "marker_ordner", "programm", "sitzungen", "ziellisten"])
+                self.assertEqual(sorted(kern), ["agenten", "bestand", "einstellungen", "env", "firmenvorgabe", "gespraeche", "groesse", "laufzeit", "marker_datei", "marker_ordner",
+                                                "programm", "protokoll", "sitzungen", "vorgabe_helfer", "ziellisten"])
 
     def test_kern_json_carries_the_file_of_the_session_list_by_the_name_of_the_user(self):
         """`lauf.bestand` of kern.json is $DATEN/<nutzer>/dienst/bestand.json (by the name like `lauf.einstellungen`, not by the uid), for every user, also after an update of an old file."""
@@ -1844,12 +1889,60 @@ class DienstJson(unittest.TestCase):
         kern = self.schreiben("n", 1000, '{"lauf":{"groesse":[200,50]}}')["kern"]["lauf"]
         self.assertEqual(kern["agenten"], "/var/lib/werkbank-agenten/n", "an update replaces an old file that lacks the key")
 
+    def test_kern_json_carries_the_company_default_its_write_helper_and_the_chain(self):
+        """`lauf.firmenvorgabe`, `lauf.vorgabe_helfer` (contract dienst, DI-E1 point 2) and `lauf.protokoll` (DI-P3 point 6): the file is the one of step 2e and of
+        the decision point, the socket is the one of the system unit, the folder is exactly `protokoll` of lauf.json, which step 2 makes for the user with 0700."""
+        LaufJson.setUpClass()
+        lauf = LaufJson("lauf")
+        postinst = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        ordner = re.search(r"^VG_ORDNER=(\S+)$", postinst, re.M).group(1)
+        socket = re.search(r"^ListenStream=(\S+)$", lesen(os.path.join(HIER, PLATTFORM, "werkbank-vorgabe.socket")), re.M).group(1)
+        self.assertIn('install -d -m 0700 -o "$nutzer" -g "$gruppe" "$o/protokoll"', postinst)
+        for nutzer, uid in (("nutzer1", 1000), ("anna-b", 1234), ("n", 4294967294), ("a" * 32, 1000), ("n", 0)):
+            with self.subTest(nutzer=nutzer, uid=uid), tempfile.TemporaryDirectory() as t:
+                gelesen = lauf.lauf(t, {"nutzer": nutzer, "uid": uid, "heim": "/srv/beispiel/heim/" + nutzer})
+                kern = self.schreiben(nutzer, uid)["kern"]["lauf"]
+                self.assertEqual(kern.get("firmenvorgabe"), "/etc/werkbank/vorgabe/firmenvorgabe.json")
+                self.assertEqual(kern["firmenvorgabe"], ordner + "/firmenvorgabe.json")
+                self.assertEqual(kern["firmenvorgabe"], self.ref.stelle_konfig(nutzer, uid, "/srv/beispiel/heim")["firmenvorgabe"])
+                self.assertEqual(kern.get("vorgabe_helfer"), "/run/werkbank-vorgabe/vorgabe.sock")
+                self.assertEqual(kern["vorgabe_helfer"], socket)
+                self.assertEqual(kern.get("protokoll"), gelesen["protokoll"])
+                self.assertEqual(kern["protokoll"], f"/var/lib/werkbank/{nutzer}/protokoll")
+
+    def test_an_update_adds_the_three_keys_to_an_old_kern_json_and_keeps_the_admin_field(self):
+        """An old kern.json without the three keys (an earlier package) gets them at the next installation; `lauf.groesse` of the administrator stays, and there is no
+        journal line. The three keys are no admin fields: another value in the old file is replaced by the fixed one."""
+        soll = {"firmenvorgabe": "/etc/werkbank/vorgabe/firmenvorgabe.json", "vorgabe_helfer": "/run/werkbank-vorgabe/vorgabe.sock",
+                "protokoll": "/var/lib/werkbank/n/protokoll"}
+        neu = self.schreiben("n", 1000)["kern"]
+        frueher = json.loads(json.dumps(neu))
+        for k in soll:
+            frueher["lauf"].pop(k, None)
+        frueher["lauf"]["groesse"] = [200, 50]
+        fremd = json.loads(json.dumps(frueher))
+        fremd["lauf"].update(firmenvorgabe="/x/f.json", vorgabe_helfer="/x/v.sock", protokoll="/x/p")
+        for name, alt in (("without the keys", frueher), ("with other values", fremd)):
+            with self.subTest(name):
+                kern = self.schreiben("n", 1000, json.dumps(alt))["kern"]
+                self.assertEqual({k: kern["lauf"].get(k) for k in soll}, soll)
+                self.assertEqual(kern["lauf"]["groesse"], [200, 50])
+                self.assertEqual(self.journal, [])
+                kern["lauf"]["groesse"] = neu["lauf"]["groesse"]
+                self.assertEqual(kern, neu, "nothing else differs from a fresh installation")
+
     def test_the_units_and_the_list(self):
         kern = lesen(os.path.join(HIER, PLATTFORM, "werkbank-kern.service"))
         bruecke = lesen(os.path.join(HIER, PLATTFORM, "werkbank-bruecke.service"))
         for zeile in ("ExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json", "RuntimeDirectory=werkbank", "RuntimeDirectoryMode=0700",
-                      "Type=notify", "NotifyAccess=main", "TimeoutStartSec=10"):
+                      "Type=notify", "NotifyAccess=main", "TimeoutStartSec=10", "Restart=on-failure", "RestartSec=2",
+                      "StartLimitIntervalSec=60", "StartLimitBurst=3", "Upholds=werkbank-bruecke.service"):
             self.assertIn(zeile + "\n", kern)
+        # the bridge itself carries no Upholds; the pair belongs to the core unit only
+        self.assertNotIn("Upholds", bruecke)
+        self.assertEqual([z for z in kern.split("\n") if z.startswith("Upholds=")], ["Upholds=werkbank-bruecke.service"])
+        self.assertIn(("Upholds", "werkbank-bruecke.service"), self.ref.KERN_EINHEIT_NEUSTART)
+        self.assertNotIn(("Upholds", "werkbank-bruecke.service"), self.ref.BRUECKE_EINHEIT_NEUSTART)
         # the core reports READY=1 after the bind of dienst.sock (decision of the orchestrator, 28.11.2026): exactly one Type, never simple
         self.assertEqual([z for z in kern.split("\n") if z.startswith("Type=")], ["Type=notify"])
         # the core unit carries no NoNewPrivileges and no option that implies it (the starter's profile change to bwrap would be refused)
@@ -1858,7 +1951,9 @@ class DienstJson(unittest.TestCase):
             self.assertNotIn(schluessel, [z.split("=")[0] for z in kern.split("\n")])
         for verboten in ("PrivateTmp", "RestrictAddressFamilies"):
             self.assertNotIn(verboten, [z.split("=")[0] for z in kern.split("\n")])
+        self.assertEqual(self.ref.kern_einheit_code({"text": bruecke, "einheit": "bruecke"}), None)
         for zeile in ("ExecStart=/usr/lib/werkbank/werkbank-bruecke /etc/werkbank/bruecke.json", "BindsTo=werkbank-kern.service", "After=werkbank-kern.service",
+                      "PartOf=werkbank-kern.service", "Restart=on-failure", "RestartSec=2", "StartLimitIntervalSec=60", "StartLimitBurst=3",
                       "NoNewPrivileges=yes", "RestrictAddressFamilies=AF_INET AF_UNIX"):
             self.assertIn(zeile + "\n", bruecke)
         self.assertNotIn("RuntimeDirectory", [z.split("=")[0] for z in bruecke.split("\n")])
@@ -1873,8 +1968,8 @@ class DienstJson(unittest.TestCase):
             for zeile in text.split("\n"):
                 if zeile.startswith("EINHEITEN="):
                     self.assertNotIn("modellweg", zeile)
-        self.assertIn('EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service"', lesen(os.path.join(HIER, PLATTFORM, "postinst")))
-        self.assertIn("for e in wb-halter.service werkbank-bruecke.service werkbank-kern.service; do", lesen(os.path.join(HIER, PLATTFORM, "prerm")))
+        self.assertIn('EINHEITEN="werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service"', lesen(os.path.join(HIER, PLATTFORM, "postinst")))
+        self.assertIn("for e in wb-halter.service werkbank-bruecke.service werkbank-kern.service werkbank-stelle.service; do", lesen(os.path.join(HIER, PLATTFORM, "prerm")))
 
     def test_reconfigure_leaves_the_units_running_and_upgrade_restarts_them_with_try_restart(self):
         prerm = lesen(os.path.join(HIER, PLATTFORM, "prerm"))
@@ -1891,7 +1986,7 @@ class DienstJson(unittest.TestCase):
         self.assertLess(postinst.index("# Step 4a:"), postinst.index("# Step 4b:"))
         self.assertLess(postinst.index("# Step 4b:"), postinst.index("# Step 5:"))
         block = _block("postinst", "neustart")
-        self.assertIn('systemctl --user --machine="$n@" "$art" $liste', block)
+        self.assertIn('systemctl --user --machine="$n@" --no-block "$art" $liste', block)
         self.assertIn("art=try-restart", block)
         self.assertIn('rm -f "$NEUSTART"', block)
         # postinst itself never stops a unit of the core service or the bridge
@@ -2597,9 +2692,9 @@ class Agentenordner(unittest.TestCase):
 
 
 class CaBefehl(unittest.TestCase):
-    """The command `werkbank-ca-zulassung` (contract "Zulassung der CA"): run as a copy of the script in a fake tree. Two lines of the copy differ from
-    the file of the package: `ETCW` and the body of `ca_uid` (so a test needs no root); the programs `logger`, `chown` and `debconf-communicate` are
-    stand-ins on the PATH. Everything else is the real text."""
+    """The command `werkbank-ca-zulassung` (contract "Zulassung der CA"): run as a copy of the script in a fake tree. Three lines of the copy differ from
+    the file of the package: `ETCW`, the body of `ca_uid` (so a test needs no root) and `SPERRE`, a lock file in the fake tree (so a test never opens the
+    lock of the host); the programs `logger`, `chown` and `debconf-communicate` are stand-ins on the PATH. Everything else is the real text."""
 
     SKRIPT = os.path.join(HIER, PLATTFORM, "werkbank-ca-zulassung")
     LAUF = ('{"fassung":1,"einstellungen":"/srv/beispiel/e.json","vault":"/srv/beispiel/v","protokoll":"/srv/beispiel/p","zustand":"/srv/beispiel/z",'
@@ -2622,6 +2717,8 @@ class CaBefehl(unittest.TestCase):
         self.assertIn("ca_uid() {\n    id -u 2>/dev/null\n}\n", text)
         text = text.replace("ETCW=/etc/werkbank\n", "ETCW=" + shlex.quote(self.etc) + "\n", 1)
         text = text.replace("ca_uid() {\n    id -u 2>/dev/null\n}\n", 'ca_uid() {\n    echo "${WB_TEST_UID-0}"\n}\n', 1)
+        text = _sperre_umlenken(text, self.w)
+        self.stub("stat", SPERRE_STAT)
         self.skript = os.path.join(self.w, "werkbank-ca-zulassung")
         with open(self.skript, "w", encoding="utf-8") as d:
             d.write(text)
@@ -2649,7 +2746,7 @@ class CaBefehl(unittest.TestCase):
     def aufruf(self, *args, uid="0", env=None):
         umgebung = {"PATH": self.bin + ":" + os.environ.get("PATH", "/usr/bin:/bin"), "WB_TEST_UID": uid, "LC_ALL": "C"}
         umgebung.update(env or {})
-        return subprocess.run(["sh", self.skript, *args], capture_output=True, text=True, check=False, env=umgebung)
+        return subprocess.run([UBUNTU_SH, self.skript, *args], capture_output=True, text=True, check=False, env=umgebung)
 
     def zeilen(self, pfad):
         return lesen(pfad).splitlines() if os.path.exists(pfad) else []
@@ -2813,7 +2910,12 @@ class CaBefehl(unittest.TestCase):
     def test_the_script_reads_no_variable_of_the_environment_but_sudo_uid(self):
         text = lesen(self.SKRIPT)
         for name in re.findall(r"\$\{?([A-Z_][A-Z0-9_]*)", text):
-            self.assertIn(name, ("ETCW", "SUDO_UID"), name)
+            self.assertIn(name, ("ETCW", "SUDO_UID", "SPERRE", "SPERRE_ORDNER", "WARTE", "SPERRE_ZEILE"), name)
+        # the four names of the lock block are variables of the script itself: each is assigned before it is read (decision of the orchestrator, 21.12.2026)
+        for name in ("SPERRE", "SPERRE_ORDNER", "WARTE", "SPERRE_ZEILE"):
+            zuweisung = re.search(r"^%s=" % name, text, re.M)
+            lesen_ = re.search(r"\$\{?%s\b" % name, text)
+            self.assertTrue(zuweisung and lesen_ and zuweisung.start() < lesen_.start(), name)
 
 
 class CaFrage(unittest.TestCase):
@@ -2827,7 +2929,9 @@ class CaFrage(unittest.TestCase):
 
     def test_the_template_has_the_three_values_and_the_default_offen(self):
         felder = {}
-        for z in self.templates.split("\n"):
+        # the first stanza is the question of the CA; the second one (werkbank/nutzer, "Verteilung ohne Handarbeit") has its own tests
+        erste = self.templates.split("\n\n")[0]
+        for z in erste.split("\n"):
             if z and not z.startswith(" ") and ":" in z:
                 k, _, v = z.partition(":")
                 felder[k] = v.strip()
@@ -2835,7 +2939,7 @@ class CaFrage(unittest.TestCase):
         self.assertEqual(felder["Type"], "select")
         self.assertEqual(felder["Choices"], "zugelassen, offen, abgelehnt")
         self.assertEqual(felder["Default"], "offen")
-        self.assertEqual(self.templates.count("Template:"), 1)
+        self.assertEqual(erste.count("Template:"), 1)
 
     def test_the_text_says_what_is_approved(self):
         self.assertTrue(self.templates.isascii())
@@ -2883,6 +2987,32 @@ class CaFrage(unittest.TestCase):
         self.assertEqual(self.lauf('{\n\t"ca_zulassung" :\r\n "abgelehnt"\n}\n', seen=False), ["SET werkbank/ca_zulassung abgelehnt"])
         for text in ('{"ca_zulassung":"zugelassen","fassung":1,"ca_zulassung":"zugelassen"}\n', '{"ca_zulassung":"zugelassen","x":"ca_zulassung"}\n'):
             self.assertEqual(self.lauf(text, seen=False), [], text)
+
+
+# The scripts of the package run under dash (/bin/sh of Ubuntu). The bash 3.2 of macOS loses the arguments of a function that calls `command exec`.
+UBUNTU_SH = shutil.which("dash") or "sh"
+
+# A stand-in for `stat -c <format> <path>` (GNU form, no link followed): what the test user owns counts as root:root, WB_STAT_UID gives another owner.
+SPERRE_STAT = (
+    "#!/usr/bin/env python3\n"
+    "import os, stat, sys\n"
+    "try:\n"
+    "    s = os.lstat(sys.argv[3])\n"
+    "except OSError:\n"
+    "    sys.exit(1)\n"
+    "uid = os.environ.get('WB_STAT_UID') or (0 if s.st_uid == os.getuid() else s.st_uid)\n"
+    "print(sys.argv[2].replace('%u', str(uid)).replace('%g', '0').replace('%a', '%o' % stat.S_IMODE(s.st_mode)))\n")
+
+
+def _sperre_umlenken(text, w):
+    """The lock of the setup (and the old lock of postinst) lies below the folder `w` of the test; no test opens a file under /run of the host."""
+    for name, pfad, ziel in (("SPERRE_ORDNER", "/run/werkbank-einrichtung", "einrichtung"), ("ALTE_SPERRE", "/run/lock/werkbank-einrichten.lock", "alte-sperre")):
+        zeile = f"\n{name}={pfad}\n"
+        if name == "SPERRE_ORDNER" or zeile in text:
+            if text.count(zeile) != 1:
+                raise AssertionError(f"{name} stands {text.count(zeile)} times")
+            text = text.replace(zeile, f"\n{name}={shlex.quote(os.path.join(w, ziel))}\n")
+    return text
 
 
 def _journal_kopf(journal):
@@ -2954,12 +3084,20 @@ class HalterJson(unittest.TestCase):
         fehler += ["Geheimnis an %s: %s" % (n, z["schluessel"]) for n, z in wert["ziele"].items() if z["schluessel"] != geheimnis]
         return fehler
 
-    def schreiben(self, vorlage, uid="1000", name="erststart.json"):
+    def schreiben(self, vorlage, uid="1000", name="erststart.json", vorgabe=None, verweis=False):
         with tempfile.TemporaryDirectory() as t0:
             t = os.path.realpath(t0)
             etc = os.path.join(t, "etc")
             vl = os.path.join(t, "vorlage")
             os.makedirs(vl)
+            if vorgabe is not None:
+                # the default of the firm exists already (not at the first install): as text, or as value in JSON; `verweis` makes it a link
+                os.makedirs(etc)
+                ziel = os.path.join(t, "vorgabe-echt.json") if verweis else os.path.join(etc, "vorgabe.json")
+                with open(ziel, "w", encoding="utf-8") as d:
+                    d.write(vorgabe if isinstance(vorgabe, str) else json.dumps(vorgabe))
+                if verweis:
+                    os.symlink(ziel, os.path.join(etc, "vorgabe.json"))
             with open(os.path.join(vl, name), "w", encoding="utf-8") as d:
                 json.dump(vorlage, d)
             journal = os.path.join(t, "journal")
@@ -2971,7 +3109,8 @@ class HalterJson(unittest.TestCase):
                 return None, r.returncode
             pfad = os.path.join(etc, "halter.json")
             self.assertEqual(os.stat(pfad).st_mode & 0o7777, 0o644)
-            self.assertEqual(sorted(os.listdir(etc)), ["halter.json"], "no temporary file stays behind")
+            self.assertEqual(sorted(os.listdir(etc)), sorted(["halter.json"] + (["vorgabe.json"] if vorgabe is not None else [])),
+                             "no temporary file stays behind")
             with open(pfad, "rb") as d:
                 return d.read(), 0
 
@@ -3032,7 +3171,7 @@ class HalterJson(unittest.TestCase):
                 z = wert["ziele"][nz["host"]]
                 self.assertEqual(z["pfade"], [f"{r['methode']} {r['pfad']}" for r in nz["pfade"]])
                 self.assertEqual(z["schluessel"], "anmeldung." + route["schluessel"])
-        self.assertEqual(wert["rollen"], {"bruecke": "wb-bruecke"})
+        self.assertEqual(wert["rollen"], {"bruecke": "wb-bruecke", "hub": "wb-hub"})
         self.assertEqual(wert["konten"], {"1000": {"person": None}})
         self.assertEqual((wert["server"], wert["kids"]), ({}, {}))
 
@@ -3048,7 +3187,7 @@ class HalterJson(unittest.TestCase):
 
     def vertrag_des_halters(self, pruefen, vorlage):
         roh, _ = self.schreiben(vorlage)
-        group = "root:x:0:\nnutzer1:x:1000:\nwb-bruecke:x:991:\n"
+        group = "root:x:0:\nnutzer1:x:1000:\nwb-bruecke:x:991:\nwb-hub:x:992:\n"
         passwd = "root:x:0:0:root:/root:/bin/sh\nnutzer1:x:1000:1000::/srv/beispiel/heim/nutzer1:/bin/sh\n"
         fall = {"form": "konfig", "umgebung": {"uid": 1000, "group": group, "passwd": passwd}}
         try:
@@ -3137,6 +3276,81 @@ class HalterJson(unittest.TestCase):
     def test_a_broken_template_or_uid_writes_no_file(self):
         self.assertEqual(self.schreiben({"routen": "kaputt"})[1], 1)
         self.assertEqual(self.schreiben(self.vorlage, uid="10a")[1], 1)
+
+    # Decision of the orchestrator, 18.12.2026: the key of the company gateway lies with the holder (anmeldung.gateway); halter.json gets
+    # the target of the gateway from the https ziel of the route lokal of /etc/werkbank/vorgabe.json, when that file exists.
+    GATEWAY = "gw.firma.example"
+
+    def vorgabe_mit(self, ziel):
+        v = json.loads(json.dumps(self.vorlage))
+        lokal = next(r for r in v["routen"] if r["schluessel"] == "lokal")
+        lokal["ziel"] = ziel
+        return v
+
+    def test_the_gateway_target_comes_from_the_https_ziel_of_the_default(self):
+        for ziel, port, praefix in [("https://gw.firma.example:8443/v1", 8443, ""), ("https://gw.firma.example:443/api/intern/v1", 443, "/api/intern")]:
+            vorgabe = self.vorgabe_mit(ziel)
+            roh, rc = self.schreiben(self.vorlage, vorgabe=vorgabe)
+            self.assertEqual(rc, 0)
+            wert = json.loads(roh)
+            self.assertEqual(wert["ziele"][self.GATEWAY], {
+                "host": self.GATEWAY, "port": port, "tls": True, "praefix": praefix, "kopf": "authorization", "vorsatz": "Bearer ",
+                "schluessel": "anmeldung.gateway", "pfade": ["GET /v1/models", "POST /v1/chat/completions"]})
+            self.assertEqual(sorted(wert["ziele"]), sorted(self.GEBUNDEN + [self.GATEWAY]))
+            self.assertEqual(wert, self.ref.halter_konfig(self.vorlage, 1000, vorgabe)[0])
+            self.assertEqual(roh, (json.dumps(wert, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode())
+            self.assertEqual(self.journal, [])
+            # the cloud targets and the rest stay as without the default
+            ohne = json.loads(self.schreiben(self.vorlage)[0])
+            gleich = {n: z for n, z in wert["ziele"].items() if n != self.GATEWAY}
+            self.assertEqual(gleich, ohne["ziele"])
+            self.assertEqual({k: v for k, v in wert.items() if k != "ziele"}, {k: v for k, v in ohne.items() if k != "ziele"})
+
+    def test_no_target_without_a_default_or_a_https_ziel(self):
+        # the first install (no vorgabe.json), the loopback route and a default that is no JSON or has no route lokal: the file as before
+        ohne = self.schreiben(self.vorlage)[0]
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe=self.vorgabe_mit("http://127.0.0.1:11434/v1"))[0], ohne)
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe="not json")[0], ohne)
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe=[1, 2])[0], ohne)
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe={"routen": "kaputt"})[0], ohne)
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe={"routen": [{"schluessel": "andere", "ziel": "https://gw.firma.example:443/v1"}]})[0], ohne)
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe={"routen": [{"schluessel": "lokal", "ziel": 7}]})[0], ohne)
+        self.assertEqual(self.journal, [])
+        # a link in place of the file is not read
+        self.assertEqual(self.schreiben(self.vorlage, vorgabe=self.vorgabe_mit("https://gw.firma.example:8443/v1"), verweis=True)[0], ohne)
+
+    def test_a_gateway_host_that_cannot_be_a_name_is_left_out_with_a_line(self):
+        for ziel in ["https://GW.firma.example:8443/v1", "https://api.github.com:443/v1", "https://gw.firma.example:70000/v1",
+                     "https://" + "a" * 70 + ".example:443/v1", "https://gw.firma.example:443/../v1"]:
+            vorgabe = self.vorgabe_mit(ziel)
+            roh, rc = self.schreiben(self.vorlage, vorgabe=vorgabe)
+            self.assertEqual(rc, 0, ziel)
+            wert = json.loads(roh)
+            self.assertEqual(sorted(wert["ziele"]), self.GEBUNDEN, ziel)
+            self.assertEqual(wert, self.ref.halter_konfig(self.vorlage, 1000, vorgabe)[0], ziel)
+            self.assertEqual(self.journal, ["werkbank: halter.json: Netzziele ausgelassen: 1"], ziel)
+            self.assertEqual(self.ref.halter_konfig(self.vorlage, 1000, vorgabe)[1], 1, ziel)
+
+    def test_the_gateway_target_passes_the_contract_of_the_holder(self):
+        sys.path.insert(0, os.path.join(RUST, "spec", "halter"))
+        import importlib
+        pruefen = importlib.import_module("pruefen")
+        roh, _ = self.schreiben(self.vorlage, vorgabe=self.vorgabe_mit("https://gw.firma.example:8443/api/v1"))
+        group = "root:x:0:\nnutzer1:x:1000:\nwb-bruecke:x:991:\n"
+        passwd = "root:x:0:0:root:/root:/bin/sh\nnutzer1:x:1000:1000::/srv/beispiel/heim/nutzer1:/bin/sh\n"
+        fall = {"form": "konfig", "umgebung": {"uid": 1000, "group": group, "passwd": passwd}}
+        try:
+            import jsonschema
+        except ImportError:
+            pruefer = None
+        else:
+            schema = json.loads(open(os.path.join(RUST, "spec", "halter", "halter.schema.json"), encoding="utf-8").read())
+            pruefer = {"konfig": jsonschema.Draft202012Validator(dict(schema, **{"$ref": "#/$defs/konfig"}))}
+        ist = pruefen.konfig_referenz(fall, roh, pruefer)
+        self.assertEqual(ist, "BAU" if pruefer is None else None)
+
+    def test_step_2c_reads_the_default_only_as_a_plain_file(self):
+        self.assertIn('[ -f "$ETCW/vorgabe.json" ] && [ ! -L "$ETCW/vorgabe.json" ]', self.block)
 
 
 class VorgabeJson(unittest.TestCase):
@@ -3246,6 +3460,24 @@ class VorgabeJson(unittest.TestCase):
         self.assertLess(text.index(zeile), text.index("rmdir /etc/werkbank 2>/dev/null"))
 
 
+    def test_purge_removes_the_temporary_files_of_a_killed_postinst_so_the_folder_can_go(self):
+        """Mechanism 2 (decision of the orchestrator, 21.12.2026): `.<name>.json.XXXXXX` left by a run that died between `mktemp` and `mv` would keep
+        `rmdir /etc/werkbank` from removing the folder; only files of that form go, a file of another form stays."""
+        text = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
+        zeile = next(z.strip() for z in text.splitlines() if z.strip().startswith("find /etc/werkbank -maxdepth 1"))
+        self.assertLess(text.index(zeile), text.index("rmdir /etc/werkbank 2>/dev/null"))
+        with tempfile.TemporaryDirectory() as t0:
+            ordner = os.path.join(t0, "werkbank")
+            os.makedirs(ordner)
+            for n in (".lauf.json.a1B2c3", ".kern.json.xYz789", ".halter.json.QqQqQq", "eigene-datei", ".verborgen"):
+                with open(os.path.join(ordner, n), "w") as d:
+                    d.write("x\n")
+            os.makedirs(os.path.join(ordner, ".ordner.json.abcdef"))
+            r = subprocess.run(["sh", "-c", zeile.replace("/etc/werkbank", ordner)], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(sorted(os.listdir(ordner)), [".ordner.json.abcdef", ".verborgen", "eigene-datei"])
+
+
 class Altmodell(unittest.TestCase):
     """Decision of the orchestrator, 29.11.2026: at an upgrade postinst calls `werkbank-gateway raeumen` after step 2d, which takes the
     old fixed model gpt-6-luna of the route copilot out of the working copy; never at the first install."""
@@ -3352,6 +3584,96 @@ class Rollengruppe(unittest.TestCase):
         self.assertNotIn("addgroup --system wb-bruecke", aufrufe)
         self.assertIn("dpkg-statoverride --update --add root wb-bruecke 2755 /usr/lib/werkbank/werkbank-modellweg", aufrufe)
         self.assertEqual((journal, marke), ([], None))
+
+    def lauf_hub(self, group, passwd="root:x:0:0:root:/root:/bin/sh\n", override="", override_rc=0):
+        """Runs step 1b for the hub (`rollengruppe wb-hub <program> <mark>`) against made-up files: (calls, journal, group afterwards, marks, mark text)."""
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            g, p, aufrufe, journal = (os.path.join(t, n) for n in ("group", "passwd", "aufrufe", "journal"))
+            daten = os.path.join(t, "daten")
+            with open(g, "w") as d:
+                d.write(group)
+            with open(p, "w") as d:
+                d.write(passwd)
+            kopf = _journal_kopf(journal) + (
+                f"addgroup() {{ echo \"addgroup $*\" >> {shlex.quote(aufrufe)}; printf 'wb-hub:x:989:\\n' >> {shlex.quote(g)}; }}\n"
+                f"dpkg_statoverride() {{ echo \"dpkg-statoverride $*\" >> {shlex.quote(aufrufe)}; "
+                f"if [ \"$1\" = --list ]; then printf '%s' {shlex.quote(override)}; return 0; fi; return {override_rc}; }}\n"
+                f"DATEN={shlex.quote(daten)}\n")
+            block = self.block.replace("GROUP_DATEI=/etc/group", f"GROUP_DATEI={shlex.quote(g)}") \
+                .replace("PASSWD_DATEI=/etc/passwd", f"PASSWD_DATEI={shlex.quote(p)}").replace("dpkg-statoverride", "dpkg_statoverride")
+            r = subprocess.run(["sh", "-c", kopf + block + "rollengruppe wb-hub /usr/lib/werkbank/werkbank-mcp-hub rollengruppe-wb-hub-angelegt"],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(g) as d:
+                nachher = d.read()
+            marken = sorted(os.listdir(daten)) if os.path.isdir(daten) else []
+            marke = os.path.join(daten, "rollengruppe-wb-hub-angelegt")
+            inhalt = lesen(marke) if os.path.exists(marke) else None
+            return _journal(aufrufe), _journal(journal), nachher, marken, inhalt
+
+    def test_the_hub_gets_its_own_group_its_own_mark_and_its_own_program(self):
+        aufrufe, journal, nachher, marken, inhalt = self.lauf_hub("root:x:0:\n")
+        self.assertEqual(aufrufe, ["addgroup --system wb-hub", "dpkg-statoverride --list /usr/lib/werkbank/werkbank-mcp-hub",
+                                   "dpkg-statoverride --update --add root wb-hub 2755 /usr/lib/werkbank/werkbank-mcp-hub"])
+        self.assertEqual((journal, marken, inhalt), ([], ["rollengruppe-wb-hub-angelegt"], "wb-hub\n"))
+        self.assertIn("wb-hub:x:989:", nachher)
+
+    def test_a_good_existing_hub_group_is_taken_without_a_mark_and_a_bad_one_is_refused_with_code_25(self):
+        aufrufe, journal, _, marken, _ = self.lauf_hub("wb-hub:!:991:\n")
+        self.assertNotIn("addgroup --system wb-hub", aufrufe)
+        self.assertIn("dpkg-statoverride --update --add root wb-hub 2755 /usr/lib/werkbank/werkbank-mcp-hub", aufrufe)
+        self.assertEqual((journal, marken), ([], []))
+        passwd = "root:x:0:0:root:/root:/bin/sh\ndienst:x:1002:991::/srv/beispiel/d:/usr/sbin/nologin\n"
+        for group, pw, grund in (("wb-hub:x:991:nutzer1\n", None, "member"), ("wb-hub:$6$a$b:991:\n", None, "password"),
+                                 ("wb-hub:x:1000:\n", None, "gid outside"), ("wb-hub:x:991:\n", passwd, "primary group")):
+            with self.subTest(grund):
+                aufrufe, journal, nachher, marken, _ = self.lauf_hub(group, **({"passwd": pw} if pw else {}))
+                self.assertEqual((aufrufe, journal, nachher, marken), ([], ["werkbank: Rollengruppe wb-hub abgelehnt, Code 25"], group, []))
+
+    def test_a_failure_of_the_hub_entry_is_code_26_and_the_bridge_mark_is_never_touched(self):
+        _, journal, _, marken, _ = self.lauf_hub("wb-hub:x:991:\n", override_rc=2)
+        self.assertEqual((journal, marken), (["werkbank: Rollenprogramm nicht gesetzt, Code 26"], []))
+
+    def test_postinst_runs_the_function_once_for_the_bridge_without_parameters_and_once_for_the_hub(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertIn("# --- rollengruppe end\nrollengruppe\nrollengruppe wb-hub /usr/lib/werkbank/werkbank-mcp-hub rollengruppe-wb-hub-angelegt\n", text)
+
+    def entfernen_hub(self, marken, override, delgroup_rc=0):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            aufrufe, journal, daten = (os.path.join(t, n) for n in ("aufrufe", "journal", "daten"))
+            os.makedirs(daten)
+            for name, inhalt in marken.items():
+                with open(os.path.join(daten, name), "w") as d:
+                    d.write(inhalt)
+            kopf = (f"logger() {{ shift 2; printf '%s\\n' \"$*\" >> {shlex.quote(journal)}; }}\n"
+                    f"dpkg_statoverride() {{ echo \"dpkg-statoverride $*\" >> {shlex.quote(aufrufe)}; [ \"$1\" = --list ] && printf '%s' {shlex.quote(override)}; return 0; }}\n"
+                    "getent() { return 0; }\n"
+                    f"delgroup() {{ echo \"delgroup $*\" >> {shlex.quote(aufrufe)}; return {delgroup_rc}; }}\n"
+                    f"DATEN={shlex.quote(daten)}\n")
+            block = self.rm_block.replace("DATEN=/var/lib/werkbank\n", "").replace("dpkg-statoverride", "dpkg_statoverride")
+            r = subprocess.run(["sh", "-c", kopf + block + "rolle_entfernen wb-hub /usr/lib/werkbank/werkbank-mcp-hub rollengruppe-wb-hub-angelegt"],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return _journal(aufrufe), _journal(journal)
+
+    def test_purge_removes_the_hub_entry_and_the_hub_group_only_with_its_own_mark(self):
+        gut = "root wb-hub 2755 /usr/lib/werkbank/werkbank-mcp-hub"
+        aufrufe, journal = self.entfernen_hub({"rollengruppe-wb-hub-angelegt": "wb-hub\n"}, gut)
+        self.assertEqual(aufrufe, ["dpkg-statoverride --list /usr/lib/werkbank/werkbank-mcp-hub",
+                                   "dpkg-statoverride --remove /usr/lib/werkbank/werkbank-mcp-hub", "delgroup --system --only-if-empty wb-hub"])
+        self.assertEqual(journal, [])
+        # the mark of the bridge does not delete the hub group, and a foreign entry stays
+        aufrufe, _ = self.entfernen_hub({"rollengruppe-angelegt": "wb-bruecke\n"}, "root root 0755 /usr/lib/werkbank/werkbank-mcp-hub")
+        self.assertEqual(aufrufe, ["dpkg-statoverride --list /usr/lib/werkbank/werkbank-mcp-hub"])
+        # a hub group with a member stays, with code 27
+        _, journal = self.entfernen_hub({"rollengruppe-wb-hub-angelegt": "wb-hub\n"}, gut, delgroup_rc=1)
+        self.assertEqual(journal, ["werkbank: Rollengruppe wb-hub bleibt, Code 27"])
+
+    def test_postrm_purge_calls_the_removal_for_both_roles(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
+        self.assertIn("        rolle_entfernen\n        rolle_entfernen wb-hub /usr/lib/werkbank/werkbank-mcp-hub rollengruppe-wb-hub-angelegt\n", text)
 
     def test_a_group_of_another_form_is_refused_with_code_25_and_nothing_set(self):
         passwd = "root:x:0:0:root:/root:/bin/sh\nnutzer1:x:1000:1000::/srv/beispiel/heim/nutzer1:/bin/sh\n"
@@ -3534,18 +3856,47 @@ class HeimMarke(unittest.TestCase):
     def test_marked_and_empty_go(self):
         with tempfile.TemporaryDirectory() as t0:
             t, heim = self._neu(t0)
-            self.assertEqual(self.anlegen(t, heim), ["anna local", "anna state"])
-            for p in (".local", ".local/state"):
+            self.assertEqual(self.anlegen(t, heim), ["anna local", "anna state", "anna werkbank"])
+            self.assertEqual(_journal(os.path.join(t, "journal")), [])
+            for p in (".local", ".local/state", ".local/state/werkbank"):
                 st = os.lstat(os.path.join(heim, p))
                 self.assertTrue(stat.S_ISDIR(st.st_mode))
                 self.assertEqual(st.st_mode & 0o777, 0o700)
             self.assertEqual(os.stat(os.path.join(t, "daten", "heim-angelegt")).st_mode & 0o777, 0o644)
             # a second run (upgrade) marks nothing twice
-            self.assertEqual(self.anlegen(t, heim), ["anna local", "anna state"])
+            self.assertEqual(self.anlegen(t, heim), ["anna local", "anna state", "anna werkbank"])
             aufrufe = self.entfernen(t, heim)
             self.assertEqual(aufrufe, ["setpriv --reuid=1000 --regid=1000 --clear-groups --"])
             self.assertEqual(os.listdir(heim), [])
             self.assertFalse(os.path.exists(os.path.join(t, "daten", "heim-angelegt")))
+
+    def test_a_name_of_a_directory_service_is_cleaned_up_and_a_bad_form_is_skipped(self):
+        """Decision of the orchestrator, 18.12.2026: the form `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` holds in the mark of the home levels too."""
+        for name, erwartet in (("max.muster", True), ("max.muster@firma.example", True), ("a..b", True), ("Max.Muster", False), ("max/x", False),
+                               (".max", False), ("a@", False), ("a@b@c", False), ("a@b_c", False)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as t0:
+                t, heim = self._neu(t0)
+                os.makedirs(os.path.join(t, "daten"))
+                os.makedirs(os.path.join(heim, ".local", "state"))
+                with open(os.path.join(t, "daten", "heim-angelegt"), "w", encoding="utf-8") as d:
+                    d.write(f"{name} local\n{name} state\n")
+                aufrufe = os.path.join(t, "aufrufe")
+                block = self._heim_block(self.rm, "heim_raeumen() { :; }\n")
+                r = subprocess.run(["sh", "-c", self._kopf(t, heim, aufrufe) + block + "\nheim_raeumen\n"], capture_output=True, text=True, check=False)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(os.path.exists(aufrufe), erwartet)
+
+    def test_the_form_of_the_person_in_postrm_for_the_folder_of_the_state(self):
+        text = self.rm
+        a = text.index("    # the form of the person:")
+        e = text.index('    [ -n "$an_nutzer" ] || return 1', a)
+        stueck = text[a:e]
+        for name, erwartet in (("max.muster", "max.muster"), ("max.muster@firma.example", "max.muster@firma.example"), ("a..b", "a..b"),
+                               ("a" + "b" * 63, "a" + "b" * 63), ("a" + "b" * 64, ""), ("a@" + "d" * 190, "a@" + "d" * 190), ("a@" + "d" * 191, ""),
+                               ("Max.Muster", ""), ("max/x", ""), (".max", ""), ("a@", ""), ("@a", ""), ("a@b@c", ""), ("a@b_c", ""), ("anna", "anna")):
+            with self.subTest(name=name[:30]):
+                r = subprocess.run(["sh", "-c", 'an_nutzer=$1\n' + stueck + 'printf %s "$an_nutzer"', "sh", name], capture_output=True, text=True, check=False)
+                self.assertEqual((r.returncode, r.stdout), (0, erwartet), r.stderr)
 
     def test_marked_with_foreign_content_stays(self):
         with tempfile.TemporaryDirectory() as t0:
@@ -3568,17 +3919,25 @@ class HeimMarke(unittest.TestCase):
             # .local was there before: only state is marked, and .local stays after purge
             t, heim = self._neu(t0)
             os.makedirs(os.path.join(heim, ".local"))
-            self.assertEqual(self.anlegen(t, heim), ["anna state"])
+            self.assertEqual(self.anlegen(t, heim), ["anna state", "anna werkbank"])
             self.entfernen(t, heim)
             self.assertEqual(os.listdir(heim), [".local"])
             self.assertEqual(os.listdir(os.path.join(heim, ".local")), [])
         with tempfile.TemporaryDirectory() as t0:
-            # both were there before: no mark, purge calls nothing and both stay
+            # all three were there before: no mark, purge calls nothing and all stay
+            t, heim = self._neu(t0)
+            os.makedirs(os.path.join(heim, ".local", "state", "werkbank"))
+            self.assertIn(self.anlegen(t, heim), (None, []))
+            self.assertEqual(_journal(os.path.join(t, "journal")), [])
+            self.assertEqual(self.entfernen(t, heim), [])
+            self.assertEqual(os.listdir(os.path.join(heim, ".local", "state")), ["werkbank"])
+        with tempfile.TemporaryDirectory() as t0:
+            # `.local` and `.local/state` were there before, only `werkbank` is new: it alone is marked and alone goes
             t, heim = self._neu(t0)
             os.makedirs(os.path.join(heim, ".local", "state"))
-            self.assertIn(self.anlegen(t, heim), (None, []))
-            self.assertEqual(self.entfernen(t, heim), [])
-            self.assertEqual(os.listdir(os.path.join(heim, ".local")), ["state"])
+            self.assertEqual(self.anlegen(t, heim), ["anna werkbank"])
+            self.assertEqual(len(self.entfernen(t, heim)), 1)
+            self.assertEqual(os.listdir(os.path.join(heim, ".local", "state")), [])
 
     def test_a_link_instead_of_a_folder_is_not_followed(self):
         with tempfile.TemporaryDirectory() as t0:
@@ -3608,7 +3967,7 @@ class HeimMarke(unittest.TestCase):
             self.anlegen(t, heim)
             ziel = os.path.join(t, "ziel")
             os.makedirs(ziel)
-            os.rmdir(os.path.join(heim, ".local", "state"))
+            shutil.rmtree(os.path.join(heim, ".local", "state"))
             os.symlink(ziel, os.path.join(heim, ".local", "state"))
             self.entfernen(t, heim)
             self.assertTrue(os.path.islink(os.path.join(heim, ".local", "state")))
@@ -3624,6 +3983,65 @@ class HeimMarke(unittest.TestCase):
             self.entfernen(t, heim)
             self.assertTrue(os.path.islink(os.path.join(heim, ".local")))
             self.assertEqual(os.listdir(ziel), ["state"])
+
+    def test_an_existing_werkbank_level_in_a_foreign_form_changes_nothing_and_says_so(self):
+        """Decision of the orchestrator, 18.12.2026: `.local/state/werkbank` is the parent of the pins of the MCP hub. A link or a file at the
+        place (a foreign owner is measured in the throwaway VM, a test as a user cannot make one) changes nothing: no mark for it, no
+        step behind the link, one fixed journal line without a path."""
+        zeile = "werkbank: Heimordner fuer den Stand des Hubs nicht angelegt"
+        for art in ("link", "datei"):
+            with self.subTest(art=art), tempfile.TemporaryDirectory() as t0:
+                t, heim = self._neu(t0)
+                ziel = os.path.join(t, "ziel")
+                os.makedirs(ziel)
+                os.makedirs(os.path.join(heim, ".local", "state"))
+                ort = os.path.join(heim, ".local", "state", "werkbank")
+                if art == "link":
+                    os.symlink(ziel, ort)
+                else:
+                    open(ort, "w").close()
+                self.assertIn(self.anlegen(t, heim), (None, []))
+                self.assertEqual(_journal(os.path.join(t, "journal")), [zeile])
+                self.assertEqual(os.listdir(ziel), [])
+                self.assertEqual(os.path.islink(ort), art == "link")
+        # the levels made in the same run stay marked (they are in the right form); only `werkbank` is not made
+        with tempfile.TemporaryDirectory() as t0:
+            t, heim = self._neu(t0)
+            ziel = os.path.join(t, "ziel")
+            os.makedirs(ziel)
+            os.makedirs(os.path.join(heim, ".local"))
+            os.makedirs(os.path.join(heim, ".local", "state"))
+            os.symlink(ziel, os.path.join(heim, ".local", "state", "werkbank"))
+            self.assertIn(self.anlegen(t, heim), (None, []))
+        # a link at `state` or `.local` is the same finding: nothing behind the link, the journal line
+        with tempfile.TemporaryDirectory() as t0:
+            t, heim = self._neu(t0)
+            ziel = os.path.join(t, "ziel")
+            os.makedirs(ziel)
+            os.symlink(ziel, os.path.join(heim, ".local"))
+            self.assertIn(self.anlegen(t, heim), (None, []))
+            self.assertEqual(_journal(os.path.join(t, "journal")), [zeile])
+            self.assertEqual(os.listdir(ziel), [])
+
+    def test_purge_removes_werkbank_only_when_it_is_empty(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t, heim = self._neu(t0)
+            self.anlegen(t, heim)
+            os.makedirs(os.path.join(heim, ".local", "state", "werkbank", "hub-stand"))
+            self.entfernen(t, heim)
+            self.assertEqual(os.listdir(os.path.join(heim, ".local", "state", "werkbank")), ["hub-stand"])
+            self.assertFalse(os.path.exists(os.path.join(t, "daten", "heim-angelegt")))
+        with tempfile.TemporaryDirectory() as t0:
+            # `werkbank` is a link by now: not followed, the link and its target stay
+            t, heim = self._neu(t0)
+            self.anlegen(t, heim)
+            ziel = os.path.join(t, "ziel")
+            os.makedirs(ziel)
+            os.rmdir(os.path.join(heim, ".local", "state", "werkbank"))
+            os.symlink(ziel, os.path.join(heim, ".local", "state", "werkbank"))
+            self.entfernen(t, heim)
+            self.assertTrue(os.path.islink(os.path.join(heim, ".local", "state", "werkbank")))
+            self.assertTrue(os.path.isdir(ziel))
 
     def test_a_failed_state_takes_back_the_local_of_the_run(self):
         with tempfile.TemporaryDirectory() as t0:
@@ -3676,6 +4094,17 @@ class HeimMarke(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.entfernen(t, heim)
             self.assertEqual(os.listdir(heim), [])
+        # a failed `werkbank` (mkdir refuses it) keeps the two levels made before in the same run, marked, and says so
+        with tempfile.TemporaryDirectory() as t0:
+            t, heim = self._neu(t0)
+            b = os.path.join(t, "bin")
+            os.makedirs(b)
+            with open(os.path.join(b, "mkdir"), "w") as d:
+                d.write('#!/bin/sh\nfor a in "$@"; do last=$a; done\n[ "$last" = werkbank ] && exit 1\nexec /bin/mkdir "$@"\n')
+            os.chmod(os.path.join(b, "mkdir"), 0o755)
+            self.assertEqual(self.anlegen(t, heim, mkdir_falsch=True), ["anna local", "anna state"])
+            self.assertEqual(_journal(os.path.join(t, "journal")),
+                             ["werkbank: Heimordner fuer den Stand des Hubs nicht angelegt"])
 
 
 # --- The stand-ins of the tests are never delivered (decision of the line, 25.11.2026) ------------------------------
@@ -4079,6 +4508,22 @@ class Neustart(unittest.TestCase):
 loginctl() { [ -f "$T/loginctl" ] || return 1; cat "$T/loginctl"; }
 getent() { [ "$1" = passwd ] || return 2; z=$(awk -F: -v n="$2" '$1==n' "$T/passwd"); [ -n "$z" ] || return 2; printf '%s\n' "$z"; }
 logger() { :; }
+sleep() { printf x >> "$T/schlaf"; }
+# the end of a start of the unit <user>.<unit>: failed, still activating, or active; a start makes a new main process
+ergebnis() {
+    echo 200 > "$T/pid/$1"
+    if [ -e "$T/scheitert/$1" ]; then rm -f "$T/aktiv/$1"; : > "$T/gescheitert/$1"; echo 0 > "$T/pid/$1"; return 1; fi
+    rm -f "$T/gescheitert/$1"
+    if [ -e "$T/langsam/$1" ]; then rm -f "$T/aktiv/$1"; cp "$T/langsam/$1" "$T/wartet/$1"; else : > "$T/aktiv/$1"; fi
+}
+# alter_prozess <user>.<unit>: succeeds while the old process still answers (decision of the orchestrator, 22.12.2026); each question uses up one answer
+alter_prozess() {
+    [ -e "$T/nach/$1" ] || return 1
+    c=$(cat "$T/nach/$1")
+    if [ "$c" -gt 0 ]; then echo $((c - 1)) > "$T/nach/$1"; return 0; fi
+    rm -f "$T/nach/$1"; ergebnis "$1"; return 1
+}
+id() { [ "$1" = -u ] || return 1; z=$(awk -F: -v n="$2" '$1==n {print $3}' "$T/passwd"); [ -n "$z" ] || return 1; printf '%s\n' "$z"; }
 systemctl() {
     if [ "$1" = is-active ]; then
         u=${3#user@}; u=${u%.service}
@@ -4086,12 +4531,31 @@ systemctl() {
         return
     fi
     [ "$1" = --user ] || return 0
-    n=${2#--machine=}; n=${n%@}; a=$3; shift 3
+    n=${2#--machine=}; n=${n%@}; shift 2; nb=""
+    if [ "$1" = --no-block ]; then nb=" --no-block"; shift; fi
+    a=$1; shift
     case "$a" in
-        is-active) [ -e "$T/aktiv/$n.$2" ]; return ;;
+        show)
+            [ "$1 $2 $3" = "-p MainPID --value" ] || return 1
+            if alter_prozess "$n.$4"; then echo 100
+            elif [ -e "$T/pid/$n.$4" ]; then cat "$T/pid/$n.$4"
+            elif [ -e "$T/aktiv/$n.$4" ]; then echo 100
+            else echo 0; fi
+            return ;;
+        is-active)
+            if alter_prozess "$n.$2"; then return 0; fi
+            if [ -e "$T/stirbt/$n.$2" ] && [ -e "$T/pid/$n.$2" ] && [ -e "$T/aktiv/$n.$2" ]; then
+                rm -f "$T/stirbt/$n.$2" "$T/aktiv/$n.$2"; : > "$T/gescheitert/$n.$2"; return 0
+            fi
+            if [ -e "$T/wartet/$n.$2" ]; then
+                c=$(cat "$T/wartet/$n.$2")
+                if [ "$c" -gt 0 ]; then echo $((c - 1)) > "$T/wartet/$n.$2"; return 1; fi
+                rm -f "$T/wartet/$n.$2"; : > "$T/aktiv/$n.$2"
+            fi
+            [ -e "$T/aktiv/$n.$2" ]; return ;;
         is-failed) [ -e "$T/gescheitert/$n.$2" ]; return ;;
     esac
-    printf '%s\n' "$n $a${*:+ $*}" >> "$T/aufrufe"
+    printf '%s\n' "$n$nb $a${*:+ $*}" >> "$T/aufrufe"
     if [ "$a" = daemon-reload ]; then
         [ ! -e "$T/scheitert/$n.daemon-reload" ]
         return
@@ -4103,8 +4567,8 @@ systemctl() {
             reset-failed) rm -f "$T/gescheitert/$n.$e" ;;
             start | restart | try-restart)
                 if [ "$a" = try-restart ] && [ ! -e "$T/aktiv/$n.$e" ]; then continue; fi
-                if [ -e "$T/scheitert/$n.$e" ]; then rm -f "$T/aktiv/$n.$e"; : > "$T/gescheitert/$n.$e"; rc=1
-                else : > "$T/aktiv/$n.$e"; rm -f "$T/gescheitert/$n.$e"; fi ;;
+                if [ "$a" = try-restart ] && [ -e "$T/altprozess/$n.$e" ]; then cp "$T/altprozess/$n.$e" "$T/nach/$n.$e"
+                else ergebnis "$n.$e" || rc=1; fi ;;
         esac
     done
     return $rc
@@ -4119,9 +4583,12 @@ systemctl() {
 
     def lauf(self, fall, prerm=None, postinst=None):
         with tempfile.TemporaryDirectory(prefix="wb-neustart-") as t:
-            for o in ("aktiv", "scheitert", "gescheitert", "einheiten"):
+            for o in ("aktiv", "scheitert", "gescheitert", "langsam", "wartet", "altprozess", "nach", "stirbt", "pid", "einheiten", "daten", os.path.join("daten", "eingerichtet")):
                 os.mkdir(os.path.join(t, o))
-            for e in ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service"):
+            # decision of the orchestrator, 18.12.2026: step 4b handles only an account with the mark of the setup
+            for uid in fall.get("marken", []):
+                open(os.path.join(t, "daten", "eingerichtet", str(uid)), "w").close()
+            for e in ("werkbank-stelle.service", "werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service"):
                 open(os.path.join(t, "einheiten", e), "w").close()
             if fall["loginctl"] is not None:
                 with open(os.path.join(t, "loginctl"), "w") as d:
@@ -4130,10 +4597,17 @@ systemctl() {
                 d.write("".join(f"{n}:x:{u}:{u}::/srv/beispiel/{n}:/bin/sh\n" for n, u in fall["passwd"].items()))
             with open(os.path.join(t, "manager"), "w") as d:
                 d.write("".join(u + "\n" for u in fall["manager"]))
-            for art in ("aktiv", "scheitert", "gescheitert"):
+            for art in ("aktiv", "scheitert", "gescheitert", "stirbt"):
                 for n, liste in fall.get(art, {}).items():
                     for e in liste:
                         open(os.path.join(t, art, f"{n}.{e}"), "w").close()
+            # decision of the orchestrator, 21.12.2026: `langsam` = polls during which the unit is still activating after its start
+            # decision of the orchestrator, 22.12.2026: `altprozess` = questions that the old process still answers with `active` after `try-restart`
+            for art in ("langsam", "altprozess"):
+                for n, einheiten in fall.get(art, {}).items():
+                    for e, abfragen in einheiten.items():
+                        with open(os.path.join(t, art, f"{n}.{e}"), "w") as d:
+                            d.write(str(abfragen))
             notiz = os.path.join(t, "notiz")
             if fall["notiz"] is not None:
                 with open(notiz, "w") as d:
@@ -4147,10 +4621,15 @@ systemctl() {
             else:
                 text = postinst if postinst is not None else lesen(os.path.join(HIER, PLATTFORM, "postinst"))
                 # halter_fuer comes from step 2c (the user of step 1 when halter.json was written); the case gives it or null
+                # the mark of the person (step 4a2, between the two blocks) is the input `marke_neu` of the case, not run here
                 text = ('log() { logger -t werkbank-installation "$1"; return 0; }\n'
-                        'EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service"\n'
+                        'EINHEITEN="werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service"\n'
+                        'DATEN="$T/daten"\n'
                         + "halter_fuer=" + shlex.quote(fall.get("halter_fuer") or "") + "\n"
-                        + text[text.index("# --- nutzerliste begin"):text.index("# --- neustart end")])
+                        + "nutzer=" + shlex.quote(fall.get("person") or "") + "\n"
+                        + "marke_neu=" + ("1" if fall.get("marke_neu") else "") + "\n"
+                        + text[text.index("# --- nutzerliste begin"):text.index("# --- nutzerliste end")]
+                        + text[text.index("# --- neustart begin"):text.index("# --- neustart end")])
             for alt, neu in ersetzen:
                 text = text.replace(alt, neu)
             umgebung = {k: v for k, v in os.environ.items() if k not in ("SUDO_USER", "DEBCONF_RECONFIGURE")}
@@ -4159,6 +4638,8 @@ systemctl() {
             kopf = "set -- " + " ".join(shlex.quote(a) for a in fall["argumente"]) + "\n"
             r = subprocess.run(["sh", "-c", self.STUB + kopf + text], capture_output=True, text=True, check=False, env=umgebung)
             aufrufe = lesen(os.path.join(t, "aufrufe")).splitlines() if os.path.exists(os.path.join(t, "aufrufe")) else []
+            # the waits of the check after the starts (one `x` per 0.5 s the script would have slept)
+            self.schlaf = len(lesen(os.path.join(t, "schlaf"))) if os.path.exists(os.path.join(t, "schlaf")) else 0
             return {"aufrufe": aufrufe, "ausgabe": (r.stdout + r.stderr).splitlines(), "rc": r.returncode}
 
     def test_every_case_of_the_contract(self):
@@ -4202,7 +4683,7 @@ systemctl() {
         reload = 'systemctl --user --machine="$n@" daemon-reload'
         self.assertEqual(block.count(reload), 1)
         self.assertLess(block.index("for n in $NL_GUT; do"), block.index(reload))
-        self.assertLess(block.index(reload), block.index('systemctl --user --machine="$n@" "$art" $liste'))
+        self.assertLess(block.index(reload), block.index('systemctl --user --machine="$n@" --no-block "$art" $liste'))
         geprueft = 0
         for name in self.namen:
             with open(os.path.join(self.faelle, name), encoding="utf-8") as d:
@@ -4212,7 +4693,7 @@ systemctl() {
             with self.subTest(fall=name):
                 gesehen = set()
                 for zeile in self.lauf(fall)["aufrufe"]:
-                    n, art = zeile.split(" ")[:2]
+                    n, art = zeile.replace(" --no-block", "").split(" ")[:2]
                     if art == "daemon-reload":
                         gesehen.add(n)
                     elif art in ("try-restart", "start"):
@@ -4258,15 +4739,20 @@ systemctl() {
             with self.subTest(fall=name):
                 starts, zurueck = {}, set()
                 for zeile in self.lauf(fall)["aufrufe"]:
-                    n, art, *einheiten = zeile.split(" ")
+                    n, art, *einheiten = zeile.replace(" --no-block", "").split(" ")
                     if art == "reset-failed":
                         zurueck.update((n, e) for e in einheiten)
                     elif art in ("try-restart", "start", "restart"):
                         for e in einheiten:
                             starts[(n, e)] = starts.get((n, e), 0) + 1
                 self.assertTrue(all(z <= 1 for z in starts.values()), starts)
+                markiert = {n for n, uid in fall["passwd"].items() if uid in fall["marken"]}
                 for n, liste in fall.get("gescheitert", {}).items():
                     for e in liste:
+                        if n not in markiert:
+                            # decision of the orchestrator, 18.12.2026: an account without the mark is not touched at all
+                            self.assertNotIn((n, e), starts)
+                            continue
                         self.assertEqual(starts.get((n, e)), 1, (n, e))
                         geprueft += 1
                         if not (fall["notiz"] or "").startswith(n + " ") or e not in fall["notiz"].split():
@@ -4274,6 +4760,10 @@ systemctl() {
                 erst = not (fall["argumente"][1:] and fall["argumente"][1])
                 for n, liste in fall["aktiv"].items():
                     for e in set(EINHEITEN_DREI) - set(liste) - set(fall.get("gescheitert", {}).get(n, [])):
+                        # the mark of the person is new: its units start after the setup (decision of the orchestrator, 18.12.2026)
+                        # (21.12.2026: also a run without an earlier version, whose mark stands already after a break; `erst` is that run)
+                        if (fall.get("marke_neu") or erst) and fall.get("person") == n:
+                            continue
                         # project decision, 29.11.2026: the one start of the holder of halter.json after a first install
                         if erst and e == "wb-halter.service" and fall.get("halter_fuer") == n:
                             continue
@@ -4329,21 +4819,259 @@ systemctl() {
         self.assertEqual(postinst.count("halter_fuer="), 2)
         block = _block("postinst", "neustart")
         self.assertIn('[ -z "${2:-}" ] && erstinstallation=1\n', block)
-        self.assertEqual(block.count('systemctl --user --machine="$n@" start "$erst"'), 1)
+        self.assertEqual(block.count('systemctl --user --machine="$n@" --no-block start "$erst"'), 1)
         self.assertLess(block.index('start $kaputt'), block.index('start "$erst"'))
         erst = {n[:-5] for n in self.namen if n.startswith("neustart-erstinstallation-")}
         self.assertGreaterEqual(len(erst), 9)
         # counter tests: without the start, with the start after every configure, and for every user of the list
         self.assertEqual(self.rot_mit('[ -z "${2:-}" ] && erstinstallation=1\n', ":\n"),
                          {"neustart-erstinstallation-halter-startet", "neustart-erstinstallation-leere-version",
-                          "neustart-erstinstallation-nur-der-nutzer-von-halter-json", "neustart-erstinstallation-start-scheitert"})
+                          "neustart-erstinstallation-nur-der-nutzer-von-halter-json", "neustart-erstinstallation-start-scheitert",
+                          "neustart-marke-neu-erstinstallation", "neustart-pruefung-start-nach-einrichtung-langsam", "neustart-wiederanlauf-nach-marke",
+                          "neustart-wiederanlauf-nach-marke-leere-version",
+                          "neustart-wiederanlauf-anderes-konto-bleibt-aus"})
         self.assertEqual(self.rot_mit('[ -z "${2:-}" ] && erstinstallation=1\n', "erstinstallation=1\n"),
-                         {"neustart-upgrade-gestoppter-halter-bleibt-aus"})
+                         {"neustart-upgrade-gestoppter-halter-bleibt-aus", "neustart-wiederanlauf-upgrade-startet-gestoppte-nicht"})
         self.assertEqual(self.rot_mit('[ -n "$halter_fuer" ] && [ "$n" = "$halter_fuer" ]', "true"),
-                         {"neustart-erstinstallation-ohne-halter-json", "neustart-erstinstallation-nur-der-nutzer-von-halter-json"})
+                         {"neustart-erstinstallation-ohne-halter-json", "neustart-erstinstallation-nur-der-nutzer-von-halter-json",
+                          "neustart-wiederanlauf-anderes-konto-bleibt-aus"})
         # a unit in a list never gets the second start
         self.assertEqual(self.rot_mit('*" wb-halter.service "*) ;;', "*\"never\"*) ;;"),
                          {"neustart-erstinstallation-halter-laeuft-schon", "neustart-erstinstallation-halter-gescheitert"})
+
+    def test_a_rerun_after_the_mark_starts_the_units_of_the_person(self):
+        """Decision of the orchestrator, 21.12.2026 (mechanism 2, `dpkg --configure -a` after a break between step 4a2 and step 4b): a run without an
+        earlier version starts every unit of the person that is in no list, also when the mark stood already. Counter test: with the old
+        condition (only a new mark) the three cases of the rerun turn red, and the cases of an upgrade stay green."""
+        alt = 'if { [ -n "$marke_neu" ] || [ -n "$erstinstallation" ]; } && [ "$n" = "$nutzer" ]; then'
+        self.assertEqual(self.rot_mit(alt, 'if [ -n "$marke_neu" ] && [ "$n" = "$nutzer" ]; then'),
+                         {"neustart-wiederanlauf-nach-marke", "neustart-wiederanlauf-nach-marke-leere-version", "neustart-wiederanlauf-anderes-konto-bleibt-aus"})
+        # the other way: starting for every run of the person (also an upgrade) turns the case of the stopped unit red
+        self.assertEqual(self.rot_mit(alt, 'if [ "$n" = "$nutzer" ]; then'), {"neustart-wiederanlauf-upgrade-startet-gestoppte-nicht"})
+
+
+class NeustartZaehlung(unittest.TestCase):
+    """Decision of the orchestrator, 21.12.2026 (contract "Upgrade und laufende Dienste", "Startgrenze"; alt: no call): step 4b clears the count of the
+    start limit of core and bridge with one `reset-failed` before the restart of each user. Measured in a throwaway VM: after three crashes within 60 s the
+    restart of the upgrade was the fourth start, core `failed`, bridge `inactive`, `apt` ended with 0. The stub of `Neustart` plus a counter per unit that
+    refuses the fourth start and sets its count to 0 at `reset-failed`; the seed `VOR_ZAEHLER` is the count before the upgrade."""
+
+    STUB = Neustart.STUB
+    lauf = Neustart.lauf
+    rot_mit = Neustart.rot_mit
+    AUFRUF = 'systemctl --user --machine="$n@" reset-failed werkbank-kern.service werkbank-bruecke.service >/dev/null 2>&1 || true'
+
+    @classmethod
+    def setUpClass(cls):
+        Neustart.setUpClass.__func__(cls)
+        zaehl = Neustart.STUB
+        alt = 'reset-failed) rm -f "$T/gescheitert/$n.$e" ;;'
+        assert zaehl.count(alt) == 1
+        zaehl = zaehl.replace(alt, 'reset-failed) rm -f "$T/gescheitert/$n.$e"; mkdir -p "$T/zaehler"; echo 0 > "$T/zaehler/$n.$e" ;;')
+        alt = 'if [ "$a" = try-restart ] && [ ! -e "$T/aktiv/$n.$e" ]; then continue; fi\n'
+        assert zaehl.count(alt) == 1
+        zaehl = zaehl.replace(alt, alt + (
+            '                mkdir -p "$T/zaehler"\n'
+            '                c=$(cat "$T/zaehler/$n.$e" 2>/dev/null) || case $e in werkbank-kern.service | werkbank-bruecke.service) c=${VOR_ZAEHLER:-0} ;; *) c=0 ;; esac\n'
+            '                echo $((c + 1)) > "$T/zaehler/$n.$e"\n'
+            '                if [ "$c" -ge 3 ]; then rm -f "$T/aktiv/$n.$e"; : > "$T/gescheitert/$n.$e"; rc=1; continue; fi\n'))
+        cls.STUB_GRENZE = zaehl
+
+    def fall(self, name):
+        with open(os.path.join(self.faelle, name + ".json"), encoding="utf-8") as d:
+            return json.load(d)
+
+    def mit_grenze(self, name, text=None, vor=3):
+        fall = self.fall(name)
+        fall["umgebung"] = dict(fall["umgebung"], VOR_ZAEHLER=str(vor))
+        stand = type("Stand", (), {"STUB": self.STUB_GRENZE})()
+        return Neustart.lauf(stand, fall, postinst=text)
+
+    def test_one_call_names_both_units_before_the_restart(self):
+        block = _block("postinst", "neustart")
+        self.assertEqual(block.count(self.AUFRUF), 1)
+        self.assertLess(block.index('systemctl --user --machine="$n@" daemon-reload'), block.index(self.AUFRUF))
+        self.assertLess(block.index(self.AUFRUF), block.index('systemctl --user --machine="$n@" --no-block "$art" $liste'))
+        # the call sits in the branch of the units to restart: a user without a running unit gets none
+        self.assertLess(block.index('if [ -n "$liste" ]; then'), block.index(self.AUFRUF))
+        self.assertLess(block.index(self.AUFRUF), block.index('if [ -n "$kaputt" ]; then'))
+
+    def test_after_three_crashes_the_upgrade_keeps_core_and_bridge_running(self):
+        """Case S7 of the measurement: three starts within 60 s, then the upgrade. With the call both units run after it and no line says otherwise."""
+        for name in ("neustart-upgrade-ohne-sudo", "neustart-upgrade-mit-sudo", "neustart-zwei-nutzer"):
+            with self.subTest(fall=name):
+                r = self.mit_grenze(name)
+                self.assertEqual(r["rc"], 0)
+                self.assertFalse([z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z], r["ausgabe"])
+                self.assertEqual(self.mit_grenze(name, vor=0)["ausgabe"], r["ausgabe"])
+
+    def test_without_the_call_the_fourth_start_is_refused(self):
+        """Counter test: without the call (as before the decision) the restart is the fourth start; core and bridge stay off and the lines name both."""
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertEqual(text.count(self.AUFRUF), 1)
+        ohne = text.replace(self.AUFRUF, ":")
+        r = self.mit_grenze("neustart-upgrade-ohne-sudo", ohne)
+        genannt = [z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z]
+        self.assertEqual(len(genannt), 2, r["ausgabe"])
+        self.assertIn("werkbank-kern.service", genannt[0])
+        self.assertIn("werkbank-bruecke.service", genannt[1])
+        self.assertEqual(r["rc"], 0, "the installation goes on")
+        # with the count below the limit the same script runs through, so the case above is the call and not the stub
+        self.assertEqual([z for z in self.mit_grenze("neustart-upgrade-ohne-sudo", ohne, vor=2)["ausgabe"] if "laeuft nach dem Neustart nicht" in z], [])
+
+    def test_a_call_for_the_core_alone_leaves_the_bridge_refused(self):
+        """Counter test (measurement S6): `reset-failed` must name the bridge too, it keeps its own count."""
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        nur_kern = text.replace(self.AUFRUF, self.AUFRUF.replace(" werkbank-bruecke.service", ""))
+        genannt = [z for z in self.mit_grenze("neustart-upgrade-ohne-sudo", nur_kern)["ausgabe"] if "laeuft nach dem Neustart nicht" in z]
+        self.assertEqual(len(genannt), 1, genannt)
+        self.assertIn("werkbank-bruecke.service", genannt[0])
+
+    def test_the_cases_turn_red_without_the_call(self):
+        """Counter test: every case with a unit to restart lists the call; the cases without such a unit do not."""
+        rot = self.rot_mit(self.AUFRUF, ":")
+        for n in ("neustart-upgrade-ohne-sudo", "neustart-zwei-nutzer", "neustart-nur-laufende", "neustart-alte-notiz", "neustart-alte-notiz-nur-kern",
+                  "neustart-marke-neu-upgrade-aus-alter-fassung", "neustart-upgrade-mit-stelle"):
+            self.assertIn(n, rot)
+        for n in ("neustart-reconfigure", "neustart-ohne-loginctl", "neustart-ohne-manager", "neustart-gescheitert-startet",
+                  "neustart-inaktiv-bleibt-aus", "neustart-erstinstallation-halter-startet"):
+            self.assertNotIn(n, rot)
+
+    # --- decision of the orchestrator, 21.12.2026 (alt: the starts waited for their jobs, the check asked once): `--no-block` and a shared wait of 10 s
+
+    def test_every_start_of_step_4b_is_no_block(self):
+        block = _block("postinst", "neustart")
+        offen = [z.strip() for z in block.split("\n") if not z.lstrip().startswith("#")
+                 and re.search(r'systemctl --user --machine="\$n@" (start|restart|try-restart|"\$art")', z)]
+        self.assertEqual(offen, [])
+        self.assertEqual(len(re.findall(r'--machine="\$n@" --no-block ', block)), 4)
+
+    def test_the_check_waits_while_the_unit_is_activating(self):
+        r = self.lauf(self.fall("neustart-pruefung-activating-dann-active"))
+        self.assertEqual([z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z], [])
+        self.assertEqual(self.schlaf, 3, "three polls found the unit activating: three steps of 0.5 s")
+        self.lauf(self.fall("neustart-upgrade-ohne-sudo"))
+        self.assertEqual(self.schlaf, 0, "a unit that is active at once costs no wait")
+
+    def test_the_wait_ends_after_ten_seconds_with_the_old_line(self):
+        r = self.lauf(self.fall("neustart-pruefung-frist-ueberschritten"))
+        self.assertEqual(self.schlaf, 20)
+        self.assertEqual(r["rc"], 0)
+        self.assertEqual([z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z],
+                         ["werkbank: Einheit werkbank-kern.service von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status werkbank-kern.service"])
+        r = self.lauf(self.fall("neustart-pruefung-frist-genau"))
+        self.assertEqual((self.schlaf, [z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z]), (20, []))
+
+    def test_ten_seconds_are_one_budget_for_all_units_and_users(self):
+        r = self.lauf(self.fall("neustart-pruefung-frist-gemeinsam"))
+        self.assertEqual(self.schlaf, 20, "not 20 steps for each unit")
+        self.assertEqual(len([z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z]), 2)
+        # a unit that never runs (case `neustart-startgrenze`) uses the budget once, and the line stays
+        r = self.lauf(self.fall("neustart-startgrenze"))
+        self.assertEqual((self.schlaf, len([z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z])), (20, 1))
+
+    def test_a_unit_counts_only_with_a_new_main_process_and_is_asked_again_after_the_wait(self):
+        """Decision of the orchestrator, 22.12.2026 (alt: the first `active` ended the check of a unit). Counter tests: without the comparison of the main process the
+        decision point that fails at its new start counts as running, and without the second question a unit that ends right after `active` does."""
+        for name, schlaf in (("alter-prozess-stelle-scheitert", 20), ("alter-prozess-dann-neuer", 2), ("alter-prozess-bleibt", 20), ("stelle-endet-nach-active", 0)):
+            self.lauf(self.fall("neustart-pruefung-" + name))
+            self.assertEqual(self.schlaf, schlaf, name)
+        rot = self.rot_mit('case " $ns_alt " in *" $2=$ns_pid "*) return 1 ;; esac', ":")
+        self.assertEqual(rot, {"neustart-pruefung-alter-prozess-bleibt"}, "the second question alone finds the failed start")
+        rot = self.rot_mit('            ns_laeuft "$n" "$e" || ns_melden "$n" "$e"\n', "            :\n")
+        self.assertEqual(rot, {"neustart-pruefung-stelle-endet-nach-active"}, "the main process alone finds the failed start")
+        # both gone: the check as it was before the decision
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        for alt, neu in (('until ns_laeuft "$n" "$e"; do', 'until systemctl --user --machine="$n@" is-active --quiet "$e" >/dev/null 2>&1; do'), ('            ns_laeuft "$n" "$e" || ns_melden "$n" "$e"\n', "            :\n")):
+            self.assertEqual(text.count(alt), 1)
+            text = text.replace(alt, neu)
+        r = self.lauf(self.fall("neustart-pruefung-alter-prozess-stelle-scheitert"), postinst=text)
+        self.assertEqual([z for z in r["ausgabe"] if "laeuft nach dem Neustart nicht" in z], [], "the failed decision point counted as running")
+
+    def test_the_cases_of_the_wait_turn_red_without_the_budget_or_with_a_budget_per_unit(self):
+        """Counter tests: no wait (as before the decision) and a fresh budget for every unit."""
+        rot = self.rot_mit("frist_rest=20\n", "frist_rest=0\n")
+        for n in ("neustart-pruefung-activating-dann-active", "neustart-pruefung-frist-genau", "neustart-pruefung-start-nach-einrichtung-langsam"):
+            self.assertIn(n, rot)
+        self.assertNotIn("neustart-upgrade-ohne-sudo", rot)
+        rot = self.rot_mit("        for e in $liste $kaputt $erst $einr; do\n            until ", "        for e in $liste $kaputt $erst $einr; do\n            frist_rest=20\n            until ")
+        self.assertIn("neustart-pruefung-frist-gemeinsam", rot)
+        self.assertNotIn("neustart-pruefung-frist-ueberschritten", rot)
+
+
+class Rueckkehr(unittest.TestCase):
+    """Mechanism 4 (decision of the orchestrator, 21.12.2026): `prerm upgrade <target>` with a target older than the installed version prepares the return
+    (block `ruecksprung` of prerm): one fixed line with code 40, and a unit that the target does not list is stopped and switched off (code 41); an
+    unreadable list of the target changes nothing (code 42)."""
+
+    EINHEITEN = ("werkbank-stelle.service", "werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
+
+    def lauf(self, argumente, eigene="0.1.1", ziel_liste='EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service"\n', nutzer="anna", dpkg_query=True):
+        """Runs the block against made-up files: (rc, journal lines, calls of systemctl)."""
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            journal, aufrufe, einheiten, ziel = (os.path.join(t, n) for n in ("journal", "aufrufe", "einheiten", "ziel-postinst"))
+            os.makedirs(einheiten)
+            for e in self.EINHEITEN:
+                with open(os.path.join(einheiten, e), "w") as d:
+                    d.write("[Unit]\n")
+            if ziel_liste is not None:
+                with open(ziel, "w") as d:
+                    d.write("#!/bin/sh\n" + ziel_liste)
+            block = _block("prerm", "ruecksprung").replace("/var/lib/dpkg/tmp.ci/postinst", ziel)
+            kopf = (f"logger() {{ shift 2; printf '%s\\n' \"$*\" >> {shlex.quote(journal)}; }}\n"
+                    f"systemctl() {{ printf '%s\\n' \"$*\" >> {shlex.quote(aufrufe)}; return 0; }}\n"
+                    f"nutzer_liste() {{ NL_GUT={shlex.quote(nutzer)}; NL_AUS=''; }}\n"
+                    + (f"dpkg_query() {{ printf '%s' {shlex.quote(eigene)}; }}\n" if dpkg_query else "dpkg_query() { return 1; }\n") +
+                    "dpkg() { [ \"$1\" = --compare-versions ] || return 2; [ \"$3\" = lt ] || return 2; [ \"$2\" != \"$4\" ] && "
+                    "[ \"$(printf '%s\\n%s\\n' \"$2\" \"$4\" | sort -V | head -n 1)\" = \"$2\" ]; }\n"
+                    f"EINHEITEN_ORDNER={shlex.quote(einheiten)}\n")
+            block = block.replace("dpkg-query", "dpkg_query")
+            r = subprocess.run(["sh", "-c", kopf + block, "sh"] + argumente, capture_output=True, text=True, check=False)
+            return r.returncode, _journal(journal), _journal(aufrufe)
+
+    def test_an_older_target_notes_the_return_and_drops_the_unit_the_target_lacks(self):
+        rc, journal, aufrufe = self.lauf(["upgrade", "0.1.0"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(journal, ["werkbank: Rueckkehr von Version 0.1.1 auf 0.1.0, Code 40",
+                                   "werkbank: Einheit werkbank-stelle.service gehoert nicht zur Version 0.1.0, gestoppt und abgeschaltet, Code 41"])
+        self.assertEqual(aufrufe, ["--user --machine=anna@ stop werkbank-stelle.service", "--user --machine=anna@ reset-failed werkbank-stelle.service",
+                                   "--global disable werkbank-stelle.service"])
+
+    def test_remove_stops_the_hub_units_of_the_sessions_after_the_four_units_and_an_upgrade_stops_nothing(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "prerm"))
+        schleife = text[text.index('if [ "$1" != upgrade ] && command -v systemctl'):text.index("# --- ruecksprung begin")]
+        self.assertLess(schleife.index('stop "$e"'), schleife.index("werkbank-mcp-hub@*.socket"))
+        self.assertEqual(schleife.count("werkbank-mcp-hub@*.service"), 1)
+        self.assertIn('[ "$1" != upgrade ]', schleife)
+
+    def test_a_target_with_every_unit_changes_no_unit(self):
+        rc, journal, aufrufe = self.lauf(["upgrade", "0.1.0"], ziel_liste='EINHEITEN="werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service"\n')
+        self.assertEqual((rc, journal, aufrufe), (0, ["werkbank: Rueckkehr von Version 0.1.1 auf 0.1.0, Code 40"], []))
+
+    def test_an_unreadable_list_of_the_target_changes_nothing_and_says_so_with_code_42(self):
+        for liste in (None, "# no list here\n", 'EINHEITEN=""\n'):
+            with self.subTest(liste=liste):
+                rc, journal, aufrufe = self.lauf(["upgrade", "0.1.0"], ziel_liste=liste)
+                self.assertEqual((rc, aufrufe), (0, []))
+                self.assertEqual(journal, ["werkbank: Rueckkehr von Version 0.1.1 auf 0.1.0, Code 40",
+                                           "werkbank: Rueckkehr auf Version 0.1.0, Einheiten der Zielfassung nicht lesbar, keine Einheit geaendert, Code 42"])
+
+    def test_the_same_or_a_newer_target_and_the_other_calls_say_nothing(self):
+        for argumente in (["upgrade", "0.1.1"], ["upgrade", "0.1.2"], ["upgrade"], ["remove"], ["deconfigure"]):
+            with self.subTest(argumente=argumente):
+                self.assertEqual(self.lauf(argumente), (0, [], []))
+
+    def test_without_the_version_of_the_installed_package_nothing_happens(self):
+        self.assertEqual(self.lauf(["upgrade", "0.1.0"], dpkg_query=False), (0, [], []))
+
+    def test_the_block_stands_after_the_stop_of_remove_and_before_the_profile_and_never_stops_the_removal(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "prerm"))
+        self.assertLess(text.index("stop 'werkbank-mcp-hub@*.socket' 'werkbank-mcp-hub@*.service' >/dev/null 2>&1 || true\n    done\nfi\n# --- ruecksprung begin"),
+                        text.index("# --- ruecksprung end"))
+        self.assertLess(text.index("# --- ruecksprung end"), text.index('apparmor_parser -R "$profil"'))
+        block = _block("prerm", "ruecksprung")
+        self.assertNotIn("exit ", block)
 
 
 EINHEITEN_DREI = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
@@ -4491,6 +5219,155 @@ class Systemnutzer(unittest.TestCase):
         self.assertIn('SN_ROLLEN="wb-hub wb-bruecke wb-oberflaeche"', self.block)
 
 
+class HubImPaket(unittest.TestCase):
+    """The MCP hub in the deb (decision of the orchestrator, 18.12.2026; contract rust/spec/paket, "Rollengruppe und Rollenprogramm", addendum role hub):
+    program, role group, two template units that are not enabled, and the check that the unit carries no option implying NoNewPrivileges."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = _referenz()
+        cls.ordner = os.path.join(HIER, PLATTFORM)
+        cls.dienst = lesen(os.path.join(cls.ordner, "werkbank-mcp-hub-einheit.service"))
+        cls.steckdose = lesen(os.path.join(cls.ordner, "werkbank-mcp-hub-steckdose.socket"))
+
+    def test_program_and_both_units_are_in_the_list_with_the_right_kind(self):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        positiv = self.ref.liste_lesen(lesen(os.path.join(self.ordner, "lieferumfang.txt")), PLATTFORM)
+        self.assertIn(("dienst", "usr/lib/werkbank/werkbank-mcp-hub", "bin:mcp-hub:werkbank-mcp-hub"), positiv)
+        self.assertIn(("daten", "usr/lib/systemd/user/werkbank-mcp-hub@.service", "datei:paket/ubuntu-26.04-x64/werkbank-mcp-hub-einheit.service"), positiv)
+        self.assertIn(("daten", "usr/lib/systemd/user/werkbank-mcp-hub@.socket", "datei:paket/ubuntu-26.04-x64/werkbank-mcp-hub-steckdose.socket"), positiv)
+        self.assertTrue(os.path.isfile(os.path.join(RUST, "crates", "mcp-hub", "Cargo.toml")))
+
+    def test_the_unit_has_the_form_of_the_contract_of_the_hub(self):
+        self.assertEqual(self.dienst, "[Unit]\nDescription=werkbank MCP-Hub der Sitzung %i\n\n[Service]\nType=exec\n"
+                         "ExecStart=/usr/lib/werkbank/werkbank-mcp-hub --start %t/werkbank/hub/%i/start.json\n"
+                         "StandardInput=socket\nStandardOutput=socket\nStandardError=journal\nUMask=0077\nRestart=no\n")
+        for zeile in ("ListenStream=%t/werkbank/hub/%i/mcp.sock", "Accept=no", "SocketMode=0600"):
+            self.assertIn(zeile + "\n", self.steckdose)
+        self.assertNotIn("[Install]", self.dienst + self.steckdose)
+
+    def test_the_unit_carries_no_option_that_implies_no_new_privileges_nor_a_sandbox_of_the_user_manager(self):
+        schluessel = [z.split("=")[0] for z in self.dienst.split("\n") if "=" in z]
+        for k in self.ref.KERN_EINHEIT_NNP_SCHLUESSEL + ("PrivateUsers", "ProtectSystem", "ProtectHome", "PrivateTmp"):
+            self.assertNotIn(k, schluessel)
+        self.assertIsNone(self.ref.kern_einheit_code({"text": self.dienst, "einheit": "hub"}))
+
+    def test_the_check_of_the_build_refuses_each_option_of_the_list_in_the_hub_unit(self):
+        for k in self.ref.KERN_EINHEIT_NNP_SCHLUESSEL:
+            with self.subTest(k):
+                text = self.dienst.replace("[Service]\n", f"[Service]\n{k}=yes\n", 1)
+                self.assertEqual(self.ref.kern_einheit_code({"text": text, "einheit": "hub"}), "hub_einheit_nonewprivs")
+        bau = bau_modul()
+        with tempfile.TemporaryDirectory() as t0:
+            stufe = os.path.join(t0, "stufe")
+            rel = self.ref.HUB_EINHEIT
+            os.makedirs(os.path.dirname(os.path.join(stufe, rel)))
+            for text, erwartet in ((self.dienst, False), (self.dienst.replace("[Service]\n", "[Service]\nNoNewPrivileges=yes\n", 1), True)):
+                with open(os.path.join(stufe, rel), "w", encoding="utf-8") as d:
+                    d.write(text)
+                try:
+                    bau.kern_einheit_pruefen(self.ref, stufe, [rel])
+                    gescheitert = False
+                except SystemExit:
+                    gescheitert = True
+                self.assertEqual(gescheitert, erwartet)
+
+    def test_the_units_of_the_hub_are_not_enabled_and_not_started_by_the_scripts(self):
+        for skript in ("postinst", "prerm", "postrm"):
+            text = lesen(os.path.join(self.ordner, skript))
+            for zeile in text.split("\n"):
+                if zeile.lstrip().startswith("#"):
+                    continue
+                if "enable" in zeile or zeile.startswith("EINHEITEN=") or "systemctl --user start" in zeile:
+                    self.assertNotIn("mcp-hub", zeile, skript)
+        self.assertIn('EINHEITEN="werkbank-stelle.service werkbank-kern.service werkbank-bruecke.service wb-halter.service"', lesen(os.path.join(self.ordner, "postinst")))
+
+    def test_the_setgid_list_names_the_hub_with_its_group_in_the_reference_and_in_postinst(self):
+        self.assertEqual(self.ref.SETGID_LISTE["usr/lib/werkbank/werkbank-mcp-hub"], "wb-hub")
+        self.assertEqual(self.ref.SETGID_LISTE["usr/lib/werkbank/werkbank-modellweg"], "wb-bruecke")
+        self.assertEqual(self.ref.HALTER_ROLLEN, {"bruecke": "wb-bruecke", "hub": "wb-hub"})
+
+    def test_the_mode_of_the_program_is_0755_in_step_one_and_2755_in_step_two(self):
+        bau = bau_modul()
+        pfad = "usr/lib/werkbank/werkbank-mcp-hub"
+        for setgid, modus in (((), 0o755), (self.ref.SETGID_LISTE, 0o2755)):
+            with tempfile.TemporaryDirectory() as t0:
+                os.makedirs(os.path.dirname(os.path.join(t0, pfad)))
+                with open(os.path.join(t0, pfad), "w") as d:
+                    d.write("x")
+                os.chmod(os.path.join(t0, pfad), 0o600)
+                bau.modi_setzen(t0, {pfad: "dienst"}, setgid)
+                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(t0, pfad)).st_mode), modus)
+
+
+class EinheitenBedingung(unittest.TestCase):
+    """The three units of the person start only for the set up account (decision of the orchestrator, 18.12.2026; contract rust/spec/paket, "Dienste"):
+    `ConditionPathExists=/var/lib/werkbank/eingerichtet/%U` in `[Unit]` of the core, the bridge and the holder; the build refuses a unit without it."""
+
+    ZEILE = "ConditionPathExists=/var/lib/werkbank/eingerichtet/%U\n"
+    DATEIEN = {"kern": "werkbank-kern.service", "bruecke": "werkbank-bruecke.service", "halter": "wb-halter.service"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = _referenz()
+        cls.ordner = os.path.join(HIER, PLATTFORM)
+        cls.text = {k: lesen(os.path.join(cls.ordner, d)) for k, d in cls.DATEIEN.items()}
+
+    def test_every_unit_carries_the_line_in_its_unit_section(self):
+        for art, text in self.text.items():
+            with self.subTest(art):
+                self.assertEqual(text.count(self.ZEILE), 1)
+                unit = text[text.index("\n[Unit]\n"):text.index("\n[Service]\n")]
+                self.assertIn(self.ZEILE, unit + "\n")
+
+    def test_the_real_units_pass_the_check_of_the_reference(self):
+        for art, text in self.text.items():
+            with self.subTest(art):
+                fall = {"text": text}
+                if art != "kern":
+                    fall["einheit"] = art
+                self.assertIsNone(self.ref.kern_einheit_code(fall))
+
+    def test_without_the_line_the_reference_names_the_code_for_each_unit(self):
+        for art, text in self.text.items():
+            with self.subTest(art):
+                fall = {"text": text.replace(self.ZEILE, "")}
+                if art != "kern":
+                    fall["einheit"] = art
+                self.assertEqual(self.ref.kern_einheit_code(fall), "einheit_bedingung")
+
+    def test_a_wrong_line_does_not_count(self):
+        for falsch in ("ConditionPathExists=!/var/lib/werkbank/eingerichtet/%U\n", "ConditionPathExists=/var/lib/werkbank/eingerichtet/%i\n",
+                       "ConditionPathExists=/var/lib/werkbank/eingerichtet\n", "ConditionPathExists=/var/lib/werkbank/eingerichtet/%U\nConditionPathExists=\n",
+                       "# ConditionPathExists=/var/lib/werkbank/eingerichtet/%U\n"):
+            with self.subTest(falsch):
+                fall = {"text": self.text["halter"].replace(self.ZEILE, falsch), "einheit": "halter"}
+                self.assertEqual(self.ref.kern_einheit_code(fall), "einheit_bedingung")
+
+    def test_the_check_of_the_build_refuses_each_unit_without_the_line(self):
+        bau = bau_modul()
+        pfade = {"kern": self.ref.KERN_EINHEIT, "bruecke": self.ref.BRUECKE_EINHEIT, "halter": self.ref.HALTER_EINHEIT}
+        for art, rel in pfade.items():
+            for text, erwartet in ((self.text[art], False), (self.text[art].replace(self.ZEILE, ""), True)):
+                with self.subTest(art=art, erwartet=erwartet), tempfile.TemporaryDirectory() as t0:
+                    stufe = os.path.join(t0, "stufe")
+                    os.makedirs(os.path.dirname(os.path.join(stufe, rel)))
+                    with open(os.path.join(stufe, rel), "w", encoding="utf-8") as d:
+                        d.write(text)
+                    try:
+                        bau.kern_einheit_pruefen(self.ref, stufe, [rel])
+                        gescheitert = False
+                    except SystemExit:
+                        gescheitert = True
+                    self.assertEqual(gescheitert, erwartet)
+
+    def test_the_condition_does_not_replace_the_other_rules_of_the_core_and_bridge_units(self):
+        self.assertIn("Upholds=werkbank-bruecke.service\n", self.text["kern"])
+        self.assertIn("BindsTo=werkbank-kern.service\n", self.text["bruecke"])
+        self.assertIn("NoNewPrivileges=yes\n", self.text["bruecke"])
+        self.assertNotIn("NoNewPrivileges=yes", [z for z in self.text["kern"].split("\n") if not z.startswith("#")])
+
+
 class Rollenprogramm(unittest.TestCase):
     """Part A2, "Die gid im Archiv": step 1c of postinst checks every file of the setgid list (stat and chmod are stubs); each result is judged
     by referenz.rollenprogramm_code as well."""
@@ -4500,7 +5377,10 @@ class Rollenprogramm(unittest.TestCase):
         cls.ref = _referenz()
         cls.block = _block("postinst", "setgid")
 
-    def lauf(self, art, eigentuemer="root", gruppe="wb-bruecke", modus="2755", schritt=2):
+    LISTE_ALT = 'SETGID_LISTE="/usr/lib/werkbank/werkbank-modellweg:wb-bruecke /usr/lib/werkbank/werkbank-mcp-hub:wb-hub"'
+
+    def lauf(self, art, eigentuemer="root", gruppe="wb-bruecke", modus="2755", schritt=2, liste_gruppe="wb-bruecke"):
+        """One file of the list is checked: the list of the block is cut to it (the group of the list is `liste_gruppe`)."""
         with tempfile.TemporaryDirectory() as t0:
             t = os.path.realpath(t0)
             pfad, aufrufe, journal = (os.path.join(t, n) for n in ("werkbank-modellweg", "aufrufe", "journal"))
@@ -4515,16 +5395,22 @@ class Rollenprogramm(unittest.TestCase):
                 f"stat() {{ echo \"stat $*\" >> {shlex.quote(aufrufe)}; [ -n {shlex.quote(stat_text)} ] || return 1; "
                 f"printf '%s\\n' {shlex.quote(stat_text)}; }}\n"
                 f"chmod() {{ echo \"chmod $*\" >> {shlex.quote(aufrufe)}; }}\nSCHRITT={schritt}\n")
-            block = self.block.replace("/usr/lib/werkbank/werkbank-modellweg", pfad)
+            self.assertIn(self.LISTE_ALT, self.block)
+            block = self.block.replace(self.LISTE_ALT, f'SETGID_LISTE="{pfad}:{liste_gruppe}"')
             r = subprocess.run(["sh", "-c", kopf + block + "setgid_pruefen\necho fertig"], capture_output=True, text=True, check=False)
             self.assertEqual((r.returncode, r.stdout), (0, "fertig\n"), r.stderr)
             aufrufe = [z.replace(pfad, "P") for z in _journal(aufrufe)]
             return aufrufe, _journal(journal)
 
-    def urteil(self, art, eigentuemer, gruppe, modus, aufrufe, journal):
-        vor = {"pfad": "usr/lib/werkbank/werkbank-modellweg", "art": art, "eigentuemer": eigentuemer, "gruppe": gruppe, "modus": modus}
+    def urteil(self, art, eigentuemer, gruppe, modus, aufrufe, journal, hub=False):
+        """The reference judges the whole list: the file under test and the other one, which is in form."""
+        vor = {"pfad": "usr/lib/werkbank/werkbank-" + ("mcp-hub" if hub else "modellweg"), "art": art, "eigentuemer": eigentuemer, "gruppe": gruppe,
+               "modus": modus}
+        andere = {"pfad": "usr/lib/werkbank/werkbank-" + ("modellweg" if hub else "mcp-hub"), "art": "datei", "eigentuemer": "root",
+                  "gruppe": "wb-bruecke" if hub else "wb-hub", "modus": "2755"}
         nach = dict(vor, modus="0755") if "chmod 0755 P" in aufrufe else dict(vor)
-        return self.ref.rollenprogramm_code({"vorher": [vor], "nachher": [nach], "journal": "".join(z + "\n" for z in journal), "postinst_rc": 0})
+        return self.ref.rollenprogramm_code({"vorher": [vor, andere], "nachher": [nach, andere], "journal": "".join(z + "\n" for z in journal),
+                                             "postinst_rc": 0})
 
     def test_a_file_in_the_form_stays_and_nothing_is_written(self):
         aufrufe, journal = self.lauf("datei")
@@ -4548,6 +5434,34 @@ class Rollenprogramm(unittest.TestCase):
                 leer = art == "fehlt"
                 self.assertIsNone(self.urteil(art, "" if leer else "root", "" if leer else "wb-bruecke", "" if leer else "0777", aufrufe, journal))
 
+    def test_the_file_of_the_hub_is_judged_like_the_one_of_the_bridge_with_its_own_group(self):
+        aufrufe, journal = self.lauf("datei", gruppe="wb-hub", liste_gruppe="wb-hub")
+        self.assertEqual((aufrufe, journal), (["stat -c %U:%G %a %F P"], []))
+        self.assertIsNone(self.urteil("datei", "root", "wb-hub", "2755", aufrufe, journal, hub=True))
+        for gruppe in ("wb-bruecke", "UNKNOWN"):
+            with self.subTest(gruppe):
+                aufrufe, journal = self.lauf("datei", gruppe=gruppe, liste_gruppe="wb-hub")
+                self.assertEqual(aufrufe, ["stat -c %U:%G %a %F P", "chmod 0755 P"])
+                self.assertEqual(journal, [self.ref.ROLLENPROGRAMM_ZEILE])
+                self.assertIsNone(self.urteil("datei", "root", gruppe, "2755", aufrufe, journal, hub=True))
+
+    def test_both_files_of_the_list_are_checked_in_one_run(self):
+        # the list of the block with both entries, pointed at two files: the bridge is in form, the hub carries the group of the bridge
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            mw, hub, aufrufe, journal = (os.path.join(t, n) for n in ("modellweg", "hub", "aufrufe", "journal"))
+            for p in (mw, hub):
+                with open(p, "w") as d:
+                    d.write("x")
+            kopf = _journal_kopf(journal) + (
+                f"stat() {{ case \"$3\" in {hub}) echo 'root:wb-bruecke 2755 regular file' ;; *) echo 'root:wb-bruecke 2755 regular file' ;; esac; }}\n"
+                f"chmod() {{ echo \"chmod $*\" >> {shlex.quote(aufrufe)}; }}\nSCHRITT=2\n")
+            block = self.block.replace(self.LISTE_ALT, f'SETGID_LISTE="{mw}:wb-bruecke {hub}:wb-hub"')
+            r = subprocess.run(["sh", "-c", kopf + block + "setgid_pruefen"], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(_journal(aufrufe), [f"chmod 0755 {hub}"])
+            self.assertEqual(_journal(journal), [self.ref.ROLLENPROGRAMM_ZEILE])
+
     def test_step_one_checks_nothing(self):
         self.assertEqual(self.lauf("datei", gruppe="UNKNOWN", schritt=1), ([], []))
 
@@ -4563,8 +5477,9 @@ class Rollenprogramm(unittest.TestCase):
 
 
 class PaketShSchritt(unittest.TestCase):
-    """`paket.sh --schritt 1|2` (default 2) hands the step to `bau.py stufen` and `bau.py deb-tor`; any other value ends with exit 2
-    before any build step (project decision, 04.12.2026). A copy of paket.sh runs in a temporary folder with stand-ins for
+    """`paket.sh --schritt 1|2` (default 1 until part A2 is built and measured; decision of the orchestrator, 18.12.2026; before: 2)
+    hands the step to `bau.py stufen` and `bau.py deb-tor`; any other value ends with exit 2 before any build step (project
+    decision, 04.12.2026). A copy of paket.sh runs in a temporary folder with stand-ins for
     gates.sh, bau.py and the tools; each stand-in writes its call into one log."""
 
     BAU_ATTRAPPE = (
@@ -4575,6 +5490,8 @@ class PaketShSchritt(unittest.TestCase):
         "elif art == 'version': print('0.1.0')\n"
         "elif art == 'stufen': print('{}')\n"
     )
+    # The step is handed on the same way in a signed build; these tests build without a key (class PaketShSignatur signs).
+    ZUSATZ = ("--unsigniert",)
 
     def setUp(self):
         self.ort = tempfile.mkdtemp(prefix="wb-paketsh-")
@@ -4607,8 +5524,8 @@ class PaketShSchritt(unittest.TestCase):
                         PATH=werkzeuge + os.pathsep + os.environ.get("PATH", ""))
 
     def lauf(self, *argumente):
-        r = subprocess.run(["bash", os.path.join(self.hier, "paket.sh"), "deb", "--ausgabe", os.path.join(self.ort, "aus"), *argumente],
-                           cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60, check=False)
+        r = subprocess.run(["bash", os.path.join(self.hier, "paket.sh"), "deb", "--ausgabe", os.path.join(self.ort, "aus"), *argumente,
+                            *self.ZUSATZ], cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60, check=False)
         zeilen = []
         if os.path.exists(self.log):
             with open(self.log, encoding="utf-8") as f:
@@ -4622,11 +5539,11 @@ class PaketShSchritt(unittest.TestCase):
         self.assertEqual(a.count("--schritt"), 1, a)
         return a[a.index("--schritt") + 1]
 
-    def test_default_is_step_two(self):
+    def test_default_is_step_one(self):
         r, zeilen = self.lauf()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.schritt_von(zeilen, "stufen"), "2")
-        self.assertEqual(self.schritt_von(zeilen, "deb-tor"), "2")
+        self.assertEqual(self.schritt_von(zeilen, "stufen"), "1")
+        self.assertEqual(self.schritt_von(zeilen, "deb-tor"), "1")
 
     def test_step_two_is_handed_on(self):
         r, zeilen = self.lauf("--schritt", "2")
@@ -4666,6 +5583,499 @@ class PaketShSchritt(unittest.TestCase):
                 self.assertEqual(zeilen, [])
                 self.assertFalse(os.path.exists(os.path.join(self.ort, "aus")))
                 self.assertFalse(os.path.exists(os.path.join(self.hier, "target")))
+
+
+def _gpg(heim, *argumente, eingabe=None):
+    return subprocess.run(["gpg", "--homedir", heim, "--batch", "--no-tty", *argumente], input=eingabe, capture_output=True,
+                          timeout=60, check=False)
+
+
+class PaketShSignatur(unittest.TestCase):
+    """Step 9 of `paket.sh deb` and `paket.sh signieren` (contract, "Pruefsumme und Signatur", layer 1; decision of the orchestrator,
+    18.12.2026): SHA256SUMS over the files of the delivery, SHA256SUMS.sig with `gpg --detach-sign`, the check with `gpgv` and
+    `sha256sum -c`. Only throwaway keys in their own temporary gpg folders, removed at the end; never the real key."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.schluessel = tempfile.mkdtemp(prefix="wb-sig-")
+        cls.heime = {}
+        for name in ("eigen", "fremd"):
+            heim = os.path.join(cls.schluessel, name)
+            os.mkdir(heim, 0o700)
+            r = _gpg(heim, "--passphrase", "", "--quick-gen-key", "Wegwerf " + name, "ed25519", "sign", "1d")
+            assert r.returncode == 0, r.stderr
+            fpr = [z.split(":")[9] for z in _gpg(heim, "--with-colons", "--list-keys").stdout.decode().splitlines() if z.startswith("fpr:")][0]
+            asc = os.path.join(cls.schluessel, name + ".asc")
+            with open(asc, "wb") as f:
+                f.write(_gpg(heim, "--armor", "--export", fpr).stdout)
+            ring = os.path.join(cls.schluessel, name + ".gpg")
+            assert _gpg(heim, "--dearmor", "--output", ring, asc).returncode == 0
+            cls.heime[name] = (heim, fpr, asc, ring)
+        cls.pruefheim = os.path.join(cls.schluessel, "pruef")
+        os.mkdir(cls.pruefheim, 0o700)
+
+    @classmethod
+    def tearDownClass(cls):
+        for heim in [h[0] for h in cls.heime.values()] + [cls.pruefheim]:
+            subprocess.run(["gpgconf", "--homedir", heim, "--kill", "all"], capture_output=True, timeout=30, check=False)
+        shutil.rmtree(cls.schluessel, True)
+
+    ZUSATZ = ()
+    lauf = PaketShSchritt.lauf
+    BAU_ATTRAPPE = PaketShSchritt.BAU_ATTRAPPE
+
+    def setUp(self):
+        PaketShSchritt.setUp(self)
+        # The real sha256sum: the delivery is checked with it.
+        os.remove(os.path.join(self.ort, "werkzeuge", "sha256sum"))
+        with open(os.path.join(self.ort, "werkzeuge", "dpkg-deb"), "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\necho "dpkg-deb $*" >> "$WB_TEST_LOG"\nfor a; do z="$a"; done\nprintf deb-inhalt > "$z"\n')
+        os.makedirs(os.path.join(self.hier, "paket", "signatur"))
+        shutil.copyfile(self.heime["eigen"][2], os.path.join(self.hier, "paket", "signatur", "werkbank-signatur.asc"))
+        for v in ("WB_DEB_SIGNATUR", "XDG_CONFIG_HOME"):
+            self.env.pop(v, None)
+        self.aus = os.path.join(self.ort, "aus")
+
+    def mit_schluessel(self, name="eigen"):
+        self.env["WB_DEB_SIGNATUR"] = self.heime[name][0]
+
+    def gpgv(self, ring=None):
+        return subprocess.run(["gpgv", "--homedir", self.pruefheim, "--keyring", ring or self.heime["eigen"][3], "SHA256SUMS.sig", "SHA256SUMS"],
+                              cwd=self.aus, capture_output=True, timeout=60, check=False).returncode
+
+    def summen(self):
+        return subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=self.aus, capture_output=True, timeout=60, check=False).returncode
+
+    def test_a_signed_build_verifies_with_gpgv_and_sha256sum(self):
+        self.mit_schluessel()
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("paket.sh: signing key " + self.heime["eigen"][1], r.stderr)
+        self.assertEqual(sorted(os.listdir(self.aus)), ["SHA256SUMS", "SHA256SUMS.sig", "werkbank-signatur.asc", "werkbank_0.1.0_amd64.deb",
+                                                        "werkbank_0.1.0_amd64.deb.sha256"])
+        self.assertIn("  werkbank_0.1.0_amd64.deb\n", lesen(os.path.join(self.aus, "SHA256SUMS")))
+        self.assertEqual(lesen(os.path.join(self.aus, "werkbank-signatur.asc")), lesen(self.heime["eigen"][2]))
+        self.assertEqual(self.gpgv(), 0)
+        self.assertEqual(self.summen(), 0)
+
+    def test_a_changed_byte_in_the_deb_turns_sha256sum_red(self):
+        self.mit_schluessel()
+        self.assertEqual(self.lauf()[0].returncode, 0)
+        with open(os.path.join(self.aus, "werkbank_0.1.0_amd64.deb"), "r+b") as f:
+            f.write(b"D")
+        self.assertEqual(self.gpgv(), 0)
+        self.assertNotEqual(self.summen(), 0)
+
+    def test_a_changed_list_or_a_wrong_signature_turns_gpgv_red(self):
+        self.mit_schluessel()
+        self.assertEqual(self.lauf()[0].returncode, 0)
+        summen = os.path.join(self.aus, "SHA256SUMS")
+        echt = lesen(summen)
+        with open(summen, "w", encoding="utf-8") as f:
+            f.write(echt.replace(echt[0], "f" if echt[0] != "f" else "0", 1))
+        self.assertNotEqual(self.gpgv(), 0)
+        with open(summen, "w", encoding="utf-8") as f:
+            f.write(echt)
+        self.assertEqual(self.gpgv(), 0)
+        # A signature by another key over the same list: gpgv against the delivered key is red.
+        heim = self.heime["fremd"][0]
+        os.remove(os.path.join(self.aus, "SHA256SUMS.sig"))
+        self.assertEqual(_gpg(heim, "--output", os.path.join(self.aus, "SHA256SUMS.sig"), "--detach-sign", summen).returncode, 0)
+        self.assertNotEqual(self.gpgv(), 0)
+        self.assertEqual(self.gpgv(self.heime["fremd"][3]), 0)
+
+    def test_a_foreign_key_against_the_delivered_key_is_red(self):
+        self.mit_schluessel()
+        self.assertEqual(self.lauf()[0].returncode, 0)
+        self.assertNotEqual(self.gpgv(self.heime["fremd"][3]), 0)
+
+    def test_a_folder_with_another_key_stops_with_70_before_any_build_step(self):
+        self.mit_schluessel("fremd")
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 70, r.stderr)
+        self.assertIn("does not hold the key " + self.heime["eigen"][1], r.stderr)
+        self.assertEqual(zeilen, [])
+        self.assertFalse(os.path.exists(self.aus))
+
+    def test_no_key_without_unsigniert_stops_with_70_before_any_build_step(self):
+        for ort in (None, os.path.join(self.ort, "fehlt")):
+            with self.subTest(ort=ort):
+                if ort:
+                    self.env["WB_DEB_SIGNATUR"] = ort
+                r, zeilen = self.lauf()
+                self.assertEqual(r.returncode, 70, r.stderr)
+                self.assertIn("paket.sh: no signing key is configured", r.stderr)
+                self.assertEqual(zeilen, [])
+                self.assertFalse(os.path.exists(self.aus))
+
+    def test_the_configuration_file_of_the_build_host_names_the_folder(self):
+        konf = os.path.join(self.ort, "konf")
+        os.makedirs(os.path.join(konf, "werkbank-bau"))
+        with open(os.path.join(konf, "werkbank-bau", "deb-signatur"), "w", encoding="utf-8") as f:
+            f.write(self.heime["eigen"][0] + "\n")
+        self.env["XDG_CONFIG_HOME"] = konf
+        r, _ = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.gpgv(), 0)
+
+    def test_unsigniert_builds_without_key_and_says_so_in_the_name(self):
+        r, zeilen = self.lauf("--unsigniert")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(self.aus)), ["werkbank_0.1.0_amd64-unsigniert.deb", "werkbank_0.1.0_amd64-unsigniert.deb.sha256"])
+        self.assertEqual(r.stdout.strip(), os.path.join(self.aus, "werkbank_0.1.0_amd64-unsigniert.deb"))
+        self.assertTrue(any(z.startswith("cargo build ") for z in zeilen), zeilen)
+
+    def test_signieren_signs_an_unsigned_folder_and_refuses_a_changed_deb(self):
+        self.assertEqual(self.lauf("--unsigniert")[0].returncode, 0)
+        befehl = ["bash", os.path.join(self.hier, "paket.sh"), "signieren", "--ausgabe", self.aus]
+        r = subprocess.run(befehl, cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 70, r.stderr)
+        self.assertIn("werkbank_0.1.0_amd64-unsigniert.deb", os.listdir(self.aus))
+        self.mit_schluessel()
+        with open(os.path.join(self.aus, "werkbank_0.1.0_amd64-unsigniert.deb"), "r+b") as f:
+            f.write(b"D")
+        r = subprocess.run(befehl, cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 65, r.stderr)
+        self.assertIn("paket.pruefsumme:", r.stderr)
+        with open(os.path.join(self.aus, "werkbank_0.1.0_amd64-unsigniert.deb"), "r+b") as f:
+            f.write(b"d")
+        r = subprocess.run(befehl, cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(self.aus)), ["SHA256SUMS", "SHA256SUMS.sig", "werkbank-signatur.asc", "werkbank_0.1.0_amd64.deb",
+                                                        "werkbank_0.1.0_amd64.deb.sha256"])
+        self.assertEqual(self.gpgv(), 0)
+        self.assertEqual(self.summen(), 0)
+
+
+class PaketShWindows(unittest.TestCase):
+    """`paket.sh windows` (contract, "Paketbau (Windows)"; Linux part: steps 1 to 6, the trial run of `wxs`; the MSI and the signature
+    run on the Windows package builder). A copy of paket.sh runs in a temporary folder with stand-ins for gates.sh, bau.py,
+    kreuzbau-crates.py, xwin-einrichten.sh, cargo, cargo-xwin and the tools; each stand-in writes its call into one log. A stand-in
+    turns red through the variable WB_TEST_ROT=<name>:<exit code>."""
+
+    BAU_ATTRAPPE = (
+        "import os, sys\n"
+        "with open(os.environ['WB_TEST_LOG'], 'a') as f: f.write('bau ' + ' '.join(sys.argv[1:]) + '\\n')\n"
+        "art = sys.argv[1]\n"
+        "name, _, rc = os.environ.get('WB_TEST_ROT', ':0').partition(':')\n"
+        "def wert(flag): return sys.argv[sys.argv.index(flag) + 1]\n"
+        "if art == 'stufen-windows': os.makedirs(wert('--stufe')); print('{}')\n"
+        "if art == 'wxs':\n"
+        "    with open(wert('--aus'), 'w') as f: f.write('wxs')\n"
+        "if name == art: sys.exit(int(rc))\n"
+    )
+    KREUZBAU_ATTRAPPE = (
+        "print('plattform plattform-prog x86_64-pc-windows-msvc')\n"
+        "print('modellweg modellweg x86_64-pc-windows-gnu')\n"
+        "print('werkbank-pruefen wb x86_64-pc-windows-msvc')\n"
+    )
+    CARGO_XWIN = (
+        'echo "cargo-xwin $*" >> "$WB_TEST_LOG"\n'
+        'echo "env XWIN_CACHE_DIR=${XWIN_CACHE_DIR:-} XWIN_ARCH=${XWIN_ARCH:-} XWIN_VARIANT=${XWIN_VARIANT:-} '
+        'HTTPS_PROXY=${HTTPS_PROXY:-} https_proxy=${https_proxy:-} RUSTFLAGS=${RUSTFLAGS:-} CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-}" >> "$WB_TEST_LOG"\n'
+        '[ "${WB_TEST_ROT%%:*}" = cargo-xwin ] && exit "${WB_TEST_ROT##*:}"\n'
+        'case "$*" in *wb-ordner*) mkdir -p "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release"; : > "$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/wb-ordner.exe" ;; esac\n'
+        "exit 0"
+    )
+
+    def setUp(self):
+        self.ort = tempfile.mkdtemp(prefix="wb-paketsh-win-")
+        self.addCleanup(shutil.rmtree, self.ort, True)
+        self.hier = os.path.join(self.ort, "rust")
+        os.makedirs(os.path.join(self.hier, "paket"))
+        shutil.copy2(os.path.join(RUST, "paket.sh"), self.hier)
+        for name, text in (("bau.py", self.BAU_ATTRAPPE), ("kreuzbau-crates.py", self.KREUZBAU_ATTRAPPE)):
+            with open(os.path.join(self.hier, "paket", name), "w", encoding="utf-8") as f:
+                f.write(text)
+        self.log = os.path.join(self.ort, "aufrufe.log")
+        werkzeuge = os.path.join(self.ort, "werkzeuge")
+        os.makedirs(werkzeuge)
+        rust_werkzeuge = os.path.join(self.ort, "rust-werkzeuge")
+        os.makedirs(os.path.join(rust_werkzeuge, "cargo", "bin"))
+        self.xwin = os.path.join(self.ort, "xwin")
+        os.makedirs(os.path.join(self.xwin, "bin"))
+        gates = ('echo "gates $*" >> "$WB_TEST_LOG"\n[ "${WB_TEST_ROT%%:*}" = "$1" ] && exit "${WB_TEST_ROT##*:}"\nexit 0')
+        einrichten = ('echo "xwin $*" >> "$WB_TEST_LOG"\n[ "${WB_TEST_ROT%%:*}" = xwin ] && exit "${WB_TEST_ROT##*:}"\nexit 0')
+        cargo = ('echo "cargo $*" >> "$WB_TEST_LOG"\necho "env CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER:-} '
+                 'RUSTFLAGS=${RUSTFLAGS:-}" >> "$WB_TEST_LOG"\n[ "${WB_TEST_ROT%%:*}" = cargo ] && exit "${WB_TEST_ROT##*:}"\nexit 0')
+        skripte = {
+            os.path.join(self.hier, "gates.sh"): gates,
+            os.path.join(self.hier, "paket", "xwin-einrichten.sh"): einrichten,
+            os.path.join(self.xwin, "bin", "cargo-xwin"): self.CARGO_XWIN,
+            os.path.join(rust_werkzeuge, "cargo", "bin", "cargo"): cargo,
+            os.path.join(werkzeuge, "uname"): "echo ${WB_TEST_UNAME:-x86_64}",
+            os.path.join(werkzeuge, "sha256sum"): 'echo "0  $1"',
+        }
+        for t in ("clang-cl", "llvm-lib", "llvm-ar", "x86_64-w64-mingw32-gcc"):
+            skripte[os.path.join(werkzeuge, t)] = "exit 0"
+        for pfad, rumpf in skripte.items():
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\n" + rumpf + "\n")
+            os.chmod(pfad, 0o755)
+        self.env = dict(os.environ, WB_TEST_LOG=self.log, HOME=self.ort, WB_TESTUMGEBUNG="1", WB_RUST_WERKZEUGE_ORT=rust_werkzeuge,
+                        WB_XWIN_ORT=self.xwin, PATH=werkzeuge + os.pathsep + os.environ.get("PATH", ""))
+        for v in ("WB_WIN_SIGNATUR", "WB_WIN_FREMD", "XDG_CONFIG_HOME", "WB_TEST_ROT", "RUSTFLAGS", "CARGO_TARGET_DIR", "WB_TEST_UNAME"):
+            self.env.pop(v, None)
+        self.aus = os.path.join(self.ort, "aus")
+
+    def lauf(self, *argumente, unsigniert=True, **umgebung):
+        env = dict(self.env, **umgebung)
+        r = subprocess.run(["bash", os.path.join(self.hier, "paket.sh"), "windows", "--ausgabe", self.aus, *argumente,
+                            *(["--unsigniert"] if unsigniert else [])], cwd=self.ort, env=env, capture_output=True, text=True,
+                           timeout=60, check=False)
+        zeilen = []
+        if os.path.exists(self.log):
+            with open(self.log, encoding="utf-8") as f:
+                zeilen = f.read().splitlines()
+        return r, zeilen
+
+    @staticmethod
+    def schritte(zeilen):
+        """The calls without the lines `env ...` of the stand-ins."""
+        return [z for z in zeilen if not z.startswith("env ")]
+
+    def stelle(self, zeilen, anfang):
+        treffer = [i for i, z in enumerate(zeilen) if z.startswith(anfang)]
+        self.assertTrue(treffer, (anfang, zeilen))
+        return treffer[0]
+
+    def test_the_steps_run_in_the_order_of_the_contract(self):
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        zeilen = self.schritte(zeilen)
+        reihe = ["gates tools", "xwin pruefen ", "cargo fetch ", "cargo-xwin build ", "cargo build ", "bau lieferliste ", "gates licenses",
+                 "gates advisories-streng", "bau stufen-windows ", "bau statische-importe ", "bau wxs "]
+        stellen = [self.stelle(zeilen, a) for a in reihe]
+        self.assertEqual(stellen, sorted(stellen), zeilen)
+        # step 2 builds the three programs of the list and wb-ordner, before step 2a
+        self.assertEqual(len([z for z in zeilen if z.startswith("cargo-xwin build ")]), 3, zeilen)
+        self.assertEqual(len([z for z in zeilen if z.startswith("cargo build ")]), 1, zeilen)
+        self.assertLess(max(i for i, z in enumerate(zeilen) if z.startswith(("cargo-xwin build ", "cargo build "))), stellen[5])
+        stufe = os.path.join(self.aus, "wb-0.1.0-windows-x64-stufe")
+        self.assertEqual(r.stdout.strip().splitlines(), [stufe])
+        self.assertEqual(sorted(os.listdir(self.aus)), ["wb-0.1.0-windows-x64-stufe", "wb-ordner.exe"])
+
+    def test_the_programs_are_built_as_the_contract_says(self):
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        xwin = [z for z in zeilen if z.startswith("cargo-xwin build ")]
+        self.assertEqual(xwin[0], "cargo-xwin build --release --locked --target x86_64-pc-windows-msvc -p plattform --bin plattform-prog")
+        self.assertEqual(xwin[1], "cargo-xwin build --release --locked --target x86_64-pc-windows-msvc -p werkbank-pruefen --bin wb")
+        self.assertIn("cargo build --release --locked --target x86_64-pc-windows-gnu -p modellweg --bin modellweg", zeilen)
+        for z in zeilen:
+            for verboten in ("--features", "--all-features", "pruefbau", "attrappe", "ohne_filter", "geruest"):
+                self.assertNotIn(verboten, z)
+        # the programs: no RUSTFLAGS, the folder of xwin, a closed proxy; the linker of the gnu build (the line after each call)
+        for i, z in enumerate(zeilen):
+            if z.startswith("cargo-xwin build ") and "wb-ordner" not in z:
+                self.assertEqual(zeilen[i + 1], "env XWIN_CACHE_DIR=" + os.path.join(self.xwin, "cache") + " XWIN_ARCH=x86_64 XWIN_VARIANT=desktop "
+                                 "HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 RUSTFLAGS= CARGO_TARGET_DIR=")
+            if z.startswith("cargo build "):
+                self.assertEqual(zeilen[i + 1], "env CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc RUSTFLAGS=")
+        # wb-ordner: static C runtime, its own target folder
+        ordner = [z for z in zeilen if z.startswith("cargo-xwin build ") and "wb-ordner" in z]
+        self.assertEqual(ordner, ["cargo-xwin build --release --locked --target x86_64-pc-windows-msvc -p plattform --bin wb-ordner"])
+        i = zeilen.index(ordner[0])
+        self.assertIn("RUSTFLAGS=-C target-feature=+crt-static CARGO_TARGET_DIR=" + os.path.join(self.hier, "target", "paket-windows-ordner"), zeilen[i + 1])
+
+    def test_the_stage_gets_both_bindirs_and_the_version(self):
+        r, zeilen = self.lauf("--version", "1.2.3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        stufe = os.path.join(self.aus, "wb-1.2.3-windows-x64-stufe")
+        self.assertIn(f"bau stufen-windows --rust {self.hier} --bindir {self.hier}/target/x86_64-pc-windows-msvc/release "
+                      f"--bindir-gnu {self.hier}/target/x86_64-pc-windows-gnu/release --stufe {stufe} --version 1.2.3", zeilen)
+        self.assertIn(f"bau statische-importe --rust {self.hier} --stufe {stufe} --cargo cargo", zeilen)
+        self.assertEqual(r.stdout.strip(), stufe)
+
+    def test_the_foreign_folder_is_handed_on_only_when_it_is_configured(self):
+        r, zeilen = self.lauf()
+        self.assertFalse(any(" --fremd" in z for z in zeilen), zeilen)
+        os.remove(self.log)
+        r, zeilen = self.lauf(WB_WIN_FREMD="/vorrat/fremd")
+        self.assertTrue(any(z.startswith("bau stufen-windows ") and z.endswith(" --fremd /vorrat/fremd") for z in zeilen), zeilen)
+        os.remove(self.log)
+        konf = os.path.join(self.ort, "konf", "werkbank-bau")
+        os.makedirs(konf)
+        with open(os.path.join(konf, "windows-fremd"), "w", encoding="utf-8") as f:
+            f.write("/aus/der/datei\n")
+        r, zeilen = self.lauf(XDG_CONFIG_HOME=os.path.join(self.ort, "konf"))
+        self.assertTrue(any(z.startswith("bau stufen-windows ") and z.endswith(" --fremd /aus/der/datei") for z in zeilen), zeilen)
+
+    def test_without_a_key_and_without_unsigniert_it_stops_with_70_before_any_build_step(self):
+        for umgebung in ({}, {"WB_WIN_SIGNATUR": os.path.join(self.ort, "gibt-es-nicht")}):
+            with self.subTest(umgebung=umgebung):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                r, zeilen = self.lauf(unsigniert=False, **umgebung)
+                self.assertEqual(r.returncode, 70, r.stderr)
+                self.assertIn("paket.sh: no signing key is configured", r.stderr)
+                self.assertEqual(zeilen, [])
+                self.assertFalse(os.path.exists(self.aus))
+                self.assertFalse(os.path.exists(os.path.join(self.hier, "target")))
+
+    def test_a_configured_key_lets_the_build_run_and_is_never_read(self):
+        schluessel = os.path.join(self.ort, "schluessel.pfx")
+        with open(schluessel, "w", encoding="utf-8") as f:
+            f.write("GEHEIMER-INHALT")
+        r, zeilen = self.lauf(unsigniert=False, WB_WIN_SIGNATUR=schluessel)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(any(z.startswith("bau stufen-windows ") for z in zeilen), zeilen)
+        for text in (r.stdout, r.stderr, "\n".join(zeilen)):
+            self.assertNotIn("GEHEIMER-INHALT", text)
+        # the key named in the configuration file of the host works as well
+        os.remove(self.log)
+        shutil.rmtree(self.aus)
+        konf = os.path.join(self.ort, "konf", "werkbank-bau")
+        os.makedirs(konf)
+        with open(os.path.join(konf, "windows-signatur"), "w", encoding="utf-8") as f:
+            f.write(schluessel + "\n")
+        r, zeilen = self.lauf(unsigniert=False, XDG_CONFIG_HOME=os.path.join(self.ort, "konf"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_wrong_call_ends_with_64_before_any_build_step(self):
+        for aufruf in (["--geruest"], ["--schritt", "1"], ["--bogus"], ["--version"], ["--version", "1..2"], ["--version", "a.b.c"],
+                       ["--ausgabe"]):
+            with self.subTest(aufruf=aufruf):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                r = subprocess.run(["bash", os.path.join(self.hier, "paket.sh"), "windows", *aufruf], cwd=self.ort, env=self.env,
+                                   capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(r.returncode, 64, r.stderr)
+                self.assertFalse(os.path.exists(self.log))
+                self.assertFalse(os.path.exists(os.path.join(self.hier, "target")))
+
+    def test_a_missing_tool_ends_with_127_before_any_build_step(self):
+        for ursache, umgebung in (("gates tools", {"WB_TEST_ROT": "tools:3"}), ("xwin folder", {"WB_TEST_ROT": "xwin:4"}),
+                                  ("host", {"WB_TEST_UNAME": "aarch64"})):
+            with self.subTest(ursache):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                r, zeilen = self.lauf(**umgebung)
+                self.assertEqual(r.returncode, 127, r.stderr)
+                self.assertFalse(any(z.startswith(("cargo", "bau ")) for z in zeilen), zeilen)
+                self.assertFalse(os.path.exists(self.aus))
+        # an xwin folder without cargo-xwin
+        os.remove(os.path.join(self.xwin, "bin", "cargo-xwin"))
+        os.remove(self.log)
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 127, r.stderr)
+        self.assertFalse(any(z.startswith(("cargo", "bau ")) for z in zeilen), zeilen)
+
+    def test_a_red_step_stops_the_later_steps_with_its_exit_code(self):
+        # (stand-in, exit code, the first step that must not run any more, the exit code of paket.sh)
+        faelle = [("cargo-xwin", 1, "bau lieferliste", 70), ("cargo", 1, "bau lieferliste", 70),
+                  ("lieferliste", 65, "gates licenses", 65), ("licenses", 65, "gates advisories-streng", 65),
+                  ("advisories-streng", 1, "bau stufen-windows", 1), ("stufen-windows", 65, "bau statische-importe", 65),
+                  ("statische-importe", 65, "bau wxs", 65), ("wxs", 65, "", 65)]
+        for rot, rc, danach, soll in faelle:
+            with self.subTest(rot):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                shutil.rmtree(self.aus, True)
+                r, zeilen = self.lauf(WB_TEST_ROT=f"{rot}:{rc}")
+                self.assertEqual(r.returncode, soll, r.stderr)
+                self.assertEqual(r.stdout, "")
+                if danach:
+                    self.assertFalse(any(z.startswith(danach) for z in zeilen), zeilen)
+                # a red check leaves no staged tree and no wb-ordner.exe behind (a red build does not even create the folder)
+                if rot in ("statische-importe", "wxs"):
+                    self.assertFalse(os.path.exists(os.path.join(self.aus, "wb-0.1.0-windows-x64-stufe")))
+                self.assertFalse(os.path.exists(os.path.join(self.aus, "wb-ordner.exe")))
+
+    def test_the_deb_steps_are_not_run(self):
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for z in zeilen:
+            for deb in ("dpkg", "deb-tor", "deb-setgid", "bau stufen ", "bau crates ", "bau statisch ", "--target x86_64-unknown-linux-gnu"):
+                self.assertNotIn(deb, z)
+
+
+class XwinEinrichten(unittest.TestCase):
+    """`rust/paket/xwin-einrichten.sh` (contract, "Kreuzbau fuer msvc und C-Laufzeit"): the pins are the ones of the contract; `pruefen` and
+    a wrong call open no connection and change nothing; the exit codes are 2, 3 and 4. The real `einrichten` loads about 600 MB and
+    is not run here."""
+
+    SKRIPT = os.path.join(HIER, "xwin-einrichten.sh")
+
+    def setUp(self):
+        self.ort = tempfile.mkdtemp(prefix="wb-xwin-")
+        self.addCleanup(shutil.rmtree, self.ort, True)
+        self.netz = os.path.join(self.ort, "netz.log")
+        werkzeuge = os.path.join(self.ort, "werkzeuge")
+        os.makedirs(werkzeuge)
+        # a stand-in for curl that writes its call: no step except `einrichten` may call it
+        with open(os.path.join(werkzeuge, "curl"), "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\necho "curl $*" >> "$WB_TEST_NETZ"\nexit 7\n')
+        os.chmod(os.path.join(werkzeuge, "curl"), 0o755)
+        self.env = dict(os.environ, HOME=self.ort, WB_TEST_NETZ=self.netz, PATH=werkzeuge + os.pathsep + os.environ.get("PATH", ""))
+
+    def lauf(self, *argumente):
+        r = subprocess.run(["bash", self.SKRIPT, *argumente], cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60,
+                           check=False)
+        self.assertFalse(os.path.exists(self.netz), "a call of curl")
+        return r
+
+    def test_the_pins_are_the_ones_of_the_contract(self):
+        vertrag = lesen(os.path.join(RUST, "spec", "paket", "README.md"))
+        text = lesen(self.SKRIPT)
+        pins = re.findall(r"^(?:CARGO_XWIN|XWIN)_(?:TGZ|BIN)_SHA=([0-9a-f]{64})$|^(?:CHANNEL|VSMAN|BAUM)_SHA=([0-9a-f]{64})$", text, re.M)
+        summen = [a or b for a, b in pins]
+        self.assertEqual(len(summen), 7, summen)
+        for s in summen:
+            self.assertIn(s, vertrag)
+        for fassung in re.findall(r"^(?:CARGO_XWIN_VERSION|XWIN_VERSION|CRT_VERSION|SDK_VERSION)=(\S+)$", text, re.M):
+            self.assertIn(fassung, vertrag)
+        self.assertIn("--crt-version \"$CRT_VERSION\"", text)
+        self.assertEqual(re.search(r"^CRT_VERSION=(\S+)$", text, re.M).group(1), "14.44.17.14")
+        self.assertIn("--accept-license", text)
+
+    def test_the_channel_manifest_comes_from_the_build_host_never_from_the_repository(self):
+        text = lesen(self.SKRIPT)
+        self.assertRegex(text, r"(?m)^CHANNEL_SHA=[0-9a-f]{64}$")
+        self.assertIn('CHANNEL_DATEI="${WB_XWIN_KANAL:-${XDG_CONFIG_HOME:-', text)
+        self.assertIn("/werkbank-bau/vs-17.14.45-channel.json}", text)
+        self.assertNotIn("$HIER/xwin-manifest", text)
+        self.assertFalse(os.path.exists(os.path.join(HIER, "xwin-manifest")))
+
+    def test_a_wrong_call_ends_with_2(self):
+        for argumente in ([], ["laden"], ["--help"]):
+            with self.subTest(argumente=argumente):
+                r = self.lauf(*argumente)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("usage:", r.stderr)
+
+    def test_pruefen_of_a_missing_folder_ends_with_3_and_creates_nothing(self):
+        ziel = os.path.join(self.ort, "gibt-es-nicht")
+        r = self.lauf("pruefen", ziel)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertFalse(os.path.exists(ziel))
+
+    def test_pruefen_of_a_folder_with_another_program_ends_with_4_and_changes_nothing(self):
+        ziel = os.path.join(self.ort, "xwin")
+        os.makedirs(os.path.join(ziel, "bin"))
+        with open(os.path.join(ziel, "bin", "cargo-xwin"), "w", encoding="utf-8") as f:
+            f.write("ein anderes Programm")
+        vorher = sorted(os.listdir(os.path.join(ziel, "bin")))
+        r = self.lauf("pruefen", ziel)
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertIn("sha256 differs", r.stderr)
+        self.assertEqual(sorted(os.listdir(os.path.join(ziel, "bin"))), vorher)
+        self.assertEqual(sorted(os.listdir(ziel)), ["bin"])
+
+    def test_einrichten_never_touches_an_existing_folder(self):
+        ziel = os.path.join(self.ort, "xwin")
+        os.makedirs(ziel)
+        with open(os.path.join(ziel, "marke"), "w", encoding="utf-8") as f:
+            f.write("bleibt")
+        r = self.lauf("einrichten", ziel)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertEqual(lesen(os.path.join(ziel, "marke")), "bleibt")
+        self.assertFalse(os.path.exists(ziel + ".neu"))
+
+    def test_the_default_folder_is_below_home(self):
+        r = self.lauf("pruefen")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn(os.path.join(self.ort, ".local", "share", "wb-xwin"), r.stderr)
 
 
 class Vorgabe(unittest.TestCase):
@@ -4779,7 +6189,7 @@ class Vorgabe(unittest.TestCase):
                          (json.dumps(self.ref.VORGABE_VORLAGE, indent=1, sort_keys=True) + "\n").encode())
 
     # ---- V-6 to V-8, V-12 to V-17: postinst step 2d
-    def erst(self, *, ordner="fehlt", eintrag=None, sudo_user="nutzer1", konten=None, vg_uid=None, vorlage=None, erscheint=False):
+    def erst(self, *, ordner="fehlt", eintrag=None, sudo_user="nutzer1", konten=None, vg_uid=None, vorlage=None, erscheint=False, antwort=None):
         """Runs step 2d against a folder of the test; returns what the folder holds afterwards and the journal."""
         konten = {"nutzer1": 1000, "nutzer2": 1001, "root": 0} if konten is None else konten
         vg_uid = self.uid if vg_uid is None else vg_uid
@@ -4817,7 +6227,7 @@ class Vorgabe(unittest.TestCase):
                 "getent() { case \"$1:$2\" in "
                 f"passwd:werkbank-vorgabe) echo 'werkbank-vorgabe:x:{vg_uid}:{self.gid}::/nonexistent:/usr/sbin/nologin' ;; "
                 f"group:werkbank-vorgabe) echo 'werkbank-vorgabe:x:{self.gid}:' ;; "
-                f"passwd:*) printf '%s' {shlex.quote(passwd)} | awk -F: -v u=\"$2\" '$3==u' ;; *) return 2 ;; esac; }}\n"
+                f"passwd:*) printf '%s' {shlex.quote(passwd)} | awk -F: -v u=\"$2\" '$3==u || $1==u' ;; *) return 2 ;; esac; }}\n"
                 f"id() {{ [ \"$1\" = -u ] || return 1; printf '%s' {shlex.quote(passwd)} | awk -F: -v n=\"$2\" '$1==n {{print $3; f=1}} END {{exit !f}}'; }}\n")
             block = self.block.replace("VG_ORDNER=/etc/werkbank/vorgabe", f"VG_ORDNER={shlex.quote(vg)}") \
                 .replace("VG_ELTERN=/etc/werkbank", f"VG_ELTERN={shlex.quote(eltern)}") \
@@ -4825,10 +6235,11 @@ class Vorgabe(unittest.TestCase):
             if erscheint:
                 block = block.replace("    os.link(temp, name,", "    open(os.path.join(ordner, name), \"wb\").write(b\"von der IT\")\n    os.link(temp, name,")
                 self.assertIn("von der IT", block)
-            umgebung = {k: v for k, v in os.environ.items() if k != "SUDO_USER"}
+            umgebung = {k: v for k, v in os.environ.items() if k not in ("SUDO_USER", "VG_ANTWORT")}
             if sudo_user is not None:
                 umgebung["SUDO_USER"] = sudo_user
-            r = subprocess.run(["sh", "-c", _journal_kopf(journal) + getent + block + "firmenvorgabe"], capture_output=True, text=True,
+            antwort_zeile = "" if antwort is None else f"VG_ANTWORT={shlex.quote(antwort)}\n"
+            r = subprocess.run(["sh", "-c", _journal_kopf(journal) + getent + block + antwort_zeile + "firmenvorgabe"], capture_output=True, text=True,
                                check=False, env=umgebung)
             self.assertEqual(r.returncode, 0, r.stderr)
             inhalt, modus, namen, uid = None, None, None, None
@@ -4852,6 +6263,81 @@ class Vorgabe(unittest.TestCase):
 
     def soll(self, **fall):
         return self.ref.vorgabe_erstausstattung(fall)
+
+    def test_every_erstadmin_case_matches_the_real_block(self):
+        """Decision of the orchestrator, 19.12.2026: the answer of werkbank/admin comes before SUDO_USER; the cases of the form `erstadmin`."""
+        ordner = os.path.join(RUST, "spec", "paket")
+        namen = sorted(n for n in os.listdir(os.path.join(ordner, "faelle")) if n.startswith("erstadmin-"))
+        self.assertGreaterEqual(len(namen), 19)
+        for n in namen:
+            with open(os.path.join(ordner, "faelle", n), encoding="utf-8") as d:
+                f = json.load(d)
+            with open(os.path.join(ordner, "erwartet", n), encoding="utf-8") as d:
+                erw = json.load(d)
+            with self.subTest(n):
+                e = self.erst(ordner="ordner" if f["eintrag"] else "fehlt", eintrag=f["eintrag"], sudo_user=f["sudo_user"], konten=f["konten"],
+                              antwort=f["antwort"])
+                self.assertEqual(e["journal"], erw["journal"])
+                if erw["datei"] == "neu":
+                    self.assertEqual((e["inhalt"], e["modus"], e["uid"], e["namen"]), (self.ref.vorgabe_inhalt(erw["admin"]), 0o644, self.uid, ["firmenvorgabe.json"]))
+                elif erw["datei"] == "keine":
+                    self.assertEqual((e["inhalt"], e["namen"]), (None, []))
+                else:
+                    self.assertEqual((e["inhalt"], e["modus"]), (e["vorher"], 0o600))
+                self.assertEqual(self.ref.vorgabe_erstadmin(f), erw)
+                self.assertTrue(all(not any(k in z for k in f["konten"]) for z in e["journal"]), "no account name in a journal line")
+
+    def test_the_answer_of_the_it_is_read_from_debconf_every_time_and_never_from_the_environment(self):
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertIn('VG_NEU=""\nVG_ANTWORT=""\nif command -v db_get >/dev/null 2>&1 && db_get werkbank/admin >/dev/null 2>&1; then\n    VG_ANTWORT=$RET\nfi\nfirmenvorgabe\n', post)
+        self.assertEqual(post.count("db_get werkbank/admin"), 1)
+
+    def test_a_new_company_rules_file_from_dpkg_reconfigure_restarts_the_running_decision_point_of_the_person_once(self):
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        block = post[post.index("# --- vorgabe-neustart begin"):post.index("# --- vorgabe-neustart end")]
+        def lauf(vg_neu, reconfigure, aktiv, marke=True, nutzer="anna", link=False):
+            with tempfile.TemporaryDirectory() as t0:
+                t = os.path.realpath(t0)
+                os.makedirs(os.path.join(t, "eingerichtet"))
+                if marke:
+                    ziel = os.path.join(t, "eingerichtet", "1001")
+                    if link:
+                        os.symlink("/etc/hostname", ziel)
+                    else:
+                        open(ziel, "w").close()
+                aufrufe = os.path.join(t, "aufrufe")
+                stub = ("id() { echo 1001; }\nlog() { echo \"journal: $1\"; }\n"
+                        f"systemctl() {{ echo \"$*\" >> {shlex.quote(aufrufe)}; case \"$*\" in *is-active*) return {0 if aktiv else 3};; esac; return 0; }}\n")
+                env = {k: v for k, v in os.environ.items() if k not in ("DEBCONF_RECONFIGURE", "VG_NEU")}
+                if reconfigure:
+                    env["DEBCONF_RECONFIGURE"] = "1"
+                skript = f"DATEN={shlex.quote(t)}\nnutzer={shlex.quote(nutzer)}\nVG_NEU={shlex.quote(vg_neu)}\n" + stub + block
+                r = subprocess.run(["sh", "-c", skript], capture_output=True, text=True, check=False, env=env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                gerufen = lesen(aufrufe).splitlines() if os.path.exists(aufrufe) else []
+                return gerufen, r.stdout.splitlines()
+        gerufen, ausgabe = lauf("1", True, True)
+        self.assertEqual(gerufen, ["--user --machine=anna@ is-active --quiet werkbank-stelle.service", "--user --machine=anna@ try-restart werkbank-stelle.service"])
+        self.assertEqual(ausgabe, ["werkbank: Neustart der Stelle von anna, die Firmenvorgabe ist neu"])
+        # no restart: the file is not new, no reconfigure (first install and upgrade have their own starts), the unit does not run, no mark, a link as mark, no person
+        for was, args in (("file not new", ("", True, True)), ("no reconfigure", ("1", False, True)), ("unit stopped", ("1", True, False)),
+                          ("no mark", ("1", True, True, False)), ("mark is a link", ("1", True, True, True, "anna", True)), ("no person", ("1", True, True, True, ""))):
+            with self.subTest(was):
+                gerufen, ausgabe = lauf(*args)
+                self.assertNotIn("--user --machine=anna@ try-restart werkbank-stelle.service", gerufen)
+                self.assertEqual(ausgabe, [])
+        # the new file marks VG_NEU only when the helper made it (exit 0), never for an existing file (exit 3)
+        self.assertIn("        0) VG_NEU=1 ;;\n        3) ;;", post)
+
+    def test_the_question_werkbank_admin_is_a_string_without_default_asked_only_at_low_priority(self):
+        vorlage = lesen(os.path.join(HIER, PLATTFORM, "templates"))
+        block = vorlage.split("Template: werkbank/admin\n", 1)[1].split("\n\n", 1)[0]
+        self.assertTrue(block.startswith("Type: string\nDefault:\nDescription: "), block)
+        self.assertNotIn("Choices", block)
+        config = lesen(os.path.join(HIER, PLATTFORM, "config"))
+        self.assertEqual(config.count("db_input low werkbank/admin || true\n"), 1)
+        self.assertNotIn("db_input high werkbank/admin", config)
+        self.assertNotIn("db_input critical werkbank/admin", config)
 
     def test_v6_a_fresh_install_makes_folder_and_file_with_the_installing_account(self):
         e = self.erst()
@@ -4897,6 +6383,15 @@ class Vorgabe(unittest.TestCase):
             with self.subTest(sudo_user=sudo_user):
                 e = self.erst(sudo_user=sudo_user, konten=konten)
                 self.assertEqual((e["inhalt"], e["journal"], e["namen"]), (None, [self.ref.VORGABE_ZEILE_28], []))
+        # the admin may be an account of a directory service (the form of `ist_konto`), but not one in another form
+        for name in ("vorname.nachname", "vorname.nachname@firma.example", "a..b", "a."):
+            with self.subTest(konto=name):
+                e = self.erst(sudo_user=name, konten={name: 1005})
+                self.assertEqual((e["inhalt"], e["journal"]), (self.ref.vorgabe_inhalt(name), []))
+        for name in ("Vorname.Nachname", ".vorname", "a/b", "a@", "a@b@c", "a@b_c", "a" * 65):
+            with self.subTest(konto_abgelehnt=name):
+                e = self.erst(sudo_user=name, konten={name: 1005})
+                self.assertEqual((e["inhalt"], e["journal"], e["namen"]), (None, [self.ref.VORGABE_ZEILE_28], []))
         self.assertEqual(self.soll(ordner=None, sudo_user=""), {"datei": None, "journal": [self.ref.VORGABE_ZEILE_28]})
         self.assertEqual(self.soll(ordner=None, sudo_user="root", uid_von={"root": 0}, name_von={0: "root"})["datei"], None)
         # a later run with an account (dpkg-reconfigure) makes the file after V-6
@@ -4921,8 +6416,53 @@ class Vorgabe(unittest.TestCase):
         self.assertEqual(self.soll(ordner=None, sudo_user="nutzer1", uid_von={"nutzer1": 1000}, name_von={1000: "nutzer1"},
                                    vorlage=self.ref.VORGABE_VORLAGE, erscheint=True)["journal"], [self.ref.VORGABE_ZEILE_26])
 
+    def test_the_template_releases_exactly_the_fixed_pairs_of_the_first_start_profile(self):
+        """Decision of the orchestrator, 18.12.2026: every fixed pair (provider, model) of the first-start profile is released in
+        `werte.modellfreigabe` of the template, no other pair, and no provider stands at `sofort`."""
+        with open(os.path.join(RUST, "spec", "einstellungen", "erststart.json"), encoding="utf-8") as d:
+            paare = self.ref.erststart_feste_paare(json.load(d))
+        self.assertTrue(paare)
+        vorlage = json.loads(lesen(os.path.join(HIER, PLATTFORM, "firmenvorgabe.json")))
+        self.assertEqual(sorted(vorlage), ["admins", "leseklassen", "werte"])
+        self.assertEqual(sorted(vorlage["werte"]), ["modellfreigabe"])
+        eintraege = vorlage["werte"]["modellfreigabe"]
+        self.assertEqual([e for e in eintraege if "neue_modelle" in e], [])
+        self.assertEqual([e for e in eintraege if e.get("freigegeben") is not True], [])
+        self.assertEqual(sorted((e["anbieter"], e["modell"]) for e in eintraege), paare)
+        self.assertEqual(len(eintraege), len(paare))
+        for anbieter, modell in paare:
+            self.assertTrue(self.ref.modellfreigabe_frei(eintraege, anbieter, modell), (anbieter, modell))
+        # the counter-check of the rule: a provider at sofort or another pair would be seen
+        self.assertTrue(self.ref.modellfreigabe_frei([{"anbieter": "copilot", "neue_modelle": "sofort"}], "copilot", "x"))
+        self.assertFalse(self.ref.modellfreigabe_frei([], "copilot", "x"))
+
+    def test_a_fresh_install_releases_the_model_of_the_first_start_and_no_newly_found_one(self):
+        """The file a fresh install writes: the model of each fixed pair is released, a newly found model of the same provider is not,
+        and no model of a provider without a fixed pair (copilot) is."""
+        e = self.erst()
+        self.assertEqual(e["journal"], [])
+        eintraege = json.loads(e["inhalt"])["werte"]["modellfreigabe"]
+        with open(os.path.join(RUST, "spec", "einstellungen", "erststart.json"), encoding="utf-8") as d:
+            paare = self.ref.erststart_feste_paare(json.load(d))
+        for anbieter, modell in paare:
+            self.assertTrue(self.ref.modellfreigabe_frei(eintraege, anbieter, modell), (anbieter, modell))
+            self.assertFalse(self.ref.modellfreigabe_frei(eintraege, anbieter, modell + "-neu"), (anbieter, modell))
+        self.assertFalse(self.ref.modellfreigabe_frei(eintraege, "copilot", "gpt-6-luna"))
+        # the cases of the contracts take the same entries: modellwahl runs them through its reader, regelebenen through its loader
+        for vertrag, name, weg in (("modellwahl", "freigabe-erststart-modell-waehlbar", ("freigaben",)),
+                                   ("modellwahl", "freigabe-erststart-neues-modell-nicht", ("freigaben",)),
+                                   ("regelebenen", "vorgabe-werte-modellfreigabe-paket", ("firmenvorgabe", "werte", "modellfreigabe"))):
+            ordner = "faelle-freigabe" if vertrag == "modellwahl" else "faelle-vorgabe"
+            with open(os.path.join(RUST, "spec", vertrag, ordner, name + ".json"), encoding="utf-8") as d:
+                fall = json.load(d)
+            for k in weg:
+                fall = fall[k]
+            self.assertEqual(fall, eintraege, name)
+
     def test_a_wrong_template_gives_26_and_no_file(self):
-        for vorlage in ('{"admins": ["x"], "leseklassen": []}', "kein json", '{"admins": [], "leseklassen": [], "y": 1}'):
+        for vorlage in ('{"admins": ["x"], "leseklassen": []}', "kein json", '{"admins": [], "leseklassen": [], "y": 1}',
+                        '{"admins": [], "leseklassen": []}',
+                        '{"admins": [], "leseklassen": [], "werte": {"modellfreigabe": [{"anbieter": "wb-lokal", "neue_modelle": "sofort"}]}}'):
             e = self.erst(vorlage=vorlage)
             self.assertEqual((e["inhalt"], e["journal"], e["namen"]), (None, [self.ref.VORGABE_ZEILE_26], []))
 
@@ -5090,7 +6630,7 @@ class Schutzstand(unittest.TestCase):
                     + "setpriv() { shift 3; \"$@\"; }\n" + "id() { echo 1000; }\n"
                     + f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\nAGENTEN=/var/lib/werkbank-agenten\nnutzer=nutzer1\n"
                     + f"STARTER={shlex.quote(starter_pfad)}\nSYSCTL={shlex.quote(sysctl)}\nPROFIL=/x\n")
-            ablauf = ("SS_HALTER_EINHEIT=" + shlex.quote(einheit) + "\n" + "dienst_json\n"
+            ablauf = ("SS_HALTER_EINHEIT=" + shlex.quote(einheit) + "\n" + "stelle_einrichten() { :; }\ndienst_json\n"
                       + ("ss_halter\n" if schutz.get("halter_json") else "") + "ss_firmendatei\n"
                       + (einschluss or self.einschluss).replace("/usr/bin/bwrap", bwrap) + "\n" + "kern_schutz_json\n")
             r = subprocess.run(["sh", "-c", kopf + block + ablauf], capture_output=True, text=True, check=False)
@@ -5214,8 +6754,8 @@ class KernModellwahl(unittest.TestCase):
 
     def faelle(self):
         faelle = os.path.join(RUST, "spec", "paket", "faelle")
-        namen = sorted(n for n in os.listdir(faelle) if n.startswith("dienstkonfig-modellwahl-"))
-        self.assertGreaterEqual(len(namen), 18)
+        namen = sorted(n for n in os.listdir(faelle) if n.startswith(("dienstkonfig-modellwahl-", "dienstkonfig-stelle-")))
+        self.assertGreaterEqual(len(namen), 21)
         for n in namen:
             with open(os.path.join(faelle, n), encoding="utf-8") as d:
                 fall = json.load(d)
@@ -5237,6 +6777,11 @@ class KernModellwahl(unittest.TestCase):
         if fall.get("vorher_kern") is not None:
             with open(os.path.join(etc, "kern.json"), "w", encoding="utf-8", newline="") as d:
                 d.write(fall["vorher_kern"])
+        if fall.get("stelle"):
+            # the decision point is set up: its install configuration exists (the real step is tested in StelleImPaket)
+            os.makedirs(os.path.join(etc, "stelle"))
+            with open(os.path.join(etc, "stelle", f"{uid}.json"), "w", encoding="utf-8", newline="") as d:
+                d.write("{}\n")
         pw = mw["passwd_heim"]
         heim = self.ref.dienst_heim_wert(mw["lauf_json"]) or pw  # what lies at the home of lauf.json (or of passwd, when lauf.json has none)
         if heim is not None:
@@ -5261,7 +6806,7 @@ class KernModellwahl(unittest.TestCase):
                 + f"id() {{ echo {int(uid)}; }}\n"
                 + f"ETCW={q(etc)}\nDATEN=/var/lib/werkbank\nAGENTEN=/var/lib/werkbank-agenten\nnutzer={q(nutzer)}\n")
         block = (block or self.block).replace('DK_WURZEL=""', f"DK_WURZEL={q(wurzel)}")
-        ablauf = (f"dienst_json || exit 41\ncp \"$ETCW/kern.json\" {q(os.path.join(t, 'kern-2b.json'))}\n"
+        ablauf = (f"stelle_einrichten() {{ :; }}\ndienst_json || exit 41\ncp \"$ETCW/kern.json\" {q(os.path.join(t, 'kern-2b.json'))}\n"
                   + f"DK_EINSCHLUSS={q(schutz.get('einschluss_probelauf', ''))}\nDK_HALTER={q(schutz.get('halter_eingerichtet', ''))}\n"
                   + f"DK_FIRMENDATEI={q(schutz.get('firmendatei', ''))}\nkern_schutz_json || exit 42\n")
         r = subprocess.run(["sh", "-c", kopf + block + ablauf], capture_output=True, text=True, check=False)
@@ -5315,7 +6860,7 @@ class KernModellwahl(unittest.TestCase):
             "no count of the key": b.replace(' && [ "$DK_N" -eq 1 ]', ""),
             "fail open": b.replace('    log "werkbank: kern.json: kein gueltiges Heim', '    DK_HEIM=$dh_w\n    log "werkbank: kern.json: kein gueltiges Heim'),
             "the key never written": b.replace('    [ -z "$DK_HEIM" ] || printf \',"modellwahl":{"heim":"%s"}\' "$DK_HEIM"\n', ""),
-            "not read in step 2b": b.replace("    dk_heim_lesen\n    dk_schreiben kern.json || return 1\n", "    dk_schreiben kern.json || return 1\n"),
+            "not read in step 2b": b.replace("    dk_heim_lesen\n    stelle_einrichten\n    dk_schreiben kern.json || return 1\n", "    stelle_einrichten\n    dk_schreiben kern.json || return 1\n"),
             "read again in step 3a": b.replace("    dk_schreiben kern.json\n}", "    dk_heim_lesen\n    dk_schreiben kern.json\n}"),
         }
         for name, block in mutanten.items():
@@ -5333,7 +6878,7 @@ class KernModellwahl(unittest.TestCase):
                 self.assertGreater(abweichung, 0)
 
     def test_postinst_reads_the_home_once_in_step_2b_before_kern_json(self):
-        self.assertIn('    case "$uid" in "" | *[!0-9]*) return 0 ;; esac\n    dk_heim_lesen\n    dk_schreiben kern.json || return 1\n', self.block)
+        self.assertIn('    case "$uid" in "" | *[!0-9]*) return 0 ;; esac\n    dk_heim_lesen\n    stelle_einrichten\n    dk_schreiben kern.json || return 1\n', self.block)
         self.assertEqual(self.block.count("    dk_heim_lesen\n"), 1)
         self.assertIn('DK_HEIM=""\nDK_WURZEL=""\n', self.block, "empty by default: without a reading there is no key")
         self.assertLess(self.text.index('    lauf_json || log "werkbank: lauf.json nicht geschrieben"'), self.text.index('    dienst_json || log'))
@@ -5959,6 +7504,229 @@ class FremdLizenzen(unittest.TestCase):
         self.assertEqual(rot.returncode, 65)
         self.assertEqual(rot.stdout, "")
         self.assertIn("paket.fremd_lizenz_verboten", rot.stderr)
+
+
+class StuecklisteFremd(unittest.TestCase):
+    """The delivered foreign files in the SBOM (contract paket, "Stückliste (A75)", addendum on the lines fremd:): every line
+    `fremd:<name>:<version>:<sha256>` of the positive list is one component with its sha256, a licence from the register that the
+    licence list allows, and purl pkg:generic/<name>@<version>. A file without such a licence ends the build with 65 and
+    paket.stueckliste_fremd_lizenz. Counter-case: the synthetic start state of FremdLizenzen gives three components."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_stueckliste_fremd", BAU)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-sbom-fremd-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        os.makedirs(os.path.join(self.rust, "paket", "windows-x64"))
+        shutil.copy(os.path.join(HIER, "fremd-lizenzen.txt"), os.path.join(self.rust, "paket", "fremd-lizenzen.txt"))
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS)
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def schreiben(self, pfad, text):
+        with open(os.path.join(self.rust, pfad), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def komponenten(self, rust, plattform="windows-x64", liste=None):
+        positiv = self.bau.positiv_zeilen(liste if liste is not None else lesen(os.path.join(rust, "paket", plattform, "lieferumfang.txt")))
+        return self.bau.fremd_komponenten(rust, plattform, positiv)
+
+    def abbruch(self):
+        import contextlib
+        import io
+        fehler = io.StringIO()
+        with contextlib.redirect_stderr(fehler), self.assertRaises(SystemExit) as ende:
+            self.komponenten(self.rust, liste=FremdLizenzen.LIEFERUMFANG)
+        return ende.exception.code, fehler.getvalue()
+
+    def test_every_foreign_line_of_the_real_list_is_one_component_with_hash_and_licence(self):
+        positiv = self.bau.positiv_zeilen(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")))
+        fremde = [(art, q.split(":")) for art, _, q in positiv if q.startswith("fremd:")]
+        self.assertGreaterEqual(len(fremde), 40, "bun, rg and their licence texts")
+        doc = json.loads(self.bau.sbom_schreiben([("serde", "1.0.228", "MIT", "crates.io")], "0.1.0", self.komponenten(RUST)))
+        liste, _ = self.bau.fremd_liste_lesen(lesen(os.path.join(HIER, "fremd-lizenzen.txt")))
+        generisch = [k for k in doc["components"] if k["purl"].startswith("pkg:generic/")]
+        self.assertEqual(len(generisch), len(fremde))
+        for art, (_, name, fassung, sha) in fremde:
+            with self.subTest(name=name):
+                treffer = [k for k in doc["components"] if k["name"] == name]
+                self.assertEqual(len(treffer), 1, treffer)
+                k = treffer[0]
+                self.assertEqual(list(k), ["type", "name", "version", "hashes", "licenses", "purl"])
+                self.assertEqual(k["type"], "application" if art in ("programm", "dienst") else "file")
+                self.assertEqual((k["version"], k["purl"]), (fassung, f"pkg:generic/{name}@{fassung}"))
+                self.assertEqual(k["hashes"], [{"alg": "SHA-256", "content": sha}])
+                self.assertEqual(len(k["licenses"]), 1)
+                lizenz = k["licenses"][0]["expression"]
+                self.assertTrue(lizenz.strip(), name)
+                self.assertTrue(self.bau.spdx_urteil(self.bau.spdx_lesen(lizenz), liste, True)[0], lizenz)
+        # the libraries stay as they were: first, type library, purl pkg:cargo, no hash
+        self.assertEqual(doc["components"][0], {"type": "library", "name": "serde", "version": "1.0.228",
+                                                "licenses": [{"expression": "MIT"}], "purl": "pkg:cargo/serde@1.0.228"})
+        bun = [k for k in generisch if k["name"] == "bun"][0]["licenses"][0]["expression"]
+        for teil in ("MIT", "LGPL-2.0-or-later", "MPL-2.0", "Apache-2.0 WITH LLVM-exception"):
+            self.assertIn(teil, bun, "the licence of the program joins its parts and crates")
+
+    def test_the_linux_package_has_no_foreign_line_and_no_foreign_component(self):
+        self.assertEqual(self.komponenten(RUST, "ubuntu-26.04-x64"), [])
+
+    def test_the_start_state_gives_three_components(self):
+        self.assertEqual(self.komponenten(self.rust, liste=FremdLizenzen.LIEFERUMFANG), [
+            ("application", "x", "1.0", SHA_A, "MIT AND LGPL-2.1-or-later"),
+            ("file", "x-lgpl", "1.0", SHA_C, "LGPL-2.1-or-later"),
+            ("file", "x-mit", "1.0", SHA_B, "MIT"),
+        ])
+
+    def test_a_licence_text_without_a_part_ends_the_build(self):
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt",
+                       FremdLizenzen.VERZEICHNIS.replace("| LGPL-2.1-or-later | x-lgpl |", "| LGPL-2.1-or-later | x-mit |"))
+        code, fehler = self.abbruch()
+        self.assertEqual(code, 65)
+        self.assertTrue(fehler.startswith("paket.stueckliste_fremd_lizenz:"), fehler)
+        self.assertIn("x-lgpl 1.0: -", fehler)
+
+    def test_a_program_without_a_register_ends_the_build(self):
+        os.remove(os.path.join(self.rust, "paket", "windows-x64", "fremd-verzeichnis.txt"))
+        code, fehler = self.abbruch()
+        self.assertEqual(code, 65)
+        self.assertTrue(fehler.startswith("paket.stueckliste_fremd_lizenz:"), fehler)
+
+    def test_a_licence_the_list_does_not_allow_ends_the_build(self):
+        for lizenz in ("GPL-3.0-only", "Foo-1.0", "MIT AND", "LicenseRef-unbekannt"):
+            with self.subTest(lizenz=lizenz):
+                self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS.replace("| MIT | x-mit |", f"| {lizenz} | x-mit |"))
+                code, fehler = self.abbruch()
+                self.assertEqual(code, 65)
+                self.assertTrue(fehler.startswith("paket.stueckliste_fremd_lizenz:"), fehler)
+        # counter-case: one side of OR that the list allows is enough, as in the check of the register
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS.replace("| MIT | x-mit |", "| MIT OR GPL-2.0-only | x-mit |"))
+        self.assertEqual(self.komponenten(self.rust, liste=FremdLizenzen.LIEFERUMFANG)[2][4], "MIT OR GPL-2.0-only")
+
+    def test_a_malformed_foreign_line_ends_the_build(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stderr(io.StringIO()) as fehler, self.assertRaises(SystemExit) as ende:
+            self.komponenten(self.rust, liste="programm lib/x/x.exe fremd:x:1.0:abc\n")
+        self.assertEqual(ende.exception.code, 65)
+        self.assertTrue(fehler.getvalue().startswith("paket.stueckliste_fremd_form:"), fehler.getvalue())
+
+    def test_expressions_are_joined_once_each_and_or_is_bracketed(self):
+        self.assertEqual(self.bau.fremd_ausdruck(["MIT", "MIT OR Apache-2.0", "MIT"]), "MIT AND (MIT OR Apache-2.0)")
+        self.assertEqual(self.bau.fremd_ausdruck(["MIT OR Apache-2.0"]), "MIT OR Apache-2.0")
+        self.assertEqual(self.bau.fremd_ausdruck([]), "")
+
+
+class Netzziele(unittest.TestCase):
+    """The list of network targets for the IT (A189): rust/paket/unterlagen/netzziele.md is byte equal to the output of
+    rust/paket/netzziele.py, every network target of each route template (Linux: the first-start profile that postinst copies to
+    /etc/werkbank/vorgabe.json; Windows: vorgabe-vorlage.json) stands in it under its platform and route, and the list goes out with
+    both packages. Counter-case: one more target in a template changes the output, and --pruefen is red on the old file."""
+
+    NETZ = os.path.join(HIER, "netzziele.py")
+    VORLAGEN = (("Linux", "ubuntu-26.04-x64", "usr/share/werkbank/probelauf/erststart.json"),
+                ("Windows", "windows-x64", "vorlage/lauf/vorgabe.json"))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.netz = modul_laden("netzziele_test", cls.NETZ)
+
+    def abschnitt(self, text, kopf, ebene):
+        """The text below the heading `kopf` up to the next heading of the same or a higher level."""
+        start = text.index(kopf + "\n")
+        rest = text[start + len(kopf) + 1:]
+        ende = [m.start() for m in re.finditer(r"^#{1,%d} " % ebene, rest, re.M)]
+        return rest[:ende[0]] if ende else rest
+
+    def vorlage(self, rust, plattform, ziel):
+        return json.loads(lesen(os.path.join(rust, self.netz.vorlage_quelle(rust, plattform, ziel))))
+
+    def kopie(self, wurzel):
+        rust = os.path.join(wurzel, "rust")
+        for teil in ("paket/netzziele.py", "paket/ubuntu-26.04-x64/lieferumfang.txt", "paket/windows-x64/lieferumfang.txt",
+                     "paket/windows-x64/vorgabe-vorlage.json", "paket/unterlagen/netzziele.md", "spec/einstellungen/erststart.json",
+                     "crates/regelebenen/src/einstellungsdatei.rs"):
+            os.makedirs(os.path.dirname(os.path.join(rust, teil)), exist_ok=True)
+            shutil.copy(os.path.join(RUST, teil), os.path.join(rust, teil))
+        return rust
+
+    def test_the_file_is_byte_equal_to_the_output_of_the_generator(self):
+        with open(os.path.join(HIER, "unterlagen", "netzziele.md"), "rb") as f:
+            self.assertEqual(f.read(), self.netz.erzeugen(RUST).encode("utf-8"),
+                             "run python3 -I rust/paket/netzziele.py and commit rust/paket/unterlagen/netzziele.md")
+        r = subprocess.run([sys.executable, "-I", "-B", self.NETZ, "--pruefen"], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+
+    def test_every_target_of_every_template_stands_in_the_list(self):
+        text = lesen(os.path.join(HIER, "unterlagen", "netzziele.md"))
+        zahl = 0
+        for name, plattform, ziel in self.VORLAGEN:
+            teil = self.abschnitt(text, f"## {name} ({plattform})", 2)
+            for route in self.vorlage(RUST, plattform, ziel)["routen"]:
+                unter = self.abschnitt(teil, f"### Route `{route['schluessel']}` ({route['art']})", 3)
+                for n in route["netzziele"]:
+                    with self.subTest(plattform=plattform, route=route["schluessel"], host=n["host"]):
+                        self.assertEqual(len(re.findall(r"^\| `%s` \| %d \| " % (re.escape(n["host"]), n["port"]), unter, re.M)), 1)
+                        zahl += 1
+                if not route["netzziele"]:
+                    self.assertIn("Kein Netzziel nach außen.", unter)
+        self.assertGreaterEqual(zahl, 16, "eight targets of the route copilot per platform")
+        for host in ("api.business.githubcopilot.com", "telemetry.business.githubcopilot.com", "exp.business.githubcopilot.com"):
+            self.assertIn(f"| `{host}` | 443 | the test account;", text, "the targets of the test account")
+        telemetrie = self.abschnitt(text, "## Telemetrie-Hosts", 2)
+        for host in self.netz.telemetrie_hosts(RUST):
+            self.assertIn(f"- `{host}`, Port 443", telemetrie)
+            self.assertEqual(text.count(f"| `{host}` | 443 | "), 2, "in the route copilot of both platforms")
+
+    def test_the_list_goes_out_with_both_packages(self):
+        for plattform, ziel in (("ubuntu-26.04-x64", "usr/share/werkbank/unterlagen/netzziele.md"), ("windows-x64", "unterlagen/netzziele.md")):
+            with self.subTest(plattform=plattform):
+                positiv = bau_modul().positiv_zeilen(lesen(os.path.join(HIER, plattform, "lieferumfang.txt")))
+                self.assertIn(("daten", ziel, "datei:paket/unterlagen/netzziele.md"), positiv)
+
+    def test_a_new_target_changes_the_output_and_the_check_is_red(self):
+        with tempfile.TemporaryDirectory(prefix="wb-netzziele-") as wurzel:
+            rust = self.kopie(wurzel)
+            netz = os.path.join(rust, "paket", "netzziele.py")
+            r = subprocess.run([sys.executable, "-I", "-B", netz, "--pruefen"], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, "counter-case: the copy is green")
+            pfad = os.path.join(rust, "paket", "windows-x64", "vorgabe-vorlage.json")
+            doc = json.loads(lesen(pfad))
+            doc["routen"][0]["netzziele"].append({"host": "neu.example.org", "port": 8443, "zugriff": "kopf-einsetzen", "schluessel": False,
+                                                  "pfade": [{"methode": "GET", "pfad": "/x"}]})
+            with open(pfad, "w", encoding="utf-8") as f:
+                json.dump(doc, f)
+            self.assertIn("| `neu.example.org` | 8443 | ", self.netz.erzeugen(rust))
+            self.assertNotIn("neu.example.org", lesen(os.path.join(rust, "paket", "unterlagen", "netzziele.md")))
+            r = subprocess.run([sys.executable, "-I", "-B", netz, "--pruefen"], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertTrue(r.stderr.startswith("netzziele.abweichung:"), r.stderr)
+            r = subprocess.run([sys.executable, "-I", "-B", netz], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("| `neu.example.org` | 8443 | ", lesen(os.path.join(rust, "paket", "unterlagen", "netzziele.md")))
+
+    def test_a_bad_source_ends_with_65(self):
+        faelle = (
+            ("spec/einstellungen/erststart.json", lambda t: t.replace('"port": 443', '"port": 0', 1), "netzziele.vorlage_form:"),
+            ("spec/einstellungen/erststart.json", lambda t: t.replace('"host": "api.github.com"', '"host": "API.github.com"', 1), "netzziele.vorlage_form:"),
+            ("paket/windows-x64/lieferumfang.txt", lambda t: t.replace("daten vorlage/lauf/vorgabe.json", "daten vorlage/lauf/vorgabe2.json"),
+             "netzziele.vorlage_ohne_zeile:"),
+            ("crates/regelebenen/src/einstellungsdatei.rs", lambda t: t.replace("TELEMETRIE_HOSTS: [", "TELEMETRIE_HOSTE: ["), "netzziele.telemetrie_form:"),
+        )
+        for datei, aendern, code in faelle:
+            with self.subTest(datei=datei, code=code), tempfile.TemporaryDirectory(prefix="wb-netzziele-") as wurzel:
+                rust = self.kopie(wurzel)
+                pfad = os.path.join(rust, datei)
+                alt = lesen(pfad)
+                self.assertNotEqual(aendern(alt), alt)
+                with open(pfad, "w", encoding="utf-8") as f:
+                    f.write(aendern(alt))
+                r = subprocess.run([sys.executable, "-I", "-B", os.path.join(rust, "paket", "netzziele.py")], capture_output=True, text=True,
+                                   check=False)
+                self.assertEqual(r.returncode, 65, r.stderr)
+                self.assertTrue(r.stderr.startswith(code), r.stderr)
 
 
 class FremdOrdner(unittest.TestCase):
@@ -7367,7 +9135,40 @@ class CrtZielJeProgramm(unittest.TestCase):
         # a symbol _load_config_used (measured on a Linux build host)
         self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, ladeflag=None)), ["crt_ladeflag_fehlt"])
         self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, ladeflag=0)), ["crt_ladeflag_falsch"])
-        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, lc_groesse=0x40)), ["crt_ladeflag_kurz"])
+        # the size in data directory 10 of a gnu file is the size of the structure of winsys, 0x140 (addendum 18.12.2026): another size
+        # is a broken form, before the field is read (alt: crt_ladeflag_kurz for a size of 0x40)
+        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, lc_groesse=0x40)), ["crt_pe_form"])
+        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, lc_bytes=79)), ["crt_ladeflag_kurz"], "the structure cut in the file")
+
+    def test_data_directory_10_is_empty_or_in_a_section_with_its_size(self):
+        """Addendum 18.12.2026: data directory 10 of every program is either RVA 0 and size 0, or the RVA lies in a section and the
+        size is the expected one (gnu 0x140 = winsys::ladeconfig::GROESSE; msvc not 0). The form that GNU ld writes when --gc-sections
+        dropped the section of _load_config_used (RVA 0xC0000000, size 0; the loader refuses it with error 193) is crt_pe_form with the
+        program in the detail, for both targets."""
+        self.assertEqual(self.bau.LADECONFIG_GROESSE_GNU, 0x140)
+        winsys = lesen(os.path.join(RUST, "crates", "winsys", "src", "sys", "ladeconfig.rs"))
+        self.assertIn("pub const GROESSE: u32 = 0x140;", winsys, "the size of the structure of winsys")
+        for name, basis in (("modellweg.exe", pe(self.GNU_GEMESSEN)), ("wb-plattform.exe", pe(CrtMergeModule.GEMESSEN))):
+            programm = name[:-4]
+            with self.subTest(name=name):
+                self.assertEqual(self.codes(basis, name), [], "counter-case: the base is green")
+                for rva, groesse in ((0xC0000000, 0), (0xC0000000, 0x140), (0, 0x140), (0x1000, 0)):
+                    probleme = self.bau.crt_pruefen([self.datei(verzeichnis10(basis, rva, groesse), name)])
+                    self.assertEqual([p[0] for p in probleme], ["crt_pe_form"], f"{rva:#x} {groesse:#x}")
+                    self.assertIn(f"Programm {programm}: Datenverzeichnis 10: ", probleme[0][2])
+                # both 0: no load config, red with its own code
+                self.assertEqual(self.codes(verzeichnis10(basis, 0, 0), name), ["crt_ladeflag_fehlt"])
+        # gnu: only the size of winsys; msvc: the size the link editor wrote, not fixed by our code
+        gnu, msvc = pe(self.GNU_GEMESSEN, lc_groesse=0x138), pe(CrtMergeModule.GEMESSEN, lc_groesse=0x138)
+        self.assertEqual(self.codes(gnu, "modellweg.exe"), ["crt_pe_form"])
+        self.assertEqual(self.codes(msvc, "wb-plattform.exe"), [])
+
+    def test_the_command_names_the_broken_load_config_with_65(self):
+        kaputt = self.datei(verzeichnis10(pe(self.GNU_GEMESSEN), 0xC0000000, 0), "modellweg.exe")
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", kaputt], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.crt_pe_form: "), r.stderr)
+        self.assertIn("Programm modellweg: Datenverzeichnis 10: RVA 0xc0000000 liegt in keinem Abschnitt", r.stderr)
 
     def test_each_missing_pe_flag_is_red_with_its_own_code_for_both_targets(self):
         for name, roh_von in (("modellweg.exe", lambda m: pe(self.GNU_GEMESSEN, merkmale=m)),
@@ -7454,6 +9255,13 @@ def merkmal_loeschen(roh, bau, bit):
     roh = bytearray(roh)
     opt = bau.pe_kopf(bytes(roh))[0]
     struct.pack_into("<H", roh, opt + 70, struct.unpack_from("<H", roh, opt + 70)[0] & ~bit)
+    return bytes(roh)
+
+
+def verzeichnis10(roh, rva, groesse):
+    """`roh` (a file of `pe`) with RVA `rva` and size `groesse` in data directory 10 (offset 0x58 + 112 + 80 of the file)."""
+    roh = bytearray(roh)
+    struct.pack_into("<II", roh, 0x58 + 112 + 80, rva, groesse)
     return bytes(roh)
 
 
@@ -8105,6 +9913,10 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
         t["AppSearch"].append({"Property": eigenschaft, "Signature_": suche})
         t["DrLocator"].append({"Signature_": suche, "Parent": "", "Path": pfad, "Depth": "0"})
     t["LaunchCondition"].append({"Condition": bau.ORDNER_BEDINGUNG, "Description": bau.ORDNER_MELDUNG})
+    # the mark of a kept level (decision of the orchestrator, 18.12.2026): its search, after the others
+    t["AppSearch"].append({"Property": "EBENE_BEHALTEN", "Signature_": "EbeneBehaltenSuche"})
+    t["DrLocator"].append({"Signature_": "EbeneBehaltenSuche", "Parent": "", "Path": "[CommonAppDataFolder]agent-workbench\\daten-behalten",
+                           "Depth": "0"})
     # U1, MajorUpgrade with Schedule afterInstallExecute: InstallExecute and RemoveExistingProducts before InstallFinalize (the numbers
     # are those of the built MSI, measured in the Windows VM, 04.12.2026; the gate checks only the order)
     t["InstallExecuteSequence"] += [{"Action": "InstallExecute", "Condition": "", "Sequence": "6500"},
@@ -8228,7 +10040,7 @@ class MsiBau(unittest.TestCase):
 
     def test_wxs_has_nothing_below_programdata(self):
         # the level and its folders come from --einrichten --erst with their descriptor at creation (part B3, point 2); the source
-        # names %ProgramData% only in the early search for the level
+        # names %ProgramData% only in the early searches for the level and for the mark of a kept level (alt: only for the level)
         text, wurzel = self.wxs()
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
         self.assertEqual([s.get("Id") for s in wurzel.iter(ns + "StandardDirectory")], ["ProgramFiles64Folder"])
@@ -8238,8 +10050,9 @@ class MsiBau(unittest.TestCase):
         # the one CreateFolder is the list of the product folder (decision of the orchestrator, 05.12.2026)
         self.assertEqual(len(list(wurzel.iter(ns + "CreateFolder"))), 1)
         self.assertEqual(len(list(wurzel.iter(ns + "PermissionEx"))), 1)
-        self.assertEqual(text.count("CommonAppDataFolder"), 1)
+        self.assertEqual(text.count("CommonAppDataFolder"), 2)
         self.assertIn(f"Path=\"[CommonAppDataFolder]{self.bau.INSTALLORDNER}\"", text)
+        self.assertIn(f"Path=\"[CommonAppDataFolder]{self.bau.INSTALLORDNER}\\daten-behalten\"", text)
 
     def test_the_entries_of_the_app_containers_act_on_the_product_folder_and_are_inherited(self):
         # decision of the orchestrator, 11.12.2026: AC and S-1-15-2-2 read and execute on INSTALLFOLDER itself (no IO, so not only on
@@ -8325,6 +10138,25 @@ class MsiBau(unittest.TestCase):
         self.assertTrue(wert(eigen=True))  # without INSTALLFOLDER the search of [INSTALLFOLDER] does not count
         self.assertTrue(wert(upgrade=True, standard=True, installfolder=True, eigen=True))  # upgrade goes on
         self.assertTrue(wert(installed=True, standard=True, installfolder=True, eigen=True))  # repair goes on
+
+    def test_condition_of_the_existing_level(self):
+        # the condition as the Windows Installer evaluates it (decision of the orchestrator, 18.12.2026, point 1): a first installation
+        # goes on without a level and over a level with the mark of a kept level; every other level stops it; an upgrade and a
+        # repair go on
+        bedingung = self.bau.EBENE_BEDINGUNG
+
+        def wert(installed=False, upgrade=False, ebene=False, marke=False):
+            ausdruck = (bedingung.replace("WIX_UPGRADE_DETECTED", str(upgrade)).replace("EBENE_VORHANDEN", str(ebene))
+                        .replace("EBENE_BEHALTEN", str(marke)).replace("Installed", str(installed))
+                        .replace("NOT", "not").replace("AND", "and").replace("OR", "or"))
+            return eval(ausdruck)
+
+        self.assertTrue(wert())  # first installation, no level
+        self.assertFalse(wert(ebene=True))  # first installation, a level without the mark
+        self.assertTrue(wert(ebene=True, marke=True))  # first installation over a kept level
+        self.assertTrue(wert(marke=True))  # no level found, the mark alone (a race): --erst makes or checks the level
+        self.assertTrue(wert(upgrade=True, ebene=True))  # upgrade goes on
+        self.assertTrue(wert(installed=True, ebene=True))  # repair goes on
 
     def test_conditions_of_the_actions_of_the_product_folder(self):
         # as the Windows Installer evaluates them: --anlegen, its rollback and --pruefen only at a first installation, --angleichen
@@ -8423,20 +10255,37 @@ class MsiBau(unittest.TestCase):
         suchen = list(eigenschaften[0].iter(ns + "DirectorySearch"))
         self.assertEqual([(s.get("Id"), s.get("Path"), s.get("Depth"), s.get("AssignToProperty")) for s in suchen],
                          [(self.bau.EBENE_SUCHE, "[CommonAppDataFolder]agent-workbench", "0", "yes")])
+        # the mark of a kept level (decision of the orchestrator, 18.12.2026, point 1): one more search, below the level
+        marke = [e for e in paket.findall(ns + "Property") if e.get("Id") == "EBENE_BEHALTEN"]
+        self.assertEqual(len(marke), 1)
+        self.assertEqual([(s.get("Id"), s.get("Path"), s.get("Depth"), s.get("AssignToProperty"))
+                          for s in marke[0].iter(ns + "DirectorySearch")],
+                         [("EbeneBehaltenSuche", "[CommonAppDataFolder]agent-workbench\\daten-behalten", "0", "yes")])
         start = [s for s in paket.findall(ns + "Launch") if "EBENE_VORHANDEN" in s.get("Condition")]
-        self.assertEqual([(s.get("Condition"), s.get("Message")) for s in start],
-                         [("Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN",
-                           "Der Ordner %ProgramData%\\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. "
-                           "Wer beim Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer "
-                           "Deinstallation ohne PURGE prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.")])
-        # the sentence names the data of an earlier installation and the switch PURGE=1, in ASCII and without an exclamation mark
+        self.assertEqual([s.get("Condition") for s in start],
+                         ["Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN OR EBENE_BEHALTEN"])
+        # the sentence (point 2): the mark that is missing, the steps of an administrator in their order, and PURGE=1 before the
+        # uninstall; in ASCII and without an exclamation mark
         meldung = start[0].get("Message")
-        self.assertIn("Daten einer frueheren Installation", meldung)
-        self.assertIn("msiexec /x <Paket> PURGE=1", meldung)
-        # PURGE=1 belongs to the uninstall; after an uninstall without it only the removal by hand is left
-        self.assertIn("Deinstallation ohne PURGE", meldung)
+        self.assertEqual(meldung, self.bau.EBENE_MELDUNG)
+        self.assertIn("keine behaltene Ebene", meldung)
+        self.assertIn("Marke daten-behalten", meldung)
+        schritte = ["1. Verweise darin, die dir /al /s %ProgramData%\\agent-workbench zeigt, je mit rmdir <Verweis> entfernen",
+                    "2. takeown /f %ProgramData%\\agent-workbench /r /d Y",
+                    "3. icacls %ProgramData%\\agent-workbench /reset /t /c /q",
+                    "4. rmdir /s /q %ProgramData%\\agent-workbench"]
+        stellen = [meldung.find(s) for s in schritte]
+        self.assertNotIn(-1, stellen, meldung)
+        self.assertEqual(stellen, sorted(stellen))
+        self.assertIn("Solange das Produkt installiert ist, entfernt msiexec /x <Paket> PURGE=1 den Ordner mit.", meldung)
         self.assertTrue(meldung.isascii())
         self.assertNotIn("!", meldung)
+        # no square bracket: the Windows Installer would read it as a property in the formatted text
+        self.assertNotIn("[", meldung)
+        self.assertNotIn("]", meldung)
+        # the same name of the mark as the setup in rust/crates/plattform/src/einrichten.rs
+        self.assertIn(f"pub const BEHALTEN: &str = \"{self.bau.EBENE_MARKE}\";",
+                      lesen(os.path.join(RUST, "crates", "plattform", "src", "einrichten.rs")))
         # PURGE is secure: one Property without a value and without a search (decision of the orchestrator, 03.12.2026, point 4)
         purge = [e for e in paket.findall(ns + "Property") if e.get("Id") == "PURGE"]
         self.assertEqual([(e.attrib, list(e)) for e in purge], [({"Id": "PURGE", "Secure": "yes"}, [])])
@@ -9688,6 +11537,31 @@ class MsiBau(unittest.TestCase):
         self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
                          ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen"])
 
+    def test_no_program_of_the_product_folder_runs_before_the_check_at_an_upgrade(self):
+        # decision of the orchestrator, 18.12.2026, point 3: a library put into bin\ or lib\ under the older version is never loaded
+        # by the upgrade. wb-ordner.exe comes from the table Binary (type 2), never from the product folder; every action that starts
+        # a file of the product folder (type 18) stands after --angleichen, whose 71 stops the deferred script before it, on both
+        # ways of replacing the files (the way changes only REINSTALLMODE, not the sequence)
+        for weg in sorted(self.bau.ERSATZWEGE):
+            with self.subTest(weg=weg):
+                t = msi_tabellen(self.bau)
+                if not self.bau.ERSATZWEGE[weg]:
+                    t["Property"] = [p for p in t["Property"] if p["Property"] != "REINSTALLMODE"]
+                self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA, weg), [])
+                folge = {s["Action"]: int(s["Sequence"]) for s in t["InstallExecuteSequence"]}
+                # the actions of the removal (REMOVE~="ALL") never run at an upgrade of this product
+                entfernen = {s["Action"] for s in t["InstallExecuteSequence"] if s["Condition"].startswith("REMOVE~=\"ALL\"")}
+                self.assertEqual(entfernen, {"WbEntfernen", "WbEntfernenAlles"})
+                arten = {a["Action"]: int(a["Type"]) for a in t["CustomAction"] if a["Action"] not in entfernen}
+                self.assertEqual(arten["WbOrdnerAngleichen"] & 0x3F, 2)
+                self.assertEqual(arten["WbOrdnerAngleichen"] & 0x40, 0)
+                aus_dem_ordner = sorted(a for a, typ in arten.items() if typ & 0x3F == 18)
+                # (the prestart of A126 stands after WbOrdnerPruefen, which stands after --angleichen: test of the prestart)
+                self.assertIn("WbEinrichten", aus_dem_ordner)
+                for aktion in aus_dem_ordner:
+                    self.assertGreater(folge[aktion], folge["WbOrdnerAngleichen"], aktion)
+                self.assertLess(folge["InstallFiles"], folge["WbOrdnerAngleichen"])
+
     def test_tor_green_on_the_tables_of_the_build(self):
         self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS,
                                                        MSI_MANIFEST_SHA), [])
@@ -9840,6 +11714,18 @@ class MsiBau(unittest.TestCase):
             "msi_ebene_bedingung": bedingung_ohne_upgrade,
             "msi_ebene_bedingung ": lambda t: t["Upgrade"].pop(0),
             "msi_ebene_bedingung  ": lambda t: t["LaunchCondition"][1].__setitem__("Description", "x"),
+            # the mark of a kept level (decision of the orchestrator, 18.12.2026): the condition without it, its search at the level
+            # itself, deeper, or missing
+            "msi_ebene_bedingung   ": lambda t: t["LaunchCondition"][1].__setitem__(
+                "Condition", "Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN"),
+            "msi_ebene_suche    ": lambda t: [d for d in t["DrLocator"] if d["Signature_"] == "EbeneBehaltenSuche"][0].__setitem__(
+                "Path", "[CommonAppDataFolder]agent-workbench"),
+            "msi_ebene_suche     ": lambda t: [d for d in t["DrLocator"] if d["Signature_"] == "EbeneBehaltenSuche"][0].__setitem__(
+                "Depth", "1"),
+            "msi_ebene_suche      ": lambda t: t.__setitem__("DrLocator", [d for d in t["DrLocator"]
+                                                                            if d["Signature_"] != "EbeneBehaltenSuche"]),
+            "msi_ebene_suche       ": lambda t: t.__setitem__("AppSearch", [a for a in t["AppSearch"]
+                                                                            if a["Signature_"] != "EbeneBehaltenSuche"]),
             "msi_custom_action": lambda t: t["CustomAction"].append({"Action": "Eigen", "Type": "1", "Source": "x", "Target": "y"}),
             "msi_custom_action ": lambda t: t["CustomAction"][0].__setitem__("Type", "34"),
             "msi_dienst": lambda t: t.__setitem__("ServiceInstall", [{"ServiceInstall": "wb", "Name": "wb-halter"}]),
@@ -11280,6 +13166,1383 @@ class NodeLibuv(unittest.TestCase):
     def test_the_script_reads_the_real_field_name_of_the_index(self):
         # the index of nodejs.org names the field `uv` (checked on a real copy of https://nodejs.org/dist/index.json)
         self.assertIn('"uv"', lesen(self.SKRIPT))
+
+
+class VerteilungDateien(unittest.TestCase):
+    """Contract "Verteilung ohne Handarbeit" (V1 to V5): the files in the package, their modes, the unit, the drop-in, the template, the question of
+    debconf and the blocks that postinst and the setup script share."""
+
+    ORDNER = os.path.join(HIER, PLATTFORM)
+
+    def liste(self):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        import referenz
+        return referenz.liste_lesen(lesen(os.path.join(self.ORDNER, "lieferumfang.txt")), PLATTFORM)
+
+    def test_the_three_files_are_in_the_list_with_the_right_kind(self):
+        positiv = self.liste()
+        self.assertIn(("programm", "usr/lib/werkbank/werkbank-nutzer-einrichten", "datei:paket/ubuntu-26.04-x64/werkbank-nutzer-einrichten"), positiv)
+        self.assertIn(("daten", "usr/lib/systemd/system/werkbank-nutzer@.service", "datei:paket/ubuntu-26.04-x64/werkbank-nutzer-einheit.service"), positiv)
+        self.assertIn(("daten", "usr/lib/systemd/system/user@.service.d/werkbank-nutzer.conf", "datei:paket/ubuntu-26.04-x64/werkbank-nutzer.conf"), positiv)
+        for _, _, quelle in positiv:
+            if quelle.startswith("datei:paket/ubuntu-26.04-x64/werkbank-nutzer"):
+                self.assertTrue(os.path.isfile(os.path.join(RUST, quelle[len("datei:"):])), quelle)
+
+    def test_the_modes_follow_the_kind_the_script_is_0755_and_the_unit_files_are_0644(self):
+        bau = bau_modul()
+        w = tempfile.mkdtemp(prefix="wb-nutzer-modi-")
+        try:
+            pfade = ["usr/lib/werkbank/werkbank-nutzer-einrichten", "usr/lib/systemd/system/werkbank-nutzer@.service",
+                     "usr/lib/systemd/system/user@.service.d/werkbank-nutzer.conf"]
+            arten = {pfade[0]: "programm", pfade[1]: "daten", pfade[2]: "daten"}
+            for rel in pfade:
+                os.makedirs(os.path.dirname(os.path.join(w, rel)), exist_ok=True)
+                with open(os.path.join(w, rel), "w", encoding="utf-8") as d:
+                    d.write("x\n")
+                os.chmod(os.path.join(w, rel), 0o600)
+            bau.modi_setzen(w, arten, ())
+            modi = [stat.S_IMODE(os.stat(os.path.join(w, r)).st_mode) for r in pfade]
+            self.assertEqual(modi, [0o755, 0o644, 0o644])
+        finally:
+            shutil.rmtree(w, ignore_errors=True)
+
+    def test_the_unit_is_a_oneshot_template_of_root_that_runs_the_script_with_the_uid(self):
+        text = lesen(os.path.join(self.ORDNER, "werkbank-nutzer-einheit.service"))
+        self.assertIn("[Service]\nType=oneshot\n", text)
+        self.assertIn("ExecStart=/usr/lib/werkbank/werkbank-nutzer-einrichten %i\n", text)
+        self.assertNotIn("User=", text)
+        self.assertNotIn("[Install]", text)
+
+    def test_the_drop_in_wants_the_unit_and_orders_nothing_so_the_login_never_waits(self):
+        text = lesen(os.path.join(self.ORDNER, "werkbank-nutzer.conf"))
+        self.assertEqual(text, "[Unit]\nWants=werkbank-nutzer@%i.service\n")
+        for verboten in ("After=", "Before=", "Requires=", "BindsTo="):
+            self.assertNotIn(verboten, text)
+
+    def test_the_template_is_a_string_question_with_an_empty_default_that_only_reconfigure_asks(self):
+        text = lesen(os.path.join(self.ORDNER, "templates"))
+        i = text.index("Template: werkbank/nutzer")
+        self.assertTrue(text[i:].startswith("Template: werkbank/nutzer\nType: string\nDefault:\n"), text[i:i + 80])
+        self.assertEqual(text.count("Template:"), 3)  # ca_zulassung, admin, nutzer
+        config = lesen(os.path.join(self.ORDNER, "config"))
+        self.assertIn("db_input low werkbank/nutzer", config)
+        for hoch in ("db_input high werkbank/nutzer", "db_input critical werkbank/nutzer", "db_input medium werkbank/nutzer"):
+            self.assertNotIn(hoch, config)
+
+    def test_postrm_purge_deletes_all_answers_so_werkbank_nutzer_goes_too(self):
+        text = lesen(os.path.join(self.ORDNER, "postrm"))
+        self.assertIn('if [ "$1" = purge ] && [ -e /usr/share/debconf/confmodule ]; then\n    . /usr/share/debconf/confmodule\n    db_purge || true', text)
+
+    def test_prerm_and_postrm_delete_the_marks_on_remove_only_and_never_the_lock(self):
+        """Decision of the orchestrator, 22.12.2026 (alt: remove deleted the lock file): a holder without the lock of dpkg and a new postinst would lock two files."""
+        prerm = lesen(os.path.join(self.ORDNER, "prerm"))
+        self.assertIn('if [ "$1" = remove ]; then\n    rm -rf /var/lib/werkbank/eingerichtet', prerm)
+        postrm = lesen(os.path.join(self.ORDNER, "postrm"))
+        self.assertIn("    remove | purge)\n        rm -rf /var/lib/werkbank/eingerichtet", postrm)
+        for text in (prerm, postrm):
+            code = "\n".join(z for z in text.splitlines() if not z.lstrip().startswith("#"))
+            self.assertNotIn("werkbank-einrichtung", code)
+            self.assertNotIn("werkbank-einrichten.lock", code)
+        self.assertNotIn("upgrade) rm", prerm + postrm)
+
+    def test_no_script_uses_a_fixed_name_in_a_folder_where_every_account_may_create_names(self):
+        """The one exception is the old lock, which postinst only opens for reading and only as a plain file of root (`alte_sperre_nehmen`)."""
+        for name in sorted(os.listdir(self.ORDNER)):
+            for z in lesen(os.path.join(self.ORDNER, name)).splitlines():
+                if z.lstrip().startswith("#") or z == "ALTE_SPERRE=/run/lock/werkbank-einrichten.lock":
+                    continue
+                self.assertIsNone(re.search(r"(?<![\w.])(/run/lock|/var/lock|/tmp|/var/tmp|/dev/shm)/", z), (name, z))
+
+    def block(self, name):
+        def von(datei):
+            text = lesen(os.path.join(self.ORDNER, datei))
+            return text[text.index(f"# --- {name} begin"):text.index(f"# --- {name} end")]
+        return von("postinst"), von("werkbank-nutzer-einrichten")
+
+    def test_postinst_and_the_script_carry_the_same_text_of_zuordnung_and_sperre(self):
+        for name in ("zuordnung", "sperre"):
+            a, b = self.block(name)
+            self.assertEqual(a, b, name)
+
+    def test_every_script_with_the_lock_carries_the_same_block_and_no_other_script_names_the_folder(self):
+        mit = {}
+        for name in sorted(os.listdir(self.ORDNER)):
+            text = lesen(os.path.join(self.ORDNER, name))
+            if "SPERRE_ORDNER=" in text or "sperre_nehmen" in text:
+                self.assertEqual(text.count("SPERRE_ORDNER=/run/werkbank-einrichtung\n"), 1, name)
+                mit[name] = text[text.index("# --- sperre begin"):text.index("# --- sperre end")]
+        self.assertEqual(sorted(mit), ["postinst", "werkbank-ca-zulassung", "werkbank-nutzer-einrichten"])
+        self.assertEqual(len(set(mit.values())), 1)
+
+    def test_postinst_takes_the_person_only_from_the_answer_and_sudo_user_is_no_source(self):
+        text = lesen(os.path.join(self.ORDNER, "postinst"))
+        i = text.index("# Step 1: the user")
+        j = text.index('gruppe=""\n[ -n "$nutzer" ] && gruppe=')
+        schritt = text[i:j]
+        code = "\n".join(z for z in schritt.splitlines() if not z.lstrip().startswith("#"))
+        self.assertNotIn("SUDO_USER", code)
+        self.assertNotIn("menschlich", code)
+        self.assertIn("db_get werkbank/nutzer", code)
+        self.assertIn('log "werkbank: keine Zuordnung"', code)
+        self.assertIn('log "werkbank: wartet auf das zugeordnete Konto"', code)
+        self.assertNotIn("menschlich", text)
+        self.assertNotIn("UID_MIN", text)
+
+    def test_postinst_writes_the_mark_before_step_4b_and_the_check(self):
+        """Decision of the orchestrator, 18.12.2026: the three units start only with the mark, so it stands before step 4b (alt: after it)."""
+        text = lesen(os.path.join(self.ORDNER, "postinst"))
+        self.assertLess(text.index("# --- nutzerliste end"), text.index("\nmarke_schreiben\n"))
+        self.assertLess(text.index("\nmarke_schreiben\n"), text.index("# --- neustart begin"))
+        self.assertLess(text.index("# --- neustart end"), text.index("# Step 5: the check command"))
+        self.assertEqual(text.count("\nmarke_schreiben\n"), 1)
+        self.assertIn('mv -f "$mk_tmp" "$DATEN/eingerichtet/$mk_uid"', text)
+        self.assertIn('[ -n "$mk_da" ] || marke_neu=1', text)
+
+    def test_step_4b_runs_under_reconfigure_only_for_the_setup_of_the_first_login(self):
+        text = lesen(os.path.join(self.ORDNER, "postinst"))
+        self.assertIn('[ "${WERKBANK_EINRICHTUNG:-}" = 1 ] && [ -n "$nutzer" ] && einrichtung=1 && erstinstallation=1', text)
+        self.assertIn('if { [ "${DEBCONF_RECONFIGURE:-}" != 1 ] || [ -n "$einrichtung" ] || [ -n "$marke_neu" ]; } && command -v systemctl', text)
+        # only an account with the mark is handled, and under reconfigure only the person
+        self.assertIn('[ -f "$DATEN/eingerichtet/$n_uid" ] && [ ! -L "$DATEN/eingerichtet/$n_uid" ] || continue', text)
+        self.assertIn('if [ "${DEBCONF_RECONFIGURE:-}" = 1 ] && [ "$n" != "$nutzer" ]; then', text)
+        self.assertIn('if { [ -n "$marke_neu" ] || [ -n "$erstinstallation" ]; } && [ "$n" = "$nutzer" ]; then', text)
+
+    def test_the_scripts_are_valid_sh(self):
+        for skript in ("postinst", "prerm", "postrm", "config", "werkbank-nutzer-einrichten"):
+            r = subprocess.run(["sh", "-n", os.path.join(self.ORDNER, skript)], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class VerteilungWerkzeuge:
+    """Stand-ins on the PATH and a fake tree for the setup script and the block `zuordnung`."""
+
+    def einrichten_vorbereiten(self):
+        self.w = os.path.realpath(tempfile.mkdtemp(prefix="wb-verteilung-"))
+        self.bin = os.path.join(self.w, "bin")
+        self.etc = os.path.join(self.w, "etc")
+        self.daten = os.path.join(self.w, "var-lib-werkbank")
+        for o in (self.bin, self.etc, self.daten):
+            os.makedirs(o)
+        self.journal = os.path.join(self.w, "journal")
+        self.aufrufe = os.path.join(self.w, "aufrufe")
+        self.tabelle = os.path.join(self.w, "passwd")
+        self.antwort = os.path.join(self.w, "antwort")
+        self.rc_datei = os.path.join(self.w, "rc")
+        self.ausgabe_datei = os.path.join(self.w, "ausgabe")
+        self.sperre_rc = os.path.join(self.w, "sperre-rc")
+        self.debconf_datei = os.path.join(self.w, "config.dat")
+        self.stub("stat", SPERRE_STAT)
+        self.stub("getent", '#!/bin/sh\n[ "$1" = passwd ] || exit 2\nawk -F: -v k="$2" \'$1 == k || $3 == k {print; f = 1; exit} END {exit f ? 0 : 2}\' '
+                  + shlex.quote(self.tabelle) + "\n")
+        self.stub("logger", "#!/bin/sh\nshift 2\nprintf '%s\\n' \"$*\" >> " + shlex.quote(self.journal) + "\n")
+        self.stub("flock", "#!/bin/sh\n[ \"$1\" = -u ] && exit 0\nexit $(cat " + shlex.quote(self.sperre_rc) + " 2>/dev/null || echo 0)\n")
+        # a locked database of debconf (a package run holds it): nothing on stdout, exit 1, as measured in the VM
+        self.gesperrt = os.path.join(self.w, "debconf-gesperrt")
+        self.stub("debconf-communicate", "#!/bin/sh\ncat >/dev/null\n[ -e " + shlex.quote(self.gesperrt) + " ] && exit 1\ncat "
+                  + shlex.quote(self.antwort) + " 2>/dev/null || echo '0 '\n")
+        # a successful dpkg-reconfigure runs postinst, whose last step is the mark: the stand-in writes it for the uid in the file `marke-uid`
+        self.stub("dpkg-reconfigure", "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$SUDO_USER\" \"$WERKBANK_EINRICHTUNG\" \"$*\" >> " + shlex.quote(self.aufrufe)
+                  + "\nrc=$(cat " + shlex.quote(self.rc_datei) + " 2>/dev/null || echo 0)\ncat " + shlex.quote(self.ausgabe_datei) + " 2>/dev/null\n"
+                  + "if [ \"$rc\" = 0 ] && [ -f " + shlex.quote(os.path.join(self.w, "marke-uid")) + " ]; then rm -f " + shlex.quote(self.daten) + "/eingerichtet/*.nachholen; mkdir -p " + shlex.quote(self.daten)
+                  + "/eingerichtet && : > " + shlex.quote(self.daten) + "/eingerichtet/$(cat " + shlex.quote(os.path.join(self.w, "marke-uid")) + "); fi\nexit $rc\n")
+
+    def stub(self, name, text):
+        pfad = os.path.join(self.bin, name)
+        with open(pfad, "w", encoding="utf-8") as d:
+            d.write(text)
+        os.chmod(pfad, 0o755)
+
+    def konten(self, konten):
+        """konten: name -> {uid, heim}; the home folder is made when `heim` is true."""
+        zeilen = []
+        for name, k in konten.items():
+            heim = os.path.join(self.w, "home", name)
+            if k["heim"]:
+                os.makedirs(heim, exist_ok=True)
+            zeilen.append(f"{name}:x:{k['uid']}:{k['uid']}:Name,,,:{heim}:/bin/bash\n")
+        with open(self.tabelle, "w", encoding="utf-8") as d:
+            d.write("".join(zeilen))
+
+    def umgebung(self):
+        return {"PATH": self.bin + ":" + os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
+
+    def zeilen(self, pfad):
+        return lesen(pfad).splitlines() if os.path.exists(pfad) else []
+
+
+def verteilung_faelle():
+    ordner = os.path.join(RUST, "spec", "paket")
+    fall = {}
+    for n in sorted(os.listdir(os.path.join(ordner, "faelle"))):
+        if n.startswith("verteilung-"):
+            with open(os.path.join(ordner, "faelle", n), encoding="utf-8") as d:
+                f = json.load(d)
+            with open(os.path.join(ordner, "erwartet", n), encoding="utf-8") as d:
+                fall[n[:-5]] = (f, json.load(d))
+    return fall
+
+
+class VerteilungFaelle(VerteilungWerkzeuge, unittest.TestCase):
+    """Every case `verteilung-*` of the contract against the real text of `werkbank-nutzer-einrichten` (and of the block `zuordnung` of postinst), run with
+    stand-ins: the lines, the exit code and whether the setup ran (dpkg-reconfigure called, mark written) must equal the expectation of the case."""
+
+    def setUp(self):
+        self.einrichten_vorbereiten()
+        text = lesen(os.path.join(HIER, PLATTFORM, "werkbank-nutzer-einrichten"))
+        for alt, neu in (("ETCW=/etc/werkbank\n", "ETCW=" + shlex.quote(self.etc) + "\n"),
+                         ("DATEN=/var/lib/werkbank\n", "DATEN=" + shlex.quote(self.daten) + "\n"),
+                         ("DEBCONF_DATEI=/var/cache/debconf/config.dat\n", "DEBCONF_DATEI=" + shlex.quote(self.debconf_datei) + "\n"),
+                         ("WARTE=120\n", "WARTE=0\n"), ("debconf_lesen 10 ||", "debconf_lesen 0 ||"),
+                         ("DPKG_SPERRE=/var/lib/dpkg/lock-frontend\n", "DPKG_SPERRE=" + shlex.quote(os.path.join(self.w, "dpkg-lock-frontend")) + "\n")):
+            self.assertIn(alt, text)
+            text = text.replace(alt, neu, 1)
+        text = _sperre_umlenken(text, self.w)
+        self.skript = os.path.join(self.w, "einrichten")
+        with open(self.skript, "w", encoding="utf-8") as d:
+            d.write(text)
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        block = post[post.index("# --- zuordnung begin"):post.index("# --- zuordnung end")]
+        self.postblock = os.path.join(self.w, "zuordnung.sh")
+        with open(self.postblock, "w", encoding="utf-8") as d:
+            d.write(block + '\nzuordnung "$1"\necho "$ZU_STAND $ZU_NAME $ZU_UID"\n')
+
+    def tearDown(self):
+        shutil.rmtree(self.w, ignore_errors=True)
+
+    def vorbereiten(self, f):
+        self.konten(f["konten"])
+        if f["antwort"]:
+            with open(self.antwort, "w", encoding="utf-8") as d:
+                d.write("0 " + f["antwort"] + "\n")
+        with open(self.debconf_datei, "w", encoding="utf-8") as d:  # the form of debconf, with a neighbour before and after
+            d.write("Name: werkbank/admin\nTemplate: werkbank/admin\nValue: falsch\nOwners: werkbank\n\n"
+                    "Name: werkbank/nutzer\nTemplate: werkbank/nutzer\n" + ("Value: " + f["antwort"] + "\n" if f["antwort"] else "")
+                    + "Owners: werkbank\nFlags: seen\n\nName: werkbank/zuletzt\nTemplate: werkbank/zuletzt\nValue: falsch\nOwners: werkbank\n\n")
+        if f.get("marke") or f.get("spuren"):
+            stand, name, uid = self.ref_zuordnung(f)
+            if f.get("marke"):
+                os.makedirs(os.path.join(self.daten, "eingerichtet"), exist_ok=True)
+                with open(os.path.join(self.daten, "eingerichtet", str(uid)), "w", encoding="utf-8") as d:
+                    d.write("x\n")
+            if f.get("nachholen"):
+                with open(os.path.join(self.daten, "eingerichtet", str(uid) + ".nachholen"), "w", encoding="utf-8"):
+                    pass
+            if f.get("spuren"):
+                with open(os.path.join(self.etc, "lauf.json"), "w", encoding="utf-8") as d:
+                    d.write('{"zustand":"' + self.daten + "/" + str(name) + '"}\n')
+        if f.get("debconf") == "belegt":
+            with open(self.gesperrt, "w", encoding="utf-8") as d:
+                d.write("1\n")
+        if f["sperre"] == "belegt":
+            with open(self.sperre_rc, "w", encoding="utf-8") as d:
+                d.write("1\n")
+        if f["dpkg"] == "belegt":
+            with open(self.rc_datei, "w", encoding="utf-8") as d:
+                d.write("2\n")
+            with open(self.ausgabe_datei, "w", encoding="utf-8") as d:
+                d.write("dpkg: error: dpkg frontend lock was locked by another process with pid 42\n")
+        else:
+            uid = f["konten"].get(f["antwort"], {}).get("uid", 0)
+            with open(os.path.join(self.w, "marke-uid"), "w", encoding="utf-8") as d:
+                d.write(str(uid))
+
+    def ref_zuordnung(self, f):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        import referenz
+        return referenz.verteilung_zuordnung(f)
+
+    def test_every_case_of_the_contract_matches_the_real_script(self):
+        faelle = verteilung_faelle()
+        self.assertGreaterEqual(len(faelle), 22)
+        for name, (f, erw) in faelle.items():
+            self.tearDown()
+            self.setUp()
+            self.vorbereiten(f)
+            env = self.umgebung()
+            if f["sudo_user"]:
+                env["SUDO_USER"] = f["sudo_user"]
+            if f["ort"] == "skript":
+                r = subprocess.run([UBUNTU_SH, self.skript, str(f["anmeldung"])], capture_output=True, text=True, check=False, env=env)
+                self.assertEqual(r.returncode, erw["rc"], (name, r.stdout, r.stderr))
+                self.assertEqual(self.zeilen(self.journal), erw["zeilen"], name)
+                self.assertEqual(r.stdout.splitlines(), erw["zeilen"], name)
+                self.assertEqual(os.path.exists(self.aufrufe), erw["aktion"] == "einrichten" or f["dpkg"] == "belegt", name)
+                if erw["aktion"] == "einrichten":
+                    # the setup runs without SUDO_USER: only WERKBANK_EINRICHTUNG=1 and the quiet frontend
+                    self.assertEqual(self.zeilen(self.aufrufe), ["|1|-f noninteractive werkbank"] if not f["sudo_user"] else ["anna|1|-f noninteractive werkbank"], name)
+            elif f["ort"] == "stand":
+                r = subprocess.run([UBUNTU_SH, self.skript, "--stand"], capture_output=True, text=True, check=False, env=env)
+                self.assertEqual((r.returncode, r.stdout.splitlines()), (0, erw["zeilen"]), (name, r.stderr))
+            else:
+                r = subprocess.run([UBUNTU_SH, self.postblock, f["antwort"]], capture_output=True, text=True, check=False, env=env)
+                stand = r.stdout.split()[0] if r.stdout.split() else ""
+                if erw["aktion"] == "einrichten":
+                    self.assertEqual(stand, "bereit", (name, r.stdout, r.stderr))
+                elif erw["zeilen"] == ["werkbank: wartet auf das zugeordnete Konto"]:
+                    self.assertEqual(stand, "wartet", name)
+                elif erw["zeilen"] == ["werkbank: keine Zuordnung"]:
+                    self.assertEqual(stand, "keine-zuordnung", name)
+                else:  # a busy lock: the block decides `bereit`, postinst then logs the line of the case (checked as text of postinst)
+                    self.assertEqual(stand, "bereit", name)
+                    self.assertIn('log "' + erw["zeilen"][0] + '"', lesen(os.path.join(HIER, PLATTFORM, "postinst")), name)
+        self.tearDown()
+
+    def test_the_lines_of_postinst_for_no_assignment_and_a_waiting_account_stand_in_the_case_statement(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertIn('    wartet) log "werkbank: wartet auf das zugeordnete Konto" ;;\n    *) log "werkbank: keine Zuordnung" ;;', text)
+
+    def test_a_failure_of_dpkg_reconfigure_other_than_the_lock_gives_its_code_and_no_wait(self):
+        self.vorbereiten({"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei"})
+        with open(self.rc_datei, "w", encoding="utf-8") as d:
+            d.write("3\n")
+        with open(self.ausgabe_datei, "w", encoding="utf-8") as d:
+            d.write("something else broke\n")
+        r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("werkbank: nutzer-einrichten: dpkg-reconfigure gescheitert, Code 3", self.zeilen(self.journal))
+
+    def test_a_setup_that_ends_with_rc_0_but_without_the_mark_is_reported_and_exits_1(self):
+        self.vorbereiten({"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei"})
+        os.remove(os.path.join(self.w, "marke-uid"))
+        r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("werkbank: nutzer-einrichten: Einrichtung unvollstaendig, keine Marke", self.zeilen(self.journal))
+
+    def test_the_look_before_the_lock_opens_neither_the_lock_nor_the_database_of_debconf(self):
+        """Decision of the orchestrator, 22.12.2026 (alt: every login waited for the lock). `debconf-communicate` locks the database, and a postinst that loads
+        the confmodule at that moment ends with 1, so the look before the lock reads the file of debconf only."""
+        gerufen = os.path.join(self.w, "gerufen")
+        lage = {"konten": {"anna": {"uid": 1001, "heim": True}, "bert": {"uid": 1002, "heim": True}}, "antwort": "anna", "sperre": "belegt", "dpkg": "frei", "marke": True}
+        self.vorbereiten(lage)
+        for name in ("flock", "debconf-communicate"):
+            self.stub(name, "#!/bin/sh\necho " + name + " >> " + shlex.quote(gerufen) + "\nexit 1\n")
+        for uid, zeile in (("1002", "anderes Konto"), ("1001", "Person steht schon fest")):
+            r = subprocess.run([UBUNTU_SH, self.skript, uid], capture_output=True, text=True, check=False, env=self.umgebung())
+            self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["werkbank: nutzer-einrichten: " + zeile]), r.stderr)
+        # without the file of debconf the mark alone is enough for the finished person
+        os.remove(self.debconf_datei)
+        r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, ["werkbank: nutzer-einrichten: Person steht schon fest"]), r.stderr)
+        self.assertFalse(os.path.exists(gerufen))
+        # another account cannot be decided without the file: it goes to the lock as before
+        r = subprocess.run([UBUNTU_SH, self.skript, "1002"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual(r.returncode, 75, r.stderr)
+        self.assertEqual(set(self.zeilen(gerufen)), {"flock"})
+
+    def test_a_postinst_that_leaves_the_person_out_writes_a_note_and_the_next_login_sets_the_person_up_once(self):
+        """Decision of the orchestrator, 22.12.2026 (alt: no note; the mark of the earlier run ended every later login with `Person steht schon fest`)."""
+        lage = {"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei", "marke": True}
+        self.vorbereiten(lage)
+        self.stub("install", "#!/bin/sh\nfor a; do z=$a; done\nmkdir -p \"$z\"\n")
+        self.stub("chown", "#!/bin/sh\nexit 0\n")
+        self.stub("id", "#!/bin/sh\necho 1001\n")
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        note = post[post.index("# --- nachholen begin"):post.index("# --- nachholen end")]
+        stelle = post[post.index('if [ -n "$nutzer" ] && [ "${WERKBANK_EINRICHTUNG:-}" != 1 ]'):post.index('gruppe=""\n[ -n "$nutzer" ] && gruppe=')]
+        marke = post[post.index('marke_neu=""\nmarke_schreiben() {'):post.index("\nmarke_schreiben\n\n# --- neustart begin")]
+        kopf = _journal_kopf(self.journal) + f"DATEN={shlex.quote(self.daten)}\nETCW={shlex.quote(self.etc)}\nnutzer=anna ZU_UID=1001\n"
+        vermerk = os.path.join(self.daten, "eingerichtet", "1001.nachholen")
+
+        def sh(text, **env):
+            r = subprocess.run([UBUNTU_SH, "-c", kopf + text], capture_output=True, text=True, check=False, env=dict(self.umgebung(), **env))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout
+
+        sh(note + stelle, WERKBANK_SPERRE="1")
+        self.assertFalse(os.path.exists(vermerk), "a run with the lock leaves no note")
+        aus = sh(note + stelle + 'echo "nutzer=$nutzer"\n', WERKBANK_SPERRE="0")
+        self.assertIn("nutzer=\n", aus)
+        self.assertTrue(os.path.isfile(vermerk))
+        self.assertEqual(self.zeilen(self.journal), ["werkbank: Sperre der Einrichtung belegt, naechste Anmeldung"])
+        r = subprocess.run([UBUNTU_SH, self.skript, "--stand"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual(r.stdout, "teilweise\n")
+        for erwartet in ("1001 eingerichtet", "Person steht schon fest"):
+            r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung())
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines()[-1], "werkbank: nutzer-einrichten: " + erwartet)
+        self.assertEqual(len(self.zeilen(self.aufrufe)), 1)
+        # the real marke_schreiben removes the note only when the files of the person are there
+        sh(note + stelle, WERKBANK_SPERRE="0")
+        sh(marke + "\nmarke_schreiben\n")
+        self.assertTrue(os.path.exists(vermerk), "no lauf.json: the note stays")
+        os.makedirs(os.path.join(self.daten, "anna"))
+        with open(os.path.join(self.etc, "lauf.json"), "w", encoding="utf-8") as d:
+            d.write('{"zustand":"' + self.daten + '/anna"}\n')
+        sh(marke + "\nmarke_schreiben\n")
+        self.assertFalse(os.path.exists(vermerk))
+        self.assertTrue(os.path.isfile(os.path.join(self.daten, "eingerichtet", "1001")))
+
+    def test_a_uid_that_is_no_number_is_another_account(self):
+        self.vorbereiten({"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei"})
+        for uid in ("", "abc", "1;2"):
+            r = subprocess.run([UBUNTU_SH, self.skript, uid], capture_output=True, text=True, check=False, env=self.umgebung())
+            self.assertEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(self.aufrufe))
+        self.assertEqual(set(self.zeilen(self.journal)), {"werkbank: nutzer-einrichten: anderes Konto"})
+
+    def test_the_rerun_after_a_partial_setup_is_the_same_call_as_the_first_run(self):
+        # traces without a mark: the case `skript-teilstand-ohne-marke` runs the full setup again; here the call is the same one as in a clean start
+        self.vorbereiten({"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei", "spuren": True})
+        with open(os.path.join(self.etc, "lauf.json"), "w", encoding="utf-8") as d:
+            d.write('{"zustand":"' + self.daten + '/anna"}\n')
+        r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.zeilen(self.aufrufe), ["|1|-f noninteractive werkbank"])
+        r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung())
+        self.assertEqual(self.zeilen(self.aufrufe), ["|1|-f noninteractive werkbank"], "the mark now stops the second login")
+        self.assertIn("werkbank: nutzer-einrichten: Person steht schon fest", r.stdout)
+
+
+class SperreEchtes(unittest.TestCase):
+    """Mechanism 1 (decision of the orchestrator, 21.12.2026): two runs of the `sperre` block never hold the lock at the same time, and the one that has to
+    wait writes one fixed line. A stand-in `flock` of the tests takes a real `flock(2)` on the inherited file descriptor 9, like flock(1) does."""
+
+    FLOCK = (
+        "#!/usr/bin/env python3\n"
+        "import fcntl, sys\n"
+        "a = sys.argv[1:]\n"
+        "if a == ['-n', '9']:\n"
+        "    wie = fcntl.LOCK_EX | fcntl.LOCK_NB\n"
+        "elif a == ['-u', '9']:\n"
+        "    wie = fcntl.LOCK_UN\n"
+        "elif len(a) == 3 and a[0] == '-w' and a[2] == '9':\n"
+        "    import time\n"
+        "    ende = time.time() + float(a[1])\n"
+        "    while True:\n"
+        "        try:\n"
+        "            fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+        "            sys.exit(0)\n"
+        "        except OSError:\n"
+        "            if time.time() > ende:\n"
+        "                sys.exit(1)\n"
+        "            time.sleep(0.05)\n"
+        "else:\n"
+        "    sys.exit(2)\n"
+        "try:\n"
+        "    fcntl.flock(9, wie)\n"
+        "except OSError:\n"
+        "    sys.exit(1)\n")
+
+    def setUp(self):
+        self.w = os.path.realpath(tempfile.mkdtemp())
+        os.makedirs(os.path.join(self.w, "bin"))
+        with open(os.path.join(self.w, "bin", "flock"), "w", encoding="utf-8") as d:
+            d.write(self.FLOCK)
+        os.chmod(os.path.join(self.w, "bin", "flock"), 0o755)
+        with open(os.path.join(self.w, "bin", "stat"), "w", encoding="utf-8") as d:
+            d.write(SPERRE_STAT)
+        os.chmod(os.path.join(self.w, "bin", "stat"), 0o755)
+        self.ordner = os.path.join(self.w, "einrichtung")
+        self.sperre = os.path.join(self.ordner, "sperre")
+        self.journal = os.path.join(self.w, "journal")
+        self.spur = os.path.join(self.w, "spur")
+
+    def tearDown(self):
+        shutil.rmtree(self.w, ignore_errors=True)
+
+    def lauf(self, skript, name, halten):
+        """Starts `sh` with the block of `skript`: takes the lock, writes `<name> hat` into the trace, holds it `halten` seconds, writes `<name> frei`."""
+        text = lesen(os.path.join(HIER, PLATTFORM, skript))
+        zeile = re.search(r'^SPERRE_ZEILE=.*$', text, re.M).group(0)
+        block = _sperre_umlenken(text[text.index("# --- sperre begin"):text.index("# --- sperre end")], self.w)
+        prog = (_journal_kopf(self.journal) + zeile + "\n" + block +
+                f'sperre_nehmen 20 || exit 3\necho "{name} hat" >> {shlex.quote(self.spur)}\nsleep {halten}\n'
+                f'echo "{name} frei" >> {shlex.quote(self.spur)}\n')
+        env = dict(os.environ, PATH=os.path.join(self.w, "bin") + os.pathsep + os.environ["PATH"])
+        return subprocess.Popen([UBUNTU_SH, "-c", prog], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def test_the_second_run_waits_until_the_first_has_ended_and_says_so_once(self):
+        import time
+        for skript, zeile in (("postinst", "werkbank: Sperre der Einrichtung belegt, wartet"),
+                              ("werkbank-nutzer-einrichten", "werkbank: nutzer-einrichten: Sperre belegt, wartet")):
+            with self.subTest(skript):
+                for p in (self.journal, self.spur):
+                    if os.path.exists(p):
+                        os.remove(p)
+                a = self.lauf(skript, "A", 1.5)
+                time.sleep(0.4)
+                b = self.lauf(skript, "B", 0)
+                for p in (a, b):
+                    p.communicate(timeout=30)
+                    self.assertEqual(p.returncode, 0)
+                self.assertEqual(_journal(self.spur), ["A hat", "A frei", "B hat", "B frei"])
+                self.assertEqual(_journal(self.journal), [zeile])
+
+    def test_a_free_lock_is_taken_without_a_line_and_a_lock_that_stays_busy_gives_1_after_the_wait(self):
+        import time
+        a = self.lauf("postinst", "A", 0)
+        a.communicate(timeout=30)
+        self.assertEqual((a.returncode, _journal(self.journal)), (0, []))
+        # a holder that outlasts the wait: the wait of 20 seconds is long, so the run is shortened here by a block with a wait of 1 second
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        block = _sperre_umlenken(text[text.index("# --- sperre begin"):text.index("# --- sperre end")], self.w)
+        prog = _journal_kopf(self.journal) + 'SPERRE_ZEILE=wartet\n' + block + "sperre_nehmen 1\necho rc=$?\n"
+        env = dict(os.environ, PATH=os.path.join(self.w, "bin") + os.pathsep + os.environ["PATH"])
+        halter = subprocess.Popen([UBUNTU_SH, "-c", f'exec 9>>{shlex.quote(self.sperre)}; flock -n 9; sleep 4'], env=env)
+        time.sleep(0.4)
+        r = subprocess.run([UBUNTU_SH, "-c", prog], env=env, capture_output=True, text=True, check=False)
+        halter.wait(timeout=30)
+        self.assertEqual(r.stdout.split(), ["rc=1"])
+
+    UNSICHER = "werkbank: Ordner der Sperre /run/werkbank-einrichtung nicht sicher oder nicht nutzbar"
+
+    def dash(self, prog, **env):
+        """Runs `prog` under dash, the /bin/sh of Ubuntu (else under `sh`): a failed redirection of a special builtin ends a script there, as POSIX asks."""
+        umgebung = dict(os.environ, PATH=os.path.join(self.w, "bin") + os.pathsep + os.environ["PATH"], **env)
+        return subprocess.run([UBUNTU_SH, "-c", prog], env=umgebung, capture_output=True, text=True, check=False, timeout=60)
+
+    def block(self, name="sperre", skript="postinst"):
+        text = lesen(os.path.join(HIER, PLATTFORM, skript))
+        return _sperre_umlenken("\n" + text[text.index(f"# --- {name} begin"):text.index(f"# --- {name} end")], self.w) if name == "sperre" else \
+            text[text.index(f"# --- {name} begin"):text.index(f"# --- {name} end")].replace(
+                "ALTE_SPERRE=/run/lock/werkbank-einrichten.lock\n", "ALTE_SPERRE=" + shlex.quote(os.path.join(self.w, "alte-sperre")) + "\n")
+
+    def test_a_lock_file_that_cannot_be_opened_gives_1_and_the_script_goes_on_under_dash(self):
+        """Decision of the orchestrator, 22.12.2026. Counterproof: with `exec` instead of `command exec` dash ends the script at the failed redirection."""
+        os.makedirs(self.sperre)  # a folder in the place of the lock file
+        os.chmod(self.ordner, 0o700)
+        for skript in ("postinst", "werkbank-nutzer-einrichten", "werkbank-ca-zulassung"):
+            block = self.block(skript=skript)
+            self.assertEqual(block.count("command exec 9>>"), 1)
+            prog = _journal_kopf(self.journal) + "SPERRE_ZEILE=wartet\n" + block + "sperre_nehmen 1\necho rc=$?\n"
+            r = self.dash(prog)
+            self.assertEqual((r.returncode, r.stdout.split()[-1:]), (0, ["rc=1"]), (skript, r.stderr))
+            self.assertEqual(_journal(self.journal), [self.UNSICHER], skript)
+            os.remove(self.journal)
+            r = self.dash(prog.replace("command exec 9>>", "exec 9>>"))
+            self.assertNotEqual(r.returncode, 0, skript)
+            self.assertNotIn("rc=", r.stdout, skript)
+
+    def test_the_folder_of_the_lock_is_made_0700_with_a_file_0600_and_the_umask_comes_back(self):
+        r = self.dash(_journal_kopf(self.journal) + "umask 022\nSPERRE_ZEILE=wartet\n" + self.block() + "sperre_nehmen 1\necho rc=$?\numask\n")
+        self.assertEqual(r.stdout.split(), ["rc=0", "0022"], r.stderr)
+        self.assertEqual([stat.S_IMODE(os.stat(p).st_mode) for p in (self.ordner, self.sperre)], [0o700, 0o600])
+        self.assertEqual(_journal(self.journal), [])
+
+    def test_a_folder_of_the_lock_that_is_not_safe_is_refused_with_one_line_and_nothing_is_created_in_it(self):
+        fremd = os.path.join(self.w, "fremd")
+        os.makedirs(fremd, 0o700)
+
+        def ordner(modus):
+            os.mkdir(self.ordner)
+            os.chmod(self.ordner, modus)
+
+        prog = _journal_kopf(self.journal) + "SPERRE_ZEILE=wartet\n" + self.block() + "sperre_nehmen 1\necho rc=$?\n"
+        for name, bauen, env in (("link", lambda: os.symlink(fremd, self.ordner), {}), ("file", lambda: open(self.ordner, "w", encoding="utf-8").close(), {}),
+                                 ("mode 0755", lambda: ordner(0o755), {}), ("mode 1777", lambda: ordner(0o1777), {}),
+                                 ("another owner", lambda: ordner(0o700), {"WB_STAT_UID": "1002"})):
+            with self.subTest(name):
+                bauen()
+                r = self.dash(prog, **env)
+                self.assertEqual((r.returncode, r.stdout.split()[-1:]), (0, ["rc=1"]), r.stderr)
+                self.assertEqual(_journal(self.journal), [self.UNSICHER])
+                self.assertFalse(os.path.exists(self.sperre))
+                self.assertEqual(os.listdir(fremd), [])
+                os.remove(self.journal)
+                if os.path.isdir(self.ordner) and not os.path.islink(self.ordner):
+                    os.rmdir(self.ordner)
+                else:
+                    os.remove(self.ordner)
+
+    def test_the_old_lock_is_a_help_only_and_nothing_at_its_path_can_stop_or_hold_the_script(self):
+        """Upgrade from a package with the lock in /run/lock (decision of the orchestrator, 22.12.2026): postinst takes that lock too, for a short wait, and only
+        when it is a plain file of root. A fifo would block the open, a folder would fail it."""
+        import time
+        alt = os.path.join(self.w, "alte-sperre")
+        ziel = os.path.join(self.w, "ziel")
+        open(ziel, "w", encoding="utf-8").close()
+        block = self.block("alte-sperre")
+        self.assertIn("ALTE_WARTE=10\n", block)
+        # after the call the program says whether it holds a lock on the file behind descriptor 8
+        prog = block.replace("ALTE_WARTE=10", "ALTE_WARTE=1") + "alte_sperre_nehmen\necho rc=$?\n(: <&8) 2>/dev/null && echo offen\nexit 0\n"
+        for name, bauen, env in (("nothing", lambda: None, {}), ("folder", lambda: os.mkdir(alt), {}), ("fifo", lambda: os.mkfifo(alt), {}),
+                                 ("link", lambda: os.symlink(ziel, alt), {}),
+                                 ("file of another account", lambda: open(alt, "w", encoding="utf-8").close(), {"WB_STAT_UID": "1002"})):
+            with self.subTest(name):
+                bauen()
+                r = self.dash(prog, **env)
+                self.assertEqual((r.returncode, r.stdout.split()), (0, ["rc=0"]), r.stderr)
+                if name == "nothing":
+                    self.assertFalse(os.path.lexists(alt), "the old lock is never created")
+                elif name == "folder":
+                    os.rmdir(alt)
+                else:
+                    os.remove(alt)
+        open(alt, "w", encoding="utf-8").close()
+        r = self.dash(prog)
+        self.assertEqual(r.stdout.split(), ["rc=0", "offen"], r.stderr)
+        # a holder that outlasts the wait delays the run by that wait only
+        h = subprocess.Popen([sys.executable, "-c", "import fcntl, sys, time\nf = open(sys.argv[1])\nfcntl.flock(f, fcntl.LOCK_EX)\nprint('da', flush=True)\ntime.sleep(30)\n", alt],
+                             stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(h.stdout.readline().strip(), "da")
+            start = time.time()
+            r = self.dash(prog)
+            self.assertLess(time.time() - start, 15)
+            self.assertEqual((r.returncode, r.stdout.split()[:1]), (0, ["rc=0"]))
+        finally:
+            h.kill()
+            h.wait()
+            h.stdout.close()
+
+
+class CaSperre(unittest.TestCase):
+    """The command `werkbank-ca-zulassung` writes `lauf.json` only under the lock of the setup (decision of the orchestrator, 21.12.2026; alt: no lock, the
+    later writer won). The script runs as a copy in a fake tree; the copy differs in `ETCW`, the body of `ca_uid`, the lock file and the wait. The stand-in
+    `flock` of `SperreEchtes` takes a real `flock(2)` on the inherited file descriptor 9, like flock(1) does."""
+
+    SKRIPT = os.path.join(HIER, PLATTFORM, "werkbank-ca-zulassung")
+    WARTE = "WARTE=120\n"
+    WARTEZEILE = "werkbank: ca-zulassung: Sperre belegt, wartet"
+    ENDEZEILE = "werkbank: ca-zulassung: Sperre belegt, nichts geaendert"
+
+    def setUp(self):
+        self.w = os.path.realpath(tempfile.mkdtemp(prefix="wb-ca-sperre-"))
+        self.etc = os.path.join(self.w, "etc")
+        self.bin = os.path.join(self.w, "bin")
+        os.makedirs(self.etc)
+        os.makedirs(self.bin)
+        self.journal = os.path.join(self.w, "journal")
+        self.sperre = os.path.join(self.w, "einrichtung", "sperre")
+        os.mkdir(os.path.dirname(self.sperre), 0o700)
+        for name, text in (("flock", SperreEchtes.FLOCK), ("stat", SPERRE_STAT), ("chown", "#!/bin/sh\nexit 0\n"),
+                           ("logger", "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + shlex.quote(self.journal) + "\n")):
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8") as d:
+                d.write(text)
+            os.chmod(os.path.join(self.bin, name), 0o755)
+        self.lauf = os.path.join(self.etc, "lauf.json")
+        self.inhalt = '{"fassung":1,"ca_zulassung":"offen"}\n'
+        with open(self.lauf, "w", encoding="utf-8") as d:
+            d.write(self.inhalt)
+        self.halter_prozesse = []
+
+    def tearDown(self):
+        for h in self.halter_prozesse:
+            h.kill()
+            h.wait()
+        shutil.rmtree(self.w, ignore_errors=True)
+
+    def skript(self, warte):
+        text = lesen(self.SKRIPT)
+        for alt in ("ETCW=/etc/werkbank\n", "ca_uid() {\n    id -u 2>/dev/null\n}\n", self.WARTE):
+            self.assertEqual(text.count(alt), 1, alt)
+        text = text.replace("ETCW=/etc/werkbank\n", "ETCW=" + shlex.quote(self.etc) + "\n")
+        text = text.replace("ca_uid() {\n    id -u 2>/dev/null\n}\n", "ca_uid() {\n    echo 0\n}\n")
+        text = _sperre_umlenken(text, self.w)
+        text = text.replace(self.WARTE, "WARTE=%d\n" % warte)
+        pfad = os.path.join(self.w, "werkbank-ca-zulassung")
+        with open(pfad, "w", encoding="utf-8") as d:
+            d.write(text)
+        return pfad
+
+    def halten(self, sekunden):
+        """A process that holds the lock file with flock(2) for `sekunden` seconds; returns when it holds it."""
+        prog = "import fcntl, sys, time\nf = open(sys.argv[1], 'a')\nfcntl.flock(f, fcntl.LOCK_EX)\nprint('da', flush=True)\ntime.sleep(float(sys.argv[2]))\n"
+        h = subprocess.Popen([sys.executable, "-c", prog, self.sperre, str(sekunden)], stdout=subprocess.PIPE, text=True)
+        self.halter_prozesse.append(h)
+        self.assertEqual(h.stdout.readline().strip(), "da")
+        return h
+
+    def starten(self, warte, args=("zugelassen",), env=None):
+        umgebung = {"PATH": self.bin + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
+        umgebung.update(env or {})
+        return subprocess.Popen([UBUNTU_SH, self.skript(warte), *args], env=umgebung, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def journal_zeilen(self):
+        return [z.replace("-t werkbank-installation ", "", 1) for z in _journal(self.journal)]
+
+    def test_a_free_lock_is_taken_without_a_waiting_line_and_the_value_is_written(self):
+        p = self.starten(5)
+        aus, fehler = p.communicate(timeout=30)
+        self.assertEqual((p.returncode, fehler), (0, ""), aus)
+        self.assertEqual(lesen(self.lauf), self.inhalt.replace('"offen"', '"zugelassen"'))
+        zeilen = self.journal_zeilen()
+        self.assertEqual(len(zeilen), 1, zeilen)
+        self.assertIn("ca_zulassung zugelassen (vorher offen)", zeilen[0])
+
+    def test_a_lock_that_is_held_and_freed_within_the_wait_gives_one_line_and_then_the_write(self):
+        import time
+        h = self.halten(1.5)
+        start = time.time()
+        p = self.starten(20)
+        aus, fehler = p.communicate(timeout=60)
+        dauer = time.time() - start
+        h.wait(timeout=30)
+        self.assertEqual(p.returncode, 0, (aus, fehler))
+        self.assertGreater(dauer, 1.0, "the command waited for the holder")
+        self.assertEqual(fehler.strip().splitlines(), [self.WARTEZEILE], "one fixed line on stderr")
+        self.assertEqual(lesen(self.lauf), self.inhalt.replace('"offen"', '"zugelassen"'))
+        zeilen = self.journal_zeilen()
+        self.assertEqual(len(zeilen), 2, zeilen)
+        self.assertEqual(zeilen[0], self.WARTEZEILE, "the waiting line comes first")
+        self.assertIn("ca_zulassung zugelassen (vorher offen)", zeilen[1])
+
+    def test_a_lock_that_stays_held_gives_the_code_75_one_clear_line_and_writes_nothing(self):
+        self.halten(8)
+        p = self.starten(1)
+        aus, fehler = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 75, (aus, fehler))
+        self.assertEqual(aus, "")
+        self.assertIn("die Sperre der Einrichtung bleibt belegt", fehler)
+        self.assertIn("nichts geaendert", fehler)
+        self.assertEqual(lesen(self.lauf), self.inhalt, "the file is untouched")
+        self.assertEqual([n for n in os.listdir(self.etc) if n != "lauf.json"], [], "no temporary file stays")
+        self.assertEqual(self.journal_zeilen(), [self.WARTEZEILE, self.ENDEZEILE])
+
+    def test_no_variable_of_the_environment_skips_the_lock(self):
+        # the setup never calls the command, so no caller holds the lock already; a variable that skips it would be a hole
+        self.halten(8)
+        for env in ({"WERKBANK_EINRICHTUNG": "1"}, {"WERKBANK_SPERRE": "1"}):
+            with self.subTest(env):
+                p = self.starten(1, env=env)
+                aus, fehler = p.communicate(timeout=60)
+                self.assertEqual(p.returncode, 75, (aus, fehler))
+                self.assertEqual(lesen(self.lauf), self.inhalt)
+
+    def test_a_folder_of_the_lock_that_is_not_safe_gives_the_code_75_and_writes_nothing(self):
+        os.chmod(os.path.dirname(self.sperre), 0o755)
+        p = self.starten(1)
+        aus, fehler = p.communicate(timeout=30)
+        self.assertEqual(p.returncode, 75, (aus, fehler))
+        self.assertEqual(lesen(self.lauf), self.inhalt)
+        self.assertEqual(self.journal_zeilen(), [SperreEchtes.UNSICHER, self.ENDEZEILE])
+
+    def test_the_usage_check_comes_before_the_lock(self):
+        self.halten(8)
+        for args in (("maybe",), ("zugelassen", "offen"), ()):
+            p = self.starten(1, args=args)
+            p.communicate(timeout=30)
+            self.assertEqual(p.returncode, 64, args)
+        self.assertEqual(self.journal_zeilen(), [])
+
+    def test_the_block_is_the_text_of_postinst_and_the_command_takes_it_before_it_writes(self):
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        text = lesen(self.SKRIPT)
+
+        def block(s):
+            return s[s.index("# --- sperre begin"):s.index("# --- sperre end")]
+
+        self.assertEqual(block(text), block(post))
+        self.assertLess(text.index('sperre_nehmen "$WARTE"'), text.index('\nca_setzen "$1"\nexit'))
+
+
+class DpkgSperre(VerteilungWerkzeuge, unittest.TestCase):
+    """Mechanism 1 (decision of the orchestrator, 21.12.2026): `dpkg-reconfigure` takes no lock of dpkg (measured in the VM), so the setup script takes the
+    frontend lock of dpkg itself, with the code 99 when it is held, and hands it on to `dpkg-reconfigure`; the lock of the setup comes before the debconf answer
+    is read, and `postinst` takes it before the confmodule."""
+
+    setUp = VerteilungFaelle.setUp
+    tearDown = VerteilungFaelle.tearDown
+    vorbereiten = VerteilungFaelle.vorbereiten
+    ref_zuordnung = VerteilungFaelle.ref_zuordnung
+
+    def halter(self, sekunden):
+        """A process that holds the frontend lock of dpkg the way dpkg does (fcntl, write lock)."""
+        prog = ("import fcntl, os, sys, time\n"
+                "fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o640)\n"
+                "fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+                "print('gehalten', flush=True)\n"
+                "time.sleep(float(sys.argv[2]))\n")
+        p = subprocess.Popen([sys.executable, "-c", prog, os.path.join(self.w, "dpkg-lock-frontend"), str(sekunden)], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(p.stdout.readline().strip(), "gehalten")
+        return p
+
+    def test_a_held_lock_of_dpkg_ends_with_75_and_dpkg_reconfigure_never_runs(self):
+        self.vorbereiten({"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei"})
+        h = self.halter(20)
+        try:
+            r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung(), timeout=60)
+        finally:
+            h.kill()
+            h.wait()
+        self.assertEqual(r.returncode, 75, r.stderr)
+        self.assertEqual(self.zeilen(self.journal), ["werkbank: nutzer-einrichten: 1001 wird eingerichtet", "werkbank: nutzer-einrichten: dpkg belegt, naechste Anmeldung"])
+        self.assertFalse(os.path.exists(self.aufrufe))
+
+    def test_dpkg_reconfigure_runs_while_the_lock_of_dpkg_is_held_by_the_run_itself(self):
+        self.vorbereiten({"konten": {"anna": {"uid": 1001, "heim": True}}, "antwort": "anna", "sperre": "frei", "dpkg": "frei"})
+        spur = os.path.join(self.w, "sperre-gesehen")
+        pruef = os.path.join(self.w, "pruefen.py")
+        with open(pruef, "w", encoding="utf-8") as d:
+            d.write("import fcntl, os, sys\n"
+                    "fd = os.open(sys.argv[1], os.O_RDWR)\n"
+                    "try:\n"
+                    "    fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+                    "    open(sys.argv[2], 'w').write('frei')\n"
+                    "except OSError:\n"
+                    "    open(sys.argv[2], 'w').write('gehalten')\n")
+        self.stub("dpkg-reconfigure", "#!/bin/sh\n" + shlex.quote(sys.executable) + " " + shlex.quote(pruef) + " " + shlex.quote(os.path.join(self.w, "dpkg-lock-frontend")) + " "
+                  + shlex.quote(spur) + "\nmkdir -p " + shlex.quote(self.daten) + "/eingerichtet && : > " + shlex.quote(self.daten) + "/eingerichtet/1001\nexit 0\n")
+        r = subprocess.run([UBUNTU_SH, self.skript, "1001"], capture_output=True, text=True, check=False, env=self.umgebung(), timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(lesen(spur), "gehalten")
+
+    def test_the_lock_of_the_setup_comes_before_the_debconf_answer_in_the_script_and_before_the_confmodule_in_postinst(self):
+        skript = lesen(os.path.join(HIER, PLATTFORM, "werkbank-nutzer-einrichten"))
+        self.assertLess(skript.index("if ! sperre_nehmen \"$WARTE\"; then"), skript.index("if ! debconf_lesen \"$WARTE\"; then"))
+        self.assertEqual(skript.count("sperre_nehmen \"$WARTE\""), 1)
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertLess(post.index("# --- sperre end"), post.index(". /usr/share/debconf/confmodule"))
+        self.assertLess(post.index("sperre_nehmen \"$WARTE\""), post.index(". /usr/share/debconf/confmodule"))
+        self.assertEqual(post.count("sperre_nehmen \"$WARTE\""), 1)
+        # step 1 asks the result of the early take, it takes nothing itself
+        schritt = post[post.index("# Step 1: the user"):post.index('gruppe=""\n[ -n "$nutzer" ] && gruppe=')]
+        self.assertNotIn("sperre_nehmen", schritt)
+        self.assertIn('"${WERKBANK_SPERRE:-}" != 1', schritt)
+
+    def test_the_early_take_of_postinst_waits_once_and_the_second_start_under_the_frontend_does_not_wait_again(self):
+        import time
+        post = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        kopf = post[post.index("log() {"):post.index("# The answer of the question werkbank/ca_zulassung")]
+        kopf = _sperre_umlenken(kopf, self.w).replace("WARTE=120", "WARTE=1")
+        FLOCK = SperreEchtes.FLOCK
+        os.makedirs(os.path.join(self.w, "pbin"), exist_ok=True)
+        with open(os.path.join(self.w, "pbin", "flock"), "w", encoding="utf-8") as d:
+            d.write(FLOCK)
+        os.chmod(os.path.join(self.w, "pbin", "flock"), 0o755)
+        env = dict(self.umgebung(), PATH=os.path.join(self.w, "pbin") + os.pathsep + self.umgebung()["PATH"])
+        prog = kopf + 'echo "SPERRE=$WERKBANK_SPERRE"\n'
+        # the lock is free: taken, WERKBANK_SPERRE=1, and a second start (the variable is set) does not touch the lock
+        r = subprocess.run([UBUNTU_SH, "-c", prog, "sh", "configure"], capture_output=True, text=True, check=False, env=env)
+        self.assertEqual((r.stdout.split(), self.zeilen(self.journal)), (["SPERRE=1"], []))
+        r = subprocess.run([UBUNTU_SH, "-c", prog, "sh", "configure"], capture_output=True, text=True, check=False, env=dict(env, WERKBANK_SPERRE="0"))
+        self.assertEqual(r.stdout.split(), ["SPERRE=0"])
+        # the setup runs (WERKBANK_EINRICHTUNG=1): it holds the lock already, postinst takes nothing and sets nothing
+        r = subprocess.run([UBUNTU_SH, "-c", prog.replace('echo "SPERRE=$WERKBANK_SPERRE"', 'echo "SPERRE=${WERKBANK_SPERRE:-leer}"'), "sh", "configure"], capture_output=True,
+                           text=True, check=False, env=dict(env, WERKBANK_EINRICHTUNG="1"))
+        self.assertEqual(r.stdout.split(), ["SPERRE=leer"])
+        # another holder: after the wait of one second the result is 0 and one line says that the run waited
+        halter = subprocess.Popen([UBUNTU_SH, "-c", f'exec 9>>{shlex.quote(os.path.join(self.w, "einrichtung", "sperre"))}; flock -n 9; sleep 4'], env=env)
+        time.sleep(0.5)
+        r = subprocess.run([UBUNTU_SH, "-c", prog, "sh", "configure"], capture_output=True, text=True, check=False, env=env)
+        halter.wait(timeout=30)
+        self.assertEqual((r.stdout.split(), self.zeilen(self.journal)), (["SPERRE=0"], ["werkbank: Sperre der Einrichtung belegt, wartet"]))
+        # the old lock counts only for an upgrade (`configure <earlier version>`), after the new one
+        self.assertIn('[ -z "${2:-}" ] || alte_sperre_nehmen\n', kopf)
+        self.assertLess(kopf.index('if sperre_nehmen "$WARTE"'), kopf.index('|| alte_sperre_nehmen'))
+
+
+class StelleImPaket(unittest.TestCase):
+    """The decision point of the person in the package (Entscheid des Orchestrators, 19.12.2026; contract rust/spec/paket, "Stelle"): the block `stelle` of postinst makes
+    the folder and the two key files as the person and writes the install configuration; the unit, the line of the core unit and the entry in the list are fixed."""
+
+    ZEILE_KEIN_HEIM = "werkbank: Stelle nicht eingerichtet, kein gueltiges Heim"
+    ZEILE_SCHLUESSEL = "werkbank: Stelle nicht eingerichtet, Ordner oder Schluessel nicht angelegt"
+    ZEILE_KONFIG = "werkbank: Konfiguration der Stelle nicht geschrieben"
+    ZEILE_OHNE_SOCKET = "werkbank: Stelle nach 5 s ohne Socket, die Firma hat bis zum Neustart des Kerns keinen Admin"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = _referenz()
+        cls.ordner = os.path.join(HIER, PLATTFORM)
+        cls.text = lesen(os.path.join(cls.ordner, "postinst"))
+        cls.block = cls.text[cls.text.index("# --- stelle begin"):cls.text.index("# --- stelle end")]
+
+    def lauf(self, t, heim="x", vorher=None, block=None, kopf_zusatz="", uid=1000, nutzer="nutzer1"):
+        """Runs `stelle_einrichten` as postinst does (as the person: the stand-in of setpriv runs the command as the test user). Returns (journal, etc, heim)."""
+        q = shlex.quote
+        etc = os.path.join(t, "etc", "werkbank")
+        heim_pfad = os.path.join(t, "heim")
+        os.makedirs(os.path.join(heim_pfad, ".local", "state", "werkbank"), mode=0o700, exist_ok=True)
+        for p in (".local", ".local/state", ".local/state/werkbank"):
+            os.chmod(os.path.join(heim_pfad, p), 0o700)
+        if vorher:
+            vorher(heim_pfad)
+        journal = os.path.join(t, "journal")
+        kopf = (_journal_kopf(journal)
+                + "setpriv() { while [ \"$1\" != -- ]; do shift; done; shift; \"$@\"; }\n"
+                + "id() { echo 1000; }\n"
+                + f"ETCW={q(etc)}\nDATEN=/var/lib/werkbank\nnutzer={q(nutzer)}\nuid={uid}\nDK_HEIM={q(heim_pfad if heim == 'x' else heim)}\n" + kopf_zusatz)
+        r = subprocess.run(["sh", "-c", kopf + (block or self.block) + "\nstelle_einrichten\n"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout + r.stderr, "", "the step prints nothing")
+        return [z.removeprefix("-t werkbank-installation ") for z in _journal(journal)], etc, heim_pfad
+
+    def schluessel(self, heim):
+        s = os.path.join(heim, ".local", "state", "werkbank", "stelle")
+        return s, os.path.join(s, "h1.schluessel"), os.path.join(s, "schein.schluessel")
+
+    def test_a_first_run_makes_the_folder_the_two_keys_and_the_configuration(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            journal, etc, heim = self.lauf(t)
+            self.assertEqual(journal, [])
+            s, h1, schein = self.schluessel(heim)
+            self.assertEqual(stat.S_IMODE(os.stat(s).st_mode), 0o700)
+            roh = {}
+            for pfad in (h1, schein):
+                st = os.lstat(pfad)
+                self.assertTrue(stat.S_ISREG(st.st_mode))
+                self.assertEqual(stat.S_IMODE(st.st_mode), 0o600)
+                self.assertEqual(st.st_size, 32)
+                roh[pfad] = open(pfad, "rb").read()
+            self.assertNotEqual(roh[h1], roh[schein], "two different keys")
+            self.assertEqual(sorted(os.listdir(s)), ["h1.schluessel", "personen", "protokoll", "schein.schluessel"], "no temporary file stays behind")
+            for d in ("protokoll", "personen"):
+                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(s, d)).st_mode), 0o700)
+                self.assertEqual(os.listdir(os.path.join(s, d)), [], "the program fills them")
+            konfig = os.path.join(etc, "stelle", "1000.json")
+            self.assertEqual(stat.S_IMODE(os.stat(konfig).st_mode), 0o644)
+            self.assertEqual(sorted(os.listdir(os.path.join(etc, "stelle"))), ["1000.json"])
+            soll = self.ref.stelle_konfig("nutzer1", 1000, heim)
+            self.assertEqual(json.loads(lesen(konfig)), soll)
+            # the key material is in no file of the configuration and in no line of the journal
+            for geheim in roh.values():
+                self.assertNotIn(geheim, open(konfig, "rb").read())
+                self.assertNotIn(geheim.hex(), lesen(konfig))
+                self.assertNotIn(geheim.hex(), "\n".join(journal))
+
+    def test_the_configuration_has_exactly_the_keys_of_the_closed_form(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            _, etc, _ = self.lauf(t)
+            konfig = json.loads(lesen(os.path.join(etc, "stelle", "1000.json")))
+        self.assertEqual(sorted(konfig), sorted(("fassung", "ordner", "erlaubt", "einstellungen", "schluessel_h1", "schluessel_schein", "protokoll", "personenbezug",
+                                                 "vorgabe", "firmenvorgabe")))
+        self.assertEqual(konfig["erlaubt"], {"kern": [{"uid": 1000}], "hub": [{"uid": 1000}], "mensch": [{"uid": 1000}]})
+        for schluessel in ("brain_mensch", "konsole", "schluessel_h1_bm", "brain_mensch_ort", "konsole_ort"):
+            self.assertNotIn(schluessel, konfig)
+
+    def test_a_second_run_changes_no_key_and_writes_the_same_configuration(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            _, etc, heim = self.lauf(t)
+            _, h1, schein = self.schluessel(heim)
+            vorher = (open(h1, "rb").read(), open(schein, "rb").read(), lesen(os.path.join(etc, "stelle", "1000.json")))
+            os.chmod(h1, 0o600)
+            journal, etc, heim = self.lauf(t)
+            self.assertEqual(journal, [])
+            self.assertEqual((open(h1, "rb").read(), open(schein, "rb").read(), lesen(os.path.join(etc, "stelle", "1000.json"))), vorher)
+
+    def test_an_existing_key_stays_even_when_the_other_one_is_missing(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            _, etc, heim = self.lauf(t)
+            _, h1, schein = self.schluessel(heim)
+            alt = open(h1, "rb").read()
+            os.unlink(schein)
+            journal, etc, heim = self.lauf(t)
+            self.assertEqual(journal, [])
+            self.assertEqual(open(h1, "rb").read(), alt)
+            self.assertEqual(os.stat(schein).st_size, 32)
+
+    def test_a_key_with_the_wrong_mode_or_size_stays_untouched_and_nothing_is_configured(self):
+        def modus(heim):
+            os.makedirs(self.schluessel(heim)[0], mode=0o700)
+            with open(self.schluessel(heim)[1], "wb") as d:
+                d.write(b"k" * 32)
+            os.chmod(self.schluessel(heim)[1], 0o640)
+
+        def groesse(heim):
+            os.makedirs(self.schluessel(heim)[0], mode=0o700)
+            with open(self.schluessel(heim)[2], "wb") as d:
+                d.write(b"k" * 31)
+            os.chmod(self.schluessel(heim)[2], 0o600)
+
+        for name, vorher, pfad_nr, soll_modus in (("mode", modus, 1, 0o640), ("size", groesse, 2, 0o600)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t0:
+                t = os.path.realpath(t0)
+                journal, etc, heim = self.lauf(t, vorher=vorher)
+                self.assertEqual(journal, [self.ZEILE_SCHLUESSEL])
+                pfad = self.schluessel(heim)[pfad_nr]
+                self.assertEqual(stat.S_IMODE(os.stat(pfad).st_mode), soll_modus, "the rights are never changed afterwards")
+                self.assertFalse(os.path.exists(os.path.join(etc, "stelle")), "no configuration, so no `lauf.stelle`")
+
+    def test_a_link_at_the_folder_or_at_a_key_is_not_followed(self):
+        def ordner_link(heim):
+            os.makedirs(os.path.join(os.path.dirname(heim), "fremd"))
+            os.symlink(os.path.join(os.path.dirname(heim), "fremd"), self.schluessel(heim)[0])
+
+        def schluessel_link(heim):
+            os.makedirs(self.schluessel(heim)[0], mode=0o700)
+            os.makedirs(os.path.join(os.path.dirname(heim), "fremd"))
+            with open(os.path.join(os.path.dirname(heim), "fremd", "k"), "wb") as d:
+                d.write(b"k" * 32)
+            os.symlink(os.path.join(os.path.dirname(heim), "fremd", "k"), self.schluessel(heim)[1])
+
+        for name, vorher in (("folder", ordner_link), ("key", schluessel_link)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t0:
+                t = os.path.realpath(t0)
+                journal, etc, heim = self.lauf(t, vorher=vorher)
+                self.assertEqual(journal, [self.ZEILE_SCHLUESSEL])
+                self.assertEqual(os.listdir(os.path.join(t, "fremd")), ["k"] if name == "key" else [])
+                self.assertFalse(os.path.exists(os.path.join(etc, "stelle")))
+
+    def test_a_link_at_a_home_level_stops_the_step(self):
+        def verweis(heim):
+            ziel = os.path.join(os.path.dirname(heim), "fremd")
+            os.makedirs(ziel)
+            os.rename(os.path.join(heim, ".local", "state", "werkbank"), os.path.join(ziel, "w"))
+            os.symlink(os.path.join(ziel, "w"), os.path.join(heim, ".local", "state", "werkbank"))
+
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            journal, etc, heim = self.lauf(t, vorher=verweis)
+            self.assertEqual(journal, [self.ZEILE_SCHLUESSEL])
+            self.assertEqual(os.listdir(os.path.join(t, "fremd", "w")), [])
+            self.assertFalse(os.path.exists(os.path.join(etc, "stelle")))
+
+    def test_without_a_valid_home_nothing_is_made(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            journal, etc, heim = self.lauf(t, heim="")
+            self.assertEqual(journal, [self.ZEILE_KEIN_HEIM])
+            self.assertFalse(os.path.exists(os.path.join(etc, "stelle")))
+            self.assertFalse(os.path.exists(self.schluessel(heim)[0]))
+
+    def test_a_failed_random_source_leaves_no_key_and_no_temporary_file(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            os.makedirs(os.path.join(t, "bin"))
+            with open(os.path.join(t, "bin", "head"), "w", encoding="utf-8") as d:
+                d.write("#!/bin/sh\nexit 1\n")
+            os.chmod(os.path.join(t, "bin", "head"), 0o755)
+            journal, etc, heim = self.lauf(t, kopf_zusatz=f"PATH={shlex.quote(os.path.join(t, 'bin'))}:$PATH\nexport PATH\n")
+            self.assertEqual(journal, [self.ZEILE_SCHLUESSEL])
+            self.assertEqual(sorted(os.listdir(self.schluessel(heim)[0])), ["personen", "protokoll"], "only the two folders, no key and no temporary file")
+            self.assertFalse(os.path.exists(os.path.join(etc, "stelle")))
+
+    def test_a_store_folder_that_is_a_link_or_has_a_wrong_mode_stops_the_step(self):
+        def verweis(heim):
+            os.makedirs(self.schluessel(heim)[0], mode=0o700)
+            os.makedirs(os.path.join(os.path.dirname(heim), "fremd"))
+            os.symlink(os.path.join(os.path.dirname(heim), "fremd"), os.path.join(self.schluessel(heim)[0], "personen"))
+
+        def modus(heim):
+            os.makedirs(self.schluessel(heim)[0], mode=0o700)
+            os.makedirs(os.path.join(self.schluessel(heim)[0], "protokoll"), mode=0o755)
+            os.chmod(os.path.join(self.schluessel(heim)[0], "protokoll"), 0o755)
+
+        for name, vorher in (("link", verweis), ("mode", modus)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t0:
+                t = os.path.realpath(t0)
+                journal, etc, heim = self.lauf(t, vorher=vorher)
+                self.assertEqual(journal, [self.ZEILE_SCHLUESSEL])
+                self.assertFalse(os.path.exists(os.path.join(etc, "stelle")))
+                if name == "mode":
+                    self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.schluessel(heim)[0], "protokoll")).st_mode), 0o755, "never changed afterwards")
+
+    def test_a_configuration_that_cannot_be_written_gives_one_line_and_no_rest(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            journal, etc, heim = self.lauf(t, kopf_zusatz="chmod() { return 1; }\n")
+            self.assertEqual(journal, [self.ZEILE_KONFIG])
+            self.assertEqual(sorted(os.listdir(os.path.join(etc, "stelle"))), [], "the temporary file is removed")
+
+    def test_the_keys_come_from_urandom_and_stand_in_no_file_of_the_package(self):
+        self.assertIn("head -c 32 /dev/urandom", self.block)
+        self.assertEqual(self.block.count("/dev/urandom"), 1)
+        for datei in sorted(os.listdir(self.ordner)):
+            pfad = os.path.join(self.ordner, datei)
+            if os.path.isfile(pfad):
+                self.assertNotRegex(lesen(pfad), r"(?i)(h1|schein)\.schluessel[^\n]*(base64|printf '%s' )", datei)
+
+    def test_the_kern_json_names_the_stelle_only_with_the_configuration_and_a_home(self):
+        kern_block = self.text[self.text.index("# --- dienst.json begin"):self.text.index("# --- dienst.json end")]
+        self.assertIn('if [ -n "$DK_HEIM" ] && [ -f "$ETCW/stelle/$uid.json" ] && [ ! -L "$ETCW/stelle/$uid.json" ]; then', kern_block)
+        self.assertEqual(kern_block.count('"stelle":{"ordner":"%s/werkbank-stelle","erwartet":{"uid":%s},"nachweis":{"schluessel":"%s/.local/state/werkbank/stelle/h1.schluessel","konten":"eigenes"}}'), 1)
+
+    KIDS_OK = '{"kid":"stelle-mcp-0123456789abcdef","oeffentlich":"qvy5SgFhefK2a9hsceqk+MJ5evYpEJTTdGpqO3O85VY="}'
+
+    def kid_lauf(self, t, zeile, halter='{"fassung":1,"konten":{},"kids":{},"server":{},"ziele":{}}', mit_konfig=True, ausgang=0):
+        """Runs `stelle_kid` with a stand-in program that prints `zeile`; returns (journal, halter.json text, argv of the program)."""
+        q = shlex.quote
+        etc = os.path.join(t, "etc", "werkbank")
+        os.makedirs(os.path.join(etc, "stelle"))
+        if mit_konfig:
+            open(os.path.join(etc, "stelle", "1000.json"), "w").close()
+        if halter is not None:
+            with open(os.path.join(etc, "halter.json"), "w", encoding="utf-8") as d:
+                d.write(halter + "\n")
+        prog = os.path.join(t, "stelle-attrappe")
+        argv = os.path.join(t, "argv")
+        with open(prog, "w", encoding="utf-8") as d:
+            d.write(f"#!/bin/sh\nprintf '%s\\n' \"$*\" > {q(argv)}\n[ {ausgang} -eq 0 ] && printf '%s\\n' {q(zeile)}\nexit {ausgang}\n")
+        os.chmod(prog, 0o755)
+        journal = os.path.join(t, "journal")
+        kopf = (_journal_kopf(journal) + "setpriv() { while [ \"$1\" != -- ]; do shift; done; shift; \"$@\"; }\n"
+                + "id() { echo 1000; }\n" + f"ETCW={q(etc)}\nnutzer=nutzer1\nDK_HEIM=/heim/beispiel\n")
+        r = subprocess.run(["sh", "-c", kopf + self.block + f"\nSTELLE_PROGRAMM={q(prog)}\nstelle_kid\n"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout + r.stderr, "")
+        h = lesen(os.path.join(etc, "halter.json")) if os.path.exists(os.path.join(etc, "halter.json")) else None
+        a = lesen(argv).strip() if os.path.exists(argv) else None
+        self.assertEqual(sorted(n for n in os.listdir(etc) if n.startswith(".")), [], "no temporary file stays behind")
+        return [z.removeprefix("-t werkbank-installation ") for z in _journal(journal)], h, a
+
+    def test_the_public_key_goes_under_kids_and_the_rest_of_halter_json_stays(self):
+        with tempfile.TemporaryDirectory() as t0:
+            journal, h, argv = self.kid_lauf(os.path.realpath(t0), self.KIDS_OK)
+        self.assertEqual(journal, [])
+        self.assertEqual(argv, "--schein-oeffentlich /heim/beispiel/.local/state/werkbank/stelle/schein.schluessel")
+        d = json.loads(h)
+        self.assertEqual(d["kids"], {"stelle-mcp-0123456789abcdef": "qvy5SgFhefK2a9hsceqk+MJ5evYpEJTTdGpqO3O85VY="})
+        self.assertEqual({k: v for k, v in d.items() if k != "kids"}, {"fassung": 1, "konten": {}, "server": {}, "ziele": {}})
+
+    def test_a_second_run_gives_the_same_file(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            _, h1, _ = self.kid_lauf(t, self.KIDS_OK)
+        with tempfile.TemporaryDirectory() as t0:
+            _, h2, _ = self.kid_lauf(os.path.realpath(t0), self.KIDS_OK, halter=h1.strip())
+        self.assertEqual(h1, h2)
+
+    def test_a_wrong_line_or_a_failed_program_changes_nothing_and_gives_one_line(self):
+        halter = '{"fassung":1,"konten":{},"kids":{},"server":{},"ziele":{}}'
+        for name, zeile, ausgang in (("exit 78", "", 78), ("empty", "", 0),
+                                     ("no json", "stelle-mcp-0123456789abcdef", 0),
+                                     ("extra key", self.KIDS_OK.replace("}", ',"x":1}'), 0),
+                                     ("kid form", self.KIDS_OK.replace("0123456789abcdef", "0123456789ABCDEF"), 0),
+                                     ("key form", self.KIDS_OK.replace("VY=", "VY"), 0),
+                                     ("two kids", self.KIDS_OK + "\n" + self.KIDS_OK, 0)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t0:
+                journal, h, _ = self.kid_lauf(os.path.realpath(t0), zeile, halter=halter, ausgang=ausgang)
+                self.assertEqual(journal, ["werkbank: Schluessel der Stelle nicht in halter.json eingetragen"])
+                self.assertEqual(json.loads(h)["kids"], {})
+
+    def test_without_the_configuration_or_halter_json_nothing_happens(self):
+        for name, args in (("no configuration", {"mit_konfig": False}), ("no halter.json", {"halter": None})):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t0:
+                journal, h, argv = self.kid_lauf(os.path.realpath(t0), self.KIDS_OK, **args)
+                self.assertEqual((journal, argv), ([], None))
+
+    def test_the_call_stands_right_after_halter_json_and_the_program_runs_as_the_person(self):
+        self.assertIn('    if halter_json; then ss_halter; halter_fuer=$nutzer; else log "werkbank: halter.json nicht geschrieben"; fi\nfi\n'
+                      '# the public key of the person for the Schein goes into the file just written (see stelle_kid)\n'
+                      'if [ -n "$nutzer" ] && [ -n "$halter_fuer" ]; then\n    stelle_kid\nfi\n', self.text)
+        self.assertIn('setpriv --reuid="$sk_uid" --regid="$sk_gid" --clear-groups -- "$STELLE_PROGRAMM" --schein-oeffentlich', self.block)
+        self.assertLess(self.text.index("# --- stelle begin"), self.text.index("    if halter_json; then"))
+
+    def test_the_step_comes_before_kern_json_and_the_real_unit_is_valid(self):
+        self.assertLess(self.text.index("# --- stelle begin"), self.text.index('    dienst_json || log'))
+        self.assertIn("    dk_heim_lesen\n    stelle_einrichten\n    dk_schreiben kern.json || return 1\n", self.text)
+        einheit = lesen(os.path.join(self.ordner, "werkbank-stelle.service"))
+        self.assertIsNone(self.ref.kern_einheit_code({"text": einheit, "einheit": "stelle"}))
+        self.assertIsNone(self.ref.kern_einheit_code({"text": lesen(os.path.join(self.ordner, "werkbank-kern.service"))}))
+
+    def test_the_unit_has_the_allowed_options_and_none_that_needs_a_mount_namespace(self):
+        einheit = lesen(os.path.join(self.ordner, "werkbank-stelle.service"))
+        aktiv = {z.partition("=")[0] for z in einheit.split("\n") if "=" in z and not z.startswith("#")}
+        for erlaubt in ("NoNewPrivileges", "RestrictAddressFamilies", "SystemCallArchitectures", "LockPersonality", "MemoryDenyWriteExecute", "RestrictRealtime",
+                        "RestrictNamespaces", "SystemCallFilter", "RuntimeDirectory", "UMask", "LimitCORE"):
+            self.assertIn(erlaubt, aktiv)
+        self.assertEqual(aktiv & set(self.ref.STELLE_NAMENSRAUM_SCHLUESSEL), set())
+        self.assertIn("ExecStart=/usr/lib/werkbank/werkbank-stelle --konfig /etc/werkbank/stelle/%U.json\n", einheit)
+        self.assertIn("RuntimeDirectory=werkbank-stelle\n", einheit)
+        self.assertIn("Before=werkbank-kern.service\n", einheit)
+
+    def _warten(self, vorher=None, sleep_zeile=""):
+        """Runs the command of ExecStartPost of the real unit as systemd does (`%t` and `$$` resolved) in a folder of its own; `sleep` is a stand-in that
+        notes its argument and runs `sleep_zeile`. `vorher` gets the path of the socket. Returns (rc, the arguments of `sleep`, stdout = the journal of the unit)."""
+        zeilen = [z for z in lesen(os.path.join(self.ordner, "werkbank-stelle.service")).split("\n") if z.startswith("ExecStartPost=")]
+        self.assertEqual(len(zeilen), 1, "exactly one ExecStartPost")
+        with tempfile.TemporaryDirectory(dir="/tmp") as t0:
+            t = os.path.realpath(t0)
+            os.mkdir(os.path.join(t, "werkbank-stelle"))
+            pfad = os.path.join(t, "werkbank-stelle", "stelle-kern.sock")
+            argv = shlex.split(zeilen[0].partition("=")[2].replace("%t", t).replace("$$", "$"))
+            self.assertEqual(argv[:2], ["/bin/sh", "-c"], "no `-` before the command: the command itself ends with 0")
+            self.assertEqual(argv[3:], ["sh", pfad])
+            zaehler = os.path.join(t, "zaehler")
+            with open(zaehler, "w", encoding="utf-8"):
+                pass
+            with open(os.path.join(t, "sleep"), "w", encoding="utf-8") as f:
+                f.write(f'#!/bin/sh\necho "$1" >> {zaehler}\n{sleep_zeile.format(zaehler=zaehler, pfad=pfad)}\n')
+            os.chmod(os.path.join(t, "sleep"), 0o755)
+            if vorher:
+                vorher(pfad)
+            r = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=60, env={"PATH": t + ":/usr/bin:/bin"})
+            self.assertEqual(r.stderr, "")
+            return r.returncode, lesen(zaehler).split(), r.stdout
+
+    def test_the_unit_counts_as_started_only_with_the_socket_of_the_core(self):
+        """The core asks for the pseudonyms of the admins once, at its start, and its After= waits for ExecStartPost (Entscheid des Orchestrators, 22.12.2026)."""
+        def binden(pfad):
+            with socket.socket(socket.AF_UNIX) as s:
+                s.bind(pfad)
+
+        def datei(pfad):
+            with open(pfad, "w", encoding="utf-8"):
+                pass
+
+        rc, schritte, ausgabe = self._warten()
+        self.assertEqual(rc, 0, "without the socket the point stays active and the core starts")
+        self.assertEqual(ausgabe, self.ZEILE_OHNE_SOCKET + "\n")
+        self.assertEqual(set(schritte), {"0.1"})
+        self.assertEqual(len(schritte), 50, "the limit is 5 s: half of the 10 s that step 4b has for all units")
+        self.assertEqual(self._warten(vorher=datei)[::2], (0, self.ZEILE_OHNE_SOCKET + "\n"), "a plain file is no socket")
+        self.assertEqual(self._warten(vorher=binden), (0, [], ""), "with the socket it does not wait")
+        spaeter = '[ "$(wc -l < {zaehler})" -lt 3 ] || python3 -I -c "import socket; socket.socket(socket.AF_UNIX).bind(\'{pfad}\')"'
+        self.assertEqual(self._warten(sleep_zeile=spaeter), (0, ["0.1"] * 3, ""), "it ends as soon as the socket is there")
+
+    def test_the_program_is_in_the_list_without_a_setgid_bit(self):
+        liste = lesen(os.path.join(HIER, PLATTFORM, "lieferumfang.txt"))
+        self.assertIn("\ndienst usr/lib/werkbank/werkbank-stelle bin:stelle:werkbank-stelle\n", liste)
+        self.assertIn("\ndaten usr/lib/systemd/user/werkbank-stelle.service datei:paket/ubuntu-26.04-x64/werkbank-stelle.service\n", liste)
+        self.assertNotIn("usr/lib/werkbank/werkbank-stelle", self.ref.SETGID_LISTE)
+
+    def test_remove_keeps_and_purge_removes_only_the_configuration_folder(self):
+        postrm = lesen(os.path.join(self.ordner, "postrm"))
+        purge = postrm[postrm.index("    purge)"):]
+        self.assertIn("rm -rf /etc/werkbank/stelle 2>/dev/null\n", purge)
+        self.assertLess(purge.index("rm -rf /etc/werkbank/stelle"), purge.index("rmdir /etc/werkbank 2>/dev/null"))
+        self.assertNotIn("stelle", postrm[postrm.index("    remove)"):postrm.index("    purge)")])
+        self.assertNotIn(".local/state/werkbank/stelle", postrm)
+        self.assertIn("/etc/systemd/user/default.target.wants/werkbank-stelle.service", purge)
+
+    def _zustand(self, block, vorher):
+        """Runs the step once and returns the journal and the files below the test folder (relative path, mode, size, and whether a key still holds the planted bytes)."""
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            journal, _, _ = self.lauf(t, vorher=vorher, block=block)
+            dateien = []
+            for wurzel, ordner, namen in os.walk(t):
+                for n in sorted(ordner + namen):
+                    p = os.path.join(wurzel, n)
+                    st = os.lstat(p)
+                    dateien.append((os.path.relpath(p, t), stat.S_IMODE(st.st_mode), st.st_size,
+                                    stat.S_ISREG(st.st_mode) and n.endswith(".schluessel") and open(p, "rb").read() == b"k" * 32))
+            return journal, sorted(d for d in dateien if d[0] != "journal")
+
+    def test_the_counterchecks_fail(self):
+        def planten(modus):
+            def f(heim):
+                os.makedirs(self.schluessel(heim)[0], mode=0o700)
+                for p in self.schluessel(heim)[1:]:
+                    with open(p, "wb") as d:
+                        d.write(b"k" * 32)
+                    os.chmod(p, modus)
+            return f
+
+        def ordner_link(heim):
+            os.makedirs(os.path.join(os.path.dirname(heim), "fremd"))
+            os.symlink(os.path.join(os.path.dirname(heim), "fremd"), self.schluessel(heim)[0])
+
+        for name, mutant, vorher in (
+                ("mode of the keys loosened", self.block.replace("umask 077\n", "umask 022\n"), None),
+                ("an existing key is overwritten", self.block.replace('if [ ! -e "$f" ] && [ ! -L "$f" ]; then', "if true; then").replace('ln -- "$t" "$f"', 'mv -f -- "$t" "$f"'),
+                 planten(0o600)),
+                ("a link is followed", self.block.replace('[ -d stelle ] && [ ! -L stelle ] && [ -O stelle ] && cd -P -- stelle', "cd -P -- stelle"), ordner_link),
+                ("the key mode is not checked", self.block.replace(' && [ -n "$(find "$f" -prune -perm 0600 2>/dev/null)" ]', ""), planten(0o640))):
+            with self.subTest(name):
+                self.assertNotEqual(mutant, self.block)
+                self.assertNotEqual(self._zustand(mutant, vorher), self._zustand(self.block, vorher))
+
+
+class Md5sums(unittest.TestCase):
+    """`DEBIAN/md5sums` (Debian policy; Entscheid des Orchestrators, 21.12.2026): one line `<md5>  <path>` for every file of the staged
+    tree, sorted by path, the path without a leading `/`; not in it: `DEBIAN/`, folders and links (VERWEISE). In the deb the file sits in
+    the control part, owner root, mode 0644. The synthetic tree of `Bau` is used; `dpkg-deb -e` runs only where dpkg-deb exists."""
+
+    def setUp(self):
+        Bau.setUp(self)
+
+    def tearDown(self):
+        Bau.tearDown(self)
+
+    stufen = Bau.stufen  # the same runs of `bau.py stufen` and the same link line as the class Bau
+    link_baum = Bau.link_baum
+
+    def eintraege(self):
+        text = lesen(os.path.join(self.stufe, "DEBIAN", "md5sums"))
+        self.assertTrue(text.endswith("\n"), "the last line ends with LF")
+        zeilen = text.split("\n")[:-1]
+        treffer = [re.fullmatch(r"([0-9a-f]{32})  (\S.*)", z) for z in zeilen]
+        self.assertTrue(all(treffer), [z for z, t in zip(zeilen, treffer) if not t])
+        pfade = [t.group(2) for t in treffer]
+        self.assertFalse([p for p in pfade if p.startswith("/")], "no leading /")
+        return [(t.group(2), t.group(1)) for t in treffer]
+
+    def erwartet(self):
+        """Every regular file of the staged tree below the root, sorted, without DEBIAN/ and without links."""
+        pfade = []
+        for wurzel, _, dateien in os.walk(self.stufe):
+            for name in dateien:
+                pfad = os.path.join(wurzel, name)
+                rel = os.path.relpath(pfad, self.stufe).replace(os.sep, "/")
+                if not os.path.islink(pfad) and not rel.startswith("DEBIAN/"):
+                    pfade.append(rel)
+        return sorted(pfade)
+
+    def test_the_file_is_in_the_tree_and_each_line_matches_its_file(self):
+        self.link_baum()
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for pfad, md5 in self.eintraege():
+            ziel = os.path.join(self.stufe, pfad)
+            self.assertTrue(os.path.isfile(ziel) and not os.path.islink(ziel), pfad)
+            with open(ziel, "rb") as f:
+                self.assertEqual(md5, hashlib.md5(f.read()).hexdigest(), pfad)
+
+    def test_every_file_is_listed_once_sorted_and_nothing_else(self):
+        self.link_baum()
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pfade = [p for p, _ in self.eintraege()]
+        self.assertEqual(pfade, self.erwartet())
+        self.assertEqual(pfade, sorted(pfade))
+        self.assertEqual(len(set(pfade)), len(pfade))
+        self.assertIn("usr/share/werkbank/manifest.json", pfade)
+        self.assertIn("usr/lib/werkbank/wb-export-tor", pfade)
+        self.assertNotIn("usr/bin/wb-export-tor", pfade, "a link of VERWEISE is no file of the list")
+        self.assertFalse([p for p in pfade if p.startswith("DEBIAN/")])
+        self.assertFalse([p for p in pfade if os.path.isdir(os.path.join(self.stufe, p))])
+
+    def test_the_file_has_mode_0644_in_the_tree(self):
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(stat.S_IMODE(os.lstat(os.path.join(self.stufe, "DEBIAN", "md5sums")).st_mode), 0o644)
+
+    def test_the_deb_carries_md5sums_in_the_control_part_as_root_with_mode_0644(self):
+        import io
+        import lzma
+        import tarfile
+
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        deb = os.path.join(self.wurzel, "werkbank.deb")
+        wie_dpkg_deb(self.stufe, deb)
+        with open(deb, "rb") as f:
+            steuer = [g for g in bau_modul().ar_lesen(f.read()) if g[1] == "control.tar.xz"]
+        self.assertEqual(len(steuer), 1)
+        with tarfile.open(fileobj=io.BytesIO(lzma.decompress(steuer[0][2])), mode="r:") as t:
+            glieder = [m for m in t.getmembers() if os.path.normpath(m.name) == "md5sums"]
+            self.assertEqual(len(glieder), 1)
+            m = glieder[0]
+            self.assertEqual((m.isreg(), m.uid, m.gid, m.uname, m.gname, m.mode & 0o7777), (True, 0, 0, "root", "root", 0o644))
+            self.assertEqual(t.extractfile(m).read(), lesen_bytes(os.path.join(self.stufe, "DEBIAN", "md5sums")))
+
+    @unittest.skipUnless(shutil.which("dpkg-deb"), "dpkg-deb is not on this machine (the build host runs it)")
+    def test_dpkg_deb_extracts_the_same_file_from_the_deb(self):
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        deb = os.path.join(self.wurzel, "werkbank.deb")
+        wie_dpkg_deb(self.stufe, deb)
+        ziel = os.path.join(self.wurzel, "steuer")
+        subprocess.run(["dpkg-deb", "-e", deb, ziel], capture_output=True, check=True)
+        self.assertEqual(lesen_bytes(os.path.join(ziel, "md5sums")), lesen_bytes(os.path.join(self.stufe, "DEBIAN", "md5sums")))
+
+    def test_the_text_of_a_small_tree_lists_files_only(self):
+        bau = bau_modul()
+        wurzel = tempfile.mkdtemp(prefix="wb-md5sums-test-")
+        try:
+            for rel, inhalt in (("usr/lib/b", b"b\n"), ("usr/bin/a", b"a"), ("DEBIAN/control", b"Package: x\n")):
+                os.makedirs(os.path.dirname(os.path.join(wurzel, rel)), exist_ok=True)
+                with open(os.path.join(wurzel, rel), "wb") as f:
+                    f.write(inhalt)
+            os.makedirs(os.path.join(wurzel, "usr", "leer"))
+            os.symlink("/usr/bin/a", os.path.join(wurzel, "usr", "lib", "link"))
+            md5_a, md5_b = hashlib.md5(b"a").hexdigest(), hashlib.md5(b"b\n").hexdigest()
+            erwartet = f"{md5_a}  usr/bin/a\n{md5_b}  usr/lib/b\n"
+            self.assertEqual(bau.md5sums_text(wurzel), erwartet)
+            self.assertEqual(bau.md5sums_text(os.path.join(wurzel, "usr", "leer")), "")
+        finally:
+            shutil.rmtree(wurzel, ignore_errors=True)
+
+
+def lesen_bytes(pfad):
+    with open(pfad, "rb") as f:
+        return f.read()
 
 
 if __name__ == "__main__":

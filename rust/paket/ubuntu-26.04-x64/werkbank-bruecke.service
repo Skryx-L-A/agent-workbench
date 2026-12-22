@@ -1,14 +1,24 @@
 # User unit of the bridge to the browser (program wb-bruecke of the crate bruecke, installed as werkbank-bruecke; contract rust/spec/paket, part A,
 # "Dienste"). The start file /etc/werkbank/bruecke.json is written by postinst for the user. It binds only 127.0.0.1 (fixed in the program).
 # No RuntimeDirectory of its own: it uses the folder of the core service, so the folder does not vanish with the bridge.
+# PartOf and Restart (decision of the orchestrator, 18.12.2026): BindsTo stops the bridge when the core ends; PartOf carries the restart job of
+# the core to the bridge, so after an automatic restart of the core the bridge runs again. Restart=on-failure with the limit of the core: a
+# single crash of the bridge restarts it after 2 s, a repeated one stays failed and visible.
+# ConditionPathExists: the unit starts only for the account that is set up (see the unit of the core); for another account it is skipped without a failure.
 [Unit]
 Description=Werkbank bridge to the browser
 BindsTo=werkbank-kern.service
+ConditionPathExists=/var/lib/werkbank/eingerichtet/%U
+PartOf=werkbank-kern.service
 After=werkbank-kern.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 Type=simple
 ExecStart=/usr/lib/werkbank/werkbank-bruecke /etc/werkbank/bruecke.json
+Restart=on-failure
+RestartSec=2
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_INET AF_UNIX
 

@@ -1,0 +1,120 @@
+{
+ "beschreibung": "Textarten und Quelltext werden gelesen, Herkunft mit Zeilen; Binärdateien, andere Endungen, gesperrte Pfade, Links und nicht eingecheckte Dateien nicht.",
+ "form": "gitrepo",
+ "quelle": "code",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q23"
+ ],
+ "richtung": "gut",
+ "stand": {
+  "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+  "dateien": [
+   {
+    "groesse": 500,
+    "rel": "README.md",
+    "zeilen": 12
+   },
+   {
+    "groesse": 2000,
+    "rel": "src/main.rs",
+    "zeilen": 80
+   },
+   {
+    "groesse": 50,
+    "rel": "texte/a.RST",
+    "zeilen": 2
+   },
+   {
+    "groesse": 40,
+    "rel": "Makefile",
+    "zeilen": 5
+   },
+   {
+    "groesse": 900,
+    "rel": "LICENSE",
+    "zeilen": 20
+   },
+   {
+    "groesse": 70,
+    "rel": "data/x.csv",
+    "zeilen": 4
+   },
+   {
+    "groesse": 60,
+    "rel": "tools/Run.PY",
+    "zeilen": 3
+   },
+   {
+    "groesse": 0,
+    "rel": "texte/leer.txt"
+   },
+   {
+    "groesse": 5000,
+    "rel": "img/logo.png"
+   },
+   {
+    "groesse": 5000,
+    "rel": "archiv/a.tar.gz"
+   },
+   {
+    "groesse": 40,
+    "rel": ".env",
+    "zeilen": 2
+   },
+   {
+    "groesse": 40,
+    "rel": ".github/workflows/ci.yml",
+    "zeilen": 2
+   },
+   {
+    "groesse": 10,
+    "link": true,
+    "rel": "verweis.md",
+    "zeilen": 1
+   },
+   {
+    "committet": false,
+    "groesse": 10,
+    "rel": "neu.md",
+    "zeilen": 1
+   },
+   {
+    "groesse": 300,
+    "nul": 100,
+    "rel": "texte/roh.md",
+    "zeilen": 3
+   }
+  ]
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

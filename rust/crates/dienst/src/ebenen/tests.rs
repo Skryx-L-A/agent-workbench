@@ -1112,3 +1112,276 @@ fn protokoll_fehlt_behaelt_die_klassen() {
     assert_eq!(eb.zuordnung, Vec::<(String, String)>::new());
     assert!(eb.einstellungsdatei.is_none());
 }
+
+const ID_P: &str = "ps_00000000000000000000000000000d01";
+const ID_IT: &str = "ps_00000000000000000000000000000d04";
+const ID_MIT: &str = r#"{"admins": ["konto-it"], "leseklassen": [], "identitaet": {"datei": true,
+    "admins": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1104", "name": "wb-admins"}]}}"#;
+const ID_ADMIN: &str =
+    r#"[{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1104", "name": "wb-administratoren"}]"#;
+
+fn id_start(vorgabe: &str) -> Ebenen {
+    let fv = vorgabe::laden(vorgabe.as_bytes()).expect("form");
+    Ebenen::laden(
+        Some(Ok(fv)),
+        Vec::new(),
+        Vec::new(),
+        true,
+        |k: &str| match k {
+            "konto-p" => Some(ID_P.to_owned()),
+            "konto-it" => Some(ID_IT.to_owned()),
+            _ => None,
+        },
+    )
+}
+
+/// The system knows konto-p as uid-1001.
+fn id_mit_id(k: &str, id: &str) -> Option<String> {
+    (k == "konto-p" && id == "uid-1001").then(|| ID_P.to_owned())
+}
+
+fn id_datei(id: &str, gruppen: &str) -> Vec<u8> {
+    format!(
+        r#"{{"fassung": 1, "anschluss": "q", "erstellt": "2026-12-18T12:00:00Z", "gueltig_bis": "2026-12-18T12:15:00Z",
+        "konten": [{{"konto": "konto-p", "konto_id": "{id}", "person": {{"aussteller": "https://anmeldung.example", "subjekt": "s1"}},
+        "gruppen": {gruppen}}}]}}"#
+    )
+    .into_bytes()
+}
+
+fn id_bis() -> i64 {
+    regelebenen::identitaet::zeit_ms("2026-12-18T12:15:00Z").expect("time")
+}
+
+/// `regelebenen` 15.23 in the service, in the run: a new file read again takes a right away (with a line of the pseudonym only) and
+/// gives it again; a missing file leaves no earlier right; the code comes once.
+#[test]
+fn identitaet_im_lauf_neu_gelesen() {
+    const P: &str = ID_P;
+    const IT: &str = ID_IT;
+    let start = id_start;
+    let mit_id = id_mit_id;
+    let datei_mit = id_datei;
+    let (mit, admin) = (ID_MIT, ID_ADMIN);
+    let datei = datei_mit("uid-1001", admin);
+    let bis = id_bis();
+    let jetzt = bis - 60_000;
+
+    let ohne = datei_mit("uid-1001", "[]");
+    let mut eb = start(mit);
+    assert_eq!(eb.identitaet_laden(Some(&datei), jetzt, mit_id), None);
+    assert_eq!(
+        eb.stand.admins,
+        vec![P.to_owned()],
+        "with a valid file only its admins (rule 7)"
+    );
+    assert!(!eb.aus_abgelaufener_datei(P, bis - 1));
+    assert!(
+        eb.aus_abgelaufener_datei(P, bis),
+        "expired: no right from the file"
+    );
+    // reading again in the run: not due before the beat, due after it and at the end of the file
+    assert!(!eb.identitaet_faellig(jetzt + super::IDENTITAET_TAKT_MS - 1));
+    assert!(eb.identitaet_faellig(jetzt + super::IDENTITAET_TAKT_MS));
+    let (code, zeilen) = eb.identitaet_auffrischen(Some(&ohne), jetzt + 1, mit_id);
+    assert_eq!(code, None);
+    assert_eq!(
+        zeilen,
+        vec![json!({"art": "identitaet.rolle", "wer": P, "alt": ["admin"], "neu": []})]
+    );
+    assert!(eb.stand.admins.is_empty(), "taken away in the run");
+    let (code, _) = eb.identitaet_auffrischen(Some(&datei), jetzt + 2, mit_id);
+    assert_eq!(code, None);
+    assert_eq!(eb.stand.admins, vec![P.to_owned()], "given again");
+    let (code, zeilen) = eb.identitaet_auffrischen(None, jetzt + 3, mit_id);
+    assert_eq!(code, Some("identitaet.fehlt"));
+    assert_eq!(zeilen.len(), 2, "P loses admin, IT gets it as an emergency");
+    assert_eq!(
+        eb.stand.admins,
+        vec![IT.to_owned()],
+        "no earlier right counts on; the list counts as an emergency"
+    );
+    assert!(
+        !eb.ist_admin(Some(IT)),
+        "an emergency admin only after the line"
+    );
+    assert_eq!(
+        eb.identitaet_auffrischen(None, jetzt + 4, mit_id).0,
+        None,
+        "the code once"
+    );
+}
+
+/// `regelebenen` 15.23 in the service: the file of the identity service gives the admins at the start, a missing or invalid file gives
+/// none and the list of accounts counts as an emergency, the right ends at `gueltig_bis`, a colliding platform id gives nothing, and a
+/// key of `teams` without a group (the service carries none yet) makes the Firmenvorgabe invalid.
+#[test]
+fn identitaet_wirkt_im_dienst() {
+    const P: &str = ID_P;
+    const IT: &str = ID_IT;
+    let start = id_start;
+    let mit_id = id_mit_id;
+    let datei_mit = id_datei;
+    let (mit, admin) = (ID_MIT, ID_ADMIN);
+    let datei = datei_mit("uid-1001", admin);
+    let bis = id_bis();
+    let jetzt = bis - 60_000;
+
+    let mut eb = start(mit);
+    assert_eq!(eb.identitaet_laden(Some(&datei), jetzt, mit_id), None);
+    assert_eq!(eb.stand.admins, vec![P.to_owned()]);
+    assert_eq!(eb.identitaet_frist(bis - 1), None);
+    assert_eq!(eb.identitaet_frist(bis), Some("identitaet.abgelaufen"));
+    assert_eq!(eb.stand.admins, vec![IT.to_owned()]);
+    assert_eq!(eb.identitaet_frist(bis), None, "the code once");
+
+    // a colliding account: the file names konto-p with another platform id
+    let mut eb = start(mit);
+    let fremd = datei_mit("uid-1002", admin);
+    assert_eq!(eb.identitaet_laden(Some(&fremd), jetzt, mit_id), None);
+    assert_eq!(eb.stand.admins, Vec::<String>::new());
+
+    for (bytes, code) in [
+        (None, "identitaet.fehlt"),
+        (Some(&b"{"[..]), "identitaet.ungueltig"),
+    ] {
+        let mut eb = start(mit);
+        assert_eq!(eb.identitaet_laden(bytes, jetzt, mit_id), Some(code));
+        assert_eq!(eb.stand.admins, vec![IT.to_owned()], "{code}");
+    }
+    let mut eb = start(mit);
+    assert_eq!(
+        eb.identitaet_laden(Some(&datei), bis, mit_id),
+        Some("identitaet.abgelaufen")
+    );
+    assert_eq!(eb.stand.admins, vec![IT.to_owned()]);
+
+    // without the field the service reads no file
+    let mut eb = start(r#"{"admins": [], "leseklassen": []}"#);
+    assert_eq!(eb.identitaet_laden(Some(&datei), jetzt, mit_id), None);
+    assert!(eb.identitaet.is_none() && eb.stand.admins.is_empty());
+    assert!(!eb.identitaet_faellig(jetzt + super::IDENTITAET_TAKT_MS));
+
+    let mut eb = start(
+        r#"{"admins": ["konto-it"], "leseklassen": [], "identitaet": {"datei": true, "teams": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1201", "gruppe": "g-team-a"}]}}"#,
+    );
+    assert_eq!(eb.identitaet_laden(Some(&datei), jetzt, mit_id), None);
+    assert_eq!(eb.startcode(), Some("identitaet.team_unbekannt"));
+    assert!(eb.stand.admins.is_empty() && eb.zuordnung.is_empty());
+}
+
+/// `regelebenen` 15.23.4 rule 7 in the service (Nachtrag 18.12.2026): in an emergency the list of accounts gives a right only after the
+/// line `admin.notfall` stands in the chain of the source `admin`, with the pseudonym and the code of the file; without a folder or when
+/// the line cannot be written, no right (fail closed). Nobody else writes a line.
+#[test]
+fn identitaet_notfall_nur_mit_zeile() {
+    let ordner = std::env::temp_dir().join(format!("dienst-notfall-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ordner);
+    std::fs::create_dir_all(&ordner).expect("folder");
+    let jetzt = id_bis() - 60_000;
+
+    let mut eb = id_start(ID_MIT);
+    assert_eq!(
+        eb.identitaet_laden(None, jetzt, id_mit_id),
+        Some("identitaet.fehlt")
+    );
+    assert_eq!(eb.stand.admins, vec![ID_IT.to_owned()]);
+    // without a folder: no line, no right
+    assert!(!eb.notfall_nutzen(Some(ID_IT), jetzt));
+    assert!(!eb.ist_admin(Some(ID_IT)));
+    // a folder that is no folder: the line cannot be written
+    eb.notfall_ordner = Some(ordner.join("fehlt").display().to_string());
+    assert!(!eb.notfall_nutzen(Some(ID_IT), jetzt));
+    assert!(!eb.ist_admin(Some(ID_IT)));
+    // with the chain: the line first, then the right
+    eb.notfall_ordner = Some(ordner.display().to_string());
+    assert!(!eb.notfall_nutzen(Some(ID_P), jetzt), "no emergency admin");
+    assert!(eb.notfall_nutzen(Some(ID_IT), jetzt));
+    assert!(eb.ist_admin(Some(ID_IT)));
+    let letzte = formate::kette::letzte_zeile_der_art(
+        &ordner,
+        super::NOTFALL_QUELLE,
+        formate::kette::NULL_HASH,
+        &[],
+    )
+    .expect("green")
+    .expect("a line");
+    for (k, v) in [
+        ("aktionsname", json!("admin.notfall")),
+        ("ergebnis", json!("erlaubt")),
+        ("grund", json!("identitaet.fehlt")),
+        ("wer", json!(ID_IT)),
+    ] {
+        assert_eq!(letzte.zeile[k], v, "{k}");
+    }
+    let text = serde_json::to_string(&letzte.zeile).expect("text");
+    assert!(!text.contains("konto-it"), "no account in the line");
+    // the view of the emergency admin is the view of an admin, after its line
+    assert_eq!(eb.nachricht(Some(ID_IT))["admin"], json!(true));
+    // a valid file again: the list is no right any more
+    let datei = id_datei("uid-1001", ID_ADMIN);
+    eb.identitaet_auffrischen(Some(&datei), jetzt + 1, id_mit_id);
+    assert!(!eb.ist_admin(Some(ID_IT)) && eb.stand.ist_admin(ID_P));
+    assert!(!eb.notfall_nutzen(Some(ID_IT), jetzt + 2));
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+/// `regelebenen` 15.23.4 rule 8 in the service (Nachtrag 18.12.2026): with the option `freigaberolle` only an account with the role
+/// `freigabe` passes the check before the proof of a release; an admin alone does not; without the option everybody passes as before.
+#[test]
+fn identitaet_freigabe_nur_mit_rolle() {
+    let jetzt = id_bis() - 60_000;
+    let gruppen =
+        r#"[{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1301", "name": "fachfreigabe"}]"#;
+    let mit_rolle = id_datei("uid-1001", gruppen);
+    let nur_admin = id_datei("uid-1001", ID_ADMIN);
+    let option = r#"{"admins": [], "leseklassen": [], "identitaet": {"datei": true, "freigaberolle": true,
+        "admins": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1104"}],
+        "freigabe": [{"quelle": "ad-firma", "kennung": "S-1-5-21-7-1301"}]}}"#;
+
+    let mut eb = id_start(option);
+    eb.identitaet_laden(Some(&mit_rolle), jetzt, id_mit_id);
+    assert_eq!(eb.freigabe_pruefen("uid-1001", jetzt), Ok(()));
+    assert_eq!(
+        eb.freigabe_pruefen("uid-1002", jetzt),
+        Err("dienst.freigaberolle_fehlt")
+    );
+
+    let mut eb = id_start(option);
+    eb.identitaet_laden(Some(&nur_admin), jetzt, id_mit_id);
+    assert!(eb.stand.ist_admin(ID_P));
+    assert_eq!(
+        eb.freigabe_pruefen("uid-1001", jetzt),
+        Err("dienst.freigaberolle_fehlt"),
+        "admin alone is not enough"
+    );
+
+    let mut eb = id_start(option);
+    eb.identitaet_laden(None, jetzt, id_mit_id);
+    assert_eq!(
+        eb.freigabe_pruefen("uid-1001", jetzt),
+        Err("dienst.freigaberolle_fehlt"),
+        "nobody has the role"
+    );
+
+    // a configured Firmenvorgabe that does not load: no release, also without the option (fail closed)
+    let mut eb = Ebenen::laden(
+        Some(Err(vorgabe::Vorgabefehler::Ladefehler)),
+        Vec::new(),
+        Vec::new(),
+        true,
+        |_| None,
+    );
+    assert_eq!(
+        eb.freigabe_pruefen("uid-1001", jetzt),
+        Err("dienst.vorgabe_ungueltig")
+    );
+    // no Firmenvorgabe configured: as before
+    let mut eb = Ebenen::laden(None, Vec::new(), Vec::new(), true, |_| None);
+    assert_eq!(eb.freigabe_pruefen("uid-1001", jetzt), Ok(()));
+
+    // the option off: as before
+    let mut eb = id_start(ID_MIT);
+    eb.identitaet_laden(Some(&nur_admin), jetzt, id_mit_id);
+    assert_eq!(eb.freigabe_pruefen("uid-1002", jetzt), Ok(()));
+}

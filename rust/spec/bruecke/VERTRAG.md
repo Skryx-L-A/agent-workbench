@@ -11,7 +11,7 @@ aus Abschnitt 11 erfüllt. „(H)“ heißt hergeleitet; „(V)“ heißt im Ver
 
 Die Brücke ist ein **eigener Prozess**. Der Dienst `wb-dienst` bleibt ohne TCP (`DI` Abschnitt 4 Punkt 6, Mutant `rechte_tcp_hoerer`). Die Brücke spricht
 HTTP/1.1 mit dem Browser (nur `std`, kein Framework, keine neue Crate für HTTP) und reicht Bytes an den Unix-Socket des Dienstes weiter. Sie ist
-ein **Programm des Durchstichs** wie der Dienst. **Im Probelauf auf dem Ubuntu-Laptop (Projektentscheid, 20.11.2026)** läuft sie als **Dienst des Benutzers** (`systemd --user`), nie als root-Dienst: ohne Root, ohne Fähigkeiten, ohne Ports außer 127.0.0.1, ohne `unsafe`.
+ein **Programm des Durchstichs** wie der Dienst. **Im Probelauf auf dem Ubuntu-Laptop (Projektentscheid, 20.11.2026)** läuft sie als **Dienst des Benutzers** (`systemd --user`), nie als root-Dienst: ohne Root, ohne Fähigkeiten, ohne Ports außer 127.0.0.1, ohne `unsafe` (unter Unix; unter Windows nur in `src/sys/windows.rs`, Abschnitt 17, Nachtrag 01.12.2026).
 Ihre Laufzeitdateien liegen im 0700-Ordner unter `$XDG_RUNTIME_DIR` (Abschnitt 2, „Namen der Laufzeitdateien“). Eine Peer-Prüfung kennt die Brücke nicht; die Grenze ist der Ordner 0700 und das Token.
 
 Der Zuschauer an seinem Rechner erreicht die Brücke über einen ssh-Tunnel (`ssh -L`) auf die Schleifenadresse. Die Brücke bindet **nur 127.0.0.1**. Es gibt
@@ -21,7 +21,7 @@ Die Brücke kennt **kein Ereignis** der Ansicht. Sie prüft Anfragen (Form, `Hos
 reicht alles andere unverändert durch. Jede Regel über Sitzungen, Eingaben und Größen liegt im Dienst.
 
 Die Brücke nutzt Fäden und `std`. Sie liest JSON nur, um zu prüfen, dass ein Koerper JSON ist (`serde_json`, schon im Arbeitsbereich; keine neue Crate).
-Kein `unsafe`.
+Kein `unsafe` (unter Unix; unter Windows nur in `src/sys/windows.rs`, Abschnitt 17, Nachtrag 01.12.2026).
 
 ## 2. Aufruf und Startdatei (BR1)
 
@@ -398,7 +398,7 @@ Offene Punkte (OPEN):
 
 - README des Crates: `wb-bruecke` ist ein Programm des Durchstichs (Abschnitt 1), bindet nur 127.0.0.1 und trägt kein TLS.
 - **Benutzerdienst (Projektentscheid, 20.11.2026):** `wb-bruecke` und `wb-dienst` laufen als Dienste des Benutzers (`systemd --user`), **nie als root**; **kein `unsafe`, kein Root, keine Fähigkeiten (`capabilities`), keine Ports außer 127.0.0.1** bei der Brücke. Die Einheiten des Pakets setzen `RuntimeDirectory=werkbank` mit `RuntimeDirectoryMode=0700`
-  (der Ordner unter `$XDG_RUNTIME_DIR`) und für beide Dienste `NoNewPrivileges=yes`; die Brücke braucht keine Netzfamilie außer `AF_INET` und `AF_UNIX`. Die Startdateien beider Dienste legt das Paket an (Abschnitt 2, „Namen der Laufzeitdateien“).
+  (der Ordner unter `$XDG_RUNTIME_DIR`) und für die Brücke `NoNewPrivileges=yes` (Nachtrag 18.12.2026: die Einheit des Kern-Dienstes setzt es nicht, Vertrag `paket`, `werkbank-kern.service`; alt: „für beide Dienste“); die Brücke braucht keine Netzfamilie außer `AF_INET` und `AF_UNIX`. Die Startdateien beider Dienste legt das Paket an (Abschnitt 2, „Namen der Laufzeitdateien“).
 - **Einheitstest (kein Außenfall):** Scheitert das Anlegen der Port-Datei nach dem der Token-Datei (zum Beispiel, weil ein Test den Ordner dazwischen sperrt), bleibt keine Token-Datei zurück und der Exitcode ist 3. Der Außenlauf erreicht den Fall nicht, weil die Rechteprüfung vor dem Start jeden Fehler der Port-Datei schon abfängt.
 - Die Namen der Laufzeitdateien (`bruecke.port`, `bruecke.token`) stehen in Abschnitt 2; der Bau schreibt sie nur über die Startdatei (`port_datei`, `token_datei`) und kennt keine eingebauten Pfade.
 - Kein `unsafe`, keine Panik auf Eingaben, `cargo deny` nach `rust/deny.toml`, **keine neue Abhängigkeit** (HTTP und Zufall nur mit `std`: der Zufall aus `/dev/urandom`, bei einem Lesefehler Exitcode 1; `serde_json` ist schon im Arbeitsbereich).

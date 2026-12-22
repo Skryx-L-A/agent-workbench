@@ -92,7 +92,7 @@ Es gibt sieben Vorgänge in zwei Gruppen des Durchstichs: (a) Sitzung starten, (
 | `sitzung.starten` | `kern` | `{"start": <Bytes der Startdatei>}`, dazu `orchestrator` und `zusage` nach Abschnitt 15.2; im Fall als `{"text": …}` oder `{"b64": …}` | `{"ok":true,"ergebnis":"gestartet","sitzung":…,"route":…,"route_art":"cloud"\|"lokal"}` |
 | `mcp.anfragen` | `hub` | `server`, `werkzeug`, `argumente`, `vorschau`, `frist_ms`, `sitzung`, `person` | lesend: `{"ok":true,"ergebnis":"lesend"}`; Option aus: `{"ok":true,"ergebnis":"ohne_freigabe","anfrage":…,"digest":…}`; sonst `{"ok":true,"ergebnis":"offen","anfrage":…,"digest":…,"frist_bis_ms":…,"vorschau_sha256":…}` |
 | `mcp.entscheiden` | `mensch` | `anfrage`, `entscheidung` (`erteilen` oder `ablehnen`), `nachweis` | erteilt: `{"ok":true,"ergebnis":"erteilt","anfrage":…,"einloesen_bis_ms":…}`; abgelehnt: `{"ok":true,"ergebnis":"abgelehnt","anfrage":…}` |
-| `mcp.einloesen` | `hub` | `anfrage`, `server`, `werkzeug`, `argumente` | `{"ok":true,"ergebnis":"eingeloest","anfrage":…,"digest":…}` |
+| `mcp.einloesen` | `hub` | `anfrage`, `server`, `werkzeug`, `argumente` | `{"ok":true,"ergebnis":"eingeloest","anfrage":…,"digest":…}`, mit Schein-Schlüssel und Sitzung dazu `"schein":{"daten":…,"signatur":…}` (Abschnitt 20) |
 | `mcp.offene` | `mensch` | `{}` | `{"ok":true,"ergebnis":"offene","offene":[{"anfrage":…,"server":…,"werkzeug":…,"vorschau":…,"vorschau_sha256":…,"digest":…,"frist_bis_ms":…}]}`, nach Kennung (der Zahl n) sortiert; lesend, keine Zeile im Protokoll |
 | `mcp.stand` | `hub` | `anfrage` | `{"ok":true,"ergebnis":"stand","anfrage":…,"zustand":"offen"\|"erteilt"\|"abgelehnt"\|"abgelaufen"\|"eingeloest","frist_bis_ms":…}`; `frist_bis_ms` ist das Ende der laufenden Frist, in den Endzuständen `null`; lesend |
 | `ablauf.pruefen` | `takt` | `{}` | `{"ok":true,"ergebnis":"geprueft","abgelaufen":<Zahl>}` |
@@ -123,6 +123,13 @@ Bei Erfolg steht die Sitzung (Route, Kunde, Harness) im Zustand. Es gibt in Fass
 - **Warum die Ebene `firma` allein.** Gruppe und Person engen die Auswahl der Firma nur ein (Vertrag `regelebenen`, Abschnitt 15.20). Die Liste der Firma ist also die weiteste: Eine Person lockert an der Stelle nie, weil ihr Wert die Stelle gar nicht erreicht. Die Werte von Gruppe und Person liegen nur im Prozess des Dienstes; er prüft die engere Liste der Person vor der Stelle. Eine Maschinenebene für `modellklassen` gibt es nicht: Die zweite Datei mit Systemrechten, `vorgabe.json`, hat die Form von Vertrag 2, und dort ist `modellklassen` in jeder Fassung `einst.schluessel_unbekannt` (Vertrag 2, Abschnitt zu `modellklassen`; Vertrag `regelebenen`, OPEN 1). Die Werte der Ebene `firma` liegen nur in der Firmenvorgabe.
 - **Fail closed.** Ohne Schlüssel `firmenvorgabe` in der Installationskonfiguration gibt es keinen Eintrag: Es gilt die sichere Vorgabe wie bisher (jeder Cloud-Start mit Kunde ist gesperrt, `start.kunde_route_gesperrt`). Nennt eine Konfiguration, die nicht geschützt ist (Abschnitt 14.1, Punkt 2a), die Firmenvorgabe, oder scheitert eine Stufe des Lesens (Datei fehlt, unsicher, Verweis, Form, Wert, eine Klasse, die die Einstellungsdatei nicht kennt), dann ist jeder Start mit Kunde gesperrt, auch ein lokaler. Ein Start ohne Kunde fragt das Tor nie.
 - Die Hülle liest die Firmenvorgabe einmal beim Start, wie der Dienst; eine geänderte Datei wirkt nach einem Neustart der Stelle.
+
+**Stufe 16b an der Stelle** (Nachtrag 18.12.2026: Routenfreigaben gelten persönlich; Vertrag `regelebenen`, Abschnitt 15.24). Nach `stelle.sitzung_vergeben` und vor Stufe 4 aus Abschnitt 15.2 prüft die Stelle, ob das Konto des Starts die Route benutzen darf (`regelebenen::routenfreigaben::darf`). Sonst `stelle.route_nicht_freigegeben` (`Route fuer dieses Konto nicht freigegeben`); die Zeile ist `sitzung.abgelehnt` wie jede Ablehnung des Starts (Abschnitt 7.2) und nennt kein Konto.
+- **Konto.** `sitzung.starten` trägt optional `konto` (Form der Liste `admins` von `regelebenen`) und `konto_id` (`uid-` oder `sid-`, dann 1 bis 250 Zeichen aus `[a-z0-9-]`), immer beide zusammen; eines allein oder eine andere Form ist `stelle.eingabe_ungueltig` (Stufe 3). Der Kern-Dienst setzt das Konto, das er am Socket des Betrachters gemessen hat (DI-L11), nie einen Wert aus der Startanfrage. Ohne Konto gelten nur Routen mit `alle`.
+- **Worker.** Ein Worker läuft für das Konto seines Orchestrators: Ohne `konto` übernimmt er es; ein anderes Konto ist `stelle.zusage_ungueltig`.
+- **Woher.** Die Hülle liest die Firmenvorgabe beim Start wie für Stufe 16a (Abschnitt 14.1, Punkt 2a) und daneben `identitaet.json` mit demselben Eigner (`vorgabe_leser::identitaet_lesen`). Die Datei liest die Stelle bei jedem Start neu, dessen Eintrag Gruppen nennt, weil ihr Snapshot höchstens 15 Minuten gilt. Gruppen zählen nur mit einer gültigen Datei (`identitaet::pruefen`), deren Eintrag Konto und `konto_id` nennt.
+- **Fail closed.** Ohne Schlüssel `firmenvorgabe` oder ohne Feld `routenfreigaben` ist jede Route frei, wie bisher. Ist die Firmenvorgabe konfiguriert, aber nicht lesbar, nicht sicher oder die Konfiguration ungeschützt, sperrt die Stelle jeden Start mit `stelle.route_nicht_freigegeben`.
+- **Grenze.** Die Stelle vertraut dem Kern-Dienst beim Konto. Unter Windows liest die Hülle keine Firmenvorgabe (Abschnitt 16.4); dort ist jede Route frei.
 
 **Stufe 15b an der Stelle** (Entscheid des Orchestrators, 16.12.2026: sichere Vorgabe, keine neue Regel). Die Stelle prüft Stufe 15b ohne Paare des Admins: `sitzung.starten` ruft die Prüfung mit leerer Liste `modellpaare` auf (Vertrag `modellwahl`, Abschnitt 10.3). Ein Start mit `berater` endet an der Stelle darum immer mit `modellwahl.paar_ungueltig` oder `modellwahl.paar_nicht_erlaubt`, je nach der ersten verletzten Bedingung der Regel 10.3. Die Form `stelle::start::pruefen_voll_nach` nimmt die Paare entgegen und ruft `start::pruefen_voll`. Sie dient nur den sichtbaren Fällen von Vertrag 1, die `modellpaare` tragen. So liest der Vertragstest der Stelle jeden Fall wie der Crate `start`. Eine Lesung der Paare aus der Firmenvorgabe gibt es an der Stelle nicht; sie bräuchte eine eigene Entscheidung, wie Stufe 16a oben.
 
@@ -305,7 +312,10 @@ Die Zeilen entstehen über die Kette aus Vertrag 5 (Crate `formate`, Modul `kett
 | `stelle.route_unbekannt` (Abschnitt 15) | `Route unbekannt` | 4 |
 | `stelle.worker_klasse_hoeher` (Abschnitt 15) | `Klasse hoeher als beim Orchestrator` | 4 |
 | `stelle.worker_fremder_kunde` (Abschnitt 15) | `Kunde weicht vom Orchestrator ab` | 4 |
+| `stelle.route_nicht_freigegeben` (Abschnitt 4, Stufe 16b) | `Route fuer dieses Konto nicht freigegeben` | 4 |
 | `stelle.zusagen_erschoepft` (Abschnitt 15) | `Zusagen erschoepft, Neustart noetig` | 4 (nur in der Bibliothek geprüft, kein Fall) |
+| `stelle.pruefdatum_abgelaufen` (Abschnitt 19) | `Pruefdatum des Servers abgelaufen` | 4 (Fall `server-pruefdatum-abgelaufen`, seit Vertrag 2 das Feld kennt; alt: nur in der Bibliothek geprüft) |
+| `stelle.inventar_fehlt` (Abschnitt 21) | `Inventar des Servers nicht freigegeben` | 4 |
 
 Codes und Gründe sind feste Texte; die Fälle prüfen beide. Eine Ablehnung nennt nie einen Wert aus der Eingabe, auch nicht den Namen eines Servers oder Werkzeugs. Ein Agent, der die Stelle nicht erreichen soll, bekommt von ihr nur `stelle.aufrufer_nicht_erlaubt`.
 
@@ -351,7 +361,9 @@ Jeder Fall beginnt mit einer neuen Datei ohne Zeile (`vorher` der ersten Zeile s
 | `offene-liste`, `offene-nur-der-mensch` | `mcp.offene`: leer, drei offen, Erteilung und Ablehnung nehmen heraus, Ablauf nimmt heraus; Vorschau nur solange offen |
 | `stand-fragen`, `stand-unbekannt-und-aufrufer` | `mcp.stand` in allen Zuständen; unbekannte Anfrage, falsche Aufrufer |
 | `neustart-macht-alles-ungueltig` | E1: Neustart, neue Kennung mit anderem `laden_ms` |
-| `werkzeug-ohne-zuordnung`, `lesendes-werkzeug-frei`, `server-ohne-freigabe-option` | A89 (inklusive `such-mcp`/`brain_suche`), Option aus |
+| `werkzeug-ohne-zuordnung`, `lesendes-werkzeug-frei`, `server-ohne-freigabe-option` | A89 (inklusive `such-mcp`/`brain_suche`), Option aus: seit Abschnitt 21 eine offene Anfrage (alt: `ohne_freigabe`) |
+| `server-ohne-inventarfreigabe` | Abschnitt 21: ohne `inventar_freigegeben` `stelle.inventar_fehlt`, auch für ein lesendes Werkzeug |
+| `server-pruefdatum-abgelaufen` | Abschnitt 19.2: nach dem Tag `review_by` `stelle.pruefdatum_abgelaufen`, auch für ein lesendes Werkzeug |
 | `ablauf-ohne-entscheidung`, `ablauf-erteilt-nicht-eingeloest`, `uhr-geht-zurueck` | Fristen, Takt, Zeit |
 | `anfragen-gruende`, `drei-schreibaufrufe-im-protokoll`, `zeit-ungueltig` | Prüfreihenfolge der Anfrage, A91 mit drei Zeilen, Stufe 0 |
 | `worker-frei`, `worker-gruende`, `worker-ohne-vorgabe`, `worker-hoechstzahl-grenzen` | `worker.anfordern` (Abschnitt 14.5) |
@@ -365,12 +377,12 @@ Jeder Fall beginnt mit einer neuen Datei ohne Zeile (`vorher` der ersten Zeile s
 | Kern `entscheide` mit den sieben Vorgängen | echt, Rust | – |
 | Messung des Aufrufers | Schnittstelle (Arten); Messung durch `peerkanal` in der Hülle unter Unix gebaut | Messung unter Windows: festgelegt in Abschnitt 16.3, nicht gebaut; VM-Fälle SW-V1 bis SW-V16 (alt: „Messung unter Linux und Windows (Plan 5.3)“) |
 | Nachweis des Menschen | Herausforderung und Prüfer `h1` mit gemeinsamem Schlüssel echt; Brücke vertraut | Gerätesignatur, Anmeldung, Zuordnung zu mehreren Menschen |
-| Einlösen | online bei der Stelle, durch den Hub, genau einmal | Schein mit Signatur für den Halter (Abschnitt 11, Punkt 3); Ausführung und `mcp.ausgefuehrt` |
+| Einlösen | online bei der Stelle, durch den Hub, genau einmal; dazu der Schein mit Signatur für den Halter (Abschnitt 20) | Ausführung und `mcp.ausgefuehrt`; Schein unter Windows (Abschnitt 20.6) |
 | Schnittstelle Hub zu Halter (Ausführung mit dem Token, A93) | **ausdrücklich offen**, Halter-Vertrag | Halter-Vertrag |
 | Zeilen | drei Arten plus `mcp.schreibaufruf`, über die Kette von Vertrag 5 | Anker, Monatswechsel, `audit.luecke` (Vertrag 5, Abschnitt 5) |
 
 **Der Durchstich garantiert:** Die Stelle lässt einen Schreibaufruf nur einmal, nur innerhalb der Frist, nur für den Aufruf, dessen `digest` sie bei der Anfrage sah, und nur nach der Entscheidung eines Menschen mit Nachweis ein, und sie schreibt jede Entscheidung und jede Ablehnung in die Kette.
-**Der Durchstich garantiert nicht:** dass der Hub nach dem Einlösen genau diesen Aufruf ausführt. Dafür braucht der Halter den signierten Schein. Bis dahin ist der Hub ein vertrauter Teil: Er liegt in der Vertrauensgrenze des Produkts (eigener Prozess außerhalb des Einschlusses). Ein Agent im Einschluss erreicht die Stelle nicht und kann nicht einlösen (A92).
+**Der Durchstich garantiert nicht:** dass der Hub nach dem Einlösen genau diesen Aufruf ausführt. Dafür braucht der Halter den signierten Schein (Abschnitt 20, Nachtrag 18.12.2026: ausgestellt unter Linux und macOS, wenn der Schein-Schlüssel eingerichtet ist). Ohne Schein ist der Hub ein vertrauter Teil: Er liegt in der Vertrauensgrenze des Produkts (eigener Prozess außerhalb des Einschlusses). Ein Agent im Einschluss erreicht die Stelle nicht und kann nicht einlösen (A92).
 **Restvertrauen in den Hub:** Die Stelle prüft nicht, ob die Vorschau zu den Argumenten passt. Der Mensch unterschreibt den Hash der Vorschau, die er sieht; ob sie den Aufruf wahr beschreibt, hängt am Hub.
 
 **Nicht im Durchstich:**
@@ -389,12 +401,12 @@ Der Vertrag trifft diese Annahmen. Jede lässt sich ändern, ohne einen Fall abz
 
 1. **Die Stelle ordnet die Werkzeuge zu, nicht der Hub.** Der Entwurf lässt den Hub die Klasse lesen (Abschnitt 1, Punkt 1). Hier fragt der Hub jeden Aufruf und die Stelle antwortet `lesend` oder legt eine Anfrage an. Grund: „Der Hub kann nie entscheiden.“ Ein Hub mit falscher Zuordnung darf keinen Schreibaufruf als lesend durchlassen.
 2. **Digest aus `server`, `werkzeug` und `argumente`.** Der Entwurf bindet zusätzlich `person` und `vorschau_sha256` in den Digest. Der Halter kann beides nicht nachrechnen (Entwurf Halter, Abschnitt b: „den `digest` selbst aus dem Aufruf berechnen“). Hier binden die Herausforderung des Menschen (Vorschau-Hash, Entscheidung, Anfragekennung) und der gespeicherte Anfragesatz die beiden Werte; der Digest bleibt für den Halter nachrechenbar. Die Person der Anfrage steht im Zustand und in der Zeile.
-3. **Einlösen online** durch den Hub bei der Stelle (Auftrag und Projektentscheid, 20.11.2026, Vorgang 2) statt Prüfung eines signierten Scheins beim Halter. Der Entwurf Halter nennt das als Alternative. Der signierte Schein folgt, wenn der Halter ihn braucht; dann ändert sich die Antwort von `mcp.einloesen` um das Feld `schein`.
+3. **Einlösen online** durch den Hub bei der Stelle (Auftrag und Projektentscheid, 20.11.2026, Vorgang 2) statt Prüfung eines signierten Scheins beim Halter. Der Entwurf Halter nennt das als Alternative. Der signierte Schein folgt, wenn der Halter ihn braucht; dann ändert sich die Antwort von `mcp.einloesen` um das Feld `schein`. Nachtrag 18.12.2026: Das Feld kommt mit Abschnitt 20; das Einlösen bleibt online.
 4. **Ergebnis `eingeloest` statt `ausgefuehrt`.** Der Entwurf kennt `ausgefuehrt` und `fehlgeschlagen` nach `mcp.ausgefuehrt` vom Halter. Dieser Vertrag hat den Vorgang nicht; die Zeile steht beim Einlösen. Kommt `mcp.ausgefuehrt`, schreibt die Stelle `ausgefuehrt` oder `fehlgeschlagen` an Stelle von `eingeloest` und der Zustand `eingeloest` wird zu einem Zwischenzustand. Das ändert dann Fälle, die Aussage „genau einmal“ bleibt.
 5. **Ablehnung braucht ebenfalls den Nachweis.** Der Entwurf verlangt ihn nur für das Freigeben. Gründe: Ohne Nachweis könnte jeder, der die Oberfläche erreicht, alle Anfragen ablehnen (Störung), und die Zeile hätte keinen Entscheidenden. Der Handgriff ist derselbe.
 6. **`person` kommt vom Hub** (Pseudonym der Person des Laufs). Vertrag 1 hat keine Person im Start. Der Hub ist als Aufrufer gemessen; ein ehrlicher Hub setzt sie richtig. Für Vier Augen später muss die Stelle sie selbst kennen (Abschnitt 10).
 7. **Feldname `entscheidend`** statt `freigebend` des Entwurfs, weil auch eine Ablehnung einen Entscheidenden hat. Weiter: Die Zeile trägt `sitzung` (der Entwurf nennt `lauf`); sie bindet die Anfrage an die Sitzung des Starts. `mcp.anfragen` verlangt darum eine bekannte Sitzung. Die Zeilen `ausgefuehrt`, `ohne_freigabe` und `abgelaufen` des Entwurfs sind als `ergebnis` übernommen.
-8. **Kennungen der Anfragen** tragen die Ladezeit (`mf-<laden_ms>-<n>`, E1), kein Zufall (der Kern hat keinen Zufall). Der Entwurf nennt `mf_<32 hex>`. Sie sind nicht geheim; der Schutz liegt am Aufrufer, am Digest und am Nachweis.
+8. **Kennungen der Anfragen** tragen die Ladezeit (`mf-<laden_ms>-<n>`, E1), kein Zufall (der Kern hat keinen Zufall). Der Entwurf nennt `mf_<32 hex>`; der Halter prüft seit dem Nachtrag 18.12.2026 die Form dieses Vertrags (Abschnitt 20.2). Sie sind nicht geheim; der Schutz liegt am Aufrufer, am Digest und am Nachweis.
 9. **Start**: Die Stelle bekommt die Startdatei vom Kern-Dienst nach `start::pruefen` und vor „Lauf starten“ (Projektentscheid, 20.11.2026). Sie prüft mit derselben Bibliothek ein zweites Mal und protokolliert Erfolg und Ablehnung. Das Protokoll des Starts trägt keine Person (Vertrag 1 hat keine).
 10. **Die Option `freigabe` und die zwei Fristen** (`frist_ms`, `einloesefrist_ms`) je Server sind vereinbart (20.11.) und werden in Vertrag 2 Fassung 2 mit Beginn von B geschrieben.
 11. **Die Stelle speichert die Vorschau, solange die Anfrage offen ist** (Projektentscheid, 20.11.2026, für `mcp.offene`). Im Protokoll steht sie nie.
@@ -620,7 +632,7 @@ Die Brücke von Abschnitt 6 ist für `mcp.entscheiden` der Dienst der Oberfläch
 
 ### 14.11 Einrichtung für `brain_mensch` (Nachtrag 17.12.2026)
 
-Entscheid des Orchestrators, 17.12.2026: Die Einrichtung gehört in das Paket, sobald `braind` und die Stelle darin sind; Inhaber im Paket wird dann die the maintainers. Bis dahin legt dieser Abschnitt die Schritte und die Prüfungen fest. Er gilt nur unter Linux. Unter macOS endet der Start der Stelle mit `brain_mensch_ort` vorerst mit Exitcode 74, unter Windows gibt es den Kanal nicht (Abschnitt 14.1, Punkt 3a). Wer einrichtet, braucht root. Kein Schritt schreibt einen Schlüssel in eine Ausgabe, ein Protokoll oder eine Befehlszeile.
+Entscheid des Orchestrators, 17.12.2026: Die Einrichtung gehört in das Paket, sobald `braind` und die Stelle darin sind; Inhaber im Paket wird dann die Spur, die das Paket baut. Bis dahin legt dieser Abschnitt die Schritte und die Prüfungen fest. Er gilt nur unter Linux. Unter macOS endet der Start der Stelle mit `brain_mensch_ort` vorerst mit Exitcode 74, unter Windows gibt es den Kanal nicht (Abschnitt 14.1, Punkt 3a). Wer einrichtet, braucht root. Kein Schritt schreibt einen Schlüssel in eine Ausgabe, ein Protokoll oder eine Befehlszeile.
 Nachtrag 18.12.2026: Der Abschnitt gilt unter Linux und macOS; die Unterschiede für macOS stehen bei den Schritten. alt: „Er gilt nur unter Linux. Unter macOS endet der Start der Stelle mit `brain_mensch_ort` vorerst mit Exitcode 74“.
 
 **Schritte.**
@@ -690,7 +702,7 @@ Bis zu diesem Nachtrag rief kein Programm `sitzung.starten`; nur Tests taten es.
 
 | Vorgang | Aufrufer | Eingabe (geschlossen) | Antwort bei Erfolg |
 |---|---|---|---|
-| `sitzung.starten` | `kern` | `{"start", ("orchestrator"), ("zusage")}` | unverändert (Abschnitt 4) |
+| `sitzung.starten` | `kern` | `{"start", ("orchestrator"), ("zusage"), ("konto", "konto_id")}` | unverändert (Abschnitt 4) |
 
 - `orchestrator` ist die Kennung einer gestarteten Sitzung, `zusage` eine Kennung `^zs-[0-9]{1,15}-[1-9][0-9]{0,9}$`. Beide sind Felder des Vorgangs, nicht der Start-Struktur. Der Vertrag `start` ändert sich nicht, und `lauf` liest keine Zusage.
 - `zusage` ohne `orchestrator` ist `stelle.eingabe_ungueltig` (Stufe 3).
@@ -767,6 +779,14 @@ Kleine und mittlere Fragen entscheidet dieser Nachtrag als „Entscheid des Vert
 **Bedrohung, an der jede Wahl gemessen wird.** Ein Agent im Einschluss (AppContainer mit Job) und ein Prozess der Person außerhalb des Einschlusses dürfen (a) nichts freigeben, (b) die Kette der Quelle `stelle` nicht verändern und (c) den Schlüssel von `h1` nicht lesen. Dazu darf (d) ein Agent keinen Vorgang der Stelle aufrufen (Abschnitt 3: `agent` darf nichts).
 
 ### 16.1 Bestand (gelesen am Quelltext, 04.12.2026)
+
+**Stand 18.12.2026 (Richtigstellung des Vertragsinhabers).** Die Liste unten ist der Bestand vor dem Bau und gilt nicht mehr als
+Beschreibung des Codes. Gebaut sind: das Programm als Dienst `wb-stelle` (`main` unter `cfg(windows)` ruft
+`stelle::sys::windows::programm`, Abschnitt 16.8), seine Lieferung in der MSI (`rust/paket/windows-x64/lieferumfang.txt`, Zeile
+`dienst lib/werkbank-stelle.exe`) und der Ordner mit `stelle.json` in der Startform durch `wb-plattform --einrichten` (16.5). Nicht
+gebaut sind: der Befehl `wb stelle einrichten` (16.12; endet weiter mit rc 69 `wb.baustein_fehlt`) und der Schlüssel `h1` unter
+Windows (`schluessel_h1` gibt außerhalb von Unix `None`, `rust/crates/stelle/src/lib.rs`); darum endet eine Freigabe über den Dienst
+unter Windows weiter mit `schluessel_fehlt`. alt: Die Liste galt ohne diesen Satz als Stand.
 
 - **Programm.** `werkbank-stelle` endet unter Windows sofort mit Exit 78 und dem Grund `plattform_gesperrt` (`rust/crates/stelle/src/bin/werkbank-stelle.rs`, `main` unter `cfg(not(unix))`). Das Paket nennt den Baustein als fehlend: `wb stelle einrichten` endet mit rc 69 `wb.baustein_fehlt` (`rust/spec/paket/README.md`, Abschnitt „Das Programm wb unter Windows“), und `rust/paket/windows-x64/lieferumfang.txt` führt `werkbank-stelle` nur im Kommentar.
 - **Kern.** `kern`, `form`, `worker`, `zeile`, `pruefer`, `code`, `einstellungen` und `start` des Crates `stelle` haben kein `cfg(unix)`. Sie bauen für Windows mit, weil `wb-dienst` das Crate nutzt (`herausforderung`, `nachweis_h1`, `PrueferH1`). Das ist aus den Abhängigkeiten hergeleitet; ein eigener Kreuzbau des Crates ist nicht gemessen.
@@ -1068,6 +1088,330 @@ Gegenproben für den Mutationslauf: Abnahme ohne Prüfung des Nachweises, Abnahm
 Fassung 2 öffnet `person.pseudonym` (Abschnitt 14.4) für die Art `brain_mensch` (`fassung2/pseudonym/README.md`). Für die
 Art `kern` ändert sich nur eines: Eine Kennung, die mit `bm-` beginnt, ist `stelle.eingabe_ungueltig`. Grund: Unter
 `bm-` legt die Hülle die Kennungen von `brain_mensch` ab, und beide Wege dürfen nie dieselbe Person treffen.
+
+## 19. Nachtrag 18.12.2026: Drei Werkzeugklassen und Prüfdatum je Server (zentrales MCP-Gateway der Firma)
+
+Herkunft: Anwenderzusage (18.12.2026): Die Werkbank spricht das zentrale MCP-Gateway der Firma als MCP-Server an. Die
+Klasse jedes Werkzeugs und das Prüfdatum `review_by` stehen im Inventar je Werkzeug, nie nach Namensmuster. Ein Werkzeug ohne Klasse
+gilt als `unumkehrbar`. Ein abgelaufenes Prüfdatum sperrt den Server. Die Hinweise `annotations` des Servers wertet die Stelle nie aus.
+
+### 19.1 Klassen
+
+| Klasse | Quelle in `mcp.<server>` | Verhalten in `mcp.anfragen` |
+|---|---|---|
+| `lesen` | Liste `lesen` (wie bisher) | Antwort `lesend`, keine Anfrage, keine Zeile (Abschnitt 4, Punkt 3) |
+| `umkehrbar` | neue Liste `umkehrbar` | wie Option aus (Abschnitt 4, Punkt 4): nächste Kennung, Zeile `mcp.schreibaufruf` mit Ergebnis `ohne_freigabe`, Antwort `ohne_freigabe`; kein Mensch, auch wenn `freigabe` `true` ist |
+| `unumkehrbar` | Liste `schreiben` und jeder Name ohne Zuordnung | wie bisher ein schreibendes Werkzeug: mit `freigabe: true` die Freigabe eines Menschen (Punkt 5 und 6), mit `freigabe: false` `ohne_freigabe` |
+
+- alt: zwei Klassen, `lesen` und `schreiben`; jedes Werkzeug ohne Zuordnung galt als schreibend. neu: `schreiben` heißt
+  `unumkehrbar`; die Liste behält ihren Namen, damit jede vorhandene Datei unverändert gilt. Ein Name ohne Zuordnung, auch ein neuer
+  Name, den der Server erst nach einer Freischaltung anbietet, gilt als `unumkehrbar` (A89 unverändert, fail closed).
+- `umkehrbar` lockert nur für Namen, die ein Admin ausdrücklich in diese Liste schreibt. Ein Name steht in höchstens einer der drei
+  Listen (`einst.mcp_doppelt`, wie bisher für `lesen` und `schreiben`).
+- Die Stelle ordnet zu, nicht der Hub (Abschnitt 2 unverändert).
+
+### 19.2 Prüfdatum
+
+- Neues optionales Feld `review_by` in `mcp.<server>`: Datum `JJJJ-MM-TT` (gültiger Kalendertag ab dem Jahr 1970). Es ist der letzte
+  Tag, an dem der Server gilt. Ab 00:00:00.000 UTC des Folgetags ist er **gesperrt**. Ohne Feld gibt es keine Sperre (wie bisher).
+- Ein gesperrter Server lehnt `mcp.anfragen` des Hubs mit `stelle.pruefdatum_abgelaufen` ab, **für jede Klasse**, auch `lesen`.
+  Die Stufe steht nach Punkt 1 (`stelle.server_unbekannt`) und vor Punkt 2 (`stelle.sitzung_unbekannt`) von Abschnitt 4. Die Zeile
+  ist `vorgang.abgelehnt` wie bei jeder Ablehnung.
+- `mcp.einloesen` lehnt eine erteilte Anfrage eines inzwischen gesperrten Servers mit demselben Code ab. Die Stufe steht nach Punkt 2
+  (Zustand) und vor Punkt 3 (`digest`). Die Anfrage bleibt `erteilt` und läuft mit ihrer Frist ab.
+- Die Stelle liest dafür keine Uhr: Sie vergleicht `jetzt_ms` des Ereignisses mit dem Beginn des Folgetags.
+- Neuer Code (Abschnitt 8): `stelle.pruefdatum_abgelaufen`, Grund `Pruefdatum des Servers abgelaufen`.
+
+### 19.3 Form in Vertrag 2 (Abstimmung)
+
+Die beiden neuen Felder gehören zur Form von `mcp.<server>` in Vertrag 2: `umkehrbar` (Liste von Werkzeugnamen, optional, Vorgabe `[]`,
+gleiche Grenzen wie `lesen`) und `review_by` (optional, Form oben). Bis Vertrag 2 und das Crate `einstellungen` sie kennen, lehnt das
+Crate eine Datei mit ihnen ab (`einst.schluessel_unbekannt`), und die Stelle sieht jeden Server mit leerer Liste `umkehrbar` und ohne
+Prüfdatum. Das Verhalten ist dann byte-gleich mit Fassung 1. Der Kern hat beide Felder schon (`einstellungen::Server`), geprüft mit
+Tests der Bibliothek.
+
+### 19.4 Fälle
+
+Tests der Bibliothek (`rust/crates/stelle/src/kern/klassen_tests.rs`), gebaut gegen die Beispielliste von `tools/list`
+(14 Werkzeuge; Namen mit dem Vorsatz `firma_`, Vertrag `mcp-hub`, Abschnitt 8):
+
+- jedes der 13 lesenden Werkzeuge antwortet `lesend`; `fachwissen_new_conversation` als `umkehrbar` antwortet `ohne_freigabe`, obwohl
+  `freigabe` `true` ist;
+- ein Name, der nicht in der Liste steht (etwa `firma_jira_jira_create_issue`), ergibt eine offene Anfrage (`unumkehrbar`);
+- am Tag `review_by` gilt der Server noch; ab Beginn des Folgetags (UTC) lehnt er jedes Werkzeug ab, auch `gwdienst_status`;
+- eine erteilte Anfrage lässt sich nach Ablauf des Prüfdatums nicht einlösen.
+
+Sichtbare Fälle in `faelle/` folgen, sobald Vertrag 2 die Felder kennt (19.3). Nachtrag 18.12.2026: Vertrag 2 kennt sie; der Fall `server-pruefdatum-abgelaufen` zeigt die Sperre, die Stelle liest `umkehrbar`, `review_by` und `inventar_freigegeben` aus der Datei (Abschnitt 21.2).
+
+### 19.5 Offen
+
+1. Vertrag 2 und Crate `einstellungen`: Felder `umkehrbar` und `review_by` (19.3). Gehört nicht zu dieser Spur.
+2. `brain_mensch` (Fassung 2) prüft weiter nur `lesen`; die Klassen gelten dort nicht.
+3. Ob `review_by` zusätzlich im Inventar (Vertrag `regelebenen`, 15.19.3, `pruefdatum`) erscheinen soll. Dort sperrt ein Pflegefeld
+   ausdrücklich nichts; die Sperre steht darum hier und nicht im Inventar.
+
+## 20. Nachtrag 18.12.2026: Schein für den Halter beim Einlösen
+
+Herkunft: Auftrag des Orchestrators vom 18.12.2026 (Vertrag `mcp-hub`, OPEN 1). Ohne Schein scheitert jeder Aufruf, der eine
+Freigabe brauchte (Klasse `unumkehrbar` auf einem Server mit `freigabe`), am Halter mit `halter.schein_fehlt` (fail closed). Der
+Schein hat genau die Form, die der Halter heute prüft (Halter-Vertrag, Abschnitt 6, Stufen 19 bis 26); gebaut ist nur das.
+
+### 20.1 Wann es einen Schein gibt
+
+- Nur in der Antwort von `mcp.einloesen` mit `ergebnis` `eingeloest`, als Feld `schein`. Das ist genau einmal je Anfrage: Ein
+  zweites Einlösen ergibt `stelle.bereits_eingeloest` ohne Schein, ein abweichender Aufruf `stelle.digest_abweichend` ohne Schein.
+- Nur mit Schein-Schlüssel (20.3) und nur für eine Anfrage mit Sitzung. Eine Anfrage ohne Sitzung (`brain_mensch`, Abschnitt
+  14.1, Punkt 3b) hat keinen Lauf beim Halter. Ohne Schlüssel bleibt die Antwort byte-gleich mit der bisherigen Form; die
+  sichtbaren Fälle in `faelle/` laden keinen Schlüssel und ändern sich nicht.
+- Der Schein steht nie in einer Zeile der Kette und nie im Zustand. Die Stelle hält ihn nicht; sie stellt ihn nur einmal aus.
+  Der Hub hält ihn nur im Speicher, bis er `mcp.aufruf` beim Halter sendet (Vertrag `mcp-hub`, Abschnitt 5, Punkt 4).
+
+### 20.2 Form
+
+`schein` = `{"daten": …, "signatur": …}` nach Halter-Vertrag, Abschnitt 6:
+
+| Feld in `daten` | Wert der Stelle |
+|---|---|
+| `art`, `fassung` | `mcp-schein`, `1` |
+| `kid` | `stelle-mcp-` und die ersten 16 hex-Zeichen von sha256 über den öffentlichen Schlüssel (32 Byte) |
+| `anfrage` | die Kennung `mf-<laden_ms>-<n>` (Abschnitt 4); der Halter prüft dafür seit diesem Nachtrag `^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$` (alt: `mf_<32 hex>`) |
+| `digest` | der `digest` des Halters: sha256 über RFC 8785 von `argumente` (aus der Eingabe von `mcp.einloesen`), `person`, `server`, `vorschau_sha256` und `werkzeug` der Anfrage. Er ist nicht der `digest` der Stelle (Abschnitt 11, Punkt 2), der Person und Vorschau nicht bindet |
+| `lauf` | `sitzung` der Anfrage; der Hub nennt dieselbe Kennung dem Halter als `lauf` |
+| `ausgestellt` | Zeitpunkt der Erteilung (`mcp.entscheiden`) |
+| `ablauf` | `einloesen_bis_ms` der Erteilung, also `ausgestellt` plus `einloesefrist_ms` des Servers (Abschnitt 2) |
+| `einmal` | die ersten 32 hex-Zeichen von sha256 über das Salz des Starts (32 Byte Zufall des Systems) und die Bytes der Anfragekennung |
+
+`signatur`: Ed25519 (RFC 8032) über die RFC-8785-Bytes von `daten`, Base64 mit Auffüllung (88 Zeichen). Gebaut mit
+`ed25519-compact` (Freigabe des Orchestrators, 18.12.2026); einen eigenen Signierer für den privaten Schlüssel gibt es nicht.
+
+**Warum `einmal` aus einem Salz.** Der Kern hat keinen Zufall (Abschnitt 1, reine Funktion). Die Hülle zieht beim Start einmal
+32 Byte Zufall; jede Anfragekennung kommt in einem Start nur einmal vor, also auch jedes `einmal`. Ohne das Salz ist `einmal`
+nicht vorhersagbar. Ein Neustart der Stelle zieht ein neues Salz; der Halter lehnt ohnehin jeden Schein ab, der vor seinem
+eigenen Start ausgestellt wurde.
+
+### 20.3 Schlüssel
+
+- Ein eigenes Schlüsselpaar der Stelle nur für Scheine, nie `schluessel_h1` oder `schluessel_h1_bm` (Halter-Vertrag, Abschnitt 6:
+  „nicht der Ticket-Schlüssel der Stelle“).
+- Unter Linux und macOS nennt die Installationskonfiguration (Abschnitt 14.1, Punkt 2) ihn mit dem wahlweisen Schlüssel
+  `"schluessel_schein": "/abs/pfad"`. Der Pfad ist ein anderer als `schluessel_h1` und `schluessel_h1_bm`, sonst
+  `konfig_ungueltig`. Die Datei hat die 32 Byte des Ed25519-Samens. Die Hülle liest sie wie `schluessel_h1` (einfache Datei,
+  kein Link, eigenes Konto, 0600, 32 Byte); gleichen die Bytes einem der Schlüssel `h1`, startet die Stelle nicht
+  (`schluessel_ungueltig`, Exitcode 78). Fehlt der Zufall für das Salz, ebenso.
+- Ohne den Schlüssel startet die Stelle wie bisher und stellt keinen Schein aus.
+- `halter.json` nennt den öffentlichen Schlüssel unter der `kid` (Halter-Vertrag, Abschnitt 2.2a und 3). Der Kern gibt beides
+  heraus: `Scheinschluessel::kid` und `Scheinschluessel::oeffentlich_b64`.
+
+### 20.4 Fälle
+
+Die Bibliothek prüft den Weg mit Tests (`rust/crates/stelle/src/kern/schein_tests.rs`). Der Schein des gültigen Laufs ist genau
+der Schein des Halter-Falls `a-mcp-schein-der-stelle` (Same `halter-vertrag-beispiel-stelle`, festes Salz 32 Byte `0x07`); der
+Halter nimmt ihn an. Die Halter-Fälle `s20-schein-der-stelle-fremd-signiert`, `s23-schein-der-stelle-anderes-argument`,
+`s25-schein-der-stelle-abgelaufen` und `s26-schein-der-stelle-zweimal` zeigen die Abweisungen. An der Stelle selbst: zweites
+Einlösen `stelle.bereits_eingeloest`, anderes Argument `stelle.digest_abweichend`, Einlösen am Ende der Frist
+`stelle.anfrage_abgelaufen`, jeweils ohne Schein; ohne Schlüssel bleibt die Antwort byte-gleich.
+
+### 20.5 Grenze
+
+Der Schein bindet den Aufruf an die Freigabe, nicht an den Hub: Wer den Schein vor dem Hub liest, kann denselben Aufruf einmal
+ausführen lassen. Er liegt nur in der Antwort auf dem Kanal `stelle-hub`, den nur das Konto des Hubs erreicht (Abschnitt 14.1).
+
+### 20.6 Offen
+
+1. Unter Windows liest die Hülle keinen Schein-Schlüssel (Abschnitt 16.4 kennt den Schlüssel nicht); dort gibt es keinen Schein.
+2. Einrichtung: Wer den Samen erzeugt und die `kid` mit dem öffentlichen Schlüssel in `halter.json` schreibt (Paket, Installer).
+   Bis dahin richtet der Admin beides von Hand ein.
+3. Wechsel des Schlüssels: `halter.json` kann mehrere `kid` tragen; die Stelle hat genau einen Schlüssel.
+
+## 21. Nachtrag 18.12.2026: Kein Auto-Approve, Inventarfreigabe, Klasse in der Freigabeansicht
+
+Herkunft: Anwenderrückmeldungen (18.12.2026) und Entscheid des Orchestrators vom selben Tag. Gefordert
+ist: kein Auto-Approve für unumkehrbare Aufrufe, Einzelfreigabe für jedes Schreiben in Jira und Wiki, ohne
+Inventarfreigabe und gültigen Servereintrag kein Aufruf zum Backend, und eine Freigabeansicht mit der Klasse.
+
+### 21.1 Kein Auto-Approve für `unumkehrbar`
+
+- `mcp.anfragen` des Hubs für ein Werkzeug der Klasse `unumkehrbar` (Abschnitt 19.1) legt immer eine offene Anfrage an. Die
+  Option `freigabe` des Servers schaltet das nicht mehr ab; keine Option tut das. alt: Option aus ergab `ohne_freigabe`.
+- `umkehrbar` antwortet weiter `ohne_freigabe`, `lesen` weiter `lesend`.
+- Der Halter verlangt den Schein darum für jeden `unumkehrbar`-Aufruf, unabhängig von `freigabe` (Halter-Vertrag, Abschnitt 15.2).
+- Der Fall `server-ohne-freigabe-option` erwartet jetzt eine offene Anfrage (alt: `ohne_freigabe` mit Zeile).
+- Grenze: Jira- und Wiki-Schreiben bekommen die Einzelfreigabe, solange das Inventar sie nie als `umkehrbar` führt. Die Stelle
+  erkennt nicht, welcher Server Jira oder Wiki ist; die Einordnung `umkehrbar` liegt beim Admin.
+- Die Fassung 2 (`brain_mensch`, Server `brain`) behält ihre eigene Pflicht (`fassung2/README.md`); sie erreicht kein Backend der Firma.
+
+### 21.2 Inventarfreigabe
+
+- Jeder Server in `mcp` trägt in Vertrag 2 das Feld `inventar_freigegeben` (Wahrheitswert, Vorgabe `false`; Crate `einstellungen`,
+  `McpServer::inventar_freigegeben`). Die Stelle liest es über das Crate, ebenso `umkehrbar` und `review_by` (Abschnitt 19.3).
+- Fehlt das Feld oder ist es `false`, lehnt die Stelle jedes `mcp.anfragen` des Hubs für den Server mit `stelle.inventar_fehlt`
+  ab, für jede Klasse, auch `lesen`. Die Stufe steht nach `stelle.server_unbekannt` und vor `stelle.pruefdatum_abgelaufen`
+  (Abschnitt 19.2). Die Zeile ist `vorgang.abgelehnt` wie bei jeder Ablehnung; es entsteht keine Anfrage.
+- Ein Server ohne Eintrag bleibt `stelle.server_unbekannt`. Zusammen gilt: ohne gültigen Servereintrag und ohne Inventarfreigabe
+  erreicht kein Aufruf des Hubs das Backend (fail closed). Eine Datei ohne das Feld sperrt also jeden MCP-Server, bis der Admin
+  das Inventar freigibt.
+- Die Einstellungsdateien der Fälle in `faelle/` setzen `inventar_freigegeben: true` für `tickets`, `notizen` und `such-mcp` und
+  haben dazu den Server `gesperrt` ohne das Feld (Fall `server-ohne-inventarfreigabe`). Die Fälle der Fassung 2 kennen das Feld
+  nicht; ihre Tests der Bibliothek setzen es beim Laden für jeden Server auf `true`.
+
+### 21.3 Freigabeansicht
+
+- Jeder Eintrag von `mcp.offene` trägt zusätzlich `klasse` (`lesen`, `umkehrbar` oder `unumkehrbar`, aus den Einstellungen; ein
+  Server, der nicht mehr in den Einstellungen steht, gilt als `unumkehrbar`). Eine offene Anfrage des Hubs ist immer
+  `unumkehrbar`. Ziel (`server`), Aktion (`werkzeug`) und betroffene Daten (`vorschau`) standen schon in der Antwort; die Folgen
+  beschreibt die Oberfläche.
+- Der Dienst liest die Einträge ohne Prüfung auf weitere Felder (`rust/crates/dienst/src/stelle.rs`, `offene_lesen`); das neue
+  Feld bricht ihn nicht.
+
+### 21.4 Was die Firma zusätzlich nannte und wo es steht
+
+- Der Schein bindet Person, Sitzung (`lauf`), Werkzeug, Argumente und Frist einmalig (Abschnitt 20).
+- Protokolle tragen keine Rohargumente: `mcp.schreibaufruf` trägt nur den `digest` (Abschnitt 7.1).
+- Der Agent erreicht die Rolle `mensch` nicht: Aufrufer werden am Kanal gemessen (Abschnitt 3, 14.1); `mcp.entscheiden` eines
+  anderen Aufrufers ist `stelle.aufrufer_nicht_erlaubt`.
+- Pinning der Werkzeugdefinitionen und Sperre geänderter Werkzeuge gehören zum Hub (Vertrag `mcp-hub`).
+
+### 21.5 Fälle und Tests
+
+`faelle/server-ohne-inventarfreigabe.json`, `faelle/server-ohne-freigabe-option.json` (Erwartung geändert), `mcp.offene` mit
+`klasse` in `offene-liste` und `offene-nur-der-mensch`; Tests der Bibliothek in `rust/crates/stelle/src/kern/inventar_tests.rs`.
+Mutationskatalog K14 ankert seit diesem Nachtrag auf `if klasse == Klasse::Umkehrbar {` (alt: `if !server.freigabe {`).
+
+### 21.6 Offen
+
+1. Das Modell der Fassung 2 (`fassung2/bau-faelle.mjs`) kennt `inventar_freigegeben` und `klasse` in `mcp.offene` noch nicht.
+2. Ob auch `mcp.einloesen` eine inzwischen entzogene Inventarfreigabe prüfen soll. Heute ändert sich die Einstellung nur mit einem
+   Neustart, und der macht jede Anfrage ungültig (Abschnitt 1).
+
+## 22. Nachtrag 19.12.2026: Stelle unter Linux im Paket (Nutzerdienst je Person)
+
+Entscheid des Orchestrators, 19.12.2026: Die Stelle kommt in die erste Fassung des Pakets für Ubuntu, weil ohne `lauf.stelle` kein
+Hub startet (Vertrag `dienst`, Nachtrag „MCP-Hub je Sitzung“) und Einzelfreigabe, Routenfreigaben, Schein und Inventar nur über die
+Stelle greifen. Den Paketteil baut der Paketvertrag (`rust/spec/paket/README.md`); dieser Abschnitt legt fest, was die Stelle dafür
+verlangt.
+
+### 22.1 Rolle
+
+- Die Stelle läuft als Nutzereinheit `werkbank-stelle.service` im Nutzer-Manager der Person, wie Kern, Brücke und Halter. Es gibt
+  kein eigenes Konto und keine eigene Gruppe. Der Aufruf ist `werkbank-stelle --konfig /etc/werkbank/stelle/<uid>.json`.
+- Grund: Die Hülle legt die Kanäle `stelle-kern`, `stelle-hub` und `stelle-mensch` in einem Ordner 0700 des eigenen Kontos an,
+  mit Socket 0600 (Abschnitt 14.1, Punkt 3). Kern-Dienst, Hub und der Kern-Dienst als Mensch laufen unter dem Konto der Person.
+  Ein Systemkonto der Stelle bräuchte für alle drei Kanäle einen Ordner mit Gruppe wie `stelle-brain-mensch` (Punkt 3a), also
+  neuen Code. Das ist Folgearbeit.
+- `erlaubt.kern`, `erlaubt.hub` und `erlaubt.mensch` nennen je genau `{"uid": <uid der Person>}`. `lauf.stelle.erwartet.uid` des
+  Kern-Dienstes ist dieselbe uid.
+
+### 22.2 Ordner und Dateien
+
+| Pfad | Eigentümer, Modus | Wer legt an |
+|---|---|---|
+| `/usr/lib/werkbank/werkbank-stelle` | `root:root` 0755, kein setgid | Paket |
+| `/etc/werkbank/stelle/<uid>.json` (Installationskonfiguration, Abschnitt 14.1 Punkt 2) | `root:root` 0644, Ordner `root:root` 0755 | Einrichtung der Person |
+| `/run/user/<uid>/werkbank-stelle` (`ordner`) | Person, 0700 | Einheit (`RuntimeDirectory=werkbank-stelle`) |
+| `<ordner>/stelle-kern.sock`, `stelle-hub.sock`, `stelle-mensch.sock` | Person, 0600 | Stelle |
+| `<heim>/.local/state/werkbank/stelle` | Person, 0700 | Einrichtung der Person |
+| `…/stelle/h1.schluessel` (`schluessel_h1`, und `lauf.stelle.nachweis.schluessel`) | Person, genau 0600, 32 Byte | Einrichtung der Person |
+| `…/stelle/schein.schluessel` (`schluessel_schein`, Abschnitt 20) | Person, genau 0600, 32 Byte | Einrichtung der Person |
+| `…/stelle/protokoll`, `…/stelle/personen` | Person, 0700 | Stelle |
+| `/var/lib/werkbank/<nutzer>/einstellungen.json` (`einstellungen`, dieselbe Datei wie `lauf.einstellungen` des Kern-Dienstes) | Person, 0600, Ordner 0700 | Paket aus dem Erststartprofil, nur wenn sie fehlt |
+| `/etc/werkbank/stelle/vorgabe.json` (`vorgabe`, Abschnitt 14.5) | `root:root`, nicht für Gruppe oder andere schreibbar | nur der Admin; das Paket legt sie nicht an |
+
+- Ohne `vorgabe.json` startet die Stelle; `worker.anfordern` ergibt dann `stelle.vorgabe_fehlt` (Abschnitt 14.5).
+- Die Einstellungsdatei liest die Stelle als Datei des eigenen Kontos ohne Rechte für Gruppe und andere (`eigene_datei`).
+  Schreibt ein Werkzeug sie mit einem weiteren Modus neu, startet die Stelle beim nächsten Mal nicht (Exit 78,
+  `datei_unsicher`). Jeder Schreiber hält darum 0600. Die Einheit startet nur, wenn die Datei da ist (`ConditionPathExists`).
+- Die Installationskonfiguration ist `root:root`, damit die Hülle sie geschützt liest und `firmenvorgabe` darin gilt (Punkt 2a).
+- Beide Schlüssel sind Zufall des Betriebssystems, geschrieben als die Person mit `umask 077`, nie Teil des Pakets, nie in einer
+  Ausgabe oder einem Log. Gleichen sich die Bytes, startet die Stelle nicht (Abschnitt 20).
+- `brain_mensch`, `konsole` und `schluessel_h1_bm` stehen nicht in der Datei; `braind` gehört nicht zum Paket.
+- `halter.json` nennt unter `kids` den öffentlichen Schein-Schlüssel der Person. Den Eintrag liefert
+  `werkbank-stelle --schein-oeffentlich <pfad>`, als die Person aufgerufen: Die Hülle liest den Samen wie `schluessel_schein`
+  (einfache Datei des Aufrufers, kein Link, genau 0600, 32 Byte) und schreibt eine Zeile `{"kid":"stelle-mcp-<16 hex>",
+  "oeffentlich":"<Base64>"}`, Exit 0. Jede andere Datei ergibt Exit 78 mit `werkbank-stelle: schluessel_fehlt` und nichts auf
+  stdout. Der Same verlässt die Datei nie. Code: `rust/crates/stelle/src/bin/werkbank-stelle.rs`, Test
+  `der_oeffentliche_schein_schluessel_kommt_aus_dem_samen` in `rust/crates/stelle/tests/programm.rs`.
+- Beim Entfernen und beim Löschen mit `purge` bleiben die Dateien im Heim stehen (Schlüssel, Kette, Personen), wie der Stand der
+  Hub-Pins: Es sind Daten der Person, und die Kette ist ein Nachweis.
+
+### 22.3 Einheit
+
+- Erlaubt, weil die Stelle kein setgid braucht: `NoNewPrivileges`, `RestrictAddressFamilies=AF_UNIX`,
+  `SystemCallArchitectures=native`, `LockPersonality`, `MemoryDenyWriteExecute`, `RestrictRealtime`, `RestrictNamespaces`,
+  `SystemCallFilter=@system-service`, `UMask=0077`, `LimitCORE=0`.
+- Verboten ist jede Option, die einen Mount-Namensraum braucht (etwa `PrivateUsers`, `ProtectSystem`, `ProtectHome`,
+  `PrivateTmp`, `PrivateDevices`, `ProtectKernel*`, `ReadOnlyPaths`, `InaccessiblePaths`, `BindPaths`). Im Nutzer-Manager setzt
+  systemd dann `PrivateUsers=yes`; die Stelle sähe die uid jedes Aufrufers als überzählige uid und lehnte ihn ab
+  (`stelle.aufrufer_nicht_erlaubt`).
+- `RestartPreventExitStatus=64 78`: Ein Aufruf- oder Konfigurationsfehler startet die Stelle nicht in einer Schleife neu.
+- Der Kern-Dienst startet nach der Stelle (`Wants=` und `After=werkbank-stelle.service`).
+
+### 22.4 Restgrenzen (nicht bestanden, ausdrücklich offen)
+
+1. **Gleiches Konto.** Stelle, Kern-Dienst, Hub und Halter laufen unter dem Konto der Person. Gegen den Agenten im Einschluss
+   schützt das voll: Er erreicht weder `/run/user/<uid>` noch das Heim außerhalb seines Arbeitsordners. Gegen einen
+   kompromittierten Prozess der Person außerhalb des Einschlusses schützt es nicht: Er kann `h1` und den Schein-Schlüssel lesen
+   und damit Nachweise und Scheine bilden. Für den Hub, der fremde Antworten des Gateways verarbeitet, gilt die
+   Selbsteinschränkung des Vertrags `mcp-hub` (Abschnitt 9, Nachtrag 19.12.2026): Er liest das Heim nicht mehr.
+2. **Sockets.** Landlock regelt `connect` auf einen Unix-Socket nach Pfad nicht. Auch der eingeschränkte Hub erreicht darum
+   `stelle-kern` und `stelle-mensch`. Für `mcp.entscheiden` braucht er einen Nachweis mit `h1`, den er nicht lesen kann; die
+   Vorgänge der Art `kern` (`person.pseudonym`, `worker.anfordern`, `sitzung.*`) kann er stellen.
+3. Folgearbeit für beide Punkte: die Stelle unter einem Systemkonto `wb-stelle` mit Ordnern mit Gruppe für alle Kanäle.
+
+
+## 23. Nachtrag 21.12.2026: Herstellerzugang und Pflichten im Kern (Fassung 2, Abschnitte 4.1 und 4.5)
+
+Der Kern der Stelle baut die Vorgänge `hersteller.gewaehren`, `hersteller.beenden`, `hersteller.zugriff` und `pflicht.aendern`
+sowie die Bestätigung eines Antrags auf eine Pflicht in `antrag.bestaetigen` nach Fassung 2 (`fassung2/README.md`, Abschnitte
+4.1 und 4.5) und deren Modell `fassung2/bau-faelle.mjs`. Was Fassung 2 dort festlegt, gilt unverändert; dieser Abschnitt nennt
+nur, was der Bau dazu festlegt.
+
+### 23.1 Was gilt
+
+- Codes, Gründe und Zeilen sind die von Fassung 2: `hersteller.zugang`, `hersteller.zugriff`, `pflicht.aenderung`,
+  `regel.geaendert`; jede Ablehnung ist `vorgang.abgelehnt` und nennt `zugang` (`hz-<laden_ms>-<n>`) oder `antrag`.
+- Stufe 1 lässt Anträge auf Einsicht und auf eine Pflicht gemeinsam nach Nummer ablaufen (geteilter Zähler `an-`), danach die
+  Zugänge mit Ende. Ein Zugang mit Ende endet zur Frist mit `hersteller.zugang` `abgelaufen` und Person `null`.
+- `antrag.offene` nennt beide Arten nach Nummer, je Eintrag mit `art` (`einsicht` oder `pflicht`).
+- Die Pflicht `senken_zweite_person` der Regeldatei schaltet die zweite Person für die Werkzeuge der Liste `zweite_person` des
+  Servers bei `brain_mensch` ein (Fassung 2, Abschnitt 4.3); das Feld `zweite_person` der Anfrage kann sie nur ein-, nie ausschalten.
+- Nach einer wirksamen Änderung trägt das Ergebnis die neue Regeldatei der Ebene `firma` (RFC 8785, Feld `datei`). Sie gehört
+  hinter die Zeile `regel.geaendert`.
+- Codes: `rust/crates/stelle/src/kern/hersteller.rs`, `rust/crates/stelle/src/kern/pflicht.rs`. Außentest:
+  `rust/crates/stelle/tests/vorgaenge_fassung2.rs` spielt jeden sichtbaren Fall `hersteller-*`, `pflicht-*` und `laden-mcp-*`
+  sowie `verschaerfen-wirkt-sofort`, `laden-regel-absturz-nach-zeile` und `laden-stelle-typ-falsch` Schritt für Schritt nach, mit
+  Zeilen Byte für Byte. Der Test `kein_fall_bleibt_ungespielt` zählt alle Fälle von `fassung2/faelle/` und nennt jeden, den dieser
+  Bau noch nicht spielt, mit dem fehlenden Teil. Vorher stand hier: „spielt jeden sichtbaren Fall `hersteller-*` und `pflicht-*`
+  sowie `verschaerfen-wirkt-sofort` und `laden-regel-absturz-nach-zeile` Schritt für Schritt nach“; der Prüfer zählte nur
+  `hersteller-*` und `pflicht-*` (Entscheid des Orchestrators, 22.12.2026).
+- **Listen der Regeldatei (Entscheid des Orchestrators, 22.12.2026).** `lesen` und `zweite_person` eines Servers sind Listen aus
+  Texten; jede andere Form lehnt die Stelle beim Lesen der Regeldatei mit `einst.typ_falsch` ab, nie wird daraus eine leere Liste.
+  Ein Werkzeug in `lesen` und `zweite_person` zugleich ist danach `einst.mcp_doppelt` (Fassung 2, Abschnitt 2).
+
+### 23.2 Vorgaben (fail closed)
+
+- **Herstellerzugang: Vorgabe `kein`.** Ohne Regeln des Herstellers lehnt `hersteller.gewaehren` jeden Antrag mit
+  `stelle.hersteller_aus` ab, mit Zeile. Grund: Im Pilot gibt es keinen Herstellerzugang (Entscheid des Betreibers, Team-Anwenderwunsch W12);
+  `optionen.herstellerzugang` bleibt fest `false` (Vertrag Regelebenen, offener Punkt 21). Die Hülle setzt die Regeln nicht.
+- **Pflichten: ohne Regeldatei keine Pflicht.** Die Hülle übergibt dem Kern noch keine Regeldatei. Dann lehnt `pflicht.aendern`
+  jeden Antrag mit `stelle.pflicht_unbekannt` ab, mit Zeile; keine Pflicht ändert sich. Den Block `stelle` liest Vertrag 2 nicht
+  (`einst.schluessel_unbekannt`); die Regeldatei der Hülle kommt mit dem Vertrag Regelebenen.
+
+### 23.3 Nicht gebaut (ausdrücklich offen)
+
+1. Vier Augen für Schreibaufrufe (Fassung 2, Abschnitt 4.2). Der eine sichtbare Schritt, der sie braucht, ist im Außentest
+   benannt und ausgelassen.
+2. Hülle: Übergabe und Schreiben der Regeldatei, Regeln des Herstellers aus der Ebene `firma`.
+3. Prüfer der Kette (`formate`, Vertrag 5): `vorgang_form` kennt die Vorgänge `hersteller.*` und `pflicht.aendern` sowie den
+  Präfix `hz-` noch nicht. Bis dahin endet eine solche Ablehnung in der Hülle mit `stelle.protokoll_fehler`. Ohne Regeln
+  des Herstellers und ohne Regeldatei betrifft das jede Ablehnung dieser Vorgänge.
+
+**Nachtrag 21.12.2026, später am Tag.** Punkt 3 ist erledigt: Vertrag 5 prüft die Ablehnungen dieser Vorgänge mit der Kennung
+`hz-` (Abschnitt 6.8) und die Zeilen `hersteller.zugang`, `hersteller.zugriff` und `pflicht.aenderung` in geschlossener Form
+(Abschnitt 6.18). Eine Ablehnung antwortet mit ihrem Code, nicht mit `stelle.protokoll_fehler`; Test
+`rust/crates/stelle/src/huelle/vorgaenge_tests.rs`. Entscheid des Orchestrators, 21.12.2026, zu Punkt 2: Die Hülle übergibt die Regeldatei der Ebene
+`firma` später über den Vertrag Regelebenen (Block `stelle`), als eigenes Paket; bis dahin bleibt `pflicht.aendern` bei
+`stelle.pflicht_unbekannt`. Entscheid des Orchestrators, 21.12.2026, zum Herstellerzugang: Er bleibt aus (Vorgabe `kein`, `stelle.hersteller_aus`)
+bis nach dem Pilot (Team-Anwenderwunsch W12).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `wb-stelle`.

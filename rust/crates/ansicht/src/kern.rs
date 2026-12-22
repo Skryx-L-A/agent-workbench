@@ -88,6 +88,8 @@ pub struct Sitzung {
     pub eingang: u32,
     /// The code of a failed waking as the text of its tooltip (DI-R5 points 6 and 7).
     pub weckfehler: Option<String>,
+    /// The zone of its route (field `zone` of the list, gap L14, A129); `None` without one.
+    pub zone: Option<crate::routen::Zone>,
 }
 
 impl Sitzung {
@@ -116,6 +118,21 @@ impl Sitzung {
             format!("{ZUSTAND_ABGESTUERZT}{TRENNER}{CODE} {}", self.code)
         } else {
             format!("{ZUSTAND_BEENDET}{TRENNER}{CODE} {}", self.code)
+        }
+    }
+
+    /// The state and the zone of its route as the second line of its row in both views (A129, gap L14): „läuft · Zone Z4
+    /// [PUBLIC]“; without a zone the state alone ([`Sitzung::zustand_text`]).
+    #[must_use]
+    pub fn zustand_mit_zone(&self) -> String {
+        match &self.zone {
+            Some(z) => format!(
+                "{}{}{}",
+                self.zustand_text(),
+                crate::woerter::TRENNER,
+                z.text()
+            ),
+            None => self.zustand_text(),
         }
     }
 
@@ -742,6 +759,7 @@ impl Kern {
                         ruhe: ziel::ruhe_lesen(s),
                         eingang: ziel::eingang_lesen(s),
                         weckfehler: ziel::weckfehler_lesen(s),
+                        zone: crate::routen::Zone::lesen(s.get("zone")),
                     })
                     .collect()
             })
@@ -1024,6 +1042,22 @@ impl Kern {
         ))]
     }
 
+    /// Submitting while no route is waehlbar (A46, gap L14): no start goes out; the error field shows the code of the service for a
+    /// blocked route with [`crate::woerter::KEINE_ROUTE_WAEHLBAR`] under the heading [`crate::woerter::NICHT_GESTARTET`], like
+    /// [`Kern::kein_modell`], and `Nicht gestartet: <text>` is announced.
+    pub fn keine_route(&mut self) -> Vec<Wirkung> {
+        let text = crate::woerter::KEINE_ROUTE_WAEHLBAR.to_owned();
+        self.fehler_zeigen(
+            crate::woerter::KEINE_ROUTE_CODE.to_owned(),
+            text.clone(),
+            crate::woerter::NICHT_GESTARTET,
+        );
+        vec![Wirkung::Ansage(format!(
+            "{}: {text}",
+            crate::woerter::NICHT_GESTARTET
+        ))]
+    }
+
     /// No randomness for the start identifier (SE6 point 6.4, contract `seite`, Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht"): no
     /// `POST /starten`; the error field shows [`crate::woerter::KEIN_ZUFALL_CODE`] with [`crate::woerter::KEIN_ZUFALL`] under the heading
     /// [`crate::woerter::NICHT_GESTARTET`], like [`Kern::kein_modell`], and `Nicht gestartet: <text>` is announced. The app window
@@ -1136,6 +1170,8 @@ impl Kern {
     /// - L6: a message `Anfrage` with an end state came; it is a line of the guard history (R-L6 point 5). Deciding is a matter of
     ///   [`Kern::traegt`] with `Freigabe`, which only the local path carries (DI-E5 point 5); in the browser requests are only read.
     /// - L10: `Startwahl` with `fassung: 2` (contract `start`, message `Startwahl` with efforts).
+    /// - L14: a route of `Startwahl` carries `status` (version 3), or an entry of `Sitzungsliste` carries `zone` (contract `dienst`,
+    ///   Nachtrag "Routenlage").
     /// - L8 needs no message.
     /// - L3: the `Ereignisliste` of this connection names `Umbenennen`, `Fortsetzen`, `Wiederbeleben` and `Loeschen` (DI-E5).
     /// - L9: it names `OrdnerLesen` and `InhaltSuchen`. Without the list both stay open: a service without these events ends the
@@ -1154,6 +1190,11 @@ impl Kern {
         zu(5, self.sitzungen.iter().any(|s| s.herkunft.is_some()));
         zu(6, !self.verlauf.is_empty());
         zu(10, self.start.fassung2);
+        // L14: a route of `Startwahl` carries `status` (version 3) or an entry of the list carries `zone`
+        zu(
+            14,
+            !self.start.routenlage.is_empty() || self.sitzungen.iter().any(|s| s.zone.is_some()),
+        );
         zu(3, ziel::L3_EREIGNISSE.iter().all(|a| self.traegt(a)));
         zu(9, ziel::L9_EREIGNISSE.iter().all(|a| self.traegt(a)));
         zu(12, ziel::L12_EREIGNISSE.iter().all(|a| self.traegt(a)));
@@ -1329,6 +1370,57 @@ mod tests {
 
     fn liste(k: &mut Kern, v: &Value) -> Vec<Wirkung> {
         k.rahmen(ART_NACHRICHT, v.to_string().as_bytes(), 0.0, (80, 24))
+    }
+
+    /// Gap L14 (A129): an entry of the list with `zone` closes it and its row names the zone after the state; a list without
+    /// it and a `Startwahl` of version 1 leave it open. A route of version 3 closes it too, and submitting without a waehlbar
+    /// route sends nothing and says why.
+    #[test]
+    fn the_zone_of_a_session_closes_l14_and_stands_after_its_state() {
+        let mut k = Kern::default();
+        k.offen(false);
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [{"id": "s-1", "zustand": "laeuft", "harness": "pi", "nr": 1}]}),
+        );
+        assert!(!k.luecken().hat(14));
+        assert_eq!(k.sitzungen[0].zustand_mit_zone(), "läuft");
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [
+                {"id": "s-1", "zustand": "laeuft", "harness": "pi", "nr": 1, "zone": {"name": "Z1", "praefix": "LOCAL"}}]}),
+        );
+        assert!(k.luecken().hat(14));
+        assert_eq!(k.sitzungen[0].zustand_mit_zone(), "läuft · Zone Z1 [LOCAL]");
+        let mut k = Kern::default();
+        k.offen(false);
+        liste(
+            &mut k,
+            &json!({"art": "Startwahl", "fassung": 1, "harness": [{"name": "pi"}], "routen": [{"schluessel": "r1"}], "kunden": []}),
+        );
+        assert!(!k.luecken().hat(14));
+        liste(
+            &mut k,
+            &json!({"art": "Startwahl", "fassung": 3, "harness": [{"name": "pi"}],
+                "routen": [{"schluessel": "r2", "modell": "m", "status": "gesperrt", "grund": "Wartung", "zone": null,
+                            "waehlbar": false}], "kunden": []}),
+        );
+        assert!(k.luecken().hat(14));
+        assert!(k.start.route_fehlt());
+        let w = k.keine_route();
+        assert_eq!(
+            w,
+            vec![Wirkung::Ansage(
+                "Nicht gestartet: Keine Route wählbar".to_owned()
+            )]
+        );
+        assert_eq!(
+            k.fehler,
+            Some((
+                "route_gesperrt".to_owned(),
+                "Keine Route wählbar".to_owned()
+            ))
+        );
     }
 
     #[test]

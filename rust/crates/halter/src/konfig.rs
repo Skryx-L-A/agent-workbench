@@ -12,8 +12,8 @@
 //! ```
 //!
 //! `server` entries carry `host`, `port`, `tls`, `pfad`, `kopf`, `vorsatz`, `schluessel` (`mcp.*`), `freigabe`,
-//! `werkzeuge` (`lesend` or `schreibend`) and `lokal`; a local server (`lokal: true`) holds its token in its environment
-//! and is refused under Linux and macOS (section 2.1). `tls: false` is allowed only for a loopback host.
+//! `werkzeuge` (`lesen`, `umkehrbar` or `unumkehrbar`; alt `lesend` and `schreibend`, section 15.2) and `lokal`; a local
+//! server (`lokal: true`) holds its token in its environment and is refused under Linux and macOS (section 2.1). `tls: false` is allowed only for a loopback host.
 
 use std::collections::BTreeMap;
 
@@ -86,6 +86,8 @@ pub struct Konfig {
     pub server: BTreeMap<String, Server>,
     /// Public keys of the decision point per `kid`.
     pub kids: BTreeMap<String, [u8; 32]>,
+    /// The block `git` (contract `rust/spec/git-adapter/README.md`, section 4); empty without the key `git`.
+    pub git: crate::git::Konfig,
 }
 
 impl Konfig {
@@ -282,8 +284,9 @@ fn server(v: &Value) -> Result<Server, Fehler> {
         .ok_or(Fehler::Form)?
     {
         let k = match k.as_str() {
-            Some("lesend") => Klasse::Lesend,
-            Some("schreibend") => Klasse::Schreibend,
+            Some("lesen" | "lesend") => Klasse::Lesen,
+            Some("umkehrbar") => Klasse::Umkehrbar,
+            Some("unumkehrbar" | "schreibend") => Klasse::Unumkehrbar,
             _ => return Err(Fehler::Form),
         };
         werkzeuge.insert(w.clone(), k);
@@ -443,6 +446,21 @@ pub fn dienstname(n: &str) -> bool {
     })
 }
 
+/// The top level of `halter.json`: exactly the six keys, or seven with the optional block `git` (contract
+/// `rust/spec/git-adapter/README.md`, section 4), and that block read.
+fn mit_git(wert: &Value) -> Result<(&Map<String, Value>, crate::git::Konfig), Fehler> {
+    let felder = [
+        "fassung", "konten", "rollen", "ziele", "server", "kids", "git",
+    ];
+    let n = if wert.get("git").is_some() { 7 } else { 6 };
+    let o = obj(wert, &felder[..n]).ok_or(Fehler::Form)?;
+    let git = match o.get("git") {
+        Some(g) => crate::git::Konfig::aus_wert(g).map_err(|_| Fehler::Form)?,
+        None => crate::git::Konfig::default(),
+    };
+    Ok((o, git))
+}
+
 /// Reads the bytes of `halter.json` in the form of `plattform`.
 ///
 /// # Errors
@@ -452,11 +470,7 @@ pub fn lesen_als(bytes: &[u8], plattform: Plattform) -> Result<Konfig, Fehler> {
         return Err(Fehler::Form);
     }
     let wert = json::streng_lesen(bytes).ok_or(Fehler::Form)?;
-    let o = obj(
-        &wert,
-        &["fassung", "konten", "rollen", "ziele", "server", "kids"],
-    )
-    .ok_or(Fehler::Form)?;
+    let (o, git) = mit_git(&wert)?;
     if o.get("fassung").and_then(Value::as_u64) != Some(1) || !o["fassung"].is_u64() {
         return Err(Fehler::Form);
     }
@@ -544,6 +558,7 @@ pub fn lesen_als(bytes: &[u8], plattform: Plattform) -> Result<Konfig, Fehler> {
         ziele,
         server: alle_server,
         kids,
+        git,
     };
     // under Windows an empty `konten` is the start form only: all five objects empty (section 2.2a, "Startkonfiguration");
     // every other file without an account is a fault of the configuration
@@ -789,7 +804,8 @@ mod tests {
             (r#""pfad":"/mcp""#, r#""pfad":"/a/../b""#),
             (r#""schluessel":"mcp.x""#, r#""schluessel":"modell.x""#),
             (r#""schluessel":"mcp.x""#, r#""schluessel":"mcp.X""#),
-            (r#""lesend""#, r#""lesen""#),
+            (r#""lesend""#, r#""lesbar""#),
+            (r#""lesend""#, r#""Lesen""#),
             (r#""freigabe":true"#, r#""freigabe":1"#),
             (r#""lokal":false"#, r#""lokal":0"#),
             (r#""tls":true"#, r#""tls":false"#),
@@ -798,6 +814,17 @@ mod tests {
         }
         let k = lesen(s("", "").as_bytes()).expect("server");
         assert_eq!(k.server["x"].regel.werkzeuge.len(), 2);
+        // section 15.2: the three classes, and the old names as synonyms
+        for (wert, klasse) in [
+            ("lesen", Klasse::Lesen),
+            ("lesend", Klasse::Lesen),
+            ("umkehrbar", Klasse::Umkehrbar),
+            ("unumkehrbar", Klasse::Unumkehrbar),
+            ("schreibend", Klasse::Unumkehrbar),
+        ] {
+            let k = lesen(s(r#""lesend""#, &format!("\"{wert}\"")).as_bytes()).expect(wert);
+            assert_eq!(k.server["x"].regel.werkzeuge["a"], klasse, "{wert}");
+        }
         assert!(k.server["x"].regel.freigabe);
         let gross = format!("{}{}", GUT, " ".repeat(GROESSE_MAX));
         assert_eq!(lesen(gross.as_bytes()), Err(Fehler::Form));
@@ -1253,5 +1280,31 @@ mod tests {
             )),
             Err(Fehler::Form)
         );
+    }
+
+    const GIT: &str = r#","git":{"ziele":{"firma":{"host":"git.example.invalid","port":443,"tls":true,"benutzer":"oauth2","schluessel":"anmeldung.git-firma","platzhalter":"wbgit_0123456789abcdef0123456789abcdef","projekte":{"gruppe/repo":"4711"},"geschuetzt":["master","develop"],"ticket_im_zweig":false}}}}"#;
+
+    #[test]
+    fn block_git_ist_optional_und_geschlossen() {
+        let ohne = lesen(GUT.as_bytes()).expect("without git");
+        assert!(ohne.git.ziele.is_empty());
+        let mit_text = format!("{}{GIT}", GUT.strip_suffix('}').expect("object"));
+        let mit = lesen(mit_text.as_bytes()).expect("with git");
+        assert_eq!(
+            mit.git.nach_host("git.example.invalid").map(|(n, _)| n),
+            Some("firma")
+        );
+        for (alt, neu) in [
+            ("\"tls\":true", "\"tls\":false"),
+            ("\"4711\"", "\"47 11\""),
+            ("\"ticket_im_zweig\":false", "\"ticket_im_zweig\":0"),
+            ("anmeldung.git-firma", "git.firma"),
+            ("\"geschuetzt\"", "\"x\":1,\"geschuetzt\""),
+            ("{\"ziele\":{\"firma\"", "{\"ziele\":{},\"x\":{\"firma\""),
+        ] {
+            let schlecht = mit_text.replacen(alt, neu, 1);
+            assert_ne!(schlecht, mit_text, "{alt}");
+            assert_eq!(lesen(schlecht.as_bytes()), Err(Fehler::Form), "{neu}");
+        }
     }
 }

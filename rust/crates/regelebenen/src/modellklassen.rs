@@ -282,7 +282,8 @@ impl Modellklasse {
 
 /// The levels that count for `wer`: the company, every group that lists `wer` (in the order of the company file) and the level of
 /// `wer`. Without a person only the company. A person in more than one group gets the intersection of all of them (stricter).
-fn ebenen<'s>(
+/// The release of models (`modellfreigabe`, 15.25) folds over the same levels.
+pub(crate) fn ebenen<'s>(
     stand: &'s Stand,
     wer: Option<&str>,
 ) -> Vec<(String, Option<&'s Map<String, Value>>)> {

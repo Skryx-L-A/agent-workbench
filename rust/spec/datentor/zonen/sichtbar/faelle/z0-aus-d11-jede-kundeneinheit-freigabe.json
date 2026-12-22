@@ -1,0 +1,111 @@
+{
+ "name": "z0-aus-d11-jede-kundeneinheit-freigabe",
+ "regeln": [
+  "A127",
+  "Z0",
+  "D11",
+  "A50"
+ ],
+ "beschreibung": "Option aus: der Fall d11-jede-kundeneinheit-freigabe aus Vertrag 3 mit derselben Erwartung. Die Freigabe für genau das Paar öffnet die Cloud-Route für jede Klasse unter der Route; ein anderes Paar bleibt gesperrt.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "c1",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "c2",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "c-intern",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-k",
+    "erlaubt": [
+     "c1",
+     "c2",
+     "c-intern",
+     "lokal"
+    ]
+   },
+   {
+    "schluessel": "k-l",
+    "erlaubt": [
+     "c1",
+     "lokal"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "c1",
+     "kunde": "k-k"
+    },
+    {
+     "route": "c-intern",
+     "kunde": "k-k"
+    }
+   ]
+  }
+ },
+ "modellzonen": {
+  "an": false,
+  "zonen": []
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "c-intern",
+   "kunde": "k-k"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "c-intern",
+   "kunde": "k-k"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "c2",
+   "kunde": "k-k"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "c1",
+   "kunde": "k-l"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "c-intern",
+   "kunde": "k-k"
+  }
+ ]
+}

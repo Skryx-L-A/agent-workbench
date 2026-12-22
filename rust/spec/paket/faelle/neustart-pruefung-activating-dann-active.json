@@ -1,0 +1,41 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 21.12.2026: der Kern ist nach dem Aufruf noch activating (drei Abfragen) und dann active: keine Zeile",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "langsam": {
+  "wb": {
+   "werkbank-kern.service": 3
+  }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
+}

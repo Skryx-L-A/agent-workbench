@@ -2046,6 +2046,635 @@
       }
     },
     {
+      "fall": "uebergang apply mit drei Hashes: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"e59e6f597159ab0774f6abcec33487d724bd3bd697fe2d263203fd49537099a5\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "uebergang rollback ohne Klassenhashes: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"zurueckgerollt\",\"fassung\":2,\"klassen_sha256\":null,\"lauf\":1,\"regeln_sha256\":null,\"schritt\":\"rollback\",\"stand_sha256\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"c50d48388ccdc6f7140e17229f13c7842870515a1e6879241a373a846dc965ab\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "uebergang rollback mit ergebnis fertig: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"rollback\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang apply mit ergebnis zurueckgerollt: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"zurueckgerollt\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit ergebnis ok: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"ok\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit beiden Zaehlern an der Grenze und lauf 4294967295: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":4294967295,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":4294967295,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":4294967295,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"e75eff9f34be616216854e32a4f959ec8fd10eb0dc6ef45263edc4486e16788a\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit Befunden und Klassenhash null bei apply: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":2,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":null,\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"ff7f63cf11ebd75d3955919d9f39e1159b83bc09fa1b76239ac3d92d3359b3b4\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld aktionsname: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld befunde: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld bericht_sha256: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld einheiten: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld ergebnis: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld klassen_sha256: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld lauf: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld regeln_sha256: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld schritt: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang ohne Feld stand_sha256: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit Zusatzfeld pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"pfad\":\"beispiel\",\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit Zusatzfeld titel: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"titel\":\"beispiel\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit Zusatzfeld ordner: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"ordner\":\"beispiel\",\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit Zusatzfeld notiz: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"notiz\":\"beispiel\",\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit schritt anwenden: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"anwenden\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit schritt null: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":null,\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit lauf 0: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":0,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit lauf 4294967296: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":4294967296,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit lauf gebrochen: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1.5,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit lauf als Text: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":\"1\",\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit einheiten negativ: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":-1,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit einheiten als Text: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":\"3\",\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit befunde gebrochen: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":1.5,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit bericht_sha256 null: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":null,\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit bericht_sha256 in Grossbuchstaben: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7F69AE8E2797BCA5889F971BB1DA3786F04F13BB1C638B7867882DF08EFA0D85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit klassen_sha256 kurz: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"abc\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Nachbarform uebergang.apply ausserhalb des Registers: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang.apply\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang mit fassung 3: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":3,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "uebergang apply, rollback und apply in einer Kette: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":4,\"ergebnis\":\"zurueckgerollt\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"rollback\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"e59e6f597159ab0774f6abcec33487d724bd3bd697fe2d263203fd49537099a5\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":5,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"5695cafba807d419ae0da515673773f9cee77f4e972b96cdc2095846430d1341\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"d25e2bed7ec88ea27f1b207e0362baaa31a435b374b4a913a7ff282b9714d0c5\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "uebergang in Zeile 2 von Hand auf einheiten 5 gesetzt: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":3,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":5,\"ergebnis\":\"zurueckgerollt\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"rollback\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"e59e6f597159ab0774f6abcec33487d724bd3bd697fe2d263203fd49537099a5\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"uebergang\",\"befunde\":0,\"bericht_sha256\":\"7f69ae8e2797bca5889f971bb1da3786f04f13bb1c638b7867882df08efa0d85\",\"einheiten\":5,\"ergebnis\":\"fertig\",\"fassung\":2,\"klassen_sha256\":\"8cb4849eacc8f65dc272e088aa1613c2bb65333bd2961ea043baddde4b3d17b7\",\"lauf\":1,\"regeln_sha256\":\"c655c9526f92969c3dd1e07e83a0162f51746582545856fadead45205403ab0f\",\"schritt\":\"apply\",\"stand_sha256\":\"52d124bfc928faf71993c4841f03bb914553e0db2473343604d1198fdae116a0\",\"vorher\":\"5695cafba807d419ae0da515673773f9cee77f4e972b96cdc2095846430d1341\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
       "fall": "vorgang.abgelehnt von brain_mensch an der Grenze der Pseudonyme: gueltig",
       "dateien": [
         {
@@ -2281,6 +2910,1791 @@
       "erwartet": {
         "exit": 1,
         "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von konsole bei einsicht.anfragen: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"49dd79343f8b8445e7970d84f6904fb0bdc54fa904e96f44e630c4b4944719c2\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von konsole bei antrag.ergebnis mit Antragskennung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-1795179540000-1\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.antrag_nicht_bestaetigt\",\"vorgang\":\"antrag.ergebnis\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"53e75e15d73db17401b3c61771047c8969894f7d950eb3c403989f35fe358682\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain_mensch bei antrag.bestaetigen mit Antragskennung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-1795179540000-1\",\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nicht_antragsteller\",\"vorgang\":\"antrag.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"5890de5a194ca9e835439cf15bdcef56d5a4a523b65b7a1a3bf4660089788272\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von brain_mensch bei antrag.offene: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.offene\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"3be7e355bc2562bcde5f4e041528a86ce787d117214157ea7a136f3b3212a459\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von konsole bei mcp.stand mit Anfragekennung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.stand\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"22f9b07c8720fbcd659161818e4489d9e68757f195d40544ac219a0894324ade\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer Konsole: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"Konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer konsole.: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole.\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Aufrufer stelle-konsole: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"stelle-konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang einsicht.export: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.export\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang antrag.anfragen: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang protokoll.einsicht: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"protokoll.einsicht\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage an-1795179540000-0: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-1795179540000-0\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.ergebnis\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage an-x-1: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-x-1\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.ergebnis\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage an-1795179540000: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-1795179540000\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.ergebnis\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage aq-1795179540000-1: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"aq-1795179540000-1\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.ergebnis\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kette aus Ablehnungen der Einsicht von konsole und brain_mensch: gruen",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-1795179540000-1\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.antrag_nicht_bestaetigt\",\"vorgang\":\"antrag.ergebnis\",\"vorher\":\"49dd79343f8b8445e7970d84f6904fb0bdc54fa904e96f44e630c4b4944719c2\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.offene\",\"vorher\":\"d94f2132bab14cdb899e402723ae4e63021e3a356b58035a01def80aa9b45f39\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"2acdf30b02d5a4dbe6d3170bec815be9080571a4746e75f8a9106ee3f71eb834\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "Vorgang in Zeile 2 von Hand von antrag.ergebnis auf antrag.offene gesetzt: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"einsicht.anfragen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"an-1795179540000-1\",\"aufrufer\":\"konsole\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.antrag_nicht_bestaetigt\",\"vorgang\":\"antrag.offene\",\"vorher\":\"49dd79343f8b8445e7970d84f6904fb0bdc54fa904e96f44e630c4b4944719c2\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"brain_mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.rolle_fehlt\",\"vorgang\":\"antrag.offene\",\"vorher\":\"d94f2132bab14cdb899e402723ae4e63021e3a356b58035a01def80aa9b45f39\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von mensch bei hersteller.gewaehren: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.gewaehren\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"ec0ce42634bca1829dbc31eaaf5ef76e86be45bc72ede5ba91ffea3079e28fbd\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von mensch bei pflicht.aendern: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.pflicht_unbekannt\",\"vorgang\":\"pflicht.aendern\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"331ef7fb552633c41dea00eeea93a7cf38cfe86f3c0eb3ead6823ecc6b1ea4d2\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von mensch bei hersteller.beenden mit Zugangskennung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-1795179540000-1\",\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.zugang_beendet\",\"vorgang\":\"hersteller.beenden\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"3327951e2deaf85aa9ca6d780108828dabc4ee3b4d7086bb02be4cc775770b2c\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt von hersteller bei hersteller.zugriff mit Zugangskennung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-1795179540000-1\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.zugang_abgelaufen\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"4733fbcc4a1e35b773209524c9ecaf7f95a95b343d027a6f2d90a2bc1a183fbb\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage hz-1795179540000-0: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-1795179540000-0\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage hz-x-1: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-x-1\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage hz-1795179540000: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-1795179540000\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit anfrage hy-1795179540000-1: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hy-1795179540000-1\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang hersteller.zugang: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.zugang\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang pflicht.aenderung: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"pflicht.aenderung\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang hersteller.entziehen: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.hersteller_aus\",\"vorgang\":\"hersteller.entziehen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"fa8d35d51e3176b955467895887a9cc6fe6693f453bb015247cf5fed87940c9e\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang mit Zusatzfeld vorschau: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"vorschau\":\"x\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang ohne bis: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang in freier Form: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugriff: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"erlaubt\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"fd5b7ff885b7b358a09e96f1c565f0226d23eea2828bf24f2fc3157e57ac21c5\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugriff mit Zusatzfeld vorschau: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"erlaubt\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"vorschau\":\"x\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugriff ohne zugang: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"erlaubt\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugriff in freier Form: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"bf808356808ea4b6233d5356d21809a011ef86412e5a16930e66f57a8303844a\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung mit Zusatzfeld vorschau: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"vorschau\":\"x\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung ohne zweiter: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung in freier Form: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang beendet: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"beendet\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"0d1b472f8f19f2d099428869b1538987775c91c867974d7f787ecd3c7894263f\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang dauerhaft: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":null,\"ergebnis\":\"gewaehrt\",\"fall\":\"dauerhaft\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"55978563da129ea8f4e7d00660418f54adb098cea029644fd53227352200368d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang abgelaufen ohne Person: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"abgelaufen\",\"fall\":\"befristet\",\"fassung\":2,\"person\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"d75b9b26b74eb67f04d217ee9bc08c1ac2055a12c5099838c0c62f4eca623d5d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang abgelaufen mit Person: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"abgelaufen\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang gewaehrt ohne Person: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang dauerhaft und abgelaufen: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":null,\"ergebnis\":\"abgelaufen\",\"fall\":\"dauerhaft\",\"fassung\":2,\"person\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugang befristet ohne Ende: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":null,\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "hersteller.zugriff abgelehnt: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung abgelaufen: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"abgelaufen\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"147f622b1a8cd8554e3931077fd28983757e4b821554a52f7f91019d1a7bfd88\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung mit zweiter Person: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":\"ps_00000000000000000000000000000b02\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"e767a3b6c910a303737491918bdd93f08f4f8e28fd9a39c3d53e201a8474bee9\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung mit der ersten Person als zweiter: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":\"ps_00000000000000000000000000000b01\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung ohne Antrag: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":null,\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht.aenderung mit Wert als Text: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":\"false\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kette aus Herstellerzugang, Zugriff, Pflichtantrag und Ablehnung: gruen",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"erlaubt\",\"fassung\":2,\"vorher\":\"fa8d35d51e3176b955467895887a9cc6fe6693f453bb015247cf5fed87940c9e\",\"zeit\":\"2026-11-20T13:00:00.001Z\",\"zugang\":\"hz-1795179540000-1\"}\n{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"b44196e4eaa0b684f2ba9d4b64b2885e26dd2ebff2099229dabfb3799e9d747c\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.002Z\",\"zweiter\":null}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-1795179540000-1\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.zugang_beendet\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"3b72cbf51ed6d2db2d1680283693951a7f6c865283d39b0001e310ad59bbfbe8\",\"zeit\":\"2026-11-20T13:00:00.003Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"fe07f22e46e0baddae811fc61a367f2761ce26468c214e39ed56a2b04d8365ed\",\"ok\":true,\"zeilen\":4}\n"
+      }
+    },
+    {
+      "fall": "Zugang in Zeile 2 von Hand geaendert: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"hersteller.zugang\",\"bis\":\"2026-11-20T14:00:00.000Z\",\"ergebnis\":\"gewaehrt\",\"fall\":\"befristet\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zugang\":\"hz-1795179540000-1\"}\n{\"aktionsname\":\"hersteller.zugriff\",\"ergebnis\":\"erlaubt\",\"fassung\":2,\"vorher\":\"fa8d35d51e3176b955467895887a9cc6fe6693f453bb015247cf5fed87940c9e\",\"zeit\":\"2026-11-20T13:00:00.001Z\",\"zugang\":\"hz-1795179540000-2\"}\n{\"aktionsname\":\"pflicht.aenderung\",\"antrag\":\"an-1795179540000-1\",\"ergebnis\":\"antrag\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"vier_augen\",\"vorher\":\"b44196e4eaa0b684f2ba9d4b64b2885e26dd2ebff2099229dabfb3799e9d747c\",\"wert\":false,\"zeit\":\"2026-11-20T13:00:00.002Z\",\"zweiter\":null}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"hz-1795179540000-1\",\"aufrufer\":\"hersteller\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.zugang_beendet\",\"vorgang\":\"hersteller.zugriff\",\"vorher\":\"3b72cbf51ed6d2db2d1680283693951a7f6c865283d39b0001e310ad59bbfbe8\",\"zeit\":\"2026-11-20T13:00:00.003Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Grund wecken: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"f7c56c3ad30ef941571b2d3ba75b750f900a75540ee43b8a8afcb48e126414c6\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Grund nachricht: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"nachricht\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6fd424daeff37fd49c6114786a863defea9f4e8a1e7ee100e014f87fc5804013\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Grund fortsetzen: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"fortsetzen\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"20edcbe8b6498e2bbb94bc49f282b71c1ce76a14cb67482269186ac470df9017\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Grund unbekannt: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"unbekannt\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6870c210ddd0fdd7bd3c90101948a5d3e035fd30e978e986692ddc400f0f5b93\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit platz 4294967295 und eingang 999: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":999,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":4294967295,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"e45fbbec523b5c8c0f819f08e7b6f01c2353ba52e580c7773ecde86ff20f60e5\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit platz 0 und eingang 0: gueltig",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":0,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"31a07e14b6e1af1d656a2907cdb185e0f49d1e83c753786f9bc65270a9186fd1\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld alt: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld eingang: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld ergebnis: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld grund: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld neu: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld platz: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne Feld aktionsname: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet ohne fassung: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"fassung_fehlt\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Zusatzfeld nachricht: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"nachricht\":\"beispiel\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Zusatzfeld text: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"text\":\"beispiel\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Zusatzfeld pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"pfad\":\"beispiel\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Zusatzfeld name: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"name\":\"beispiel\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit Zusatzfeld vorschau: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"vorschau\":\"beispiel\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit alt gleich neu: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-1\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit alt mit Grossbuchstaben: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"S-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit neu mit Grossbuchstaben: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"S-1\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit alt leer: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit neu leer: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit alt als Pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"/srv/beispiel\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit neu als Pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"/srv/beispiel\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit alt als Zahl: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":1,\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit neu als Zahl: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":1,\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit alt null: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":null,\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit neu null: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":null,\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit grund direkt: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"direkt\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit grund null: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":null,\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit grund mit Grossbuchstaben: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"Wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit grund leer: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit platz negativ: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":-1,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit platz gebrochen: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":1.5,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit platz als Text: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":\"1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit platz 4294967296: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":4294967296,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit eingang 1000: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":1000,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit eingang negativ: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":-1,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit eingang gebrochen: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":1.5,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit eingang als Text: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":\"2\",\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit ergebnis ok: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"ok\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit ergebnis und Leerzeichen: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet \",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Nachbarform sitzung.falten ausserhalb des Registers: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.falten\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Nachbarform sitzung.gefaltet.x ausserhalb des Registers: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet.x\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit fassung 1: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":1,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet mit fassung 3: Form falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":3,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet: drei Faltungen in einer Kette: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-4\",\"eingang\":1,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"nachricht\",\"neu\":\"s-5\",\"platz\":1,\"vorher\":\"f7c56c3ad30ef941571b2d3ba75b750f900a75540ee43b8a8afcb48e126414c6\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-3\",\"eingang\":0,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"fortsetzen\",\"neu\":\"s-6\",\"platz\":0,\"vorher\":\"c0789ec5b2513759449c5481a933c9adbc60761cbb322df84bed5ecdfc1a0964\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"db5082c6afd098f22724dcb5cf0f1f0383c518e0a4543f9dc4e90d9f8d01faba\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "sitzung.gefaltet in Zeile 2 von Hand auf neu s-9 gesetzt: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-1\",\"eingang\":2,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"wecken\",\"neu\":\"s-3\",\"platz\":0,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-4\",\"eingang\":1,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"nachricht\",\"neu\":\"s-9\",\"platz\":1,\"vorher\":\"f7c56c3ad30ef941571b2d3ba75b750f900a75540ee43b8a8afcb48e126414c6\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"sitzung.gefaltet\",\"alt\":\"s-3\",\"eingang\":0,\"ergebnis\":\"gefaltet\",\"fassung\":2,\"grund\":\"fortsetzen\",\"neu\":\"s-6\",\"platz\":0,\"vorher\":\"c0789ec5b2513759449c5481a933c9adbc60761cbb322df84bed5ecdfc1a0964\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
       }
     }
   ]

@@ -1,0 +1,41 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 21.12.2026: der Kern ist nach 10 s noch nicht active: die Zeile wie bisher, Brücke und Halter ohne Zeile, rc 0",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "langsam": {
+  "wb": {
+   "werkbank-kern.service": 21
+  }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
+}

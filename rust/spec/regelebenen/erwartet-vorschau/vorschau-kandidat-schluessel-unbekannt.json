@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-schluessel-unbekannt",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "firma",
+  "schluessel": "gibt.es.nicht",
+  "grund": "ebenen.einstellung_unbekannt"
+ }
+}

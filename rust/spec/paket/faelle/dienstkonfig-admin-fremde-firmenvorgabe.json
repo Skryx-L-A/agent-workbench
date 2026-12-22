@@ -1,0 +1,7 @@
+{
+ "beschreibung": "die alte Datei nennt andere Pfade in den drei Schlüsseln: das Paket schreibt die festen Werte (kein Admin-Feld), lauf.groesse bleibt, keine Journalzeile",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "vorher_kern": "{\"lauf\":{\"firmenvorgabe\":\"/x/f.json\",\"vorgabe_helfer\":\"/x/v.sock\",\"protokoll\":\"/x/p\",\"groesse\":[100,30]}}\n"
+}

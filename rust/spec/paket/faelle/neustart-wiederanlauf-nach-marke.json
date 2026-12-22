@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Wiederanlauf nach einem Abbruch zwischen Marke und Schritt 4b (Erstinstallation ohne frühere Version, die Marke steht schon): der Halter startet, Stelle, Kern und Brücke starten nach der Einrichtung; ohne diese Regel blieben sie bis zum nächsten Start des Nutzer-Managers aus",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "anna": 1001
+ },
+ "manager": [
+  "1001"
+ ],
+ "aktiv": {
+  "anna": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1001
+ ],
+ "person": "anna",
+ "halter_fuer": "anna"
+}

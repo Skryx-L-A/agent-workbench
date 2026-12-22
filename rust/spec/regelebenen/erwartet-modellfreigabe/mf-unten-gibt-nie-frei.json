@@ -1,0 +1,23 @@
+{
+ "code": null,
+ "modellfreigabe": [
+  {
+   "anbieter": "anb-a",
+   "neue_modelle": "nach_freigabe",
+   "herkunft": "firma"
+  },
+  {
+   "anbieter": "anb-a",
+   "modell": "modell-a",
+   "freigegeben": false,
+   "herkunft": "firma"
+  },
+  {
+   "anbieter": "anb-c",
+   "modell": "modell-c",
+   "freigegeben": false,
+   "herkunft": "firma"
+  }
+ ],
+ "modellklassen": []
+}

@@ -1,0 +1,31 @@
+[package]
+name = "wissensquellen"
+version = "0.1.0"
+description = "Existing knowledge stores of a person: sign-up, class and customer of each piece, hand-overs and the first adapter, a vault in git (contract rust/spec/wissensquellen)."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# datentor (path): the checked settings (classes, default class, customers) and the decision `darf`; no second class path.
+# uebergang (path): the reader of the rule file (`Regeldatei::lesen`), the reader of JSON that refuses a duplicate key
+# (`json::lesen`), the class list (`klassen::Klassen`) and the walk to the nearest folder entry (`rechnung::naechster`).
+# notiz-kern (path): the exclusion rule of folders, the reader of the head of a note and the folding of names.
+# formate (path): `kette::sha256_hex`; no second hash.
+# serde_json: the JSON values of the files and of the outputs; already in the graph.
+# rustix (unix): opens the rule file without following a link and without blocking; already in the graph.
+# No new package from crates.io: Cargo.lock gains only the entry of this crate.
+[dependencies]
+datentor = { path = "../datentor" }
+formate = { path = "../formate" }
+notiz-kern = { path = "../notiz-kern" }
+serde_json = "1"
+uebergang = { path = "../uebergang" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+
+[lints]
+workspace = true

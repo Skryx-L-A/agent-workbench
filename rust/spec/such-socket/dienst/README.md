@@ -47,11 +47,12 @@ Die Optionen für Vektoren und Einbettung dürfen stehen wie in Vertrag 4.
   Was der Ordner trotzdem über der Stufe enthält, sperrt `darf`, zählt in `gesperrt` und steht in `ausgabe.gesperrt`.
 - **`--sitzung`** ist eine Kennung, die `braind` je Prozess wählt; sie steht in den Protokollzeilen wie bei Vertrag 4.
 - **`--dienst braind`** schaltet die Betriebsart Dienst ein. Ein anderer Wert ist ein Aufruffehler.
-- **`--kunde <schlüssel>`** nur mit `--dienst`: der Kunde des Korpus (Abschnitt 3).
+- **`--kunde <schlüssel>`**: der Kunde des Korpus (Abschnitt 3). Seit dem Nachtrag 18.12.2026 gilt `--kunde` auch ohne
+  `--dienst` als Kunde der Sitzung (Vertrag 4, „Kunde der Sitzung“), mit demselben Korpus. alt: „nur mit `--dienst`“.
 
 | Exit | Wann (zusätzlich zu Vertrag 4, an dessen Stelle für die Prüfung des Aufrufs) |
 |---|---|
-| 64 | `--dienst` mit einem anderen Wert als `braind`. `--dienst` zusammen mit `--probelauf`, `--marker` oder `--marker-zaehlung`. `--socket-rechte` mit `--dienst` und einem anderen Wert als `0600`. `--kunde` ohne `--dienst`. `--kunde` nicht in der Schlüsselform `^[a-z0-9][a-z0-9._-]{0,63}$`. Unter Windows jedes `--dienst` (Abschnitt 6) |
+| 64 | `--dienst` mit einem anderen Wert als `braind`. `--dienst` zusammen mit `--probelauf`, `--marker` oder `--marker-zaehlung`. `--socket-rechte` mit `--dienst` und einem anderen Wert als `0600`. `--kunde` nicht in der Schlüsselform `^[a-z0-9][a-z0-9._-]{0,63}$`. Unter Windows jedes `--dienst` (Abschnitt 6) |
 | 78 | wie Vertrag 4; dazu: `--kunde` steht nicht in `kunden` der Einstellungsdatei |
 | 74 | wie Vertrag 4 |
 
@@ -159,7 +160,8 @@ uv run --offline --no-project --with jsonschema==4.26.0 python -I -B rust/spec/s
 **Gegenproben der Referenz** (`pruefen.py`): G1 lässt Notizen anderer Kunden in den Korpus, G2 lässt Kundennotizen in einen
 Prozess ohne `--kunde`, G3 nimmt eine fehlende Klasse als niedrigste statt als `vorgabestufe`, G4 lässt Nachfolger
 außerhalb des Korpus stehen, G5 gibt die Felder auch einem fremden Peer, G6 gibt die Felder in der Betriebsart je Sitzung,
-G7 nimmt `--kunde` ohne `--dienst` an, G8 schaltet das Tor in der Betriebsart Dienst ab.
+G7 nimmt ohne `--dienst` einen `--kunde` an, der nicht in den Einstellungen steht (Nachtrag 18.12.2026; alt: „G7 nimmt
+`--kunde` ohne `--dienst` an“), G8 schaltet das Tor in der Betriebsart Dienst ab.
 
 **Läufer gegen das Programm.** Die Fälle prüfen den Bau erst, wenn `../pruefe.py` sie fährt. Dafür braucht er die
 Erweiterungen oben; sie kommen mit dem Bau. Vertrag 4 steht im Tor `vertraege` auf der Liste der Ausnahmen (gebautes

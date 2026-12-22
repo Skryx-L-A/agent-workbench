@@ -1,0 +1,18 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {},
+  "orte": [
+   {
+    "zugang": "index",
+    "ort": "wiki",
+    "datei_max": 8192
+   },
+   {
+    "zugang": "mcp",
+    "ort": "wiki",
+    "datei_max": 4096
+   }
+  ]
+ }
+}

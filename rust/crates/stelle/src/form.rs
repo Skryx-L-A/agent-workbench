@@ -50,6 +50,25 @@ pub(crate) fn anfrage(text: &str) -> bool {
     zaehlkennung(text, "mf-")
 }
 
+/// The identifier of a request of a look (version 2, section 4): `^an-[0-9]{1,15}-[1-9][0-9]{0,9}$`.
+pub(crate) fn antrag(text: &str) -> bool {
+    zaehlkennung(text, "an-")
+}
+
+/// The identifier of an access of the maker (version 2, section 4): `^hz-[0-9]{1,15}-[1-9][0-9]{0,9}$`.
+pub(crate) fn zugang(text: &str) -> bool {
+    zaehlkennung(text, "hz-")
+}
+
+/// A month `^[0-9]{4}-(0[1-9]|1[0-2])$` (version 2, section 4).
+pub(crate) fn monat(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() == 7
+        && b[..4].iter().all(u8::is_ascii_digit)
+        && b[4] == b'-'
+        && matches!((b[5], b[6]), (b'0', b'1'..=b'9') | (b'1', b'0'..=b'2'))
+}
+
 /// A promise identifier (section 15.2): `^zs-[0-9]{1,15}-[1-9][0-9]{0,9}$`.
 pub(crate) fn zusage(text: &str) -> bool {
     zaehlkennung(text, "zs-")

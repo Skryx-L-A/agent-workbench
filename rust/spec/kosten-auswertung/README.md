@@ -2,7 +2,7 @@
 
 Stand 04.12.2026. Anforderung A86: Auswertung, Budgets je Projekt oder Kunde mit Warnung und Export für die Projektabrechnung, als
 Option „Kostenauswertung und Budgets“ mit Vorgabe „aus“. Dazu A85 (die Kostenzeilen, die dieser Vertrag liest), A12 und A104 (kein
-Personenbezug außer als Pseudonym, kein Name in einer Ausgabe). Grundlage im Plan: Issue 8 des Teams; A86 kommt hinter den Pilot
+Personenbezug außer als Pseudonym, kein Name in einer Ausgabe). Grundlage im Plan: Anwenderwunsch W8; A86 kommt hinter den Pilot
 (Entscheid des Betreibers, 01.12.2026, Fragerunde). Das Mitschreiben der Kosten (A85) bleibt im Pilot.
 
 Der Vertrag legt Aufruf, Ausgabe, Codes und Rechnung fest. Der Befehl `werkbank-kosten` ist gebaut (Crate `kosten`, Abschnitt 14) und
@@ -132,6 +132,7 @@ Betriebsart 1 mit 20 Feldern). Dieser Vertrag liest daraus nur die folgenden Fel
 | `kosten` | Ganzzahl 0 bis 2^53-1 in 10^-`einheit` der Währung, oder `null` | (N), Punkt 2; Vertrag 7, Abschnitt 6 | Summen und Budgets |
 | `waehrung` | `^[A-Z]{3}$` oder `null` | (N), Punkt 2 | eine Währung je Auswertung |
 | `einheit` | Ganzzahl 0 bis 9 oder `null` | (N), Punkt 2 | Angleichen der Einheit |
+| `token_ein`, `token_aus` | Ganzzahl oder `null`; fehlt in der Zeile der Betriebsart 2 | Vertrag 8, Abschnitte 8a und 11; Vertrag 7 | nur um fehlenden Verbrauch von fehlendem Preis zu trennen (Abschnitt 7a); nie als Zahl in einer Summe |
 
 - `kosten`, `waehrung` und `einheit` sind zugleich gesetzt oder zugleich `null` ((N), Punkt 2). Eine Zeile, die das verletzt, ist
   `ka.zeile_form`.
@@ -142,7 +143,9 @@ Betriebsart 1 mit 20 Feldern). Dieser Vertrag liest daraus nur die folgenden Fel
   verschwinden.
 - Das Feld `kunde` von `modell.aufruf` liest der Befehl nicht; der Kunde kommt allein aus `kosten.kunden` (Abschnitt 3.1). Grund: eine
   Quelle für die Zuordnung. Vertrag 7 trägt das Projekt nach (OPEN 4).
-- Der Befehl liest kein anderes Feld. Tokenzahlen, Modell und Status gehen nicht in die Auswertung ein.
+- Der Befehl liest kein anderes Feld. Die Tokenzahlen gehen nur als Angabe „bekannt oder nicht“ ein (Abschnitt 7a) und nie als
+  Zahl in eine Summe; ein fehlendes oder falsch geformtes Tokenfeld ist kein `ka.zeile_form`. Modell und Status gehen nicht in die
+  Auswertung ein. alt: „Der Befehl liest kein anderes Feld. Tokenzahlen, Modell und Status gehen nicht in die Auswertung ein.“
 - **Abgleich mit der früheren Annahme.** Vor dem Nachtrag führte dieser Entwurf ein Feld `art` (`aufruf`, `startlast`) und ein Feld
   `worker`. Der Nachtrag hat stattdessen `startlast` als Wahrheitswert und den Worker als `sitzung`; dieser Vertrag folgt ihm. In
   Ausgabe und Export heißt die Unterscheidung weiter `art` mit den Werten `aufruf` und `startlast` (Abschnitte 6.3 und 8).
@@ -254,8 +257,54 @@ Jeder Fehler außer Exit 64 schreibt genau eine Zeile `{"code":"<code>","ok":fal
   Genau eines von `projekt` und `kunde` ist gesetzt. `summe` ist die laufende Summe nach der Zeile; `datei`, `zeile` und `zeit` sind die
   der Zeile. So ist der Zeitpunkt der Warnung gegen die laufende Summe messbar (A86, „Gemessen“).
 - **`budgets`** listet jedes Budget für jeden Monat des Zeitraums, auch ohne Zeile:
-  `{"grenze":"10","kunde":null,"monat":"2026-12","projekt":"p-eins","summe":"16","ueberschritten":true}`. Sortiert nach Projektbudgets
-  vor Kundenbudgets, dann nach Kennung, dann nach Monat. `summe` ist die Summe des Monats.
+  `{"grenze":"10","kunde":null,"monat":"2026-12","preis_fehlt":0,"projekt":"p-eins","status":"ueberschritten","summe":"16","ueberschritten":true,"untergrenze":"16","verbrauch_fehlt":0}`.
+  Sortiert nach Projektbudgets vor Kundenbudgets, dann nach Kennung, dann nach Monat. `summe` ist die Summe des Monats. `status`,
+  `untergrenze`, `verbrauch_fehlt` und `preis_fehlt` legt Abschnitt 7a fest. alt: „…`"summe":"16","ueberschritten":true}`.“
+
+## 7a. Budgetstatus bei unvollständigen Kosten (Nachtrag A218, 21.12.2026)
+
+Anforderung A218 ergänzt A86 und A85 (Entscheid des Orchestrators, 21.12.2026). Fehlen Verbrauchs- oder Preiswerte, ist die bekannte
+Summe nur eine Untergrenze der wahren Kosten. „Nicht überschritten“ darf dann nicht wie eine Entwarnung aussehen. Darum gibt die
+Auswertung je Budget (Projekt oder Kunde) und Zeitraum genau einen von drei Zuständen aus.
+
+- **Zeitraum und Bereich (V).** Der Status steht in jedem Eintrag von `budgets` (Abschnitt 7): ein Budget in einem Kalendermonat. Der
+  Bereich ist `projekt` oder `kunde` des Eintrags.
+- **Felder (V).** Jeder Eintrag von `budgets` trägt zusätzlich:
+
+| Feld | Wert |
+|---|---|
+| `status` | `nicht_ueberschritten`, `stand_unvollstaendig` oder `ueberschritten` |
+| `untergrenze` | Text; die bekannte Summe des Monats, gleich `summe`. Die wahren Kosten liegen nicht darunter. |
+| `verbrauch_fehlt` | Zahl der zum Budget gehörenden gezählten Zeilen im Monat ohne Betrag und ohne bekannten Verbrauch |
+| `preis_fehlt` | Zahl der zum Budget gehörenden gezählten Zeilen im Monat ohne Betrag, aber mit bekanntem Verbrauch |
+
+- **Regel (V), in dieser Reihenfolge.**
+  1. `summe` größer als `grenze`: `ueberschritten`, auch wenn Werte fehlen. Grund: Die bekannte Summe ist eine Untergrenze; fehlende
+     Werte können sie nur erhöhen.
+  2. Sonst `verbrauch_fehlt` plus `preis_fehlt` größer 0: `stand_unvollstaendig`. Das gilt auch bei einer Summe genau auf der Grenze.
+  3. Sonst: `nicht_ueberschritten`. Dieser Wert heißt: Jede Zeile des Budgets im Monat hat Verbrauch und Preis, und die Summe liegt nicht
+     über der Grenze. Ein Monat ohne Zeile ist vollständig.
+- **Was eine Lücke ist (V).** Eine gezählte Zeile (Abschnitt 3.3), die zum Budget gehört wie in Abschnitt 7 (Projekt, oder Kunde über
+  `kosten.kunden`) und `kosten` `null` hat. Ist `token_ein` oder `token_aus` fehlend, `null` oder keine Ganzzahl größer gleich 0, fehlt
+  der Verbrauch (`verbrauch_fehlt`), sonst fehlt der Preis (`preis_fehlt`). Das trifft die Zeile der Betriebsart 2 und jeden Aufruf, bei
+  dem das Ziel keine `usage` lieferte (Verbrauch), und jeden Aufruf mit Tokens, für den kein Preis zu Route und Modell galt (Preis). Eine Zeile
+  mit `kosten` ist nie eine Lücke, auch ohne Tokenfelder. Eine Zeile eines anderen Projekts oder Kunden zählt nicht für dieses Budget.
+- **Getrennt gezählt (V).** Beide Zähler stehen einzeln, nicht als Summe. `ohne_preis` in den Summen (Abschnitt 5) bleibt unverändert und
+  zählt jede gezählte Zeile ohne Betrag; je Budget ist es die Summe beider Zähler.
+- **Keine Sperre (V).** Der Status ist Ausgabe. Er erzeugt keinen Eintrag in `warnungen` und ändert keinen Exit (Abschnitt 1). Die
+  Warnung `ka.budget_ueberschritten` entsteht weiter nur an der Zeile, nach der die bekannte Summe über der Grenze liegt (Abschnitt 7).
+  `ueberschritten` ist genau dann `true`, wenn `status` `ueberschritten` ist.
+- **Nachweis (V).** Er besteht aus Monat, Bereich (`projekt`, `kunde`), Grenze, Summe und den beiden Zählern. Kein Inhalt, kein Prompt,
+  keine Rangliste von Personen (Abschnitt 10).
+- **Abwärtsverträglichkeit (V).** Der Vertrag ergänzt nur. `grenze`, `kunde`, `monat`, `projekt`, `summe`, `ueberschritten`, die
+  Sortierung der Liste, `warnungen` und alle Summen bleiben, wie sie waren. Ein Leser, der die vier neuen Felder nicht kennt, liest
+  `budgets` wie vorher. Eine Zeile ohne Tokenfelder liest der Befehl wie vorher (ohne Fehler).
+- **Beispiele.** Grenze 100, bekannte Kosten 80, ein Aufruf ohne Preis: `stand_unvollstaendig`, `untergrenze` `"80"`, `preis_fehlt` 1
+  (`budget-status-unvollstaendig`). Grenze 100, bekannte Kosten 101, ein Aufruf ohne Preis: `ueberschritten`, `preis_fehlt` 1
+  (`budget-status-ueberschritten-luecke`). Grenze 100, bekannte Kosten 80, nichts fehlt: `nicht_ueberschritten`
+  (`budget-status-vollstaendig`).
+- **Betrieb.** Die Rechnung liegt im Budgetkern (`kern::budget`: `status`, `Budgetlauf::liste`), den auch die Kostenwache (Abschnitt
+  15) ruft. Die Meldung `Budgetwarnungen` trägt dieselbe Liste als `budgets` (Abschnitt 15.5; Entscheid des Orchestrators, 21.12.2026, OPEN 11).
 
 ## 8. Export (V)
 
@@ -335,6 +384,13 @@ Pflichtmutanten, die die Fälle töten müssen:
 | Dezimaltext ohne aufgefüllte Nullen; Startlast nicht als eigene Exportzeile | `export-csv`, `export-betrag` |
 | Fehler einer Kostenzeile übersprungen | `zeile-form` |
 | Bruch der Kette ignoriert | `kette-bruch` |
+| Status `stand_unvollstaendig` fehlt: eine Lücke bleibt „nicht überschritten“ | `budget-status-unvollstaendig` |
+| Lücke macht aus `ueberschritten` einen unvollständigen Stand (Reihenfolge der Regel vertauscht) | `budget-status-ueberschritten-luecke` |
+| Status `nicht_ueberschritten` trotz Lücke, oder `stand_unvollstaendig` ohne Lücke | `budget-status-vollstaendig`, `budget-status-unvollstaendig` |
+| Summe genau auf der Grenze gilt als überschritten (`>` wird `>=` im Status) | `budget-status-kunde-monate` (November) |
+| Verbrauch und Preis nicht getrennt gezählt oder vertauscht | `budget-status-zaehler-getrennt` |
+| Lücke einer Zeile eines anderen Projekts oder Kunden zählt für das Budget | `budget-status-zaehler-getrennt`, `budget-status-kunde-monate` |
+| Zähler nicht je Monat getrennt | `budget-status-kunde-monate` |
 
 ## 12. Sichtbare Fälle
 
@@ -346,7 +402,7 @@ Je Datei in `faelle/` ein Fall, außer `aufruf-fehler.json` und `zeile-form.json
 - `kette`: das Ergebnis der Prüfung nach Vertrag 5, `{"ok": true}` oder `{"ok": false, "bruch": {…}}`; `protokoll_fehlt` `true`
   heißt: Der Ordner fehlt.
 - `zeilen`: die Zeilen der Kette in ihrer Folge, je `datei`, `zeile` und `wert`. `wert` nennt nur die Felder aus Abschnitt 3.2 und
-  `fassung`; die volle geschlossene Form prüft `formate` vorher.
+  `fassung` (dazu optional `token_ein` und `token_aus`, Abschnitt 7a); die volle geschlossene Form prüft `formate` vorher.
 - `aufruf`: die Argumente nach dem Programmnamen; `@@` ist der Ordner der Kette, `@export` der Pfad der Exportdatei im Wegwerfordner.
 - `export_vorhanden`: die Exportdatei gibt es vorher (Inhalt `alt`).
 - `varianten`: je Variante `name` und entweder `aufruf` mit `erwartet` (`aufruf-fehler`) oder eine einzige Zeile `wert` an Zeile 1 mit
@@ -385,6 +441,11 @@ Je Datei in `faelle/` ein Fall, außer `aufruf-fehler.json` und `zeile-form.json
 | `anschluss-aus` | `kosten.auswertung` `false` in der Firmenvorgabe: der Befehl meldet „aus“ | Gegenprobe zu `anschluss-an` |
 | `anschluss-fehlt` | Firmenvorgabe fehlt: Vorgaben, „aus“ | Fall |
 | `anschluss-wert-ungueltig` | ungültiger Wert in der Firmenvorgabe: `ka.vorgabe` mit `ebenen.wert_ungueltig` | Fall |
+| `budget-status-vollstaendig` | A218: nichts fehlt, Summe unter der Grenze: `nicht_ueberschritten` | Fall |
+| `budget-status-unvollstaendig` | A218: bekannte Kosten 80 bei Grenze 100, ein Aufruf ohne Preis: `stand_unvollstaendig` | Fall |
+| `budget-status-ueberschritten-luecke` | A218: bekannte Kosten 101 bei Grenze 100, ein Aufruf ohne Preis: `ueberschritten` | Fall |
+| `budget-status-zaehler-getrennt` | A218: fehlender Verbrauch und fehlender Preis getrennt gezählt; fremdes Projekt zählt nicht | Fall und Gegenprobe |
+| `budget-status-kunde-monate` | A218: Status je Kundenbudget und Monat; Summe genau auf der Grenze | Fall und Gegenprobe |
 
 ## 13. OPEN
 
@@ -440,6 +501,8 @@ Entscheide des Orchestrators vom 04.12.2026 zu den Punkten 1 bis 3 und 5 bis 7 s
 10. **Takt und Startkosten der Wache messen (neu, 16.12.2026).** Der Takt von 5 s (Abschnitt 15.2) und die volle Prüfung der Kette
     beim Start sind hergeleitet, nicht gemessen. Empfehlung: Im Lauf nach dem Bau die Zeit der Prüfung über eine Kette mit 10^5 Zeilen
     und den Abstand zwischen Kostenzeile und Meldung messen. Empfänger: Bau.
+
+11. **Status in der Meldung `Budgetwarnungen`: geschlossen** (Entscheid des Orchestrators, 21.12.2026). Die Meldung trägt die Liste `budgets` mit den Budgets des Fensters, deren Status nicht `nicht_ueberschritten` ist (Abschnitt 15.5). Der Kern `kosten` (`kern/betrieb.rs`) baut sie; der Dienst gibt sie unverändert weiter (Vertrag `dienst`, Nachtrag „Kostenwache“, DI-K1 Punkte 3 und 8). Die Ansicht zeigt die Liste noch nicht; sie ist in diesem Auftrag nicht geändert. alt: „**Status in der Meldung `Budgetwarnungen` (neu, 21.12.2026).** Der Befehl gibt den Budgetstatus aus (Abschnitt 7a). Die Meldung der     Kostenwache (Abschnitt 15.5) trägt ihn noch nicht: Sie nennt nur Überschreitungen, und der Block „Budgets“ der Ansicht zeigt nur     sie. Ein Feld `budgets` in der Meldung und seine Anzeige ändern das Crate `dienst`, das Crate `ansicht` und den Vertrag `dienst`     und gehören nicht zu diesem Nachtrag. Empfehlung: dieselbe Liste `Budgetlauf::liste` in die Meldung legen, als ein zusätzliches     Feld `budgets` neben `warnungen`, und die Ansicht „Stand unvollständig“ als eigene Zeile zeigen lassen. Empfänger: Orchestrator.“
 
 ## 14. Bau (Fassung 1, 04.12.2026)
 
@@ -556,11 +619,16 @@ eine zweite Rechnung gibt es nicht. Abschnitte 1 bis 14 gelten für den Befehl u
 Nachricht `Budgetwarnungen`, Rahmen `Nachricht` wie `Schutzstand`:
 
 ```
-{"art":"Budgetwarnungen","bis":"2026-12","stoerung":null,"t":1765000000000,"von":"2026-11","warnungen":[{"code":"ka.budget_ueberschritten","datei":"gateway-2026-12.jsonl","einheit":9,"grenze":"10","kunde":null,"monat":"2026-12","projekt":"p-eins","summe":"11","waehrung":"EUR","zeile":4,"zeit":"2026-12-01T00:00:04.000Z"}]}
+{"art":"Budgetwarnungen","bis":"2026-12","budgets":[{"einheit":9,"grenze":"10","kunde":null,"monat":"2026-12","preis_fehlt":0,"projekt":"p-eins","status":"ueberschritten","summe":"11","ueberschritten":true,"untergrenze":"11","verbrauch_fehlt":0,"waehrung":"EUR"}],"stoerung":null,"t":1765000000000,"von":"2026-11","warnungen":[{"code":"ka.budget_ueberschritten","datei":"gateway-2026-12.jsonl","einheit":9,"grenze":"10","kunde":null,"monat":"2026-12","projekt":"p-eins","summe":"11","waehrung":"EUR","zeile":4,"zeit":"2026-12-01T00:00:04.000Z"}]}
 ```
 
 - **`warnungen`** hat die Form aus Abschnitt 7 und dazu `einheit` (immer 9) und `waehrung` (aus `kosten.preise`). Sie stehen in der Folge
   der Kette. Höchstens 256 Budgets mal zwei Monate ergeben höchstens 512 Einträge.
+- **`budgets`** (Nachtrag 21.12.2026, OPEN 11) ist die Liste `budgets` aus Abschnitt 7a, nur für die Budgets des Fensters und Monate, deren
+  `status` nicht `nicht_ueberschritten` ist. Ein Eintrag hat die Felder der Liste (`grenze`, `kunde`, `monat`, `preis_fehlt`, `projekt`,
+  `status`, `summe`, `ueberschritten`, `untergrenze`, `verbrauch_fehlt`) und dazu `einheit` (immer 9) und `waehrung` wie in `warnungen`. Die
+  Reihenfolge ist die der Liste. Ohne ein solches Budget ist `budgets` `[]`, auch bei den Störungen `ka.vorgabe` und `ka.budget_ohne_preise`,
+  weil dann nichts zählt. Eine Störung, die das Zählen anhält (etwa `ka.zeile_form` oder `ka.kette_bruch`), lässt die bis dahin gezählten Budgets stehen.
 - **`stoerung`** ist `null` oder ein Objekt mit `code` und den Feldern seiner Zeile in Abschnitt 9 ohne `ok`: `ka.vorgabe` (`grund`),
   `ka.budget_ohne_preise`, `ka.protokoll_fehlt`, `ka.kette_bruch` (`bruch`), `ka.zeile_form` (`datei`, `feld`, `zeile`),
   `ka.waehrung_gemischt` (`datei`, `zeile`). Dazu kommt `ka.wache_beendet`, wenn der Faden endet (15.7).
@@ -622,6 +690,7 @@ erwartet die Meldung des letzten Schritts.
 | `betrieb-waehrung` | eine Zeile in `USD` bei `kosten.preise` in `EUR`: `ka.waehrung_gemischt` | Fall |
 | `betrieb-lesefehler` | Lesefehler, dann gelingt das Lesen: `stoerung` kommt und geht, Warnungen bleiben | Fall |
 | `betrieb-ohne-preise` | Budgets ohne `kosten.preise`: `ka.budget_ohne_preise`, keine Warnung | Fall |
+| `betrieb-stand-unvollstaendig` | Budget 10: ein Aufruf ohne Verbrauch, dann einer ohne Preis lassen den Stand unvollständig (`budgets` mit `stand_unvollstaendig`, keine Warnung); Summe 11 ergibt `ueberschritten` trotz der Lücken, mit Warnung | Fall |
 | `betrieb-aus` | Option aus: keine Meldung (`null`) | Gegenprobe |
 
 - **Gleichlauf (Test ohne eigene Datei).** Jeder Fall aus Abschnitt 12 mit Exit 0 und mindestens einem Budget läuft auch durch den
@@ -648,6 +717,7 @@ erwartet die Meldung des letzten Schritts.
 | Ort nicht je Kette geprüft (eine Person angenommen) | `betrieb-doppelt-gelesen`, Schritt 4 |
 | Lesefehler bleibt nach gelungenem Lesen stehen | `betrieb-lesefehler` |
 | Option aus ergibt eine Meldung | `betrieb-aus` |
+| Status fehlt in `budgets`, oder ein Budget mit Lücke steht als „nicht überschritten“ darin | `betrieb-stand-unvollstaendig`, alle `betrieb-*` mit `erwartet_je_schritt` |
 | fällige Kettenzeile trotz vorhandener Zeile, oder keine bei anderem Monat oder Budget | Einheitstest `faellige_zeilen_nur_ohne_vorhandene_zeile` |
 | Wache liest eine halbe Zeile oder übersieht ein falsches `vorher` | Einheitstests in `src/betrieb.rs` |
 

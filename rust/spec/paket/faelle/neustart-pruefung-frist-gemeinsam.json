@@ -1,0 +1,50 @@
+{
+ "beschreibung": "Entscheid des Orchestrators, 21.12.2026: die 10 s gelten für den ganzen Lauf: der Kern des ersten Nutzers verbraucht sie, der Kern des zweiten Nutzers, der nach einer Abfrage active wäre, bekommt nur die eine Abfrage und steht in der Zeile",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ],
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000",
+  "1001"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service"
+  ],
+  "anna": [
+   "werkbank-kern.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "langsam": {
+  "wb": {
+   "werkbank-kern.service": 30
+  },
+  "anna": {
+   "werkbank-kern.service": 1
+  }
+ },
+ "marken": [
+  1000,
+  1001
+ ]
+}

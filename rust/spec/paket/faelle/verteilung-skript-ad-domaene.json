@@ -1,0 +1,19 @@
+{
+ "beschreibung": "der Name hat die Form `vorname.nachname@domäne`: die Person wird eingerichtet",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "max.muster@firma.example",
+ "konten": {
+  "max.muster@firma.example": {
+   "uid": 1001,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

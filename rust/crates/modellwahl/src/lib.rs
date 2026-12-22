@@ -23,6 +23,10 @@
 //!   harness ([`paar::TABELLE`]; section 10, addendum A199).
 //!
 //! - [`stufe::waehlen`] is the choice of a model inside a stage of the company, with the price as an option (section 12; A29, A87).
+//! - [`freigabe::nur_freigegebene`] keeps only the models the admin released for the provider of the list (key `modellfreigabe`
+//!   of the levels; section 13, addendum A196): [`lage`] and the fallback then apply to that list, so a model that is not
+//!   released is not waehlbar. [`erkennung::entfallen`] names the models that are gone since the last measurement with the
+//!   fixed note for the admin area, and [`erkennung::faellig`] is the rule of when the holder measures.
 //!
 //! Every fault of reading, measuring or checking ends in [`Lage::NichtGeprueft`]; no path leads to "waehlbar" without a
 //! valid list that names the model. An entry whose name carries [`MODELL_AUTO`] as a part of its own ([`fuehrt_auto`])
@@ -34,6 +38,8 @@ use einstellungen::json::{Wert, feld};
 
 pub mod datei;
 pub mod endpunkt;
+pub mod erkennung;
+pub mod freigabe;
 mod http;
 pub mod lokal;
 pub mod paar;
@@ -44,6 +50,8 @@ pub mod stufe;
 mod tests;
 #[cfg(test)]
 mod tests_endpunkt;
+#[cfg(test)]
+mod tests_freigabe;
 #[cfg(test)]
 mod tests_paar;
 #[cfg(test)]
@@ -832,9 +840,25 @@ pub fn liste_fuer(
     if route.art() != einstellungen::Routenart::Lokal {
         return None;
     }
-    route
-        .ziel()
-        .map(|z| lokal::messen(lokal, z, schluessel, uid, jetzt_ms))
+    let ziel = route.ziel()?;
+    // An `https` target is the gateway of the company: its key lies with the holder, so the list is the one of his own
+    // query (section 3, "Gateway über den Halter"); no own measurement, no key file.
+    if ziel.schema() == einstellungen::Schema::Https {
+        return gateway_liste(harness, ziel.host(), heim, uid);
+    }
+    Some(lokal::messen(lokal, ziel, schluessel, uid, jetzt_ms))
+}
+
+/// The list of the gateway of the company for `harness` (`pi` or `opencode`): the file `pi-<host>.json` of the holder
+/// ([`datei::gateway_lesen`]); it names the models of the gateway, so it holds for both harnesses alike.
+#[cfg(unix)]
+fn gateway_liste(harness: &str, host: &str, heim: &std::path::Path, uid: u32) -> Option<Liste> {
+    let harness = HARNESSE
+        .into_iter()
+        .find(|h| *h == harness && *h != "copilot")?;
+    let mut l = datei::gateway_lesen(heim, host, uid)?;
+    l.harness = harness;
+    Some(l)
 }
 
 /// The list of `copilot` for `route` (contract `modellwahl`, section 1, "Ort"; decision of the orchestrator, 29.11.2026: one

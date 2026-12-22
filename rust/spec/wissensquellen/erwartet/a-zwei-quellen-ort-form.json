@@ -1,0 +1,9 @@
+{
+ "exit": 5,
+ "grund": "ort-form",
+ "gueltig": false,
+ "quellen": [
+  "ssh",
+  "zweig"
+ ]
+}

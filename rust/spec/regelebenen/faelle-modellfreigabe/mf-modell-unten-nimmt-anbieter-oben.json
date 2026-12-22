@@ -1,0 +1,49 @@
+{
+ "name": "mf-modell-unten-nimmt-anbieter-oben",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "ein Modell, das erst der Nutzer nennt, nimmt die Freigabe seines Anbieters oben (sofort) und behält dessen Herkunft",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellfreigabe": [
+     {
+      "anbieter": "anb-a",
+      "neue_modelle": "sofort"
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "modellfreigabe": [
+      {
+       "anbieter": "anb-a",
+       "modell": "modell-b",
+       "freigegeben": true
+      }
+     ]
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

@@ -1,0 +1,47 @@
+{
+ "beschreibung": "Abgeschalteter Vault.",
+ "form": "vault",
+ "quelle": "tagebuch",
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "tagebuch": {
+    "an": false,
+    "art": "markdown-vault",
+    "datenklasse": "vertraulich",
+    "ort": {
+     "repo": "/home/person-a/tagebuch",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q12",
+  "Q8"
+ ],
+ "regeldateien": {},
+ "richtung": "schlecht",
+ "stand": {
+  "commit": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+  "dateien": []
+ },
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

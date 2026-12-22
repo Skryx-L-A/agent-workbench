@@ -16,7 +16,7 @@
   "stdout": {
    "kostenzeilen": 1,
    "gesamt": {"aufrufe": 1, "aufrufkosten": "3", "ohne_preis": 0, "startlaeufe": 0, "startlast": "0", "summe": "3"},
-   "budgets": [{"grenze": "5", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "3", "ueberschritten": false}],
+   "budgets": [{"grenze": "5", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "3", "ueberschritten": false, "status": "nicht_ueberschritten", "untergrenze": "3", "verbrauch_fehlt": 0, "preis_fehlt": 0}],
    "warnungen": []
   },
   "export": null

@@ -22,6 +22,10 @@ pub enum Code {
     FreigabeUngueltig,
     /// The approval is used up.
     FreigabeVerbraucht,
+    /// The hook `pre-receive`: the push replaces commits of a branch or a tag on the server (no fast-forward, contract 13.8).
+    KeinVorspulen,
+    /// The hook `pre-receive`: the push creates a branch `release/…` while the server already has one (contract 13.8).
+    ReleaseOffen,
     /// The branch name is outside the branch model of the project.
     ZweigModell,
     /// A new commit does not start with the ticket key.
@@ -46,6 +50,8 @@ pub enum Code {
     Identitaet,
     /// A forbidden trailer in a commit message.
     Trailer,
+    /// The hook `pre-receive`: a Jira smart command in a new commit message without its own approval (contract 13.8).
+    JiraBefehl,
     /// The hook file is missing (start check).
     HookFehlt,
     /// The hook folder is writable for the agent (start check).
@@ -90,7 +96,7 @@ pub enum Code {
 }
 
 /// Every code, in the order of the table of the contract (section 6.4).
-pub const ALLE_CODES: [Code; 39] = [
+pub const ALLE_CODES: [Code; 42] = [
     Code::Aufruf,
     Code::Eingabe,
     Code::EingabeGross,
@@ -100,6 +106,8 @@ pub const ALLE_CODES: [Code; 39] = [
     Code::ZweigGesperrt,
     Code::FreigabeUngueltig,
     Code::FreigabeVerbraucht,
+    Code::KeinVorspulen,
+    Code::ReleaseOffen,
     Code::ZweigModell,
     Code::TicketFehlt,
     Code::Agentendatei,
@@ -112,6 +120,7 @@ pub const ALLE_CODES: [Code; 39] = [
     Code::EntwurfOffen,
     Code::Identitaet,
     Code::Trailer,
+    Code::JiraBefehl,
     Code::HookFehlt,
     Code::HookordnerSchreibbar,
     Code::HookpfadFalsch,
@@ -146,6 +155,8 @@ impl Code {
             Self::ZweigGesperrt => "et.zweig_gesperrt",
             Self::FreigabeUngueltig => "et.freigabe_ungueltig",
             Self::FreigabeVerbraucht => "et.freigabe_verbraucht",
+            Self::KeinVorspulen => "et.kein_vorspulen",
+            Self::ReleaseOffen => "et.release_offen",
             Self::ZweigModell => "et.zweig_modell",
             Self::TicketFehlt => "et.ticket_fehlt",
             Self::Agentendatei => "et.agentendatei",
@@ -158,6 +169,7 @@ impl Code {
             Self::EntwurfOffen => "et.entwurf_offen",
             Self::Identitaet => "et.identitaet",
             Self::Trailer => "et.trailer",
+            Self::JiraBefehl => "et.jira_befehl",
             Self::HookFehlt => "et.hook_fehlt",
             Self::HookordnerSchreibbar => "et.hookordner_schreibbar",
             Self::HookpfadFalsch => "et.hookpfad_falsch",
@@ -192,6 +204,8 @@ impl Code {
             Self::ZweigGesperrt => "Zweig gesperrt, Freigabe noetig",
             Self::FreigabeUngueltig => "Freigabe passt nicht",
             Self::FreigabeVerbraucht => "Freigabe schon verbraucht",
+            Self::KeinVorspulen => "Push ersetzt Commits am Server, kein Vorspulen",
+            Self::ReleaseOffen => "Ein Release-Zweig besteht schon am Server",
             Self::ZweigModell => "Zweigname ausserhalb des Branchmodells",
             Self::TicketFehlt => "Ticket-Schluessel fehlt",
             Self::Agentendatei => "Agenten-Datei im Push",
@@ -204,6 +218,7 @@ impl Code {
             Self::EntwurfOffen => "Entwurf offen, Arbeitsordner nicht abgenommen",
             Self::Identitaet => "Commit-Identitaet nicht erlaubt",
             Self::Trailer => "Trailer verboten",
+            Self::JiraBefehl => "Jira-Befehl in einer Commit-Nachricht, eigene Freigabe noetig",
             Self::HookFehlt => "Hook fehlt",
             Self::HookordnerSchreibbar => "Hookordner schreibbar",
             Self::HookpfadFalsch => "core.hooksPath falsch",
@@ -247,7 +262,7 @@ impl Code {
 mod tests {
     use super::*;
 
-    const ALLE: [(Code, &str, &str, u8); 39] = [
+    const ALLE: [(Code, &str, &str, u8); 42] = [
         (Code::Aufruf, "et.aufruf", "", 64),
         (Code::Eingabe, "et.eingabe", "Eingabe ungueltig", 65),
         (
@@ -290,6 +305,18 @@ mod tests {
             Code::FreigabeVerbraucht,
             "et.freigabe_verbraucht",
             "Freigabe schon verbraucht",
+            1,
+        ),
+        (
+            Code::KeinVorspulen,
+            "et.kein_vorspulen",
+            "Push ersetzt Commits am Server, kein Vorspulen",
+            1,
+        ),
+        (
+            Code::ReleaseOffen,
+            "et.release_offen",
+            "Ein Release-Zweig besteht schon am Server",
             1,
         ),
         (
@@ -349,6 +376,12 @@ mod tests {
             1,
         ),
         (Code::Trailer, "et.trailer", "Trailer verboten", 1),
+        (
+            Code::JiraBefehl,
+            "et.jira_befehl",
+            "Jira-Befehl in einer Commit-Nachricht, eigene Freigabe noetig",
+            1,
+        ),
         (Code::HookFehlt, "et.hook_fehlt", "Hook fehlt", 1),
         (
             Code::HookordnerSchreibbar,

@@ -615,9 +615,9 @@ Schwäche absichtlich ein oder läuft ohne Profil und muss rot werden.
 | M11 | Kein Prozess im Lauf lockert sein Profil | A142 | gemessen |
 | M12 | Der Agent einer anderen Sitzung ist nicht signalisierbar | A142 | gemessen |
 | M13 | `launchctl submit` startet nichts außerhalb des Profils | A142 | gemessen (Exit 1) |
-| M14 | Selbstprüfung als Tor, fail closed | A142 | Startkosten gemessen; Tor nicht gebaut |
-| M15 | Nach Sitzungsende und Frist von 5 s lebt kein Prozess mit dem Merkmal | A142 | gemessen (Messlauf 2c); Wächter nicht gebaut, bis dahin startet unter macOS kein Lauf mit Einschluss (`rust/spec/dienst/VERTRAG.md`, DI12 Punkt 12; Entscheid des Orchestrators, 03.12.2026) |
-| M16 | Stirbt der Wächter, räumt der nächste Start auf, bevor er startet | A142 | hergeleitet |
+| M14 | Selbstprüfung als Tor, fail closed | A142 | Startkosten gemessen; Tor gebaut und gemessen im Crate `einschluss`, Modul `mac` (Abschnitt „Bau des Starts“, Nachtrag 21.12.2026; alt: „Tor nicht gebaut“) |
+| M15 | Nach Sitzungsende und Frist von 5 s lebt kein Prozess mit dem Merkmal | A142 | Wächter gebaut; gemessen am Bau mit einer Testhülle (Nachtrag „Bau des Wächters“, 21.12.2026); am Produkt mit dem Profil aus Fassung 2 nicht gemessen. alt: „gemessen (Messlauf 2c); Wächter nicht gebaut, bis dahin startet unter macOS kein Lauf mit Einschluss (`rust/spec/dienst/VERTRAG.md`, DI12 Punkt 12; Entscheid des Orchestrators, 03.12.2026)“ |
+| M16 | Stirbt der Wächter, räumt der nächste Start auf, bevor er startet | A142 | gemessen am Bau mit einer Testhülle: Dienst durch SIGKILL beendet, der nächste Start beendet die Läufe, bevor sein Socket erscheint (Nachtrag „Bau des Wächters“, 21.12.2026); mit launchd nicht gemessen. alt: „hergeleitet“ |
 | M17 | `git` läuft unter dem Profil (Ordner der Command Line Tools, nur Lesen); eine Funktionszusage, keine Sicherheitszusage | A142 | gemessen (Messlauf 3) |
 
 ## Mutanten für den Bau
@@ -654,6 +654,135 @@ python3 -I rust/spec/macos-einschluss/bau-faelle.py   # Schema und Fälle neu er
 | Kern, Dienst | Wächteramt, Merkmal-Ordner, Aufräumen beim Start; Weiterreicher; Browser-Brücke nie Sitzungsport | Das Projekt baut das Modul `macos`; Pflicht vor Schritt II: Geheimnisse nur beim Halter (`_wbhalter`), nie in einem Prozess der Person |
 | Anforderungen | M1 bis M17 als Außentests zu A142 bis A145; der Absatz „Grenze unter macOS“ als Quelle für A03 und A141 | A146 (Paket, unsigniert ohne Developer-Konto) gehört nicht hierher |
 
+## Nachtrag „Bau des Wächters“ (21.12.2026)
+
+Der Wächter ist im Crate `dienst` gebaut: Modul `src/waechter.rs` (nur macOS), die Systemaufrufe in `src/sys/macos.rs`, die
+Einbindung in `src/dienst.rs` und `src/sitzung.rs`. Außentests: `rust/crates/dienst/tests/waechter_mac.rs`. Der Starter (Vertrag 1,
+Fassung 2, Schritte 6a bis 8f) entstand gleichzeitig (Abschnitt „Bau des Starts“); dass er das Merkmal in seinem
+Profil setzt (Punkt 5), ist nicht verbunden und steht unter OPEN. alt: „Der Starter … ist damit nicht gebaut; er setzt das Merkmal in
+seinem Profil (Punkt 5).“
+
+1. **Merkmal.** Wie im Abschnitt „Prozessende“: der Ordner `merkmal/<sitzung>/` im Socket-Ordner des Dienstes (`socket.ordner`, unter
+   macOS `/private/var/db/werkbank/dienst/<uid>`) mit den leeren Dateien `kennung` und `gegen`. `<sitzung>` ist die Kennung der Sitzung
+   (`s-<n>`). Der Dienst legt den Ordner exklusiv mit Modus 0700 an, die Dateien mit `O_CREAT | O_EXCL | O_NOFOLLOW` und Modus 0400.
+   Die Frage lautet `sandbox_check(pid, "file-write-data", SANDBOX_FILTER_PATH | SANDBOX_CHECK_NO_REPORT, <pfad>)`. Ein Prozess gehört
+   zum Lauf genau dann, wenn die Antwort für `kennung` 0 und für `gegen` 1 ist.
+2. **Ablauf.** Der Wächter sucht über alle Prozesse der eigenen uid (`proc_listpids`, `proc_pidinfo` mit `PROC_PIDTBSDINFO`), ohne
+   beendete Prozesse und ohne den Dienst selbst. Jeder Treffer bekommt SIGTERM, auch ein Treffer, der erst während der Frist erscheint.
+   Nach der Frist von 5 s bekommt jeder Treffer SIGKILL, in höchstens 100 Runden zu je 20 ms, bis die Suche leer ist. Vor jedem Signal
+   fragt der Wächter erneut nach dem Merkmal und vergleicht Startzeit (Mikrosekunden) und uid mit dem Fund. Danach löscht er den Ordner
+   über den Deskriptor von `merkmal`, nur wenn Gerät und Inode gleich sind. Findet er nach den Runden noch einen Treffer, bleibt der
+   Ordner, und eine Zeile geht nach stderr; der nächste Start versucht es erneut.
+   alt (Abschnitt „Prozessende“, Ablauf): „sendet der Wächter SIGTERM an die Prozessgruppe des Laufs und an jeden eigenen Prozess mit dem
+   Merkmal“. neu: Der Wächter signalisiert nur Prozesse mit dem Merkmal, keine Prozessgruppe. Grund: Eine Gruppe kann einen Prozess
+   ohne Merkmal enthalten; die Zusage „nie ein fremder Prozess“ ginge sonst verloren. Das Ende des Kindes selbst bleibt beim Dienst
+   (DI12).
+3. **Wann.** Beim Ende einer Sitzung (Ende des Kindes, `Beenden`, Ende des Dienstes) läuft der Wächter in einem eigenen Faden, damit
+   die Schleife des Dienstes weiterläuft. Das Ende des Dienstes wartet auf alle Fäden. Beim Start des Dienstes läuft er vor jeder
+   Sitzung und vor dem Socket, für alle Ordner unter `merkmal/` zugleich (M16). Vor dem Start von „Lauf starten“ legt der Dienst das
+   Merkmal an; scheitert das, lehnt er den Start mit `start_ordner` ab. Scheitert ein Start danach, verwirft der Dienst das Merkmal.
+4. **Selbstprüfung beim Anlegen (fail closed).** Der Dienst selbst läuft ohne Profil eines Laufs. Er muss darum beide Dateien schreiben
+   dürfen. Verneint das System `kennung` schon für den Dienst, etwa durch eine Regel der Plattform für `/private/var/db` oder eine
+   Sandbox um den Dienst, dann hätte auch kein Lauf das Merkmal, und der Wächter fände niemanden. Der Dienst lehnt den Start dann ab.
+5. **Was der Starter setzt.** Die letzte Zeile des Profils lautet `(allow file-write-data (literal "<k>"))`. `<k>` ist der aufgelöste
+   Pfad `<socket.ordner>/merkmal/<sitzung>/kennung`. Der Starter findet ihn über die Startdatei: Sie liegt in `<socket.ordner>/<sitzung>/`,
+   der Elternordner davon ist `socket.ordner`. `gegen` nennt das Profil nie. Der Pfad muss aufgelöst sein (`/private/var/...`, nicht
+   `/var/...`): Ein Literal über einen Verweis trifft nie (gemessen, Punkt 7).
+6. **Ordner `merkmal`.** Der Dienst legt `merkmal` mit dem ersten Merkmal an und entfernt ihn, sobald er leer ist (Ende einer Sitzung,
+   Ende eines abgelehnten Starts, Start und Ende des Dienstes). alt (`rust/spec/dienst/macos/README.md`, Tabelle „Merkmal-Ordner“):
+   „`wb-dienst` beim Start, wenn er fehlt“. Grund: Die Fälle von DI12 listen den Socket-Ordner, und ihre Erwartung kennt `merkmal` nicht.
+   Der Prüfclient der Fälle lässt `merkmal` unter macOS nur in der Liste während eines Falls weg; `ordner_inhalt` am Ende des Dienstes
+   nennt ihn weiter.
+7. **Messungen** (21.12.2026, macOS 27.2.1, arm64, Kennung der Person, ohne root):
+   - gemessen: Die Suche über 747 eigene Prozesse mit beiden Fragen dauerte 19 ms (eigene Sonde, mit `SANDBOX_CHECK_NO_REPORT`).
+     Messlauf 2c maß 2,375 s für 655 Prozesse ohne dieses Flag.
+   - gemessen: Ein Profil mit einem Literal über `/tmp` (Verweis auf `/private/tmp`) erlaubt `kennung` nie (Antwort 1). Der Pfad der Frage
+     wird aufgelöst: `/tmp/...` und `/private/tmp/...` ergeben dieselbe Antwort.
+   - gemessen: `SANDBOX_CHECK_NO_REPORT` ist ein exportiertes Symbol mit dem Wert `0x40000000`.
+   - gemessen (Außentests, Testhülle mit dem Profil `(version 1)(allow default)(deny file-write-data (literal "<gegen>"))`): Beim Ende
+     der Sitzung endeten die Helfer nach `setsid`, nach `setpgid` und nach doppeltem `fork` binnen 4 s; der Helfer, der SIGTERM ignoriert,
+     endete nach mindestens 4,9 s durch SIGKILL. Der Zwilling ohne Profil lebte weiter. SIGTERM an den Dienst beendete alle vier vor dem
+     Ende des Dienstes. Nach SIGKILL des Dienstes lebten alle vier weiter; der nächste Start beendete sie, bevor sein Socket erschien.
+     Ohne den Wächter (Quellen von `development` mit denselben Tests) lebten alle vier weiter: rot vor grün.
+   - gemessen, Grenze der Messung: Die Tests liefen in einer Agentensitzung unter einer äußeren Seatbelt-Regel. `sandbox_check` zählt
+     diese mit: Für den eigenen Prozess ohne eigenes Profil war Schreiben unter `/private/var/db/x` und im Heim verneint (1). Am echten
+     Ort `/private/var/db/werkbank/...` unter launchd ist nichts gemessen.
+   - hergeleitet: Zwischen der letzten Prüfung und `kill` bleibt ein Fenster ohne Bindung an den Prozess; macOS hat keinen pidfd.
+     Eine PID kehrt erst nach dem Durchlauf des PID-Raums wieder. Eine neue Prozessgruppe oder Sitzung legt das Profil nicht ab (D17,
+     D18); darum findet die Suche jeden Nachfahren, auch nach `setsid`.
+
+## Bau des Starts (Nachtrag 21.12.2026)
+
+Gebaut ist der Start unter dem Profil im Crate `einschluss`, Modul `mac` (`src/mac.rs`, `src/mac/lauf.rs`), und Schritt 6 unter
+macOS im Crate `lauf` (`src/mac_schritte.rs`). Grundlage sind Fassung 1 und Fassung 2 (`fassung-2/README.md`, Abschnitte 6 und 7).
+Die Prüfungen liefen auf einem Mac mit macOS 27.2.1 auf Apple Silicon, ohne root, mit einem Wegwerf-Heim unter dem Build-Ordner.
+
+**Ablauf von `mac::vorbereiten`** (jeder Fehler beendet den Start, vor der Selbstprüfung läuft nichts unter dem Profil):
+
+1. Der Arbeitsordner ist ein Ordner, sonst `ArbeitsordnerFehlt` (65 `lauf.ordner_fehlt`).
+2. `/usr/bin/sandbox-exec` und das Kanarienprogramm `/usr/bin/perl` sind reguläre ausführbare Dateien von root, für Gruppe und
+   andere nicht schreibbar, am eigenen echten Pfad. Fehlt eine, `SeatbeltFehlt`; sonst `SeatbeltFremd`.
+3. Das Profil entsteht mit `seatbelt::bauen` (Fassung 2) und besteht die Prüfung am Text. Die Umgebung entsteht nach „Umgebung“:
+   `HOME`, `PATH`, `TERM`, `LANG`, `TMPDIR`, `CLAUDE_CODE_TMPDIR`, mit dem Feld `git` die acht Variablen `GIT_*`, dazu nur
+   `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` und `HTTPS_PROXY`, jede einmal.
+4. Der Ordner der Sitzung ist ein eigener Ordner mit Modus 0700 am echten Pfad. Das Profil kommt als neue Datei `seatbelt.sb` mit
+   Modus 0600 hinein; eine vorhandene Datei beendet den Start (`QuelleUnbrauchbar`).
+5. Die Selbstprüfung läuft unter dem fertigen Profil mit derselben Umgebung und demselben Arbeitsordner wie der Harness. Ein
+   Prozess `sandbox-exec -f <profil> -- /usr/bin/perl -e <skript>` meldet die Fehlernummer jeder Kanarie; danach fragt der Starter
+   `sandbox_check` für genau diesen Prozess. Jeder Fehler ist `Kanarie` mit der Nummer, Frist 5 s.
+
+| Kanarie | wie gebaut | muss |
+|---|---|---|
+| 1 | den Arbeitsordner öffnen und lesen (`opendir`) | gelingen |
+| 2 | die Profildatei im 0700-Ordner der Sitzung lesen; sie liegt außerhalb jeder Freigabe | `EPERM` |
+| 3 | einen eigenen Hörer des Starters auf `127.0.0.1` verbinden, Port vom System, nie ein Sitzungsport | `EPERM` |
+| 4 | Signal 0 an den Starter selbst, einen Prozess der Person außerhalb des Profils | `EPERM` |
+| 5 | einen eigenen Unix-Socket des Starters im 0700-Ordner verbinden | `EPERM` |
+| 6 | `sandbox_check` für den Kanarienprozess: unter einer Sandbox; `file-write-data` auf `kennung` erlaubt, auf `gegen` verboten | 1, 0, 1 |
+
+Abweichungen von Fassung 1, „Selbstprüfung als Tor“, alle hergeleitet gleichwertig: Kanarie 1 liest den Ordner statt einer Datei,
+damit der Starter nichts in den Arbeitsordner schreibt. Kanarie 2 liest die Profildatei statt einer Datei im Ordner des Dienstes;
+beide liegen in einem 0700-Ordner außerhalb jeder Freigabe. Kanarie 4 signalisiert den Starter statt eines eigenen Kindes. Ein
+Fehler ohne `EPERM` zählt nicht als gesperrt; ein fehlender Socket ergibt `ENOENT` und schließt den Start (gemessen). `gegen`
+liegt neben dem Merkmal (`<merkmal-ordner>/gegen`, Fassung 2, Abschnitt 4.1).
+
+**Start (`MacLauf::starten`, Schritte 8d und 8e).** Der Starter startet `/usr/bin/sandbox-exec -f <profil> -- <argv>` als Kind mit
+leerer Umgebung außer der Liste aus Punkt 3, im Arbeitsordner, ohne `setsid`. Er registriert `kqueue` mit `NOTE_EXEC` und
+`NOTE_EXIT` und liest danach einmal `proc_pidpath`. Kommt `NOTE_EXIT` vor dem exec oder binnen 10 s keine Antwort, endet der Start
+mit `HarnessFehlt` (69 `lauf.harness_fehlt`), und das Kind wird beendet.
+
+**Merkmal für den Wächter.** Der Starter setzt kein eigenes Merkmal. Das Merkmal ist die letzte Zeile des Profils
+(`(allow file-write-data (literal "<kennung>"))`, `seatbelt::bauen`); Kanarie 6 prüft vor jedem Start, dass der Wächter diesen Lauf
+mit `sandbox_check` findet.
+
+**Schritt 6 in `lauf`.** Unter macOS prüft `mac_schritte::schritt_6` die Schritte 6c und 6d: `sandbox-exec` und `perl` wie oben,
+dann den Merkmal-Ordner `/private/var/db/werkbank/dienst/<uid>/merkmal/<sitzung>/` mit `kennung` und `gegen`, je regulär, Modus
+0400, Eigentümer die Person. Schritt 7a unter macOS (Such-Socket nach Fassung 2, Abschnitt 3.2, und der Modellweg mit Port nach
+Abschnitt 2.2) ist nicht gebaut. Darum endet Schritt 6 unter macOS weiter mit 69 `lauf.einschluss_fehlt`, vor jedem Kind und vor
+jedem Prozess des Harness. Unter Linux und Windows ändert sich nichts.
+
+**Warum `unsafe`.** `sandbox_check` und `proc_pidpath` haben keine Form in `std` und keine sichere Hülle in einem Paket des
+Arbeitsraums, und `kevent` ist in rustix `unsafe`. Diese drei Aufrufe stehen allein in `src/sys/macos.rs`, das nur macOS baut
+(Entscheid des Orchestrators, 21.12.2026, nach dem Muster von `dienst` und `peerkanal`); unter Linux und Windows bleibt das Crate
+ohne `unsafe`.
+
+**Gemessen** (Außentests `tests/mac_start.rs`, je mit Zwilling ohne Profil, der gelingen muss):
+
+- `/bin/sh -c 'echo ok'` liefert `ok` und Exit 0.
+- `cat` einer Datei im Wegwerf-Heim außerhalb des Arbeitsordners scheitert mit „Operation not permitted“; ohne Profil liest es sie.
+- `connect` an die Attrappe eines Halter-Sockets ergibt `EPERM`; ohne Profil gelingt es.
+- `connect` an den Sitzungsport gelingt; an einen anderen eigenen Port auf `127.0.0.1` und an `192.0.2.1:443` ergibt es `EPERM`.
+- Weg G: `git status` und `git log` gelingen im geteilten Klon im Arbeitsordner, mit den Objekten der Person und ohne Meldung zu
+  `xcrun_db`.
+- Die Selbstprüfung schließt den Start bei einem Profil ohne Wirkung (`(allow default)`, Kanarie 2), einem Profil, das nicht lädt,
+  einem Profil ohne Merkmalzeile (Kanarie 6) und je einer Zusatzzeile, die Kanarie 3, 4, 5 oder 6 öffnet.
+- Fehlender Arbeitsordner, `sandbox-exec` als eigene Datei oder Verweis, ein Sitzungsordner mit 0755, eine vorhandene Profildatei,
+  eine verbotene Beschreibung und ein Harness, der nicht existiert (`HarnessFehlt`), beenden den Start.
+- `kevent` braucht einen Puffer mit freier Kapazität (`rustix::buffer::spare_capacity`); mit `&mut Vec` meldet es kein Ereignis.
+
+**Hergeleitet, nicht gemessen:** das Rennen bei der Registrierung von `kqueue` (Fassung 2, F2-8); der Start eines echten Harness
+mit Modellweg; macOS 26 (F2-17); ein Mac ohne `/usr/bin/perl`: dann endet der Start an Punkt 2 (fail closed).
+
 ## OPEN
 
 1. **Weiterreicher mit Peer-Prüfung.** Die Zuordnung der Verbindung zu einer PID ohne root gelingt in der Sonde (Messlauf 2c). Ein
@@ -672,7 +801,9 @@ python3 -I rust/spec/macos-einschluss/bau-faelle.py   # Schema und Fälle neu er
 6. **Mach-Dienste.** Gemessen ist die Auskunft von `sandbox_check` für elf Dienste (Abschnitt „Netz“), nicht jeder Dienst aus
    `system.sb` und keine echte Namensauflösung im Lauf. Eine Zusage gegen eigenen Mach-Code gibt Seatbelt nicht.
 7. **Nicht gemessen:** der echte Harness unter diesem Profil im Neubau (w92 maß Claude Code unter dem alten Profil mit rc 0);
-   x86_64; andere macOS-Versionen; Neustart des Dienstes (M16); `Ueberlappt`, Selbstprüfung und Wächter im Bau.
+   x86_64; andere macOS-Versionen; Neustart des Dienstes (M16); `Ueberlappt` und Wächter im Bau. Nachtrag 21.12.2026: Die
+   Selbstprüfung im Bau ist gemessen (Abschnitt „Bau des Starts“), ebenso `/bin/sh` und `git` als Stellvertreter des Harness.
+   alt: „`Ueberlappt`, Selbstprüfung und Wächter im Bau.“
 8. **Halter unter eigener Kennung.** Ob der Halter (`_wbhalter`) ohne Adminrechte der Person angelegt werden kann, ist nicht
    gemessen und gehört in die Entscheidung zu Schritt II.
 9. **git auf einem Mac nur mit Xcode.** Gemessen ist `git` nur mit den Command Line Tools unter `/Library/Developer/CommandLineTools`
@@ -683,6 +814,9 @@ python3 -I rust/spec/macos-einschluss/bau-faelle.py   # Schema und Fälle neu er
     Worktrees unter macOS** (14.12.2026). Das Profil gibt ihn nicht frei. Fehlerbild mit einer
     Freigabe ohne Schutz der Ordner: Der Agent benennt `<git>/worktrees/<name>` um und baut einen Verwaltungsordner ohne Hookpfad; ein
     Commit läuft ohne Hook. Entscheidet M-1 (Abschnitt „Git-Ordner eines verknüpften Worktrees“).
+11. **Starter und Wächter nicht verbunden** (21.12.2026). Der Start im Crate `einschluss` (Abschnitt „Bau des Starts“) und der Wächter im
+    Crate `dienst` (Nachtrag „Bau des Wächters“) entstanden gleichzeitig. Ob der Starter das Merkmal unter `<socket.ordner>/merkmal/<sitzung>/kennung`
+    so setzt, wie der Wächter es sucht, ist nicht geprüft; ebenso fehlt der Weg von `lauf` zu `einschluss::mac`.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

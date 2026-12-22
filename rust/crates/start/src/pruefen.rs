@@ -202,9 +202,12 @@ fn tor_urteil<S: Startform>(
             rolle: datentor::Rolle::Beraet,
         });
     }
+    // the start asks for content of its customer at the highest class, never with a unit without a class: the gate blocks
+    // a unit without a class (contract 3, addendum of 18.12.2026), and the customer no longer lifts the class
+    let hoechste = vorgabe.klassen().last().map(String::as_str);
     let antwort = datentor::darf_modell(
         &vorgabe,
-        &datentor::Einheit { klasse: None },
+        &datentor::Einheit { klasse: hoechste },
         Some(start.route()),
         Some(kunde),
         &empfaenger,

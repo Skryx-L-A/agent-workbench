@@ -97,6 +97,9 @@ pub enum Typ {
     Preise,
     /// The data classes per provider and model (15.20, A194): at most 256 entries after [`modellklasse`], no pair twice.
     Modellklassen,
+    /// The release of models per provider and model (15.25, A196 a): at most [`MODELLFREIGABE_MAX`] entries after
+    /// [`freigabeeintrag`], no pair twice.
+    Modellfreigabe,
     /// The budgets of the cost evaluation (15.18): at most 256 objects with exactly one of `projekt` or `kunde` (after
     /// [`ist_kennung`]) and `grenze` (an integer from 1 to [`GRENZE_MAX`]), no kind and identifier twice; see [`budgets_gut`].
     Budgets,
@@ -107,6 +110,8 @@ pub enum Typ {
     Kennzeichnung,
     /// The maintained fields of the inventory (15.19, A94): a list of entries, see [`pflege_gut`].
     Pflege,
+    /// The purposes of a look into the chain (15.1.4): 1 to [`EINSICHT_ZWECKE_MAX`] distinct keys after [`ist_kennung`].
+    Zwecke,
     /// The model stages of the company (15.22, A29, A87): at most 16 stages of at most 16 pairs of a route and a model, see
     /// [`stufen_gut`].
     Stufen,
@@ -129,6 +134,8 @@ pub enum Vorgabe {
     Aus,
     /// `true` ("an"); only `kosten.mitschreiben` (15.16, A85), `optionen.inventar` and `export_tor.entwurf_sperrt` (15.19).
     An,
+    /// A list of texts; only `einsicht.zwecke` (15.1.4).
+    Texte(&'static [&'static str]),
 }
 
 impl Vorgabe {
@@ -143,6 +150,9 @@ impl Vorgabe {
             Vorgabe::Liste => Value::Array(Vec::new()),
             Vorgabe::Aus => Value::Bool(false),
             Vorgabe::An => Value::Bool(true),
+            Vorgabe::Texte(t) => {
+                Value::Array(t.iter().map(|x| Value::String((*x).to_owned())).collect())
+            }
         }
     }
 }
@@ -240,6 +250,14 @@ pub const MODELLWAHL_NACH_PREIS: &str = "modellwahl.nach_preis";
 pub const STUFEN_MAX: usize = 16;
 /// Most pairs of one stage of `modellwahl.stufen` (15.22).
 pub const STUFENEINTRAEGE_MAX: usize = 16;
+/// The key of the release of models per provider and model (15.25, A196 a).
+pub const MODELLFREIGABE: &str = "modellfreigabe";
+/// Most entries of `modellfreigabe` on one level (15.25): a list of the model choice holds at most 200 models, so five full
+/// lists with the entries of their providers fit (5 x 201 = 1005), and an entry stays when its model is gone (A196).
+pub const MODELLFREIGABE_MAX: usize = 1024;
+/// The values of `neue_modelle` of an entry of a provider in `modellfreigabe` (15.25): a new model is released at once, or only
+/// by an entry of its own. Without an entry `nach_freigabe` holds.
+pub const NEUE_MODELLE: [&str; 2] = ["sofort", "nach_freigabe"];
 /// The key of the switch of the cost evaluation (15.18, A86).
 pub const KOSTEN_AUSWERTUNG: &str = "kosten.auswertung";
 /// The key of the budgets per project or customer (15.18, A86).
@@ -269,6 +287,22 @@ pub const PROTOKOLL_AUFBEWAHRUNG: &str = "protokoll.aufbewahrung_tage";
 pub const AUFBEWAHRUNG_MAX: i64 = 36_500;
 /// The default retention in days (15.1.3, A103; version 1, section 3.1).
 pub const AUFBEWAHRUNG_VORGABE: i64 = 365;
+/// Who may see the audit chain (15.1.4, A102, A103; contract 6 version 2, section 4.6): `niemand`, `rolle` or `rolle-vier-augen`.
+pub const EINSICHT_REGEL: &str = "einsicht.regel";
+/// The values of [`EINSICHT_REGEL`], the strictest first (15.1.4): moving to a later one loosens.
+pub const EINSICHT_REGELN: [&str; 3] = ["niemand", "rolle-vier-augen", "rolle"];
+/// The default of [`EINSICHT_REGEL`] (contract 6 version 2, section 2, finding B6).
+pub const EINSICHT_REGEL_VORGABE: &str = "rolle-vier-augen";
+/// The allowed purposes of a look into the chain (15.1.4): keys, never free text (A104).
+pub const EINSICHT_ZWECKE: &str = "einsicht.zwecke";
+/// The default of [`EINSICHT_ZWECKE`] (contract 6 version 2, section 2).
+pub const EINSICHT_ZWECKE_VORGABE: [&str; 3] = ["pruefung", "vorfall", "auskunft"];
+/// Most purposes in [`EINSICHT_ZWECKE`] (contract 6 version 2, section 2).
+pub const EINSICHT_ZWECKE_MAX: usize = 32;
+/// The deadline of a request and of the pick-up of a look in milliseconds (15.1.4; contract 6 version 2, `antrag_frist_ms`).
+pub const EINSICHT_ANTRAG_FRIST: &str = "einsicht.antrag_frist_ms";
+/// The default of [`EINSICHT_ANTRAG_FRIST`] (contract 6 version 2, section 2).
+pub const EINSICHT_ANTRAG_FRIST_VORGABE: i64 = 600_000;
 /// Most customers in [`KI_KENNZEICHNUNG`] (15.19).
 pub const KENNZEICHNUNG_KUNDEN_MAX: usize = 256;
 /// Most bytes of a mandatory text of [`KI_KENNZEICHNUNG`] (15.19).
@@ -308,7 +342,7 @@ const fn e(
 }
 
 /// The catalogue of the pilot, in the order of the table of 15.1.
-pub const KATALOG: [Eintrag; 35] = [
+pub const KATALOG: [Eintrag; 39] = [
     e(
         "aussehen.thema",
         Bereich::Nutzer,
@@ -500,6 +534,14 @@ pub const KATALOG: [Eintrag; 35] = [
         Typ::Modellklassen,
         Vorgabe::Liste,
         Richtung::Schnitt,
+    ), // the release of models per provider and model (15.25, A196 a): the company releases, a group and a person only withdraw
+    e(
+        MODELLFREIGABE,
+        Bereich::Admin,
+        ALLE,
+        Typ::Modellfreigabe,
+        Vorgabe::Liste,
+        Richtung::Schnitt,
     ), // the cost evaluation and the budgets (15.18, A86): only the company, read by the evaluation command
     e(
         KOSTEN_AUSWERTUNG,
@@ -588,6 +630,31 @@ pub const KATALOG: [Eintrag; 35] = [
         NUR_FIRMA,
         Typ::Ganzzahl(0, AUFBEWAHRUNG_MAX),
         Vorgabe::Zahl(AUFBEWAHRUNG_VORGABE),
+        Richtung::NurFirma,
+    ),
+    // the rule, the purposes and the deadline of a look into the chain (15.1.4, A102, A103): only the company
+    e(
+        EINSICHT_REGEL,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Wahl(&EINSICHT_REGELN),
+        Vorgabe::Text(EINSICHT_REGEL_VORGABE),
+        Richtung::NurFirma,
+    ),
+    e(
+        EINSICHT_ZWECKE,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Zwecke,
+        Vorgabe::Texte(&EINSICHT_ZWECKE_VORGABE),
+        Richtung::NurFirma,
+    ),
+    e(
+        EINSICHT_ANTRAG_FRIST,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Ganzzahl(1, 86_400_000),
+        Vorgabe::Zahl(EINSICHT_ANTRAG_FRIST_VORGABE),
         Richtung::NurFirma,
     ),
 ];
@@ -799,6 +866,72 @@ fn modellklassen_gut(wert: &Value, klassen: &[String]) -> bool {
         paare.push((anbieter, modell));
     }
     true
+}
+
+/// One entry of `modellfreigabe` as [`freigabeeintrag`] reads it: provider, model (`None` for the entry of the provider) and its
+/// statement (`true` for `sofort` or `freigegeben: true`).
+pub type Freigabeteil<'a> = (&'a str, Option<&'a str>, bool);
+
+/// One entry of `modellfreigabe` (15.25). `None` unless the entry has exactly `anbieter` after [`ist_kennung`] and either
+/// `neue_modelle` with a value of [`NEUE_MODELLE`] (the entry of the provider) or `modell` after [`ist_modell`] (`null` is no
+/// model) and `freigegeben`, a truth value (the entry of a pair).
+#[must_use]
+pub fn freigabeeintrag(x: &Value) -> Option<Freigabeteil<'_>> {
+    let o = x.as_object()?;
+    let anbieter = o.get("anbieter")?.as_str().filter(|a| ist_kennung(a))?;
+    if o.len() == 2
+        && let Some(n) = o.get("neue_modelle")
+    {
+        let n = n.as_str().filter(|n| NEUE_MODELLE.contains(n))?;
+        return Some((anbieter, None, n == "sofort"));
+    }
+    if o.len() != 3 {
+        return None;
+    }
+    let modell = o.get("modell")?.as_str().filter(|m| ist_modell(m))?;
+    let frei = o.get("freigegeben")?.as_bool()?;
+    Some((anbieter, Some(modell), frei))
+}
+
+/// Every entry of a value of `modellfreigabe` after [`freigabeeintrag`]; `None` if one has not that form or the value is no list.
+#[must_use]
+pub fn freigabeliste(wert: &Value) -> Option<Vec<Freigabeteil<'_>>> {
+    wert.as_array()?.iter().map(freigabeeintrag).collect()
+}
+
+/// The release that the entries of one value give the pair of `anbieter` and `modell` (15.25): the entry of the pair, else for a
+/// model the entry of its provider (`sofort`), else `false` (`nach_freigabe`, the default). With `modell` `None` the entry of the
+/// provider alone: the release of a model that has no entry of its own.
+#[must_use]
+pub fn freigegeben_in(
+    eintraege: &[Freigabeteil<'_>],
+    anbieter: &str,
+    modell: Option<&str>,
+) -> bool {
+    let finde = |m: Option<&str>| {
+        eintraege
+            .iter()
+            .find(|(a, x, _)| *a == anbieter && *x == m)
+            .map(|(_, _, f)| *f)
+    };
+    finde(modell)
+        .or_else(|| modell.and_then(|_| finde(None)))
+        .unwrap_or(false)
+}
+
+/// The form of `modellfreigabe` (15.25): a list of at most [`MODELLFREIGABE_MAX`] entries after [`freigabeeintrag`], no pair of
+/// provider and model twice (a missing model is a value of its own).
+fn modellfreigabe_gut(wert: &Value) -> bool {
+    let Some(liste) = wert.as_array() else {
+        return false;
+    };
+    if liste.len() > MODELLFREIGABE_MAX {
+        return false;
+    }
+    let mut paare = std::collections::BTreeSet::new();
+    liste.iter().all(|x| {
+        freigabeeintrag(x).is_some_and(|(anbieter, modell, _)| paare.insert((anbieter, modell)))
+    })
 }
 
 fn efforts_von(harness: &str) -> &'static [&'static str] {
@@ -1210,10 +1343,15 @@ pub fn wert_gueltig(
         Typ::Serverliste => liste_gut(wert, SERVER_MAX, ist_kennung),
         Typ::Preise => preise_gut(wert),
         Typ::Modellklassen => modellklassen_gut(wert, klassen),
+        Typ::Modellfreigabe => modellfreigabe_gut(wert),
         Typ::Budgets => budgets_gut(wert),
         Typ::Kundenzuordnung => kunden_gut(wert),
         Typ::Kennzeichnung => kennzeichnung_gut(wert),
         Typ::Pflege => pflege_gut(wert),
+        Typ::Zwecke => {
+            liste_gut(wert, EINSICHT_ZWECKE_MAX, ist_kennung)
+                && wert.as_array().is_some_and(|l| !l.is_empty())
+        }
         Typ::Stufen => stufen_gut(wert),
     }
 }
@@ -1282,7 +1420,11 @@ pub const LOCKER_AN: [&str; 4] = [
 ];
 
 /// The integers whose higher value loosens: the deadlines of a release (15.1.2, 15.12.7).
-pub const LOCKER_HOEHER: [&str; 2] = ["aufsicht.freigabefrist_ms", "aufsicht.einloesefrist_ms"];
+pub const LOCKER_HOEHER: [&str; 3] = [
+    "aufsicht.freigabefrist_ms",
+    "aufsicht.einloesefrist_ms",
+    EINSICHT_ANTRAG_FRIST,
+];
 
 /// `true` if a change of the level `firma` from `alt` to `neu` loosens the key of line `e` (G4, contract 15.12.7). `None` and `null`
 /// stand for no value at that place; then the default of the catalogue counts. The rule goes by the kind of field. Where it cannot
@@ -1296,6 +1438,8 @@ pub const LOCKER_HOEHER: [&str; 2] = ["aufsicht.freigabefrist_ms", "aufsicht.ein
 /// - `gate.sperrliste` loosens when an entry goes, `gate.mcp` when an entry comes.
 /// - `modellklassen`: a new pair with a class, a new class of a pair, or a model entry that goes (its model falls back to the entry
 ///   of its provider) loosens.
+/// - `modellfreigabe`: a pair or a provider that `neu` releases and `alt` does not loosens, after [`freigegeben_in`]; so does an
+///   entry `freigegeben: false` that goes while its provider has `sofort`.
 /// - `kosten.budgets`: a budget that goes or a higher limit loosens.
 /// - `leseklassen` (G4 for the classes of reading, Nachtrag 16.12.2026): see [`leseklassen_lockert`].
 /// - Every other type (the limits of the effort, prices, customers, labelling, inventory) loosens with every change.
@@ -1317,10 +1461,19 @@ pub fn lockert_firma(e: &Eintrag, alt: Option<&Value>, neu: Option<&Value>) -> b
         Typ::Sperrliste => {
             !matches!((alt.as_array(), neu.as_array()), (Some(a), Some(n)) if a.iter().all(|x| n.contains(x)))
         }
-        Typ::Serverliste => {
+        Typ::Serverliste | Typ::Zwecke => {
             !matches!((alt.as_array(), neu.as_array()), (Some(a), Some(n)) if n.iter().all(|x| a.contains(x)))
         }
+        // `einsicht.regel` (15.1.4): a later value of [`EINSICHT_REGELN`] loosens, an earlier one narrows
+        Typ::Wahl(_) if e.schluessel == EINSICHT_REGEL => {
+            let rang = |v: &Value| {
+                v.as_str()
+                    .and_then(|t| EINSICHT_REGELN.iter().position(|r| *r == t))
+            };
+            !matches!((rang(alt), rang(neu)), (Some(a), Some(n)) if n <= a)
+        }
         Typ::Modellklassen => modellklassen_lockert(alt, neu),
+        Typ::Modellfreigabe => modellfreigabe_lockert(alt, neu),
         Typ::Budgets => budgets_lockert(alt, neu),
         Typ::Leseklassen => leseklassen_lockert(alt, neu),
         _ => true,
@@ -1413,6 +1566,17 @@ fn modellklassen_lockert(alt: &Value, neu: &Value) -> bool {
     mehr || weg
 }
 
+/// `modellfreigabe` at the level `firma` (15.12.7): a pair or a provider named by either value that `neu` releases and `alt` does
+/// not. A value that is no list of entries loosens.
+fn modellfreigabe_lockert(alt: &Value, neu: &Value) -> bool {
+    let (Some(alt), Some(neu)) = (freigabeliste(alt), freigabeliste(neu)) else {
+        return true;
+    };
+    alt.iter()
+        .chain(&neu)
+        .any(|(a, m, _)| freigegeben_in(&neu, a, *m) && !freigegeben_in(&alt, a, *m))
+}
+
 /// `kosten.budgets` at the level `firma` (15.12.7): a budget of `alt` that `neu` lacks or whose limit grows. A value that is no list
 /// of budgets loosens.
 fn budgets_lockert(alt: &Value, neu: &Value) -> bool {
@@ -1454,7 +1618,7 @@ mod tests {
     #[test]
     fn katalog_wie_15_1() {
         let namen: Vec<&str> = KATALOG.iter().map(|e| e.schluessel).collect();
-        assert_eq!(namen.len(), 35);
+        assert_eq!(namen.len(), 39);
         assert!(eintrag("admins").is_none());
         assert_eq!(Bereich::Nutzer.text(), "nutzer");
         assert_eq!(Bereich::Admin.text(), "admin");
@@ -2273,6 +2437,152 @@ mod tests {
         }
     }
 
+    fn mf(anbieter: &str, modell: Option<&str>, frei: bool) -> Value {
+        match modell {
+            Some(m) => json!({"anbieter": anbieter, "modell": m, "freigegeben": frei}),
+            None => {
+                json!({"anbieter": anbieter, "neue_modelle": if frei { "sofort" } else { "nach_freigabe" }})
+            }
+        }
+    }
+
+    #[test]
+    fn modellfreigabe_zeile() {
+        let e = eintrag(MODELLFREIGABE).expect("key");
+        assert_eq!(
+            (e.bereich, e.richtung, e.typ, e.vorgabe.wert()),
+            (
+                Bereich::Admin,
+                Richtung::Schnitt,
+                Typ::Modellfreigabe,
+                json!([])
+            )
+        );
+        assert!(
+            [Platz::Firma, Platz::Gruppe, Platz::Nutzer]
+                .iter()
+                .all(|p| e.erlaubt_auf(*p))
+        );
+        assert_eq!(NEUE_MODELLE, ["sofort", "nach_freigabe"]);
+    }
+
+    #[test]
+    fn modellfreigabe_formen() {
+        let g = |w: Value| gueltig(MODELLFREIGABE, &w);
+        assert!(g(json!([])));
+        assert!(g(json!([
+            mf("anb-a", None, true),
+            mf("anb-a", Some("m:1/x@y+z"), false),
+            mf("anb-b", Some("m:1/x@y+z"), true),
+            mf("anb-b", None, false)
+        ])));
+        assert_eq!(
+            freigabeeintrag(&mf("a", None, true)),
+            Some(("a", None, true))
+        );
+        assert_eq!(
+            freigabeeintrag(&mf("a", None, false)),
+            Some(("a", None, false))
+        );
+        assert_eq!(
+            freigabeeintrag(&mf("a", Some("m"), true)),
+            Some(("a", Some("m"), true))
+        );
+        let viele: Vec<Value> = (0..=MODELLFREIGABE_MAX)
+            .map(|i| mf("a", Some(&format!("m{i}")), true))
+            .collect();
+        assert!(g(json!(viele[..MODELLFREIGABE_MAX])));
+        assert!(!g(json!(viele)));
+        for schlecht in [
+            json!({}),
+            json!(null),
+            json!(["a"]),
+            json!([mf("a", None, true), mf("a", None, false)]),
+            json!([mf("a", Some("m"), true), mf("a", Some("m"), true)]),
+            json!([{"anbieter": "a"}]),
+            json!([{"neue_modelle": "sofort"}]),
+            json!([{"anbieter": "a", "neue_modelle": "immer"}]),
+            json!([{"anbieter": "a", "neue_modelle": true}]),
+            json!([{"anbieter": "a", "neue_modelle": "sofort", "modell": "m"}]),
+            json!([{"anbieter": "a", "neue_modelle": "sofort", "route": "r"}]),
+            json!([{"anbieter": "a", "freigegeben": true}]),
+            json!([{"anbieter": "a", "modell": "m"}]),
+            json!([{"anbieter": "a", "modell": "m", "freigegeben": "ja"}]),
+            json!([{"anbieter": "a", "modell": null, "freigegeben": true}]),
+            json!([{"anbieter": "a", "modell": "m", "freigegeben": true, "klassen": []}]),
+            json!([mf("A", None, true)]),
+            json!([mf("-a", Some("m"), true)]),
+            json!([mf("a", Some(""), true)]),
+            json!([mf("a", Some("m n"), true)]),
+            json!([{"anbieter": 1, "neue_modelle": "sofort"}]),
+        ] {
+            assert!(!g(schlecht.clone()), "{schlecht}");
+        }
+    }
+
+    #[test]
+    fn modellfreigabe_lookup_and_loosening() {
+        let l = [
+            ("a", None, true),
+            ("a", Some("m"), false),
+            ("b", Some("n"), true),
+        ];
+        assert!(
+            freigegeben_in(&l, "a", Some("x")),
+            "the provider releases a new model"
+        );
+        assert!(
+            !freigegeben_in(&l, "a", Some("m")),
+            "the entry of the model beats the provider"
+        );
+        assert!(freigegeben_in(&l, "b", Some("n")));
+        assert!(
+            !freigegeben_in(&l, "b", Some("x")),
+            "without an entry of the provider: nach_freigabe"
+        );
+        assert!(
+            !freigegeben_in(&l, "c", Some("n")),
+            "the same model at another provider"
+        );
+        assert!(freigegeben_in(&l, "a", None));
+        assert!(!freigegeben_in(&l, "b", None));
+        let e = eintrag(MODELLFREIGABE).expect("key");
+        let lockert = |alt: Value, neu: Value| lockert_firma(e, Some(&alt), Some(&neu));
+        let alt = json!([mf("a", None, false), mf("a", Some("m"), true)]);
+        assert!(lockert(
+            alt.clone(),
+            json!([mf("a", None, true), mf("a", Some("m"), true)])
+        ));
+        assert!(lockert(
+            alt.clone(),
+            json!([
+                mf("a", None, false),
+                mf("a", Some("m"), true),
+                mf("b", Some("n"), true)
+            ])
+        ));
+        assert!(
+            !lockert(alt.clone(), json!([mf("a", None, false)])),
+            "a release that goes narrows"
+        );
+        assert!(!lockert(
+            alt.clone(),
+            json!([mf("a", None, false), mf("a", Some("m"), false)])
+        ));
+        assert!(!lockert(
+            alt.clone(),
+            json!([mf("a", Some("m"), true), mf("b", Some("n"), false)])
+        ));
+        assert!(
+            lockert(
+                json!([mf("a", None, true), mf("a", Some("m"), false)]),
+                json!([mf("a", None, true)])
+            ),
+            "a withdrawal that goes while the provider has sofort"
+        );
+        assert!(lockert(alt, json!("kaputt")));
+    }
+
     #[test]
     fn freitext_und_datum() {
         assert!(ist_freitext("a", 3));
@@ -2436,5 +2746,99 @@ mod tests {
         }
         assert!(!lockert_firma(e, None, Some(&json!(365))));
         assert!(!lockert_firma(e, Some(&json!(30)), Some(&json!(30))));
+    }
+
+    #[test]
+    fn einsicht_wie_15_1_4() {
+        for k in [EINSICHT_REGEL, EINSICHT_ZWECKE, EINSICHT_ANTRAG_FRIST] {
+            let e = eintrag(k).expect("key");
+            assert_eq!(e.bereich, Bereich::Admin, "{k}");
+            assert_eq!(e.ebenen, [Platz::Firma], "{k}");
+            assert_eq!(e.richtung, Richtung::NurFirma, "{k}");
+        }
+        assert_eq!(
+            eintrag(EINSICHT_REGEL).expect("key").vorgabe.wert(),
+            json!("rolle-vier-augen")
+        );
+        assert_eq!(
+            eintrag(EINSICHT_ZWECKE).expect("key").vorgabe.wert(),
+            json!(["pruefung", "vorfall", "auskunft"])
+        );
+        assert_eq!(
+            eintrag(EINSICHT_ANTRAG_FRIST).expect("key").vorgabe.wert(),
+            json!(600_000)
+        );
+        for gut in [json!("niemand"), json!("rolle"), json!("rolle-vier-augen")] {
+            assert!(gueltig(EINSICHT_REGEL, &gut), "{gut}");
+        }
+        for schlecht in [
+            json!("Rolle"),
+            json!(""),
+            json!(null),
+            json!(["rolle"]),
+            json!(true),
+        ] {
+            assert!(!gueltig(EINSICHT_REGEL, &schlecht), "{schlecht}");
+        }
+        let viele: Vec<String> = (0..32).map(|i| format!("z{i}")).collect();
+        for gut in [
+            json!(["pruefung"]),
+            json!(["a.b_c-1", "vorfall"]),
+            json!(viele),
+        ] {
+            assert!(gueltig(EINSICHT_ZWECKE, &gut), "{gut}");
+        }
+        let zu_viele: Vec<String> = (0..33).map(|i| format!("z{i}")).collect();
+        for schlecht in [
+            json!([]),
+            json!(["a", "a"]),
+            json!(["Gross"]),
+            json!(["frei text"]),
+            json!([1]),
+            json!("pruefung"),
+            json!(zu_viele),
+        ] {
+            assert!(!gueltig(EINSICHT_ZWECKE, &schlecht), "{schlecht}");
+        }
+        for gut in [json!(1), json!(600_000), json!(86_400_000)] {
+            assert!(gueltig(EINSICHT_ANTRAG_FRIST, &gut), "{gut}");
+        }
+        for schlecht in [json!(0), json!(86_400_001), json!(1.5), json!("600000")] {
+            assert!(!gueltig(EINSICHT_ANTRAG_FRIST, &schlecht), "{schlecht}");
+        }
+        // the direction (15.12.7): `niemand` < `rolle-vier-augen` < `rolle`; fewer purposes and a shorter deadline narrow
+        let regel = eintrag(EINSICHT_REGEL).expect("key");
+        for (alt, neu, lockert) in [
+            ("rolle-vier-augen", "rolle", true),
+            ("niemand", "rolle-vier-augen", true),
+            ("niemand", "rolle", true),
+            ("rolle", "rolle-vier-augen", false),
+            ("rolle-vier-augen", "niemand", false),
+            ("rolle", "niemand", false),
+        ] {
+            assert_eq!(
+                lockert_firma(regel, Some(&json!(alt)), Some(&json!(neu))),
+                lockert,
+                "{alt} -> {neu}"
+            );
+        }
+        assert!(lockert_firma(regel, None, Some(&json!("rolle"))));
+        assert!(!lockert_firma(regel, Some(&json!("rolle")), None));
+        assert!(lockert_firma(
+            regel,
+            Some(&json!("x")),
+            Some(&json!("niemand"))
+        ));
+        let zwecke = eintrag(EINSICHT_ZWECKE).expect("key");
+        assert!(!lockert_firma(zwecke, None, Some(&json!(["vorfall"]))));
+        assert!(lockert_firma(
+            zwecke,
+            None,
+            Some(&json!(["vorfall", "neugier"]))
+        ));
+        assert!(lockert_firma(zwecke, Some(&json!(["vorfall"])), None));
+        let frist = eintrag(EINSICHT_ANTRAG_FRIST).expect("key");
+        assert!(!lockert_firma(frist, None, Some(&json!(60_000))));
+        assert!(lockert_firma(frist, None, Some(&json!(600_001))));
     }
 }

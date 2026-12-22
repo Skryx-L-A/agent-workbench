@@ -1,0 +1,60 @@
+{
+ "name": "einsicht-nutzer-abgelehnt",
+ "anforderungen": [
+  "A102",
+  "A103",
+  "A27"
+ ],
+ "beschreibung": "ein Nutzer setzt einsicht.regel auf der Firma (nicht befugt) und auf seiner Ebene (Ebene gesperrt); die Vorgaben bleiben",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "einsicht.regel",
+    "wert": "rolle"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "einsicht.zwecke",
+    "wert": [
+     "vorfall"
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+{
+ "beschreibung": "Gegenfall: nach einem Upgrade (frühere Version da) bleibt eine vom Nutzer gestoppte Einheit aus, auch wenn die Marke steht; nur die laufende Einheit startet neu",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "anna": 1001
+ },
+ "manager": [
+  "1001"
+ ],
+ "aktiv": {
+  "anna": [
+   "werkbank-kern.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "marken": [
+  1001
+ ],
+ "person": "anna",
+ "halter_fuer": "anna"
+}

@@ -52,6 +52,22 @@
  "erwartet_je_schritt": [
   {
    "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "preis_fehlt": 0,
+     "projekt": "p-eins",
+     "status": "ueberschritten",
+     "summe": "11",
+     "ueberschritten": true,
+     "untergrenze": "11",
+     "verbrauch_fehlt": 0,
+     "waehrung": "EUR"
+    }
+   ],
    "stoerung": null,
    "von": "2026-12",
    "warnungen": [
@@ -72,6 +88,22 @@
   },
   {
    "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "preis_fehlt": 0,
+     "projekt": "p-eins",
+     "status": "ueberschritten",
+     "summe": "11",
+     "ueberschritten": true,
+     "untergrenze": "11",
+     "verbrauch_fehlt": 0,
+     "waehrung": "EUR"
+    }
+   ],
    "stoerung": {
     "code": "ka.protokoll_fehlt"
    },
@@ -94,6 +126,22 @@
   },
   {
    "bis": "2026-12",
+   "budgets": [
+    {
+     "einheit": 9,
+     "grenze": "10",
+     "kunde": null,
+     "monat": "2026-12",
+     "preis_fehlt": 0,
+     "projekt": "p-eins",
+     "status": "ueberschritten",
+     "summe": "11",
+     "ueberschritten": true,
+     "untergrenze": "11",
+     "verbrauch_fehlt": 0,
+     "waehrung": "EUR"
+    }
+   ],
    "stoerung": null,
    "von": "2026-12",
    "warnungen": [

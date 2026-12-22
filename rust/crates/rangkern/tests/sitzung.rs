@@ -132,7 +132,8 @@ impl Welt {
         self.root.join("s.sock")
     }
 
-    /// The arguments of a valid start for `route`, then `extra`.
+    /// The arguments of a valid start for `route` with the session customer `k-nord`, then `extra`. Without a customer the
+    /// session would not see the note of `k-nord` at all (contract 4, "Kunde der Sitzung").
     fn args(&self, route: &str, extra: &[&str]) -> Vec<String> {
         let mut args: Vec<String> = [
             "sitzung".to_string(),
@@ -149,6 +150,8 @@ impl Welt {
                 .to_string(),
             "--protokoll".to_string(),
             self.pfad("protokoll").to_string_lossy().to_string(),
+            "--kunde".to_string(),
+            "k-nord".to_string(),
         ]
         .to_vec();
         args.extend(extra.iter().map(|s| (*s).to_string()));
@@ -880,6 +883,43 @@ fn a_search_answers_with_the_allowed_hits_and_the_number_of_the_blocked() {
     assert_eq!(a["gesperrt"], json!(1));
     assert!(rels(&a).contains(&"kunden/nord/lieferplan-qkx1.md"));
     assert!(!rels(&a).contains(&"eingang/lieferplan-qkx2.md"));
+}
+
+/// A session without a customer finds no note with a customer: the note of `k-nord` is no hit on `lokal`, does not count in
+/// `gesperrt` on `cloud` and gets no log line (contract 4, "Kunde der Sitzung", addendum of 18.12.2026). The session of
+/// `k-nord` in the tests above is the counter-check: there the note is a hit on `lokal` and a log line on `cloud`.
+#[test]
+fn a_session_without_a_customer_finds_no_note_with_a_customer() {
+    let welt = Welt::new();
+    let ohne = |route: &str| {
+        let mut args = welt.args(route, &[]);
+        let at = args.iter().position(|a| a == "--kunde").expect("option");
+        args.drain(at..at + 2);
+        args
+    };
+    let mut lauf = welt.starten_ohne_warten(&ohne("lokal"));
+    assert_eq!(lauf.zeile(), "{\"bereit\":true}\n");
+    let mut c = lauf.verbinden();
+    let a = c.suchen("Lieferplan", 5);
+    assert!(!rels(&a).contains(&"kunden/nord/lieferplan-qkx1.md"));
+    // only the note without a class is blocked on `lokal` (`kunde-fehlt`)
+    assert_eq!(a["gesperrt"], json!(1));
+    assert_eq!(lauf.beenden(), Some(0));
+    let mut args = ohne("cloud");
+    let at = args.iter().position(|a| a == "--socket").expect("option");
+    args[at + 1] = welt.pfad("zweite.sock").to_string_lossy().to_string();
+    let mut lauf = welt.starten_ohne_warten(&args);
+    lauf.sock = welt.pfad("zweite.sock");
+    assert_eq!(lauf.zeile(), "{\"bereit\":true}\n");
+    let mut c = lauf.verbinden();
+    let a = c.suchen("Lieferplan", 5);
+    assert_eq!(a["gesperrt"], json!(1));
+    let zeilen = welt.protokoll();
+    assert!(
+        zeilen.iter().all(|z| z["kunde"] == Value::Null),
+        "{zeilen:?}"
+    );
+    assert_eq!(lauf.beenden(), Some(0));
 }
 
 impl Welt {

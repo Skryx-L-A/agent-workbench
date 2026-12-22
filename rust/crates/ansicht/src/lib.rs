@@ -20,6 +20,7 @@ pub mod kern;
 pub mod modellwahl;
 pub mod netz;
 pub mod oberflaeche;
+pub mod routen;
 pub mod start;
 pub mod startkennung;
 pub mod tasten;

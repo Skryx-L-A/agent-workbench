@@ -4,7 +4,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,11 +23,31 @@ fn arbeitsordner() -> PathBuf {
     d
 }
 
+/// Writes an executable script from a child process. A write descriptor opened in this process can leak into the fork
+/// of another test thread; `exec` of the script then fails with ETXTBSY ("text file busy") until that fork has
+/// executed, and the probe counts as not started. In the child process the only write descriptor lives and ends there,
+/// before this function returns.
+fn skript_schreiben(pfad: &Path, text: &str) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut kind = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(pfad)
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("writer");
+    kind.stdin
+        .take()
+        .expect("stdin")
+        .write_all(text.as_bytes())
+        .expect("script text");
+    assert!(kind.wait().expect("writer end").success(), "writer failed");
+}
+
 /// A stand-in of the hook program: a shell script with `rumpf` as its body.
 fn attrappe(arbeit: &Path, rumpf: &str) -> String {
     let p = arbeit.join("attrappe.sh");
-    fs::write(&p, format!("#!/bin/sh\n{rumpf}\n")).expect("script");
-    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).expect("mode");
+    skript_schreiben(&p, &format!("#!/bin/sh\n{rumpf}\n"));
     p.to_string_lossy().into_owned()
 }
 
@@ -534,7 +553,7 @@ fn mit_melden_laufen_die_proben_ohne_das_paar() {
             ),
         );
         let r = pruefen_mit(&a, Some(ort), &[("wb-gate.json", &datei_mit(&exec, &rest))]);
-        assert_eq!((r.0, r.1.as_str()), (Some(0), VOLL), "{rest}");
+        assert_eq!((r.0, r.1.as_str()), (Some(0), VOLL), "{rest} {:?}", r.3);
         assert_eq!(
             fs::read_to_string(&args).expect("args of the probes"),
             format!("{soll}{soll}"),
@@ -590,8 +609,7 @@ fn installation(arbeit: &Path, harness: &str, rumpf: &str) -> PathBuf {
     let huelle = ordner.join("wb-gate.js");
     fs::copy(quelle, &huelle).expect("shell");
     let gate = lib.join("werkbank-gate");
-    fs::write(&gate, format!("#!/bin/sh\n{rumpf}\n")).expect("script");
-    fs::set_permissions(&gate, fs::Permissions::from_mode(0o755)).expect("mode");
+    skript_schreiben(&gate, &format!("#!/bin/sh\n{rumpf}\n"));
     huelle
 }
 
@@ -702,8 +720,7 @@ fn pi_das_gate_kommt_nur_vom_ort_der_huelle() {
     let huelle = installation(&a, "pi", WB_ANTWORT);
     fs::remove_file(a.join("usr/lib/werkbank/werkbank-gate")).expect("remove");
     let daneben = huelle.with_file_name("werkbank-gate");
-    fs::write(&daneben, format!("#!/bin/sh\n{WB_ANTWORT}\n")).expect("script");
-    fs::set_permissions(&daneben, fs::Permissions::from_mode(0o755)).expect("mode");
+    skript_schreiben(&daneben, &format!("#!/bin/sh\n{WB_ANTWORT}\n"));
     let r = Command::new(BIN)
         .args(["pruefen", "--harness", "pi", "--huelle"])
         .arg(&huelle)

@@ -1,0 +1,34 @@
+{
+ "name": "identitaet-quellen-getrennt",
+ "code": null,
+ "identitaet": null,
+ "admins": [],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [],
+  "g-team-b": []
+ },
+ "zeilen": [],
+ "schritte": [
+  {
+   "angenommen": false,
+   "code": "ebenen.nicht_befugt",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.nicht_befugt",
+    "ebene": "firma",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000d01",
+    "neu": "ce909dca98cda51076c531fa0d7b36531ac536987ea2e636210bdbf180632c45",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   }
+  }
+ ],
+ "freigaben": []
+}

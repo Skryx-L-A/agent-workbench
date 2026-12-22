@@ -36,7 +36,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use einstellungen::json::{self, Wert};
-use einstellungen::{Einstellungen, Routenart};
+use einstellungen::{Einstellungen, Routenart, Schema};
 use rustix::fs::{AtFlags, FileType, FlockOperation, Mode, OFlags};
 use rustix::io::Errno;
 
@@ -75,7 +75,7 @@ const TAKT: Duration = Duration::from_millis(100);
 /// The largest file in bytes (the limit of contract 2).
 const DATEI_MAX: u64 = 65_536;
 
-/// The exit codes of the command (contract paket, section "werkbank-gateway"). Every code but 0 and [`Code::Halb`] means:
+/// The exit codes of the command (contract paket, section "werkbank-gateway"). Every code but 0, [`Code::Halb`] and [`Code::Halter`] means:
 /// no file changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Code {
@@ -100,6 +100,9 @@ pub enum Code {
     KeinRoot,
     /// 78: the working copy would not pass the check of `lauf` with the new value either (another deviation).
     Abweichend,
+    /// 73: `setzen` wrote the default and the working copy, but `halter.json` could not be brought along (unreadable, unsafe,
+    /// without `ziele`, or not writable). The call may be repeated: it reads the default again and tries once more.
+    Halter,
 }
 
 impl Code {
@@ -117,6 +120,7 @@ impl Code {
             Code::Belegt => 75,
             Code::KeinRoot => 77,
             Code::Abweichend => 78,
+            Code::Halter => 73,
         }
     }
 
@@ -149,6 +153,9 @@ impl Code {
             Code::KeinRoot => "nur als root (sudo werkbank-gateway ...); nichts geaendert",
             Code::Abweichend => {
                 "die Arbeitskopie weicht von der Vorgabe ab (Pruefung von lauf); nichts geaendert"
+            }
+            Code::Halter => {
+                "vorgabe.json und Arbeitskopie sind gesetzt, halter.json wurde nicht nachgezogen; ein weiterer Aufruf von setzen holt es nach"
             }
         }
     }
@@ -349,15 +356,30 @@ fn konfig_lesen(orte: &Orte) -> Result<Konfig, Code> {
     konfig::lesen_text(&datei.bytes).ok_or(Code::Fehlt)
 }
 
-/// The form of a user name of postinst step 1: `[a-z_][a-z0-9_-]*`, not `root`.
+/// The form of the name of the person, a part of the path `<daten>/<nutzer>`: `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$`
+/// (an account of a directory service is `first.last`, possibly with the domain), not `root`. The name has at most one `@`; the
+/// first character is never a dot, so the name is neither `.` nor `..` and no part of the path is one.
 #[must_use]
 pub fn nutzer_form(name: &str) -> bool {
-    let mut zeichen = name.bytes();
+    let (lokal, domaene) = match name.split_once('@') {
+        Some((lokal, domaene)) => (lokal, Some(domaene)),
+        None => (name, None),
+    };
+    let mut zeichen = lokal.bytes();
     let erstes_gut = zeichen
         .next()
         .is_some_and(|z| z.is_ascii_lowercase() || z == b'_');
     erstes_gut
-        && zeichen.all(|z| z.is_ascii_lowercase() || z.is_ascii_digit() || z == b'_' || z == b'-')
+        && lokal.len() <= 64
+        && zeichen.all(|z| {
+            z.is_ascii_lowercase() || z.is_ascii_digit() || matches!(z, b'_' | b'-' | b'.')
+        })
+        && domaene.is_none_or(|d| {
+            (1..=190).contains(&d.len())
+                && d.bytes().all(|z| {
+                    z.is_ascii_lowercase() || z.is_ascii_digit() || matches!(z, b'-' | b'.')
+                })
+        })
         && name != "root"
 }
 
@@ -883,6 +905,324 @@ fn setzen_gesperrt(
     })
 }
 
+/// The name of the secret of the personal key of the gateway at the holder, and the `schluessel` of the target in `halter.json`
+/// (holder contract, note on the key of the gateway).
+pub const HALTER_SCHLUESSEL: &str = "anmeldung.gateway";
+
+/// The file of the holder next to the default: `/etc/werkbank/halter.json` in the delivered build.
+const HALTER_NAME: &str = "halter.json";
+
+/// The unit of the holder in the user manager of a person.
+const HALTER_EINHEIT: &str = "wb-halter.service";
+
+/// The rules of the target of the gateway: exactly these two, in this order.
+const HALTER_PFADE: [&str; 2] = ["GET /v1/models", "POST /v1/chat/completions"];
+
+/// How long one call of `loginctl` or `systemctl` may run before it is ended.
+const NEUSTART_FRIST: Duration = Duration::from_secs(20);
+
+/// The longest output of `loginctl list-users` that is read.
+const LISTE_MAX: usize = 65_536;
+
+/// The part of the target of the route `lokal` that `halter.json` needs: host, port and the path before `/v1`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayZiel {
+    /// The host, in the form of a name of the holder (`^[a-z0-9][a-z0-9._-]{0,63}$`); it is also the name of the target.
+    pub host: String,
+    /// The port.
+    pub port: u16,
+    /// The path before `/v1`, empty when there is none.
+    pub praefix: String,
+}
+
+/// The form of a name of a target of the holder: `^[a-z0-9][a-z0-9._-]{0,63}$`.
+fn ist_kennung(text: &str) -> bool {
+    let mut zeichen = text.bytes();
+    zeichen
+        .next()
+        .is_some_and(|z| z.is_ascii_lowercase() || z.is_ascii_digit())
+        && text.len() <= 64
+        && zeichen.all(|z| {
+            z.is_ascii_lowercase() || z.is_ascii_digit() || matches!(z, b'.' | b'_' | b'-')
+        })
+}
+
+/// The target of the gateway in a settings file: the `ziel` of the route `lokal`, when it is `https` and its host is a name
+/// of the holder. `None` for `http` (the route of the loopback) and for a host that is no name of the holder: the holder then
+/// has no target for the gateway.
+#[must_use]
+pub fn gateway_ziel(bytes: &[u8]) -> Option<GatewayZiel> {
+    let e = mit_lokal(bytes).ok()?;
+    let ziel = e.route(ROUTE)?.ziel()?;
+    if ziel.schema() != Schema::Https || !ist_kennung(ziel.host()) {
+        return None;
+    }
+    Some(GatewayZiel {
+        host: ziel.host().to_owned(),
+        port: ziel.port(),
+        praefix: ziel.pfad().strip_suffix("/v1")?.to_owned(),
+    })
+}
+
+/// The value as canonical JSON (RFC 8785) for the texts that `halter.json` holds: keys sorted by their UTF-16 units, no blanks.
+/// A number stays as it was read.
+fn kanonisch(wert: &Wert, aus: &mut String) {
+    match wert {
+        Wert::Null => aus.push_str("null"),
+        Wert::Bool(b) => aus.push_str(if *b { "true" } else { "false" }),
+        Wert::Ganzzahl(z) | Wert::Kommazahl(z) => aus.push_str(z),
+        Wert::Text(t) => aus.push_str(&json::text_schreiben(t)),
+        Wert::Liste(liste) => {
+            aus.push('[');
+            for (i, w) in liste.iter().enumerate() {
+                if i > 0 {
+                    aus.push(',');
+                }
+                kanonisch(w, aus);
+            }
+            aus.push(']');
+        }
+        Wert::Objekt(felder) => {
+            let mut sortiert: Vec<&(String, Wert)> = felder.iter().collect();
+            sortiert.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+            aus.push('{');
+            for (i, (name, w)) in sortiert.into_iter().enumerate() {
+                if i > 0 {
+                    aus.push(',');
+                }
+                aus.push_str(&json::text_schreiben(name));
+                aus.push(':');
+                kanonisch(w, aus);
+            }
+            aus.push('}');
+        }
+    }
+}
+
+/// The target of the gateway as the value that `halter.json` holds (holder contract, note on the key of the gateway).
+fn halter_eintrag(ziel: &GatewayZiel) -> Wert {
+    let text = |t: &str| Wert::Text(t.to_owned());
+    Wert::Objekt(vec![
+        ("host".to_owned(), text(&ziel.host)),
+        ("kopf".to_owned(), text("authorization")),
+        (
+            "pfade".to_owned(),
+            Wert::Liste(HALTER_PFADE.iter().map(|p| text(p)).collect()),
+        ),
+        ("port".to_owned(), Wert::Ganzzahl(ziel.port.to_string())),
+        ("praefix".to_owned(), text(&ziel.praefix)),
+        ("schluessel".to_owned(), text(HALTER_SCHLUESSEL)),
+        ("tls".to_owned(), Wert::Bool(true)),
+        ("vorsatz".to_owned(), text("Bearer ")),
+    ])
+}
+
+/// The new text of `halter.json`: every target whose `schluessel` is [`HALTER_SCHLUESSEL`] goes, then `ziel` comes as the
+/// target named by its host. Nothing else changes (accounts, roles and the targets of the clouds stay as they are). A name that
+/// a target of another key already carries leaves the target out. Returns the text (canonical, with the line feed) and whether
+/// the target of the gateway stands in it.
+///
+/// # Errors
+/// [`Code::Halter`] when `alt` is no JSON of the contract form or has no object `ziele`.
+pub fn halter_neu(alt: &[u8], ziel: Option<&GatewayZiel>) -> Result<(Vec<u8>, bool), Code> {
+    let mut wert = json::lesen(alt).map_err(|_| Code::Halter)?;
+    let Wert::Objekt(felder) = &mut wert else {
+        return Err(Code::Halter);
+    };
+    let Some((_, Wert::Objekt(ziele))) = felder.iter_mut().find(|(n, _)| n == "ziele") else {
+        return Err(Code::Halter);
+    };
+    ziele.retain(|(_, w)| match w {
+        Wert::Objekt(f) => {
+            json::feld(f, "schluessel") != Some(&Wert::Text(HALTER_SCHLUESSEL.into()))
+        }
+        _ => true,
+    });
+    let mut gesetzt = false;
+    if let Some(z) = ziel
+        && !ziele.iter().any(|(n, _)| *n == z.host)
+    {
+        ziele.push((z.host.clone(), halter_eintrag(z)));
+        gesetzt = true;
+    }
+    let mut text = String::new();
+    kanonisch(&wert, &mut text);
+    text.push('\n');
+    Ok((text.into_bytes(), gesetzt))
+}
+
+/// What the restart of the holders did: one `try-restart` per person with a running user manager.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Neustart {
+    /// The calls of `systemctl ... try-restart` that ended with 0.
+    pub gut: usize,
+    /// The calls that failed or ran past [`NEUSTART_FRIST`].
+    pub gescheitert: usize,
+}
+
+/// What `setzen` did with `halter.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Halter {
+    /// There is no `halter.json` (no holder was set up): nothing to bring along.
+    Fehlt,
+    /// The file held the right content already; `ziel` tells whether the target of the gateway stands in it.
+    Unveraendert {
+        /// The target of the gateway stands in the file.
+        ziel: bool,
+    },
+    /// The file was written anew and the holders were restarted.
+    Geschrieben {
+        /// The target of the gateway stands in the file.
+        ziel: bool,
+        /// The restarts.
+        neustart: Neustart,
+    },
+}
+
+/// Runs `programm` with `args` (empty environment, no input) and waits at most [`NEUSTART_FRIST`]. `Some((ok, ausgabe))` when it
+/// ended in time; `None` when it could not start or was killed after the time.
+fn kind_laufen(programm: &Path, args: &[&str]) -> Option<(bool, Vec<u8>)> {
+    use std::process::{Command, Stdio};
+    let mut kind = Command::new(programm)
+        .args(args)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut ausgabe = kind.stdout.take()?;
+    let leser = std::thread::spawn(move || {
+        let mut puffer = Vec::new();
+        let _ = (&mut ausgabe)
+            .take(LISTE_MAX as u64)
+            .read_to_end(&mut puffer);
+        puffer
+    });
+    let ende = Instant::now() + NEUSTART_FRIST;
+    let status = loop {
+        match kind.try_wait() {
+            Ok(Some(s)) => break Some(s),
+            Ok(None) if Instant::now() < ende => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = kind.kill();
+                let _ = kind.wait();
+                break None;
+            }
+        }
+    };
+    let puffer = leser.join().unwrap_or_default();
+    status.map(|s| (s.success(), puffer))
+}
+
+/// The people with a running user manager, from `loginctl list-users` (columns uid and name) and the file `passwd`: a name that
+/// has the form of postinst step 1 ([`nutzer_form`], at most 32 bytes), a uid above 0, and the same pair in `passwd`.
+fn nutzer_mit_manager(orte: &Orte, loginctl: &Path, systemctl: &Path) -> Vec<(String, u32)> {
+    let Some((true, liste)) = kind_laufen(loginctl, &["list-users", "--no-legend", "--no-pager"])
+    else {
+        return Vec::new();
+    };
+    let passwd = std::fs::read_to_string(orte.wurzel.join("etc/passwd")).unwrap_or_default();
+    let mut aus: Vec<(String, u32)> = Vec::new();
+    for zeile in String::from_utf8_lossy(&liste).lines() {
+        let mut spalten = zeile.split_whitespace();
+        let (Some(uid), Some(name)) = (spalten.next(), spalten.next()) else {
+            continue;
+        };
+        let Some(uid) = uid
+            .parse::<u32>()
+            .ok()
+            .filter(|u| *u > 0 && u.to_string() == uid)
+        else {
+            continue;
+        };
+        let im_passwd = passwd.lines().any(|p| {
+            let mut f = p.split(':');
+            f.next() == Some(name) && f.nth(1).and_then(|u| u.parse::<u32>().ok()) == Some(uid)
+        });
+        let einheit = format!("user@{uid}.service");
+        if nutzer_form(name)
+            && name.len() <= 32
+            && im_passwd
+            && !aus.iter().any(|(n, _)| n == name)
+            && kind_laufen(systemctl, &["is-active", "--quiet", &einheit]).is_some_and(|(ok, _)| ok)
+        {
+            aus.push((name.to_owned(), uid));
+        }
+    }
+    aus
+}
+
+/// `try-restart` of the holder of every person with a running user manager, so that the holder reads `halter.json` anew
+/// (`try-restart` never starts a stopped unit). In the delivered build the programs are `/usr/bin/loginctl` and
+/// `/usr/bin/systemctl`; below another [`Orte::wurzel`] (the tests) they are the files `usr/bin/loginctl` and `usr/bin/systemctl`
+/// below it, and without them nothing is restarted.
+fn neustarten(orte: &Orte) -> Neustart {
+    let unter = |name: &str| orte.wurzel.join("usr/bin").join(name);
+    let (loginctl, systemctl) = (unter("loginctl"), unter("systemctl"));
+    let mut neustart = Neustart::default();
+    if !loginctl.is_file() || !systemctl.is_file() {
+        return neustart;
+    }
+    for (name, _) in nutzer_mit_manager(orte, &loginctl, &systemctl) {
+        let maschine = format!("--machine={name}@");
+        let args = ["--user", maschine.as_str(), "try-restart", HALTER_EINHEIT];
+        if kind_laufen(&systemctl, &args).is_some_and(|(ok, _)| ok) {
+            neustart.gut += 1;
+        } else {
+            neustart.gescheitert += 1;
+        }
+    }
+    neustart
+}
+
+/// Brings `halter.json` (next to the default) in line with the default: the target of the gateway from the route `lokal`.
+/// The file is rewritten only when its text changes, atomically in its folder (owner and mode as before); then the holders
+/// restart. Only under the lock.
+fn halter_gesperrt(_sperre: &Sperre, orte: &Orte) -> Result<Halter, Code> {
+    let vorgabe =
+        root_datei(&orte.wurzel, &orte.vorgabe, orte.zweiter).map_err(|_| Code::Halter)?;
+    let ziel = gateway_ziel(&vorgabe.bytes);
+    let pfad = orte.vorgabe.with_file_name(HALTER_NAME);
+    let alt = match root_datei(&orte.wurzel, &pfad, orte.zweiter) {
+        Ok(o) => o,
+        Err(Code::Fehlt) => return Ok(Halter::Fehlt),
+        Err(_) => return Err(Code::Halter),
+    };
+    let (neu, gesetzt) = halter_neu(&alt.bytes, ziel.as_ref())?;
+    if neu == alt.bytes {
+        return Ok(Halter::Unveraendert { ziel: gesetzt });
+    }
+    let tmp = temp_schreiben(&alt.ordner, &alt.name, &neu, (alt.uid, alt.gid), alt.modus)
+        .map_err(|_| Code::Halter)?;
+    umbenennen(&alt.ordner, &tmp, &alt.name).map_err(|_| {
+        weg(&alt.ordner, &tmp);
+        Code::Halter
+    })?;
+    Ok(Halter::Geschrieben {
+        ziel: gesetzt,
+        neustart: neustarten(orte),
+    })
+}
+
+/// `setzen` and then `halter.json`, under one lock: the default and the working copy first, then the target of the gateway in
+/// `halter.json` and the restart of the holders.
+///
+/// # Errors
+/// The codes of [`setzen`]; [`Code::Halter`] when the two files are set but `halter.json` could not be brought along.
+pub fn setzen_mit_halter(
+    orte: &Orte,
+    angabe: Option<&str>,
+    sudo: Option<&str>,
+    ziel: &str,
+    modell: Option<&str>,
+) -> Result<(Ausgang, Halter), Code> {
+    let sperre = sperren(orte)?;
+    let ausgang = setzen_gesperrt(&sperre, orte, angabe, sudo, ziel, modell)?;
+    let halter = halter_gesperrt(&sperre, orte)?;
+    Ok((ausgang, halter))
+}
+
 /// What `zeigen` reads: target and model of the route `lokal` in the default and in the working copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stand {
@@ -1034,6 +1374,29 @@ fn kopie_ersetzen(_sperre: &Sperre, alt: &Offen, neu: &[u8]) -> Result<(), Code>
     umbenennen(&alt.ordner, &tmp, &alt.name).inspect_err(|_| weg(&alt.ordner, &tmp))
 }
 
+/// The line of `setzen` about `halter.json`; empty when there is no file. No path, no key, no content.
+fn halter_text(halter: Halter) -> String {
+    let ziel = |gesetzt: bool| {
+        if gesetzt {
+            "Ziel gateway steht drin"
+        } else {
+            "kein Ziel gateway"
+        }
+    };
+    match halter {
+        Halter::Fehlt => String::new(),
+        Halter::Unveraendert { ziel: z } => {
+            format!("werkbank-gateway: halter.json unveraendert ({})\n", ziel(z))
+        }
+        Halter::Geschrieben { ziel: z, neustart } => format!(
+            "werkbank-gateway: halter.json nachgezogen ({}); Halter neu gestartet: {}, gescheitert: {}\n",
+            ziel(z),
+            neustart.gut,
+            neustart.gescheitert
+        ),
+    }
+}
+
 /// One call of the command: `args` without the program name, `euid` the effective uid, `sudo` the value of `SUDO_USER`.
 /// Usage (64) comes before the check of root (77), as with `werkbank-ca-zulassung`; `zeigen` needs no root and takes no
 /// lock. The text goes
@@ -1115,7 +1478,8 @@ fn befehl_text(
             if euid != 0 {
                 return Err(Code::KeinRoot);
             }
-            *aus = match setzen(orte, angabe, sudo, ziel, modell)? {
+            let (ausgang, halter) = setzen_mit_halter(orte, angabe, sudo, ziel, modell)?;
+            *aus = match ausgang {
                 Ausgang::Gesetzt {
                     ziel_alt,
                     modell_alt,
@@ -1128,6 +1492,7 @@ fn befehl_text(
                     "werkbank-gateway: die Werte stehen schon so; nichts geaendert\n".to_string()
                 }
             };
+            aus.push_str(&halter_text(halter));
             Ok(())
         }
         _ => Err(Code::Aufruf),

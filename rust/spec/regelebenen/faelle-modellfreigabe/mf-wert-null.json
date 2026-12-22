@@ -1,0 +1,36 @@
+{
+ "name": "mf-wert-null",
+ "anforderungen": [
+  "A196"
+ ],
+ "beschreibung": "modellfreigabe des Nutzers ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "modellfreigabe": null
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

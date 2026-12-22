@@ -1,0 +1,78 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "feature-mit-ticket",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hotfix-mit-ticket",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "zweig-ausserhalb",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  },
+  {
+   "name": "ticket-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ticket_fehlt",
+   "funde": []
+  },
+  {
+   "name": "jira-befehl-ohne-freigabe",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.jira_befehl",
+   "funde": [],
+   "refs": [
+    {
+     "ref": "refs/heads/feature/login",
+     "entscheidung": "abgelehnt",
+     "code": "et.jira_befehl"
+    }
+   ]
+  },
+  {
+   "name": "jira-befehl-mit-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "jira-freigabe-verbraucht",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_verbraucht",
+   "funde": []
+  },
+  {
+   "name": "jira-freigabe-anderer-stand",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "jira-ohne-befehl",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "jira-befehl-mit-freigabe: fg-jira-1 steht danach in der Liste der verbrauchten Freigaben"
+ ]
+}

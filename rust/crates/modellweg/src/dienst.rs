@@ -38,8 +38,10 @@ pub struct Lage {
     pub route: String,
     /// Folder of the chain.
     pub protokoll: PathBuf,
-    /// The key from the key file.
-    pub schluessel: Schluessel,
+    /// The key from the key file; `None` over the holder (section 5.2, addendum of 18.12.2026).
+    pub schluessel: Option<Schluessel>,
+    /// The way over the holder, who sets the key himself; `None` with a key file.
+    pub halter: Option<Halterziel>,
     /// The marker count of a trial run (section 9), else `None`.
     pub probelauf: Option<Zaehlung>,
     /// Whether the whole path stands in the field `pfad` of the line (`--protokoll-pfad-voll`, section 8).
@@ -47,6 +49,18 @@ pub struct Lage {
     /// The certificate of the run (section 17a.3, point "Schein je Anfrage"): under Windows always set, and then every request
     /// must carry it ([`Code::ScheinFalsch`]); `None` under Unix, where no request is checked for it.
     pub schein: Option<Schein>,
+}
+
+/// The way of mode 1 over the holder (section 5.2, addendum of 18.12.2026): his endpoint, the own uid checked there,
+/// and the target in `halter.json` whose key he sets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Halterziel {
+    /// The endpoint of the holder (the fixed path in the program, the path of a stand-in in a test).
+    pub pfad: PathBuf,
+    /// The own uid, checked at the socket and its folder.
+    pub eigene_uid: u32,
+    /// `--halter-ziel`.
+    pub ziel: String,
 }
 
 /// The result of one request for its line.
@@ -208,9 +222,12 @@ impl Dienst {
         {
             return Some(ablehnen(h, Code::ZaehlungFehler));
         }
-        let anfrage = self
-            .regeln
-            .an_ziel(&kopf, &koerper, &self.ziel, &self.lage.schluessel);
+        if let Some(hz) = &self.lage.halter {
+            return Some(self.ueber_halter(h, hz, &kopf, &koerper, abbruch, mit_werkzeugen));
+        }
+        let anfrage =
+            self.regeln
+                .an_ziel(&kopf, &koerper, &self.ziel, self.lage.schluessel.as_ref());
         Some(self.weiterreichen(h, anfrage, abbruch, mit_werkzeugen))
     }
 
@@ -227,9 +244,9 @@ impl Dienst {
         abbruch: &Abbruch,
         mit_werkzeugen: bool,
     ) -> Ausgang {
-        let Some(verbindung) = self.verbinder.verbinde() else {
-            anfrage.fill(0);
-            return ablehnen(h, Code::ZielNichtErreichbar);
+        let verbindung = match self.verbinder.verbinde() {
+            Ok(v) => v,
+            Err(fehler) => return ziel_weg(h, &mut anfrage, fehler),
         };
         abbruch.setze_ziel(&self.betrieb, verbindung.abreissen);
         let mut strom = verbindung.strom;
@@ -246,15 +263,15 @@ impl Dienst {
         let Some(rahmung) = kopf.rahmung() else {
             return ablehnen(h, Code::ZielNichtErreichbar);
         };
-        let schluessel = self.lage.schluessel.bytes();
+        let schluessel: Vec<&[u8]> = self.lage.schluessel.iter().map(Schluessel::bytes).collect();
         let inhaltstyp = kopf.inhaltstyp();
-        if inhaltstyp.is_some_and(|t| Formen::neu(&[schluessel]).fund(t)) {
+        if inhaltstyp.is_some_and(|t| Formen::neu(&schluessel).fund(t)) {
             return ablehnen(h, Code::LeckGesperrt);
         }
         let antwortkopf = harness_kopf(kopf.status, inhaltstyp);
         let gerahmt = mit_koerper(kopf.status);
         let mut leser = KoerperLeser::neu(strom, rest, rahmung);
-        let mut sperre = Sperre::neu(&[schluessel]);
+        let mut sperre = Sperre::neu(&schluessel);
         let mut zaehler = self.regeln.zaehler();
         let mut kopf_gesendet = false;
         let weiter = |tokens| Ausgang {
@@ -334,6 +351,160 @@ impl Dienst {
         }
     }
 
+    /// The way over the holder (section 5.2, addendum of 18.12.2026): one connection per request with the check of the
+    /// counterparty, the checked request as `modell.aufruf`, and the answer built out of `beginn`, `teil` and `ende`. The
+    /// holder sets the key and runs the leak lock; the model path holds no key for this target. Fail closed: a failure of
+    /// the holder ends the request with its own code, never with a fall back on a file.
+    #[cfg(target_os = "linux")]
+    fn ueber_halter(
+        &self,
+        h: &mut Huelle,
+        hz: &Halterziel,
+        kopf: &http::Anfragekopf,
+        koerper: &[u8],
+        abbruch: &Abbruch,
+        mit_werkzeugen: bool,
+    ) -> Ausgang {
+        let Ok(mut k) = crate::halter::Klient::verbinde(&hz.pfad, hz.eigene_uid) else {
+            return ablehnen(h, Code::HalterFehler);
+        };
+        if let Ok(f) = k.abreisser() {
+            abbruch.setze_ziel(&self.betrieb, f);
+        }
+        if k.frist(Some(crate::halter::FRIST_KOPF)).is_err() {
+            return ablehnen(h, Code::HalterFehler);
+        }
+        let id = k.naechste_id();
+        let mut felder = vec![("content-type".to_owned(), "application/json".to_owned())];
+        if let Some(a) = crate::betriebsart::openai_lokal::accept(kopf) {
+            felder.push(("accept".to_owned(), a.to_owned()));
+        }
+        let pfad = crate::betriebsart::openai_lokal::PFAD;
+        let gesendet =
+            crate::halter::modell_aufruf(id, &hz.ziel, "POST", pfad, None, &felder, koerper)
+                .and_then(|z| k.senden(&z));
+        if let Err(c) = gesendet {
+            return ablehnen(h, Code::aus_halter(c));
+        }
+        let (status, antwortfelder) = match k.naechste_zeile() {
+            Ok(crate::halter::Zeile::Beginn { status, kopf }) => (status, kopf),
+            Ok(
+                crate::halter::Zeile::Ende(Some(c))
+                | crate::halter::Zeile::Antwort { code: Some(c), .. },
+            ) => return ablehnen(h, Code::aus_halter(&c)),
+            Ok(_) => return ablehnen(h, Code::HalterFehler),
+            Err(c) => return ablehnen(h, Code::aus_halter(c)),
+        };
+        let inhaltstyp = antwortfelder
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case("content-type"))
+            .map(|(_, w)| w.as_bytes());
+        let antwortkopf = harness_kopf(status, inhaltstyp);
+        self.koerper_vom_halter(h, &mut k, &antwortkopf, status, abbruch, mit_werkzeugen)
+    }
+
+    /// Mode 1 is built over the holder only under Linux; elsewhere the call never carries `--halter-ziel`.
+    #[cfg(not(target_os = "linux"))]
+    #[allow(clippy::unused_self, reason = "the same form as the Linux function")]
+    fn ueber_halter(
+        &self,
+        h: &mut Huelle,
+        _hz: &Halterziel,
+        _kopf: &http::Anfragekopf,
+        _koerper: &[u8],
+        _abbruch: &Abbruch,
+        _mit_werkzeugen: bool,
+    ) -> Ausgang {
+        ablehnen(h, Code::HalterFehler)
+    }
+
+    /// The body of an answer of the holder: the lines `teil` as chunks to the harness, counted for the tokens; the line
+    /// `ende` closes it. A failure before the first byte is the own answer; after it the answer ends without its last
+    /// chunk, and the line keeps the status that went out with the own code (section 5.1, "Ein Fehler nach der Zeile
+    /// `beginn`").
+    #[cfg(target_os = "linux")]
+    fn koerper_vom_halter(
+        &self,
+        h: &mut Huelle,
+        k: &mut crate::halter::Klient,
+        antwortkopf: &[u8],
+        status: u16,
+        abbruch: &Abbruch,
+        mit_werkzeugen: bool,
+    ) -> Ausgang {
+        let gerahmt = mit_koerper(status);
+        let mut zaehler = self.regeln.zaehler();
+        let mut kopf_gesendet = false;
+        let weiter = |tokens| Ausgang {
+            ergebnis: "weitergereicht",
+            grund: None,
+            status,
+            tokens,
+            mit_werkzeugen,
+        };
+        let abriss = |tokens| {
+            if abbruch.gerissen() {
+                return weiter(tokens);
+            }
+            Ausgang {
+                status,
+                ..Ausgang::eigen(Code::HarnessAbriss)
+            }
+        };
+        let spaet = |h: &mut Huelle, code: Code, gesendet: bool| {
+            if gesendet {
+                return Ausgang {
+                    status,
+                    ..Ausgang::eigen(code)
+                };
+            }
+            ablehnen(h, code)
+        };
+        loop {
+            let z = match k.naechste_zeile() {
+                Ok(z) => z,
+                Err(c) => return spaet(h, Code::aus_halter(c), kopf_gesendet),
+            };
+            match z {
+                crate::halter::Zeile::Teil(daten) => {
+                    zaehler.teil(&daten);
+                    if daten.is_empty() {
+                        continue;
+                    }
+                    if !kopf_gesendet {
+                        kopf_gesendet = true;
+                        if h.write_all(antwortkopf).is_err() {
+                            return abriss(zaehler.ende());
+                        }
+                    }
+                    if stueck_senden(h, gerahmt, &daten).is_err() {
+                        return abriss(zaehler.ende());
+                    }
+                }
+                crate::halter::Zeile::Ende(None) => {
+                    let mut schluss = if kopf_gesendet {
+                        Vec::new()
+                    } else {
+                        antwortkopf.to_vec()
+                    };
+                    if gerahmt {
+                        schluss.extend_from_slice(b"0\r\n\r\n");
+                    }
+                    if h.write_all(&schluss).is_err() {
+                        return abriss(zaehler.ende());
+                    }
+                    return weiter(zaehler.ende());
+                }
+                crate::halter::Zeile::Ende(Some(c)) => {
+                    return spaet(h, Code::aus_halter(&c), kopf_gesendet);
+                }
+                crate::halter::Zeile::Beginn { .. } | crate::halter::Zeile::Antwort { .. } => {
+                    return spaet(h, Code::HalterFehler, kopf_gesendet);
+                }
+            }
+        }
+    }
+
     /// A connection that the entrance closed before its first byte (section 17a.3, addendum E1): no byte goes to the harness,
     /// and the chain gets one line with the fixed code. Only the codes of the entrance ([`Code::ohne_antwort`]) come here;
     /// any other code is ignored, so this way never writes the line of a request that was not refused at the entrance.
@@ -387,6 +558,12 @@ impl Dienst {
 }
 
 /// Sends an own answer and returns its result.
+/// No connection to the target: the request is cleared, the answer names why (section 6).
+fn ziel_weg(h: &mut Huelle, anfrage: &mut [u8], fehler: crate::ziel::Zielfehler) -> Ausgang {
+    anfrage.fill(0);
+    ablehnen(h, Code::aus_zielfehler(fehler))
+}
+
 fn ablehnen(h: &mut Huelle, code: Code) -> Ausgang {
     let _ = h.write_all(&code.antwort());
     Ausgang::eigen(code)
@@ -453,7 +630,7 @@ mod tests {
     use crate::betriebsart::openai_lokal::Optionen;
     use crate::codes::Code;
     use crate::schluessel::Schluessel;
-    use crate::ziel::{Verbinder, Verbindung, Ziel};
+    use crate::ziel::{Verbinder, Verbindung, Ziel, Zielfehler};
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::mpsc;
@@ -462,8 +639,8 @@ mod tests {
     struct Nie;
 
     impl Verbinder for Nie {
-        fn verbinde(&self) -> Option<Verbindung> {
-            None
+        fn verbinde(&self) -> Result<Verbindung, Zielfehler> {
+            Err(Zielfehler::NichtErreichbar)
         }
     }
 
@@ -476,12 +653,14 @@ mod tests {
             art: Optionen {
                 ziel: Ziel::lies("http://127.0.0.1:9/v1").expect("target"),
                 modell: "m".to_owned(),
-                schluessel_datei: PathBuf::from("/x"),
+                schluessel_datei: Some(PathBuf::from("/x")),
+                halter_ziel: None,
             },
             sitzung: "s".to_owned(),
             route: "r".to_owned(),
             protokoll,
-            schluessel: Schluessel::fuer_test(b"k"),
+            schluessel: Some(Schluessel::fuer_test(b"k")),
+            halter: None,
             probelauf: None,
             pfad_voll: false,
             schein: None,

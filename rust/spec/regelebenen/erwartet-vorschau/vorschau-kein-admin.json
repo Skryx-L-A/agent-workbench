@@ -1,0 +1,6 @@
+{
+ "name": "vorschau-kein-admin",
+ "fehler": {
+  "code": "vorschau.nicht_befugt"
+ }
+}

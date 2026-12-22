@@ -19,7 +19,7 @@ fn einstellungen() -> String {
         "fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
         "routen": [{"schluessel": "cloud-beispiel", "art": "cloud", "klasse": "intern", "netzziele": []}],
         "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []},
-        "mcp": {"tickets": {"lesen": ["get"], "schreiben": ["update"], "freigabe": true, "frist_ms": 60000, "einloesefrist_ms": 30000}}
+        "mcp": {"tickets": {"inventar_freigegeben": true, "lesen": ["get"], "schreiben": ["update"], "freigabe": true, "frist_ms": 60000, "einloesefrist_ms": 30000}}
     })
     .to_string()
 }
@@ -58,7 +58,10 @@ impl Aufbau {
             erlaubt: [e(), e(), e()],
             brain_mensch: None,
             brain_mensch_ort: None,
+            konsole: None,
+            konsole_ort: None,
             schluessel_h1_bm: None,
+            schluessel_schein: None,
             einstellungen: self.0.join("einstellungen.json"),
             schluessel_h1: self.0.join("h1.key"),
             protokoll: self.0.join("pr"),
@@ -1063,7 +1066,7 @@ fn brain_mensch_hat_einen_eigenen_ordner_mit_gruppe() {
     use std::os::unix::fs::MetadataExt;
     let Some(g) = zweite_gruppe() else {
         panic!(
-            "brain_mensch_ort: keine zweite Gruppe; ohne sie bleibt der Fall ungeprueft und gilt als rot"
+            "brain_mensch_ort: keine zweite Gruppe; der Test braucht eine zweite Gruppe des Prozesses (als root etwa: setpriv --reuid 0 --regid 0 --groups 0,1 cargo test ...); ohne sie bleibt der Fall ungeprueft und gilt als rot"
         );
     };
     let a = Aufbau::neu("bmort");
@@ -1103,6 +1106,221 @@ fn brain_mensch_hat_einen_eigenen_ordner_mit_gruppe() {
         assert_eq!(m.mode() & 0o7777, 0o600, "{name}");
     }
     drop(server);
+}
+
+/// The kind `konsole` (version 2, section 4.6, addendum 18.12.2026): optional in `erlaubt`, `konsole_ort` only with it and in its
+/// own folder, and the uid of `brain_mensch` never one of `konsole` (both keep their person under `bm-`).
+#[test]
+fn konsole_ist_ein_wahlweiser_schluessel() {
+    let gut = json!({"fassung": 1, "ordner": "/srv/beispiel/k", "einstellungen": "/srv/beispiel/e.json",
+        "schluessel_h1": "/srv/beispiel/h1.key", "protokoll": "/srv/beispiel/pr", "personenbezug": "/srv/beispiel/pb",
+        "vorgabe": "/etc/beispiel/vorgabe.json",
+        "erlaubt": {"kern": [{"uid": 501}], "hub": [{"uid": 502}], "mensch": [{"uid": 503}], "konsole": [{"uid": 1001}, {"uid": 1002}]},
+        "konsole_ort": {"ordner": "/srv/beispiel/konsole", "gruppe": 991}});
+    let k = konfig_lesen(gut.to_string().as_bytes()).expect("config");
+    assert_eq!(
+        k.konsole,
+        Some(vec![
+            Erlaubnis::Unix {
+                uid: 1001,
+                gid: None
+            },
+            Erlaubnis::Unix {
+                uid: 1002,
+                gid: None
+            }
+        ])
+    );
+    assert_eq!(
+        k.konsole_ort,
+        Some((PathBuf::from("/srv/beispiel/konsole"), 991))
+    );
+    assert_eq!(k.brain_mensch, None);
+    // the same account may run the service of the human and look through the console
+    let mut gleich = gut.clone();
+    gleich["erlaubt"]["konsole"] = json!([{"uid": 503}]);
+    assert!(konfig_lesen(gleich.to_string().as_bytes()).is_ok());
+    let mut ohne = gut.clone();
+    ohne.as_object_mut().expect("object").remove("konsole_ort");
+    assert_eq!(
+        konfig_lesen(ohne.to_string().as_bytes())
+            .expect("config")
+            .konsole_ort,
+        None
+    );
+    let mut ohne_art = gut.clone();
+    ohne_art["erlaubt"]
+        .as_object_mut()
+        .expect("object")
+        .remove("konsole");
+    assert_eq!(
+        konfig_lesen(ohne_art.to_string().as_bytes()).err(),
+        Some("konfig_ungueltig"),
+        "konsole_ort without the kind"
+    );
+    let mut falsch: Vec<Value> = Vec::new();
+    for (pfad, wert) in [
+        ("konsole", json!([])),
+        ("konsole", json!([{"sid": "S-1-5-18"}])),
+        ("fremd", json!([{"uid": 1003}])),
+        ("brain_mensch", json!([{"uid": 1002}])),
+    ] {
+        let mut v = gut.clone();
+        v["erlaubt"][pfad] = wert;
+        falsch.push(v);
+    }
+    for ort in [
+        json!({"ordner": "/srv/beispiel/k", "gruppe": 991}),
+        json!({"ordner": "/srv/beispiel/konsole", "gruppe": 0}),
+        json!({"ordner": "/srv/beispiel/konsole"}),
+    ] {
+        let mut v = gut.clone();
+        v["konsole_ort"] = ort;
+        falsch.push(v);
+    }
+    // the folder of `brain_mensch` is not the folder of the console
+    let mut beide = gut.clone();
+    beide["erlaubt"]["brain_mensch"] = json!([{"uid": 504}]);
+    assert!(konfig_lesen(beide.to_string().as_bytes()).is_ok());
+    beide["brain_mensch_ort"] = json!({"ordner": "/srv/beispiel/konsole", "gruppe": 990});
+    falsch.push(beide);
+    for v in falsch {
+        assert_eq!(
+            konfig_lesen(v.to_string().as_bytes()).err(),
+            Some("konfig_ungueltig"),
+            "{v}"
+        );
+    }
+}
+
+/// The settings of a look come only from a protected configuration with a safe company default (regelebenen 15.1.4); every
+/// other source gives the defaults of the contract.
+#[test]
+fn die_einsicht_kommt_nur_aus_einer_sicheren_firmenvorgabe() {
+    let a = Aufbau::neu("ein");
+    let ich = Some(rustix::process::geteuid().as_raw());
+    let mut k = a.konfig();
+    let vorgabe = crate::EinsichtRegeln::default();
+    assert_eq!(einsicht_laden(&k, true, ich), vorgabe);
+    let text = r#"{"admins": ["konto-admin"], "leseklassen": [],
+        "werte": {"einsicht.regel": "rolle", "einsicht.zwecke": ["revision"], "einsicht.antrag_frist_ms": 5000}}"#;
+    k.firmenvorgabe = Some(datei_mit(&a, "firmenvorgabe.json", text, 0o644));
+    let gesetzt = einsicht_laden(&k, true, ich);
+    assert_eq!(gesetzt.regel, crate::Einsichtregel::Rolle);
+    assert_eq!(gesetzt.zwecke, ["revision"]);
+    assert_eq!(gesetzt.antrag_frist_ms, 5000);
+    // not protected, the helper user as the owner, a file others may write, a broken file: the defaults
+    assert_eq!(einsicht_laden(&k, false, ich), vorgabe);
+    assert_eq!(einsicht_laden(&k, true, None), vorgabe);
+    k.firmenvorgabe = Some(datei_mit(&a, "offen.json", text, 0o666));
+    assert_eq!(einsicht_laden(&k, true, ich), vorgabe);
+    k.firmenvorgabe = Some(datei_mit(&a, "kaputt.json", "{", 0o644));
+    assert_eq!(einsicht_laden(&k, true, ich), vorgabe);
+}
+
+/// The whole way of the console through a socket: the account of the measured uid gives the person from the store under
+/// `bm-<account>`, the roles come from the settings file, the rule from the company default; the answer carries the lines of
+/// the month, and neither the answer nor the chain names the account. The console reaches no other operation.
+#[test]
+fn die_konsole_sieht_ueber_den_kanal_ein() {
+    let a = Aufbau::neu("kon");
+    let ich = rustix::process::geteuid().as_raw();
+    let name = konto_name(ich).expect("the account of the test has a name");
+    let mut k = a.konfig();
+    k.konsole = Some(vec![Erlaubnis::Unix {
+        uid: ich,
+        gid: None,
+    }]);
+    let text =
+        r#"{"admins": ["konto-admin"], "leseklassen": [], "werte": {"einsicht.regel": "rolle"}}"#;
+    k.firmenvorgabe = Some(datei_mit(&a, "firmenvorgabe.json", text, 0o644));
+    // the person of the account, made before the start in the same store, and the settings of version 3 with her role
+    let formgerecht = form::kennung(&name) && name.len() <= 61;
+    let person = if formgerecht {
+        let speicher =
+            personen::Speicher::oeffnen(&k.personenbezug, zaehlend(), LADEN).expect("store");
+        speicher
+            .person(&format!("bm-{name}"), LADEN)
+            .expect("person")
+            .0
+    } else {
+        "ps_000000000000000000000000000000e1".to_owned()
+    };
+    let datei = json!({
+        "fassung": 3, "klassen": ["a", "b"],
+        "routen": [{"schluessel": "c", "art": "cloud", "klasse": "a", "netzziele": []}],
+        "kunden": [], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []},
+        "rollen": {person.clone(): ["einsicht"], "ps_000000000000000000000000000000b1": ["admin"]}
+    });
+    datei_mit(&a, "einstellungen.json", &datei.to_string(), 0o600);
+    let stelle = laden_aus(&k, true, zaehlend(), Some(ich)).expect("load");
+    let server = kanaele_anlegen(&k).expect("channels");
+    let arten: Vec<Aufrufer> = server.iter().map(|(art, _)| *art).collect();
+    assert_eq!(
+        arten,
+        [
+            Aufrufer::Kern,
+            Aufrufer::Hub,
+            Aufrufer::Mensch,
+            Aufrufer::Konsole
+        ]
+    );
+    let (tx, rx) = mpsc::channel();
+    for (art, s) in server {
+        let s = Arc::new(s);
+        let tx = tx.clone();
+        std::thread::spawn(move || annehmen_schleife(&s, art, &tx));
+    }
+    drop(tx);
+    std::thread::spawn(move || schleife(stelle, &rx));
+    let frage = |zeile: &str| -> (Value, String) {
+        let c = ClientVorgabe {
+            name: Kennung::neu(KANAL_KONSOLE.1).expect("name"),
+            erwartet: Erwartet::Unix { uid: ich },
+            frist: Duration::from_secs(2),
+            unix_ordner: Some(k.ordner.clone()),
+        };
+        let mut v = verbinden(&c).expect("connect");
+        v.lesefrist(Some(Duration::from_secs(5)));
+        v.write_all(zeile.as_bytes()).expect("write");
+        let mut leser = BufReader::new(v);
+        let mut a = Vec::new();
+        leser.read_until(b'\n', &mut a).expect("read");
+        assert_eq!(a.pop(), Some(b'\n'), "the answer is one line");
+        (antwort(&a), String::from_utf8(a).expect("text"))
+    };
+    // the loop runs on the real clock: the line of the look goes into the month of now
+    let monat = formate::kette::zeit_text(jetzt_ms()).expect("time")[..7].to_owned();
+    let anfrage = json!({"vorgang": "einsicht.anfragen", "eingabe": {"monat": monat,
+        "nonce": "00000000000000000000000000000001", "quelle": "stelle", "zweck": null}})
+    .to_string()
+        + "\n";
+    let (r, roh) = frage(&anfrage);
+    if !formgerecht {
+        // an account name outside the form of a key of the store has no person
+        assert_eq!(r["code"], "stelle.person_fehler", "{roh}");
+        return;
+    }
+    assert_eq!(r["ergebnis"], "einsicht_erlaubt", "{roh}");
+    let zeilen = r["zeilen"].as_array().expect("lines");
+    let letzte: Value =
+        serde_json::from_str(zeilen.last().expect("line").as_str().expect("text")).expect("line");
+    assert_eq!(letzte["aktionsname"], "protokoll.einsicht");
+    assert_eq!(letzte["person"], person.as_str());
+    let kette = fs::read_dir(&k.protokoll)
+        .expect("dir")
+        .map(|e| fs::read_to_string(e.expect("entry").path()).expect("file"))
+        .collect::<String>();
+    for text in [&roh, &kette] {
+        assert!(!text.contains(&format!("bm-{name}")), "{text}");
+        assert!(!text.contains(&format!("\"{name}\"")), "{text}");
+    }
+    // the same nonce once only, and no other operation on this channel
+    assert_eq!(frage(&anfrage).0["code"], "stelle.nonce_benutzt");
+    let s = json!({"vorgang": "sitzung.starten", "eingabe": start()}).to_string() + "\n";
+    assert_eq!(frage(&s).0["code"], "stelle.aufrufer_nicht_erlaubt");
+    let o = json!({"vorgang": "antrag.offene", "eingabe": {}}).to_string() + "\n";
+    assert_eq!(frage(&o).0["code"], "stelle.aufrufer_nicht_erlaubt");
 }
 
 /// Section 14.1, point 3a under macOS: a group every account is in (12, 20, 61) is never the group of the own folder; the

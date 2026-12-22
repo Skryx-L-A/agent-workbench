@@ -16,7 +16,7 @@
   "stdout": {
    "einheit": 9,
    "gesamt": {"aufrufe": 1, "aufrufkosten": "5", "ohne_preis": 0, "startlaeufe": 1, "startlast": "2000", "summe": "2005"},
-   "budgets": [{"grenze": "2004", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "2005", "ueberschritten": true}],
+   "budgets": [{"grenze": "2004", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "2005", "ueberschritten": true, "status": "ueberschritten", "untergrenze": "2005", "verbrauch_fehlt": 0, "preis_fehlt": 0}],
    "warnungen": [{"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "grenze": "2004", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "2005", "zeile": 2, "zeit": "2026-12-01T00:00:02.000Z"}]
   },
   "export": null

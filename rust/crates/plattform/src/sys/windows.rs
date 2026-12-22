@@ -1708,6 +1708,89 @@ mod tests {
         assert!(ms < 1500, "closed at once, not after a free place: {ms} ms");
     }
 
+    /// One request on its own connection: the bytes of the answer up to the LF (or up to the end of the connection) and the
+    /// time it took in milliseconds.
+    fn anfrage_zeile(name: &str, anfrage: &[u8]) -> (Vec<u8>, u128) {
+        use std::io::Write as _;
+        let t0 = Instant::now();
+        let mut f = client(name);
+        f.write_all(anfrage).expect("write");
+        let mut antwort = Vec::new();
+        let mut b = [0_u8; 1];
+        while f.read(&mut b).unwrap_or(0) == 1 {
+            if b[0] == b'\n' {
+                break;
+            }
+            antwort.push(b[0]);
+        }
+        (antwort, t0.elapsed().as_millis())
+    }
+
+    /// The server loop under parallel load (contract windows-einschluss, open point 3): a connection that sends nothing holds
+    /// its place up to [`steuerpipe::LESEFRIST`] and is then closed without an answer; six requests made at the same time on
+    /// other connections are answered at once and are not held up by it; the place it frees serves the next connection.
+    #[test]
+    fn lesefrist_und_gleichzeitige_anfragen() {
+        const ANFRAGE: &[u8] = b"{\"op\":\"lauf_ende\",\"sitzung\":\"s-1\"}\n";
+        let n = name("w5b");
+        let server = dienstrahmen::sys::Server::neu(&n, "D:(A;;GA;;;WD)").expect("server");
+        let erste = server.instanz(true).expect("first instance");
+        let dienst = Plattform::neu(|| Ok(&Leer));
+        dienst.vorbereiten().expect("answerer");
+        let stop = ereignis().expect("event");
+        let stop_roh = stop.as_raw_handle() as usize;
+        let n2 = n.clone();
+        let clients = std::thread::spawn(move || {
+            let mut stumm = client(&n2);
+            let t0 = Instant::now();
+            let stumm_faden = std::thread::spawn(move || {
+                let mut b = [0_u8; 1];
+                let r = stumm.read(&mut b);
+                (r.map_err(|e| e.raw_os_error()), t0.elapsed().as_millis())
+            });
+            let sechs: Vec<_> = (0..6)
+                .map(|_| {
+                    let n3 = n2.clone();
+                    std::thread::spawn(move || anfrage_zeile(&n3, ANFRAGE))
+                })
+                .collect();
+            let gleichzeitig: Vec<_> = sechs
+                .into_iter()
+                .map(|h| h.join().expect("client"))
+                .collect();
+            let (r, ms) = stumm_faden.join().expect("silent client");
+            let spaeter = anfrage_zeile(&n2, ANFRAGE);
+            // SAFETY: the stop event of this test, alive until the loop has ended.
+            unsafe { SetEvent(stop_roh as Handle) };
+            (gleichzeitig, r, ms, spaeter)
+        });
+        let aus = server.laufen(erste, stop.as_handle(), &dienst);
+        let (gleichzeitig, r, ms, spaeter) = clients.join().expect("clients");
+        let langsamster = gleichzeitig.iter().map(|(_, ms)| *ms).max().unwrap_or(0);
+        eprintln!(
+            "lesefrist_w5b: GEMESSEN stumm={r:?} ms={ms} gleichzeitig={} langsamster_ms={langsamster} spaeter_ms={}",
+            gleichzeitig.len(),
+            spaeter.1
+        );
+        assert!(aus.is_ok(), "{aus:?}");
+        assert!(
+            matches!(r, Ok(0) | Err(Some(109 | 232))),
+            "closed without an answer: {r:?}"
+        );
+        assert!(
+            (2_900..4_500).contains(&ms),
+            "closed at the end of the read deadline: {ms} ms"
+        );
+        for (antwort, _) in &gleichzeitig {
+            assert_eq!(antwort, b"{\"ok\":true}", "every request is answered");
+        }
+        assert!(
+            langsamster < 1_500,
+            "not held up by the silent connection: {langsamster} ms"
+        );
+        assert_eq!(spaeter.0, b"{\"ok\":true}");
+    }
+
     /// The process list from a buffer far too small: it grows until the list fits and holds this program.
     #[test]
     fn liste_waechst() {

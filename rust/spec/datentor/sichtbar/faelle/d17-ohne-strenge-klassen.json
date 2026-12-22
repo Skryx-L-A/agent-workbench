@@ -1,0 +1,63 @@
+{
+ "name": "d17-ohne-strenge-klassen",
+ "regeln": [
+  "D6",
+  "D17"
+ ],
+ "beschreibung": "Ohne strenge_klassen gilt D6 allein: die Route der höchsten Klasse nimmt auch streng an.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "streng",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "l-streng",
+    "art": "lokal",
+    "klasse": "streng"
+   },
+   {
+    "schluessel": "l-kd",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "l-intern",
+    "art": "lokal",
+    "klasse": "intern"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "l-streng",
+     "l-kd",
+     "l-intern"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": []
+  }
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "streng"
+   },
+   "route": "l-kd",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "streng"
+   },
+   "route": "l-streng",
+   "kunde": null
+  }
+ ]
+}

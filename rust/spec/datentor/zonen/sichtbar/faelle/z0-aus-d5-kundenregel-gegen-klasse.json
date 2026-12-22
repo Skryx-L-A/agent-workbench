@@ -1,0 +1,145 @@
+{
+ "name": "z0-aus-d5-kundenregel-gegen-klasse",
+ "regeln": [
+  "A127",
+  "Z0",
+  "D5",
+  "D6",
+  "D7",
+  "D9",
+  "D10",
+  "D11",
+  "D12",
+  "D16"
+ ],
+ "beschreibung": "Option aus: der Fall d5-kundenregel-gegen-klasse aus Vertrag 3 mit derselben Erwartung. Der Kunde verschärft nur: Seine Liste erlaubt öffnet keine Route über der Klasse, sein Verbot sperrt auch eine passende Klasse.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "c-oeff",
+    "art": "cloud",
+    "klasse": "oeffentlich"
+   },
+   {
+    "schluessel": "l-intern",
+    "art": "lokal",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "l-kd",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "c-kd",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "c-oeff",
+     "l-intern",
+     "l-kd",
+     "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "l-kd",
+     "l-intern"
+    ],
+    "verboten": [
+     "l-intern"
+    ]
+   }
+  ],
+  "vorgabestufe": "intern",
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "c-kd",
+     "kunde": "k-a"
+    }
+   ]
+  }
+ },
+ "modellzonen": {
+  "an": false,
+  "zonen": []
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "c-oeff",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "c-oeff",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "l-intern",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "l-intern",
+   "kunde": "k-b"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-kd",
+   "kunde": "k-b"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-kd",
+   "kunde": null
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "c-kd",
+   "kunde": "k-a"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "c-kd",
+   "kunde": "k-b"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "l-intern",
+   "kunde": "k-a"
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "code": null,
+ "grenzen": {
+  "arten": {
+   "dokumentablage": {
+    "datei_max": 2048
+   },
+   "fachportal": {
+    "datei_max": 2048
+   },
+   "git-repo": {
+    "datei_max": 2048
+   },
+   "markdown-vault": {
+    "datei_max": 2048
+   },
+   "planung": {
+    "datei_max": 2048
+   },
+   "tickets": {
+    "datei_max": 2048
+   },
+   "vektorindex": {
+    "datei_max": 2048
+   },
+   "wiki": {
+    "datei_max": 2048
+   }
+  },
+  "orte": [
+   {
+    "zugang": "git",
+    "ort": "ort-git",
+    "datei_max": 2048
+   },
+   {
+    "zugang": "index",
+    "ort": "ort-index",
+    "datei_max": 2048
+   },
+   {
+    "zugang": "mcp",
+    "ort": "ort-mcp",
+    "datei_max": 2048
+   },
+   {
+    "zugang": "versionsverwaltung",
+    "ort": "ort-versionsverwaltung",
+    "datei_max": 2048
+   }
+  ]
+ }
+}

@@ -11,7 +11,7 @@ use kosten::kern::{Budget, Einstellung, Ziel};
 use serde_json::Value;
 
 /// Every case of the watch; a new file `betrieb-*.json` must be named here, so none is skipped.
-const DATEIEN: [&str; 14] = [
+const DATEIEN: [&str; 15] = [
     "betrieb-aus",
     "betrieb-bruch",
     "betrieb-doppelt-gelesen",
@@ -23,6 +23,7 @@ const DATEIEN: [&str; 14] = [
     "betrieb-monatswechsel",
     "betrieb-neustart",
     "betrieb-ohne-preise",
+    "betrieb-stand-unvollstaendig",
     "betrieb-waehrung",
     "betrieb-warnung-einmal",
     "betrieb-zeile-form",
@@ -138,7 +139,7 @@ fn alle_faelle_des_betriebs() {
             schritte_gelaufen += 1;
         }
     }
-    assert_eq!(schritte_gelaufen, 31);
+    assert_eq!(schritte_gelaufen, 35);
 }
 
 /// A restart: the core fed once with every line of a case that has only lines gives the message of its last step

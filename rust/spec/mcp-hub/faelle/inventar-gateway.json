@@ -1,0 +1,23 @@
+{
+  "fassung": 1,
+  "server": "gateway",
+  "lesen": [
+    "fachwissen_ask_experts",
+    "fachwissen_explore_content",
+    "fachwissen_find_best_practice",
+    "fachwissen_find_content",
+    "firma_jira_jira_get_issue",
+    "firma_jira_jira_search",
+    "firma_wiki_get_attachments",
+    "firma_wiki_get_page",
+    "firma_wiki_get_page_children",
+    "firma_wiki_list_pages",
+    "firma_wiki_list_spaces",
+    "firma_wiki_search",
+    "gwdienst_status"
+  ],
+  "umkehrbar": [
+    "fachwissen_new_conversation"
+  ],
+  "unumkehrbar": []
+}

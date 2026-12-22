@@ -1,0 +1,62 @@
+{
+ "name": "identitaet-kontenliste-bleibt",
+ "code": null,
+ "identitaet": "identitaet.fehlt",
+ "admins": [
+  "ps_00000000000000000000000000000d04"
+ ],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [
+  "ps_00000000000000000000000000000d04"
+ ],
+ "gruppen": {
+  "g-team-a": [
+   "ps_00000000000000000000000000000d09"
+  ],
+  "g-team-b": []
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.code",
+   "code": "identitaet.fehlt"
+  }
+ ],
+ "schritte": [
+  {
+   "angenommen": true,
+   "code": null,
+   "zeile": {
+    "aktionsname": "regel.geaendert",
+    "alt": null,
+    "antrag": null,
+    "code": null,
+    "ebene": "firma",
+    "ergebnis": "geaendert",
+    "handelnd": "ps_00000000000000000000000000000d04",
+    "neu": "ce909dca98cda51076c531fa0d7b36531ac536987ea2e636210bdbf180632c45",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.nicht_befugt",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": "ce909dca98cda51076c531fa0d7b36531ac536987ea2e636210bdbf180632c45",
+    "antrag": null,
+    "code": "ebenen.nicht_befugt",
+    "ebene": "firma",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000d01",
+    "neu": "ce909dca98cda51076c531fa0d7b36531ac536987ea2e636210bdbf180632c45",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   }
+  }
+ ],
+ "freigaben": []
+}

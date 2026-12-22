@@ -1,0 +1,18 @@
+{
+ "beschreibung": "gateway ohne Wert auf stdin (der Test gibt keine Eingabe): kein Schlüssel, keine Datei",
+ "args": [
+  "gateway"
+ ],
+ "attrappe": "erfolg",
+ "token": {
+  "praefix": "gho_",
+  "fuell": "A",
+  "laenge": 40
+ },
+ "ziel": "frei",
+ "echtes_heim": "leer",
+ "bundtool": "leer",
+ "wegwerf_wurzel": "ok",
+ "signal": null,
+ "reste": "keine"
+}

@@ -30,10 +30,10 @@ FORMEN = os.path.join(HIER, "rueckweg", "formen.txt")
 GIT_UMG = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_AUTHOR_NAME": "<your-github-user>",
-    "GIT_AUTHOR_EMAIL": "<your-github-user>@users.noreply.github.com",
-    "GIT_COMMITTER_NAME": "<your-github-user>",
-    "GIT_COMMITTER_EMAIL": "<your-github-user>@users.noreply.github.com",
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.invalid",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.invalid",
     "GIT_AUTHOR_DATE": "2026-12-16T00:00:00Z",
     "GIT_COMMITTER_DATE": "2026-12-16T00:00:00Z",
 }
@@ -818,6 +818,29 @@ class PowerShell(unittest.TestCase):
         self.assertEqual(rc, 16, err)
         self.assertIn("rueckweg.dienst_halt wb-halter", err)
         self.assertEqual(auf, "halt wb-dienst halt wb-halter start wb-dienst")
+
+
+class Kontoform(unittest.TestCase):
+    """The names of `loginctl list-users` have the form of the account names of the package (also names of a directory service)."""
+
+    def test_names_of_a_directory_service_are_listed_and_other_forms_are_not(self):
+        zeilen = "\n".join(
+            "%d %s" % (1000 + i, n)
+            for i, n in enumerate(
+                ("anna", "max.muster", "max.muster@firma.example", "a..b", "Max.Muster", ".max", "max/x", "a@b@c", "a@b_c", "a" * 65)
+            )
+        )
+
+        class Eng(ziel.Umgebung):
+            def __init__(self):
+                self.wurzeln = ()
+
+            def _lauf(self, kommando):
+                if kommando[:2] == ["loginctl", "list-users"]:
+                    return 0, zeilen
+                return 0, "active"
+
+        self.assertEqual(Eng().nutzer(), ["anna", "max.muster", "max.muster@firma.example", "a..b"])
 
 
 class Form(unittest.TestCase):

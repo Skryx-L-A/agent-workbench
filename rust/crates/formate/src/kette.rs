@@ -21,7 +21,12 @@ mod pruefen;
 mod quelle;
 mod schreiber;
 // The line of the brain service (section 6.15), in a module of its own.
+mod zugangzeilen;
 mod zugriffzeile;
+// The line of the transition of a vault (section 6.17), in a module of its own.
+mod uebergangszeile;
+// The line of the fold of a resting session (section 6.19), in a module of its own.
+mod faltungszeile;
 
 use std::fmt;
 
@@ -518,7 +523,7 @@ pub fn zeile_ordnermarke(o: &Ordnermarke, vorher: &str) -> Result<String, Fehler
     }))
 }
 
-/// One of the six sources: `gateway`, `stelle`, `brain`, `halter`, `ordnermarke` or `vorgabe` (the lines `vorgabe.geladen` and
+/// One of the sources: `gateway`, `stelle`, `brain`, `halter`, `ordnermarke`, `vorgabe` (the lines `vorgabe.geladen` and
 /// `vorgabe.abgelehnt` of section 6.10, written by the service; decision of the project, 04.12.2026).
 fn quelle_ok(quelle: &str) -> bool {
     matches!(
@@ -528,13 +533,17 @@ fn quelle_ok(quelle: &str) -> bool {
             | "anker" | "ausrollen"
             // the budget warnings of the watch in operation (section 6.13; decision of the orchestrator, 16.12.2026)
             | "kosten"
+            // the use of the list of admin accounts as an emergency (section 6.16, Nachtrag 18.12.2026)
+            | "admin"
+            // the fold of a resting session of the service of the surfaces (section 6.19)
+            | "sitzung"
     )
 }
 
 /// The name of the chain file for a source and a time: `<quelle>-<JJJJ-MM>.jsonl`.
 ///
 /// # Errors
-/// `feld_ungueltig:quelle` when `quelle` is not one of the six sources; `zeit_ungueltig`.
+/// `feld_ungueltig:quelle` when `quelle` is not one of the sources of `quelle_ok`; `zeit_ungueltig`.
 pub fn abschnitt(quelle: &str, ms: i64) -> Result<String, Fehler> {
     if !quelle_ok(quelle) {
         return Err(Fehler::FeldUngueltig("quelle"));

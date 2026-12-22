@@ -192,6 +192,12 @@ fall_manifest("pfad-form-punkt-ende", "Segment endet mit einem Punkt (Windows st
 fall_manifest("pfad-form-reserviert", "Segment `nul.txt` ist ein reservierter Windows-Name", mit(lambda o: o["dateien"].append(datei("daten/nul.txt", "daten"))), "pfad_form")
 fall_manifest("pfad-form-manifest", "`manifest.json` steht nie in der eigenen Liste", mit(lambda o: o["dateien"].append(datei("manifest.json", "daten"))), "pfad_form")
 fall_manifest("pfad-form-201", "Pfad mit 201 Zeichen", mit(lambda o: o["dateien"].append(datei("daten/" + "a" * 195, "daten"))), "pfad_form")
+# Entscheid des Orchestrators, 18.12.2026: `@` im Pfad nur unter Ubuntu (Name der systemd-Vorlageneinheit `werkbank-nutzer@.service`).
+fall_manifest("gueltig-pfad-at-linux", "Ubuntu: `@` im Pfad (Vorlageneinheit `werkbank-nutzer@.service` und Ordner `user@.service.d`)",
+              linux(lambda o: o["dateien"].extend([datei("usr/lib/systemd/system/werkbank-nutzer@.service", "daten"),
+                                                   datei("usr/lib/systemd/system/user@.service.d/werkbank-nutzer.conf", "daten")])))
+fall_manifest("pfad-form-at-windows", "Windows: `@` im Pfad bleibt abgelehnt", mit(lambda o: o["dateien"].append(datei("bin/werkbank@1", "daten"))), "pfad_form")
+fall_manifest("pfad-form-at-linux-gross", "Ubuntu: `@` erlaubt keine Großbuchstaben", linux(lambda o: o["dateien"].append(datei("usr/lib/Werkbank@.service", "daten"))), "pfad_form")
 fall_manifest("pruefsumme-gross", "Prüfsumme in Großbuchstaben", mit(lambda o: o["dateien"][0].update(sha256=sha("x").upper())), "pruefsumme_form")
 fall_manifest("pruefsumme-kurz", "Prüfsumme mit 63 Zeichen", mit(lambda o: o["dateien"][0].update(sha256=sha("x")[:63])), "pruefsumme_form")
 fall_manifest("groesse-negativ", "Größe -1", mit(lambda o: o["dateien"][0].update(groesse=-1)), "groesse_bereich")
@@ -281,6 +287,7 @@ def mac(aendern=None):
 
 
 fall_manifest("gueltig-macos", "Manifest des pkg für macOS (Apple-Silicon): Pfade relativ zu `/`, alle Pflichtdateien", mac())
+fall_manifest("pfad-form-at-macos", "macOS: `@` im Pfad bleibt abgelehnt", mac(lambda o: o["dateien"].append(datei("Library/Werkbank/x@y", "daten"))), "pfad_form")
 fall_manifest("pflichtdatei-macos-halter", "das Programm des Halters fehlt", mac(lambda o: o["dateien"].pop(2)), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-macos-plist", "die launchd-Datei des Halters fehlt", mac(lambda o: o["dateien"].pop(4)), "pflichtdatei_fehlt")
 fall_manifest("pfad-form-manifest-macos", "`Library/Werkbank/manifest.json` steht nie in der eigenen Liste (macOS)",
@@ -440,7 +447,7 @@ fall_liste("anmeldung-quelle-fehlt", "die Quelle der Anmeldung gibt es im Arbeit
 import glob as _glob
 VAULT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "such-socket", "vorfuehr-vault")
 VAULT_REL = sorted(os.path.relpath(f, VAULT_DIR).replace(os.sep, "/") for f in _glob.glob(VAULT_DIR + "/**/*", recursive=True) if os.path.isfile(f))
-assert len(VAULT_REL) == 21
+assert len(VAULT_REL) == 22
 ZIEL_VAULT = ["usr/share/werkbank/probelauf/vorfuehr-vault/" + v.lower() for v in VAULT_REL]
 QUELLE_VAULT = ["datei:spec/such-socket/vorfuehr-vault/" + v for v in VAULT_REL]
 LAEUFER_QUELLE = "datei:spec/vorfuehrung/laeufer/werkbank-probelauf"
@@ -613,6 +620,18 @@ fall_sl("gueltig-bwrap-kopie", "Form B: das `bubblewrap` aus dem Ubuntu-Archiv s
         "anyhow\t1.0.100\tMIT OR Apache-2.0\tcrates.io\nbubblewrap\t0.11.0\tLGPL-2.0-or-later\tubuntu-archiv\nserde\t1.0.228\tMIT OR Apache-2.0\tcrates.io\n",
         im_paket=[{"name": "serde", "version": "1.0.228"}, {"name": "bubblewrap", "version": "0.11.0"}])
 fall_sl("herkunft-ubuntu-fremder-name", "`ubuntu-archiv` gilt nur für `bubblewrap`", SL.replace("serde\t1.0.228\tMIT OR Apache-2.0\tcrates.io", "serde\t1.0.228\tMIT OR Apache-2.0\tubuntu-archiv"), "stueckliste_herkunft")
+# Gelieferte Fremddateien (Nachtrag 18.12.2026): eine Zeile mit Herkunft `geliefert`, Lizenz bis 4096 Zeichen
+GELIEFERT_LANG = " AND ".join(["MIT"] * 512)  # 4091 Zeichen
+fall_sl("gueltig-geliefert", "Bun und der Lizenztext von ripgrep stehen als gelieferte Fremddateien in der Liste",
+        "anyhow\t1.0.100\tMIT OR Apache-2.0\tcrates.io\nbun\t1.4.4\tMIT AND (Apache-2.0 OR MIT)\tgeliefert\n"
+        "rg-lizenz\t16.0.0\tUnlicense OR MIT\tgeliefert\nserde\t1.0.228\tMIT OR Apache-2.0\tcrates.io\n"
+        "zlib-rs\t0.5.2\tZlib\tcrates.io\n")
+fall_sl("gueltig-geliefert-lange-lizenz", "eine gelieferte Fremddatei darf einen Ausdruck bis 4096 Zeichen tragen",
+        SL + "zzz-bun\t1.4.4\t" + GELIEFERT_LANG + "\tgeliefert\n")
+fall_sl("feld-form-geliefert-zu-lang", "ein Ausdruck über 4096 Zeichen ist auch bei `geliefert` falsch",
+        SL + "zzz-bun\t1.4.4\t" + GELIEFERT_LANG + " AND MITX\tgeliefert\n", "stueckliste_feld_form")
+fall_sl("feld-form-crates-lange-lizenz", "eine Bibliothek von crates.io behält die Grenze von 128 Zeichen",
+        SL + "zzz-lib\t1.0.0\t" + " AND ".join(["MIT"] * 26) + "\tcrates.io\n", "stueckliste_feld_form")
 fall_sl("fehlt-bwrap-kopie", "die bwrap-Kopie ist im Paket, aber nicht in der Liste", SL, "stueckliste_fehlt",
         im_paket=IM_PAKET + [{"name": "bubblewrap", "version": "0.11.0"}])
 fall_sl("verboten-webpki-roots", "`webpki-roots` bringt ein festes CA-Bündel mit; der System-Truststore gilt immer",
@@ -746,6 +765,8 @@ LAGE = {
 }
 OK_ZEILE = "pruef.ok: Alle 6 Pruefungen bestanden."
 STELLE_ZEILE = "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten"
+# Unter Linux nennt die Zeile den Befehl, der die Einrichtung der Person erneut anstößt (Entscheid des Orchestrators, 21.12.2026).
+STELLE_ZEILE_LINUX = "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: sudo dpkg-reconfigure werkbank"
 
 
 def lage(aendern=None):
@@ -803,6 +824,42 @@ fall_pruef("wfp-sperre-fehlt", "Sperre eines Containers fehlt", 1,
            lage(lambda o: o.update(wfp="sperre_fehlt")))
 fall_pruef("wfp-nicht-pruefbar", "Filter nicht lesbar (Recht fehlt)", 1,
            rot(["pruef.wfp_nicht_pruefbar: Die Filter der Werkbank waren nicht pruefbar."]), lage(lambda o: o.update(wfp="nicht_pruefbar")))
+# `wfp` vor dem ersten Projekt (Nachtrag 18.12.2026, Entscheid des Orchestrators): kein Befund, Hinweis, ohne Befund rc 20, nie 0.
+WFP_NOCH_NICHT = "pruef.wfp_noch_nicht_anwendbar: Noch kein Agentencontainer; die Sperren prueft diese Pruefung ab dem ersten Projekt."
+fall_pruef("wfp-noch-nicht-anwendbar", "Dienst und Filtergruppe laufen, noch kein Agentencontainer: rc 20 mit Hinweis, nie 0", 20,
+           [WFP_NOCH_NICHT], lage(lambda o: o.update(wfp="noch_nicht_anwendbar")))
+fall_pruef("wfp-noch-nicht-anwendbar-mit-befund", "noch kein Container und ein echter Befund: rc 1, der Hinweis zaehlt nicht", 1,
+           ["pruef.vault_fehlt: Der Vault-Ordner fehlt.", WFP_NOCH_NICHT, "pruef.rot: 1 Befunde."],
+           lage(lambda o: o.update(wfp="noch_nicht_anwendbar", vault="fehlt")))
+fall_pruef("wfp-noch-nicht-anwendbar-stelle-fehlt", "noch kein Container, Stelle fehlt, drei Konten: rc 20, Stellenzeile zuletzt", 20,
+           [WFP_NOCH_NICHT, STELLE_ZEILE], lage(lambda o: o.update(wfp="noch_nicht_anwendbar", stelle="fehlt", konten=3)))
+# `halter`, `einstellungen` und `vault` vor dem ersten Projekt (kein Laufordner der Person; Nachtrag 18.12.2026, Entscheid des
+# Orchestrators): je ein Hinweis, kein Befund, ohne Befund rc 20, nie 0. Der Testbau bleibt ein Befund. Die Gegenproben (Laufordner da,
+# `lauf.json` nicht lesbar -> Befund) sind `halter-unkonfiguriert`, `einstellungen-nicht-pruefbar` und `vault-nicht-pruefbar`.
+HALTER_NOCH_NICHT = "pruef.halter_noch_nicht_anwendbar: Noch kein Projekt; der Dienst wb-halter laeuft mit der Startkonfiguration."
+EINST_NOCH_NICHT = "pruef.einstellungen_noch_nicht_anwendbar: Noch kein Projekt; die Einstellungsdatei prueft diese Pruefung ab dem ersten Projekt."
+VAULT_NOCH_NICHT = "pruef.vault_noch_nicht_anwendbar: Noch kein Projekt; den Vault-Ordner prueft diese Pruefung ab dem ersten Projekt."
+
+
+def vor_dem_ersten_projekt(o):
+    o.update(halter="noch_nicht_anwendbar", wfp="noch_nicht_anwendbar", einstellungen={"zustand": "noch_nicht_anwendbar"},
+             vault="noch_nicht_anwendbar")
+
+
+fall_pruef("halter-unkonfiguriert", "Dienst laeuft mit der Startkonfiguration, der Laufordner der Person besteht: Befund", 1,
+           rot(["pruef.halter_unkonfiguriert: Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden."]),
+           lage(lambda o: o.update(halter="unkonfiguriert")))
+fall_pruef("erstprojekt", "frische Installation, vollstaendiges Paket, noch kein Projekt: rc 20 mit vier Hinweisen, nie 0", 20,
+           [HALTER_NOCH_NICHT, WFP_NOCH_NICHT, EINST_NOCH_NICHT, VAULT_NOCH_NICHT], lage(vor_dem_ersten_projekt))
+fall_pruef("erstprojekt-testbau", "wie vor, aber ein Testbau: rc 1 mit einem Befund, die vier Hinweise zaehlen nicht", 1,
+           ["pruef.paketstand_testbau: Das Paket ist ein Testbau.", HALTER_NOCH_NICHT, WFP_NOCH_NICHT, EINST_NOCH_NICHT, VAULT_NOCH_NICHT,
+            "pruef.rot: 1 Befunde."],
+           lage(lambda o: (vor_dem_ersten_projekt(o), o["paketstand"].update(bau="test"))))
+fall_pruef("erstprojekt-stelle-fehlt", "wie vor, Stelle fehlt, drei Konten: rc 20, vier Hinweise, Stellenzeile zuletzt", 20,
+           [HALTER_NOCH_NICHT, WFP_NOCH_NICHT, EINST_NOCH_NICHT, VAULT_NOCH_NICHT, STELLE_ZEILE],
+           lage(lambda o: (vor_dem_ersten_projekt(o), o.update(stelle="fehlt", konten=3))))
+fall_pruef("erstprojekt-einzeln-vault", "nur der Vault vor dem ersten Projekt, alles andere gruen: rc 20 mit dem einen Hinweis", 20,
+           [VAULT_NOCH_NICHT], lage(lambda o: o.update(vault="noch_nicht_anwendbar")))
 fall_pruef("einstellungen-fehlt", "Einstellungsdatei fehlt", 1,
            rot(["pruef.einstellungen_fehlt: Die Einstellungsdatei fehlt oder ist nicht lesbar."]),
            lage(lambda o: o.update(einstellungen={"zustand": "fehlt"})))
@@ -925,7 +982,7 @@ def dienst(kern=None):
 
 
 fall_pruef("linux-gruen", "Ubuntu: alle acht Prüfungen bestanden", 0, [OK7], lx())
-fall_pruef("linux-stelle-einrichten", "A108 unter Linux: nur die Stelle fehlt, zwei Konten: rc 20", 20, [STELLE_ZEILE],
+fall_pruef("linux-stelle-einrichten", "A108 unter Linux: nur die Stelle fehlt, zwei Konten: rc 20", 20, [STELLE_ZEILE_LINUX],
            lx(lambda o: o.update(stelle="fehlt", konten=2)))
 fall_pruef("linux-stelle-ein-konto", "A108 Gegenprobe 1 unter Linux: ein Konto, rc 0", 0, [OK7], lx(lambda o: o.update(stelle="fehlt")))
 fall_pruef("linux-stelle-nicht-bei-befund", "A108 Gegenprobe 2 unter Linux: ein Befund gibt rc 1 ohne Stellenzeile", 1,
@@ -1008,7 +1065,7 @@ fall_pruef("linux-system-bwrap-ubuntu-mit-befund", "Hinweis und ein echter Befun
            ["pruef.vault_rechte: Der Vault-Ordner hat falsche Rechte.", HINWEIS_UBUNTU, "pruef.rot: 1 Befunde."],
            lx(lambda o: o.update(system_bwrap="ubuntu", vault="rechte")))
 fall_pruef("linux-system-bwrap-ubuntu-stelle-einrichten", "Hinweis und A108: der Hinweis steht vor der Stellenzeile, die Stellenzeile bleibt die letzte, rc 20", 20,
-           [HINWEIS_UBUNTU, STELLE_ZEILE], lx(lambda o: o.update(system_bwrap="ubuntu", stelle="fehlt", konten=2)))
+           [HINWEIS_UBUNTU, STELLE_ZEILE_LINUX], lx(lambda o: o.update(system_bwrap="ubuntu", stelle="fehlt", konten=2)))
 fall_pruef("linux-system-bwrap-gesperrt-ausdruecklich", "`system_bwrap: gesperrt` ist die Vorgabe: kein Hinweis", 0, [OK7], lx(lambda o: o.update(system_bwrap="gesperrt")))
 fall_pruef("linux-system-bwrap-ubuntu-und-frei", "Hinweis und der rote Zustand `system_bwrap_frei` (Freigabe von einem Profil der Werkbank oder ohne Profil) zusammen: ein Befund", 1,
            ["pruef.apparmor_system_bwrap_frei: Das System-bwrap ist fuer jeden Nutzer freigegeben.", HINWEIS_UBUNTU, "pruef.rot: 1 Befunde."],
@@ -1025,7 +1082,7 @@ fall_pruef("linux-ubuntu-profil-entladen-mit-befund", "der Zustand steht vor `pr
            ["pruef.vault_rechte: Der Vault-Ordner hat falsche Rechte.", UBUNTU_ENTLADEN, "pruef.rot: 1 Befunde."],
            lx(lambda o: o.update(ubuntu_profil="entladen", vault="rechte")))
 fall_pruef("linux-ubuntu-profil-geladen-stelle-einrichten", "Zustand und Hinweis stehen vor der Stellenzeile, sie bleibt die letzte, rc 20", 20,
-           [UBUNTU_GELADEN, HINWEIS_UBUNTU, STELLE_ZEILE],
+           [UBUNTU_GELADEN, HINWEIS_UBUNTU, STELLE_ZEILE_LINUX],
            lx(lambda o: o.update(ubuntu_profil="geladen", system_bwrap="ubuntu", stelle="fehlt", konten=2)))
 fall_pruef("linux-ubuntu-profil-ohne-feld", "ohne das Feld `ubuntu_profil` (Sperre aus oder Liste der Profile nicht lesbar) steht keine Zeile da", 0, [OK7], lx())
 HINWEIS_SUDO = "pruef.hinweis_sudo: Ohne root waren nicht alle Pruefungen moeglich; fuer diese Pruefungen mit sudo aufrufen."
@@ -1362,6 +1419,11 @@ fall_statisch("such-mcp-mit-needed", "such-mcp listet eine Bibliothek (DT_NEEDED
 GATE_ZIEL = "usr/lib/werkbank/werkbank-gate"
 fall_statisch("gueltig-mit-gate", "Starter, Weiterreicher, such-mcp und werkbank-gate sind statisch", [elf(STARTER_ZIEL), elf(WEITER_ZIEL), elf(SUCH_ZIEL), elf(GATE_ZIEL)])
 fall_statisch("gate-dynamisch", "werkbank-gate ist dynamisch gelinkt: als Hook läse es LD_PRELOAD des Agenten", [elf(STARTER_ZIEL), elf(GATE_ZIEL, True, ["libc.so.6"])], "programm_nicht_statisch")
+# Entscheid des Orchestrators, 18.12.2026: werkbank-mcp-shim (zweites Programm des Crates mcp-hub) ist statisch wie such-mcp; es läuft im Einschluss.
+SHIM_ZIEL = "usr/lib/werkbank/werkbank-mcp-shim"
+fall_statisch("gueltig-mit-mcp-shim", "Starter, such-mcp und werkbank-mcp-shim sind statisch", [elf(STARTER_ZIEL), elf(SUCH_ZIEL), elf(SHIM_ZIEL)])
+fall_statisch("mcp-shim-dynamisch", "werkbank-mcp-shim ist dynamisch gelinkt: im Einschluss läse es LD_PRELOAD des Agenten", [elf(STARTER_ZIEL), elf(SHIM_ZIEL, True, ["libc.so.6"])], "programm_nicht_statisch")
+fall_statisch("mcp-shim-mit-needed", "werkbank-mcp-shim listet eine Bibliothek (DT_NEEDED)", [elf(SHIM_ZIEL, False, ["libgcc_s.so.1"])], "programm_nicht_statisch")
 fall_statisch("gate-mit-needed", "werkbank-gate listet eine Bibliothek (DT_NEEDED)", [elf(GATE_ZIEL, False, ["libgcc_s.so.1"])], "programm_nicht_statisch")
 
 
@@ -1383,23 +1445,30 @@ def fall_deb(name, beschreibung, eintraege, schritt=2, code=None):
          {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
 
 
-fall_deb("gueltig-schritt2", "Schritt II: der Modellweg trägt 2755, root, wb-bruecke und gid 65533; alles andere root/root", DEB_BASIS + [MW_GUT])
-fall_deb("gueltig-schritt1", "Schritt I: der Modellweg trägt 0755 root/root, sein Bit kommt aus dpkg-statoverride", DEB_BASIS + [kopf(MW)], 1)
-fall_deb("schritt1-setgid", "Schritt I: ein Eintrag trägt setgid, auch mit der Gruppe der Liste", DEB_BASIS + [MW_GUT], 1, "deb_setgid")
-fall_deb("gruppe-root", "2755 mit root/root, wie --root-owner-group es schreibt: die Gruppe fehlt", DEB_BASIS + [kopf(MW, "2755")], code="deb_setgid")
-fall_deb("ohne-gruppenname", "2755 mit gid 65533, aber leerem Gruppennamen", DEB_BASIS + [dict(MW_GUT, gname="")], code="deb_setgid")
-fall_deb("andere-gid", "2755 mit wb-bruecke, aber gid 0: fehlt die Gruppe, wäre es setgid root", DEB_BASIS + [dict(MW_GUT, gid=0)], code="deb_setgid")
-fall_deb("andere-gruppe", "2755 mit der Rollengruppe wb-hub statt wb-bruecke", DEB_BASIS + [dict(MW_GUT, gname="wb-hub")], code="deb_setgid")
-fall_deb("anderer-eigentuemer", "2755 mit wb-bruecke, aber nicht root als Eigentümer", DEB_BASIS + [dict(MW_GUT, uname="wb", uid=1000)], code="deb_setgid")
-fall_deb("anderer-modus", "setgid mit 2775 statt 2755", DEB_BASIS + [dict(MW_GUT, modus="2775")], code="deb_setgid")
+HUB = "usr/lib/werkbank/werkbank-mcp-hub"
+HUB_GUT = kopf(HUB, "2755", gid=65533, gname="wb-hub")
+fall_deb("gueltig-schritt2", "Schritt II: der Modellweg trägt 2755, root, wb-bruecke und gid 65533, der Hub 2755 und wb-hub; alles andere root/root",
+         DEB_BASIS + [MW_GUT, HUB_GUT])
+fall_deb("gueltig-schritt1", "Schritt I: Modellweg und Hub tragen 0755 root/root, ihr Bit kommt aus dpkg-statoverride", DEB_BASIS + [kopf(MW), kopf(HUB)], 1)
+fall_deb("schritt1-setgid", "Schritt I: ein Eintrag trägt setgid, auch mit der Gruppe der Liste", DEB_BASIS + [MW_GUT, kopf(HUB)], 1, "deb_setgid")
+fall_deb("schritt1-setgid-hub", "Schritt I: der Hub trägt setgid mit der Gruppe der Liste", DEB_BASIS + [kopf(MW), HUB_GUT], 1, "deb_setgid")
+fall_deb("hub-ohne-gruppe", "Schritt II: der Hub trägt 2755 mit root/root: die Gruppe wb-hub fehlt", DEB_BASIS + [MW_GUT, kopf(HUB, "2755")], code="deb_setgid")
+fall_deb("hub-andere-gruppe", "Schritt II: der Hub trägt die Gruppe wb-bruecke statt wb-hub", DEB_BASIS + [MW_GUT, dict(HUB_GUT, gname="wb-bruecke")], code="deb_setgid")
+fall_deb("hub-ohne-setgid", "Schritt II: der Hub steht im deb ohne setgid", DEB_BASIS + [MW_GUT, kopf(HUB)], code="deb_setgid")
+fall_deb("gruppe-root", "2755 mit root/root, wie --root-owner-group es schreibt: die Gruppe fehlt", DEB_BASIS + [kopf(MW, "2755"), HUB_GUT], code="deb_setgid")
+fall_deb("ohne-gruppenname", "2755 mit gid 65533, aber leerem Gruppennamen", DEB_BASIS + [dict(MW_GUT, gname=""), HUB_GUT], code="deb_setgid")
+fall_deb("andere-gid", "2755 mit wb-bruecke, aber gid 0: fehlt die Gruppe, wäre es setgid root", DEB_BASIS + [dict(MW_GUT, gid=0), HUB_GUT], code="deb_setgid")
+fall_deb("andere-gruppe", "2755 mit der Rollengruppe wb-hub statt wb-bruecke", DEB_BASIS + [dict(MW_GUT, gname="wb-hub"), HUB_GUT], code="deb_setgid")
+fall_deb("anderer-eigentuemer", "2755 mit wb-bruecke, aber nicht root als Eigentümer", DEB_BASIS + [dict(MW_GUT, uname="wb", uid=1000), HUB_GUT], code="deb_setgid")
+fall_deb("anderer-modus", "setgid mit 2775 statt 2755", DEB_BASIS + [dict(MW_GUT, modus="2775"), HUB_GUT], code="deb_setgid")
 fall_deb("ausserhalb-liste", "setgid an einer Datei außerhalb der Liste, mit der Gruppe der Liste",
-         [kopf(""), kopf("usr/bin/werkbank-pruefen", "2755", gid=65533, gname="wb-bruecke"), MW_GUT], code="deb_setgid")
-fall_deb("liste-ohne-setgid", "Schritt II: der Pfad der Liste steht im deb ohne setgid", DEB_BASIS + [kopf(MW)], code="deb_setgid")
-fall_deb("ordner-setgid", "setgid an einem Ordner", [kopf("usr", "2755", datei=False), MW_GUT], code="deb_setgid")
-fall_deb("listenpfad-kein-datei", "der Pfad der Liste ist im deb keine reguläre Datei", DEB_BASIS + [dict(MW_GUT, datei=False)], code="deb_setgid")
-fall_deb("setuid-nie", "setuid an einem Programm", DEB_BASIS + [MW_GUT, kopf("usr/lib/werkbank/x", "4755")], code="deb_setgid")
-fall_deb("sticky-nie", "Sticky-Bit an einem Ordner", DEB_BASIS + [MW_GUT, kopf("tmp", "1755", datei=False)], code="deb_setgid")
-fall_deb("nicht-root-root", "ein anderer Eintrag gehört nicht root/root (Name des Bauhosts)", [kopf(""), kopf("usr/bin/werkbank-pruefen", uname="wb"), MW_GUT],
+         [kopf(""), kopf("usr/bin/werkbank-pruefen", "2755", gid=65533, gname="wb-bruecke"), MW_GUT, HUB_GUT], code="deb_setgid")
+fall_deb("liste-ohne-setgid", "Schritt II: der Pfad der Liste steht im deb ohne setgid", DEB_BASIS + [kopf(MW), HUB_GUT], code="deb_setgid")
+fall_deb("ordner-setgid", "setgid an einem Ordner", [kopf("usr", "2755", datei=False), MW_GUT, HUB_GUT], code="deb_setgid")
+fall_deb("listenpfad-kein-datei", "der Pfad der Liste ist im deb keine reguläre Datei", DEB_BASIS + [dict(MW_GUT, datei=False), HUB_GUT], code="deb_setgid")
+fall_deb("setuid-nie", "setuid an einem Programm", DEB_BASIS + [MW_GUT, HUB_GUT, kopf("usr/lib/werkbank/x", "4755")], code="deb_setgid")
+fall_deb("sticky-nie", "Sticky-Bit an einem Ordner", DEB_BASIS + [MW_GUT, HUB_GUT, kopf("tmp", "1755", datei=False)], code="deb_setgid")
+fall_deb("nicht-root-root", "ein anderer Eintrag gehört nicht root/root (Name des Bauhosts)", [kopf(""), kopf("usr/bin/werkbank-pruefen", uname="wb"), MW_GUT, HUB_GUT],
          code="deb_setgid")
 fall_deb("leer", "das data.tar hat keinen Eintrag", [], 1, "deb_setgid")
 
@@ -1514,6 +1583,20 @@ fall_purge("gueltig-mit-anmeldung", "ausdrückliche Ausnahme 2: die Anmeldung de
            VOR + ["ordner:/srv/beispiel/heim/nutzer1/.copilot", "datei:/srv/beispiel/heim/nutzer1/.copilot/anmeldung.json"])
 fall_purge("gueltig-systemprotokolle", "ausdrückliche Ausnahme 3: Protokolle von `dpkg`, `apt` und dem Journal",
            VOR + ["datei:/var/log/apt/history.log", "datei:/var/log/apt/term.log", "datei:/var/log/journal/abc/system.journal"])
+HEIMDATEN = ["ordner:/srv/beispiel/heim/nutzer1/.local", "ordner:/srv/beispiel/heim/nutzer1/.local/state", "ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank",
+             "ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank/hub-stand", "datei:/srv/beispiel/heim/nutzer1/.local/state/werkbank/hub-stand/pins.json",
+             "ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank/stelle", "datei:/srv/beispiel/heim/nutzer1/.local/state/werkbank/stelle/h1.schluessel",
+             "datei:/srv/beispiel/heim/nutzer1/.local/state/werkbank/stelle/protokoll/kette.jsonl"]
+fall_purge("gueltig-heimdaten-person", "ausdrückliche Ausnahme 4: Pins des Hubs, Schlüssel, Kette und Personen der Stelle im Heim bleiben, "
+           "mit den Ebenen darüber", VOR + HEIMDATEN)
+fall_purge("gueltig-heimdaten-nur-hub", "Ausnahme 4 mit nur `hub-stand`: die Ebenen darüber bleiben, weil etwas darin liegt",
+           VOR + HEIMDATEN[:5])
+fall_purge("heim-leere-ebenen", "Gegenfall zu Ausnahme 4: die Ebenen `.local/state/werkbank` stehen leer da, nichts unter `hub-stand` "
+           "oder `stelle`; das ist ein Rückstand", VOR + HEIMDATEN[:3], "entfernen_rueckstand")
+fall_purge("heim-anderer-ordner", "Gegenfall zu Ausnahme 4: ein anderer Ordner unter `.local/state/werkbank` ist keine Ausnahme",
+           VOR + HEIMDATEN + ["ordner:/srv/beispiel/heim/nutzer1/.local/state/werkbank/sitzungen"], "entfernen_rueckstand")
+fall_purge("heim-anderer-nutzer", "Gegenfall zu Ausnahme 4: `hub-stand` im Heim eines anderen Kontos ist keine Ausnahme",
+           VOR + ["ordner:/srv/beispiel/heim/nutzer2/.local/state/werkbank/hub-stand"], "entfernen_rueckstand")
 fall_purge("rolle-gruppe-weg", "Nachtrag Rolle aus der Gruppe: `purge` entfernt die angelegte Gruppe wb-bruecke", list(VOR))
 fall_purge("rolle-gruppe-bleibt", "Nachtrag Rolle aus der Gruppe: die Gruppe wb-bruecke steht nach `purge` noch da", VOR + ["gruppe:wb-bruecke"],
            "entfernen_rueckstand")
@@ -1754,6 +1837,12 @@ fall_dienst("gespraeche-folgt-dem-nutzernamen", "`lauf.gespraeche` ist der Ordne
 
 fall_dienst("agenten-folgt-dem-nutzernamen", "`lauf.agenten` ist der Ordner der Agenten: /var/lib/werkbank-agenten/<nutzer> (nach dem Namen, nicht nach der uid), ausserhalb von /var/lib/werkbank (der Einschluss schuetzt es) und ueberschneidet sich mit keinem anderen Ort von `lauf`", nutzer="anna-b", uid=77)
 
+fall_dienst("firmenvorgabe-folgt-dem-nutzernamen", "`lauf.firmenvorgabe` und `lauf.vorgabe_helfer` sind für jeden Nutzer dieselben festen Pfade; `lauf.protokoll` ist der Ordner der Kette: der Zustandsordner des Nutzers (nach dem Namen, nicht nach der uid) plus /protokoll, genau `protokoll` von lauf.json", nutzer="anna-b", uid=77)
+fall_dienst("admin-ohne-firmenvorgabe", "ein Update über eine kern.json eines früheren Pakets ohne die drei Schlüssel: sie stehen danach in der Datei, das Admin-Feld lauf.groesse bleibt, keine Journalzeile",
+            vorher_kern='{"lauf":{"programm":"/usr/lib/werkbank/werkbank-lauf","groesse":[200,50],"bestand":"/var/lib/werkbank/nutzer1/dienst/bestand.json"}}\n')
+fall_dienst("admin-fremde-firmenvorgabe", "die alte Datei nennt andere Pfade in den drei Schlüsseln: das Paket schreibt die festen Werte (kein Admin-Feld), lauf.groesse bleibt, keine Journalzeile",
+            vorher_kern='{"lauf":{"firmenvorgabe":"/x/f.json","vorgabe_helfer":"/x/v.sock","protokoll":"/x/p","groesse":[100,30]}}\n')
+
 # State of protection (decision of the orchestrator, 27.11.2026): three optional keys of `lauf`, each only when its own step measured it
 SCHUTZ = {"datum": "2026-11-27", "probelauf": "gruen", "halter_json": True, "halter_einheit": True, "vorgabe_datei": True}
 fall_dienst("schutz-alles", "grüner Probelauf in Schritt 3, halter.json aus Schritt 2c mit der Einheit im Paket, die Datei der Firma aus Schritt 2d: alle drei Schlüssel, die Daten in UTC als YYYY-MM-DD",
@@ -1840,6 +1929,24 @@ fall_dienst("modellwahl-heim-fehlt", "der Ordner des Heims fehlt: der Schlüssel
             modellwahl=dict(MW, ordner="fehlt"))
 fall_dienst("modellwahl-heim-fremder-eigner", "das Heim gehört einer anderen uid: der Schlüssel fehlt, eine Journalzeile",
             modellwahl=dict(MW, eigner=1001))
+# `lauf.mcp_hub` (contract dienst, "Nachtrag 18.12.2026: MCP-Hub je Sitzung"; Entscheid des Orchestrators, 18.12.2026): three absolute paths; the key is
+# there exactly when the home is valid (same condition as `lauf.modellwahl`), so the cases of the home above check the missing key too.
+fall_dienst("mcp-hub-folgt-uid-und-heim", "eine andere uid und ein anderes Heim: `lauf.mcp_hub.ordner` folgt der uid, `stand` dem Heim, `halter` ist fest",
+            nutzer="anna-b", uid=1234,
+            modellwahl={"lauf_json": json.dumps(_ref.laufkonfig({"nutzer": "anna-b", "uid": 1234, "heim": "/heim/beispiel/anna-b", "harness": {}}), separators=(",", ":")) + "\n",
+                        "passwd_heim": "/heim/beispiel/anna-b", "ordner": "ordner", "eigner": 1234})
+fall_dienst("mcp-hub-ohne-heim", "kein gültiges Heim (relativ): weder `lauf.modellwahl` noch `lauf.mcp_hub`, die Sitzungen bekommen nie einen Hub, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"heim":"heim/beispiel/nutzer1"}\n', passwd_heim="heim/beispiel/nutzer1"))
+# `lauf.stelle` and the install configuration of the decision point (contract stelle, section 22; Entscheid des Orchestrators, 19.12.2026): both exist exactly when the
+# decision point is set up (`stelle`), which needs the valid home. `erwartet.uid` is the uid of the person, the folder `<run>/werkbank-stelle` is its own runtime folder.
+fall_dienst("stelle-eingerichtet", "die Stelle ist eingerichtet: `lauf.stelle` mit Ordner und uid, daneben die Installationskonfiguration der Stelle in der geschlossenen Form", stelle=True,
+            modellwahl=dict(MW))
+fall_dienst("stelle-andere-uid-und-heim", "eine andere uid, ein anderer Nutzername und ein anderes Heim: Ordner, uid, Einstellungsdatei und Schlüssel der Stelle folgen",
+            nutzer="anna-b", uid=1234, stelle=True,
+            modellwahl={"lauf_json": json.dumps(_ref.laufkonfig({"nutzer": "anna-b", "uid": 1234, "heim": "/heim/beispiel/anna-b", "harness": {}}), separators=(",", ":")) + "\n",
+                        "passwd_heim": "/heim/beispiel/anna-b", "ordner": "ordner", "eigner": 1234})
+fall_dienst("stelle-nicht-eingerichtet", "die Stelle ist nicht eingerichtet: kein Schlüssel `lauf.stelle`, die Sitzungen bekommen keinen Hub", modellwahl=dict(MW))
+fall_dienst("mcp-hub-ohne-modellwahl-feld", "ein Fall ohne Angabe zur Modellwahl prüft nur das Schreiben der Dateien: kein Heim, kein Schlüssel `mcp_hub`")
 fall_dienst("modellwahl-heim-gehoert-root", "das Heim gehört root: der Schlüssel fehlt, eine Journalzeile",
             modellwahl=dict(MW, eigner=0))
 fall_dienst("modellwahl-ungueltig-mit-admin", "ein ungültiges Heim und eine ungültige alte lauf.groesse: zuerst die Zeile des Heims, dann die der Größe",
@@ -1847,7 +1954,8 @@ fall_dienst("modellwahl-ungueltig-mit-admin", "ein ungültiges Heim und eine ung
 
 # ------------------------------------------------------------------------------------------ Einheit des Kern-Dienstes (NoNewPrivileges)
 KERN_EINHEIT_GUT = (
-    "[Unit]\nDescription=Werkbank core service\n\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json\n"
+    "[Unit]\nDescription=Werkbank core service\nWants=werkbank-stelle.service\nAfter=werkbank-stelle.service\nUpholds=werkbank-bruecke.service\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\nStartLimitIntervalSec=60\nStartLimitBurst=3\n\n[Service]\nType=simple\n"
+    "ExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json\nRestart=on-failure\nRestartSec=2\n"
     "RuntimeDirectory=werkbank\nRuntimeDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n")
 
 
@@ -1871,7 +1979,155 @@ fall_kerneinheit("folge-adressfamilien", "`RestrictAddressFamilies=` zieht NoNew
 fall_kerneinheit("folge-systemaufruf-filter", "`SystemCallFilter=` zieht NoNewPrivileges nach sich", "SystemCallFilter=@system-service\n", NNP)
 fall_kerneinheit("folge-leerer-wert-setzt-zurueck", "ein leerer Wert setzt die Option zurück", "RestrictAddressFamilies=AF_UNIX\nRestrictAddressFamilies=\n")
 fall_kerneinheit("folge-sperre-namensraeume", "`RestrictNamespaces=yes` zieht NoNewPrivileges nach sich", "RestrictNamespaces=yes\n", NNP)
+BRUECKE_EINHEIT_GUT = (
+    "[Unit]\nDescription=Werkbank bridge to the browser\nBindsTo=werkbank-kern.service\nPartOf=werkbank-kern.service\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\n"
+    "After=werkbank-kern.service\nStartLimitIntervalSec=60\nStartLimitBurst=3\n\n[Service]\nType=simple\n"
+    "ExecStart=/usr/lib/werkbank/werkbank-bruecke /etc/werkbank/bruecke.json\nRestart=on-failure\nRestartSec=2\nNoNewPrivileges=yes\n"
+    "RestrictAddressFamilies=AF_INET AF_UNIX\n\n[Install]\nWantedBy=default.target\n")
+
+
+def fall_brueckeeinheit(name, beschreibung, text, code=None):
+    fall("kerneinheit-bruecke-" + name, {"beschreibung": beschreibung, "form": "kerneinheit", "einheit": "bruecke", "text": text},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+BNEU = "bruecke_einheit_neustart"
+fall_brueckeeinheit("gueltig", "die Bruecke folgt dem Kern (BindsTo, PartOf) und startet nach einem Abbruch neu; NoNewPrivileges ist bei ihr gewollt",
+                    BRUECKE_EINHEIT_GUT)
+fall_brueckeeinheit("ohne-partof", "ohne `PartOf=` liefe die Bruecke nach einem automatischen Neustart des Kerns nicht wieder",
+                    BRUECKE_EINHEIT_GUT.replace("PartOf=werkbank-kern.service\n", ""), BNEU)
+fall_brueckeeinheit("ohne-neustart", "ohne `Restart=on-failure` bliebe die Bruecke nach einem einzelnen Abbruch aus",
+                    BRUECKE_EINHEIT_GUT.replace("Restart=on-failure\n", ""), BNEU)
+fall_brueckeeinheit("ohne-grenze", "ohne `StartLimitBurst=3` bliebe ein wiederholter Abbruch nicht sichtbar stehen",
+                    BRUECKE_EINHEIT_GUT.replace("StartLimitBurst=3\n", ""), BNEU)
+
+HALTER_EINHEIT_GUT = (
+    "[Unit]\nDescription=Werkbank holder of the keys\n" + "ConditionPathExists=/var/lib/werkbank/eingerichtet/%U\n" + "\n[Service]\nType=simple\nExecStart=/usr/lib/werkbank/werkbank-halter\nUMask=0077\n"
+    "Restart=on-failure\n\n[Install]\nWantedBy=default.target\n")
+BED = "einheit_bedingung"
+BEDINGUNG = "ConditionPathExists=/var/lib/werkbank/eingerichtet/%U\n"
+
+
+def fall_halter_einheit(name, beschreibung, text, code=None):
+    fall("kerneinheit-halter-" + name, {"beschreibung": beschreibung, "form": "kerneinheit", "einheit": "halter", "text": text},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+# Entscheid des Orchestrators, 18.12.2026: die drei Einheiten starten nur für das eingerichtete Konto (Bedingung auf die Marke, `%U` ist die uid des Nutzer-Managers)
+fall_halter_einheit("gueltig", "der Halter startet nur mit der Marke der Einrichtung", HALTER_EINHEIT_GUT)
+fall_halter_einheit("bedingung-fehlt", "ohne die Bedingung startete der Halter auch für ein Konto ohne Einrichtung und scheiterte dort",
+                    HALTER_EINHEIT_GUT.replace(BEDINGUNG, ""), BED)
+fall_halter_einheit("bedingung-andere-marke", "die Bedingung nennt einen anderen Pfad: kein Schutz für die Marke",
+                    HALTER_EINHEIT_GUT.replace("eingerichtet/%U", "eingerichtet"), BED)
+fall_halter_einheit("bedingung-verneint", "`ConditionPathExists=!...` wäre die falsche Richtung: die Einheit liefe nur ohne Marke",
+                    HALTER_EINHEIT_GUT.replace("ConditionPathExists=", "ConditionPathExists=!"), BED)
+fall_halter_einheit("bedingung-leerer-wert-setzt-zurueck", "ein leerer Wert setzt die Bedingungen zurück: sie steht danach nicht mehr",
+                    HALTER_EINHEIT_GUT.replace(BEDINGUNG, BEDINGUNG + "ConditionPathExists=\n"), BED)
+fall_halter_einheit("bedingung-neu-nach-leerem-wert", "nach dem leeren Wert gilt eine neue Zeile wieder",
+                    HALTER_EINHEIT_GUT.replace(BEDINGUNG, "ConditionPathExists=\n" + BEDINGUNG))
+fall_halter_einheit("weitere-bedingung-erlaubt", "eine zweite Bedingung neben der geforderten ist kein Befund",
+                    HALTER_EINHEIT_GUT.replace(BEDINGUNG, BEDINGUNG + "ConditionPathExists=/usr/lib/werkbank/werkbank-halter\n"))
+fall_halter_einheit("auskommentiert", "eine auskommentierte Bedingung zählt nicht",
+                    HALTER_EINHEIT_GUT.replace(BEDINGUNG, "# " + BEDINGUNG), BED)
+fall_brueckeeinheit("bedingung-fehlt", "ohne die Bedingung startete die Brücke auch für ein Konto ohne Einrichtung",
+                    BRUECKE_EINHEIT_GUT.replace(BEDINGUNG, ""), BED)
+HUB_EINHEIT_GUT = (
+    "[Unit]\nDescription=werkbank MCP-Hub der Sitzung %i\n\n[Service]\nType=exec\n"
+    "ExecStart=/usr/lib/werkbank/werkbank-mcp-hub --start %t/werkbank/hub/%i/start.json\nStandardInput=socket\nStandardOutput=socket\n"
+    "StandardError=journal\nUMask=0077\nRestart=no\n")
+
+
+def fall_hubeinheit(name, beschreibung, zusatz, code=None):
+    text = HUB_EINHEIT_GUT.replace("[Service]\n", "[Service]\n" + zusatz, 1)
+    fall("kerneinheit-hub-" + name, {"beschreibung": beschreibung, "form": "kerneinheit", "einheit": "hub", "text": text},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+HNNP = "hub_einheit_nonewprivs"
+fall_hubeinheit("gueltig", "die Vorlage des Hubs ohne NoNewPrivileges und ohne Option, die es nach sich zieht (Entscheid des Orchestrators, 18.12.2026)", "")
+fall_hubeinheit("nonewprivs", "`NoNewPrivileges=yes`: das setgid-Bit des Rollenprogramms wirkte nicht, der Hub bekäme keine Rolle", "NoNewPrivileges=yes\n", HNNP)
+fall_hubeinheit("seccomp", "`RestrictAddressFamilies=` zieht NoNewPrivileges nach sich", "RestrictAddressFamilies=AF_UNIX\n", HNNP)
+fall_hubeinheit("systemaufruf-filter", "`SystemCallFilter=` zieht NoNewPrivileges nach sich", "SystemCallFilter=@system-service\n", HNNP)
+fall_hubeinheit("ausdruecklich-nein", "`NoNewPrivileges=no` ist erlaubt (es steht nur als Aussage da)", "NoNewPrivileges=no\n")
+fall_hubeinheit("leerer-wert-setzt-zurueck", "ein leerer Wert setzt die Option zurück", "RestrictAddressFamilies=AF_UNIX\nRestrictAddressFamilies=\n")
+
+NEU = "kern_einheit_neustart"
+fall_kerneinheit("neustart-fehlt", "ohne `Restart=` bliebe der Dienst nach einem einzelnen Abbruch aus", "",
+                 NEU, KERN_EINHEIT_GUT.replace("Restart=on-failure\n", ""))
+fall_kerneinheit("neustart-immer", "`Restart=always` startet auch nach einem gewollten Ende neu", "Restart=always\n", NEU,
+                 KERN_EINHEIT_GUT.replace("Restart=on-failure\n", ""))
+fall_kerneinheit("neustart-grenze-fehlt", "ohne `StartLimitBurst=3` bliebe ein wiederholter Abbruch nicht sichtbar stehen", "", NEU,
+                 KERN_EINHEIT_GUT.replace("StartLimitBurst=3\n", ""))
+fall_kerneinheit("neustart-upholds-fehlt", "ohne `Upholds=werkbank-bruecke.service` käme die Bruecke nach einem Kill des Kerns nicht zurück (VL9)", "", NEU,
+                 KERN_EINHEIT_GUT.replace("Upholds=werkbank-bruecke.service\n", ""))
+fall_kerneinheit("neustart-upholds-andere-einheit", "`Upholds=` nennt eine andere Einheit als die Bruecke", "", NEU,
+                 KERN_EINHEIT_GUT.replace("Upholds=werkbank-bruecke.service", "Upholds=wb-halter.service"))
+fall_kerneinheit("bedingung-fehlt", "ohne die Bedingung startete der Kern auch für ein Konto ohne Einrichtung und scheiterte dort", "", BED,
+                 KERN_EINHEIT_GUT.replace(BEDINGUNG, ""))
+fall_kerneinheit("bedingung-andere-marke", "die Bedingung nennt einen anderen Pfad: kein Schutz für die Marke", "", BED,
+                 KERN_EINHEIT_GUT.replace("eingerichtet/%U", "eingerichtet/%i"))
+fall_kerneinheit("bedingung-neben-neustart-fehler", "fehlt der Neustart und die Bedingung, nennt die Prüfung den Neustart zuerst", "", NEU,
+                 KERN_EINHEIT_GUT.replace(BEDINGUNG, "").replace("Restart=on-failure\n", ""))
+fall_kerneinheit("neustart-letzter-wert-gilt", "der letzte Wert gilt: erst `RestartSec=5`, dann `RestartSec=2`", "RestartSec=5\n")
+# Entscheid des Orchestrators, 19.12.2026: der Kern will die Stelle und startet nach ihr; die Einheit der Stelle ist ein Dienst der Person ohne Einhaengeraum
+KST = "kern_einheit_stelle"
+fall_kerneinheit("stelle-wants-fehlt", "ohne `Wants=werkbank-stelle.service` startete die Stelle nicht mit dem Kern", "", KST,
+                 KERN_EINHEIT_GUT.replace("Wants=werkbank-stelle.service\n", ""))
+fall_kerneinheit("stelle-after-fehlt", "ohne `After=werkbank-stelle.service` fände der Kern die Sockets der Stelle beim Start nicht", "", KST,
+                 KERN_EINHEIT_GUT.replace("After=werkbank-stelle.service\n", ""))
+fall_kerneinheit("stelle-leerer-wert-setzt-zurueck", "ein leerer Wert setzt `After=` zurück", "", KST,
+                 KERN_EINHEIT_GUT.replace("After=werkbank-stelle.service\n", "After=werkbank-stelle.service\nAfter=\n"))
+fall_kerneinheit("stelle-neben-anderen-einheiten", "mehrere Einheiten in einer Zeile sind erlaubt", "", None,
+                 KERN_EINHEIT_GUT.replace("After=werkbank-stelle.service", "After=network.target werkbank-stelle.service"))
+fall_kerneinheit("stelle-neustart-vor-stelle", "fehlt der Neustart und die Stelle, nennt die Prüfung den Neustart zuerst", "", NEU,
+                 KERN_EINHEIT_GUT.replace("Wants=werkbank-stelle.service\n", "").replace("Restart=on-failure\n", ""))
 fall_kerneinheit("mit-anderer-haertung-ohne-folge", "`ProtectHome=read-only` zieht NoNewPrivileges nicht nach sich und ist kein Befund dieses Falls", "ProtectHome=read-only\n")
+
+STELLE_EINHEIT_GUT = (
+    "[Unit]\nDescription=Werkbank decision point\nConditionPathExists=/var/lib/werkbank/eingerichtet/%U\nConditionPathExists=/etc/werkbank/stelle/%U.json\n"
+    "ConditionPathExists=/var/lib/werkbank/%u/einstellungen.json\nBefore=werkbank-kern.service\n\n[Service]\nType=simple\n"
+    "ExecStart=/usr/lib/werkbank/werkbank-stelle --konfig /etc/werkbank/stelle/%U.json\nRestart=on-failure\nRestartSec=2\nRestartPreventExitStatus=64 78\n"
+    "RuntimeDirectory=werkbank-stelle\nRuntimeDirectoryMode=0700\nRuntimeDirectoryPreserve=no\nUMask=0077\nLimitCORE=0\nNoNewPrivileges=yes\n"
+    "RestrictAddressFamilies=AF_UNIX\nSystemCallArchitectures=native\nLockPersonality=yes\nMemoryDenyWriteExecute=yes\nRestrictRealtime=yes\n"
+    "RestrictNamespaces=yes\nSystemCallFilter=@system-service\n\n[Install]\nWantedBy=default.target\n")
+
+
+def fall_stelleeinheit(name, beschreibung, text, code=None):
+    fall("kerneinheit-stelle-" + name, {"beschreibung": beschreibung, "form": "kerneinheit", "einheit": "stelle", "text": text},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+SNR = "stelle_einheit_namensraum"
+SNEU = "stelle_einheit_neustart"
+fall_stelleeinheit("gueltig", "die Einheit der Stelle mit den erlaubten Härtungen (NoNewPrivileges, Adressfamilien, Systemaufruf-Filter) und ohne Einhängeraum", STELLE_EINHEIT_GUT)
+for schluessel, wert in (("PrivateUsers", "yes"), ("ProtectSystem", "strict"), ("ProtectHome", "read-only"), ("PrivateTmp", "yes"), ("PrivateDevices", "yes"),
+                         ("ProtectKernelTunables", "yes"), ("ProtectKernelModules", "yes"), ("ProtectKernelLogs", "yes"), ("ProtectControlGroups", "yes"),
+                         ("ProtectClock", "yes"), ("ProtectHostname", "yes"), ("ReadOnlyPaths", "/etc"), ("InaccessiblePaths", "/home"),
+                         ("ReadWritePaths", "/run"), ("BindPaths", "/run"), ("TemporaryFileSystem", "/tmp")):
+    fall_stelleeinheit("namensraum-" + schluessel.lower(), f"`{schluessel}={wert}` braucht einen Einhängeraum: die Stelle sähe die uid jedes Aufrufers als Überlauf-uid und wiese jeden ab",
+                       STELLE_EINHEIT_GUT.replace("[Service]\n", f"[Service]\n{schluessel}={wert}\n"), SNR)
+fall_stelleeinheit("namensraum-aus", "`ProtectSystem=no` und `PrivateTmp=no` sind nur Aussagen und kein Befund",
+                   STELLE_EINHEIT_GUT.replace("[Service]\n", "[Service]\nProtectSystem=no\nPrivateTmp=no\n"))
+fall_stelleeinheit("namensraum-leerer-wert-setzt-zurueck", "ein leerer Wert setzt die Option zurück",
+                   STELLE_EINHEIT_GUT.replace("[Service]\n", "[Service]\nReadOnlyPaths=/etc\nReadOnlyPaths=\n"))
+fall_stelleeinheit("namensraum-auskommentiert", "eine auskommentierte Zeile zählt nicht",
+                   STELLE_EINHEIT_GUT.replace("[Service]\n", "[Service]\n# PrivateUsers=yes\n"))
+fall_stelleeinheit("neustart-fehlt", "ohne `Restart=on-failure` bliebe die Stelle nach einem Abbruch aus",
+                   STELLE_EINHEIT_GUT.replace("Restart=on-failure\n", ""), SNEU)
+fall_stelleeinheit("neustart-immer", "`Restart=always` startete die Stelle auch nach einem Ende mit 74 oder 78 neu",
+                   STELLE_EINHEIT_GUT.replace("Restart=on-failure", "Restart=always"), SNEU)
+fall_stelleeinheit("ohne-ausnahme-78", "ohne 78 in `RestartPreventExitStatus=` liefe eine falsche Konfiguration im Kreis",
+                   STELLE_EINHEIT_GUT.replace("RestartPreventExitStatus=64 78", "RestartPreventExitStatus=64"), SNEU)
+fall_stelleeinheit("ohne-ausnahme-64", "ohne 64 in `RestartPreventExitStatus=` liefe ein falscher Aufruf im Kreis",
+                   STELLE_EINHEIT_GUT.replace("RestartPreventExitStatus=64 78", "RestartPreventExitStatus=78"), SNEU)
+fall_stelleeinheit("bedingung-marke-fehlt", "ohne die Marke startete die Stelle auch für ein Konto ohne Einrichtung",
+                   STELLE_EINHEIT_GUT.replace(BEDINGUNG, ""), BED)
+fall_stelleeinheit("bedingung-konfig-fehlt", "ohne die Bedingung auf die Konfiguration endete die Stelle mit 78 und stünde als gescheitert da",
+                   STELLE_EINHEIT_GUT.replace("ConditionPathExists=/etc/werkbank/stelle/%U.json\n", ""), BED)
+fall_stelleeinheit("bedingung-einstellungen-fehlt", "ohne die Bedingung auf die Einstellungsdatei endete die Stelle ohne Erststartprofil mit 78",
+                   STELLE_EINHEIT_GUT.replace("ConditionPathExists=/var/lib/werkbank/%u/einstellungen.json\n", ""), BED)
+fall_stelleeinheit("bedingung-leerer-wert-setzt-zurueck", "ein leerer Wert setzt die Bedingungen zurück: sie stehen danach nicht mehr",
+                   STELLE_EINHEIT_GUT.replace("Before=", "ConditionPathExists=\nBefore="), BED)
 
 
 # ------------------------------------------------------------------------------------------ Schritt II: Systemnutzer wb-halter und drei Rollengruppen
@@ -1895,6 +2151,12 @@ def fall_setgid(name, beschreibung, aenderung, gruppen, code=None, schritt=2):
 
 
 fall_setgid("gueltig", "Schritt II: das Rollenprogramm der Brücke ist root:wb-bruecke 2755, alles andere ohne setgid", {}, {MG: "wb-bruecke"})
+HUBP = "usr/lib/werkbank/werkbank-mcp-hub"
+fall_setgid("hub-gueltig", "Schritt II: der Hub trägt root:wb-hub 2755 neben dem Modellweg (Entscheid des Orchestrators, 18.12.2026)", {HUBP: "2755"},
+            {MG: "wb-bruecke", HUBP: "wb-hub"})
+fall_setgid("hub-falsche-gruppe", "Schritt II: der Hub trägt die Gruppe wb-bruecke statt wb-hub", {HUBP: "2755"}, {MG: "wb-bruecke", HUBP: "wb-bruecke"},
+            "modus_setgid")
+fall_setgid("hub-ohne-setgid", "Schritt II: der Pfad des Hubs liegt im Baum, aber ohne setgid (0755)", {HUBP: "0755"}, {MG: "wb-bruecke"}, "modus_setgid")
 fall_setgid("ausserhalb-liste", "Schritt II: `werkbank-pruefen` trägt setgid, steht aber nicht in der setgid-Liste", {"usr/bin/werkbank-pruefen": "2755"},
             {MG: "wb-bruecke", "usr/bin/werkbank-pruefen": "wb-hub"}, "modus_setgid")
 fall_setgid("ordner-ausserhalb-liste", "Schritt II: ein Ordner mit setgid (2755) steht nicht in der Liste", {"usr/lib/werkbank/": "2755"},
@@ -1999,17 +2261,22 @@ fall_sysnutzer("mitglied-hauptgruppe", "nach preinst hat die Person wb-hub als H
 # Schritt II, postinst Schritt 1c: Prüfung jeder Datei der setgid-Liste (Form `rollenprogramm`)
 ROLLENPROGRAMM_ZEILE = "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22"
 RP = {"pfad": "usr/lib/werkbank/werkbank-modellweg", "art": "datei", "eigentuemer": "root", "gruppe": "wb-bruecke", "modus": "2755"}
+RPH = {"pfad": "usr/lib/werkbank/werkbank-mcp-hub", "art": "datei", "eigentuemer": "root", "gruppe": "wb-hub", "modus": "2755"}
 
 
 def fall_rollenprogramm(name, beschreibung, code=None, vorher=None, nachher=None, journal="", rc=0):
-    vor = [RP] if vorher is None else vorher
+    vor = [RP, RPH] if vorher is None else vorher
     fall("rollenprogramm-" + name, {"beschreibung": beschreibung, "form": "rollenprogramm", "vorher": copy.deepcopy(vor),
                                     "nachher": copy.deepcopy(vor if nachher is None else nachher), "journal": journal, "postinst_rc": rc},
          {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
 
 
 def rp(**aenderung):
-    return [dict(RP, **aenderung)]
+    return [dict(RP, **aenderung), RPH]
+
+
+def rph(**aenderung):
+    return [RP, dict(RPH, **aenderung)]
 
 
 Z22 = ROLLENPROGRAMM_ZEILE + "\n"
@@ -2036,8 +2303,14 @@ fall_rollenprogramm("code-fehlt", "gid 65533: setgid ist entfernt, aber das Jour
 fall_rollenprogramm("code-falsch", "die Datei ist in Form, aber das Journal nennt Code 22", "rollenprogramm_code_falsch", journal=Z22)
 fall_rollenprogramm("abbruch", "gid 65533, und postinst endet mit 1 (Entscheidung 7 verbietet das)", "rollenprogramm_abbruch",
                     vorher=rp(gruppe="65533"), nachher=rp(gruppe="65533", modus="0755"), journal=Z22, rc=1)
+fall_rollenprogramm("gueltig-hub-gid-65533-entfernt", "das Rollenprogramm des Hubs trägt gid 65533 aus dem Archiv: 0755 und Code 22 (Entscheid des Orchestrators, 18.12.2026)",
+                    vorher=rph(gruppe="65533"), nachher=rph(gruppe="65533", modus="0755"), journal=Z22)
+fall_rollenprogramm("gueltig-hub-andere-gruppe-entfernt", "das Rollenprogramm des Hubs trägt die Gruppe wb-bruecke: 0755 und Code 22",
+                    vorher=rph(gruppe="wb-bruecke"), nachher=rph(gruppe="wb-bruecke", modus="0755"), journal=Z22)
+fall_rollenprogramm("stand-hub-setgid-bleibt", "gid 65533 am Hub, und die Datei behält 2755", "rollenprogramm_stand", vorher=rph(gruppe="65533"), journal=Z22)
 fall_rollenprogramm("form-pfad-fremd", "ein Pfad außerhalb der setgid-Liste", "rollenprogramm_form",
-                    vorher=[RP, dict(RP, pfad="usr/bin/werkbank-pruefen")])
+                    vorher=[RP, RPH, dict(RP, pfad="usr/bin/werkbank-pruefen")])
+fall_rollenprogramm("form-pfad-hub-fehlt", "der Stand nennt den Pfad des Hubs nicht", "rollenprogramm_form", vorher=[RP])
 fall_rollenprogramm("form-pfad-fehlt", "der Stand nennt den Pfad der Liste nicht", "rollenprogramm_form", vorher=[])
 fall_rollenprogramm("form-modus", "der Modus ist keine Oktalzahl mit vier Stellen", "rollenprogramm_form", vorher=rp(modus="755"))
 
@@ -2223,6 +2496,7 @@ fall_purge2("mount-form-rest-dateien-doppelt", "Schritt II: Dateien stehen zugle
 # Entscheid des Orchestrators, 28.11.2026: im postinst vor jedem Neustart je Nutzer `<nutzer> daemon-reload` (ohne Einheiten).
 KERN, BRUECKE, HALTER = "werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service"
 DREI = [KERN, BRUECKE, HALTER]
+STELLE = "werkbank-stelle.service"  # Entscheid des Orchestrators, 19.12.2026: die Stelle der Person ist die vierte Einheit, sie startet zuerst und hält zuletzt an
 PW = {"wb": 1000, "anna": 1001}
 FOLGE = "; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
 
@@ -2230,6 +2504,11 @@ FOLGE = "; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
 def RL(n):
     # Entscheid des Orchestrators, 28.11.2026: je Nutzer der Liste zuerst daemon-reload des Nutzer-Managers
     return f"{n} daemon-reload"
+
+
+def RF(n):
+    # Entscheid des Orchestrators, 21.12.2026 (alt: kein Aufruf): vor dem Neustart löscht `reset-failed` die Zählung der Startgrenze von Kern und Brücke; beide stehen im Aufruf
+    return f"{n} reset-failed {KERN} {BRUECKE}"
 
 
 def neu_zeile(n, liste):
@@ -2240,39 +2519,81 @@ def fall_neustart(name, beschreibung, aufrufe, zeilen=(), skript="postinst", arg
     f = {"beschreibung": beschreibung, "form": "neustart", "skript": skript, "argumente": list(argumente), "umgebung": {},
          "loginctl": [["1000", "wb"]], "passwd": dict(PW), "manager": ["1000"], "aktiv": {"wb": list(DREI)}, "scheitert": {}, "notiz": None}
     f.update(lage)
+    # Entscheid des Orchestrators, 18.12.2026: nur ein Konto mit Marke wird angefasst; ohne Angabe haben alle Konten der Fälle eine
+    f["marken"] = f.get("marken", sorted(set(f["passwd"].values())))
     fall("neustart-" + name, f, {"aufrufe": list(aufrufe), "ausgabe": list(zeilen), "rc": 0})
 
 
 fall_neustart("upgrade-ohne-sudo", "Upgrade ohne SUDO_USER (root-Shell, systemd-run, unattended-upgrades): die drei laufenden Einheiten starten neu, ein Aufruf",
-              [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
 fall_neustart("einheit-geaendert", "Entscheid des Orchestrators, 28.11.2026: das Upgrade ändert eine Nutzer-Einheit (etwa Type=simple zu Type=notify): "
               "erst daemon-reload des Nutzer-Managers, dann try-restart; danach läuft die neue Definition",
-              [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
 fall_neustart("reload-scheitert", "Entscheid des Orchestrators, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, "
               "der Neustart läuft trotzdem, der andere Nutzer bleibt unberührt, rc 0",
-              [RL("wb"), "wb try-restart " + " ".join(DREI), RL("anna"), "anna try-restart " + KERN],
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI), RL("anna"), RF("anna"), "anna --no-block try-restart " + KERN],
               ["werkbank: daemon-reload fuer Nutzer wb (uid 1000) gescheitert; ein Neustart nutzt die alte Definition der Einheiten; systemctl --user daemon-reload",
                neu_zeile("wb", DREI), neu_zeile("anna", [KERN])],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": [KERN]},
               scheitert={"wb": ["daemon-reload"]})
-fall_neustart("upgrade-mit-sudo", "Upgrade mit sudo: derselbe eine Aufruf, SUDO_USER ändert nichts", [RL("wb"), "wb try-restart " + " ".join(DREI)],
+fall_neustart("upgrade-mit-stelle", "Entscheid des Orchestrators, 19.12.2026: die Stelle läuft mit den anderen drei Einheiten: ein Aufruf, die Stelle zuerst; ihre offenen Sitzungen und Freigaben verfallen wie die des Kerns",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join([STELLE] + DREI)], [neu_zeile("wb", [STELLE] + DREI)], aktiv={"wb": [STELLE] + DREI})
+fall_neustart("upgrade-mit-sudo", "Upgrade mit sudo: derselbe eine Aufruf, SUDO_USER ändert nichts", [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)],
               [neu_zeile("wb", DREI)], umgebung={"SUDO_USER": "wb"})
 fall_neustart("upgrade-prerm-haelt-nichts-an", "Upgrade: `prerm` hält keine Benutzereinheit an (alt: die von SUDO_USER, mit Notiz)", [],
               skript="prerm", argumente=("upgrade", "0.1.0"), umgebung={"SUDO_USER": "wb"})
 fall_neustart("zwei-nutzer", "zwei Nutzer mit laufendem Nutzer-Manager (Linger): beide starten neu, je ein Aufruf in der Reihenfolge von loginctl",
-              [RL("wb"), "wb try-restart " + " ".join(DREI), RL("anna"), "anna try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI), neu_zeile("anna", DREI)],
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI), RL("anna"), RF("anna"), "anna --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI), neu_zeile("anna", DREI)],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": list(DREI)})
 fall_neustart("nur-laufende", "nur laufende Einheiten starten neu; ein Nutzer ohne laufende Einheit bekommt keinen Aufruf (`try-restart`, nie `start`)",
-              [RL("wb"), RL("anna"), "anna try-restart " + KERN], [neu_zeile("anna", [KERN])],
+              [RL("wb"), RL("anna"), RF("anna"), "anna --no-block try-restart " + KERN], [neu_zeile("anna", [KERN])],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": [KERN]})
 fall_neustart("ohne-manager", "loginctl nennt einen Nutzer, sein Nutzer-Manager läuft nicht: kein Aufruf, keine Zeile", [], manager=[])
 fall_neustart("ohne-loginctl", "loginctl fehlt oder scheitert: kein Aufruf, keine Zeile, rc 0", [], loginctl=None)
 fall_neustart("startgrenze", "die Startgrenze des Halters ist erreicht: postinst nennt die Einheit, endet aber mit 0",
-              [RL("wb"), "wb try-restart " + " ".join(DREI)],
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)],
               [neu_zeile("wb", DREI), f"werkbank: Einheit {HALTER} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {HALTER}"],
               scheitert={"wb": [HALTER]})
+# Entscheid des Orchestrators, 21.12.2026 (alt: die Starts warteten auf ihren Auftrag, die Prüfung fragte einmal): jeder Start in Schritt 4b ist `--no-block`; die Prüfung nach den Starts fragt alle
+# 0,5 s mit `is-active`, bis die Einheit `active` ist (`activating` zählt als nicht fertig); nach 10 s ohne `active` steht die Zeile „laeuft nach dem Neustart nicht“. Die 10 s gelten je Lauf
+# von Schritt 4b für alle Einheiten aller Nutzer zusammen. Feld `langsam`: so viele Abfragen lang ist die Einheit noch `activating`, 20 Abfragen sind die 10 s.
+NICHT_LAEUFT = "werkbank: Einheit {} von {} laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {}"
+fall_neustart("pruefung-activating-dann-active", "Entscheid des Orchestrators, 21.12.2026: der Kern ist nach dem Aufruf noch activating (drei Abfragen) und dann active: keine Zeile",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
+              langsam={"wb": {KERN: 3}})
+fall_neustart("pruefung-frist-genau", "Entscheid des Orchestrators, 21.12.2026: der Kern wird bei der zwanzigsten Abfrage active (genau 10 s): keine Zeile",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
+              langsam={"wb": {KERN: 20}})
+fall_neustart("pruefung-frist-ueberschritten", "Entscheid des Orchestrators, 21.12.2026: der Kern ist nach 10 s noch nicht active: die Zeile wie bisher, Brücke und Halter ohne Zeile, rc 0",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI), NICHT_LAEUFT.format(KERN, "wb", KERN)],
+              langsam={"wb": {KERN: 21}})
+fall_neustart("pruefung-frist-gemeinsam", "Entscheid des Orchestrators, 21.12.2026: die 10 s gelten für den ganzen Lauf: der Kern des ersten Nutzers verbraucht sie, der Kern des zweiten Nutzers, der nach einer Abfrage "
+              "active wäre, bekommt nur die eine Abfrage und steht in der Zeile",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + KERN, RL("anna"), RF("anna"), "anna --no-block try-restart " + KERN],
+              [neu_zeile("wb", [KERN]), NICHT_LAEUFT.format(KERN, "wb", KERN), neu_zeile("anna", [KERN]), NICHT_LAEUFT.format(KERN, "anna", KERN)],
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [KERN], "anna": [KERN]},
+              langsam={"wb": {KERN: 30}, "anna": {KERN: 1}})
+# Entscheid des Orchestrators, 22.12.2026 (alt: das erste `active` genügte): eine Einheit zählt erst mit neuer MainPID, und nach dem Warten fragt die Prüfung jede Einheit noch einmal.
+# Feld `altprozess`: so viele Abfragen lang antwortet nach `try-restart` noch der alte Prozess mit `active`. Feld `stirbt`: die Einheit antwortet nach dem Start einmal `active` und endet dann.
+fall_neustart("pruefung-alter-prozess-stelle-scheitert", "Entscheid des Orchestrators, 22.12.2026: die Stelle antwortet zuerst noch mit dem alten Prozess `active`, der neue scheitert: die Zeile steht (alt: keine Zeile)",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join([STELLE] + DREI)], [neu_zeile("wb", [STELLE] + DREI), NICHT_LAEUFT.format(STELLE, "wb", STELLE)],
+              aktiv={"wb": [STELLE] + DREI}, altprozess={"wb": {STELLE: 1}}, scheitert={"wb": [STELLE]})
+fall_neustart("pruefung-alter-prozess-dann-neuer", "Entscheid des Orchestrators, 22.12.2026: der alte Prozess der Stelle endet nach zwei Abfragen, der neue läuft: keine Zeile",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join([STELLE] + DREI)], [neu_zeile("wb", [STELLE] + DREI)],
+              aktiv={"wb": [STELLE] + DREI}, altprozess={"wb": {STELLE: 2}})
+fall_neustart("pruefung-alter-prozess-bleibt", "Entscheid des Orchestrators, 22.12.2026: der Kern behält über die ganze Frist seine alte MainPID, er ist also nicht neu gestartet: die Zeile steht",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI), NICHT_LAEUFT.format(KERN, "wb", KERN)],
+              altprozess={"wb": {KERN: 99}})
+fall_neustart("pruefung-stelle-endet-nach-active", "Entscheid des Orchestrators, 22.12.2026: die neue Stelle ist einen Augenblick `active` und endet; die zweite Abfrage nach dem Warten nennt sie",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join([STELLE] + DREI)], [neu_zeile("wb", [STELLE] + DREI), NICHT_LAEUFT.format(STELLE, "wb", STELLE)],
+              aktiv={"wb": [STELLE] + DREI}, stirbt={"wb": [STELLE]})
+fall_neustart("pruefung-start-nach-einrichtung-langsam", "Entscheid des Orchestrators, 21.12.2026: auch der Start nach der Einrichtung ist `--no-block`, und die Prüfung wartet auf die Einheit",
+              [RL("anna"), "anna --no-block start " + HALTER, f"anna --no-block start {STELLE} {KERN} {BRUECKE}"],
+              [f"werkbank: Start des Halters von anna nach der Erstinstallation: {HALTER}", f"werkbank: Start der Dienste von anna nach der Einrichtung: {STELLE} {KERN} {BRUECKE}"],
+              argumente=("configure",), loginctl=[["1001", "anna"]], passwd={"anna": 1001}, manager=["1001"], aktiv={"anna": []},
+              marken=[1001], person="anna", marke_neu=True, halter_fuer="anna", langsam={"anna": {KERN: 4, BRUECKE: 4}})
 fall_neustart("name-ungueltig", "Gegenfall: Namen, die die Prüfung nicht bestehen (Großbuchstabe, nicht in passwd, uid weicht ab, uid keine Zahl), werden übersprungen und mit der uid genannt",
-              [RL("wb"), "wb try-restart " + " ".join(DREI)],
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)],
               ["werkbank: Nutzer mit uid 1002 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
                "werkbank: Nutzer mit uid 1003 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
                "werkbank: Nutzer mit uid 1004 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
@@ -2281,42 +2602,99 @@ fall_neustart("name-ungueltig", "Gegenfall: Namen, die die Prüfung nicht besteh
               loginctl=[["1002", "Anna"], ["1003", "geist"], ["1004", "berta"], ["x1", "carl"], ["1000", "wb"]],
               passwd={"wb": 1000, "Anna": 1002, "berta": 1005, "carl": 1006}, manager=["1000", "1002", "1003", "1004"],
               aktiv={"wb": list(DREI), "Anna": list(DREI), "geist": list(DREI), "berta": list(DREI)})
-fall_neustart("root-still", "die uid 0 zählt nie und wird nicht genannt", [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
+# Entscheid des Orchestrators, 18.12.2026: die drei Einheiten starten nur für das eingerichtete Konto (Bedingung auf die Marke); Schritt 4b fasst nur Konten mit Marke an
+fall_neustart("ohne-marke-uebersprungen", "ein Konto mit laufendem Nutzer-Manager, aber ohne Marke: kein daemon-reload, kein Neustart, keine Zeile; das Konto mit Marke startet neu",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": list(DREI)}, marken=[1000])
+fall_neustart("ohne-marke-gescheitert", "Gegenfall: Einheiten im Zustand failed bei einem Konto ohne Marke bekommen weder reset-failed noch start noch eine Zeile",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": []},
+              gescheitert={"anna": list(DREI)}, scheitert={"anna": list(DREI)}, marken=[1000])
+fall_neustart("marke-neu-erstinstallation", "Erstinstallation mit laufendem Nutzer-Manager der Person: die Marke ist neu, die Einheiten waren durch die Bedingung übersprungen; "
+              "der Halter startet nach der Erstinstallation, Kern und Brücke nach der Einrichtung",
+              [RL("anna"), "anna --no-block start " + HALTER, f"anna --no-block start {STELLE} {KERN} {BRUECKE}"],
+              [f"werkbank: Start des Halters von anna nach der Erstinstallation: {HALTER}", f"werkbank: Start der Dienste von anna nach der Einrichtung: {STELLE} {KERN} {BRUECKE}"],
+              argumente=("configure",), loginctl=[["1001", "anna"]], passwd={"anna": 1001}, manager=["1001"], aktiv={"anna": []},
+              marken=[1001], person="anna", marke_neu=True, halter_fuer="anna")
+fall_neustart("einrichtung-nur-person", "die Einrichtung bei der ersten Anmeldung (`dpkg-reconfigure` mit WERKBANK_EINRICHTUNG=1): nur die Person startet ihre Einheiten, ein anderes Konto mit Marke bleibt unberührt",
+              [RL("anna"), "anna --no-block start " + HALTER, f"anna --no-block start {STELLE} {KERN} {BRUECKE}"],
+              [f"werkbank: Start des Halters von anna nach der Erstinstallation: {HALTER}", f"werkbank: Start der Dienste von anna nach der Einrichtung: {STELLE} {KERN} {BRUECKE}"],
+              argumente=("reconfigure", "0.1.0"), umgebung={"DEBCONF_RECONFIGURE": "1", "WERKBANK_EINRICHTUNG": "1"},
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": []},
+              marken=[1000, 1001], person="anna", marke_neu=True, halter_fuer="anna")
+fall_neustart("marke-neu-upgrade-aus-alter-fassung", "Upgrade aus einer Fassung ohne Marke: der laufende Kern startet neu, Brücke und Halter, die in keiner Liste stehen, starten nach der Einrichtung",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + KERN, f"wb --no-block start {STELLE} {BRUECKE} {HALTER}"],
+              [neu_zeile("wb", [KERN]), f"werkbank: Start der Dienste von wb nach der Einrichtung: {STELLE} {BRUECKE} {HALTER}"],
+              argumente=("configure", "0.0.9"), aktiv={"wb": [KERN]}, marken=[1000], person="wb", marke_neu=True)
+# Entscheid des Orchestrators, 21.12.2026: ein früherer Lauf endete nach der Marke und vor Schritt 4b (Strom weg, kill -9); `dpkg --configure -a` läuft ohne frühere Version
+# noch einmal, die Marke ist nicht neu. Die Einheiten der Person waren beim Start des Nutzer-Managers durch ihre Bedingung übersprungen und starten jetzt.
+fall_neustart("wiederanlauf-nach-marke", "Wiederanlauf nach einem Abbruch zwischen Marke und Schritt 4b (Erstinstallation ohne frühere Version, die Marke steht schon): der Halter startet, "
+              "Stelle, Kern und Brücke starten nach der Einrichtung; ohne diese Regel blieben sie bis zum nächsten Start des Nutzer-Managers aus",
+              [RL("anna"), "anna --no-block start " + HALTER, f"anna --no-block start {STELLE} {KERN} {BRUECKE}"],
+              [f"werkbank: Start des Halters von anna nach der Erstinstallation: {HALTER}", f"werkbank: Start der Dienste von anna nach der Einrichtung: {STELLE} {KERN} {BRUECKE}"],
+              argumente=("configure",), loginctl=[["1001", "anna"]], passwd={"anna": 1001}, manager=["1001"], aktiv={"anna": []},
+              marken=[1001], person="anna", halter_fuer="anna")
+fall_neustart("wiederanlauf-nach-marke-leere-version", "derselbe Wiederanlauf, dpkg gibt eine leere Version", 
+              [RL("anna"), "anna --no-block start " + HALTER, f"anna --no-block start {STELLE} {KERN} {BRUECKE}"],
+              [f"werkbank: Start des Halters von anna nach der Erstinstallation: {HALTER}", f"werkbank: Start der Dienste von anna nach der Einrichtung: {STELLE} {KERN} {BRUECKE}"],
+              argumente=("configure", ""), loginctl=[["1001", "anna"]], passwd={"anna": 1001}, manager=["1001"], aktiv={"anna": []},
+              marken=[1001], person="anna", halter_fuer="anna")
+fall_neustart("wiederanlauf-upgrade-startet-gestoppte-nicht", "Gegenfall: nach einem Upgrade (frühere Version da) bleibt eine vom Nutzer gestoppte Einheit aus, auch wenn die Marke steht; "
+              "nur die laufende Einheit startet neu",
+              [RL("anna"), RF("anna"), "anna --no-block try-restart " + KERN],
+              [neu_zeile("anna", [KERN])],
+              argumente=("configure", "0.1.0"), loginctl=[["1001", "anna"]], passwd={"anna": 1001}, manager=["1001"], aktiv={"anna": [KERN]},
+              marken=[1001], person="anna", halter_fuer="anna")
+fall_neustart("wiederanlauf-anderes-konto-bleibt-aus", "Gegenfall: beim Wiederanlauf einer Erstinstallation startet nur die Person ihre Einheiten, ein anderes Konto mit Marke bleibt unberührt",
+              [RL("anna"), "anna --no-block start " + HALTER, f"anna --no-block start {STELLE} {KERN} {BRUECKE}", RL("wb")],
+              [f"werkbank: Start des Halters von anna nach der Erstinstallation: {HALTER}", f"werkbank: Start der Dienste von anna nach der Einrichtung: {STELLE} {KERN} {BRUECKE}"],
+              argumente=("configure",), loginctl=[["1001", "anna"], ["1000", "wb"]], manager=["1000", "1001"], aktiv={"anna": [], "wb": []},
+              marken=[1000, 1001], person="anna", halter_fuer="anna")
+fall_neustart("name-ad-konto", "Konten eines Verzeichnisdienstes: `max.muster` und `max.muster@firma.example` bestehen die Prüfung; Großbuchstaben, Schrägstrich und führender Punkt werden übersprungen und mit der uid genannt",
+              [RL("max.muster"), RF("max.muster"), "max.muster --no-block try-restart " + " ".join(DREI), RL("max.muster@firma.example"), RF("max.muster@firma.example"), "max.muster@firma.example --no-block try-restart " + " ".join(DREI)],
+              ["werkbank: Nutzer mit uid 1003 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
+               "werkbank: Nutzer mit uid 1004 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
+               "werkbank: Nutzer mit uid 1005 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
+               neu_zeile("max.muster", DREI), neu_zeile("max.muster@firma.example", DREI)],
+              loginctl=[["1001", "max.muster"], ["1002", "max.muster@firma.example"], ["1003", "Max.Muster"], ["1004", "max/x"], ["1005", ".max"]],
+              passwd={"max.muster": 1001, "max.muster@firma.example": 1002, "Max.Muster": 1003, "max/x": 1004, ".max": 1005}, manager=["1001", "1002", "1003", "1004", "1005"],
+              aktiv={"max.muster": list(DREI), "max.muster@firma.example": list(DREI)})
+fall_neustart("root-still", "die uid 0 zählt nie und wird nicht genannt", [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
               loginctl=[["0", "root"], ["1000", "wb"]], passwd={"root": 0, "wb": 1000}, manager=["0", "1000"],
               aktiv={"root": list(DREI), "wb": list(DREI)})
 fall_neustart("reconfigure", "dpkg-reconfigure (DEBCONF_RECONFIGURE=1) ersetzt keine Datei: kein Neustart", [], umgebung={"DEBCONF_RECONFIGURE": "1"})
 fall_neustart("alte-notiz", "Upgrade von einem Paket, dessen prerm die Einheiten von SUDO_USER anhielt und merkte: genau die gemerkten starten wieder, die anderen Nutzer mit try-restart",
-              [RL("wb"), "wb start " + " ".join(DREI), RL("anna"), "anna try-restart " + KERN], [neu_zeile("wb", DREI), neu_zeile("anna", [KERN])],
+              [RL("wb"), RF("wb"), "wb --no-block start " + " ".join(DREI), RL("anna"), RF("anna"), "anna --no-block try-restart " + KERN], [neu_zeile("wb", DREI), neu_zeile("anna", [KERN])],
               umgebung={"SUDO_USER": "wb"}, notiz="wb wb-halter.service werkbank-bruecke.service werkbank-kern.service",
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": [KERN]})
-fall_neustart("alte-notiz-nur-kern", "die alte Notiz nennt nur den Kern: nur er startet wieder", [RL("wb"), "wb start " + KERN], [neu_zeile("wb", [KERN])],
+fall_neustart("alte-notiz-nur-kern", "die alte Notiz nennt nur den Kern: nur er startet wieder", [RL("wb"), RF("wb"), "wb --no-block start " + KERN], [neu_zeile("wb", [KERN])],
               umgebung={"SUDO_USER": "wb"}, notiz="wb werkbank-kern.service", aktiv={"wb": []})
 # Entscheid des Orchestrators, 28.11.2026: eine Einheit im Zustand failed (Feld `gescheitert`) bekommt nach dem Upgrade `reset-failed` und
 # einen `start`; eine Einheit im Zustand inactive bleibt aus; je Einheit höchstens ein Start.
 GESCHEITERT = "werkbank: Start der gescheiterten Dienste von "
 fall_neustart("gescheitert-startet", "Entscheid des Orchestrators, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; "
               "Brücke und Halter waren inactive und bleiben aus",
-              [RL("wb"), "wb reset-failed " + KERN, "wb start " + KERN], [GESCHEITERT + "wb: " + KERN],
+              [RL("wb"), "wb reset-failed " + KERN, "wb --no-block start " + KERN], [GESCHEITERT + "wb: " + KERN],
               aktiv={"wb": []}, gescheitert={"wb": [KERN]})
 fall_neustart("gescheitert-neben-laufenden", "Entscheid des Orchestrators, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die "
               "laufenden, reset-failed und start für den Halter, je Einheit ein Start",
-              [RL("wb"), f"wb try-restart {KERN} {BRUECKE}", "wb reset-failed " + HALTER, "wb start " + HALTER],
+              [RL("wb"), RF("wb"), f"wb --no-block try-restart {KERN} {BRUECKE}", "wb reset-failed " + HALTER, "wb --no-block start " + HALTER],
               [neu_zeile("wb", [KERN, BRUECKE]), GESCHEITERT + "wb: " + HALTER],
               aktiv={"wb": [KERN, BRUECKE]}, gescheitert={"wb": [HALTER]})
 fall_neustart("inaktiv-bleibt-aus", "Entscheid des Orchestrators, 28.11.2026: der Nutzer hat die drei Einheiten gestoppt (inactive, nicht failed): kein Start, "
               "keine Zeile; ein anderer Nutzer mit failed Kern bekommt seinen Start",
-              [RL("wb"), RL("anna"), "anna reset-failed " + KERN, "anna start " + KERN], [GESCHEITERT + "anna: " + KERN],
+              [RL("wb"), RL("anna"), "anna reset-failed " + KERN, "anna --no-block start " + KERN], [GESCHEITERT + "anna: " + KERN],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": []},
               gescheitert={"anna": [KERN]})
 fall_neustart("gescheitert-start-scheitert", "Entscheid des Orchestrators, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt "
               "die Einheit, endet aber mit 0",
-              [RL("wb"), "wb reset-failed " + KERN, "wb start " + KERN],
+              [RL("wb"), "wb reset-failed " + KERN, "wb --no-block start " + KERN],
               [GESCHEITERT + "wb: " + KERN,
                f"werkbank: Einheit {KERN} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {KERN}"],
               aktiv={"wb": []}, gescheitert={"wb": [KERN]}, scheitert={"wb": [KERN]})
 fall_neustart("alte-notiz-und-gescheitert", "Entscheid des Orchestrators, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: "
               "der Kern startet nur über die Notiz, der Halter über reset-failed und start; je Einheit ein Start",
-              [RL("wb"), "wb start " + KERN, "wb reset-failed " + HALTER, "wb start " + HALTER],
+              [RL("wb"), RF("wb"), "wb --no-block start " + KERN, "wb reset-failed " + HALTER, "wb --no-block start " + HALTER],
               [neu_zeile("wb", [KERN]), GESCHEITERT + "wb: " + HALTER],
               umgebung={"SUDO_USER": "wb"}, notiz="wb werkbank-kern.service", aktiv={"wb": []}, gescheitert={"wb": [KERN, HALTER]})
 # Projektentscheid, 29.11.2026 (Abschnitt „Start der Dienste ohne Neuanmeldung“): nach einer Erstinstallation (`configure` ohne frühere
@@ -2326,17 +2704,17 @@ ERST = "werkbank: Start des Halters von "
 ERST_ENDE = " nach der Erstinstallation: " + HALTER
 fall_neustart("erstinstallation-halter-startet", "Projektentscheid, 29.11.2026: Erstinstallation mit angemeldetem Nutzer (`configure` ohne Version): der "
               "Halter des Nutzers von halter.json startet einmal mit start, Kern und Brücke bleiben aus",
-              [RL("wb"), "wb start " + HALTER], [ERST + "wb" + ERST_ENDE], argumente=("configure",), aktiv={"wb": []}, halter_fuer="wb",
+              [RL("wb"), "wb --no-block start " + HALTER], [ERST + "wb" + ERST_ENDE], argumente=("configure",), aktiv={"wb": []}, halter_fuer="wb",
               umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-leere-version", "Projektentscheid, 29.11.2026: dpkg gibt bei der Erstinstallation eine leere Version: derselbe Start",
-              [RL("wb"), "wb start " + HALTER], [ERST + "wb" + ERST_ENDE], argumente=("configure", ""), aktiv={"wb": []}, halter_fuer="wb",
+              [RL("wb"), "wb --no-block start " + HALTER], [ERST + "wb" + ERST_ENDE], argumente=("configure", ""), aktiv={"wb": []}, halter_fuer="wb",
               umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-ohne-halter-json", "Projektentscheid, 29.11.2026: halter.json wurde nicht geschrieben (kein sudo-Nutzer oder Fehler in "
               "Schritt 2c): kein Start, denn der Halter endete ohne seine Konfiguration mit 78",
               [RL("wb")], argumente=("configure",), aktiv={"wb": []}, halter_fuer=None)
 fall_neustart("erstinstallation-nur-der-nutzer-von-halter-json", "Projektentscheid, 29.11.2026: zwei Nutzer mit laufendem Nutzer-Manager: nur der "
               "Halter des Nutzers von halter.json startet; halter.json nennt nur dessen uid",
-              [RL("wb"), "wb start " + HALTER, RL("anna")], [ERST + "wb" + ERST_ENDE], argumente=("configure",),
+              [RL("wb"), "wb --no-block start " + HALTER, RL("anna")], [ERST + "wb" + ERST_ENDE], argumente=("configure",),
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": []}, halter_fuer="wb",
               umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-ohne-manager", "Projektentscheid, 29.11.2026: der Nutzer-Manager läuft nicht: kein Aufruf; der Halter startet mit "
@@ -2344,14 +2722,14 @@ fall_neustart("erstinstallation-ohne-manager", "Projektentscheid, 29.11.2026: de
               umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-halter-laeuft-schon", "Projektentscheid, 29.11.2026: der Halter läuft schon (etwa nach purge und neuer Installation "
               "mit Linger): try-restart wie bisher, kein zweiter Start",
-              [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)], argumente=("configure",), halter_fuer="wb",
+              [RL("wb"), RF("wb"), "wb --no-block try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)], argumente=("configure",), halter_fuer="wb",
               umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-halter-gescheitert", "Projektentscheid, 29.11.2026: der Halter ist failed: reset-failed und ein start, kein zweiter Start",
-              [RL("wb"), "wb reset-failed " + HALTER, "wb start " + HALTER], [GESCHEITERT + "wb: " + HALTER], argumente=("configure",),
+              [RL("wb"), "wb reset-failed " + HALTER, "wb --no-block start " + HALTER], [GESCHEITERT + "wb: " + HALTER], argumente=("configure",),
               aktiv={"wb": []}, gescheitert={"wb": [HALTER]}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-start-scheitert", "Projektentscheid, 29.11.2026: der Start des Halters scheitert: postinst nennt die Einheit, endet "
               "aber mit 0",
-              [RL("wb"), "wb start " + HALTER],
+              [RL("wb"), "wb --no-block start " + HALTER],
               [ERST + "wb" + ERST_ENDE,
                f"werkbank: Einheit {HALTER} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {HALTER}"],
               argumente=("configure",), aktiv={"wb": []}, scheitert={"wb": [HALTER]}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
@@ -2360,10 +2738,12 @@ fall_neustart("upgrade-gestoppter-halter-bleibt-aus", "Projektentscheid, 29.11.2
               [RL("wb")], aktiv={"wb": []}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-reconfigure", "Projektentscheid, 29.11.2026: dpkg-reconfigure startet nichts, auch ohne Version", [],
               argumente=("configure",), aktiv={"wb": []}, halter_fuer="wb", umgebung={"SUDO_USER": "wb", "DEBCONF_RECONFIGURE": "1"})
-fall_neustart("remove-alle-nutzer", "remove: prerm hält die drei Einheiten jedes Nutzers mit laufendem Nutzer-Manager an, Halter zuerst",
-              [f"{n} stop {e}" for n in ("wb", "anna") for e in (HALTER, BRUECKE, KERN)], skript="prerm", argumente=("remove",),
+HUB = "werkbank-mcp-hub@*.socket werkbank-mcp-hub@*.service"
+fall_neustart("remove-alle-nutzer", "remove: prerm hält die vier Einheiten jedes Nutzers mit laufendem Nutzer-Manager an, Halter zuerst, die Stelle zuletzt, danach die Hub-Einheiten der Sitzungen "
+              "(Entscheid des Orchestrators, 21.12.2026; alt: ohne die Hub-Einheiten, ihre Steckdose blieb nach dem Entfernen `listening`)",
+              [z for n in ("wb", "anna") for z in [f"{n} stop {e}" for e in (HALTER, BRUECKE, KERN, STELLE)] + [f"{n} stop {HUB}"]], skript="prerm", argumente=("remove",),
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": []})
-fall_neustart("remove-ohne-sudo", "remove ohne SUDO_USER: dieselben Nutzer wie mit sudo", [f"wb stop {e}" for e in (HALTER, BRUECKE, KERN)],
+fall_neustart("remove-ohne-sudo", "remove ohne SUDO_USER: dieselben Nutzer wie mit sudo", [f"wb stop {e}" for e in (HALTER, BRUECKE, KERN, STELLE)] + [f"wb stop {HUB}"],
               skript="prerm", argumente=("remove",))
 
 # ------------------------------------------------------------------------------------------ Sammeln: Neustart nötig und Kette des Halters
@@ -2508,6 +2888,201 @@ fall_nm("dpkg-nur-usr-bin", "/usr/local/bin/node ohne Kopfdatei: dpkg zählt nur
 # `faelle/` und `erwartet/`; die Ordner `faelle-ausstehend/` und `erwartet-ausstehend/` sind entfernt. Ein Name hier hieße wieder ein
 # solches Ordnerpaar mit README.md.
 AUSSTEHEND = set()
+
+
+# ---- Verteilung ohne Handarbeit (Entscheid des Orchestrators, 18.12.2026): die Person kommt nur aus der debconf-Antwort `werkbank/nutzer` ----
+# Form `verteilung`: der Entscheid von `postinst` (Schritt 1) und von `werkbank-nutzer-einrichten`. Die erwarteten Zeilen stehen hier von Hand.
+VP = "werkbank: nutzer-einrichten: "
+KONTEN = {"anna": {"uid": 1001, "heim": True}, "bert": {"uid": 1002, "heim": True}}
+
+
+def fall_verteilung(name, beschreibung, ort, zeilen, rc=0, aktion="nichts", **lage):
+    f = {"beschreibung": beschreibung, "form": "verteilung", "ort": ort, "antwort": "anna", "konten": dict(KONTEN), "anmeldung": 1001,
+         "marke": False, "spuren": False, "sperre": "frei", "dpkg": "frei", "debconf": "frei", "sudo_user": None}
+    f.update(lage)
+    fall("verteilung-" + name, f, {"zeilen": list(zeilen), "rc": rc, "aktion": aktion})
+
+
+fall_verteilung("skript-einrichten", "die zugeordnete Person meldet sich zum ersten Mal an: die Einrichtung läuft", "skript",
+                [VP + "1001 wird eingerichtet", VP + "1001 eingerichtet"], aktion="einrichten")
+fall_verteilung("skript-keine-zuordnung", "keine Antwort `werkbank/nutzer`: niemand wird eingerichtet", "skript", [VP + "keine Zuordnung"], antwort="")
+fall_verteilung("skript-form-ungueltig", "die Antwort hat eine ungültige Form (Leerzeichen und Großbuchstaben): keine Zuordnung", "skript",
+                [VP + "keine Zuordnung"], antwort="Anna Muster")
+fall_verteilung("skript-root", "die Antwort ist `root`: keine Zuordnung", "skript", [VP + "keine Zuordnung"], antwort="root",
+                konten={"root": {"uid": 0, "heim": True}}, anmeldung=0)
+fall_verteilung("skript-uid-null", "ein Konto mit der uid 0 unter anderem Namen ist keine Person", "skript", [VP + "keine Zuordnung"], antwort="toor",
+                konten={"toor": {"uid": 0, "heim": True}}, anmeldung=0)
+fall_verteilung("skript-konto-nicht-aufloesbar", "das zugeordnete Konto gibt es noch nicht: die Einrichtung wartet auf genau dieses Konto", "skript",
+                [VP + "wartet auf das zugeordnete Konto"], konten={"bert": {"uid": 1002, "heim": True}}, anmeldung=1002)
+fall_verteilung("skript-heim-fehlt", "das Konto ist da, sein Heimordner fehlt noch: die Einrichtung wartet", "skript",
+                [VP + "wartet auf das zugeordnete Konto"], konten={"anna": {"uid": 1001, "heim": False}})
+fall_verteilung("skript-anderes-konto", "ein anderes Konto meldet sich an, auch ein menschliches mit uid ab 1000: nichts wird eingerichtet", "skript",
+                [VP + "anderes Konto"], anmeldung=1002)
+fall_verteilung("skript-debconf-belegt", "ein Paketlauf hält die Datenbank von debconf (die Antwort ist nicht lesbar): das ist keine fehlende Zuordnung, die Anmeldung endet mit 75",
+                "skript", [VP + "debconf belegt, naechste Anmeldung"], rc=75, debconf="belegt")
+fall_verteilung("stand-debconf-belegt", "ein Paketlauf hält die Datenbank von debconf: `--stand` meldet `wartet`", "stand", ["wartet"], debconf="belegt")
+fall_verteilung("skript-marke-da", "die Marke der Person steht: die Anmeldung ändert nichts", "skript", [VP + "Person steht schon fest"], marke=True)
+fall_verteilung("skript-teilstand-ohne-marke", "Spuren der Person, aber keine Marke (die Teilinstallation brach ab): die Einrichtung läuft vollständig neu", "skript",
+                [VP + "1001 wird eingerichtet", VP + "1001 eingerichtet"], aktion="einrichten", spuren=True)
+fall_verteilung("skript-sperre-belegt", "die Sperre ist bis zum Ende der Wartezeit gehalten: Exit 75, die nächste Anmeldung versucht es neu", "skript",
+                [VP + "Sperre belegt, wartet", VP + "Sperre belegt, naechste Anmeldung"], rc=75, sperre="belegt")
+fall_verteilung("skript-sperre-belegt-vor-debconf", "die Sperre ist belegt und debconf auch: die Sperre kommt zuerst, die Antwort wird nicht gelesen (Entscheid des Orchestrators, 21.12.2026; alt: debconf zuerst)",
+                "skript", [VP + "Sperre belegt, wartet", VP + "Sperre belegt, naechste Anmeldung"], rc=75, sperre="belegt", debconf="belegt")
+fall_verteilung("skript-sperre-belegt-marke-da", "die Sperre ist belegt, die Marke steht: die fertige Person wartet nicht (Entscheid des Orchestrators, 22.12.2026; alt: Warten auf die Sperre, Exit 75)", "skript",
+                [VP + "Person steht schon fest"], sperre="belegt", marke=True)
+fall_verteilung("skript-sperre-belegt-anderes-konto", "die Sperre ist belegt, ein nicht zugeordnetes Konto meldet sich an: es wartet nicht (alt: Exit 75)", "skript",
+                [VP + "anderes Konto"], sperre="belegt", anmeldung=1002)
+fall_verteilung("skript-sperre-belegt-keine-zuordnung", "die Sperre ist belegt, niemand ist zugeordnet: die Anmeldung wartet nicht (alt: Exit 75)", "skript",
+                [VP + "keine Zuordnung"], sperre="belegt", antwort="")
+fall_verteilung("skript-debconf-belegt-anderes-konto", "ein Paketlauf hält die Datenbank von debconf, ein nicht zugeordnetes Konto meldet sich an: es wartet nicht (alt: Exit 75)", "skript",
+                [VP + "anderes Konto"], debconf="belegt", anmeldung=1002)
+fall_verteilung("skript-nachholen", "die Marke steht, daneben liegt der Vermerk eines `postinst`, der die Person ausließ: die Einrichtung läuft neu (Entscheid des Orchestrators, 22.12.2026)", "skript",
+                [VP + "1001 wird eingerichtet", VP + "1001 eingerichtet"], aktion="einrichten", marke=True, nachholen=True)
+fall_verteilung("skript-nachholen-sperre-belegt", "der Vermerk liegt da, die Sperre bleibt belegt: Exit 75, der Vermerk gilt für die nächste Anmeldung weiter", "skript",
+                [VP + "Sperre belegt, wartet", VP + "Sperre belegt, naechste Anmeldung"], rc=75, sperre="belegt", marke=True, nachholen=True)
+fall_verteilung("stand-nachholen", "Marke und Vermerk: `--stand` meldet `teilweise`", "stand", ["teilweise"], marke=True, nachholen=True)
+fall_verteilung("skript-dpkg-belegt", "dpkg ist bis zum Ende der Wartezeit belegt (ein laufendes `apt`): Exit 75", "skript",
+                [VP + "1001 wird eingerichtet", VP + "dpkg belegt, naechste Anmeldung"], rc=75, dpkg="belegt")
+fall_verteilung("skript-sudo-user-allein", "SUDO_USER allein richtet niemanden ein: ohne Antwort bleibt es bei `keine Zuordnung`", "skript",
+                [VP + "keine Zuordnung"], antwort="", sudo_user="anna")
+fall_verteilung("postinst-einrichten", "die Antwort nennt ein vorhandenes Konto mit Heim: postinst richtet die Person ein, ohne weitere Zeile", "postinst",
+                [], aktion="einrichten")
+fall_verteilung("postinst-keine-zuordnung", "keine Antwort: genau eine feste Zeile, Exit 0, kein Nutzerordner", "postinst", ["werkbank: keine Zuordnung"], antwort="")
+fall_verteilung("postinst-sudo-allein", "`sudo apt install` ohne Antwort: SUDO_USER richtet niemanden ein (Gegenfall zur alten Regel)", "postinst",
+                ["werkbank: keine Zuordnung"], antwort="", sudo_user="anna")
+fall_verteilung("postinst-konto-nicht-aufloesbar", "das Konto ist noch nicht auflösbar: eine feste Zeile, Exit 0", "postinst",
+                ["werkbank: wartet auf das zugeordnete Konto"], konten={})
+fall_verteilung("postinst-heim-fehlt", "das Heim fehlt: eine feste Zeile, Exit 0", "postinst", ["werkbank: wartet auf das zugeordnete Konto"],
+                konten={"anna": {"uid": 1001, "heim": False}})
+fall_verteilung("postinst-sperre-belegt", "die Sperre der Einrichtung ist belegt: postinst richtet nichts ein und bricht nicht ab", "postinst",
+                ["werkbank: Sperre der Einrichtung belegt, naechste Anmeldung"], sperre="belegt")
+# ---- Erster Admin aus der debconf-Antwort (Entscheid des Orchestrators, 19.12.2026): `werkbank/admin` vor `SUDO_USER`, nie über eine vorhandene Firmenvorgabe ----
+# Form `erstadmin`: der Entscheid von `postinst` (Schritt 2e) über die Datei `firmenvorgabe.json`. Die Referenz steht in `referenz.py` (`vorgabe_erstadmin`).
+ZEILE_28 = ("werkbank: Firmenvorgabe nicht angelegt, kein Konto aus sudo, Code 28, "
+            "Ausweg: sudo dpkg-reconfigure werkbank oder Preseed-Zeile werkbank/admin")
+ZEILE_32 = "werkbank: Firmenvorgabe nicht angelegt, Antwort werkbank/admin ist kein Konto dieses Rechners, Code 32"
+EA_KONTEN = {"anna": 1001, "bert": 1002, "root": 0, "toor": 0, "max.muster": 1003, "max.muster@firma.example": 1004}
+
+
+def fall_erstadmin(name, beschreibung, admin, datei, journal, antwort="", sudo_user=None, eintrag=None, konten=None):
+    fall("erstadmin-" + name, {"beschreibung": beschreibung, "form": "erstadmin", "antwort": antwort, "sudo_user": sudo_user, "eintrag": eintrag,
+                               "konten": dict(EA_KONTEN if konten is None else konten)},
+         {"admin": admin, "datei": datei, "journal": list(journal)})
+
+
+fall_erstadmin("antwort-gueltig", "ohne `sudo`: die Antwort nennt ein Konto, die Datei entsteht mit genau diesem Admin", "anna", "neu", [], antwort="anna")
+fall_erstadmin("antwort-mit-punkt", "die Antwort hat die Form `vorname.nachname` (Verzeichnisdienst)", "max.muster", "neu", [], antwort="max.muster")
+fall_erstadmin("antwort-mit-domaene", "die Antwort hat die Form `vorname.nachname@domäne`", "max.muster@firma.example", "neu", [],
+               antwort="max.muster@firma.example")
+fall_erstadmin("antwort-vor-sudo", "Antwort und `SUDO_USER` zusammen: die Antwort geht vor, `SUDO_USER` wird nicht eingetragen", "anna", "neu", [],
+               antwort="anna", sudo_user="bert")
+fall_erstadmin("antwort-gleich-sudo", "Antwort und `SUDO_USER` nennen dasselbe Konto: genau ein Admin", "bert", "neu", [], antwort="bert", sudo_user="bert")
+fall_erstadmin("sudo-allein", "nur `SUDO_USER`, keine Antwort: wie bisher", "bert", "neu", [], sudo_user="bert")
+fall_erstadmin("ohne-beides", "weder Antwort noch `SUDO_USER`: keine Datei, Code 28 mit dem Ausweg in der Zeile", None, "keine", [ZEILE_28])
+fall_erstadmin("sudo-leer-antwort-leer", "beide leer: wie ohne beides", None, "keine", [ZEILE_28], antwort="", sudo_user="")
+fall_erstadmin("antwort-ungueltig-form", "die Antwort hat eine ungültige Form (Großbuchstaben): keine Datei, Code 32", None, "keine", [ZEILE_32], antwort="Anna")
+fall_erstadmin("antwort-ungueltig-leerzeichen", "die Antwort enthält ein Leerzeichen: keine Datei, Code 32", None, "keine", [ZEILE_32], antwort="anna bert")
+fall_erstadmin("antwort-ungueltig-pfad", "die Antwort ist ein Pfad: keine Datei, Code 32", None, "keine", [ZEILE_32], antwort="../anna")
+fall_erstadmin("antwort-nicht-in-passwd", "das Konto der Antwort steht nicht in `passwd`: keine Datei, Code 32", None, "keine", [ZEILE_32], antwort="carla")
+fall_erstadmin("antwort-root", "die Antwort ist `root`: keine Datei, Code 32", None, "keine", [ZEILE_32], antwort="root")
+fall_erstadmin("antwort-uid-null", "die Antwort nennt ein Konto mit der uid 0 unter anderem Namen: keine Datei, Code 32", None, "keine", [ZEILE_32], antwort="toor")
+fall_erstadmin("antwort-ungueltig-kein-rueckfall", "eine ungültige Antwort fällt nicht auf `SUDO_USER` zurück: keine Datei, Code 32", None, "keine", [ZEILE_32],
+               antwort="carla", sudo_user="bert")
+fall_erstadmin("datei-da", "die Firmenvorgabe ist schon da: sie bleibt, auch mit gültiger Antwort, ohne Journalzeile", None, "unveraendert", [],
+               antwort="anna", eintrag="datei")
+fall_erstadmin("datei-da-antwort-ungueltig", "die Firmenvorgabe ist schon da: eine ungültige Antwort ändert nichts und schreibt keine Zeile", None, "unveraendert", [],
+               antwort="carla", eintrag="datei")
+fall_erstadmin("datei-da-sudo", "die Firmenvorgabe ist schon da: `SUDO_USER` ändert nichts", None, "unveraendert", [], sudo_user="bert", eintrag="datei")
+fall_erstadmin("datei-da-ohne-beides", "die Firmenvorgabe ist schon da, keine Antwort, kein `sudo`: keine Zeile, Code 28 gilt nur ohne Datei", None, "unveraendert", [],
+               eintrag="datei")
+
+# Entscheid des Orchestrators, 18.12.2026: die Form des Kontonamens `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` (Konten eines Verzeichnisdienstes)
+def ad_konto(name, uid=1001):
+    return {name: {"uid": uid, "heim": True}}
+
+
+for kurz, name, was in (("punkt", "max.muster", "`vorname.nachname`"), ("domaene", "max.muster@firma.example", "`vorname.nachname@domäne`"),
+                        ("doppelpunkt", "a..b", "zwei Punkte hintereinander (der Name als Ganzes ist ein Pfadteil, kein Teil ist `..`)"),
+                        ("punkt-am-ende", "a.", "ein Punkt am Ende")):
+    fall_verteilung("skript-ad-" + kurz, f"der Name hat die Form {was}: die Person wird eingerichtet", "skript",
+                    [VP + "1001 wird eingerichtet", VP + "1001 eingerichtet"], aktion="einrichten", antwort=name, konten=ad_konto(name))
+    fall_verteilung("postinst-ad-" + kurz, f"der Name hat die Form {was}: postinst richtet die Person ein", "postinst", [], aktion="einrichten",
+                    antwort=name, konten=ad_konto(name))
+for kurz, name, was in (("grossbuchstaben", "Max.Muster", "Großbuchstaben"), ("schraegstrich", "max/x", "ein Schrägstrich"),
+                        ("punkt-vorn", ".max", "ein führender Punkt"), ("punkt-allein", ".", "nur ein Punkt"), ("zwei-punkte", "..", "nur zwei Punkte"),
+                        ("zwei-at", "a@b@c", "zwei `@`"), ("at-ohne-domaene", "a@", "`@` ohne Domäne"), ("at-vorn", "@a", "`@` am Anfang"),
+                        ("domaene-unterstrich", "a@b_c", "ein Unterstrich in der Domäne"), ("domaene-gross", "a@B.example", "Großbuchstaben in der Domäne"),
+                        ("zu-lang", "a" + "b" * 64, "65 Zeichen vor dem `@`"), ("domaene-zu-lang", "a@" + "d" * 191, "191 Zeichen in der Domäne")):
+    fall_verteilung("skript-ad-abgelehnt-" + kurz, f"Gegenfall: {was}: keine Zuordnung", "skript", [VP + "keine Zuordnung"], antwort=name, konten=ad_konto(name))
+    fall_verteilung("postinst-ad-abgelehnt-" + kurz, f"Gegenfall: {was}: keine Zuordnung, genau eine feste Zeile", "postinst", ["werkbank: keine Zuordnung"],
+                    antwort=name, konten=ad_konto(name))
+fall_verteilung("skript-ad-grenze-lang", "genau 64 Zeichen vor dem `@` und 190 in der Domäne bestehen", "skript",
+                [VP + "1001 wird eingerichtet", VP + "1001 eingerichtet"], aktion="einrichten", antwort="a" + "b" * 63 + "@" + "d" * 190,
+                konten=ad_konto("a" + "b" * 63 + "@" + "d" * 190))
+fall_verteilung("stand-ad-eingerichtet", "`--stand` für ein Konto mit Punkt: Marke da", "stand", ["eingerichtet"], antwort="max.muster", konten=ad_konto("max.muster"), marke=True)
+fall_verteilung("skript-ad-anderes-konto", "ein anderes Konto meldet sich an, die Person hat einen Namen mit Punkt: nichts wird eingerichtet", "skript",
+                [VP + "anderes Konto"], antwort="max.muster", konten={**ad_konto("max.muster"), **ad_konto("erika.beispiel", 1002)}, anmeldung=1002)
+fall_verteilung("stand-eingerichtet", "`--stand` mit Marke", "stand", ["eingerichtet"], marke=True)
+fall_verteilung("stand-teilweise", "`--stand` mit Spuren ohne Marke", "stand", ["teilweise"], spuren=True)
+fall_verteilung("stand-wartet", "`--stand`: zugeordnet, noch nichts da", "stand", ["wartet"])
+fall_verteilung("stand-wartet-konto-fehlt", "`--stand`: das zugeordnete Konto ist nicht auflösbar", "stand", ["wartet"], konten={})
+fall_verteilung("stand-keine-zuordnung", "`--stand` ohne Antwort", "stand", ["keine-zuordnung"], antwort="")
+
+
+# ---------------------------------------------------------------------------------------------------- Keine privaten Vorgaben (A163)
+# Form `vorgaben`: die Tabelle und die Ausschlussliste des Rechners (Text oder null: die Quelle fehlt) und die Dateien des gestuften Baums.
+# Alle Muster sind erfunden und stehen nur hier; die echten Quellen liegen nie im Repo. Die Erwartung steht von Hand da.
+V_TABELLE = ("[rules]\n\\bzqxvorgabe-alpha\\b\tstandard\n\\bZqxhersteller Beta\\b\tthe maker\n/zqxprivat/gamma/arbeit\t$HOME\n"
+             "[keep]\nZqxhersteller Beta/oeffentlich\n")
+V_LISTE = "zqxsperrwert-delta\n"
+
+
+def v_text(pfad, inhalt):
+    return {"pfad": pfad, "text": inhalt}
+
+
+def v_roh(pfad, roh):
+    return {"pfad": pfad, "b64": base64.b64encode(roh).decode("ascii")}
+
+
+V_SAUBER = [v_text("usr/share/werkbank/hinweis.txt", "Eine Zeile.\nNoch eine Zeile ohne Muster.\n"),
+            v_roh("usr/bin/werkbank-prog", b"\x7fELF\x00\x00 neutrale Zeichenketten \x00")]
+
+
+def fall_vorgaben(name, beschreibung, baum, code=None, tabelle=V_TABELLE, sperrliste=V_LISTE):
+    fall("vorgaben-" + name, {"beschreibung": beschreibung, "form": "vorgaben", "tabelle": tabelle, "sperrliste": sperrliste, "baum": baum},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+fall_vorgaben("gueltig", "kein Treffer in Text, Programm und Pfaden: grün", V_SAUBER)
+fall_vorgaben("gueltig-keep", "ein Treffer, der ganz in einer [keep]-Zeile liegt, zählt nicht (der Export schneidet ihn aus)",
+              V_SAUBER + [v_text("usr/share/werkbank/a.txt", "siehe Zqxhersteller Beta/oeffentlich fuer mehr\n")])
+fall_vorgaben("keep-deckt-andere-zeile-nicht", "derselbe Name in einer anderen Zeile bleibt ein Fund",
+              V_SAUBER + [v_text("usr/share/werkbank/a.txt", "siehe Zqxhersteller Beta/oeffentlich\nvon Zqxhersteller Beta\n")], "vorgaben_fund")
+fall_vorgaben("vorgabe-im-text", "eine private Vorgabe der Tabelle steht in einer Textdatei", V_SAUBER + [v_text("usr/share/werkbank/a.txt", "x\nzqxvorgabe-alpha\n")], "vorgaben_fund")
+fall_vorgaben("hersteller-im-text", "ein Herstellername der Tabelle steht in einer Textdatei", V_SAUBER + [v_text("usr/share/werkbank/a.txt", "von Zqxhersteller Beta\n")], "vorgaben_fund")
+fall_vorgaben("pfad-im-text", "ein privater Pfad der Tabelle steht in einer Textdatei", V_SAUBER + [v_text("etc/werkbank/a.conf", "dir=/zqxprivat/gamma/arbeit\n")], "vorgaben_fund")
+fall_vorgaben("sperrwert-im-text", "ein Eintrag der Ausschlussliste des Rechners steht in einer Textdatei", V_SAUBER + [v_text("usr/share/werkbank/a.txt", "x zqxsperrwert-delta\n")], "vorgaben_fund")
+fall_vorgaben("gross-klein-im-text", "die Schreibung versteckt den Fund nicht", V_SAUBER + [v_text("usr/share/werkbank/a.txt", "ZQXVORGABE-ALPHA\n")], "vorgaben_fund")
+fall_vorgaben("vorgabe-im-programm", "eine private Vorgabe steht in den Zeichenketten eines Programms",
+              V_SAUBER + [v_roh("usr/bin/werkbank-lauf", b"\x7fELF\x00\x01 vorher \x00 zqxvorgabe-alpha \x00")], "vorgaben_fund")
+fall_vorgaben("hersteller-im-programm", "ein Herstellername steht in den Zeichenketten eines Programms",
+              V_SAUBER + [v_roh("usr/bin/werkbank-lauf", b"\x7fELF\x00\x01 vorher \x00 Zqxhersteller Beta \x00")], "vorgaben_fund")
+fall_vorgaben("pfad-im-programm", "ein privater Pfad steht in den Zeichenketten eines Programms (so trägt ihn ein Bau in sein Debug-Gerüst)",
+              V_SAUBER + [v_roh("usr/bin/werkbank-lauf", b"\x7fELF\x00\x01 \x00 /zqxprivat/gamma/arbeit/src/main.rs \x00")], "vorgaben_fund")
+fall_vorgaben("vorgabe-im-programm-utf16", "ein Windows-Programm trägt seine Zeichenketten als UTF-16LE; auch dort zählt der Fund",
+              V_SAUBER + [v_roh("lib/wb-halter.exe", b"MZ\x00\x00 " + "zqxvorgabe-alpha".encode("utf-16-le") + b"\x00\x00")], "vorgaben_fund")
+fall_vorgaben("sperrwert-im-programm", "ein Eintrag der Ausschlussliste steht in einem Programm",
+              V_SAUBER + [v_roh("usr/bin/werkbank-lauf", b"\x7fELF\x00\x01 zqxsperrwert-delta \x00")], "vorgaben_fund")
+fall_vorgaben("vorgabe-im-dateinamen", "der Name einer Datei trägt einen Treffer", V_SAUBER + [v_text("usr/share/werkbank/zqxvorgabe-alpha.txt", "neutral\n")], "vorgaben_fund")
+fall_vorgaben("vorgabe-im-ordnernamen", "der Name eines Ordners trägt einen Treffer", V_SAUBER + [v_text("usr/lib/zqxvorgabe-alpha/a.txt", "neutral\n")], "vorgaben_fund")
+fall_vorgaben("tabelle-fehlt", "die Regeltabelle fehlt: rot, nie grün (fail closed)", V_SAUBER, "vorgaben_quelle", tabelle=None)
+fall_vorgaben("tabelle-leer", "die Regeltabelle ist leer: rot", V_SAUBER, "vorgaben_quelle", tabelle="")
+fall_vorgaben("tabelle-ohne-muster", "die Tabelle hat nur Kommentare, Abschnitte und Muster bis drei Zeichen: kein Suchmuster, rot", V_SAUBER, "vorgaben_quelle",
+              tabelle="# nur Kommentar\n[rules]\nabc\tx\n[keep]\nZqxhersteller Beta/oeffentlich\n")
+fall_vorgaben("liste-fehlt", "die Ausschlussliste des Rechners fehlt: rot", V_SAUBER, "vorgaben_quelle", sperrliste=None)
+fall_vorgaben("liste-leer", "die Ausschlussliste ist leer: rot", V_SAUBER, "vorgaben_quelle", sperrliste="")
+fall_vorgaben("liste-leerzeile", "die Ausschlussliste hat eine Leerzeile, sie träfe jede Zeile: rot", V_SAUBER, "vorgaben_quelle", sperrliste="zqxsperrwert-delta\n\n")
 
 
 def schreiben():

@@ -9,15 +9,17 @@ use std::ffi::OsString;
 
 use anker::ausroller::{self, Aufruf, Plattform as APlattform, ScheinDatei};
 use anker::codes::Code;
-use anker::dienst::{self, Eingang, MAX_OFFENE_NONCES, Peer, Umgebung};
+use anker::dienst::{self, Eingang, Liegend, MAX_OFFENE_NONCES, Peer, Umgebung};
 use anker::json::kanon;
+use anker::nachfuehren::{Befund, Kettenlage, nachfuehren};
 use anker::nachweis::{WebAuthnEd25519, aus_hex, herausforderung};
 use anker::orte::System;
 use anker::pruefbefehl::absolut;
 use anker::rechte::{Konten, KontoArt, Rechte};
 use anker::signatur::{Ed25519, Ed25519Signierer, Signierer, signiert, unterschreiben};
 use anker::stamm::{self, Ablage, Stamm};
-use anker::zustand::{Ausroller, Dienst, Kurzstand, Stand};
+use anker::zeilen::Zeile;
+use anker::zustand::{Ausroller, Dienst, Kurzstand, Rueckmeldung, Schein, Stand};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use serde_json::{Map, Value, json};
@@ -107,6 +109,7 @@ fn dienst_z(laufend: Stand, vorgaenger: Option<Stand>) -> Dienst {
         nonce_zaehler: 0,
         offene_nonces: vec![],
         bestaetigt_teile: None,
+        ausrollen_letzte: None,
     }
 }
 
@@ -118,6 +121,9 @@ impl Eingang for Eing {
     }
     fn nonce(&mut self, z: u64) -> String {
         format!("{z:032x}")
+    }
+    fn liegender_schein(&self) -> Liegend {
+        Liegend::Keiner
     }
 }
 
@@ -146,6 +152,19 @@ fn anfrage(
     jetzt: u64,
     a: &Value,
 ) -> dienst::Ergebnis {
+    anfrage_mit(s, z, e, wer, jetzt, a, true)
+}
+
+/// Like [`anfrage`]; `stand_belegt` says whether the chain of the rollout proves the running version (section 8.6).
+fn anfrage_mit(
+    s: &Stamm,
+    z: &mut Dienst,
+    e: &mut Eing,
+    wer: &str,
+    jetzt: u64,
+    a: &Value,
+    stand_belegt: bool,
+) -> dienst::Ergebnis {
     let sig = ank();
     let mut u = Umgebung {
         stamm: s,
@@ -155,6 +174,7 @@ fn anfrage(
         geraete: &WebAuthnEd25519,
         signierer: &sig,
         eingang: e,
+        stand_belegt,
     };
     let zeile = kanon(a).expect("canonical");
     dienst::bearbeite(&mut u, z, &peer(wer), zeile.as_bytes())
@@ -284,6 +304,160 @@ fn h1_orchestrator_cannot_reset_the_anchor_parts_a_human_confirmed() {
 
 /// M1: the orchestrator alone goes back only to a predecessor with the same anchor parts, and only once per target
 /// while a slip is open; the slip names the running version it starts from.
+/// R1 (section 8.6): while the chain of the rollout does not prove the running version, the orchestrator alone confirms
+/// nothing, neither a new version with the same anchor parts nor the way back; a human with a proof still does. With a
+/// proven version the same requests of the orchestrator go through (counter-check).
+#[test]
+fn r1_without_a_proven_version_the_orchestrator_confirms_nothing() {
+    let s = stamm_von(&stamm_json());
+    let start = dienst_z(
+        stand(&h('1'), 41, &h('a')),
+        Some(stand(&h('0'), 40, &h('a'))),
+    );
+    let schein = bauschein(&h('2'), 42, &h('a'));
+    let bestaetigen = json!({"op": "kern.bestaetigen", "paket": "k.deb", "bauschein": schein, "begruendung": "neu"});
+    let zurueck =
+        json!({"op": "kern.zurueck", "ziel_paket_sha256": h('0'), "begruendung": "zurueck"});
+    for a in [&bestaetigen, &zurueck] {
+        let mut z = start.clone();
+        let mut e = eing(&[("k.deb", h('2'))]);
+        let r = anfrage_mit(&s, &mut z, &mut e, "orchestrator", 1000, a, false);
+        assert_eq!(r.antwort["code"], "anker.mensch_noetig", "{a}");
+        assert_eq!(r.ausrollschein, None);
+        assert_eq!(z, start);
+        // counter-check: proven, the orchestrator confirms
+        let r = anfrage_mit(&s, &mut z, &mut e, "orchestrator", 1000, a, true);
+        assert_eq!(r.antwort["ergebnis"], "bestaetigt", "{a}");
+    }
+    // a human with a proof confirms although the version is not proven
+    let mut z = start.clone();
+    let mut e = eing(&[("k.deb", h('2'))]);
+    let a = anfrage_mit(
+        &s,
+        &mut z,
+        &mut e,
+        "person",
+        1000,
+        &json!({"op": "nachweis.anfordern", "art": "kern.bestaetigen", "bezug": h('2')}),
+        false,
+    );
+    let nonce = a.antwort["nonce"].as_str().expect("nonce").to_owned();
+    let n = assertion(
+        "kern.bestaetigen",
+        &h('2'),
+        &nonce,
+        1,
+        rp_hash(),
+        ORIGIN,
+        None,
+    );
+    let mut mit = bestaetigen.clone();
+    mit["nachweis"] = n;
+    mit["nonce"] = json!(nonce);
+    let r = anfrage_mit(&s, &mut z, &mut e, "person", 2500, &mit, false);
+    assert_eq!(r.antwort["ergebnis"], "bestaetigt", "{}", r.antwort);
+}
+
+/// Decision of the orchestrator, 21.12.2026, part 2 (section 8.6): the chain names a new line `kern.ausgerollt` whose
+/// slip the service does not hold (gone although part 1 keeps it, for example by a hand-made state). The state stays,
+/// the running version is not proven, the orchestrator alone gets `anker.mensch_noetig`, a human with a proof still
+/// confirms. Counter-check: with the slip held the same chain proves the version.
+#[test]
+fn r1_a_missing_slip_needs_a_human() {
+    let s = stamm_von(&stamm_json());
+    let start = dienst_z(
+        stand(&h('1'), 41, &h('a')),
+        Some(stand(&h('0'), 40, &h('a'))),
+    );
+    let mut w = Zeile::Ausgerollt {
+        aktion: "ausrollen".into(),
+        alt_paket_sha256: h('1'),
+        kennung: "as-1-1".into(),
+        kern_fassung: 42,
+        paket_sha256: h('2'),
+    }
+    .felder();
+    w["fassung"] = json!(2);
+    w["vorher"] = json!(formate::kette::NULL_HASH);
+    let lage = Kettenlage::Zeilen(vec![formate::kette::kanonisch(&w).expect("canonical")]);
+    let kurz = |p: &str, n| Kurzstand {
+        paket_sha256: p.into(),
+        kern_fassung: n,
+    };
+    let rueck = Rueckmeldung {
+        hoechste_fassung: 42,
+        laufend: kurz(&h('2'), 42),
+        vorgaenger: Some(kurz(&h('1'), 41)),
+    };
+    let mut z = start.clone();
+    assert_eq!(
+        nachfuehren(&mut z, &lage, Some(&rueck), &s, &Ed25519),
+        Err(Befund::Fremd)
+    );
+    assert_eq!(z, start, "the state stays");
+    let belegt = false;
+    let neu = bauschein(&h('3'), 43, &h('a'));
+    let bestaetigen =
+        json!({"op": "kern.bestaetigen", "paket": "k.deb", "bauschein": neu, "begruendung": "neu"});
+    let mut e = eing(&[("k.deb", h('3'))]);
+    let r = anfrage_mit(
+        &s,
+        &mut z,
+        &mut e,
+        "orchestrator",
+        1000,
+        &bestaetigen,
+        belegt,
+    );
+    assert_eq!(r.antwort["code"], "anker.mensch_noetig", "{}", r.antwort);
+    assert_eq!(r.ausrollschein, None);
+    assert_eq!(z, start);
+    // a human with a proof confirms
+    let a = anfrage_mit(
+        &s,
+        &mut z,
+        &mut e,
+        "person",
+        1000,
+        &json!({"op": "nachweis.anfordern", "art": "kern.bestaetigen", "bezug": h('3')}),
+        belegt,
+    );
+    let nonce = a.antwort["nonce"].as_str().expect("nonce").to_owned();
+    let mut mit = bestaetigen.clone();
+    mit["nachweis"] = assertion(
+        "kern.bestaetigen",
+        &h('3'),
+        &nonce,
+        1,
+        rp_hash(),
+        ORIGIN,
+        None,
+    );
+    mit["nonce"] = json!(nonce);
+    let r = anfrage_mit(&s, &mut z, &mut e, "person", 2500, &mit, belegt);
+    assert_eq!(r.antwort["ergebnis"], "bestaetigt", "{}", r.antwort);
+    // counter-check: the slip held, the same chain proves 42
+    let mut z = start.clone();
+    z.scheine.push(Schein {
+        kennung: "as-1-1".into(),
+        aktion: "ausrollen".into(),
+        paket_sha256: h('2'),
+        kern_fassung: 42,
+        ab_ms: 0,
+        bis_ms: 1,
+        bauschein: Some(bauschein(&h('2'), 42, &h('a'))),
+        setzt_teile: false,
+        teile_vorher: None,
+        uebernommen: false,
+    });
+    assert_eq!(
+        nachfuehren(&mut z, &lage, Some(&rueck), &s, &Ed25519),
+        Ok(true)
+    );
+    assert_eq!(z.laufend.kern_fassung, 42);
+    assert!(z.scheine[0].uebernommen);
+}
+
 #[test]
 fn m1_way_back_needs_equal_parts_and_one_open_slip() {
     let s = stamm_von(&stamm_json());
@@ -447,7 +621,7 @@ fn m2_old_approvals_slips_and_aborts_are_cleaned() {
             verbraucht: true,
         },
     ];
-    let schein = |k: &str, bis| anker::zustand::Schein {
+    let schein = |k: &str, bis| Schein {
         kennung: k.into(),
         aktion: "ausrollen".into(),
         paket_sha256: h('b'),
@@ -457,13 +631,26 @@ fn m2_old_approvals_slips_and_aborts_are_cleaned() {
         bauschein: None,
         setzt_teile: false,
         teile_vorher: None,
+        uebernommen: false,
     };
     z.scheine = vec![schein("as-1-1", 100), schein("as-1-2", 101)];
     z.abbrueche = vec!["as-1-1".into(), "as-1-2".into(), "as-1-9".into()];
-    dienst::aufraeumen(&mut z, 100);
+    let vorher = z.clone();
+    dienst::aufraeumen(&mut z, 100, &Liegend::Keiner);
     assert_eq!(z.freigaben.len(), 1);
     assert_eq!(z.scheine.len(), 1);
     assert_eq!(z.abbrueche, ["as-1-2"]);
+    // the abort of the slip that lies in `ausrollen/` stays without its slip; a file without a readable id keeps all
+    for (liegend, bleiben) in [
+        (Liegend::Schein("as-1-1".into()), vec!["as-1-1", "as-1-2"]),
+        (Liegend::Schein("as-1-3".into()), vec!["as-1-2"]),
+        (Liegend::Unlesbar, vec!["as-1-1", "as-1-2", "as-1-9"]),
+    ] {
+        let mut z = vorher.clone();
+        dienst::aufraeumen(&mut z, 100, &liegend);
+        assert_eq!(z.scheine.len(), 1, "{liegend:?}");
+        assert_eq!(z.abbrueche, bleiben, "{liegend:?}");
+    }
 }
 
 /// M3: commands found by `PATH` or through the environment are not bound.

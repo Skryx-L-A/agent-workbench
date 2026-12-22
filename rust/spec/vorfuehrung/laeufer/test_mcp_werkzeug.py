@@ -173,12 +173,14 @@ class Lauf(unittest.TestCase):
         with open(os.path.join(self.lauf, "mitschnitt-modell-%s.bin" % art), "rb") as f:
             return f.read().decode("utf-8", "replace")
 
-    def test_s5_ist_gruen_mit_genau_einer_zeile(self):
+    def test_s5_ist_gruen_ohne_zeile(self):
+        """Nachtrag 18.12.2026: N-S liegt ausserhalb des Korpus der Sitzung fuer k-nord; keine Zeile, nichts gesperrt. alt: eine Zeile, 1 gesperrt."""
         s5 = self.schritte.get("S5")
         self.assertIsNotNone(s5, self.aus)
         self.assertEqual((s5["ergebnis"], s5["gegenprobe"]), ("gruen", "gruen"), self.aus)
-        self.assertEqual(s5["messwerte"]["protokollzeilen_s5"], 1, self.aus)
-        self.assertEqual(s5["messwerte"]["gesperrt"], 1, self.aus)
+        self.assertEqual(s5["messwerte"]["protokollzeilen_s5"], 0, self.aus)
+        self.assertEqual(s5["messwerte"]["gesperrt"], 0, self.aus)
+        self.assertEqual(s5["messwerte"]["kundenachse_start"], "nur gegen das echte Ziel", self.aus)
 
     def test_lokale_route_ruft_den_namen_von_pi(self):
         t = self.mitschnitt("lokal")

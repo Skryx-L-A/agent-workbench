@@ -131,15 +131,11 @@ fn d2_route_fehlt() {
         Grund::RouteFehlt,
         None,
     );
-    erwarte(
-        &frage(&v, None, None, None),
-        Grund::RouteFehlt,
-        Some("kundendaten"),
-    );
+    erwarte(&frage(&v, None, None, None), Grund::RouteFehlt, None);
     erwarte(
         &frage(&v, Some("oeffentlich"), None, Some("k-a")),
         Grund::RouteFehlt,
-        Some("kundendaten"),
+        Some("oeffentlich"),
     );
 }
 
@@ -201,86 +197,85 @@ fn d4_einheit_ohne_klasse() {
 
 #[test]
 fn d5_wirksame_klasse() {
-    let v = vorgabe();
-    // Without a class: the highest class by default (A35).
-    erwarte(
-        &frage(&v, None, Some("l-kd"), Some("k-a")),
-        Grund::Frei,
+    // D4 and D5 (addendum of 18.12.2026): a unit without a class is blocked, whatever the vorgabestufe, with and without a
+    // customer, for the bare `darf` and with a model that sees every class.
+    for stufe in [
+        None,
+        Some("oeffentlich"),
+        Some("intern"),
         Some("kundendaten"),
-    );
-    erwarte(
-        &frage(&v, None, Some("l-int"), None),
-        Grund::KlasseUeberRoute,
-        Some("kundendaten"),
-    );
-    // The vorgabestufe is used, wherever it stands.
-    for (stufe, klasse) in [
-        ("oeffentlich", "oeffentlich"),
-        ("intern", "intern"),
-        ("kundendaten", "kundendaten"),
     ] {
-        let v = vorgabe_mit(Some(stufe));
-        erwarte(
-            &frage(&v, None, Some("c-oef"), None),
-            if stufe == "oeffentlich" {
-                Grund::Frei
-            } else {
-                Grund::KlasseUeberRoute
-            },
-            Some(klasse),
-        );
+        let v = vorgabe_mit(stufe);
+        for (weg, kunde) in [
+            ("l-kd", Some("k-a")),
+            ("l-kd", None),
+            ("l-int", None),
+            ("c-oef", None),
+            ("c-kd", Some("k-a")),
+        ] {
+            erwarte(
+                &frage(&v, None, Some(weg), kunde),
+                Grund::EinheitOhneKlasse,
+                None,
+            );
+            erwarte(
+                &darf(&v, &Einheit { klasse: None }, Some(weg), kunde),
+                Grund::EinheitOhneKlasse,
+                None,
+            );
+        }
     }
-    let v = vorgabe_mit(Some("intern"));
-    erwarte(
-        &frage(&v, None, Some("l-int"), None),
-        Grund::Frei,
-        Some("intern"),
-    );
-    erwarte(
-        &frage(&v, None, Some("l-kd"), None),
-        Grund::Frei,
-        Some("intern"),
-    );
-    // A customer lifts every class to the highest.
-    erwarte(
-        &frage(&v, None, Some("l-kd"), Some("k-a")),
-        Grund::Frei,
-        Some("kundendaten"),
-    );
+    // The customer does not raise the class: the own class counts, and the customer rules decide on their own axis.
+    let v = vorgabe();
     for k in ["oeffentlich", "intern", "kundendaten"] {
+        let hoch = k == "kundendaten";
         erwarte(
             &frage(&v, Some(k), Some("l-int"), Some("k-a")),
-            Grund::KlasseUeberRoute,
-            Some("kundendaten"),
-        );
-        erwarte(
-            &frage(&v, Some(k), Some("l-kd"), Some("k-a")),
-            Grund::Frei,
-            Some("kundendaten"),
-        );
-        erwarte(
-            &frage(&v, Some(k), Some("l-kd"), None),
-            if k == "kundendaten" {
-                Grund::KundeFehlt
+            if hoch {
+                Grund::KlasseUeberRoute
             } else {
                 Grund::Frei
             },
             Some(k),
         );
+        erwarte(
+            &frage(&v, Some(k), Some("l-kd"), Some("k-a")),
+            Grund::Frei,
+            Some(k),
+        );
+        erwarte(
+            &frage(&v, Some(k), Some("l-kd"), None),
+            if hoch { Grund::KundeFehlt } else { Grund::Frei },
+            Some(k),
+        );
+        // k-b does not allow l-int: below the class of the route the customer rule decides (D10).
+        erwarte(
+            &frage(&v, Some(k), Some("l-int"), Some("k-b")),
+            if hoch {
+                Grund::KlasseUeberRoute
+            } else {
+                Grund::RouteFuerKundeNichtErlaubt
+            },
+            Some(k),
+        );
     }
-    // The empty text is a customer, too: it lifts the class, and it has no entry (D8).
+    // The empty text is a customer without an entry (D8, D14); the class stays.
     erwarte(
         &frage(&v, Some("intern"), Some("l-kd"), Some("")),
         Grund::KundeOhneEintrag,
-        Some("kundendaten"),
+        Some("intern"),
     );
 }
 
-/// The conditions of the contract for one allowed question, written out without the rules of the crate: the route has a
-/// class, the effective class (D5) lies at or below it (D6), and customer data (the highest effective class) have a
-/// customer with an entry that allows the route and does not forbid it, and on a cloud route a release of the pair and a
-/// model that sees the highest class (D7 to D11, D16). `modell_sieht_alles` says whether the question names a model whose
-/// entry holds every class.
+/// The releases of [`vorgabe_mit`], written out for the checks below.
+const FREIGABEN: [(&str, &str); 2] = [("c-kd", "k-a"), ("c-int", "k-a")];
+
+/// The conditions of the contract for one allowed question, written out without the rules of the crate (addendum of
+/// 18.12.2026): the unit has a class of the settings and the answer names it (D4, D5); the route has a class and the own
+/// class lies at or below it (D3, D6); the highest class has a customer (D7); a unit with a customer, whatever its class,
+/// has a customer entry that allows the route and does not forbid it, and on a cloud route a release of the pair (D8 to
+/// D11); the highest class on a cloud route needs a model that sees it (D16). `modell_sieht_alles` says whether the
+/// question names a model whose entry holds every class.
 fn erlaubnis_haelt_den_vertrag(
     v: &Vorgabe,
     klasse: Option<&str>,
@@ -296,40 +291,42 @@ fn erlaubnis_haelt_den_vertrag(
         .as_deref()
         .and_then(|k| v.rang(k))
         .ok_or("route without a class")?;
-    let eigene = match klasse {
-        None => v.rang(v.vorgabestufe()).ok_or("no vorgabestufe")?,
-        Some(k) => v.rang(k).ok_or("unit with an unknown class")?,
-    };
-    let wirksam = if kunde.is_some() { hoechste } else { eigene };
-    if a.klasse.as_deref() != v.klassen().get(wirksam).map(String::as_str) {
+    let eigene = v
+        .rang(klasse.ok_or("unit without a class")?)
+        .ok_or("unit with an unknown class")?;
+    if a.klasse.as_deref() != klasse {
         return Err(format!("effective class {:?}", a.klasse));
     }
-    if wirksam > routenrang {
+    if eigene > routenrang {
         return Err("class above the route".into());
     }
-    if wirksam == hoechste {
-        let k = kunde.ok_or("customer data without a customer")?;
-        let eintrag = v.kunde(k).ok_or("customer without an entry")?;
-        if eintrag.verboten.iter().any(|x| x == route) {
-            return Err("route forbidden for the customer".into());
-        }
-        if !eintrag.erlaubt.iter().any(|x| x == route) {
-            return Err("route not allowed for the customer".into());
-        }
-        if r.art == Art::Cloud {
-            let freigegeben = [("c-kd", "k-a"), ("c-int", "k-a")].contains(&(route, k));
-            if !freigegeben || !modell_sieht_alles {
-                return Err("customer data on a cloud route".into());
-            }
-        }
+    if eigene == hoechste && r.art == Art::Cloud && !modell_sieht_alles {
+        return Err("highest class to a model without it".into());
+    }
+    let Some(k) = kunde else {
+        return if eigene == hoechste {
+            Err("highest class without a customer".into())
+        } else {
+            Ok(())
+        };
+    };
+    let eintrag = v.kunde(k).ok_or("customer without an entry")?;
+    if eintrag.verboten.iter().any(|x| x == route) {
+        return Err("route forbidden for the customer".into());
+    }
+    if !eintrag.erlaubt.iter().any(|x| x == route) {
+        return Err("route not allowed for the customer".into());
+    }
+    if r.art == Art::Cloud && !FREIGABEN.contains(&(route, k)) {
+        return Err("unit of a customer on a cloud route without a release".into());
     }
     Ok(())
 }
 
 /// Every allowance over all units (each class, none, an unknown one), routes, customers (none, the empty text, each entry,
 /// an unknown one) and every vorgabestufe holds the conditions of the contract; with the bare `darf` (no model entry) and
-/// with a model that sees every class. D5 lifts a unit with a customer to the highest class, so a lower own class of the
-/// same customer, or a missing class, never gets an allowance the highest class would not get.
+/// with a model that sees every class. Class and customer are separate axes (addendum of 18.12.2026): the own class meets
+/// the route and the model, and every unit with a customer meets the customer rules.
 #[test]
 fn jede_erlaubnis_haelt_den_vertrag() {
     let einheiten = [
@@ -353,7 +350,7 @@ fn jede_erlaubnis_haelt_den_vertrag() {
         Some("k-c"),
         Some("k-x"),
     ];
-    let (mut mit_kunde, mut ohne_kunde) = (0, 0);
+    let (mut mit_kunde, mut ohne_kunde, mut kunde_unter_hoechster) = (0, 0, 0);
     for stufe in [
         None,
         Some("oeffentlich"),
@@ -373,6 +370,9 @@ fn jede_erlaubnis_haelt_den_vertrag() {
                         }
                         if kunde.is_some() {
                             mit_kunde += 1;
+                            if klasse != Some("kundendaten") {
+                                kunde_unter_hoechster += 1;
+                            }
                         } else {
                             ohne_kunde += 1;
                         }
@@ -387,11 +387,108 @@ fn jede_erlaubnis_haelt_den_vertrag() {
             }
         }
     }
-    // Positive control: the loop met allowances at all, with and without a customer.
+    // Positive control: the loop met allowances at all, with and without a customer, and with a customer below the
+    // highest class (the new axis).
     assert!(
-        mit_kunde > 10 && ohne_kunde > 10,
-        "{mit_kunde} {ohne_kunde}"
+        mit_kunde > 10 && ohne_kunde > 10 && kunde_unter_hoechster > 10,
+        "{mit_kunde} {ohne_kunde} {kunde_unter_hoechster}"
     );
+}
+
+/// The counter-check of the addendum of 18.12.2026 over every combination of settings (each vorgabestufe, with and without
+/// releases, with and without a model entry for every class), unit, route, customer and recipient list: no unit with a
+/// customer reaches a cloud route without the release for the pair, and no unit without a valid class gets an allowance.
+/// It counts the cloud allowances with a customer, so the check is not empty.
+#[test]
+fn keine_kundeneinheit_ohne_freigabe_in_der_cloud_und_ohne_klasse_nie() {
+    let einheiten = [
+        None,
+        Some(""),
+        Some("geheim"),
+        Some("oeffentlich"),
+        Some("intern"),
+        Some("kundendaten"),
+    ];
+    let routen = routen();
+    let mut wege: Vec<Option<&str>> = vec![None, Some(""), Some("gibt-es-nicht")];
+    wege.extend(routen.iter().map(|r| Some(r.schluessel.as_str())));
+    let kundenwerte = [
+        None,
+        Some(""),
+        Some("k-a"),
+        Some("k-b"),
+        Some("k-v"),
+        Some("k-vo"),
+        Some("k-leer"),
+        Some("k-c"),
+        Some("k-x"),
+    ];
+    let alle = Modellklassen {
+        anbieter: s(ANB),
+        modell: None,
+        klassen: klassen(),
+    };
+    let mit = Modellbezug {
+        anbieter: Some(ANB),
+        modell: None,
+        rolle: Rolle::Arbeitet,
+    };
+    let empfaenger: [&[Modellbezug<'_>]; 4] = [&[], &[Modellbezug::default()], &[mit], &[mit, mit]];
+    let mut cloud_mit_kunde = 0;
+    for stufe in [
+        None,
+        Some("oeffentlich"),
+        Some("intern"),
+        Some("kundendaten"),
+    ] {
+        for (freigaben, mit_freigabe) in [
+            (
+                vec![freigabe("c-kd", "k-a"), freigabe("c-int", "k-a")],
+                true,
+            ),
+            (vec![], false),
+        ] {
+            let ohne_eintrag =
+                Vorgabe::neu(klassen(), stufe.map(s), routen.clone(), kunden(), freigaben)
+                    .expect("valid settings");
+            let mit_eintrag = ohne_eintrag
+                .clone()
+                .mit_modellklassen(vec![alle.clone()])
+                .expect("valid entry");
+            for v in [&ohne_eintrag, &mit_eintrag] {
+                for klasse in einheiten {
+                    for weg in &wege {
+                        for kunde in kundenwerte {
+                            for e in empfaenger {
+                                let a = darf_modell(v, &Einheit { klasse }, *weg, kunde, e);
+                                if !a.darf() {
+                                    continue;
+                                }
+                                let gueltig = klasse.and_then(|k| v.rang(k)).is_some();
+                                assert!(
+                                    gueltig,
+                                    "allowance without a valid class: {klasse:?} {weg:?} {kunde:?}"
+                                );
+                                let route = weg
+                                    .and_then(|r| v.route(r))
+                                    .expect("an allowance has a route");
+                                if let (Some(k), Art::Cloud) = (kunde, route.art) {
+                                    assert!(
+                                        mit_freigabe
+                                            && FREIGABEN.contains(&(route.schluessel.as_str(), k)),
+                                        "customer unit to the cloud without a release: {klasse:?} {weg:?} {k:?}"
+                                    );
+                                    cloud_mit_kunde += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Positive control: units of a customer did reach a cloud route with the release.
+    assert!(cloud_mit_kunde > 10, "{cloud_mit_kunde}");
 }
 
 #[test]
@@ -433,8 +530,8 @@ fn d6_klassenordnung() {
     );
     erwarte(
         &frage(&eine, None, Some("r"), Some("k")),
-        Grund::Frei,
-        Some("nur"),
+        Grund::EinheitOhneKlasse,
+        None,
     );
 }
 
@@ -462,16 +559,21 @@ fn d6_vier_klassen_haengt_an_der_stellung() {
         Grund::Frei,
         Some("b"),
     );
-    erwarte(&frage(&v, None, Some("rb"), None), Grund::Frei, Some("b"));
+    erwarte(
+        &frage(&v, None, Some("rb"), None),
+        Grund::EinheitOhneKlasse,
+        None,
+    );
     erwarte(
         &frage(&v, Some("d"), Some("rc"), None),
         Grund::KlasseUeberRoute,
         Some("d"),
     );
+    // The customer does not raise `a` to `d`; it has no entry (D8).
     erwarte(
         &frage(&v, Some("a"), Some("rb"), Some("k")),
-        Grund::KlasseUeberRoute,
-        Some("d"),
+        Grund::KundeOhneEintrag,
+        Some("a"),
     );
 }
 
@@ -485,8 +587,8 @@ fn d7_kunde_fehlt() {
     );
     erwarte(
         &frage(&v, None, Some("l-kd"), None),
-        Grund::KundeFehlt,
-        Some("kundendaten"),
+        Grund::EinheitOhneKlasse,
+        None,
     );
     // Not customer data: no customer needed, whatever route.
     erwarte(
@@ -512,7 +614,7 @@ fn d8_bis_d10_kundenvorgabe() {
     erwarte(
         &frage(&v, Some("intern"), Some("l-kd"), Some("k-x")),
         Grund::KundeOhneEintrag,
-        Some("kundendaten"),
+        Some("intern"),
     );
     // D9: forbidden goes before allowed, and before D10.
     erwarte(
@@ -550,7 +652,46 @@ fn d8_bis_d10_kundenvorgabe() {
     erwarte(
         &frage(&v, Some("oeffentlich"), Some("l-kd"), Some("k-leer")),
         Grund::RouteFuerKundeNichtErlaubt,
-        Some("kundendaten"),
+        Some("oeffentlich"),
+    );
+}
+
+/// Below the class of the route a unit with a customer needs the customer rules and the release (addendum of 18.12.2026):
+/// (c-int, k-a) is released, (c-kd, k-b) and (c-oef, k-a) are not; k-b does not allow c-int.
+#[test]
+fn d11_gilt_auch_unter_der_klasse_der_route() {
+    let v = vorgabe();
+    erwarte(
+        &frage(&v, Some("intern"), Some("c-int"), Some("k-a")),
+        Grund::Frei,
+        Some("intern"),
+    );
+    erwarte(
+        &frage(&v, Some("intern"), Some("c-kd"), Some("k-b")),
+        Grund::KundendatenAnCloud,
+        Some("intern"),
+    );
+    erwarte(
+        &frage(&v, Some("oeffentlich"), Some("c-oef"), Some("k-a")),
+        Grund::KundendatenAnCloud,
+        Some("oeffentlich"),
+    );
+    erwarte(
+        &darf(
+            &v,
+            &Einheit {
+                klasse: Some("oeffentlich"),
+            },
+            Some("c-oef"),
+            Some("k-a"),
+        ),
+        Grund::KundendatenAnCloud,
+        Some("oeffentlich"),
+    );
+    erwarte(
+        &frage(&v, Some("intern"), Some("c-int"), Some("k-b")),
+        Grund::RouteFuerKundeNichtErlaubt,
+        Some("intern"),
     );
 }
 
@@ -577,11 +718,6 @@ fn d11_kundendaten_an_cloud() {
     // The release does not lift the class: (c-int, k-a) is released, but the route sees only `intern` (D6).
     erwarte(
         &frage(&v, Some("kundendaten"), Some("c-int"), Some("k-a")),
-        Grund::KlasseUeberRoute,
-        Some("kundendaten"),
-    );
-    erwarte(
-        &frage(&v, Some("intern"), Some("c-int"), Some("k-a")),
         Grund::KlasseUeberRoute,
         Some("kundendaten"),
     );
@@ -650,8 +786,8 @@ fn d11_kundendaten_an_cloud() {
 }
 
 #[test]
-fn d11_gilt_nur_fuer_kundendaten() {
-    // Not customer data: a cloud route needs no release and no customer entry.
+fn d11_gilt_nur_mit_kunde() {
+    // Without a customer: a cloud route needs no release and no customer entry.
     let ohne = Vorgabe::neu(klassen(), None, routen(), kunden(), vec![]).expect("valid settings");
     erwarte(
         &frage(&ohne, Some("intern"), Some("c-int"), None),
@@ -1123,7 +1259,7 @@ fn fehlertexte() {
 
 #[test]
 fn eine_klasse_vorgabestufe_ist_die_hoechste_ohne_angabe() {
-    // vorgabestufe None means the highest class, not the first.
+    // vorgabestufe None means the highest class, not the first; the gate does not apply it (D4, addendum of 18.12.2026).
     let v = Vorgabe::neu(
         vec![s("a"), s("b"), s("c")],
         None,
@@ -1132,10 +1268,11 @@ fn eine_klasse_vorgabestufe_ist_die_hoechste_ohne_angabe() {
         vec![],
     )
     .expect("valid settings");
+    assert_eq!(v.vorgabestufe(), "c");
     erwarte(
         &frage(&v, None, Some("r"), None),
-        Grund::KlasseUeberRoute,
-        Some("c"),
+        Grund::EinheitOhneKlasse,
+        None,
     );
     let v = Vorgabe::neu(
         vec![s("a"), s("b"), s("c")],
@@ -1145,7 +1282,17 @@ fn eine_klasse_vorgabestufe_ist_die_hoechste_ohne_angabe() {
         vec![],
     )
     .expect("valid settings");
-    erwarte(&frage(&v, None, Some("r"), None), Grund::Frei, Some("a"));
+    assert_eq!(v.vorgabestufe(), "a");
+    erwarte(
+        &frage(&v, None, Some("r"), None),
+        Grund::EinheitOhneKlasse,
+        None,
+    );
+    erwarte(
+        &frage(&v, Some("a"), Some("r"), None),
+        Grund::Frei,
+        Some("a"),
+    );
 }
 
 /// D16 (addendum A194): without an entry in `modellklassen` the safe default holds; a cloud route never gets the highest

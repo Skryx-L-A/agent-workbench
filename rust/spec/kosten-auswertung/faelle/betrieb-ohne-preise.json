@@ -46,6 +46,7 @@
  "erwartet_je_schritt": [
   {
    "bis": "2026-12",
+   "budgets": [],
    "stoerung": {
     "code": "ka.budget_ohne_preise"
    },

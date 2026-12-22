@@ -1,0 +1,19 @@
+{
+ "beschreibung": "das zugeordnete Konto gibt es noch nicht: die Einrichtung wartet auf genau dieses Konto",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "anna",
+ "konten": {
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1002,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

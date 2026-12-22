@@ -79,12 +79,18 @@ impl Tor {
     }
 
     /// The judgement of a note. A note that is not in the index (it vanished since the list was made) is blocked: its class
-    /// and its customer are the empty text, which no class and no customer of the settings has.
+    /// and its customer are the empty text, which no class and no customer of the settings has. Reading the note in gives a
+    /// note without a class (field missing or without a value) the `vorgabestufe` of the settings (A35); the gate itself
+    /// blocks a unit without a class (contract 3, addendum of 18.12.2026).
     #[must_use]
     pub fn urteil(&self, note: Option<&NoteRec>) -> Urteil {
         let (klasse, kunde, log) = match note {
             Some(note) => (
-                note.datenklasse.for_gate(),
+                Some(
+                    note.datenklasse
+                        .for_gate()
+                        .unwrap_or_else(|| self.vorgabe.vorgabestufe()),
+                ),
                 note.kunde.for_gate(),
                 note.kunde.log_key().map(str::to_owned),
             ),

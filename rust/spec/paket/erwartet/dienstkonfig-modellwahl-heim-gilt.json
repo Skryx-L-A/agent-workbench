@@ -33,8 +33,16 @@
     "bestand": "/var/lib/werkbank/nutzer1/dienst/bestand.json",
     "gespraeche": "/var/lib/werkbank/nutzer1/gespraeche",
     "agenten": "/var/lib/werkbank-agenten/nutzer1",
+    "firmenvorgabe": "/etc/werkbank/vorgabe/firmenvorgabe.json",
+    "vorgabe_helfer": "/run/werkbank-vorgabe/vorgabe.sock",
+    "protokoll": "/var/lib/werkbank/nutzer1/protokoll",
     "modellwahl": {
      "heim": "/heim/beispiel/nutzer1"
+    },
+    "mcp_hub": {
+     "ordner": "/run/user/1000/werkbank/hub",
+     "stand": "/heim/beispiel/nutzer1/.local/state/werkbank/hub-stand",
+     "halter": "/etc/werkbank/halter.json"
     }
    },
    "anfang": {

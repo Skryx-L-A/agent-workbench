@@ -8,8 +8,10 @@
 use serde_json::{Map, Value};
 
 use crate::einstellung::{Stand, Werte};
+use crate::identitaet::Abbildung;
 use crate::json;
 use crate::katalog::{self, Bereich, LESEKLASSEN, Platz};
+use crate::routenfreigaben::Routenfreigaben;
 
 /// Name of the list of the admin accounts.
 pub const ADMINS: &str = "admins";
@@ -139,15 +141,29 @@ fn h3_mit(lage: &Lage, datei_eigner: &[u32]) -> Result<(), Vorgabefehler> {
     }
 }
 
-/// `true` for an account name of the form `[a-z_][a-z0-9_-]*`, without a line end.
+/// `true` for an account name of the form `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$`, without a line end: an account of a directory
+/// service is `first.last`, possibly with the domain (decision of the orchestrator, 18.12.2026; the same form as the person of the package).
+/// The first character is never a dot and the name has no slash, so the name is no part `.` or `..` of a path.
 #[must_use]
 pub fn ist_konto(s: &str) -> bool {
-    let mut zeichen = s.bytes();
-    let Some(erstes) = zeichen.next() else {
+    let (lokal, domaene) = match s.split_once('@') {
+        Some((lokal, domaene)) => (lokal.as_bytes(), Some(domaene.as_bytes())),
+        None => (s.as_bytes(), None),
+    };
+    let Some((&erstes, rest)) = lokal.split_first() else {
         return false;
     };
     (erstes.is_ascii_lowercase() || erstes == b'_')
-        && zeichen.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+        && lokal.len() <= 64
+        && rest.iter().all(|&b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+        })
+        && domaene.is_none_or(|d| {
+            (1..=190).contains(&d.len())
+                && d.iter().all(|&b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-')
+                })
+        })
 }
 
 fn liste_der_admins(a: &Value) -> Option<Vec<&str>> {
@@ -239,12 +255,18 @@ pub struct Firmenvorgabe {
     pub inhalt: Value,
     /// sha256 (hex, lower case) of the loaded bytes, the `basis` of a request; `None` without a file.
     pub sha256: Option<String>,
+    /// The mapping of groups of the identity service (field `identitaet`, 15.23.3); `None` without the field or with
+    /// `datei: false`.
+    pub identitaet: Option<Box<Abbildung>>,
+    /// The route releases per account (field `routenfreigaben`, 15.24); `None` without the field: every route for every account.
+    pub routenfreigaben: Option<Box<Routenfreigaben>>,
 }
 
 /// H4 for the bytes of the file (DI-E2 point 1): at most 1048576 bytes, one JSON value read strictly
 /// ([`json::streng_lesen`]), and the form of [`admins_der_form`]. An account of `admins` with `_` at the start is no admin;
 /// the file stays valid and gets one [`Vorgabehinweis::KontoUnterstrich`] for it (OPEN 11). A duplicate or another invalid
-/// account stays a load error.
+/// account stays a load error. The optional field `identitaet` must have the form of [`Abbildung::aus_vorgabe`] (15.23.3), the
+/// optional field `routenfreigaben` that of [`Routenfreigaben::aus_vorgabe`] (15.24).
 ///
 /// # Errors
 /// [`Vorgabefehler::Ladefehler`].
@@ -268,6 +290,12 @@ pub fn laden(bytes: &[u8]) -> Result<Firmenvorgabe, Vorgabefehler> {
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
+    let identitaet = Abbildung::aus_vorgabe(&inhalt)
+        .map_err(|()| Vorgabefehler::Ladefehler)?
+        .map(Box::new);
+    let routenfreigaben = Routenfreigaben::aus_vorgabe(&inhalt)
+        .map_err(|()| Vorgabefehler::Ladefehler)?
+        .map(Box::new);
     Ok(Firmenvorgabe {
         admins,
         hinweise,
@@ -275,6 +303,8 @@ pub fn laden(bytes: &[u8]) -> Result<Firmenvorgabe, Vorgabefehler> {
         werte,
         sha256: Some(formate::kette::sha256_hex(bytes)),
         inhalt,
+        identitaet,
+        routenfreigaben,
     })
 }
 
@@ -289,6 +319,8 @@ impl Firmenvorgabe {
             werte: Map::new(),
             inhalt: Value::Null,
             sha256: None,
+            identitaet: None,
+            routenfreigaben: None,
         }
     }
 
@@ -569,7 +601,17 @@ mod tests {
 
     #[test]
     fn konto() {
-        for gut in ["a", "_", "konto-admin", "k0_9-x", "_a"] {
+        for gut in [
+            "a",
+            "_",
+            "konto-admin",
+            "k0_9-x",
+            "_a",
+            "max.muster",
+            "max.muster@firma.example",
+            "a.",
+            "a..b",
+        ] {
             assert!(ist_konto(gut), "{gut}");
         }
         for schlecht in [
@@ -577,14 +619,26 @@ mod tests {
             "-a",
             "0a",
             "A",
+            "Max.Muster",
             "konto admin",
             "konto\n",
             "kö",
             "a/b",
-            "a.",
+            ".a",
+            ".",
+            "..",
+            "a@",
+            "@a",
+            "a@b@c",
+            "a@b_c",
+            "a@B.example",
         ] {
             assert!(!ist_konto(schlecht), "{schlecht:?}");
         }
+        assert!(ist_konto(&format!("a{}", "b".repeat(63))));
+        assert!(!ist_konto(&format!("a{}", "b".repeat(64))));
+        assert!(ist_konto(&format!("a@{}", "d".repeat(190))));
+        assert!(!ist_konto(&format!("a@{}", "d".repeat(191))));
     }
 
     #[test]

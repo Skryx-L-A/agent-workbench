@@ -39,6 +39,7 @@ KOPIE_PFLICHT = (
     "dienst",
     "dienstrahmen",
     "dllsuche",
+    "einschluss",
     "peerkanal",
     "plattform",
     "plattform-helfer",

@@ -73,12 +73,16 @@ pub enum Op {
     ModellSuche,
     /// `mcp.aufruf`
     McpAufruf,
+    /// `mcp.liste` (section 15.4)
+    McpListe,
     /// `schluessel.setzen`
     Setzen,
     /// `schluessel.loeschen`
     Loeschen,
     /// `anmeldung.uebergeben` (section 4, Windows addendum)
     AnmeldungUebergeben,
+    /// `git.aufruf` (contract `rust/spec/git-adapter/README.md`, section 2)
+    GitAufruf,
 }
 
 impl Op {
@@ -93,9 +97,11 @@ impl Op {
             "strom.ende" => Op::StromEnde,
             "modell.suche" => Op::ModellSuche,
             "mcp.aufruf" => Op::McpAufruf,
+            "mcp.liste" => Op::McpListe,
             "schluessel.setzen" => Op::Setzen,
             "schluessel.loeschen" => Op::Loeschen,
             "anmeldung.uebergeben" => Op::AnmeldungUebergeben,
+            "git.aufruf" => Op::GitAufruf,
             _ => return None,
         })
     }
@@ -387,8 +393,15 @@ fn p_ms(v: &Value) -> Result<(), Code> {
     ganz_im_bereich(v, 0, MS_MAX)
 }
 
+/// The request identifier of the point, `^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$` (contract 6, section 4; alt: `mf_<32 hex>`).
 fn p_mf(v: &Value) -> Result<(), Code> {
-    form(text(v)?.strip_prefix("mf_").is_some_and(|h| hex(h, 32)))
+    let ziffern =
+        |t: &str, max: usize| (1..=max).contains(&t.len()) && t.bytes().all(|c| c.is_ascii_digit());
+    let gut = text(v)?
+        .strip_prefix("mf-")
+        .and_then(|r| r.split_once('-'))
+        .is_some_and(|(laden, n)| ziffern(laden, 15) && ziffern(n, 10) && !n.starts_with('0'));
+    form(gut)
 }
 
 fn p_hex64(v: &Value) -> Result<(), Code> {
@@ -438,12 +451,138 @@ fn p_schein(v: &Value) -> Result<(), Code> {
     )
 }
 
+/// The host a session addressed (op `git.aufruf`): 1 to 253 bytes of `[a-z0-9.:-]`.
+fn p_host(v: &Value) -> Result<(), Code> {
+    let t = text(v)?;
+    form(
+        (1..=253).contains(&t.len())
+            && t.bytes().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-' | b':')
+            }),
+    )
+}
+
+/// The value of `authorization` of the session (op `git.aufruf`), `null` without one: printable ASCII, 1 to 8192 bytes.
+fn p_anmeldung(v: &Value) -> Result<(), Code> {
+    match v {
+        Value::Null => Ok(()),
+        Value::String(s) => {
+            form((1..=8192).contains(&s.len()) && s.bytes().all(|c| (0x20..=0x7e).contains(&c)))
+        }
+        _ => Err(Code::TypFalsch),
+    }
+}
+
+fn p_repo_id(v: &Value) -> Result<(), Code> {
+    form(crate::git::repo_id_form(text(v)?))
+}
+
+/// A full ref name `refs/heads/...`: 12 to 255 bytes of printable ASCII without a space.
+fn p_ref(v: &Value) -> Result<(), Code> {
+    let t = text(v)?;
+    form(
+        (12..=255).contains(&t.len())
+            && t.starts_with("refs/heads/")
+            && t.bytes().all(|c| (0x21..=0x7e).contains(&c)),
+    )
+}
+
+fn p_hash(v: &Value) -> Result<(), Code> {
+    let t = text(v)?;
+    form(hex(t, 40) || hex(t, 64))
+}
+
+/// `push` or `jira`.
+fn p_git_art(v: &Value) -> Result<(), Code> {
+    form(crate::git::Art::aus_text(text(v)?).is_some())
+}
+
+/// Seconds since 1970 up to the end of the year 9999.
+fn p_sekunden(v: &Value) -> Result<(), Code> {
+    ganz_im_bereich(v, 0, MS_MAX / 1000)
+}
+
+/// The id of an approval, `fg-` and 1 to 60 bytes of `[a-z0-9-]`.
+fn p_fg(v: &Value) -> Result<(), Code> {
+    form(crate::git::kennung_form(text(v)?))
+}
+
+fn p_git_daten(v: &Value) -> Result<(), Code> {
+    const FELDER: [(&str, Pruefer); 9] = [
+        ("alt", p_hash),
+        ("art", p_git_art),
+        ("ausgestellt", p_ms),
+        ("gueltig_bis", p_sekunden),
+        ("kennung", p_fg),
+        ("kid", p_kennung),
+        ("neu", p_hash),
+        ("ref", p_ref),
+        ("repo_id", p_repo_id),
+    ];
+    let Value::Object(o) = v else {
+        return Err(Code::TypFalsch);
+    };
+    let pflicht: Vec<&str> = FELDER.iter().map(|(n, _)| *n).collect();
+    objekt(o, &FELDER, &pflicht)
+}
+
+/// The approvals of a push (op `git.aufruf`): 1 to 16 objects `{daten, signatur}` (contract git-adapter, section 5, G7).
+fn p_freigaben(v: &Value) -> Result<(), Code> {
+    let Value::Array(liste) = v else {
+        return Err(Code::TypFalsch);
+    };
+    let mut schlecht = None;
+    if !(1..=16).contains(&liste.len()) {
+        schlecht = kleinste(schlecht, Code::WertForm);
+    }
+    for f in liste {
+        let Value::Object(o) = f else {
+            schlecht = kleinste(schlecht, Code::TypFalsch);
+            continue;
+        };
+        if let Err(c) = objekt(
+            o,
+            &[("daten", p_git_daten), ("signatur", p_signatur)],
+            &["daten", "signatur"],
+        ) {
+            schlecht = kleinste(schlecht, c);
+        }
+    }
+    schlecht.map_or(Ok(()), Err)
+}
+
 const KOPF: [(&str, Pruefer); 3] = [("fassung", p_frei), ("id", p_id), ("op", p_frei)];
 
 fn mit_kopf(weitere: &[(&'static str, Pruefer)]) -> Vec<(&'static str, Pruefer)> {
     let mut v = KOPF.to_vec();
     v.extend_from_slice(weitere);
     v
+}
+
+/// The fields of `git.aufruf` (contract `rust/spec/git-adapter/README.md`, section 2a) and the mandatory ones.
+fn git_felder() -> (Vec<(&'static str, Pruefer)>, &'static [&'static str]) {
+    (
+        mit_kopf(&[
+            ("host", p_host),
+            ("methode", p_methode),
+            ("pfad", p_pfad),
+            ("abfrage", p_abfrage),
+            ("kopf", p_kopf),
+            ("koerper_b64", p_koerper),
+            ("anmeldung", p_anmeldung),
+            ("freigaben", p_freigaben),
+        ]),
+        &[
+            "id",
+            "host",
+            "methode",
+            "pfad",
+            "abfrage",
+            "kopf",
+            "koerper_b64",
+            "anmeldung",
+        ],
+    )
 }
 
 /// Stages 8 to 12 for an object whose `fassung` is 1 and whose `op` is `op`.
@@ -522,6 +661,15 @@ pub fn pruefen(o: &Map<String, Value>, op: Op) -> Result<(), Code> {
                 "vorschau_sha256",
             ],
         ),
+        // section 15.4: never a ticket, so `schein` is an unknown key (stage 8)
+        Op::McpListe => (
+            mit_kopf(&[
+                ("lauf", p_kennung),
+                ("server", p_kennung),
+                ("person", p_person),
+            ]),
+            &["id", "lauf", "server", "person"],
+        ),
         Op::Setzen => (
             mit_kopf(&[
                 ("name", p_name),
@@ -538,6 +686,7 @@ pub fn pruefen(o: &Map<String, Value>, op: Op) -> Result<(), Code> {
             mit_kopf(&[("name", p_name), ("wert_b64", p_wert_datei)]),
             &["id", "name", "wert_b64"],
         ),
+        Op::GitAufruf => git_felder(),
     };
     objekt(o, &felder, pflicht)
 }
@@ -671,7 +820,19 @@ mod tests {
         assert!(!ok(p_hex64, json!("g".repeat(64))));
         assert!(ok(p_hex32, json!("0".repeat(32))));
         assert!(!ok(p_hex32, json!("0".repeat(33))));
-        assert!(ok(p_mf, json!(format!("mf_{}", "1".repeat(32)))));
+        assert!(ok(p_mf, json!("mf-1795179540000-1")));
+        assert!(ok(
+            p_mf,
+            json!(format!("mf-{}-{}", "9".repeat(15), "9".repeat(10)))
+        ));
+        assert!(!ok(p_mf, json!(format!("mf-{}-1", "9".repeat(16)))));
+        assert!(!ok(p_mf, json!(format!("mf-1-1{}", "0".repeat(10)))));
+        assert!(!ok(p_mf, json!("mf-1-0")));
+        assert!(!ok(p_mf, json!("mf--1")));
+        assert!(!ok(p_mf, json!("mf-1-")));
+        assert!(!ok(p_mf, json!("mf-1-1-1")));
+        assert!(!ok(p_mf, json!("mf-a-1")));
+        assert!(!ok(p_mf, json!(format!("mf_{}", "1".repeat(32)))));
         assert!(!ok(p_mf, json!("1".repeat(35))));
         assert!(ok(p_ms, json!(MS_MAX)));
         assert!(!ok(p_ms, json!(MS_MAX + 1)));
@@ -718,7 +879,7 @@ mod tests {
         assert!(!id_gueltig(&json!(ID_MAX + 1)));
         assert!(!id_gueltig(&json!("A")));
         assert!(!id_gueltig(&json!(true)));
-        let daten = json!({"ablauf": 2, "anfrage": format!("mf_{}", "1".repeat(32)), "art": "mcp-schein",
+        let daten = json!({"ablauf": 2, "anfrage": "mf-1-1", "art": "mcp-schein",
             "ausgestellt": 1, "digest": h64, "einmal": "5".repeat(32), "fassung": 1, "kid": "k", "lauf": "l"});
         assert!(ok(p_daten, daten.clone()));
         let mut ohne = daten.clone();

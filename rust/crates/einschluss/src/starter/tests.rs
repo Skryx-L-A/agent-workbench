@@ -27,6 +27,7 @@ fn muster() -> Beschreibung {
         modell_socket: Some("/srv/beispiel/s/modell.sock".into()),
         anfordern_socket: None,
         gate_socket: None,
+        mcp_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),

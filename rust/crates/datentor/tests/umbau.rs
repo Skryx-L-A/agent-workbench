@@ -299,7 +299,8 @@ fn u4_andere_gruende_bleiben() {
             Some("k-v"),
             Grund::RouteFuerKundeVerboten,
         ),
-        (None, "l-kd", Some("k-a"), Grund::Frei),
+        // a missing class blocks also with a customer (decision of the operator, 18.12.2026; before: `Frei`)
+        (None, "l-kd", Some("k-a"), Grund::EinheitOhneKlasse),
         (
             Some("kundendaten"),
             "c-kd",
@@ -391,6 +392,48 @@ fn u3_nie_das_zielmodell() {
         &[ZIEL, rat],
     );
     erwarte_ohne(&c, Grund::KlasseUeberRoute);
+}
+
+/// U3: a model rebuilder is surely another model when only the model or only the provider differs from the recipient;
+/// one difference is enough, both need not differ.
+#[test]
+fn u3_ein_unterschied_reicht() {
+    let v = vorgabe();
+    for umbauer in [
+        modell("l-kd", "anb-a", "m-anders"),
+        modell("l-kd", "anb-b", "m-ziel"),
+    ] {
+        let a = frage(
+            &v,
+            &an(&v, vec![umbauer.clone()]),
+            Some("kundendaten"),
+            "c-int",
+            Some("k-a"),
+        );
+        erwarte_umbau(&a, Grund::KlasseUeberRoute, &umbauer, "intern");
+    }
+}
+
+/// The texts of the errors of the view name the cause.
+#[test]
+fn fehlertexte_nennen_die_ursache() {
+    assert_eq!(
+        UmbauFehler::ZuViele.to_string(),
+        format!("more than {UMBAUER_MAX} rebuilders")
+    );
+    assert_eq!(UmbauFehler::Doppelt.to_string(), "a rebuilder occurs twice");
+    assert_eq!(
+        UmbauFehler::RouteUnbekannt(s("r")).to_string(),
+        "rebuilder names the unknown route \"r\""
+    );
+    assert_eq!(
+        UmbauFehler::SchluesselForm(s("A")).to_string(),
+        "key \"A\" does not have the key form"
+    );
+    assert_eq!(
+        UmbauFehler::ModellForm(s("m")).to_string(),
+        "model \"m\" breaks the name rule"
+    );
 }
 
 /// U3: a recipient without provider or model could be any model; no model rebuilder is surely another one.

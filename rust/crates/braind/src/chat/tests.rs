@@ -975,6 +975,76 @@ fn a_blocked_note_gives_nothing_but_a_count_and_an_invisible_one_gives_not_even_
     }
 }
 
+/// The tool `lesen` with the real rights in the chat of the customer `k-zwei`: a note of `k-eins` whose front matter is hard to
+/// read gets the answer of any other note of `k-eins`, event by event, and only the balance for the log knows more.
+#[test]
+fn a_note_with_a_front_matter_that_is_hard_to_read_is_answered_like_a_note_of_another_customer() {
+    use crate::rechte::tests::{
+        FakeForgejo, FakeStelle, KOPF_FORMEN, KOPF_MARKE, PS1, Takt, alles, lage_vorgabe_intern,
+        raeume_mit, repo, sitzung,
+    };
+    let forgejo = FakeForgejo::neu(vec![repo("brain/r-eins", &alles())]);
+    let mut l = lage_vorgabe_intern();
+    l.konfig.chat_routen = vec![("lokal-l".to_owned(), "lokal-beispiel/modell-a".to_owned())];
+    let lesen = |pfad: &str| {
+        let weg = Skript::neu(
+            "lokal-l",
+            vec![
+                aufruf_antwort(&[("lesen", json!({"raum": "r-eins", "pfad": pfad}))]),
+                text_antwort("x"),
+            ],
+        );
+        let gespraech = Gespraech {
+            rechte: Arc::new(raeume_mit(&forgejo, &FakeStelle::neu(), &Takt::neu())),
+            suche: AttrappeSuche::neu(Ok(antwort(vec![], 0, 0))),
+            schreibweg: Arc::new(AttrappeSchreibweg::default()),
+            modellwege: vec![Box::new(weg.clone())],
+            vorschlaege: super::vorschlag::Ablage::default(),
+        };
+        let mut ev = Vec::new();
+        let bilanz = gespraech
+            .fuehren(
+                &l,
+                &sitzung(PS1),
+                &anfrage("lokal-l", Some("k-zwei")),
+                &mut |e| {
+                    ev.push(e.clone());
+                    true
+                },
+            )
+            .expect("a balance");
+        // the first event carries a random key
+        (ev.split_off(1), weg.letztes_ergebnis(), bilanz)
+    };
+    forgejo.lege(
+        "brain/r-eins",
+        "a/fremd.md",
+        &format!("---\ndatenklasse: intern\nkunde: k-eins\n---\n{KOPF_MARKE}\n"),
+    );
+    let fremd = lesen("a/fremd.md");
+    let fehlt = lesen("a/fehlt.md");
+    assert_eq!((&fremd.0, &fremd.1), (&fehlt.0, &fehlt.1));
+    for (name, roh, lesbar) in KOPF_FORMEN {
+        let pfad = format!("a/{name}.md");
+        forgejo.lege("brain/r-eins", &pfad, roh);
+        let (ev, ergebnis, bilanz) = lesen(&pfad);
+        assert!(!ergebnis.contains(KOPF_MARKE), "{name}: {ergebnis}");
+        assert_eq!((&ev, &ergebnis), (&fremd.0, &fremd.1), "{name}");
+        assert_eq!(bilanz.anzahl, 0, "{name}");
+        let erwartet = if lesbar {
+            Vec::new()
+        } else {
+            vec![Sperre {
+                anzahl: 1,
+                grund: "einheit-ohne-klasse".to_owned(),
+                klasse: None,
+                kunde: None,
+            }]
+        };
+        assert_eq!(bilanz.sperren, erwartet, "{name}: the line for the admin");
+    }
+}
+
 #[test]
 fn a_blocked_note_of_a_customer_counts_according_to_the_option() {
     for (hinweis, erwartet) in [

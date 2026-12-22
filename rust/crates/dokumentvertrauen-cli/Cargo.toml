@@ -1,0 +1,33 @@
+[package]
+name = "dokumentvertrauen-cli"
+version = "0.1.0"
+description = "Command line and index run-back of the document trust rating: replays recorded cases against the core, measures its fits on several threads, and writes the rating into the payload of a vector index."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "dokumentvertrauen"
+path = "src/main.rs"
+
+# All dependencies are already in Cargo.lock; none adds a package to the graph.
+# dokumentvertrauen (path): the core the program replays and measures.
+# frist (path, leaf crate of the workspace without dependencies): the socket to the vector index with one end in time for all
+#   its reads and writes, again after `EINTR`, below TLS (`frist::verbinden`, as in the model path).
+# httparse: the head of the answer of the vector index (as in `runner`).
+# native-tls: TLS with the trust store of the system for an `https` address of the vector index (as in `modellweg`).
+# serde_json: the bodies of the calls and the answers; the feature `float_roundtrip` as in `formate`.
+# No HTTP client crate and no argument parser: the one `POST` of the index is written on the sockets above, and the three
+# commands of the program read their few options by hand.
+[dependencies]
+dokumentvertrauen = { path = "../dokumentvertrauen" }
+frist = { path = "../frist" }
+httparse = "1"
+native-tls = "0.2"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

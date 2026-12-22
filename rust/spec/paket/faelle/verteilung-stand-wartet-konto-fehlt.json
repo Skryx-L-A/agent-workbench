@@ -1,0 +1,14 @@
+{
+ "beschreibung": "`--stand`: das zugeordnete Konto ist nicht auflösbar",
+ "form": "verteilung",
+ "ort": "stand",
+ "antwort": "anna",
+ "konten": {},
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

@@ -1,0 +1,23 @@
+{
+ "beschreibung": "die Sperre ist belegt, niemand ist zugeordnet: die Anmeldung wartet nicht (alt: Exit 75)",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "",
+ "konten": {
+  "anna": {
+   "uid": 1001,
+   "heim": true
+  },
+  "bert": {
+   "uid": 1002,
+   "heim": true
+  }
+ },
+ "anmeldung": 1001,
+ "marke": false,
+ "spuren": false,
+ "sperre": "belegt",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

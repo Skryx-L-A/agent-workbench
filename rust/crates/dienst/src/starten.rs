@@ -77,6 +77,7 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "start_ordner" => "Ordner der Sitzung nicht anlegbar",
         "programm_nicht_startbar" => "Programm nicht startbar",
         "meldung_kanal" => "Meldekanal der Sitzung nicht anlegbar",
+        "routenlage_unlesbar" => "Routenlage nicht lesbar",
         // OPEN 62 (15.12.2026): the field `git` of the start file (`git_feld.rs`)
         crate::git_feld::OHNE_ZWEIG => "Repo der Person steht auf keinem Zweig",
         crate::git_feld::NICHT_LESBAR => "Zweig des Repos der Person nicht lesbar",
@@ -1320,6 +1321,8 @@ mod tests {
             start_kennungen_frist_ms: 300_000,
             laufkonfig: None,
             agenten: None,
+            routenlage: None,
+            mcp_hub: None,
         }
     }
 

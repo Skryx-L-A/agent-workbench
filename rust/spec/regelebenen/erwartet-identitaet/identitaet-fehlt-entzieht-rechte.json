@@ -1,0 +1,66 @@
+{
+ "name": "identitaet-fehlt-entzieht-rechte",
+ "code": null,
+ "identitaet": "identitaet.fehlt",
+ "admins": [],
+ "einsicht": [],
+ "freigabe": [],
+ "notfall": [],
+ "gruppen": {
+  "g-team-a": [
+   "ps_00000000000000000000000000000d02"
+  ],
+  "g-team-b": []
+ },
+ "zeilen": [
+  {
+   "art": "identitaet.code",
+   "code": "identitaet.fehlt"
+  },
+  {
+   "art": "identitaet.rolle",
+   "wer": "ps_00000000000000000000000000000d01",
+   "alt": [
+    "admin"
+   ],
+   "neu": []
+  }
+ ],
+ "schritte": [
+  {
+   "angenommen": false,
+   "code": "ebenen.nicht_befugt",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.nicht_befugt",
+    "ebene": "firma",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000d01",
+    "neu": "ce909dca98cda51076c531fa0d7b36531ac536987ea2e636210bdbf180632c45",
+    "pflicht": null,
+    "ziel": null,
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "nutzer",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000d02",
+    "neu": "25b319468ede0634b03c7e4ed4b49b1efc714f3815c68f2c15b64fceb6e5cfe6",
+    "pflicht": null,
+    "ziel": "ps_00000000000000000000000000000d02",
+    "zweiter": null
+   }
+  }
+ ],
+ "freigaben": []
+}

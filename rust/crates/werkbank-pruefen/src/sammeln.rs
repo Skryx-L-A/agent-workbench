@@ -334,15 +334,26 @@ pub fn aufrufer(
     }
 }
 
-/// A user name as `adduser` allows it; anything else is not a user for this program.
+/// The name of a person as the package takes it, a part of the path `/var/lib/werkbank/<name>`:
+/// `^[a-z_][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,190})?$` (an account of a directory service is `first.last`, possibly with the domain);
+/// anything else is not a user for this program. The first character is never a dot, so the name is neither `.` nor `..`.
 #[must_use]
 pub fn nutzer_gut(n: &str) -> bool {
-    let b = n.as_bytes();
-    !b.is_empty()
-        && b.len() <= 32
-        && (b[0].is_ascii_lowercase() || b[0] == b'_')
-        && b.iter()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(c))
+    let (lokal, domaene) = match n.split_once('@') {
+        Some((lokal, domaene)) => (lokal.as_bytes(), Some(domaene.as_bytes())),
+        None => (n.as_bytes(), None),
+    };
+    !lokal.is_empty()
+        && lokal.len() <= 64
+        && (lokal[0].is_ascii_lowercase() || lokal[0] == b'_')
+        && lokal
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(c))
+        && domaene.is_none_or(|d| {
+            (1..=190).contains(&d.len())
+                && d.iter()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b".-".contains(c))
+        })
 }
 
 fn lesen_bis(pfad: &Path, grenze: usize) -> std::io::Result<Vec<u8>> {
@@ -655,6 +666,72 @@ impl Umgebung<'_> {
         }
     }
 
+    /// The default `/etc/werkbank/vorgabe.json` as settings of contract 2; `None` when it is missing, unreadable or invalid
+    /// (other checks report that).
+    fn vorgabe(&self) -> Option<einstellungen::Einstellungen> {
+        let pfad = self.pfad("etc/werkbank/vorgabe.json");
+        if !mode_von(&pfad).is_some_and(|m| m.is_file()) {
+            return None;
+        }
+        let roh = lesen_bis(&pfad, EINSTELLUNGEN_GRENZE).ok()?;
+        if roh.len() > EINSTELLUNGEN_GRENZE {
+            return None;
+        }
+        einstellungen::lesen(&roh).ok()
+    }
+
+    /// Whether the store of the holder of the user has the key of the gateway (contract 8, section E3, addendum of 18.12.2026):
+    /// a regular file `anmeldung.gateway` below the levels of [`ABLAGE`], looked at without following a link. Never the content.
+    fn gateway_angemeldet(&self) -> bool {
+        let Some(heim) = self.heim() else {
+            return false;
+        };
+        let pfad = ABLAGE
+            .iter()
+            .fold(self.pfad(heim.trim_start_matches('/')), |p, e| p.join(e))
+            .join("anmeldung.gateway");
+        mode_von(&pfad).is_some_and(|m| m.file_type().is_file())
+    }
+
+    /// Whether the key file of the model path is needed (paket contract, addendum "Gateway-Schlüssel im Halter", 18.12.2026):
+    /// not when the default has local routes and every one of them has an `https` target, whose key lies with the holder.
+    /// Without a readable default the file stays needed, as before.
+    fn schluesseldatei_noetig(&self) -> bool {
+        let Some(einst) = self.vorgabe() else {
+            return true;
+        };
+        let mut lokal = einst
+            .routen()
+            .iter()
+            .filter(|r| r.art() == einstellungen::Routenart::Lokal)
+            .peekable();
+        lokal.peek().is_none()
+            || lokal.any(|r| {
+                r.ziel()
+                    .is_none_or(|z| z.schema() != einstellungen::Schema::Https)
+            })
+    }
+
+    /// The company paths of `/etc/werkbank/vorgabe.json` with the rule of "Lauf starten" (`lauf::firmenweg::stand`, contract 8,
+    /// part E): the key of the gateway in the store of the holder and the approval of the CA of `lauf.json`. Nothing when the
+    /// default is missing, unreadable or invalid (other checks report that); no path, no host and no key is shown.
+    fn firmenwege(&self) -> Vec<(String, String)> {
+        let Some(einst) = self.vorgabe() else {
+            return Vec::new();
+        };
+        let ca = self.ca_zulassung();
+        lauf::firmenweg::stand(
+            &einst,
+            lauf::firmenweg::Lage {
+                gateway_angemeldet: self.gateway_angemeldet(),
+                ca_zulassung: ca,
+            },
+        )
+        .into_iter()
+        .map(|(r, s)| (r, s.to_owned()))
+        .collect()
+    }
+
     /// `lauf.json` as JSON (a repeated key or a large file gives `None`: then there is nothing to check here; `ca_zulassung` reports it).
     fn lauf_wert(&self) -> Option<serde_json::Value> {
         let pfad = self.pfad("etc/werkbank/lauf.json");
@@ -812,6 +889,7 @@ impl Umgebung<'_> {
             return "nicht_pruefbar";
         };
         match mode_von(&self.pfad(&format!("{o}/modellweg.schluessel"))) {
+            None if !self.schluesseldatei_noetig() => OK,
             None => "fehlt",
             Some(m) if !m.file_type().is_file() => "art",
             Some(m) if m.uid() != uid => "eigentuemer",
@@ -1303,6 +1381,20 @@ impl Umgebung<'_> {
         }
     }
 
+    /// `true` when the person of the machine is set up (the mark `var/lib/werkbank/eingerichtet/<uid>` is a file) but the install
+    /// configuration of the decision point `etc/werkbank/stelle/<uid>.json` is not (A108, contract "Gemeinsam: Prüfbefehl").
+    /// Only the existence of the two files is asked, never their content. Without a user, without an id or without the mark
+    /// the answer is `false`: the person is then not set up, and the checks of the user folder name that on their own.
+    fn stelle_fehlt(&self, uid: Option<u32>) -> bool {
+        let Some(uid) = uid else {
+            return false;
+        };
+        let datei =
+            |rel: String| mode_von(&self.pfad(&rel)).is_some_and(|m| m.file_type().is_file());
+        datei(format!("var/lib/werkbank/eingerichtet/{uid}"))
+            && !datei(format!("etc/werkbank/stelle/{uid}.json"))
+    }
+
     fn konten(&self) -> u32 {
         let n = fs::read_to_string(self.pfad("etc/passwd")).map_or(1, |t| {
             t.lines()
@@ -1358,12 +1450,12 @@ impl Umgebung<'_> {
             ubuntu_profil: self.ubuntu_profil().to_owned(),
             vault: self.vault(uid).to_owned(),
             ca_zulassung: self.ca_zulassung().to_owned(),
+            firmenwege: self.firmenwege(),
             programmordner: programmordner.to_owned(),
             abgelehnt: self.abgelehnt(),
             harness,
             paketstand: self.paketstand(&m),
-            // The package has no decision point (the Probelauf has no site); A108 does not apply.
-            stelle_fehlt: false,
+            stelle_fehlt: self.stelle_fehlt(uid),
             ohne_root: !self.root,
         }
     }

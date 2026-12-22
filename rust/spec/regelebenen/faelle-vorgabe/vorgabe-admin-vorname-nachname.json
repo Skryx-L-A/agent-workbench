@@ -1,0 +1,48 @@
+{
+ "name": "vorgabe-admin-vorname-nachname",
+ "anforderungen": [
+  "A26"
+ ],
+ "beschreibung": "Admins der Form `vorname.nachname` und `vorname.nachname@domäne`: beide sind Admins, die Datei ist gültig (Entscheid des Orchestrators, 18.12.2026)",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01",
+  "max.muster": "ps_00000000000000000000000000000b02",
+  "erika.beispiel@firma.example": "ps_00000000000000000000000000000b03"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "max.muster",
+   "erika.beispiel@firma.example",
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

@@ -7,7 +7,7 @@
   "A05",
   "A34"
  ],
- "beschreibung": "Gruppe intern: höhere Klassen, Kunden und kaputte Klasse gesperrt und gezählt; fremder Raum still übergangen; Nachfolger gefiltert",
+ "beschreibung": "Gruppe intern: höhere Klassen, auch eines Kunden, und kaputte Klasse gesperrt und gezählt; Inhalt eines Kunden mit eigener Klasse bis intern sichtbar (Nachtrag 18.12.2026); fremder Raum still übergangen; Nachfolger gefiltert",
  "lage": {
   "betrieb": "werkbank",
   "hinweis_gesperrt": "zahl",
@@ -208,7 +208,7 @@
     "titel": "Eins Kunde eins",
     "text": "marke text zu Eins Kunde eins",
     "frontmatter": {
-     "datenklasse": "intern",
+     "datenklasse": "vertraulich",
      "kunde": "k-eins"
     }
    },
@@ -368,6 +368,15 @@
          "pfad": "a/intern.md"
         }
        ]
+      },
+      {
+       "raum": "r-eins",
+       "pfad": "a/kunde-zwei.md",
+       "titel": "Eins Kunde zwei",
+       "auszug": "marke text zu Eins Kunde zwei",
+       "klasse": "oeffentlich",
+       "kunde": "k-zwei",
+       "status": "aktiv"
       }
      ],
      "gesperrt": 3,
@@ -378,7 +387,7 @@
      "weg": "suche",
      "ergebnis": "geliefert",
      "status": 200,
-     "anzahl": 3,
+     "anzahl": 4,
      "gesperrt": 3,
      "handelnd": "ps_00000000000000000000000000000a02"
     }

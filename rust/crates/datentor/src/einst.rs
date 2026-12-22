@@ -18,7 +18,7 @@ pub enum EinstFehler {
 }
 
 /// Builds the settings of the gate from a loaded settings file: classes, default level, routes with kind and class,
-/// customers with their lists, and the releases of `kundendaten_an_cloud`.
+/// customers with their lists, the releases of `kundendaten_an_cloud` and the strict classes of `strenge_klassen` (rule D17).
 ///
 /// # Errors
 ///
@@ -63,5 +63,6 @@ pub fn vorgabe_aus(einst: &Einstellungen) -> Result<Vorgabe, EinstFehler> {
         kunden,
         freigaben,
     )
+    .and_then(|v| v.mit_strengen_klassen(einst.strenge_klassen()))
     .map_err(EinstFehler::Vorgabe)
 }

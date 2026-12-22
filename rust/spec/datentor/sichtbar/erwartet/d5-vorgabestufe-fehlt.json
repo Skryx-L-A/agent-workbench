@@ -4,21 +4,21 @@
   "antworten": [
    {
     "darf": false,
-    "grund": "klasse-ueber-route",
-    "klasse": "kundendaten",
-    "meldung": "Klasse der Einheit liegt über Route cloud"
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    },
    {
     "darf": false,
-    "grund": "kunde-fehlt",
-    "klasse": "kundendaten",
-    "meldung": "Kundendaten ohne Kunde"
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    },
    {
-    "darf": true,
-    "grund": "frei",
-    "klasse": "kundendaten",
-    "meldung": "frei"
+    "darf": false,
+    "grund": "einheit-ohne-klasse",
+    "klasse": null,
+    "meldung": "Einheit ohne gültige Klasse"
    }
   ]
  }

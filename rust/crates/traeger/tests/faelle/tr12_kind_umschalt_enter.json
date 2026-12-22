@@ -1,0 +1,60 @@
+{
+ "name": "tr12_kind_umschalt_enter",
+ "regeln": [
+  "TR12",
+  "A114"
+ ],
+ "datensatz": "A",
+ "beschreibung": "Umschalt+Enter ist ESC CR (A114): das Kind bekommt genau diese zwei Bytes unverändert",
+ "art": "kind",
+ "groesse": [
+  30,
+  8
+ ],
+ "start": {
+  "kind": "eingabe",
+  "argv": [
+   "2"
+  ],
+  "env": {
+   "TERM": "xterm-256color",
+   "LC_ALL": "C.UTF-8",
+   "PATH": "/usr/bin:/bin"
+  }
+ },
+ "schritte": [
+  {
+   "art": "Warte",
+   "bis": {
+    "text": "BEREIT"
+   }
+  },
+  {
+   "art": "Warte",
+   "bis": {
+    "cursor": [
+     1,
+     0,
+     true
+    ]
+   }
+  },
+  {
+   "art": "Tasten",
+   "hex": "1b0d"
+  },
+  {
+   "art": "Warte",
+   "bis": {
+    "kindende": true
+   }
+  },
+  {
+   "art": "Zustand"
+  }
+ ],
+ "system": [
+  "linux",
+  "macos"
+ ]
+}

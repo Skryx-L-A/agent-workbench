@@ -1,0 +1,15 @@
+{
+ "beschreibung": "Bun und der Lizenztext von ripgrep stehen als gelieferte Fremddateien in der Liste",
+ "form": "stueckliste",
+ "text": "anyhow\t1.0.100\tMIT OR Apache-2.0\tcrates.io\nbun\t1.4.4\tMIT AND (Apache-2.0 OR MIT)\tgeliefert\nrg-lizenz\t16.0.0\tUnlicense OR MIT\tgeliefert\nserde\t1.0.228\tMIT OR Apache-2.0\tcrates.io\nzlib-rs\t0.5.2\tZlib\tcrates.io\n",
+ "im_paket": [
+  {
+   "name": "serde",
+   "version": "1.0.228"
+  },
+  {
+   "name": "zlib-rs",
+   "version": "0.5.2"
+  }
+ ]
+}

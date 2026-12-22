@@ -1,0 +1,112 @@
+{
+ "beschreibung": "Jede Quelle fällt allein aus; die übrigen bleiben bereit.",
+ "form": "verbindung",
+ "hub_server": [
+  "wiki",
+  "fachportal"
+ ],
+ "proben": {
+  "code": {
+   "erreichbar": false
+  },
+  "index": {
+   "erreichbar": true,
+   "lesbar": false
+  },
+  "tickets": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false
+  },
+  "wiki": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false
+  }
+ },
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "index": {
+    "art": "vektorindex",
+    "bereiche": {
+     "handbuecher": {
+      "datenklasse": "intern"
+     }
+    },
+    "datenklasse": "vertraulich",
+    "ort": {
+     "server": "https://index.example.org"
+    }
+   },
+   "portal": {
+    "an": false,
+    "art": "fachportal",
+    "datenklasse": "oeffentlich",
+    "ort": {
+     "server": "fachportal"
+    }
+   },
+   "tickets": {
+    "art": "tickets",
+    "bereiche": {
+     "RAD": {
+      "datenklasse": "vertraulich",
+      "kunde": "k-rad"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "tickets"
+    },
+    "schreiben": true
+   },
+   "wiki": {
+    "art": "wiki",
+    "bereiche": {
+     "BROT": {
+      "datenklasse": "kundendaten",
+      "kunde": "k-brot"
+     },
+     "OFFEN": {
+      "datenklasse": "oeffentlich"
+     }
+    },
+    "datenklasse": "intern",
+    "ort": {
+     "server": "wiki"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q13"
+ ],
+ "richtung": "schlecht",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

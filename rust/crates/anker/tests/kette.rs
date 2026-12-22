@@ -44,6 +44,7 @@ fn anfrage(f: &Value, z: &mut Dienst, jetzt: u64, e: &Value) -> dienst::Ergebnis
         geraete: Krypto::Echt.geraete(),
         signierer: &signierer,
         eingang: &mut p,
+        stand_belegt: true,
     };
     dienst::bearbeite(
         &mut u,
@@ -242,6 +243,7 @@ fn one_more_operation_without_rebuilding() {
         geraete: Krypto::Echt.geraete(),
         signierer: &signierer,
         eingang: &mut p,
+        stand_belegt: true,
     };
     let mut grenze = Mengenbegrenzung::neu(2, 60_000);
     let mut frage = |zeile: &str, peer: &Peer, jetzt: u64| -> Value {

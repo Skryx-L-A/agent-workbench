@@ -67,10 +67,10 @@ fn sicht(lage: &Value) -> Sicht {
             .expect("werkzeuge")
             .iter()
             .map(|(w, k)| {
-                let k = if k == "lesend" {
-                    Klasse::Lesend
-                } else {
-                    Klasse::Schreibend
+                let k = match k.as_str() {
+                    Some("lesen" | "lesend") => Klasse::Lesen,
+                    Some("umkehrbar") => Klasse::Umkehrbar,
+                    _ => Klasse::Unumkehrbar,
                 };
                 (w.clone(), k)
             })
@@ -261,7 +261,9 @@ fn alle_faelle() {
             fehler.push(format!("{name}: {ist:?}, expected {soll:?}"));
         }
     }
-    assert_eq!(namen.len(), 241, "number of cases");
+    // 241 before the three classes of section 15.2 (addendum 18.12.2026, five cases), 246 before `mcp.liste` (15.4, fourteen
+    // cases), the five cases of the slip of the point (contract 6, section 20) and the case `s18-freigabe-aus-ohne-schein` (section 21)
+    assert_eq!(namen.len(), 266, "number of cases");
     assert_eq!(
         namen.iter().filter(|n| n.contains("uebergeben")).count(),
         10,
@@ -289,4 +291,17 @@ fn alle_faelle() {
         namen.len(),
         fehler.join("\n")
     );
+}
+
+/// Section 15.4: the fourteen cases of `mcp.liste`.
+#[test]
+fn faelle_von_mcp_liste() {
+    let n = fs::read_dir(ordner().join("faelle"))
+        .expect("case folder")
+        .filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().contains("mcp-liste"))
+        })
+        .count();
+    assert_eq!(n, 14, "cases of mcp.liste");
 }

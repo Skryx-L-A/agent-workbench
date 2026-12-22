@@ -3,7 +3,7 @@
   "wb daemon-reload",
   "anna daemon-reload",
   "anna reset-failed werkbank-kern.service",
-  "anna start werkbank-kern.service"
+  "anna --no-block start werkbank-kern.service"
  ],
  "ausgabe": [
   "werkbank: Start der gescheiterten Dienste von anna: werkbank-kern.service"

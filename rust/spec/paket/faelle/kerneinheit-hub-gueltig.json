@@ -1,0 +1,6 @@
+{
+ "beschreibung": "die Vorlage des Hubs ohne NoNewPrivileges und ohne Option, die es nach sich zieht (Entscheid des Orchestrators, 18.12.2026)",
+ "form": "kerneinheit",
+ "einheit": "hub",
+ "text": "[Unit]\nDescription=werkbank MCP-Hub der Sitzung %i\n\n[Service]\nType=exec\nExecStart=/usr/lib/werkbank/werkbank-mcp-hub --start %t/werkbank/hub/%i/start.json\nStandardInput=socket\nStandardOutput=socket\nStandardError=journal\nUMask=0077\nRestart=no\n"
+}

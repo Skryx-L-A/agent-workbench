@@ -1,0 +1,9 @@
+{
+ "name": "vorschau-kandidat-wert-null",
+ "fehler": {
+  "code": "vorschau.kandidat_ungueltig",
+  "ebene": "firma",
+  "schluessel": "terminal.schriftgroesse",
+  "grund": "ebenen.wert_ungueltig"
+ }
+}

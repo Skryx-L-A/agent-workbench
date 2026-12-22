@@ -1,0 +1,19 @@
+{
+ "beschreibung": "die Antwort ist `root`: keine Zuordnung",
+ "form": "verteilung",
+ "ort": "skript",
+ "antwort": "root",
+ "konten": {
+  "root": {
+   "uid": 0,
+   "heim": true
+  }
+ },
+ "anmeldung": 0,
+ "marke": false,
+ "spuren": false,
+ "sperre": "frei",
+ "dpkg": "frei",
+ "debconf": "frei",
+ "sudo_user": null
+}

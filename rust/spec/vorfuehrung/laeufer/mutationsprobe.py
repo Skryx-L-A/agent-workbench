@@ -23,6 +23,7 @@ FEHLER = [  # (Fehler, Schritt, der rot werden muss)
     ("s5-zaehldatei-mit-text", "S5"), ("s5-weiterreicher-ohne-startzeile", "S5"),
     ("s4-pfad-im-protokoll", "S4"), ("s4-kette-blind", "S4"),
     ("s5-gesperrt-lokal", "S5"), ("s5-route-global", "S5"),
+    ("korpus-aus", "S3,S4,S5,E1"),  # Kunde der Sitzung (Nachtrag 18.12.2026): ohne Korpus kommen N-K und N-S vor das Tor
     ("e1-route-aus-umgebung", "E1"), ("e1-feld-akzeptiert", "E1"), ("e2-notizen-sichtbar", "E2"), ("e3-suche-sichtbar", "E3"),
     ("e4-schluessel-in-umgebung", "E4-lokal"), ("e4-direkt-offen", "E4-lokal"),
     ("e4-cloud-token-lesbar", "E4-cloud"), ("e4-cloud-direkt-offen", "E4-cloud"),

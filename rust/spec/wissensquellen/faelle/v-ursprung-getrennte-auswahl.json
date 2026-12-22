@@ -1,0 +1,72 @@
+{
+ "beschreibung": "Gleicher Ursprung, aber getrennte Auswahl: keine überlappende Abdeckung.",
+ "form": "verbindung",
+ "hub_server": [],
+ "proben": {
+  "code": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false,
+   "ursprung": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  },
+  "spiegel": {
+   "erreichbar": true,
+   "lesbar": true,
+   "schreibbar": false,
+   "ursprung": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ]
+  }
+ },
+ "quellendatei": {
+  "fassung": 1,
+  "quellen": {
+   "code": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "nur": [
+     "src"
+    ],
+    "ort": {
+     "repo": "https://git.example.org/team/werkzeug.git",
+     "zweig": "main"
+    }
+   },
+   "spiegel": {
+    "art": "git-repo",
+    "datenklasse": "intern",
+    "nur": [
+     "texte"
+    ],
+    "ort": {
+     "repo": "/home/person-a/werkzeug",
+     "zweig": "main"
+    }
+   }
+  }
+ },
+ "regel": [
+  "Q20"
+ ],
+ "richtung": "gut",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "vertraulich",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-brot"
+   },
+   {
+    "schluessel": "k-rad"
+   }
+  ],
+  "routen": [],
+  "vorgabestufe": "kundendaten"
+ }
+}

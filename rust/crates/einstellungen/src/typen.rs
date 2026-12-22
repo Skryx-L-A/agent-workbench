@@ -488,9 +488,12 @@ pub struct McpServer {
     pub(crate) name: String,
     pub(crate) lesen: Vec<String>,
     pub(crate) schreiben: Vec<String>,
+    pub(crate) umkehrbar: Vec<String>,
     pub(crate) freigabe: bool,
     pub(crate) frist_ms: u64,
     pub(crate) einloesefrist_ms: u64,
+    pub(crate) review_by: Option<(String, u64)>,
+    pub(crate) inventar_freigegeben: bool,
 }
 
 impl McpServer {
@@ -510,6 +513,32 @@ impl McpServer {
     #[must_use]
     pub fn schreiben(&self) -> &[String] {
         &self.schreiben
+    }
+
+    /// The tools whose effect can be undone (addendum 18.12.2026), in the order of the file; empty when absent.
+    #[must_use]
+    pub fn umkehrbar(&self) -> &[String] {
+        &self.umkehrbar
+    }
+
+    /// The review date `review_by` as written in the file (`JJJJ-MM-TT`): the last day on which the server holds.
+    #[must_use]
+    pub fn review_by(&self) -> Option<&str> {
+        self.review_by.as_ref().map(|(text, _)| text.as_str())
+    }
+
+    /// The start of the day after `review_by` in milliseconds since 1970-01-01 00:00:00 UTC: from this instant on
+    /// the server is locked. `None` without the field (no lock).
+    #[must_use]
+    pub fn gesperrt_ab_ms(&self) -> Option<u64> {
+        self.review_by.as_ref().map(|(_, ms)| *ms)
+    }
+
+    /// Whether an admin released the inventory of this server (addendum 18.12.2026): `false` when absent. Without it no
+    /// call of the server reaches its backend (contract 6).
+    #[must_use]
+    pub fn inventar_freigegeben(&self) -> bool {
+        self.inventar_freigegeben
     }
 
     /// Whether each write call needs a release: `freigabe` of the file, `true` when absent.
@@ -545,15 +574,26 @@ pub struct Einstellungen {
     pub(crate) effort: Vec<EffortGrenze>,
     pub(crate) leseklassen: Vec<Leseklasse>,
     pub(crate) herabstufen: bool,
+    pub(crate) geteilte_raeume: bool,
+    pub(crate) strenge_klassen: Vec<String>,
     pub(crate) rollen: Vec<Rollenzeile>,
     pub(crate) gruppen: Vec<Gruppe>,
     pub(crate) llm_sortierung: Option<LlmSortierung>,
     pub(crate) vorbelegung_mensch: Vorbelegung,
     pub(crate) schreibregeln: Vec<Schreibregel>,
     pub(crate) orte: Vec<Ort>,
+    pub(crate) harness_block: bool,
 }
 
 impl Einstellungen {
+    /// Whether the file has the block `harness` (version 2 or newer). With it, "Lauf starten" starts under Linux only a
+    /// harness the block names, as long as the tool cell has forbidden places (contract 2, section "Fassung 2: Block
+    /// `harness`", lock of the read tool; decision of the orchestrator, 18.12.2026). Without it nothing changes.
+    #[must_use]
+    pub fn harness_block(&self) -> bool {
+        self.harness_block
+    }
+
     /// All servers of the block `mcp`, in the order of the file. Empty when the block is absent or the file
     /// has version 1: no server is released (fail closed).
     #[must_use]
@@ -613,6 +653,21 @@ impl Einstellungen {
     #[must_use]
     pub fn herabstufen_an(&self) -> bool {
         self.herabstufen
+    }
+
+    /// The switch of the field `geteilte_raeume` (contract 2, version 3, addendum 21.12.2026): `true` only when the file says
+    /// `an: true`. `false` when the field is absent and in versions 1 and 2.
+    #[must_use]
+    pub fn geteilte_raeume_an(&self) -> bool {
+        self.geteilte_raeume
+    }
+
+    /// The classes of the field `strenge_klassen` (contract 2, version 3, addendum 18.12.2026), in the order of the file: a
+    /// unit of such a class goes only to a route of exactly this class (rule D17 of the data gate). Empty when the field is
+    /// absent and in versions 1 and 2.
+    #[must_use]
+    pub fn strenge_klassen(&self) -> &[String] {
+        &self.strenge_klassen
     }
 
     /// The entries of `rollen` (contract 2, version 3), in the order of the file. Empty when the field is absent or the file has

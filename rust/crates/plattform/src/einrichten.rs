@@ -12,8 +12,9 @@
 //! The exit codes of the program `wb-plattform` over all modes, each with one meaning: 0 success; 5 the search for libraries
 //! could not be set (`dllsuche`); 64 an unknown call ([`crate::AUFRUF`]); 69 not under Windows, or the service without the
 //! service control manager ([`crate::sys::NICHT_WINDOWS`]); 70 a call of the system failed or a value read back differs
-//! ([`SYSTEMAUFRUF`]); 71 a service is missing, or a place is redirected or not as the contract says ([`ORT`]); 73 the level or
-//! a folder exists already under `--erst` ([`BESTEHT`]); 74 `--entfernen` could not take the entries of the filter engine, or
+//! ([`SYSTEMAUFRUF`]); 71 a service is missing, or a place is redirected or not as the contract says ([`ORT`]), also an existing
+//! level under `--erst` that is no kept own level ([`BEHALTEN`]); 73 a folder exists already under `--erst` in a level the run
+//! made ([`BESTEHT`]); 74 `--entfernen` could not take the entries of the filter engine, or
 //! its own provider, sublayer or a filter of the own sublayer ([`FILTER`]); 77 the process is not `SYSTEM` ([`NICHT_SYSTEM`]); 78 the load check of
 //! the C runtime is red ([`crate::sys::LAUFZEIT_FREMD`], the same check and code as at the start of the service); 1 the service
 //! ended with an error of the frame.
@@ -31,7 +32,9 @@ pub const SYSTEMAUFRUF: u8 = 70;
 /// A service of the frame is missing, or a place is redirected, on another volume, of another owner, or with another access
 /// list than the contract names (`EX_OSERR`). alt: 78 in the proposal of the package; 78 is the load check of the service.
 pub const ORT: u8 = 71;
-/// The level or one of its folders exists already under `--erst` (`EX_CANTCREAT`).
+/// One of the folders of the level exists already under `--erst` in a level this run made (`EX_CANTCREAT`). An existing level
+/// is no longer 73: it is taken over when it is a kept own level ([`BEHALTEN`]), otherwise 71 ([`ORT`]). alt: "the level or one
+/// of its folders exists already under `--erst`".
 pub const BESTEHT: u8 = 73;
 /// `--entfernen` could not take the own objects of the filter engine: the six entries of the platform service, or the own
 /// provider, sublayer and the filters of the own sublayer (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je
@@ -120,6 +123,21 @@ pub const MARKE_SDDL: &str = "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)";
 #[must_use]
 pub fn marke_pfad(programmdaten: &Path) -> PathBuf {
     Teil::Ebene.pfad(programmdaten).join(MARKE)
+}
+
+/// The name of the mark of a kept level below the level (decision of the orchestrator, 18.12.2026): a folder of the list
+/// [`MARKE_SDDL`] that `--entfernen` and `--entfernen --alles` make when an own level stays after the removal (it keeps the
+/// data of the holder or of the stelle). The MSI lets a first installation start over a level only with this mark
+/// (`EBENE_BEDINGUNG` in `rust/paket/bau.py` searches it), and `--einrichten --erst` takes such a level over only after its
+/// full check ([`ausfuehren`]); the commit action `--einrichten` removes it when the new installation has gone through. The
+/// same name is `EBENE_MARKE` in `rust/paket/bau.py`. alt: no mark; a first installation over an existing level always stopped
+/// (73 at `--erst`, before it the launch condition).
+pub const BEHALTEN: &str = "daten-behalten";
+
+/// The path of the mark of a kept level ([`BEHALTEN`]).
+#[must_use]
+pub fn behalten_pfad(programmdaten: &Path) -> PathBuf {
+    Teil::Ebene.pfad(programmdaten).join(BEHALTEN)
 }
 
 /// The first `halter.json`, the start form of the holder contract (`rust/spec/halter/README.md`, section 2.2a; decision of the
@@ -426,6 +444,74 @@ pub const HALTER_DATEN: [&str; 3] = ["geheim", "protokoll", "modellwahl"];
 /// and stays (then `halter\` and the level stay as well).
 pub const HALTER_DATEN_ROLLBACK: [&str; 2] = ["geheim", "protokoll"];
 
+/// The number of the run folder `lauf\<SID>\` of a person in the event [`LOESCHEN_ID`], after the six of the holder and the
+/// stelle. Its folders go only at `--entfernen --alles` in an own level ([`personen_weg`]).
+pub const LAUF_PERSON_NUMMER: u32 = 7;
+/// The number of the log folder `protokoll\<SID>\` of a person in the event [`LOESCHEN_ID`]; as [`LAUF_PERSON_NUMMER`].
+pub const PROTOKOLL_PERSON_NUMMER: u32 = 8;
+
+/// The access list of the run folder `lauf\<SID>\` of the person `sid` as `winsys::verwaltet_anlegen_mit_leser` with
+/// `Art::Ordner` writes it (`wb laufordner anlegen`): owner the administrators, protected, administrators and `SYSTEM` full, the
+/// person lists and reads the files.
+#[must_use]
+pub fn lauf_person_sddl(sid: &str) -> String {
+    format!("O:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;;0x1200a9;;;{sid})(A;OIIO;FR;;;{sid})")
+}
+
+/// The access list of a run file in `lauf\<SID>\` (`lauf.json`, `vorgabe.json`, `einschluss.json`, `kern.json`) as
+/// `winsys::verwaltet_anlegen_mit_leser` with `Art::Datei` writes it, and as `winsys::verwaltet_ersetzen` gives its new file.
+#[must_use]
+pub fn lauf_datei_sddl(sid: &str) -> String {
+    format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{sid})")
+}
+
+/// Whether the access list `ist` (as the system writes it) is the one of a file of the chain in the log folder of the person
+/// `person`, as `winsys::protokoll_datei_anlegen` checks it: the owner the person, the service of the model route
+/// (`winsys::MODELLWEG_DIENST`), the administrators or `SYSTEM`; the list not protected, and exactly the four entries the
+/// folder hands down to a file (`ID` alone), in their order. A subfolder (its entries carry `OICI` as well), a list set by hand
+/// and every text that cannot be read are no file of the chain.
+#[must_use]
+pub fn protokoll_datei_eigen(ist: &str, person: &str) -> bool {
+    let dienst = winsys::dienst_sid(winsys::MODELLWEG_DIENST).text();
+    let soll = format!(
+        "D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;0x1301bf;;;{person})(A;ID;0x1301bf;;;{dienst})"
+    );
+    let (Some(a), Some(b)) = (sddl_lesen(ist), sddl_lesen(&soll)) else {
+        return false;
+    };
+    let besitzer = [
+        person,
+        dienst.as_str(),
+        "BA",
+        "SY",
+        "S-1-5-32-544",
+        "S-1-5-18",
+    ];
+    a.besitzer
+        .as_deref()
+        .is_some_and(|o| besitzer.iter().any(|s| o.eq_ignore_ascii_case(s)))
+        && a.schalter
+            .as_ref()
+            .is_some_and(|s| !s.iter().any(|x| x == "P" || x == "NO_ACCESS_CONTROL"))
+        && a.eintraege.len() == b.eintraege.len()
+        && a.eintraege
+            .iter()
+            .zip(&b.eintraege)
+            .all(|(x, y)| eintrag_gleich(x, y))
+}
+
+/// The SID of a folder of a person below `lauf\` or `protokoll\` from its name: a SID in its text form, exactly as its text
+/// writes it back, and neither the administrators, `SYSTEM` nor the service of the model route (none of them is a person).
+/// `None` for every other name; such a folder stays.
+fn person_aus_name(name: &str) -> Option<winsys::Sid> {
+    winsys::Sid::aus_text(name).ok().filter(|s| {
+        s.text() == name
+            && *s != winsys::Sid::administratoren()
+            && *s != winsys::Sid::system()
+            && *s != winsys::dienst_sid(winsys::MODELLWEG_DIENST)
+    })
+}
+
 /// The access list of a folder of the data of the holder as `winsys::eigen_anlegen` writes it: owner the SID `halter` of the
 /// service, protected, one entry with full access for that SID, inherited by folders and files.
 #[must_use]
@@ -551,7 +637,7 @@ pub enum Entfernung {
     /// `--entfernen --rollback`: takes only what a run of `--erst` made that has not gone through (its mark stands).
     Rollback,
     /// `--entfernen --alles`, the removal by `msiexec /x` with `PURGE=1`: as [`Entfernung::Einfach`], and in an own level also
-    /// `halter.json`, the data of the holder, `halter\` and the level.
+    /// `halter.json`, the data of the holder, `halter\`, the folders of the persons in `protokoll\` and `lauf\`, and the level.
     Alles,
 }
 
@@ -1065,6 +1151,15 @@ pub trait System {
         eigen: &dyn Fn(&str) -> bool,
         inhalt: Option<&[u8]>,
     ) -> Result<Entfernt, Fehler>;
+    /// The names of the entries of the folder `pfad`, opened without following a reparse point (it must be a folder that is not
+    /// redirected), each name as [`name_gut`] takes it and as UTF-16 that reads as text; another name is left out (its entry
+    /// stays, and the folder with it). An empty list without such a folder. Nothing is opened below the folder; the caller
+    /// checks each entry on its own way ([`System::baum_pruefen`]).
+    ///
+    /// # Errors
+    /// [`Fehler::Umgelenkt`], [`Fehler::Art`], [`Fehler::Os`] with [`ZU_VIELE`] beyond [`BAUM_HOECHSTENS`] names,
+    /// [`Fehler::Form`] for a listing that cannot be read, [`Fehler::Os`].
+    fn namen_lesen(&mut self, pfad: &Path) -> Result<Vec<String>, Fehler>;
     /// A tree that [`System::baum_pruefen`] read and checked whole: every entry stays open until [`System::baum_loeschen`]
     /// takes it, or until the value drops (then nothing goes).
     type Baum;
@@ -1137,7 +1232,11 @@ pub trait System {
 
 /// Runs the mode over the system part `sys` and returns its end. Order of `--einrichten`: `SYSTEM` (77), load check (78),
 /// `%ProgramData%`, every service of [`DIENSTE`] installed and the SID of the holder (71); with `--erst` the level and its four
-/// folders made with their lists, the mark [`MARKE`] right after the level (73 when one exists); the level held and checked,
+/// folders made with their lists, the mark [`MARKE`] right after the level (73 when a folder exists in the level made here);
+/// with `--erst` over an existing level that level taken over only after a check that writes nothing (`behalten_pruefen`:
+/// held, not redirected, owner and list, the own mark [`BEHALTEN`], no mark [`MARKE`], every place of the contract that
+/// stands of its list; 71 otherwise, alt: 73 `ebene_anlegen`), then as without `--erst`, except that every missing folder is
+/// made, no mark is made and none removed, and the end is 0 with the step `ebene_uebernommen` and the number 183; the level held and checked,
 /// each folder checked against its list (71, right after `--erst` 70); without `--erst` a missing folder of [`Teil::NACHHOLEN`]
 /// made with its list at the creation and read back (70), named by the end 0 with the step `<word>_angelegt` and the number 2
 /// behind every error (an entry of that name made meanwhile is checked as an existing folder); `halter.json` made when it is
@@ -1146,17 +1245,19 @@ pub trait System {
 /// `leser_angehoben` and the bits of the raised places; the frame of each service set and read back (70); the six entries of
 /// the filter engine set where they are not exact, and read back (70); the entries of the capability of the enclosure on the
 /// folder of the profiles and the root of its drive set where they are missing, and read back
-/// ([`System::einschluss_eintraege`]); without `--erst` at last the mark removed (71 when it is not own or not empty), and the
-/// mark of a raise of the readers at every place this run did not raise.
+/// ([`System::einschluss_eintraege`]); without `--erst` at last the mark removed (71 when it is not own or not empty), the mark
+/// [`BEHALTEN`] as well, and the mark of a raise of the readers at every place this run did not raise.
 /// `--entfernen`: `SYSTEM`, `%ProgramData%`, then each own empty folder removed in the order of [`Teil::ENTFERNEN`], the own
-/// mark before the level, the level checked as in `--einrichten` before. `--rollback` takes only what a run of `--erst` made
+/// mark [`MARKE`] (with `--alles` also [`BEHALTEN`]) before the level, the level checked as in `--einrichten` before; an own level that stays
+/// gets the mark [`BEHALTEN`] at the end (also with `--alles`, before its 71 `ebene_bleibt`; `behalten_setzen`). `--rollback` takes only what a run of `--erst` made
 /// that has not gone through: without the own mark every place of the readers with its own mark lowered back to the former
 /// list, then only an own empty level; with it `halter.json` in the start form, then the
 /// own empty folders, the mark and the level; a `halter.json` of another list or content keeps everything (alt: "removes nothing
 /// while `halter.json` exists"); with the mark also `halter\geheim\` and `halter\protokoll\` with everything in them, in an own
 /// `halter\` (holder contract, W8). `--alles` checks the level first; in an own level it takes, before `halter\`, also
-/// `halter.json` of the own list with any content and the three folders of [`HALTER_DATEN`] with everything in them; at the end
-/// a level that still stands is 71 `ebene_bleibt`. Before a folder of the data of the holder goes (rollback and `--alles`), the
+/// `halter.json` of the own list with any content and the three folders of [`HALTER_DATEN`] with everything in them, and before
+/// `protokoll\` and `lauf\` the folders of the persons in them ([`personen_weg`]); at the end a level that still stands is 71
+/// `ebene_bleibt`. Before a folder of the data of the holder goes (rollback and `--alles`), the
 /// event [`LOESCHEN_ID`] names the number of its entries. `--entfernen`, `--alles` and a rollback under the own mark first
 /// take the entries of the platform service from the six objects of the filter engine, and the own provider, sublayer and
 /// every filter of the own sublayer (Schritt N1), in that order filter then sublayer then provider; an error of either is 74
@@ -1280,14 +1381,18 @@ fn leser_anheben(
 
 /// The end of a run of `--einrichten` without `--erst`: the installation has gone through (commit action) or is an older one
 /// (update, repair), so its level is no longer a run of `--erst` that a rollback may take; the own empty mark [`MARKE`] goes (71
-/// `marke` when it is not own or not empty). Then the marks of the readers ([`leser_marken_weg`]).
+/// `marke` when it is not own or not empty), and so does the own empty mark of a kept level [`BEHALTEN`], which a first
+/// installation over that level left for this commit (71 `behalten` when it is not own or not empty). Then the marks of the
+/// readers ([`leser_marken_weg`]).
 fn marken_weg(sys: &mut impl System, pd: &Path, angehoben: u32) -> Result<(), Ende> {
-    match sys
-        .ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
-        .map_err(|f| Ende::aus("marke", f))?
-    {
-        Entfernt::Ja | Entfernt::Fehlt => {}
-        Entfernt::Fremd | Entfernt::NichtLeer => return Err(Ende::mit(ORT, "marke", 0)),
+    for (pfad, wort) in [(marke_pfad(pd), "marke"), (behalten_pfad(pd), "behalten")] {
+        match sys
+            .ordner_entfernen(&pfad, &|ist| sddl_gleich(ist, MARKE_SDDL))
+            .map_err(|f| Ende::aus(wort, f))?
+        {
+            Entfernt::Ja | Entfernt::Fehlt => {}
+            Entfernt::Fremd | Entfernt::NichtLeer => return Err(Ende::mit(ORT, wort, 0)),
+        }
     }
     // the marks of a raise of the readers stay only for a place raised by this run (for its rollback)
     leser_marken_weg(sys, pd, angehoben)
@@ -1423,6 +1528,137 @@ fn stelle_einrichten(
     Ok(())
 }
 
+/// `ERROR_ALREADY_EXISTS`: the number of the end `ebene_uebernommen`, a level that existed and was taken over.
+pub const BESTEHT_ZAHL: u32 = 183;
+
+/// The level a run of `--einrichten` works on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stand {
+    /// `--erst` made the level here.
+    Neu,
+    /// `--erst` found a kept own level and took it over ([`behalten_pruefen`]).
+    Behalten,
+    /// Without `--erst`: an installed level (update, repair, commit action).
+    Da,
+}
+
+/// The first part of `--erst`: the level and its four folders made with their lists, the mark [`MARKE`] right after the level.
+/// An existing level is checked by [`behalten_pruefen`] before anything is made, and taken over when it passes
+/// ([`Stand::Behalten`]); its check ends the run otherwise (decision of the orchestrator, 18.12.2026: fail closed for every other
+/// level). A folder that exists in a level made here is 73 as before.
+fn erst_anlegen(
+    sys: &mut impl System,
+    pd: &Path,
+    (halter, modellweg, stelle): (&str, &str, &str),
+) -> Result<Stand, Ende> {
+    for t in Teil::ANLEGEN {
+        match sys.ordner_anlegen(&t.pfad(pd), &t.sddl(halter, modellweg)) {
+            Ok(()) => {}
+            Err(Fehler::Besteht) if t == Teil::Ebene => {
+                behalten_pruefen(sys, pd, (halter, modellweg, stelle))?;
+                return Ok(Stand::Behalten);
+            }
+            Err(f) => return Err(Ende::aus(format!("{}_anlegen", t.wort()), f)),
+        }
+        if t == Teil::Ebene {
+            // the mark of this run, before anything else lands in the level; it stays until the installation went through
+            sys.ordner_anlegen(&marke_pfad(pd), MARKE_SDDL)
+                .map_err(|f| Ende::aus("marke_anlegen", f))?;
+        }
+    }
+    Ok(Stand::Neu)
+}
+
+/// The check of an existing level at `--erst`, before anything is made or written (decision of the orchestrator, 18.12.2026):
+/// - the level held and checked as in every run ([`System::ebene_halten`]: a folder, not redirected, on the volume of
+///   `%ProgramData%`, kept by the administrators), of exactly the list [`EBENE_SDDL`] with its owner (71 `ebene_liste`);
+/// - the mark of a kept level [`BEHALTEN`]: a folder, no reparse point, of exactly [`MARKE_SDDL`] (71 `behalten` when it is
+///   missing, redirected or no folder, 71 `behalten_liste` for another list);
+/// - no mark [`MARKE`] of a run of `--erst` that has not gone through (71 `marke`): its rollback would take the data of the holder;
+/// - every place of the contract that stands: `lauf\`, `protokoll\`, `halter\`, `admin\`, `stelle\` of their lists (`halter\`
+///   also of its former list, which the run raises), `halter.json` of its list or its former one, `stelle.json` and the settings
+///   read as the stelle reads them (71 `<word>_liste`, or the code of the error of the place, for instance 71 for a reparse
+///   point or a reader with more than reading).
+///
+/// A missing place is no deviation: the run makes it. The data folders below `halter\` and `stelle\` are not read here; the
+/// holder and the stelle check them at their start, as after an update.
+fn behalten_pruefen(
+    sys: &mut impl System,
+    pd: &Path,
+    (halter, modellweg, stelle): (&str, &str, &str),
+) -> Result<(), Ende> {
+    let ebene = sys
+        .ebene_halten(&Teil::Ebene.pfad(pd))
+        .map_err(|f| Ende::aus("ebene", f))?;
+    if !sddl_gleich(&ebene, EBENE_SDDL) {
+        return Err(Ende::mit(ORT, "ebene_liste", 0));
+    }
+    let marke = sys
+        .ordner_lesen(&behalten_pfad(pd))
+        .map_err(|f| Ende::aus("behalten", f))?;
+    if !sddl_gleich(&marke, MARKE_SDDL) {
+        return Err(Ende::mit(ORT, "behalten_liste", 0));
+    }
+    if sys
+        .eintrag_da(&marke_pfad(pd))
+        .map_err(|f| Ende::aus("marke", f))?
+    {
+        return Err(Ende::mit(ORT, "marke", 0));
+    }
+    let ordner = [
+        (Teil::Lauf.pfad(pd), "lauf", vec![LAUF_SDDL.to_owned()]),
+        (
+            Teil::Protokoll.pfad(pd),
+            "protokoll",
+            vec![PROTOKOLL_SDDL.to_owned()],
+        ),
+        (
+            Teil::Halter.pfad(pd),
+            "halter",
+            halter_ordner_eigen(Some(halter), Some(modellweg)),
+        ),
+        (Teil::Admin.pfad(pd), "admin", vec![ADMIN_SDDL.to_owned()]),
+        (stelle_pfad(pd), "stelle", vec![stelle_sddl(stelle)]),
+    ];
+    for (pfad, wort, eigen) in ordner {
+        match sys.ordner_lesen(&pfad) {
+            Ok(ist) if eine_von(&ist, &eigen) => {}
+            Ok(_) => return Err(Ende::mit(ORT, format!("{wort}_liste"), 0)),
+            Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT)) => {}
+            Err(f) => return Err(Ende::aus(wort, f)),
+        }
+    }
+    // `halter.json` of its list or of its former one; the two files of the stelle as the stelle and an update check them
+    // ([`stelle_einrichten`]: read as the stelle reads them, no list of its own compared)
+    let dateien = [
+        (
+            halter_json_pfad(pd),
+            "halter_json",
+            vec![halter, modellweg],
+            Some(halter_json_eigen(Some(halter), Some(modellweg))),
+        ),
+        (stelle_json_pfad(pd), "stelle_json", vec![stelle], None),
+        (
+            stelle_einstellungen_pfad(pd),
+            "stelle_einstellungen",
+            vec![stelle],
+            None,
+        ),
+    ];
+    for (pfad, wort, leser, eigen) in dateien {
+        if !sys.eintrag_da(&pfad).map_err(|f| Ende::aus(wort, f))? {
+            continue;
+        }
+        let ist = sys
+            .datei_lesen(&pfad, &leser)
+            .map_err(|f| Ende::aus(wort, f))?;
+        if eigen.is_some_and(|e| !eine_von(&ist, &e)) {
+            return Err(Ende::mit(ORT, format!("{wort}_liste"), 0));
+        }
+    }
+    Ok(())
+}
+
 fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     sys.laufzeit().map_err(|b| {
         let (schritt, zahl) = match b {
@@ -1444,19 +1680,18 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
         .map_err(|f| Ende::aus("dienst_wb-halter", f))?;
     let stelle = stelle_sid(sys)?;
     let modellweg = modellweg_sid(sys)?;
-    if erst {
-        for t in Teil::ANLEGEN {
-            sys.ordner_anlegen(&t.pfad(&pd), &t.sddl(&halter, &modellweg))
-                .map_err(|f| Ende::aus(format!("{}_anlegen", t.wort()), f))?;
-            if t == Teil::Ebene {
-                // the mark of this run, before anything else lands in the level; it stays until the installation went through
-                sys.ordner_anlegen(&marke_pfad(&pd), MARKE_SDDL)
-                    .map_err(|f| Ende::aus("marke_anlegen", f))?;
-            }
-        }
-    }
-    // after `--erst` a list that differs is a value read back (70); otherwise a place not as the contract says (71)
-    let abweichung = if erst { SYSTEMAUFRUF } else { ORT };
+    let stand = if erst {
+        erst_anlegen(sys, &pd, (&halter, &modellweg, &stelle))?
+    } else {
+        Stand::Da
+    };
+    // after `--erst` in a level made here a list that differs is a value read back (70); otherwise a place not as the contract
+    // says (71)
+    let abweichung = if stand == Stand::Neu {
+        SYSTEMAUFRUF
+    } else {
+        ORT
+    };
     let ebene = sys
         .ebene_halten(&Teil::Ebene.pfad(&pd))
         .map_err(|f| Ende::aus("ebene", f))?;
@@ -1470,8 +1705,10 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
         let (ist, neu) = match sys.ordner_lesen(&p) {
             // the one exception to "nothing is repaired" (decision of the orchestrator, 05.12.2026): made only after the list of
             // the level is checked, with the list at the creation; an entry of that name made meanwhile is checked as it is
+            // a level taken over gets every folder `--entfernen` took (decision of the orchestrator, 18.12.2026)
             Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT))
-                if !erst && Teil::NACHHOLEN.contains(&t) =>
+                if stand == Stand::Behalten
+                    || (stand == Stand::Da && Teil::NACHHOLEN.contains(&t)) =>
             {
                 let neu = match sys.ordner_anlegen(&p, &t.sddl(&halter, &modellweg)) {
                     Ok(()) => true,
@@ -1484,9 +1721,10 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             gelesen => (gelesen.map_err(|f| Ende::aus(t.wort(), f))?, false),
         };
         // `halter\` of exactly the former list (the holder as the one reader) is raised without `--erst` (decision of the
-        // orchestrator, 08.12.2026); every other deviation stays one. alt: "is a deviation as well: no path of an update yet"
+        // orchestrator, 08.12.2026), and in a level taken over; every other deviation stays one. alt: "is a deviation as well:
+        // no path of an update yet"
         if !sddl_gleich(&ist, &t.sddl(&halter, &modellweg)) {
-            if t == Teil::Halter && !erst {
+            if t == Teil::Halter && stand != Stand::Neu {
                 angehoben |=
                     leser_anheben(sys, &pd, Leserteil::Ordner, &ist, (&halter, &modellweg))?;
                 continue;
@@ -1502,7 +1740,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             ));
         }
     }
-    angehoben |= halter_json_einrichten(sys, &pd, (&halter, &modellweg), erst)?;
+    angehoben |= halter_json_einrichten(sys, &pd, (&halter, &modellweg), stand == Stand::Neu)?;
     stelle_einrichten(sys, &pd, &stelle, abweichung)?;
     for d in DIENSTE {
         sys.rahmen_setzen(d, rechte_von(d))
@@ -1521,8 +1759,13 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     // needs them); set where they are missing, so an upgrade and a repair set them again
     sys.einschluss_eintraege(true)
         .map_err(|f| Ende::aus("einschluss_eintraege", f))?;
-    if !erst {
+    // the marks go only without `--erst`: in a level taken over the mark [`BEHALTEN`] stays for the commit action, so that a
+    // first installation that rolls back leaves the level as it found it, ready for the next one
+    if stand == Stand::Da {
         marken_weg(sys, &pd, angehoben)?;
+    }
+    if stand == Stand::Behalten {
+        return Ok(Some(Ende::mit(0, "ebene_uebernommen", BESTEHT_ZAHL)));
     }
     // a raise of the readers is named before a folder made again: it changed a list that existed
     if angehoben != 0 {
@@ -1695,12 +1938,21 @@ fn ordner_entfernen_alle(sys: &mut impl System, pd: &Path, art: Entfernung) -> R
             if !ebene_eigen(sys, pd)? {
                 continue;
             }
-            // a mark left by a run of `--erst` is own as well and would keep the level
+            // a mark left by a run of `--erst` is own as well and would keep the level; with `--alles` so is the mark of a kept
+            // level (without it the level stays anyway, and the mark with it)
             sys.ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
                 .map_err(|f| Ende::aus("marke_entfernen", f))?;
+            if alles {
+                sys.ordner_entfernen(&behalten_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+                    .map_err(|f| Ende::aus("behalten_entfernen", f))?;
+            }
+        }
+        if alles && matches!(t, Teil::Lauf | Teil::Protokoll) {
+            personen_weg(sys, pd, t, Modus::Entfernen { art })?;
         }
         ordner_weg(sys, pd, t, (halter.as_deref(), modellweg.as_deref()))?;
     }
+    behalten_setzen(sys, pd)?;
     if art == Entfernung::Alles {
         // the switch asked for everything: a level that stands still (not own, data of another owner, redirected) is named
         match sys.ordner_lesen(&Teil::Ebene.pfad(pd)) {
@@ -1765,6 +2017,63 @@ fn daten_weg(
         sys.loeschen_melden(&loeschdaten(modus, *nummer, zahl))
             .map_err(|f| Ende::aus(format!("{wort}_{name}_ereignis"), f))?;
         sys.baum_loeschen(baum).map_err(|f| Ende::aus(schritt, f))?;
+    }
+    Ok(())
+}
+
+/// The folders of the persons below `t` (`lauf\` or `protokoll\`) at `--entfernen --alles` in an own level, before `t` itself
+/// goes (`wb laufordner anlegen` makes them; without this a single run folder keeps `lauf\` and the level). Only in a `t` of its
+/// own list; each folder only when its name is the SID of a person ([`person_aus_name`]) and its list is exactly the one the
+/// package gives it for that SID: `lauf\<SID>\` [`lauf_person_sddl`] with every entry of [`lauf_datei_sddl`] of the same SID,
+/// `protokoll\<SID>\` `winsys::protokoll_sddl` with every entry a file of the chain ([`protokoll_datei_eigen`]). The way of
+/// [`daten_weg`]: the whole tree checked ([`System::baum_pruefen`]), then the event [`LOESCHEN_ID`] with
+/// [`LAUF_PERSON_NUMMER`] or [`PROTOKOLL_PERSON_NUMMER`], then the delete. A folder of another name, list or entry stays whole and
+/// keeps `t` and the level (71 `ebene_bleibt` at the end); a redirected one ends the run (`<wort>_person_entfernen`), an event
+/// that cannot be written as well, before anything of that folder goes (`<wort>_person_ereignis`). alt: the folders of the
+/// persons stay, and with them `t` and the level.
+fn personen_weg(sys: &mut impl System, pd: &Path, t: Teil, modus: Modus) -> Result<(), Ende> {
+    let ordner = t.pfad(pd);
+    let wort = t.wort();
+    let schritt = format!("{wort}_person_entfernen");
+    match sys.ordner_lesen(&ordner) {
+        Ok(ist) if sddl_gleich(&ist, &t.sddl("", "")) => {}
+        Ok(_) | Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => return Ok(()),
+        Err(f) => return Err(Ende::aus(schritt, f)),
+    }
+    let namen = sys
+        .namen_lesen(&ordner)
+        .map_err(|f| Ende::aus(schritt.clone(), f))?;
+    for name in namen {
+        let Some(person) = person_aus_name(&name) else {
+            continue;
+        };
+        let lauf = t == Teil::Lauf;
+        let (wurzel, nummer) = if lauf {
+            (lauf_person_sddl(&name), LAUF_PERSON_NUMMER)
+        } else {
+            (winsys::protokoll_sddl(&person), PROTOKOLL_PERSON_NUMMER)
+        };
+        let datei = lauf_datei_sddl(&name);
+        let geprueft = sys
+            .baum_pruefen(
+                &ordner.join(&name),
+                &|ist| sddl_gleich(ist, &wurzel),
+                &|ist| {
+                    if lauf {
+                        sddl_gleich(ist, &datei)
+                    } else {
+                        protokoll_datei_eigen(ist, &name)
+                    }
+                },
+            )
+            .map_err(|f| Ende::aus(schritt.clone(), f))?;
+        let Geprueft::Bereit { zahl, baum } = geprueft else {
+            continue;
+        };
+        sys.loeschen_melden(&loeschdaten(modus, nummer, zahl))
+            .map_err(|f| Ende::aus(format!("{wort}_person_ereignis"), f))?;
+        sys.baum_loeschen(baum)
+            .map_err(|f| Ende::aus(schritt.clone(), f))?;
     }
     Ok(())
 }
@@ -1840,6 +2149,35 @@ fn ordner_weg_mit(
         .ordner_entfernen(pfad, &|ist| soll.is_some_and(|s| sddl_gleich(ist, s)))
         .map_err(|f| Ende::aus(format!("{wort}_entfernen"), f))?;
     Ok(matches!(weg, Entfernt::Ja | Entfernt::Fehlt))
+}
+
+/// The mark of a kept level [`BEHALTEN`] at the end of `--entfernen` and `--entfernen --alles` (decision of the orchestrator,
+/// 18.12.2026): only in an own level that still stands ([`ebene_eigen`] and the list [`EBENE_SDDL`]; a missing or foreign level
+/// gets nothing). The mark is made with [`MARKE_SDDL`] at its creation and read back (70 `behalten_liste`); an existing one of
+/// that list stays, one of another list is 71 `behalten_liste`. alt: no mark.
+fn behalten_setzen(sys: &mut impl System, pd: &Path) -> Result<(), Ende> {
+    if !ebene_eigen(sys, pd)? {
+        return Ok(());
+    }
+    match sys.ordner_lesen(&Teil::Ebene.pfad(pd)) {
+        Ok(ist) if sddl_gleich(&ist, EBENE_SDDL) => {}
+        Ok(_) | Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => return Ok(()),
+        Err(f) => return Err(Ende::aus("behalten", f)),
+    }
+    let pfad = behalten_pfad(pd);
+    let neu = match sys.ordner_anlegen(&pfad, MARKE_SDDL) {
+        Ok(()) => true,
+        Err(Fehler::Besteht) => false,
+        Err(f) => return Err(Ende::aus("behalten_anlegen", f)),
+    };
+    let ist = sys
+        .ordner_lesen(&pfad)
+        .map_err(|f| Ende::aus("behalten", f))?;
+    if !sddl_gleich(&ist, MARKE_SDDL) {
+        let code = if neu { SYSTEMAUFRUF } else { ORT };
+        return Err(Ende::mit(code, "behalten_liste", 0));
+    }
+    Ok(())
 }
 
 /// Checks the level as in step 3.7 before it is removed: `false` for a missing level, another owner or a list that gives others
