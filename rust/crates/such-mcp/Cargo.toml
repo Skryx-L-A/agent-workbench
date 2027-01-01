@@ -26,7 +26,7 @@ frist = { path = "../frist" }
 # nix (macOS only; `socket` and `user` carry `getpeereid` and `geteuid`): the check of the server after `connect` under
 # macOS (addendum to contract 4, section 6). No FFI of our own: `unsafe_code` is forbidden.
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["socket", "user"] }
+nix = { version = "0.32", default-features = false, features = ["socket", "user"] }
 
 # peerkanal (path, crate of the workspace; no new package; Windows only): the named pipe of the session under Windows, with the
 # check of the owner of the instance and the hello (addendum to contract 4 for Windows, section 6). No FFI of our own: the

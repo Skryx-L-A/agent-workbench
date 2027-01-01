@@ -21,7 +21,7 @@ winpfad = { path = "../winpfad" }
 # nix 0.28 (default features off, feature `user`, the version in Cargo.lock; the feature adds no dependency): the uid of the helper
 # user through `User::from_name` (`getpwnam_r`); `std` and `rustix` 1.1.6 have no call for it. Neither adds a package to the graph.
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["user"] }
+nix = { version = "0.32", default-features = false, features = ["user"] }
 rustix = { version = "=1.1.6", features = ["fs"] }
 
 # winsys (path, crate of the workspace; its only dependency outside the workspace, windows-sys 0.61.2, is in Cargo.lock already):

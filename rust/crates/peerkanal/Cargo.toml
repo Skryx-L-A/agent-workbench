@@ -45,16 +45,16 @@ frist = { path = "../frist" }
 frist = { path = "../frist", features = ["testhilfe"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["socket"] }
+nix = { version = "0.32", default-features = false, features = ["socket"] }
 # libc 0.2.191 (MIT OR Apache-2.0, already in Cargo.lock): the calls of the second stage in `src/sys/macos.rs` (`getsockopt` with
 # `LOCAL_PEERTOKEN`, `proc_pidinfo`), the only place of the crate under Unix with `unsafe` (decision of the orchestrator,
 # 16.12.2026: E1 extended to macOS). No new package.
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 # windows-sys 0.61.2 (MIT OR Apache-2.0, already in Cargo.lock): the Win32 calls of the module `sys`. The contract lists every function
 # it needs in this version. Windows only; the module `sys` is the only place with `unsafe` (decision E1 of the Windows build plan).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",

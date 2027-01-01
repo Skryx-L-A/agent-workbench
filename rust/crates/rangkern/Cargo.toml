@@ -45,7 +45,7 @@ frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 notiz-kern = { path = "../notiz-kern" }
 regex = "1"
-rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde = "1"
 serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
 
@@ -71,7 +71,7 @@ peerkanal = { path = "../peerkanal" }
 # mode, addendum "Anfrage des Dienstes", section 4). `unsafe_code` is forbidden here, so there is no FFI of our own. Version 0.28 is
 # already in the graph (portable-pty); `socket` adds memoffset.
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["socket", "user"] }
+nix = { version = "0.32", default-features = false, features = ["socket", "user"] }
 
 # rustix with `net`, for the tests only (`tests/embed.rs`): a bound TCP socket that does not listen, so that a connect to
 # its address is refused at once and no other program can listen there while a test runs. The same package as above; the
