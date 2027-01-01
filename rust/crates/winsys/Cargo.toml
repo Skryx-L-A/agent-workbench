@@ -36,7 +36,7 @@ winpfad = { path = "../winpfad" }
 # Win32_System_Services: the state, the stop and the start of a service for `wb halter einrichten`, which restarts `wb-halter` and
 # `wb-modellweg` (package contract, section "Halter einrichten"). A feature of the same package, no new crate, no new version.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "=0.101.0", features = [
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
     "Win32_Foundation",

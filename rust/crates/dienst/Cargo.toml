@@ -79,7 +79,7 @@ rahmen = { path = "../rahmen" }
 regelebenen = { path = "../regelebenen" }
 rustix = { version = "=1.1.6", features = ["process", "event", "fs", "net"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-signal-hook = "=0.4.6"
+signal-hook = "=0.4.7"
 start = { path = "../start" }
 # peerkanal (above) also carries the channel to the decision point with the check of the other side (addendum "Kanal zur
 # Stelle (L6, Nr. 98)").
@@ -105,7 +105,7 @@ frist = { path = "../frist", features = ["testhilfe"] }
 # gives no peer credentials under macOS without `unsafe`, and `unsafe` is forbidden here. The package is in the graph already (portable-pty,
 # rangkern); `socket` adds memoffset, which is in the graph already too. Linux keeps `SO_PEERCRED` through `rustix`.
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["socket"] }
+nix = { version = "0.32", default-features = false, features = ["socket"] }
 
 # nix 0.28, feature `user` (Linux and macOS, the same version, no new package; the feature adds no dependency): the name of the account of
 # the other side of the local way, `getpwuid_r` through `User::from_uid` (DI-L11 point 4). `std` and `rustix` 1.1.6 have no call for it,
@@ -119,7 +119,7 @@ nix = { version = "0.28", default-features = false, features = ["socket"] }
 winsys = { path = "../winsys" }
 # getrandom 0.3.4 (MIT OR Apache-2.0, already in the graph below fenster, lauf and stelle, same version; no new package): the 16
 # random bytes of a new name of an agent (`git_feld::zufall`) through ProcessPrng of the system. Unix reads /dev/urandom and needs no package.
-getrandom = { version = "=0.3.4", default-features = false }
+getrandom = { version = "=0.4.3", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["user"] }

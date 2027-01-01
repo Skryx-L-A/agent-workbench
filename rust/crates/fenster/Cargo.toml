@@ -34,8 +34,8 @@ path = "src/main.rs"
 [dependencies]
 ansicht = { path = "../ansicht" }
 dllsuche = { path = "../dllsuche" }
-eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
-egui = "=0.37.0"
+eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+egui = "=0.38.1"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 peerkanal = { path = "../peerkanal" }
 rasterauszug = { path = "../rasterauszug" }
@@ -59,8 +59,8 @@ winsys = { path = "../winsys" }
 dllsuche = { path = "../dllsuche" }
 
 [dev-dependencies]
-egui_kittest = { version = "=0.37.0", default-features = false, features = ["snapshot", "wgpu"] }
-egui-wgpu = { version = "=0.37.0", default-features = false }
+egui_kittest = { version = "=0.38.1", default-features = false, features = ["snapshot", "wgpu"] }
+egui-wgpu = { version = "=0.38.1", default-features = false }
 glutin = { version = "=0.32.3", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
@@ -70,9 +70,9 @@ workspace = true
 # muda 0.22.0 (Apache-2.0 OR MIT), macOS only: the menu bar of the system for the application menu B75 (OF8). Windows and
 # Linux keep the menu in the title row. It brings keyboard-types 0.8 next to 0.7 of dioxus-html (skip in deny.toml).
 [target.'cfg(target_os = "macos")'.dependencies]
-muda = { version = "=0.22.0", default-features = false }
+muda = { version = "=0.22.3", default-features = false }
 
 # getrandom 0.3.4 (MIT OR Apache-2.0, already in the graph), Windows only: the 16 random bytes of the start identifier through
 # ProcessPrng of the system (contract `seite` SE6 point 6). Unix reads /dev/urandom and needs no package.
 [target.'cfg(windows)'.dependencies]
-getrandom = { version = "=0.3.4", default-features = false }
+getrandom = { version = "=0.4.3", default-features = false }

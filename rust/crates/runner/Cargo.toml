@@ -23,11 +23,11 @@ path = "src/main.rs"
 # rahmen (path, leaf crate of the workspace without dependencies): the codec of the frames on the socket of the service (length, writing
 # and reading; contract `dienst`, section 5), one source with the service and the bridge instead of an own copy in src/rahmen.rs.
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 ed25519-compact = { version = "2", default-features = false }
 formate = { path = "../formate" }
 frist = { path = "../frist" }
-getrandom = "0.3"
+getrandom = "0.4"
 httparse = "1"
 native-tls = "0.2"
 rahmen = { path = "../rahmen" }
@@ -40,7 +40,7 @@ vergabe = { path = "../vergabe" }
 [target.'cfg(unix)'.dependencies]
 kernabbild = { path = "../kernabbild" }
 rustix = { version = "=1.1.6", features = ["std", "process", "fs"] }
-signal-hook = "=0.4.6"
+signal-hook = "=0.4.7"
 
 # winsys (path): the client of the socket of the service, own files and folders, the SID and the folders of the system.
 [target.'cfg(windows)'.dependencies]

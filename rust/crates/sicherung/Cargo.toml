@@ -15,11 +15,11 @@ publish.workspace = true
 # winsys (path, every target; outside Windows every call fails, fail closed): the classes of rights under Windows.
 # No network crate (contract, SZ6).
 [dependencies]
-chacha20poly1305 = { version = "=0.10.1", default-features = false, features = ["alloc"] }
-rusqlite = { version = "0.43", default-features = false, features = ["bundled", "backup"] }
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup"] }
 formate = { path = "../formate" }
 serde_json = "1"
-getrandom = { version = "=0.3.4", default-features = false }
+getrandom = { version = "=0.4.3", default-features = false }
 winsys = { path = "../winsys" }
 
 [lints]

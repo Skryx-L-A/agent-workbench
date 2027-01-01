@@ -27,7 +27,7 @@ path = "src/lib.rs"
 formate = { path = "../formate" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
-base64 = "0.22"
+base64 = "0.23"
 ed25519-compact = { version = "2", default-features = false }
 # kernabbild (path, workspace crate): step 0 of the start, the shield against a core image; no new package.
 kernabbild = { path = "../kernabbild" }
@@ -41,7 +41,7 @@ frist = { path = "../frist" }
 # nix 0.28 (feature `user`, as vorgabe-leser and dienst): account name to uid and back, members of a group. Already in the lock.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["std", "fs", "process", "net"] }
-nix = { version = "0.28", default-features = false, features = ["user"] }
+nix = { version = "0.32", default-features = false, features = ["user"] }
 
 # nix 0.28 under macOS also with `socket` (as peerkanal): `LOCAL_PEERCRED` of the other end of the endpoint.
 [target.'cfg(target_os = "macos")'.dependencies]
